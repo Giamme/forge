@@ -242,6 +242,9 @@ class LiveStateTests(VerifyLanesCase):
             if lane and lane['state'] == 'running' and lane['step'] and lane['last_line'] == 'page 3/9':
                 seen = lane
             time.sleep(0.05)
+        if not seen and proc.poll() is not None:
+            out, err = proc.communicate()
+            self.fail(f'forge-verify ended ({proc.returncode}) before lanes.json showed the running step:\n{out}{err}')
         self.assertIsNotNone(seen, 'lanes.json never showed the running step')
         self.assertEqual(seen['step']['name'], 'browser')
         self.assertEqual(self.doc()['state'], 'running')

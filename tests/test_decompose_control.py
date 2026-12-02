@@ -184,11 +184,12 @@ class NoRunTests(split_fixtures.SplitCase):
         self.assertEqual(tree['limits'], {'depth': 2, 'children': 6, 'nodes': 24, 'frozen': True})
         self.assertEqual([(n['id'], n['level'], n['decision']) for n in tree['nodes']],
                          [('d', 0, 'split'), ('d/a', 1, 'atomic'), ('d/b', 1, 'atomic'), ('c', 0, 'atomic')])
-        self.assertEqual(tree['nodes'][1]['plan'], str(p / 'tasks/d/sub'))
+        sub_plan = str((p / 'tasks/d/sub').resolve())   # forge prints the real path: macOS's /var is /private/var
+        self.assertEqual(tree['nodes'][1]['plan'], sub_plan)
         text = self.control('show', p).stdout
         self.assertIn('decomposition limits: depth 2', text)
         self.assertIn('[split into 2]', text)
-        self.assertIn(str(p / 'tasks/d/sub'), text)
+        self.assertIn(sub_plan, text)
         # A subtask is a task of its own plan: its controls are that plan's.
         sub = json.loads(self.control('show', p / 'tasks/d/sub', '--json').stdout)
         self.assertEqual(sorted(sub['tasks']), ['a', 'b'])
