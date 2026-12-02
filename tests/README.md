@@ -10,7 +10,10 @@ test class in a process of its own, several at a time (the CPU count, at most 8;
 `FORGE_TEST_JOBS=1` runs them one after another, `-j N` sets it). It prints the slowest tests,
 and `python3 tests/run_tests.py PATTERN` runs only the classes whose id contains the pattern.
 A single module still runs as usual: `cd tests && python3 -m unittest test_interrupt`. PATH is restricted to those fakes and an explicit utility
-allowlist, so installed model clients cannot be used accidentally. No provider account is needed.
+allowlist, so installed model clients cannot be used accidentally. When an allowlisted tool is a
+wrapper script that runs the next copy on PATH (Claude Code's cloud sessions put an `rm` guard
+first), `link_tools` in `test_forge.py` also links that next copy, in a directory after the fakes.
+Tests that rely on file modes skip as root, which reads and writes a mode 000 file. No provider account is needed.
 `.github/workflows/test.yml` runs `tests/check.sh` on Ubuntu under Python 3.9 for every pull request. Every push to `dev`, and a run started by hand from the Actions tab, also covers Ubuntu with the latest 3.x and macOS (with the system Bash 3.2) under both, so a macOS-only break shows up after the merge. A pull request that only changes documentation (the `DOCS_ONLY` list in the workflow) runs no tests, only the lint job (ruff and `check_links.py`). Each OS and Python pair splits the suite into four jobs with `tests/check.sh --shard I/4` (arguments pass through to `run_tests.py`), and the `Tests passed` job sums them up: it is the check to require. Every pull request and every push to `dev` also run one Windows job (`windows-latest`, Git Bash, the latest Python 3.x, no shards). forge does not run natively on Windows yet, so `run_tests.py` leaves out there the modules and classes listed in `tests/windows-pending.txt`, each under the reason it fails; `--run-pending` runs them anyway. Delete a line once its tests pass on Windows.
 
 `skill-cases.json` contains invocation and approval scenarios with expected observable behavior.
