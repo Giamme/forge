@@ -421,6 +421,16 @@
           "commits": [
             "da05ee5"
           ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Windows, verification no longer ends with an error when forge-ui or another reader has `verification.lanes.json` open at the moment forge rewrites it: the rewrite waits briefly for the reader instead.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "bddd81d"
+          ]
         }
       ]
     },

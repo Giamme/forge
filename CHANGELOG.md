@@ -64,6 +64,7 @@ Forge splits a large task into subtasks by itself, `forge setup` gets a new mach
 - A retry review that passes no longer turns into `FAIL` because the reviewer recapped the last round's findings. A bullet marked `(fixed)`, `(resolved)` or `(addressed)`, and the list under a recap title such as "Previous findings", are no longer read as blocking findings of this round; a recap that says a finding is not fixed, still present or regressed still blocks, and so does a `CONFIRMED` finding listed with the recap that never says it was fixed. Reviewers are also asked not to lead a fixed finding with its severity.
 - `plan --collapse-chains` (on by default in `auto`) no longer refuses its own plan when the planner put the chained tasks in a review group (`group …: member … is not in tasks.tsv`). Collapsing now rewrites `groups.tsv`: the parts become `combined`, and a group made only of parts is dropped. The original is kept as `groups.precollapse.tsv`, and `collapsed.json` lists the dropped groups.
 - Reviewers can run tests that need a git submodule: task, final, adopt and solo review snapshots now get each submodule's files the way task worktrees do, and the reviewer is told which submodules it has (or which forge could not fill). Git does not see the files, so the snapshot's fingerprint and `git status` are unchanged.
+- On Windows, verification no longer ends with an error when forge-ui or another reader has `verification.lanes.json` open at the moment forge rewrites it: the rewrite waits briefly for the reader instead.
 
 ## [0.22] - 2026-11-23
 
