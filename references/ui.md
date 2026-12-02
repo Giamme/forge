@@ -21,12 +21,17 @@ run goes on, with the same exit code.
   reviewer, filterable by project, difficulty and period.
 - **Diffs with findings in place:** any task diff, the exact diff each reviewer read, or a final
   review's combined diff, with every P0–P3 finding shown under the line it names.
-- **Fractal child tasks:** the tree a Fractal task was split into, in the inspector and above
-  the opened task in 3D, each node with its decision, cost, output and candidate diff.
+- **Subtasks:** the tree a split task was split into, through every level, in the task's
+  inspector: each node with its status, model, attempts, tokens, decision (split, kept whole,
+  kept whole at a limit), who decided and why, and a link to its diff. The run shows the limits
+  and how much of it was split; a sub-plan opens as a run of its own from its task. A run made
+  with Fractal (removed in 0.23) opens read-only, with a note saying so.
 - **Controls:** change a live plan from its inspector: QA threshold, timeout, escalate-after,
   the effort step, verify retries, the infrastructure backoff, and (while a scheduler is live)
   the retry and infra-retry budgets, max parallel, Drain/Resume, Stop and Stop now; per task, a
-  threshold override (`None` exempts it), a retry budget, a one-shot model pin and, on a live run,
+  threshold override (`None` exempts it), a retry budget, a one-shot model pin (each spec shows the
+  model id it runs), the implementer and reviewer per difficulty tier for tasks not started yet
+  (`forge control models`) and, on a live run,
   *Retry now* for a stopped or failed task (optionally on a chosen model), which shows its queued
   request until the scheduler applies or refuses it. Each infrastructure pause gets a line: what
   is paused, why, its tasks and the time left. Each is one `forge control` call; the change is
@@ -96,7 +101,7 @@ run goes on, with the same exit code.
   the page does not run it), the findings from `attribution.json` with ambiguous rows marked,
   the rounds with each member's commit and attempt, known issues, `qa.last`, and a link to the
   review transcript. The group's QA dispatch lives in `groups/<gid>/attempts`. See
-  [Groups and group review](decompose.md#groups-and-group-review-opt-in).
+  [Groups and group review](decompose-opt-in.md#groups-and-group-review-opt-in).
 - **Checks:** each attempt's tests, type checks, lints and builds, read from its dwarf's and
   reviewer's logs, with exits, times and counts, a failed one's last lines, and which of the
   commands its `## Acceptance criteria` name never ran. codex and grok logs carry no times, so
@@ -187,6 +192,8 @@ bash <skill_dir>/scripts/forge-solo.sh "$FORGE_RUN" --repo "$REPO" --dwarf <spec
 - When the server can write, the page's own actions are forge commands too, each with `--actor ui`
   except compact: Worktrees *Remove* is `forge worktrees rm`, Memories *Forget selected* is
   `forge memory forget`, a waiting task's *Send answer* is `forge control retry --answer-file -`,
+  a task's *Queue message* (for its next attempt) is `forge control steer --file -`, and its
+  *Send now* (to a running claude or openclaude implementer) adds `--now`,
   and Disk *Compact* / *Compact all* is `forge runs compact --logs`. Removing, forgetting and
   compacting dry-run and ask first; sending an answer does not. `--read-only` hides those buttons
   and leaves every copy button. See [forge-ui](../docs/forge-ui.md#controls).
@@ -239,7 +246,7 @@ random token and puts it in the page it serves; every change must send it back, 
 it is refused before any CLI runs. There are no CORS headers, so another site in your browser
 can neither send nor read a change. Any process that can fetch the page can read the token, as
 it can read the runs, so on a shared machine start the server **read-only**: `--read-only`
-(`python3 -m forge_ui`) or `FORGE_UI_READONLY=1` (also for `forge ui open`). A read-only server
+(`python3 -m forge_ui`), `FORGE_UI_READONLY=1` (also for `forge ui open`), or `forge setup set ui_controls off`. A read-only server
 issues no token and answers every change with 405; its `/api/health` says `"controls": false`.
 No Remove, Forget selected, Compact or Send answer button is shown, and every copy button stays.
 `forge ui open` never reuses a server in the other mode: it replaces it, as it does one running

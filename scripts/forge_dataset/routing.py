@@ -3,10 +3,10 @@
 Two tables, kept apart because they answer different questions:
 
 - **Observational**: every task's first attempt, by declared tier and the model and effort
-  that ran it (resolved, so `sol` and `gpt-6.1-sol:medium:codex` are one row). First-pass rate
+  that ran it (resolved, so `sol` and `gpt-6.2-sol:medium:codex` are one row). First-pass rate
   (Wilson 95%), the share that passed review at some attempt (or that a human accepted),
   unfinished tasks, attempts per task and the implementer's runtime. Routing chose who ran what, so a model sent the hard tasks looks
-  worse here than it is. Fractal runs are left out: their dispatches have their own identities
+  worse here than it is. Runs made with Fractal (removed in forge 0.23) are left out: their dispatches have their own identities
   and their runtime would be missing.
 - **Randomized**: the `plan --explore` draws (forge-route.py), one row per (tier, default,
   alternative) pair, since round-robin pools make the pair differ between rows and a spec has
@@ -93,6 +93,9 @@ def tasks(runs: Runs, *, repo=None, since=None) -> list:
                 rows[tid] = row
                 decisions[tid].extend(row.get('route') or [])
         for tid, row in rows.items():
+            # A steered task (#134) is left out whole: its later attempts and its outcome carry a person's nudge.
+            if (run, tid) in runs.steered and not runs.include_steered:
+                continue
             events = runs.attempts.get((run, tid), [])
             attempts = _attempts(runs, run, tid, events)
             first = attempts[0] if attempts else None
@@ -241,7 +244,7 @@ def _pct(x):
 def main(args) -> int:
     db = connect()
     try:
-        runs = Runs(Store(db))
+        runs = Runs(Store(db), include_steered=getattr(args, 'include_steered', False))
     finally:
         db.close()
     repo = os.path.realpath(args.repo) if args.repo else None

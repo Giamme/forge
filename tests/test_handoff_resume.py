@@ -19,7 +19,7 @@ SCRIPT = ROOT / 'scripts' / 'forge-handoff.py'
 RUN = 'r1'
 FULL_FLAGS = {
     'retry_failed': 2, 'infra_retries': 3, 'sweep': 'P2', 'sweep_max': 4, 'sweep_plausible': True,
-    'sweep_ahead': True, 'max_parallel': 5, 'timeout': 900, 'verify': 'make check', 'fractal': False,
+    'sweep_ahead': True, 'max_parallel': 5, 'timeout': 900, 'verify': 'make check',
     'argv': [], 'at': 1.0}
 FAKE = '''#!/bin/bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
@@ -27,6 +27,26 @@ if [ "$1" = run ]; then echo "fake run output"; exit "${FAKE_RUN_RC:-0}"; fi
 if [ "$1" = retry ] && [ "$3" = "${FAKE_RETRY_FAIL:-}" ]; then echo "retry refused" >&2; exit 2; fi
 exit 0
 '''
+# Holds an exclusive flock on argv[1], says so, and keeps it until its stdin closes.
+HOLD_LOCK = (
+    'import sys\n'
+    'sys.path.insert(0, %r)\n'
+    'import forge_flock\n'
+    'h = open(sys.argv[1], "a")\n'
+    'forge_flock.flock(h, forge_flock.LOCK_EX | forge_flock.LOCK_NB)\n'
+    'print("held", flush=True)\n'
+    'sys.stdin.read()\n' % str(ROOT / 'scripts'))
+# Prints free or busy: whether an exclusive flock on argv[1] can be taken now.
+PROBE_LOCK = (
+    'import sys\n'
+    'sys.path.insert(0, %r)\n'
+    'import forge_flock\n'
+    'h = open(sys.argv[1], "a")\n'
+    'try:\n'
+    '    forge_flock.flock(h, forge_flock.LOCK_EX | forge_flock.LOCK_NB)\n'
+    '    print("free")\n'
+    'except OSError:\n'
+    '    print("busy")\n' % str(ROOT / 'scripts'))
 _MODULE = None
 
 
@@ -159,6 +179,45 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual([p['task'] for p in data['prepared']], ['a'])
         self.assertEqual(self.calls(), [f'retry {self.plan} a --no-dispatch'])
 
+    def test_a_plan_lock_held_by_another_command_changes_nothing(self):
+        # #157: a forge command that holds schedule.lock (a `run` starting its scheduler, a retry) is
+        # working on the plan; resume must not reset its worktrees nor restart it.
+        wt = self.worktree('a')
+        self.dirty(wt)
+        tdir = self.task_files('a', attempt=1)
+        before = {p: p.read_bytes() for p in tdir.iterdir()}
+        holder = subprocess.Popen([sys.executable, '-c', HOLD_LOCK, str(self.plan / 'schedule.lock')],
+                                  stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)
+        self.addCleanup(holder.stdout.close)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.stdin.close)
+        self.assertEqual(holder.stdout.readline().strip(), 'held')
+        (self.plan / 'schedule.holder').write_text(json.dumps({'pid': holder.pid, 'command': 'run', 'at': time.time()}))
+        env = dict(self.env)
+        env.pop('FORGE_HANDOFF_NO_START')
+        result = self.resume('--json', env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual((data['locked'], data['recovered'], data['prepared'], data['started']), (True, [], [], None))
+        self.assertEqual({p: p.read_bytes() for p in tdir.iterdir()}, before)
+        self.assertEqual((wt / 'a.txt').read_text(), 'changed\n')
+        self.assertTrue((wt / 'new.txt').exists())
+        self.assertEqual(self.calls(), [])
+        text = self.resume().stdout
+        self.assertIn(f'the plan is locked by forge-parallel.sh run (pid {holder.pid})', text)
+
+    def test_the_lock_is_free_again_when_the_task_is_prepared(self):
+        # `retry --no-dispatch` takes the plan lock itself: resume must have let it go by then.
+        self.worktree('a')
+        self.task_files('a', attempt=1)
+        probe = self.root / 'probe-parallel.sh'
+        probe.write_text(FAKE.replace('exit 0\n', 'python3 -c "$PROBE" "$2/schedule.lock" >> "$FAKE_LOG"\nexit 0\n'))
+        probe.chmod(0o755)
+        env = dict(self.env, FORGE_HANDOFF_PARALLEL=str(probe), PROBE=PROBE_LOCK)
+        data = json.loads(self.resume('--json', env=env).stdout)
+        self.assertEqual([r['task'] for r in data['recovered']], ['a'])
+        self.assertEqual(self.calls(), [f'retry {self.plan} a --no-dispatch', 'free'])
+
     def test_clean_worktree_writes_an_empty_diff(self):
         self.worktree('a')
         self.task_files('a', attempt=1)
@@ -178,6 +237,29 @@ class ResumeTests(unittest.TestCase):
         data = json.loads(self.resume('--json').stdout)
         self.assertTrue(data['recovered'][0]['attempt_rewound'])
         self.assertEqual((self.plan / 'tasks' / 'a' / 'attempt').read_text().strip(), '0')
+
+    def test_an_attempt_that_committed_keeps_its_number(self):
+        # Stopped during its review: the retry re-runs only the review, which spends no attempt.
+        wt = self.worktree('a')
+        (wt / 'a.txt').write_text('done\n')
+        git(wt, 'commit', '-qam', 'forge(a) attempt 1: A')
+        tdir = self.task_files('a', attempt=1)
+        (tdir / 'reviewed.commit').write_text(subprocess.run(['git', '-C', str(wt), 'rev-parse', 'HEAD'],
+                                                             capture_output=True, text=True).stdout)
+        data = json.loads(self.resume('--json').stdout)
+        self.assertFalse(data['recovered'][0]['attempt_rewound'])
+        self.assertEqual((tdir / 'attempt').read_text().strip(), '1')
+        self.assertEqual((wt / 'a.txt').read_text(), 'done\n')       # the committed work stays
+
+    def test_an_earlier_attempts_commit_does_not_stop_the_rewind(self):
+        wt = self.worktree('a')
+        git(wt, 'commit', '-q', '--allow-empty', '-m', 'forge(a) attempt 1: A')
+        tdir = self.task_files('a', attempt=2, rows=[1])
+        (tdir / 'reviewed.commit').write_text(subprocess.run(['git', '-C', str(wt), 'rev-parse', 'HEAD'],
+                                                             capture_output=True, text=True).stdout)
+        data = json.loads(self.resume('--json').stdout)
+        self.assertTrue(data['recovered'][0]['attempt_rewound'])
+        self.assertEqual((tdir / 'attempt').read_text().strip(), '1')
 
     def assert_untouched(self, wt, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -328,7 +410,7 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(data['command'], [
             '/bin/bash', str(self.fake), 'run', str(self.plan), '--retry-failed', '2', '--infra-retries', '3',
             '--sweep', 'P2', '--sweep-max', '4', '--sweep-plausible', '--sweep-ahead', '--max-parallel', '5',
-            '--timeout', '900', '--verify', 'make check', '--no-fractal'])
+            '--timeout', '900', '--verify', 'make check'])
         self.assertEqual(self.calls(), [])     # NO_START: not even the run
 
     def test_run_command_builder(self):
@@ -337,7 +419,7 @@ class ResumeTests(unittest.TestCase):
         os.environ['FORGE_HANDOFF_PARALLEL'] = str(self.fake)
         self.addCleanup(os.environ.pop, 'FORGE_HANDOFF_PARALLEL')
         self.assertEqual(build('P', {}), base)
-        self.assertEqual(build('P', {'fractal': True, 'sweep': None, 'sweep_plausible': True}), base + ['--fractal'])
+        self.assertEqual(build('P', {'fractal': True, 'sweep': None, 'sweep_plausible': True}), base)   # an old flags file: the key is ignored
         self.assertEqual(build('P', {'sweep': 'P1'}), base + ['--sweep', 'P1'])
         self.assertEqual(build('P', {'sweep': 'rm -rf', 'max_parallel': 0, 'timeout': 'x'}), base)
 
@@ -378,14 +460,16 @@ class ResumeTests(unittest.TestCase):
         driver = json.loads((self.plan / 'handoff.driver.json').read_text())
         self.assertEqual((driver['harness'], driver['session']), ('codex', 'abc'))
 
-    def test_fractal_plan_points_at_fractal_resume(self):
+    def test_an_old_fractal_plan_is_not_resumed(self):
+        # Made with Fractal, which forge 0.23 removed: nothing is reset and no run starts.
         (self.plan / 'fractal-selection.json').write_text(json.dumps({'enabled': True}))
         wt = self.worktree('a')
         self.dirty(wt)
         self.task_files('a', attempt=1)
         result = self.resume()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f'forge fractal resume {RUN}', result.stdout)
+        self.assertIn('made with Fractal, which forge 0.23 removed', result.stdout)
+        self.assertNotIn('forge fractal', result.stdout)
         self.assertEqual(self.status('a'), 'RUNNING')
         self.assertEqual((wt / 'a.txt').read_text(), 'changed\n')
         self.assertEqual(self.calls(), [])

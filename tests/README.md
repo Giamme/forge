@@ -1,39 +1,8 @@
 # Offline validation
 
-Fractal contract tests run without Fractal installed. To include the real pinned
-Fractal 1.2.0 and tmux integration suite with fake model CLIs:
-
-```sh
-FORGE_TEST_FRACTAL_RUNTIME=/absolute/path/to/isolated/fractal-venv bash tests/check.sh
-```
-
-The runtime must contain the pinned revision documented in
-[Fractal](../references/fractal.md). These tests create their own managed state and
-repositories, exercise all five harnesses, nested routing/ownership/dependencies,
-shared concurrency, dirty snapshots, source drift, deadlines, pause/resume, stop,
-worker-crash recovery, retries, QA checkpoints and decomposed integration. They
-make no paid provider requests. tmux tests need permission to create local sockets.
-On a host with real Ripwire installed, set `FORGE_RIPWIRE=off` for deterministic
-ordinary-dispatch tests; dedicated Ripwire tests supply their own fake binaries.
-
-Inspection tests hash artifacts before/after reads, reject path and symlink escapes,
-and check complete offline exports with large logs and hostile HTML text. The
-[development-only browser suite](test_dashboard_browser.py) uses Python Playwright and
-installed Chrome. It exercises changing snapshots, pane/log scroll and focus, deep links,
-Back/Forward, scoped reads, history paging, disconnection, pause and recovery, delayed
-responses, mobile navigation and an offline `file:` report with HTTP disabled. It uses
-only temporary managed fixtures and no model providers:
-
-```sh
-python3 -m venv /tmp/forge-dashboard-browser
-/tmp/forge-dashboard-browser/bin/python -m pip install playwright
-/tmp/forge-dashboard-browser/bin/python -m unittest discover -s tests -p test_dashboard_browser.py -v
-```
-
-Chrome must be installed for Playwright's `channel='chrome'`. The browser suite skips in
-the standard dependency-free check when Playwright is absent. For interactive inspection,
-`python3 tests/dashboard_fixture.py` prints a temporary loopback URL. See
-[Fractal verification](fractal-verification.md) for earlier implementation evidence.
+Tests make no paid provider requests: model CLIs are fakes. On a host with real Ripwire
+installed, set `FORGE_RIPWIRE=off` for deterministic ordinary-dispatch tests; dedicated
+Ripwire tests supply their own fake binaries.
 
 Run `bash tests/check.sh`. Python's standard-library unittest suite uses temporary Git
 repositories and fake model CLIs. `tests/run_tests.py` runs it and forge-ui's suite with every
@@ -41,13 +10,20 @@ test class in a process of its own, several at a time (the CPU count, at most 8;
 `FORGE_TEST_JOBS=1` runs them one after another, `-j N` sets it). It prints the slowest tests,
 and `python3 tests/run_tests.py PATTERN` runs only the classes whose id contains the pattern.
 A single module still runs as usual: `cd tests && python3 -m unittest test_interrupt`. PATH is restricted to those fakes and an explicit utility
-allowlist, so installed model clients cannot be used accidentally. No provider account is needed.
-`.github/workflows/test.yml` runs `tests/check.sh` on Ubuntu under Python 3.9 for every pull request. Every push to `dev`, and a run started by hand from the Actions tab, also covers Ubuntu with the latest 3.x and macOS (with the system Bash 3.2) under both, so a macOS-only break shows up after the merge. A pull request that only changes documentation (the `DOCS_ONLY` list in the workflow) runs no tests. Each OS and Python pair splits the suite into four jobs with `tests/check.sh --shard I/4` (arguments pass through to `run_tests.py`), and the `Tests passed` job sums them up: it is the check to require. Every pull request and every push to `dev` also run one Windows job (`windows-latest`, Git Bash, the latest Python 3.x, no shards). forge does not run natively on Windows yet, so `run_tests.py` leaves out there the modules and classes listed in `tests/windows-pending.txt`, each under the reason it fails; `--run-pending` runs them anyway. Delete a line once its tests pass on Windows.
+allowlist, so installed model clients cannot be used accidentally. When an allowlisted tool is a
+wrapper script that runs the next copy on PATH (Claude Code's cloud sessions put an `rm` guard
+first), `link_tools` in `test_forge.py` also links that next copy, in a directory after the fakes.
+Tests that rely on file modes skip as root, which reads and writes a mode 000 file. No provider account is needed.
+`.github/workflows/test.yml` runs `tests/check.sh` on Ubuntu under Python 3.9 for every pull request. Every push to `dev`, and a run started by hand from the Actions tab, also covers Ubuntu with the latest 3.x and macOS (with the system Bash 3.2) under both, so a macOS-only break shows up after the merge. A pull request that only changes documentation (the `DOCS_ONLY` list in the workflow) runs no tests, only the lint job (ruff and `check_links.py`). Each OS and Python pair splits the suite into four jobs with `tests/check.sh --shard I/4` (arguments pass through to `run_tests.py`), and the `Tests passed` job sums them up: it is the check to require. Every pull request and every push to `dev` also run one Windows job (`windows-latest`, Git Bash, the latest Python 3.x, no shards). forge does not run natively on Windows yet, so `run_tests.py` leaves out there the modules and classes listed in `tests/windows-pending.txt`, each under the reason it fails; `--run-pending` runs them anyway. Delete a line once its tests pass on Windows.
 
 `skill-cases.json` contains invocation and approval scenarios with expected observable behavior.
 Use these for a manual or independent skill evaluation: provide each request and SKILL.md,
-allow only fake dispatch, and compare actions with the rubric. Mechanical checks validate
-reference links and scenario structure; they do not prove a model follows the instructions.
+allow only fake dispatch, and compare actions with the rubric. Mechanical checks
+(`test_skill.py`) validate scenario structure, SKILL.md's size budget and frontmatter, each
+reference's size, and every relative link and `#anchor` in SKILL.md, the README, `references/`
+and `docs/` (`check_links.py`, which CI also runs on documentation-only pull requests). They do
+not prove a model follows the instructions. When SKILL.md changes a rule, update the case that
+covers it.
 Live model routing, authentication and provider behavior are separate, explicitly requested checks.
 
 The suite covers large Unicode prompts via regular files, stdin and FIFOs; exact context

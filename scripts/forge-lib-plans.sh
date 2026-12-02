@@ -130,7 +130,7 @@ plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt
 
 # Per-plan option files carried to a derived plan. The cost-bearing choices a user made
 # for this plan apply to the plan made from it; `planner` does not (nothing plans again).
-PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel qa_threshold timeout verify_retries verify_cmd verify_parallel setup_cmd final_qa shadow_qa shadow_rate explore escalate_after retry_per_model fractal-routing.json fractal-selection.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after"
+PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa shadow_qa shadow_rate explore escalate_after retry_per_model dwarf-routing.json fractal-routing.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after"
 
 # --- plan --after: a plan that starts from another plan's integration branch (#143) -------
 # $PLAN/after holds the previous plan's absolute path; $PLAN/integration.base the commit its work
@@ -550,14 +550,16 @@ do_accept() {
   sha="$(cat "$tdir/reviewed.commit")"
   body="$(plans_reviewer_text "$tdir" "$st")"
   n="$(printf '%s\n' "$body" | grep -c '^- ')"
-  local gthr='' gdec=''
+  local gthr='' gdec='' greason=''
   if [ -f "$tdir/qa.gate" ]; then
-    IFS="$(printf '\t')" read -r gthr gdec _ < "$tdir/qa.gate" || true
+    IFS="$(printf '\t')" read -r gthr gdec _ _ _ _ greason < "$tdir/qa.gate" || true
   fi
   rm -f "$kibak"; [ -f "$ki" ] && cp -p "$ki" "$kibak"
   {
     if [ -s "$ki" ]; then cat "$ki"; echo; fi
-    if [ "${gdec:-}" = fail ]; then
+    if [ "${gdec:-}" = fail ] && [ "${greason:-}" = tests ]; then
+      echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but reported failing tests)"
+    elif [ "${gdec:-}" = fail ]; then
       echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but listed findings at or above $gthr)"
     else
       echo "## Accepted by a human despite the reviewer's $st verdict"
@@ -602,8 +604,15 @@ do_accept() {
   echo "$id accepted by a human and merged"
   echo "known issues recorded in $ki"
   # A live run starts the tasks that waited on it by itself.
-  if [ -z "${FORGE_ACCEPT_LIVE:-}" ] && [ "$(awk -F'\t' '$2!="MERGED" {n++} END {print n+0}' "$PLAN/results.tsv")" -gt 0 ]; then
-    echo "tasks that were waiting on it are unchanged; continue with: forge-parallel.sh run $PLAN"
+  if [ -z "${FORGE_ACCEPT_LIVE:-}" ]; then
+    local rem
+    rem="$(awk -F'\t' '$2!="MERGED" {n++} END {print n+0}' "$PLAN/results.tsv")"
+    if [ "$rem" -gt 0 ]; then
+      echo "tasks that were waiting on it are unchanged; continue with: forge-parallel.sh run $PLAN"
+    fi
+    if [ "$(cat "$PLAN/verification.status" 2>/dev/null)" = STALE ] || [ "$rem" -eq 0 ]; then
+      echo "merged result is unverified until 'run' or 'integrate' verifies it: forge-parallel.sh run $PLAN"
+    fi
   fi
   return 0
 }
@@ -661,6 +670,8 @@ do_combine() {
     p="$(cd "$p" && pwd)"
     [ -f "$p/tasks.tsv" ] || die "combine: '$p' is not a forge plan (no tasks.tsv)" 3
     [ "$p" != "$NEW" ] || die "combine: the new plan cannot be one of its sources" 3
+    # The subtasks of a split task (#153) merge into that task; they are not a plan to combine.
+    ! forge_is_sub_plan "$p" || die "combine: '$p' holds the subtasks of a split task: its work merges into that task, not into a combined plan" 3
     case "$seen" in *"|$p|"*) die "combine: plan '$p' is listed twice" 3 ;; esac
     seen="$seen|$p|"
     norm+=("$p")
@@ -874,7 +885,9 @@ Retry or accept them (or split them off into their own plan) first." 3
   done
   all=1; for p in "${SRC[@]}"; do [ -f "$p/pre_review_tests" ] || all=0; done
   [ "$all" = 1 ] && : > "$NEW/pre_review_tests"
-  for f in qa_threshold timeout verify_retries verify_parallel pre_review_parallel fast retry_per_model; do
+  all=1; for p in "${SRC[@]}"; do [ -f "$p/setup_before_verify" ] || all=0; done
+  [ "$all" = 1 ] && printf '%s\n' on > "$NEW/setup_before_verify"
+  for f in qa_threshold qa_test_minutes timeout verify_retries verify_parallel pre_review_parallel fast retry_per_model; do
     same=1
     for p in "${SRC[@]}"; do
       if [ ! -f "$p/$f" ] || ! cmp -s "$p/$f" "${SRC[0]}/$f"; then same=0; fi
@@ -914,7 +927,7 @@ sys.exit(0 if key(sys.argv[1]) == key(sys.argv[2]) else 1)' "$p/profile.json" "$
       [ -s "$p/verify_cmd" ] && { cp -p "$p/verify_cmd" "$NEW/verify_cmd"; break; }
     done
   fi
-  for f in fractal-routing.json jev-selection.json; do
+  for f in dwarf-routing.json fractal-routing.json jev-selection.json; do
     for p in "${SRC[@]}"; do [ -f "$p/$f" ] && { cp -p "$p/$f" "$NEW/$f"; break; }; done
   done
   {
@@ -976,16 +989,15 @@ do_split() {
   done
   PICKED="$(printf '%s' "$SEL" | sed 's/^ *//; s/ *$//')"
 
-  # Fractal binds a task's state to hashed output paths under the plan directory; moving
-  # the task out would orphan it, and no honest way to re-bind it exists.
-  if [ -s "$PLAN/fractal-selection.json" ]; then
-    python3 -c 'import json, sys
-try:
-    sys.exit(0 if json.load(open(sys.argv[1])).get("enabled") is False else 1)
-except Exception:
-    sys.exit(1)' "$PLAN/fractal-selection.json" \
-      || die "this plan runs under Fractal, which binds each task to output paths under the plan directory; a Fractal-backed plan cannot be split" 3
-  fi
+  # A plan made with Fractal (removed in forge 0.23) kept each task's state under paths of its own
+  # runtime: its tasks cannot be moved to a plan that runs.
+  forge_refuse_fractal_run "$PLAN" split
+  # #153: a split task's subtasks are a plan under this run's id, on its branches. They stay with
+  # the run: neither they nor the task they belong to move to another plan.
+  ! forge_is_sub_plan "$PLAN" || die "split: '$PLAN' holds the subtasks of a split task; they stay with that task" 3
+  for id in $PICKED; do
+    ! forge_is_split "$PLAN" "$id" || die "split: task '$id' is split into subtasks ($PLAN/tasks/$id/sub), which stay with this run; it cannot move to another plan" 3
+  done
   for f in repo run_id wt_root accepted.integration; do
     [ -s "$PLAN/$f" ] || die "plan has no $f: it has not run far enough to split ('run' it first)" 3
   done

@@ -15,13 +15,19 @@ FORGE_VERDICT: FAIL   — at least one CONFIRMED finding at the blocking thresho
 
 forge decides the verdict from the findings, at a blocking threshold: `P2` unless
 `--qa-threshold` sets another. A CONFIRMED finding at the threshold or worse, or one with no
-severity, blocks: a PASS that lists one becomes FAIL. A CONFIRMED finding below the threshold
-never blocks: a FAIL made only of those is accepted, and either way they are recorded in
-`known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never block.
-`--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+severity, blocks: a PASS that lists one becomes FAIL. Reporting failing tests caused by the
+change blocks the same way: a FAIL whose reply reports failing tests (`FORGE_TESTS: RAN —
+FAILED: <names>`, `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) stays FAIL
+even when every CONFIRMED finding is below the threshold, and a PASS that reports failing tests
+becomes FAIL. The prompt asks the reviewer to file tests failing because of this change as a
+blocking CONFIRMED finding at the threshold or worse, while pre-existing unrelated failures stay
+in prose. A CONFIRMED finding below the threshold never blocks on its own:
+a FAIL made only of those (with no failing tests reported) is accepted, and either way they are
+recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
+block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
 
-Only a standalone final line counts, and the parser is shared by every runner (solo,
-decomposed, Fractal's QA checkpoint). The prompt shows each verdict with a dash and its
+Only a standalone final line counts, and the parser is shared by every runner (solo
+and decomposed). The prompt shows each verdict with a dash and its
 meaning, and some reviewers copy that whole line, so `FORGE_VERDICT: PASS — meaning` is
 accepted, as are trailing whitespace and CRLF line endings. Prose or a quoted marker earlier
 in the reply is never a verdict. A missing verdict is `UNKNOWN` and is treated exactly like a
@@ -29,10 +35,15 @@ failure — excluded from integration and flagged. Merging a diff whose reviewer
 a conclusion would defeat the point of reviewing it, so the ambiguous case fails safe.
 
 Before the verdict, a reviewer says whether its tests ran: `FORGE_TESTS: RAN`,
-`FORGE_TESTS: NOT NEEDED — why` or `FORGE_TESTS: COULD NOT RUN — why`. This never changes the
-verdict. `COULD NOT RUN` prints a note, and forge-ui and the dataset record all three, so a review
-that judged the diff by reading alone can be told apart. Markup and any separator are accepted,
-because nothing gates on this line, and a line that says something else is recorded as `unclear`.
+`FORGE_TESTS: RAN — FAILED: <names>`, `FORGE_TESTS: PARTIAL — <what stopped or was skipped>`,
+`FORGE_TESTS: NOT NEEDED — why` or `FORGE_TESTS: COULD NOT RUN — why`. Checks listed in the
+brief's acceptance criteria take priority over the 5-minute guideline (or set `--qa-test-minutes N`,
+`0` for no separate minute cap); any stopped or skipped check must report `PARTIAL` rather than
+`RAN`. Plain `RAN`, `PARTIAL`, `NOT NEEDED` and `COULD NOT RUN` never change the verdict, while
+`RAN — FAILED: <names>` (or a `FORGE_TESTS_FAILED: <names>` line) stops the gate from accepting a
+FAIL and turns a PASS into FAIL. `PARTIAL` and `COULD NOT RUN` print a note, and forge-ui and the
+dataset record the status so a review that skipped acceptance checks stands out cleanly.
+Markup and any separator are accepted, and a line that says something else is recorded as `unclear`.
 An older reply has no such line.
 
 A failing task is excluded and **its branch and worktree are preserved**; the rest of the run
@@ -172,7 +183,10 @@ member's settled `FAIL` is checked the same way. A solo review is not.
 task's status. `decision.md` prints `path — declared by <id> (<status>)` or
 `path — declared by no task`, then the plan choices: add the path to this task's `files`, make
 this task depend on the owner, or merge the two rows. Edit `tasks.tsv`, run `plan` again when
-no run is live, then `retry --decide retry=1` with `--reason` and `--approved`.
+no run is live, then `retry --decide retry=1` with `--reason` and `--approved`. When no task
+declares the path, the first choice is one command, on a live run too:
+`forge control retry <plan> <id> --decide files+=<path> --reason "…" --approved` adds it to the
+task's files and resumes it (refused, with nothing written, when another task declares the path).
 
 That `FAIL` counts toward `--max-attempts`, because a review happened. It does not spend a
 further attempt on the model: escalation does not run, and `--retry-failed` does not re-queue a
@@ -197,6 +211,12 @@ path. The stale attempt's `changes.diff` is removed, so a
 re-dispatch that keeps the committed work is reviewed rather than refused as identical. The
 dataset attempt event has `prompt_changed`. `forge dataset routing`, tiers and the forecast
 leave those attempts out. The `prompt` blob is the text the implementer was given.
+
+An edit made while the review runs is caught the same way, after the review and before its verdict
+counts: the attempt is `STALE`, the review's `FAIL` costs nothing, and its findings go to the next attempt
+with the new text, to be checked against it. Edits at any other moment (between attempts, while a task waits)
+are logged in `control.log` when the next attempt starts, and the run summary marks a drifted file the brief
+names as `(named in the brief)`, apart from drift nothing explains.
 
 ## Infrastructure failures are not task failures
 
@@ -233,8 +253,7 @@ nothing new until `forge control resume <plan>`, inside the same run.
 `.infra` (`dwarf.infra`/`qa.infra`) holds `class=`, `retry_after=`, `detail=`, `rc=`,
 `role=`, `harness=`, `model=`. Detection is deliberately strict: strong phrases only, and ordinary text that merely
 mentions "rate limit" in a reply that otherwise succeeded is never classified. A false
-positive costs a pause, not a spent attempt. Under Fractal a dwarf-side infrastructure stop
-still collapses to Fractal's own "failed" handling; QA-side stops propagate as above.
+positive costs a pause, not a spent attempt.
 
 ## Severity, thresholds and known issues
 
@@ -392,7 +411,7 @@ is filed.
 off unless you pass it. A planner's groups, and `--groups` without `--group-review`, are names
 only (`review=task`): they show in the approval table, and each task is still reviewed on its
 own. The mechanics are in
-[Groups and group review](../references/decompose.md#groups-and-group-review-opt-in).
+[Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in).
 
 **Fewer dispatches, a larger prompt.** A group is one review instead of one per member, and
 the reviewer sees those tasks together: each task's requirements, and the combined diff. The
@@ -415,8 +434,8 @@ review. `--group-review` already leaves high-difficulty tasks out of the groups 
 A combined diff over `group_max_diff_kb` (256 KB unless the plan says otherwise) is not
 reviewed and not truncated: the group stops for a decision. That is separate from a
 [whole-run review](#whole-run-review-opt-in), which reads the combined result after the run
-and does truncate. Group review runs no shadow review, does not continue a reviewer session
-across rounds, and does not run under Fractal.
+and does truncate. Group review runs no shadow review and does not continue a reviewer session
+across rounds.
 
 ## Reviewer session (opt-in experiment)
 
@@ -437,15 +456,15 @@ review is not sampled.
 
 Any round that cannot continue starts a fresh session. That is the first round, a missing
 or malformed session id, a resolution that is missing or different, any harness other
-than those three, a Fractal plan, and a continue that the harness refuses or that fails
+than those three, and a continue that the harness refuses or that fails
 (dispatch exit **9**). Exit 9 means the session was not continued. Forge sends the same
 prompt again as a fresh session, and that dispatch decides the round. One row per round
 is appended to `tasks/<id>/review_sessions.tsv`: round, attempt, `continued` or `fresh`,
 the reason, and the session id the round considered (empty when there was none). The
 row describes the dispatch whose result counts, so a failed continue is a single
 `fresh` row. Reasons are `same-spec`, `first-round`, `no-session`, `invalid-session`,
-`spec-changed`, `harness-unsupported`, `fractal`, `continue-unsupported` and
-`continue-failed`. A final review records the same outcome as `session=` and
+`spec-changed`, `harness-unsupported`, `continue-unsupported` and
+`continue-failed` (`fractal` appears only in rows written before forge 0.23). A final review records the same outcome as `session=` and
 `session_reason=` in `review.meta`.
 
 A shadow review never continues a session. It stays a separate fresh review of a copy of
@@ -473,7 +492,7 @@ finishes, so the most it costs is reviews and a little latency. To measure what 
 buys, list the reviewers' own model at another effort (`--shadow-qa sol:medium` beside `sol:high`):
 `forge dataset pairs` reports those pairs apart from model and family comparisons, and a shadow
 identical to its primary is recorded as a control, never as an effort comparison. See
-[decomposition](../references/decompose.md#shadow-reviews-opt-in).
+[decomposition](../references/decompose-review.md#shadow-reviews-opt-in).
 
 ## Implementer guards
 
@@ -483,7 +502,7 @@ it did not run. forge then **observes** whether it did, rather than trusting its
 - **self-commit / branch switch** — HEAD or the checked-out ref moved during the dispatch;
 - **orphan processes** — the harness runs in its own session; anything still alive in it after
   the harness exits is listed in `<role>.orphans` and stopped (`FORGE_ORPHAN_GUARD=off`
-  disables this; it is also skipped under Fractal);
+  disables this);
 - **promised later work** — "running in the background", "will report back once it
   finishes" and similar in the final message.
 
@@ -510,7 +529,7 @@ run) when the source fingerprint is unchanged. If the rerun passes the status is
 intermittent failure can be a real bug, so it is never passed off as a clean pass. A command
 that changes the tree is never retried.
 
-With [verification lanes](../references/decompose.md#execution-checks-and-integration-verification)
+With [verification lanes](../references/decompose-integration.md#execution-checks-and-integration-verification)
 the rerun is per lane: only a lane that failed runs again, alone, and a lane that passes on its
 rerun is `flaky`. The run is then a pass, but `run`/`retry`/`integrate` print
 `FLAKY: lane <name> failed once and passed on rerun`, and `verification.flaky` records each
@@ -536,7 +555,7 @@ and against the base without it, using the per-file command in `.forge/verify-su
 the reviewer the result: `proven`, `passes_without_change`, `inconclusive` or `error`. The
 reviewer is asked for a P2 finding for every test that passes without the change. It is advice
 only: forge never changes a status or verdict from it. forge-ui shows the evidence under the
-review findings. See [fail-first evidence](../references/decompose.md#fail-first-evidence-opt-in).
+review findings. See [fail-first evidence](../references/decompose-review.md#fail-first-evidence-opt-in).
 
 ## Pre-review tests (opt-in)
 
@@ -547,4 +566,4 @@ a change to shared test infrastructure, more than 20 files or more than 120 s is
 broad. A red attempt goes back to its implementer without a review, with the failing tests and
 their output as its findings; a test that also fails on the task base is not blamed, and a failure
 that passes when rerun alone is recorded as flaky. Green, the reviewer gets the result as
-evidence. See [pre-review tests](../references/decompose.md#pre-review-tests-opt-in).
+evidence. See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in).

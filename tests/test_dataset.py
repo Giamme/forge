@@ -85,8 +85,8 @@ class StorePrimitiveTests(StoreCase):
         self.assertNotEqual(store.put_blob(data, 'prompt')['sha'], ref['sha'])
 
     def test_concurrent_writers_lose_and_duplicate_nothing(self):
-        # Parallel tasks capture at the same moment, from processes and from Fractal's
-        # threads; every distinct event lands once and a repeated rid is ignored.
+        # Parallel tasks capture at the same moment, from several processes
+        # and threads; every distinct event lands once and a repeated rid is ignored.
         script = (
             'import sys; sys.path.insert(0, %r)\n'
             'import forge_dataset as s\n'
@@ -328,7 +328,7 @@ class EndToEndTests(StoreCase):
             self.assertEqual((attempt['data']['status'], attempt['attempt']), ('PASS', 1))
             self.assertIn('+implemented', store.read_blob(attempt['data']['blobs']['diff']['sha']).decode())
             roles = {e['data']['role']: e['data'] for e in self.events(kind='dispatch', parent=attempt['rid'])}
-            self.assertEqual((roles['dwarf']['model'], roles['dwarf']['harness']), ('gpt-6.1-sol', 'codex'))
+            self.assertEqual((roles['dwarf']['model'], roles['dwarf']['harness']), ('gpt-6.2-sol', 'codex'))
             self.assertEqual(roles['qa']['verdict'], 'PASS')
             self.assertEqual(roles['dwarf']['tokens']['output'], 3)
         merges = {e['task']: e['data']['status'] for e in self.events(kind='event') if e['data']['name'] == 'merge'}
@@ -528,11 +528,11 @@ class EndToEndTests(StoreCase):
         state = routing['a']['state']
         self.assertIn('REQUIREMENT_SENTINEL TASK_a', state['prompt'])
         self.assertEqual([s['id'] for s in state['plan_tasks']], ['b'])
-        self.assertEqual(state['dwarf']['model'], 'gpt-6.1-sol')
+        self.assertEqual(state['dwarf']['model'], 'gpt-6.2-sol')
         reviews = sorted((c['task'], c['expected']['passes'], '+fixed' in c['state']['diff'])
                          for c in cases if c['slice'] == 'review')
         self.assertEqual(reviews, [('a', False, False), ('a', True, True), ('b', True, False)])
-        self.assertEqual({c['state']['reviewer']['model'] for c in cases if c['slice'] == 'review'}, {'opus'})
+        self.assertEqual({c['state']['reviewer']['model'] for c in cases if c['slice'] == 'review'}, {'claude-opus-5-5'})   # the claude row's exact id
         severities = sorted((c['task'], c['expected']['passes'], c['expected'].get('severity'))
                             for c in cases if c['slice'] == 'review')
         self.assertEqual(severities, [('a', False, 'P1'), ('a', True, 'none'), ('b', True, 'none')])
@@ -891,7 +891,7 @@ class EndToEndTests(StoreCase):
 
         shadows = {e['task']: e for e in self.events(kind='dispatch') if e['data']['role'] == 'qa_shadow'}
         self.assertEqual({t: (e['attempt'], e['data']['verdict'], e['data']['model']) for t, e in shadows.items()},
-                         {'a': (1, 'FAIL', 'gpt-6.1-sol'), 'b': (1, 'PASS', 'gpt-6.1-sol')})
+                         {'a': (1, 'FAIL', 'gpt-6.2-sol'), 'b': (1, 'PASS', 'gpt-6.2-sol')})
         [attempt_a] = self.attempts('a')
         self.assertEqual(shadows['a']['data']['shadow']['reviewed'], attempt_a['data']['reviewed_commit'])
         ended = {e['task']: e['data']['status'] for e in self.events(kind='event') if e['data']['name'] == 'shadow_review'}
@@ -1211,8 +1211,8 @@ class ShadowPickTests(unittest.TestCase):
 
 
 class PairsReportTests(StoreCase):
-    SOL_HIGH = dict(harness='codex', model='gpt-6.1-sol', effort='high')
-    SOL_MEDIUM = dict(harness='codex', model='gpt-6.1-sol', effort='medium')
+    SOL_HIGH = dict(harness='codex', model='gpt-6.2-sol', effort='high')
+    SOL_MEDIUM = dict(harness='codex', model='gpt-6.2-sol', effort='medium')
     OPUS_HIGH = dict(harness='claude', model='opus', effort='high')
 
     def pair(self, task, primary, shadow, status='done'):
@@ -1251,14 +1251,14 @@ class PairsReportTests(StoreCase):
         rep = pairs.report(export.Runs(export.Store(store.connect())))
         self.assertEqual((rep['pairs'], rep['by_kind']), (4, dict(effort=2, model=0, family=1, control=1)))
         rows = {r['kind']: r for r in rep['comparisons']}
-        self.assertEqual(rows['effort'], dict(kind='effort', a='gpt-6.1-sol:medium (codex)', b='gpt-6.1-sol:high (codex)',
+        self.assertEqual(rows['effort'], dict(kind='effort', a='gpt-6.2-sol:medium (codex)', b='gpt-6.2-sol:high (codex)',
                                               pairs=2, agree=1, agreement=0.5, ci=[0.095, 0.905], enough=False,
                                               only_a=1, only_b=1, tokens_ratio=2.5, time_ratio=2.5))
         self.assertEqual((rows['control']['a'], rows['control']['pairs'], rows['control']['agree'],
                           rows['control']['only_a'], rows['control']['only_b']),
-                         ('gpt-6.1-sol:high (codex)', 1, 0, 0, 1))
+                         ('gpt-6.2-sol:high (codex)', 1, 0, 0, 1))
         self.assertEqual((rows['family']['a'], rows['family']['b'], rows['family']['agree']),
-                         ('gpt-6.1-sol:high (codex)', 'opus:high (claude)', 1))
+                         ('gpt-6.2-sol:high (codex)', 'opus:high (claude)', 1))
 
 
 class RiskReportTests(StoreCase):
@@ -1539,6 +1539,47 @@ class ImportTests(StoreCase):
             self.assertEqual(importer.main(args), 0)
         self.assertEqual([e['task'] for e in self.events(kind='fractal_node')], ['task-1/root'])
 
+    def test_an_old_fractal_run_still_imports(self):
+        # The fixture of a run made with Fractal, which forge 0.23 removed: a plan that selected it
+        # (its tier pools under the old file name) and the state dir its runtime kept. Nothing
+        # writes these any more, and the importer still reads both.
+        state = Path(self.tmp.name) / 'state'
+        plan = Path(self.tmp.name) / 'old-fractal'
+        plan.mkdir()
+        (plan / 'dataset.uid').write_text('uid-old-fractal\n')
+        (plan / 'tasks.tsv').write_text('a\t-\tlow\ta.txt\tsol\topus\tA\n')
+        (plan / 'repo').write_text('/nonexistent/repo\n')
+        (plan / 'run_id').write_text('old-fractal\n')
+        (plan / 'goal.txt').write_text('goal\n')
+        (plan / 'fractal-selection.json').write_text(json.dumps(dict(enabled=True, run='run-' + '0' * 20)))
+        (plan / 'fractal-routing.json').write_text(json.dumps(dict(low=['sol'], high=['astra'])))
+        (plan / 'tasks' / 'a').mkdir(parents=True)
+        (plan / 'tasks' / 'a' / 'status').write_text('PASS\n')
+        task = state / 'forge' / 'fractal' / 'runs' / ('run-' + '0' * 20) / 'tasks' / 'task-1'
+        (task / 'nodes' / 'root').mkdir(parents=True)
+        (task / 'request.json').write_text(json.dumps(dict(repo='/nonexistent/repo', output=str(plan / 'tasks' / 'a'))))
+        (task / 'nodes' / 'root' / 'node.json').write_text(json.dumps(dict(id='root', iteration=1, status='completed')))
+        (task / 'outcome.json').write_text(json.dumps(dict(acceptance='pass')))
+        from forge_dataset import importer
+        args = type('A', (), dict(paths=[str(plan)], registry=False, fractal=True, ledger=[], include_temp=True,
+                                  dry_run=False))()
+        with patch.dict(os.environ, {'XDG_STATE_HOME': str(state)}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(importer.main(args), 0)
+        [planned] = self.events(kind='plan')
+        self.assertEqual(planned['data']['fractal_selection']['enabled'], True)
+        self.assertEqual(planned['data']['pools'], dict(low=['sol'], high=['astra']))
+        self.assertEqual([e['task'] for e in self.events(kind='fractal_node')], ['task-1/root'])
+        self.assertEqual(self.errors(), '')
+        # A plan made since has no such key: nothing writes the selection any more.
+        (plan / 'fractal-selection.json').unlink()
+        (plan / 'fractal-routing.json').rename(plan / 'dwarf-routing.json')
+        (plan / 'goal.txt').write_text('another goal\n')
+        with patch.dict(os.environ, {'XDG_STATE_HOME': str(state)}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(importer.main(args), 0)
+        latest = self.events(kind='plan')[-1]
+        self.assertNotIn('fractal_selection', latest['data'])
+        self.assertEqual(latest['data']['pools'], dict(low=['sol'], high=['astra']))
+
 
 class MemoryTests(StoreCase):
     def test_curation_and_cap_evictions_are_recorded_with_their_reasons(self):
@@ -1598,26 +1639,6 @@ class JevCaptureTests(StoreCase):
         with patch.dict(os.environ, dict(env, FORGE_JEV_FIXTURES=str(fixtures_dir))):
             self.assertIsNotNone(client.ask({'diff': 'x'}, qs, site='jev-drift', run_dir=run))
         self.assertEqual(len(self.events(kind='jev')), 1)
-
-
-class FractalCaptureTests(StoreCase):
-    def test_steps_captured_from_many_threads_are_each_recorded_once(self):
-        task = Path(self.tmp.name) / 'runs' / 'run-x' / 'tasks' / 'task-1'
-        task.mkdir(parents=True)
-        (task / 'request.json').write_text(json.dumps(dict(repo='/r', output='/o')))
-        steps = [task / 'nodes' / 'implementation' / 'steps' / ('%032x' % i) for i in range(16)]
-        for step in steps:
-            step.mkdir(parents=True)
-        node = dict(id='implementation', iteration=0, model='sol', status='active')
-        threads = [threading.Thread(target=capture.fractal_step, args=(task, node, step),
-                                    kwargs=dict(phase='implementation', iteration=0, rc=0, cost=None, resolved='m'))
-                   for step in steps]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        self.assertEqual(len(self.events(kind='fractal_step')), 16)
-        self.assertEqual(self.errors(), '')
 
 
 class ReviewerSessionTests(StoreCase):
@@ -2007,7 +2028,7 @@ class ExportStateIdentityTests(StoreCase):
                  data=dict(status='FAIL', wall_started=1100, dwarf='sol:high', qa='opus:high')),
             dict(rid='d1', kind='dispatch', src='import', repo='fixture', run='run-1', mode='parallel',
                  task='a', attempt=1, ts=1100,
-                 data=dict(role='dwarf', model='gpt-6.1-sol', effort='high', harness='codex')),
+                 data=dict(role='dwarf', model='gpt-6.2-sol', effort='high', harness='codex')),
             dict(rid='q1', kind='dispatch', src='import', repo='fixture', run='run-1', mode='parallel',
                  task='a', attempt=1, ts=1100,
                  data=dict(role='qa', model='opus', effort='high', harness='claude', verdict='FAIL')),
@@ -2017,7 +2038,7 @@ class ExportStateIdentityTests(StoreCase):
                            blobs=dict(retry_findings=blob(findings)))),
             dict(rid='d2', kind='dispatch', src='import', repo='fixture', run='run-1', mode='parallel',
                  task='a', attempt=2, ts=1200,
-                 data=dict(role='dwarf', model='gpt-6.1-sol', effort='high', harness='codex')),
+                 data=dict(role='dwarf', model='gpt-6.2-sol', effort='high', harness='codex')),
             dict(rid='q2', kind='dispatch', src='import', repo='fixture', run='run-1', mode='parallel',
                  task='a', attempt=2, ts=1200,
                  data=dict(role='qa', model='opus', effort='high', harness='claude', verdict='PASS')),
@@ -2040,7 +2061,7 @@ class ExportStateIdentityTests(StoreCase):
             plan_tasks=[dict(id='sib', title='Sibling ' + 'T' * 112, files='s.txt', deps='-')],
             file_excerpts={'a.txt': 'print(1)\n', 'b.txt': '(does not exist yet)'},
             memory=memory,
-            dwarf=dict(model='gpt-6.1-sol', effort='high', harness='codex'),
+            dwarf=dict(model='gpt-6.2-sol', effort='high', harness='codex'),
             reviewer=dict(model='opus', effort='high', harness='claude'),
             size=dict(prompt_chars=58, declared_files=2, plan_tasks=2, deps=1, decompose_level='low')))
         self.assertEqual(routing['questions']['first_pass'], dict(
@@ -2102,7 +2123,9 @@ class IndependenceTests(unittest.TestCase):
                     if 'forge-dataset.py' in line:
                         # The reads: run's advisory forecast and plan's slow-effort notes, printed to the
                         # operator only; the end of a run's outcome harvest writes outcomes and prints nothing.
+                        # `plan` is capture too: the record of a split task's sub-plan, and of its plan again.
                         self.assertRegex(line, r'forge-dataset\.py" (event|invocation|forecast "\$1" --run 2>/dev/null|'
+                                               r'plan "\$1" >/dev/null 2>&1 \|\| true$|'
                                                r'slow-notes "\$PLAN" 2>/dev/null \|\| true$|'
                                                r'outcomes --repo "\$repo" --deadline "\$limit" --quiet \\$)', str(path))
                     if '-m forge_dataset' in line:
@@ -2174,8 +2197,8 @@ class IndependenceTests(unittest.TestCase):
             self.assertIn(path.name, allowed, path)
             for line in text.splitlines():
                 if 'forge_dataset' in line and 'import' in line:
-                    self.assertRegex(line, r'from forge_dataset(\.capture)? import (capture|point|jev|fractal_step|'
-                                           r'fractal_outcome|mint_run_uid)|from forge_dataset\.cli import main|'
+                    self.assertRegex(line, r'from forge_dataset(\.capture)? import (capture|point|jev|'
+                                           r'mint_run_uid)|from forge_dataset\.cli import main|'
                                            r'from forge_dataset import DatasetError, data_home, dataset_dir, enabled, '
                                            r'harvest, importer, record, record_strict|'
                                            r'from forge_dataset import data_home$', str(path))
@@ -2218,7 +2241,7 @@ class SideDispatchHarvestTests(StoreCase):
         (attempt / 'metrics.json').write_text(json.dumps(dict(
             role=role, wall_started=1.0, exit_code=0, harness='codex', elapsed_s=dict(total=1),
             input_tokens=tokens[0], cached_input_tokens=tokens[1], output_tokens=tokens[2])))
-        (attempt / (role + '.resolved')).write_text('alias=sol\nharness=codex\nmodel=gpt-6.1-sol\neffort=low\n')
+        (attempt / (role + '.resolved')).write_text('alias=sol\nharness=codex\nmodel=gpt-6.2-sol\neffort=low\n')
         (attempt / (role + '.last')).write_text('done\n')
         (attempt / (role + '.prompt')).write_text('read this\n')
         return attempt

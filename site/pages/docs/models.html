@@ -19,6 +19,7 @@ station: plan
   </tbody>
 </table>
 <p>The <strong>alias</strong> comes from forge's registry, <code>registry.tsv</code>: today <code>sol</code>, <code>astra</code>, <code>terra</code>, <code>luna</code>, <code>opus</code>, <code>sonnet</code>, <code>fable</code>, <code>haiku</code>, <code>gemini</code>, <code>gemini-pro</code>, <code>grok</code>, <code>kimi</code>, <code>glm</code>, <code>qwen</code> and a few more. Each alias's first row is its default CLI. forge never guesses a CLI for a model it doesn't know: that guess could spend quota on the wrong provider.</p>
+<p>An alias is one model on every CLI. Where a CLI serves only an older version, that version has an alias of its own, such as <code>opus-4.6</code> on Antigravity, so <code>opus</code> never quietly runs something else. On claude and openclaude, <code>opus</code>, <code>sonnet</code>, <code>haiku</code> and <code>fable</code> run an exact model, not whatever the CLI's own name points to that day. The approval table lists the model each spec runs today (<code>sol:high  gpt-6.2-sol on codex</code>), so a moved alias is never a surprise.</p>
 
 <h2>Effort, and when forge lowers it</h2>
 <table>
@@ -67,7 +68,7 @@ forge config profile use mine                           <span class="c"># make i
 <h2>Teaching forge a new model</h2>
 <p>Add one line to <code>registry.tsv</code>: alias, CLI, model id, efforts, and optionally a timeout. Nothing else changes.</p>
 <pre><span class="c"># alias   harness     model          effort     [timeout]</span>
-sol       codex       gpt-6.1-sol    &lt;=ultra
+sol       codex       gpt-6.2-sol    &lt;=ultra
 gemini-pro antigravity gemini-3.1-pro low,high
-opus      antigravity claude-opus-4-6-thinking none</pre>
+opus-4.6  antigravity claude-opus-4-6-thinking none</pre>
 <p><code>&lt;=X</code> means any effort up to X, <code>a,b</code> exactly those, <code>none</code> takes no effort flag, <code>-</code> passes it through unchecked.</p>

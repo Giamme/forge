@@ -34,12 +34,13 @@ import time
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
+import forge_legacy  # noqa: E402
 
 # Plan options that travel with a rerun, so it is judged the way the original was. Not the ones
 # `plan` writes itself (routing, Jev's frozen selection) or that a fresh plan decides (exploration).
 OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'reviewer_session_rate', 'reviewer_session_tasks', 'implementer_session', 'fast',
-                'pre_review_tests', 'pre_review_parallel', 'qa_threshold', 'timeout', 'verify_retries', 'verify_cmd',
-                'verify_parallel', 'setup_cmd', 'final_qa', 'shadow_qa', 'shadow_rate', 'escalate_after', 'retry_per_model', 'fail_first', 'profile.json',
+                'pre_review_tests', 'pre_review_parallel', 'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd',
+                'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa', 'shadow_qa', 'shadow_rate', 'escalate_after', 'retry_per_model', 'fail_first', 'profile.json',
                 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
                 'groups.tsv', 'groups.frozen', 'group_max_tasks', 'group_max_diff_kb', 'after')
 # The feature files are rewritten from the source's effective settings (copy_plan), not only copied.
@@ -81,16 +82,6 @@ def table(path: Path) -> list:
     return rows
 
 
-def fractal_enabled(plan: Path) -> bool:
-    raw = text(plan / 'fractal-selection.json')
-    if not raw:
-        return False
-    try:
-        return json.loads(raw).get('enabled') is not False
-    except (ValueError, AttributeError):
-        return True
-
-
 def source(run_dir: str) -> dict:
     """The plan a rerun starts from, or a Refusal saying what is missing."""
     plan = Path(run_dir).resolve()
@@ -108,9 +99,8 @@ def source(run_dir: str) -> dict:
                       'to rerun from (use it as it is: forge-parallel.sh run)' % plan)
     if git(repo, 'rev-parse', '--verify', '--quiet', base + '^{commit}')[0] != 0:
         raise Refusal('the commit %s that the run started from is not in %s any more' % (base[:7], repo))
-    if fractal_enabled(plan):
-        raise Refusal('this plan runs under Fractal, which binds each task to output paths under the plan directory; '
-                      'a Fractal-backed plan cannot be rerun')
+    if forge_legacy.was_fractal(plan):
+        raise Refusal(forge_legacy.refusal('this plan') + ' It cannot be rerun.')
     running = [r['id'] for r in rows if text(plan / 'tasks' / r['id'] / 'status') == 'RUNNING']
     if running:
         raise Refusal('task %s is RUNNING (or a run was killed); let it finish, or settle it with '

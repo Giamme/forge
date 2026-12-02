@@ -306,6 +306,7 @@ def validate_body(body):
     shapes = {'set': ({'action', 'key', 'value', 'task'}, ('key', 'value')),
               'pin': ({'action', 'task', 'spec'}, ('task', 'spec')),
               'unpin': ({'action', 'task'}, ('task',)),
+              'models': ({'action', 'tier', 'dwarf', 'qa'}, ('tier',)),
               'retry': ({'action', 'task', 'dwarf'}, ('task',)),
               'drain': ({'action'}, ()),
               'resume': ({'action'}, ()),
@@ -321,6 +322,12 @@ def validate_body(body):
         tail += ['--task', _text(body, 'task')]
     if action == 'retry' and 'dwarf' in body:
         tail += ['--dwarf', _text(body, 'dwarf')]
+    if action == 'models':
+        if 'dwarf' not in body and 'qa' not in body:
+            raise BadBody('models needs dwarf, qa or both')
+        for role in ('dwarf', 'qa'):
+            if role in body:
+                tail += ['--' + role, _text(body, role)]
     if action == 'stop' and 'now' in body:
         if not isinstance(body['now'], bool):
             raise BadBody('now must be true or false')
@@ -1452,6 +1459,43 @@ def _scheduler_live(path):
     return forge_proc.pid_alive(pid)
 
 
+def _task_text(ctx, allowed=('text',)):
+    """The stripped `text` of a task message body as UTF-8 bytes (an answer, a steer message), or BadBody."""
+    body = _body_object(ctx, allowed)
+    text = body.get('text')
+    if not isinstance(text, str):
+        raise BadBody('text must be a string')
+    text = text.strip()
+    if '\x00' in text:
+        raise BadBody('text must not contain a NUL')
+    if not 1 <= len(text) <= MAX_TASK_ANSWER:
+        raise BadBody(f'text must be 1 to {MAX_TASK_ANSWER} characters')
+    try:
+        return text.encode('utf-8')
+    except UnicodeEncodeError:
+        raise BadBody('text must be valid text')
+
+
+def _task_steer(ctx):
+    """POST `{text, now?}`: `forge control steer <plan> <id> --file - --actor ui --json`, the text on stdin (#134).
+    The message waits in the task's steer.jsonl for its next implementer attempt; nothing is started. With `now`
+    true it goes to the running implementer instead (#252: `--now`), refused when none runs live."""
+    ctx.route = 'steer'
+    task = ctx.parts[0]
+    try:
+        stdin = _task_text(ctx, ('text', 'now'))
+        now = ctx.body.get('now', False)
+        if not isinstance(now, bool):
+            raise BadBody('now must be true or false')
+    except BadBody as exc:
+        return _invalid(str(exc))
+    path = ctx.locate(('plan',))
+    if path is None:
+        return 404, {'error': 'not found'}
+    return ctx.locked(lambda: ctx.call('control', 'steer', path, task, '--file', '-', '--actor', 'ui', '--json',
+                                       *(('--now',) if now else ()), stdin=stdin))
+
+
 def _task_answer(ctx):
     """POST `{text}`: `forge control retry <plan> <id> --answer-file - --actor ui --json`, the text on stdin.
 
@@ -1459,19 +1503,7 @@ def _task_answer(ctx):
     ctx.route = 'answer'
     task = ctx.parts[0]
     try:
-        body = _body_object(ctx, ('text',))
-        text = body.get('text')
-        if not isinstance(text, str):
-            raise BadBody('text must be a string')
-        text = text.strip()
-        if '\x00' in text:
-            raise BadBody('text must not contain a NUL')
-        if not 1 <= len(text) <= MAX_TASK_ANSWER:
-            raise BadBody(f'text must be 1 to {MAX_TASK_ANSWER} characters')
-        try:
-            stdin = text.encode('utf-8')
-        except UnicodeEncodeError:
-            raise BadBody('text must be valid text')
+        stdin = _task_text(ctx)
     except BadBody as exc:
         return _invalid(str(exc))
     path = ctx.locate(('plan',))
@@ -1646,7 +1678,6 @@ def _findings_action(ctx):
     `--text-file`). `findings_lock` makes a second write 409 `busy`. Exit 3 is 409 with the CLI's
     message. A successful call drops the project screen's issues listings and its run cache.
     """
-    from forge_ui import projects
     op = ctx.parts[0]
     ctx.route = 'findings ' + op
     try:
@@ -1971,6 +2002,7 @@ ROUTES = [
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/issues/dismiss'), _issues_dismiss),
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/delete'), _delete),
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,127})/answer'), _task_answer),
+    ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,127})/steer'), _task_steer),
     ('POST', re.compile(r'/api/worktrees/remove()'), _worktrees_remove),
     ('POST', re.compile(r'/api/storage/compact()'), _storage_compact),
     ('POST', re.compile(r'/api/projects/([0-9a-f]{8})/memories/forget'), _memories_forget),

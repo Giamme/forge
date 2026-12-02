@@ -7,13 +7,6 @@ Everything below was verified by running the CLIs on this machine, not read from
 several of these behaviours are undocumented and a few contradict what the `--help` text
 implies.
 
-Fractal uses this same dispatcher for all six harnesses through its `agents.py` bridge.
-It is an optional execution backend, not a seventh model harness or a replacement for
-`alias:effort:harness`. The same effort and permission rules apply to each fresh nested
-work step. Use `./forge fractal doctor --spec SPEC` for runtime and advertised capability
-checks; authentication and live provider availability still require an explicitly requested
-provider test. See [Fractal execution](fractal.md).
-
 ## Contents
 
 - [At a glance](#at-a-glance)
@@ -47,7 +40,9 @@ disables), else the optional `timeout` column of the model's registry row, else 
 `timeout=` and `timeout_source=`). A killed dispatch exits `7`, unless claude or openclaude had
 already given its final result and only an open background task kept it up: that result stands,
 whether the watchdog or `FORGE_RESULT_GRACE` (default 1800 s of silence after it; `0` = off) ended
-it, and `<role>.settled` records which (see [commands](../docs/commands.md)).
+it, and `<role>.settled` records which (see [commands](../docs/commands.md)). A live-steered
+implementer (#252) keeps its input open, so with no background task open it is ended after
+`FORGE_LIVE_GRACE` (default 10 s), recorded as `ended_by=live`.
 
 **Infrastructure failures exit `8`.** After the backend exits, `forge-runtime.py classify` reads
 the dispatch log (never `<role>.last`, which is only created afterwards): claude/openclaude/grok
@@ -67,7 +62,7 @@ Implementation notes worth keeping, because they were arrived at the hard way: t
 started with `exec` inside its subshell, so the pid forge holds is the backend itself rather than
 a wrapper it would be useless to kill. macOS has no `setsid` binary, so the harness is launched
 through `forge-guard.py session` (python's `os.setsid()` then `exec`, same pid, pgid == pid)
-unless `FORGE_ORPHAN_GUARD=off` or the run is Fractal. That gives a process group to signal as a
+unless `FORGE_ORPHAN_GUARD=off`. That gives a process group to signal as a
 unit: the watchdog (TERM, then KILL for a CLI that traps TERM) and the exit trap signal the whole
 group in addition to `pkill -P`, and after a normal exit `forge-guard.py reap` lists and stops
 anything still alive in it (`<role>.orphans`). Tools can leave the group (codex runs commands in
@@ -265,7 +260,7 @@ yolo. This is the one harness where the non-yolo dwarf genuinely cannot verify i
 | `gemini-3.7-flash`, `-3.6-flash`, `-3.5-flash` | `low`, `medium`, `high` |
 | `gemini-3.1-pro` | `low`, `high` — **no medium** |
 | `gpt-oss-120b` | `medium` only |
-| `claude-sonnet-4-6`, `claude-opus-4-6-thinking` | none; passing `--effort` errors |
+| `claude-sonnet-4-6`, `claude-opus-4-6-thinking` (aliases `sonnet-4.6`, `opus-4.6`) | none; passing `--effort` errors |
 
 Two traps here. `agy models` lists effort-suffixed ids (`gemini-3.7-flash-low`), but a
 suffixed id **conflicts** with `--effort`: *"--model gemini-3.7-flash-low conflicts with
@@ -303,8 +298,8 @@ grok --model <model> --prompt-file <prompt> --output-format streaming-messages-j
 
 The xAI Grok Build CLI, signed in with `grok login` (or `XAI_API_KEY`); `grok models` lists
 what the account can use and each model's efforts live in `~/.grok/models_cache.json`. The
-`grok` alias runs `grok-4.7` here and keeps its opencode route (`grok:high:opencode`, 4.6 via
-GitHub Copilot) as a second row.
+`grok` alias runs `grok-4.7` here. Grok 4.6 through GitHub Copilot on opencode is a different
+model, so it has its own alias, `grok-4.6` (an alias is one model on every harness).
 
 - **A headless run cannot ask, so it refuses and exits 0.** In the default mode an edit that
   needs approval is skipped with `permission required: Edit calc.py was not run` on stderr:

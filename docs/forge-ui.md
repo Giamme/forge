@@ -60,7 +60,7 @@ Claude's session file on this machine.
 
 The *Verification* node opens the run's verification in the inspector. While it runs you see
 for how long, the step a lane announced (`::forge step`, see
-[verification lanes](../references/decompose.md#execution-checks-and-integration-verification))
+[verification lanes](../references/decompose-integration.md#execution-checks-and-integration-verification))
 and its last printed line, a warning after five minutes with no output, and the live output of
 the lane that printed last (or of the one you choose). Once it fails, the failing tests come
 first, by lane and marked new or known (from the lanes' JUnit or TAP reports), each with its
@@ -79,6 +79,10 @@ has said nothing for five minutes. A task that is not running says why: the task
 running task it shares files with, no free slot, a drain or stop, an infrastructure pause with
 its countdown, or the retry policy's stop with the split it proposes. The run's inspector says
 what the scheduler is doing and how many tasks wait on what.
+
+A run whose scheduler died (a crash, a killed terminal) reads as stopped: the tasks it left running
+show as `INTERRUPTED`, *stopped: no live scheduler*, with `forge handoff resume <plan>` to pick it
+up; the clock stops, Projects no longer counts the run as live and its worktrees are no longer in use.
 
 A run with `groups.tsv` shows a Groups block after the task table. Each row is the group's title
 and goal, "one review" or "per-task review", its reviewer and its members. A review group's
@@ -110,6 +114,9 @@ already started` when the task had already started. The marker's reason (`change
 `dependent`) is the badge's tooltip. The summaries switch sits with that list.
 A run with a retro report or notes shows a Retro section in its run details: the note counts on one line,
 then the report, collapsed.
+A run someone drove with `forge handoff` shows a Handoff section there too: the driver (harness,
+session, since when, last seen, and *stale* once it is over 12 hours old, when another session may
+claim the run), then the session notes, newest first.
 
 A task that stopped `NEEDS_INPUT` opens *Waiting for you*: the question from `tasks/<id>/needs_input.md`,
 and a `forge-parallel.sh retry … --answer` command to copy. On a plan, when the server can write, an
@@ -138,6 +145,19 @@ shows which of its findings the sweep took and where they stand. The run's *Fini
 the sweep fixed and lists what it left for `forge issues`, with each reason.
 
 A review the reviewer passed but forge failed, because it listed a blocking CONFIRMED finding, shows a red `forge: FAIL (reviewer said PASS)` chip in the *Review findings* section.
+
+A task that was [split into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) has a
+*Decomposition* section: the decision (split, kept whole, or kept whole at a limit), who made it
+(the planner, you, or the run with `--auto-split`) and its reason, then every subtask below it
+as a tree, through every level. Each node shows its status, model, difficulty, attempts and
+tokens (forge records tokens, not prices) and links to its diff; a node opens as a task of its
+own, with its attempts, reviews and controls. The section says whether the subtasks' work is on
+the task's branch yet, which subtasks the task is waiting for, and whether the split started
+over from the task's base. Rest the pointer on a decision to read what it means. A task the
+planner kept whole shows the reason it gave; a task nobody decided about shows nothing. The
+run's details show the limits every split works within and how much of the run was split, and,
+for a goal larger than one plan, which stage this plan is and the stages after it. A sub-plan is
+not listed among the runs: it opens from its task, and links back to it.
 
 ### Controls
 
@@ -231,8 +251,8 @@ press the button, with no dry run. The HTTP shapes are in
   Each asks you to confirm first, with no dry run; the confirm names the checkouts and, for an edit,
   the old text and the new. Add and edit are documented with
   [`forge memory forget`](commands.md#forge-memory-forget). Under `--read-only` the tab still shows
-  the learnings, hides the checkboxes, Forget, Add and Edit, and shows the `forge memory` commands
-  to copy. Reachable from the header, a run's repository name and each map district.
+  the learnings, hides the checkboxes, Forget, Add and Edit, and gives each row a *Commands*
+  button that shows its `forge memory edit` and `add` commands to copy, one row at a time. Reachable from the header, a run's repository name and each map district.
 - **Disk (`#/disk`):** what forge takes on disk in every repository it has runs for (each run dir's
   review snapshots, logs and anything forge does not create, each run's worktree folder, the data home),
   what can go without losing a run, and the command that takes it back (`forge runs compact --logs`),
@@ -283,6 +303,15 @@ press the button, with no dry run. The HTTP shapes are in
 - **Summaries:** a switch above a plan's task table turns summaries on or off for the run. A task's own
   switch, in its Summary section, sets it to *On*, *Off* or *Inherit* (the run's setting). Each change is
   confirmed first. Turning them on for a finished run starts `forge summarize` in the background.
+  Beside the run's switch, the model they use (or *no model set*) and a field that sets the run's own
+  (`forge control set summaries-model`): a planned run never reads `forge config set summaries.model`
+  again, and *On* is refused, with that reason, while the run has no model.
+- **Message for the next attempt:** a task that has not merged has a box that queues a message for its
+  next implementer attempt (`forge control steer`), and lists the ones waiting. It starts nothing. An
+  attempt that got messages has a *steered* mark on its line of the attempt trail. While the task's
+  claude or openclaude implementer runs live, the box also has *Send now* (`forge control steer
+  --now`), which gives it the message at its next tool call, and the conversation shows each message
+  sent that way where the implementer took it in (*Your message*, *sent live*).
 - **Brief answers and proposals:** each brief question in a task's inspector has an answer box, and *Send* records the
   answer (`forge brief answer`, logged as `ui`). A late answer, given after the task started, shows the
   CLI's notice under its question. An answered parked `wave` or `plan` question has *Propose a change*
@@ -304,7 +333,7 @@ button stays (worktree commands, compact commands, the `forge findings` and `for
 commands, the triage commands, and the `retry --answer` command on a waiting task). `FORGE_UI_READONLY=1 forge ui open` starts such a
 server, and the launcher never reuses a server running in the other mode; it replaces it.
 
-Also: replay, critical path, Fractal child-task trees, quick jump (Ctrl K, ⌘K on a Mac, or
+Also: replay, critical path, the tree of a split task's subtasks, quick jump (Ctrl K, ⌘K on a Mac, or
 `/`), a bell for runs that finish or fail, failed tasks and final-review verdicts (with opt-in
 browser notifications), and a run exported as one HTML file that opens without forge-ui, with
 prompts, diffs and local paths left out unless you choose them.

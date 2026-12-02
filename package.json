@@ -1,6 +1,6 @@
 {
   "name": "@giamme/forge",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Multi-model coding with a reviewer that reads the code: plan, build in parallel worktrees, review every real diff, merge only what passes.",
   "keywords": ["claude-code", "codex", "opencode", "agent-skill", "code-review", "multi-model"],
   "license": "MIT",
@@ -8,6 +8,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/Giamme/forge.git" },
   "homepage": "https://giamme.github.io/forge/",
   "bin": { "forge": "bin/forge.js" },
+  "scripts": { "test": "bash tests/check.sh", "lint": "ruff check ." },
   "os": ["darwin", "linux", "win32"],
   "files": [
     "forge",

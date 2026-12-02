@@ -37,7 +37,8 @@ class ControlTests(unittest.TestCase):
         (self.plan / 'tasks.tsv').write_text(TASKS)
         self.stub = self.base / 'doctor.sh'
         self.stub.write_text(STUB); self.stub.chmod(0o755)
-        self.env = dict(os.environ, FORGE_DATASET='off', FORGE_CONTROL_DOCTOR=str(self.stub))
+        self.env = dict(os.environ, FORGE_DATASET='off', FORGE_CONTROL_DOCTOR=str(self.stub),
+                        XDG_CONFIG_HOME=str(self.base / 'config'))   # no user feature settings but a test's own
 
     def run_control(self, *args, env=None, timeout=60):
         return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True,
@@ -91,8 +92,8 @@ class ControlTests(unittest.TestCase):
         self.put('control.log', json.dumps({'at': 1.0, 'actor': 'cli', 'task': None}) + '\nnot json\n'
                  + json.dumps({'at': 2.0, 'actor': 'ui', 'task': 'a'}) + '\n')
         shown = self.show()
-        self.assertEqual((shown['plan'], shown['run_id'], shown['live'], shown['fractal']),
-                         (str(self.plan), 'r-7', False, False))
+        self.assertEqual((shown['plan'], shown['run_id'], shown['live'], shown['removed']),
+                         (str(self.plan), 'r-7', False, None))
         self.assertEqual(shown['run'], dict(qa_threshold='P2', qa_threshold_source='set', timeout=90, escalate_after=3, escalate_effort='off',
                                             verify_retries=1, retry_budget=None, infra_budget=None, infra_backoff='exp:60',
                                             infra_fallback='off', max_parallel=None, drained=False, stopping=None,
@@ -130,11 +131,11 @@ class ControlTests(unittest.TestCase):
 
     def test_an_infra_task_shows_its_cause_in_the_table_and_its_stop_in_json(self):
         self.put('tasks/a/status', 'INFRA\n')
-        self.put('tasks/a/infra.txt', 'class=budget\nharness=codex\nmodel=gpt-6.1-sol\nstage=dwarf\nrc=1\n')
+        self.put('tasks/a/infra.txt', 'class=budget\nharness=codex\nmodel=gpt-6.2-sol\nstage=dwarf\nrc=1\n')
         self.assertRegex(self.ok('show', self.plan).stdout, r'\ba\s+INFRA \(budget\)\s')
         shown = self.show()
         self.assertEqual(shown['tasks']['a']['infra'],
-                         dict(cause='budget', harness='codex', model='gpt-6.1-sol', stage='dwarf', reset_at=None,
+                         dict(cause='budget', harness='codex', model='gpt-6.2-sol', stage='dwarf', reset_at=None,
                               needs_you=True, hint='add credits, or check the billing of codex'))
         self.assertNotIn('infra', shown['tasks']['b'])          # only an INFRA task carries a stop
 
@@ -460,17 +461,26 @@ class ControlTests(unittest.TestCase):
 
     # ------------------------------------------------------------------------------------ pins
 
-    def test_a_pin_on_a_merged_task_or_a_fractal_plan_is_refused(self):
+    def test_a_pin_on_a_merged_task_is_refused(self):
         self.put('tasks/b/merged', '')
         self.assertIn('MERGED', self.code(3, 'pin', self.plan, 'b', 'sol:high:codex').stderr)
         self.assertIn('MERGED', self.code(3, 'set', self.plan, 'qa-threshold', 'P1', '--task', 'b').stderr)
         self.code(3, 'unpin', self.plan, 'b')
         self.assertFalse((self.plan / 'tasks/b/escalation.pin').exists())
+
+    def test_an_old_fractal_plan_is_shown_and_never_changed(self):
+        # A plan made with Fractal, which forge 0.23 removed: `show` reads it, every change is refused.
         self.put('fractal-selection.json', json.dumps({'enabled': True}))
-        self.assertIn('Fractal', self.code(3, 'pin', self.plan, 'a', 'sol:high:codex').stderr)
-        self.assertTrue(self.show()['fractal'])
-        self.ok('set', self.plan, 'qa-threshold', 'P1', '--task', 'a')   # only pins are Fractal-refused
-        self.put('fractal-selection.json', json.dumps({'enabled': False}))
+        self.assertEqual(self.show()['removed'], 'Fractal')
+        self.assertIn('made with Fractal, which forge 0.23 removed', self.ok('show', self.plan).stdout)
+        for args in (('pin', self.plan, 'a', 'sol:high:codex'), ('set', self.plan, 'qa-threshold', 'P1', '--task', 'a'),
+                     ('set', self.plan, 'timeout', '60'), ('retry', self.plan, 'a')):
+            refused = self.code(3, *args).stderr
+            self.assertIn('made with Fractal, which forge 0.23 removed', refused, args)
+            self.assertIn('Start a new run', refused, args)
+        self.assertFalse((self.plan / 'tasks/a/escalation.pin').exists())
+        self.put('fractal-selection.json', json.dumps({'enabled': False}))   # a plan that declined it is an ordinary plan
+        self.assertIsNone(self.show()['removed'])
         self.ok('pin', self.plan, 'a', 'sol:high:codex')
 
     def test_a_valid_pin_is_written_a_failing_one_is_refused_and_unpin_removes_it(self):
@@ -511,6 +521,75 @@ class ControlTests(unittest.TestCase):
                                                    previous='sol:xhigh:codex'))
         self.assertIsNone(unpinned['controls']['tasks']['a']['pin'])
         self.assertEqual([e['actor'] for e in self.log()], ['ui', 'ui'])
+
+    # ------------------------------------------------------------------------------------ models per tier (#169)
+
+    def tiered(self):
+        (self.plan / 'tasks.tsv').write_text(
+            '# id\tdeps\tdifficulty\tfiles\tdwarf\tqa\ttitle\n'
+            'l1\t-\tlow\tsrc\tsol:high\topus\tOne\n'
+            'l2\t-\tlow\tsrc\tscript\topus\tTwo\n'
+            'l3\t-\tlow\tsrc\tsol\topus\tThree\n'
+            'l4\t-\tlow\tsrc\tsol\topus\tFour\n'
+            'm1\t-\tmedium\tsrc\tsol\topus\tFive\n'
+            'h1\t-\thigh\tsrc\tsol\topus\tSix\n')
+        self.put('tasks/l3/status', 'RUNNING\n')
+        self.put('tasks/l3/attempt', '1\n')
+        self.put('tasks/l4/merged', '')
+
+    def columns(self):
+        rows = [line.split('\t') for line in (self.plan / 'tasks.tsv').read_text().splitlines() if not line.startswith('#')]
+        return {r[0]: (r[4], r[5]) for r in rows}
+
+    def test_models_changes_only_the_not_started_tasks_of_the_tier_and_hands_out_a_pool_in_order(self):
+        self.tiered()
+        done = json.loads(self.ok('models', self.plan, 'low', '--dwarf', 'astra:xhigh,haiku', '--qa', 'sonnet',
+                                  '--actor', 'ui', '--json').stdout)
+        self.assertEqual(self.columns(), {'l1': ('astra:xhigh', 'sonnet'), 'l2': ('script', 'sonnet'),
+                                          'l3': ('sol', 'opus'), 'l4': ('sol', 'opus'),
+                                          'm1': ('sol', 'opus'), 'h1': ('sol', 'opus')})
+        self.assertEqual([t['task'] for t in done['tasks']], ['l1', 'l2'])
+        self.assertEqual(done['kept'], {'l3': 'RUNNING', 'l4': 'MERGED'})
+        self.assertEqual(done['changed'], dict(action='models', task=None, key='low', value='dwarf=astra:xhigh,haiku;qa=sonnet',
+                                               previous=None))
+        self.assertEqual(done['controls']['tiers']['low'], dict(tasks=4, pending=2, dwarf=['astra:xhigh'], qa=['sonnet']))
+        [entry] = self.log()
+        self.assertEqual((entry['actor'], entry['action'], entry['key'], entry['tasks']), ('ui', 'models', 'low', ['l1', 'l2']))
+        calls = Path(str(self.stub) + '.calls').read_text().splitlines()
+        self.assertEqual(calls, ['--spec astra:xhigh --role dwarf', '--spec haiku --role dwarf', '--spec sonnet --role qa'])
+
+    def test_a_pool_alternates_across_the_tier(self):
+        self.tiered()
+        self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')
+        (self.plan / 'tasks/l3/status').unlink(); (self.plan / 'tasks/l3/attempt').unlink()
+        self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')
+        self.assertEqual([self.columns()[t][0] for t in ('l1', 'l2', 'l3')], ['astra', 'script', 'haiku'])
+
+    def test_models_refuses_a_bad_tier_a_bad_spec_no_role_and_a_fractal_plan_and_changes_nothing(self):
+        self.tiered()
+        before = (self.plan / 'tasks.tsv').read_text()
+        self.code(2, 'models', self.plan, 'huge', '--dwarf', 'sol')
+        self.code(2, 'models', self.plan, 'low')
+        self.code(2, 'models', self.plan, 'low', '--dwarf', 'sol,,astra')
+        self.code(2, 'models', self.plan, 'low', '--qa', 'sol high')
+        self.assertIn('bad:spec:x', self.code(3, 'models', self.plan, 'low', '--dwarf', 'sol,bad:spec:x').stderr)
+        self.put('fractal-selection.json', json.dumps({'enabled': True}))
+        self.assertIn('Fractal', self.code(3, 'models', self.plan, 'low', '--dwarf', 'sol').stderr)
+        self.assertEqual((self.plan / 'tasks.tsv').read_text(), before)
+        self.assertEqual(self.log(), [])
+
+    def test_models_that_change_nothing_are_not_logged(self):
+        self.tiered()
+        out = self.ok('models', self.plan, 'medium', '--dwarf', 'sol').stdout
+        self.assertIn('nothing logged', out)
+        self.assertEqual(self.log(), [])
+
+    def test_show_names_the_model_each_spec_runs_and_carries_the_registry(self):
+        shown = self.show()
+        self.assertEqual(shown['models']['astra:xhigh:codex'], 'gpt-6.2-astra on codex')
+        self.assertEqual(shown['registry']['sol'][0], ['codex', 'gpt-6.2-sol'])
+        self.assertEqual(shown['tiers']['high'], dict(tasks=1, pending=1, dwarf=['sol:high:codex'], qa=['astra:xhigh:codex']))
+        self.assertIn('gpt-6.2-sol on codex', self.ok('pin', self.plan, 'a', 'sol:xhigh:codex').stdout)
 
     # ------------------------------------------------------------------------------------ dataset
 
@@ -615,6 +694,7 @@ class ControlTests(unittest.TestCase):
 
     def test_summaries_at_plan_and_task_level_are_audited(self):
         self.live()   # a live scheduler notices the change itself: nothing is started here
+        self.put('summaries_model', 'haiku:low\n')
         self.ok('set', self.plan, 'summaries', 'on')
         self.assertEqual((self.plan / 'summaries').read_text(), 'on\n')
         self.ok('set', self.plan, 'summaries', 'off', '--task', 'a', '--actor', 'ui')
@@ -629,21 +709,42 @@ class ControlTests(unittest.TestCase):
                                 ('cli', 'a', 'summaries', 'inherit', 'off'), ('cli', None, 'summaries', 'off', 'on')])
         self.assertFalse((self.plan / 'summaries.out').exists())
 
+    def test_summaries_model_changes_a_planned_run_and_default_drops_it(self):
+        # #162: summaries.model reached only plans made after it was set; this changes one already planned
+        self.ok('set', self.plan, 'summaries-model', 'haiku:low')
+        self.assertEqual((self.plan / 'summaries_model').read_text(), 'haiku:low\n')
+        self.assertIn('--spec haiku:low --role qa', (self.base / 'doctor.sh.calls').read_text())
+        self.code(3, 'set', self.plan, 'summaries-model', 'bad:spec:x')
+        for bad in ('two words', 'a,b', ''):
+            self.code(2, 'set', self.plan, 'summaries-model', bad)
+        self.code(2, 'set', self.plan, 'summaries-model', 'haiku:low', '--task', 'a')
+        self.ok('set', self.plan, 'summaries-model', 'default')
+        self.assertFalse((self.plan / 'summaries_model').exists())
+        rows = [(e['key'], e['value'], e['previous']) for e in self.log()]
+        self.assertEqual(rows, [('summaries-model', 'haiku:low', None), ('summaries-model', 'default', 'haiku:low')])
+
     def test_summaries_refuse_a_bad_value_and_inherit_at_run_level(self):
         for args in (('maybe',), ('inherit',), ('default',), ('maybe', '--task', 'a'), ('on', '--task', 'zz')):
             self.code(2, 'set', self.plan, 'summaries', *args)
         self.assertEqual(self.files(self.plan), ['tasks', 'tasks.tsv'])
 
+    def summaries_env_off(self):
+        # a model so the switch is taken, and FORGE_SUMMARIES=off so the summarize it starts dispatches nothing
+        self.put('summaries_model', 'haiku:low\n')
+        return dict(self.env, FORGE_SUMMARIES='off')
+
     def test_summaries_on_for_a_finished_run_starts_summarize_detached(self):
+        env = self.summaries_env_off()
         self.ok('set', self.plan, 'summaries', 'off', '--task', 'b')
-        self.ok('set', self.plan, 'summaries', 'on')
-        out = self.wait_for(self.plan / 'summaries.out', 'skipped')   # forge summarize ran: no model is set up here
-        self.assertIn('a skipped no-model', out)
-        self.assertIn('b skipped off', out)
+        self.assertEqual(self.run_control('set', self.plan, 'summaries', 'on', env=env).returncode, 0)
+        out = self.wait_for(self.plan / 'summaries.out', 'skipped')   # forge summarize ran
+        self.assertIn('a skipped env', out)
+        self.assertIn('b skipped env', out)
         self.assertEqual([(e['key'], e['value']) for e in self.log()], [('summaries', 'off'), ('summaries', 'on')])
 
     def test_summaries_on_for_one_task_summarizes_only_that_task(self):
-        self.ok('set', self.plan, 'summaries', 'on', '--task', 'a')
+        env = self.summaries_env_off()
+        self.assertEqual(self.run_control('set', self.plan, 'summaries', 'on', '--task', 'a', env=env).returncode, 0)
         out = self.wait_for(self.plan / 'summaries.out', 'skipped')
         self.assertIn('a skipped', out)
         self.assertNotIn('b ', out)
@@ -651,12 +752,85 @@ class ControlTests(unittest.TestCase):
     def test_summaries_can_be_set_on_a_merged_task(self):
         # a MERGED task: the switch changes no behaviour of the run, and a finished task is where summaries matter
         self.put('tasks/b/merged', '')
+        self.put('summaries_model', 'haiku:low\n')
+        self.live()
         self.ok('set', self.plan, 'summaries', 'on', '--task', 'b')
         self.assertEqual((self.plan / 'tasks/b/summaries').read_text(), 'on\n')
         self.ok('set', self.plan, 'summaries', 'off', '--task', 'b')
         self.ok('set', self.plan, 'summaries', 'inherit', '--task', 'b')
         self.assertFalse((self.plan / 'tasks/b/summaries').exists())
         self.code(3, 'set', self.plan, 'qa-threshold', 'P1', '--task', 'b')   # the others still refuse a merged task
+
+    # #163: a planned plan never reads the user's summaries.model again, so the switch needs the plan's own
+
+    def user_features(self, **features):
+        path = self.base / 'config' / 'forge' / 'decide.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'version': 1, 'features': features}))
+
+    def side_settings(self):
+        code = ('import json, sys; sys.path.insert(0, sys.argv[1]); import forge_side; '
+                'print(json.dumps(forge_side.settings(sys.argv[2])))')
+        out = subprocess.run([sys.executable, '-c', code, str(SCRIPT.parent), str(self.plan)], capture_output=True,
+                             text=True, env=self.env, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_summaries_on_with_no_model_is_refused_with_the_command_that_sets_one(self):
+        self.put('waves.tsv', '1\ta\n')
+        self.user_features(summaries={'model': 'haiku:low'})   # set after planning: a planned plan never sees it
+        self.live()
+        for args in ((), ('--task', 'a')):
+            out = self.code(3, 'set', self.plan, 'summaries', 'on', *args)
+            self.assertIn('summaries need a model', out.stderr)
+            self.assertIn(f'forge control set {self.plan} summaries-model SPEC', out.stderr)
+        self.assertEqual(self.log(), [])
+        self.assertFalse((self.plan / 'summaries').exists() or (self.plan / 'tasks/a/summaries').exists())
+        # the reproduction's way out: the model for this plan, then the switch, and the summaries have their model
+        self.ok('set', self.plan, 'summaries-model', 'haiku:low')
+        self.ok('set', self.plan, 'summaries', 'on')
+        self.assertEqual(self.side_settings()['summaries'], {'mode': 'on', 'model': 'haiku:low'})
+        self.assertEqual([(e['key'], e['value']) for e in self.log()], [('summaries-model', 'haiku:low'),
+                                                                        ('summaries', 'on')])
+
+    def test_summaries_on_before_planning_takes_the_users_model(self):
+        self.user_features(summaries={'model': 'haiku:low'})
+        self.live()
+        self.ok('set', self.plan, 'summaries', 'on')
+        self.assertEqual(self.side_settings()['summaries']['model'], 'haiku:low')
+
+    def test_summaries_model_default_is_refused_while_it_would_leave_no_model(self):
+        self.put('waves.tsv', '1\ta\n')
+        self.live()
+        self.ok('set', self.plan, 'summaries-model', 'haiku:low')
+        self.ok('set', self.plan, 'summaries', 'on', '--task', 'a')   # one task's override is enough to need it
+        out = self.code(3, 'set', self.plan, 'summaries-model', 'default')
+        self.assertIn('would leave this plan with no model', out.stderr)
+        self.assertEqual((self.plan / 'summaries_model').read_text(), 'haiku:low\n')
+        self.ok('set', self.plan, 'summaries', 'inherit', '--task', 'a')
+        self.ok('set', self.plan, 'summaries-model', 'default')        # summaries off everywhere: dropping it is fine
+        self.assertFalse((self.plan / 'summaries_model').exists())
+
+    def test_summaries_model_default_before_planning_falls_back_on_the_users_model(self):
+        self.user_features(summaries={'model': 'sol'})
+        self.put('summaries', 'on\n'); self.put('summaries_model', 'haiku:low\n')
+        self.ok('set', self.plan, 'summaries-model', 'default')
+        self.assertEqual(self.side_settings()['summaries'], {'mode': 'on', 'model': 'sol'})
+
+    def test_brief_model_changes_a_planned_run_and_default_is_refused_while_brief_is_on(self):
+        self.put('waves.tsv', '1\ta\n'); self.put('brief', 'advisory\n'); self.put('brief_model', 'sol\n')
+        self.ok('set', self.plan, 'brief-model', 'haiku:low')
+        self.assertEqual((self.plan / 'brief_model').read_text(), 'haiku:low\n')
+        self.assertIn('--spec haiku:low --role qa', (self.base / 'doctor.sh.calls').read_text())
+        self.code(3, 'set', self.plan, 'brief-model', 'bad:spec:x')
+        self.code(2, 'set', self.plan, 'brief-model', 'haiku:low', '--task', 'a')
+        out = self.code(3, 'set', self.plan, 'brief-model', 'default')
+        self.assertIn('no brief model', out.stderr)
+        self.assertEqual(self.side_settings()['brief']['model'], 'haiku:low')
+        self.put('brief', 'off\n')
+        self.ok('set', self.plan, 'brief-model', 'default')
+        self.assertEqual([(e['key'], e['value'], e['previous']) for e in self.log()],
+                         [('brief-model', 'haiku:low', 'sol'), ('brief-model', 'default', 'haiku:low')])
 
     def test_summaries_off_starts_nothing(self):
         self.ok('set', self.plan, 'summaries', 'off')

@@ -85,6 +85,7 @@ window.ForgePanel = (() => {
   // the write controls of a plan run (task undefined) or of one of its tasks; a page without controls.js says it is read-only
   function controlsSection(host, ctx, task) {
     if (ctx.run.kind === 'solo') return;
+    if (ctx.run.removed) { muted(section(host, 'Controls'), `Read-only: this run was made with ${ctx.run.removed.name}, which forge ${ctx.run.removed.since} removed.`); return; }
     if (window.ForgeControls && window.ForgeUI && window.ForgeUI.confirmInline) { window.ForgeControls[task ? 'mountTask' : 'mountRun'](host, ctx, task); return; }
     const s = section(host, 'Controls');
     muted(s, 'Read-only: this page cannot change the run.');
@@ -255,13 +256,14 @@ window.ForgePanel = (() => {
     wrap.append(table);
     parent.append(wrap);
   }
-  // What a reviewer said about its own tests (FORGE_TESTS). A review that could not run them stands out: its verdict
-  // rests on reading alone. A reply that says nothing shows nothing.
-  const TESTS_WORDS = { ran: 'Reviewer ran tests', not_needed: 'Reviewer needed no tests', could_not_run: 'Reviewer could not run tests', unclear: 'Reviewer\'s word on its tests is unclear' };
+  // What a reviewer said about its own tests (FORGE_TESTS). Reviews that could not run them or only finished partly stand out:
+  // their verdict rests on reading or partial checks alone. A reply that says nothing shows nothing.
+  const TESTS_WORDS = { ran: 'Reviewer ran tests', partial: 'Reviewer stopped or skipped some tests', not_needed: 'Reviewer needed no tests', could_not_run: 'Reviewer could not run tests', unclear: 'Reviewer\'s word on its tests is unclear' };
   function testsLine(parent, tests) {
     if (!tests || !TESTS_WORDS[tests.status]) return;
     const text = TESTS_WORDS[tests.status] + (tests.reason ? `: ${tests.reason}` : '');
-    parent.append(el('p', text, tests.status === 'could_not_run' ? 'warn tests-line' : 'muted tests-line'));
+    const warn = tests.status === 'could_not_run' || tests.status === 'partial';
+    parent.append(el('p', text, warn ? 'warn tests-line' : 'muted tests-line'));
   }
   // An attempt's chip. A failed attempt is red whatever its words; a send-back says what forge did in its title.
   function attemptChip(word) {
@@ -437,6 +439,25 @@ window.ForgePanel = (() => {
     muted(s, line);
     if (run.retro.text != null) details(s, 'Report', run.retro.text, 'run-retro');
   }
+  // the Handoff section (forge handoff): which session drives the run, then the notes sessions left, newest first.
+  // Notes are plain text, like the retro report.
+  function handoffSection(host, run) {
+    const h = run.handoff;
+    if (!h || typeof h !== 'object') return;
+    const s = section(host, 'Handoff');
+    muted(s, 'Driver: ' + (RM.handoffDriverLine(h.driver) || 'none recorded'));
+    const notes = list(h.notes);
+    if (!notes.length) return;
+    const ul = el('ul', undefined, 'handoff-notes');
+    for (const n of notes) {
+      const li = el('li');
+      li.append(el('span', time(n.at) + (n.actor ? ' · ' + n.actor : ''), 'muted'), el('div', n.text));
+      ul.append(li);
+    }
+    s.append(ul);
+    const total = num(h.notes_total);
+    if (total !== null && total > notes.length) muted(s, `${total - notes.length} older notes in handoff.notes.jsonl`);
+  }
   // the run's record: what it was asked, how it was set up, and what verification printed (the header names and counts it)
   function runRecord(host, ctx) {
     const run = ctx.run, solo = run.kind === 'solo';
@@ -450,6 +471,7 @@ window.ForgePanel = (() => {
       ['Command', run.verification && run.verification.command, true]]);
     details(host, 'Request', display(run.request), 'run-request');
     retroSection(host, run);
+    handoffSection(host, run);
     if (!solo) details(host, 'Waves', list(run.waves).map((ids, i) => `${i + 1}: ${list(ids).join(', ')}`).join('\n') || '—', 'waves');
     if (run.verification && run.verification.log_tail != null) details(host, 'Verification output', run.verification.log_tail, 'verification-output');
   }
@@ -457,6 +479,29 @@ window.ForgePanel = (() => {
   // other ids on the page (mono). The hash is the other run's page, the same shape app.js uses.
   function chainRows(run) {
     const rows = [];
+    // A sub-plan (the subtasks of a split task): the task it belongs to, in the plan above.
+    const up = run.parent;
+    if (up && typeof up === 'object' && up.key && up.task) {
+      rows.push(['Subtasks of', link(`${up.task}${up.run_id ? ' · ' + up.run_id : ''}`, '#/runs/' + encodeURIComponent(up.key) + '/tasks/' + encodeURIComponent(up.task)), true]);
+    }
+    // The limits a split works within, and how much of the run was split (run.decomposition, when the plan records any).
+    const tree = run.decomposition, lim = tree && tree.limits;
+    if (lim && typeof lim === 'object') {
+      const off = lim.depth === 0 || lim.nodes === 0;
+      const text = off ? 'splitting is off for this run' : `depth ${lim.depth} · up to ${lim.children} subtasks per split · ${lim.nodes} subtasks in the run`;
+      const used = tree.split ? ` · ${tree.subtasks} subtask${tree.subtasks === 1 ? '' : 's'} in ${tree.split} split task${tree.split === 1 ? '' : 's'}` : '';
+      const value = el('span', text + (lim.frozen ? ' (frozen)' : '') + used);
+      value.title = 'The limits every split of a task works within: levels of subtasks, subtasks one split may make, and subtasks in the whole run. '
+        + (lim.frozen ? 'They were frozen when the plan first ran.' : 'They can still change with plan --split-depth, --split-children and --split-nodes; the first run freezes them.');
+      rows.push(['Decomposition', value, true]);
+    }
+    // A goal larger than one plan: the stage this plan is, and the stages its planner proposed after it.
+    const later = run.later;
+    if (later && typeof later === 'object') {
+      const names = list(later.stages).map(st => st && st.title).filter(Boolean);
+      if (num(later.stage) !== null) rows.push(['Stage', `${later.stage} of a larger goal`]);
+      if (names.length) rows.push(['Later stages', names.join(' · ')]);
+    }
     const prev = run.after;
     if (prev && typeof prev === 'object') {
       const label = prev.run_id || prev.key;
@@ -476,6 +521,8 @@ window.ForgePanel = (() => {
   function runView(host, ctx) {
     const run = ctx.run, now = ctx.now;
     const tr = RM.timeRange(run, now);
+    // An old run of a backend forge no longer has: it reads as any run, and nothing here can run it again.
+    if (run.removed) host.append(el('p', `This run was ${run.removed.note}. Start a new run for the work that is left.`, 'warn'));
     const s = section(host, 'Timeline');
     fields(s, [['Started', time(tr && tr.start)], ['Last activity', time(tr && tr.end)], ['Wall time', tr ? RM.fmtDur(tr.end - tr.start) : '—'],
       ['Concurrency limit', run.settings && run.settings.max_parallel != null ? run.settings.max_parallel : (run.kind === 'solo' ? '—' : '3 (default; not recorded)')]]);
@@ -684,6 +731,14 @@ window.ForgePanel = (() => {
     for (const item of items) {
       const li = el('li', undefined, 'trail-line');
       li.append(el('span', trailLine(item), 'trail-summary'));
+      const steered = list(item && item.steered);
+      if (steered.length) {                                // a person's message went into this attempt (#134)
+        const tag = el('span', 'steered', 'tag steered');
+        const live = steered.filter(m => m.mode === 'live').length;
+        tag.title = `${steered.length} message${steered.length === 1 ? '' : 's'} from ${[...new Set(steered.map(m => m.actor || '?'))].join(', ')} `
+          + `(forge control steer${live ? `, ${live} sent live while it ran` : ''}); left out of routing and calibration statistics`;
+        li.append(tag);
+      }
       const nav = executionLinks(ctx, task, item && item.executions);
       if (nav.childElementCount) li.append(nav);
       ol.append(li);
@@ -710,12 +765,13 @@ window.ForgePanel = (() => {
     }
     return seg;
   }
-  // Asks, sends and answers one change to a summaries switch (`forge control set summaries`). `slot` takes the question
+  // Asks, sends and answers one change to a summaries switch (`forge control set summaries`, or `change.key`
+  // summaries-model). `slot` takes the question
   // and the answer. `held` is the section that holds a task's switch (null for the run's): it is kept as it is while the
   // question is open or the answer pends, the way controls.js keeps its own sections.
   function changeSummaries(slot, held, runKey, change, done) {
     const C = window.ForgeControls, U = window.ForgeUI, node = held || slot;
-    const plan = C.prepare({ kind: 'set', key: 'summaries', input: change.input, task: change.task });
+    const plan = C.prepare({ kind: 'set', key: change.key || 'summaries', input: change.input, task: change.task });
     if (!plan.ok) { U.outcome(slot, { ok: false, status: 400, error: 'invalid', detail: plan.error }); return; }
     if (node.dataset.busy) return;
     node.dataset.editing = '1';
@@ -803,6 +859,74 @@ window.ForgePanel = (() => {
     writable.then(on => { if (!on) { row.remove(); if (!sum) s.remove(); } });
   }
 
+  // Messages for the task's next attempt (#134: `forge control steer`): the ones waiting, and where the page can write,
+  // a box that queues one. It starts nothing: the next implementer attempt, whatever starts it, gets them. While the
+  // task's implementer runs live (#252, claude and openclaude), Send now gives it the message at its next tool call.
+  function steerSection(host, ctx, task) {
+    const run = ctx.run, U = window.ForgeUI;
+    if (run.kind === 'solo' || task.status === 'MERGED') return;
+    const waiting = list(task.steer_waiting), sending = list(task.steer_sending), live = num(task.steer_live);
+    const s = section(host, live !== null ? 'Message for the implementer' : 'Message for the next attempt');
+    s.classList.add('steer-section');
+    s.dataset.hold = `steer:${run.key}:${task.id}`;
+    if (waiting.length) {
+      const ul = el('ul', undefined, 'steer-waiting');
+      for (const m of waiting) {
+        const li = el('li');
+        li.append(el('p', String(m.text || ''), 'steer-text'), el('p', `queued by ${m.actor || '?'}${num(m.at) !== null ? ', ' + ago(m.at, ctx.now) : ''}`, 'muted'));
+        ul.append(li);
+      }
+      s.append(ul);
+    }
+    muted(s, waiting.length ? 'Waiting: the task\'s next implementer attempt gets them, beside any review findings.'
+      : 'Nothing waiting. A message starts nothing: the task\'s next implementer attempt gets it (a retry, a resume, or the run\'s own next attempt). Steered attempts are marked and left out of routing and calibration statistics.');
+    if (sending.length) {
+      const ul = el('ul', undefined, 'steer-waiting steer-sending');
+      for (const m of sending) {
+        const li = el('li');
+        li.append(el('p', String(m.text || ''), 'steer-text'), el('p', `sending to the running implementer (from ${m.actor || '?'})`, 'muted'));
+        ul.append(li);
+      }
+      s.append(ul);
+    }
+    if (live !== null) muted(s, `The implementer of attempt ${live} is running live: Send now gives it a message at its next tool call, without stopping it. Queue message keeps it for the next attempt.`);
+    if (!U || !U.controlsEnabled) return;
+    const box = el('div', undefined, 'steer-box');
+    const field = el('textarea'); field.rows = 3; field.maxLength = 8000; field.autocomplete = 'off';
+    field.setAttribute('aria-label', 'Message for the next attempt');
+    const send = el('button', 'Queue message'); send.type = 'button';
+    const now = live !== null ? el('button', 'Send now') : null;
+    if (now) { now.type = 'button'; now.className = 'primary'; now.title = `Give it to the running implementer (attempt ${live}) at its next tool call`; }
+    const msgs = el('div', undefined, 'steer-msgs');
+    const mark = () => { s.dataset.editing = '1'; };
+    field.addEventListener('focus', mark);
+    field.addEventListener('input', mark);
+    field.addEventListener('blur', () => { if (!s.dataset.busy && !String(field.value || '').trim()) delete s.dataset.editing; });
+    const post = async (sendNow) => {
+      if (s.dataset.busy) return;
+      const text = String(field.value || '').trim();
+      if (!text) { U.outcome(msgs, { ok: false, status: 400, error: 'invalid', detail: 'the message is empty' }); return; }
+      s.dataset.busy = '1'; send.disabled = true; if (now) now.disabled = true;
+      const path = '/api/runs/' + encodeURIComponent(run.key) + '/tasks/' + encodeURIComponent(task.id) + '/steer';
+      let res;
+      try { res = await U.post(path, sendNow ? { text, now: true } : { text }); } catch (_) { res = { ok: false, error: 'failed', detail: 'could not send' }; }
+      delete s.dataset.busy; send.disabled = false; if (now) now.disabled = false;
+      if (!s.isConnected) return;
+      if (res && res.ok) {
+        field.value = ''; delete s.dataset.editing;
+        const n = res.data && num(res.data.waiting);
+        U.outcome(msgs, res, sendNow ? 'Sent: the running implementer gets it at its next tool call'
+          : `Queued for the next attempt${n ? ` (${n} waiting)` : ''}`);
+        if (ctx.refresh) ctx.refresh();
+      } else U.outcome(msgs, res);
+    };
+    send.addEventListener('click', () => post(false));
+    if (now) now.addEventListener('click', () => post(true));
+    box.append(field, ...(now ? [now] : []), send, msgs);
+    s.append(box);
+    U.controlsEnabled().then(on => { if (!on && box.isConnected) box.remove(); if (!on && !waiting.length && s.isConnected) s.remove(); });
+  }
+
   function taskView(host, ctx, task) {
     const run = ctx.run, now = ctx.now, solo = run.kind === 'solo';
     const detail = lazy(ctx, `/api/runs/${encodeURIComponent(run.key)}/tasks/${encodeURIComponent(task.id)}`, run.updated);
@@ -837,6 +961,7 @@ window.ForgePanel = (() => {
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);
+    steerSection(host, ctx, task);
 
     // the models: who owned it, how it was routed, what it was escalated to
     const ms = section(host, 'Models');
@@ -902,7 +1027,7 @@ window.ForgePanel = (() => {
       as.append(box);
     }
 
-    if (run.fractal && run.fractal.enabled) fractalSection(host, ctx, task);
+    decompositionSection(host, ctx, task);
 
     // reviews and their findings
     const rs = section(host, 'Review findings');
@@ -988,79 +1113,58 @@ window.ForgePanel = (() => {
     if (list(d.warnings).length) details(ps, `Reader warnings (${d.warnings.length})`, d.warnings.join('\n'), `exec-${sel.exec}-warn`);
   }
 
-  /* ---------- Fractal: the child tasks a task was split into ---------- */
-  const money = v => num(v) === null ? '—' : '$' + (v < 1 ? v.toFixed(3) : v.toFixed(2));
-  const fractalPath = (run, task) => `/api/runs/${encodeURIComponent(run.key)}/tasks/${encodeURIComponent(task)}/fractal`;
-  function fractalSection(host, ctx, task) {
-    const run = ctx.run, fs = section(host, 'Fractal tree');
-    if (!run.fractal.available) { muted(fs, `Fractal ran this run, but its state cannot be read: ${run.fractal.reason || 'unavailable'}.`); return; }
-    const entry = lazy(ctx, fractalPath(run, task.id), run.updated);
-    if (loading(fs, entry, 'the Fractal tree')) return;
-    const F = entry.data;
-    if (ctx.onFractal) ctx.onFractal(task.id, F.available ? F : null);
-    if (!F.available) { muted(fs, F.reason || 'No Fractal state for this task.'); return; }
-    const st = F.state || {}, out = F.outcome || {};
+  /* ---------- decomposition: the decision on a task, and the subtasks a split task has ---------- */
+  // What a node spent, in tokens (input + output): forge records tokens, never a price.
+  const spent = t => t && typeof t === 'object' ? (num(t.input) || 0) + (num(t.output) || 0) : null;
+  const tok = v => v === null ? null : (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(v)) + ' tokens';
+  const DECISIONS = { atomic: 'kept whole', split: 'split', bounded: 'kept whole at a limit' };
+  // What each word means, shown when the pointer rests on it.
+  const DECISION_HELP = {
+    atomic: 'Done as one piece. Keeping a task whole is always a valid decision.',
+    split: 'Split into subtasks. They run as a plan of their own, merge into this task, and the task is then reviewed on all of their work.',
+    bounded: 'A split here would pass a limit of the run (levels, subtasks per split, or subtasks in the whole run), so it runs as one piece.',
+  };
+  const BY_HELP = {
+    planner: 'The planner decided this when it planned.',
+    user: 'A person decided this (retry --decide split).',
+    auto: 'The run decided this: it was started with --auto-split, so the planner split a task that stopped on split.',
+    default: 'Nobody decided: a task is one piece unless someone splits it.',
+  };
+  // task.decomposition: {decision, reason, by, at, sub: {key, run_id, path} | null, merged, waiting, start, kept,
+  // nodes: [{id, parent, run, run_id, task, level, title, status, difficulty, model, qa, decision, reason, by, attempts,
+  // tokens, has_diff}]}, the nodes in tree order through every level below the task. Absent on a plan with no record.
+  function decompositionSection(host, ctx, task) {
+    const D = task.decomposition, nodes = D ? list(D.nodes) : [];
+    if (ctx.onSubtasks) ctx.onSubtasks(task.id, nodes.length ? nodes : null);
+    if (!D || (!D.decision && !nodes.length)) return;
+    // A task nobody decided about is one piece, as every task was before: nothing to say.
+    if (D.decision === 'atomic' && D.by === 'default' && !nodes.length) return;
+    const ds = section(host, 'Decomposition');
     const chips = el('div', undefined, 'chips');
-    if (st.status) chips.append(chip(st.status === 'active' ? 'RUNNING' : st.status, st.status === 'active' ? 'running' : undefined));
-    if (out.acceptance || st.acceptance) chips.append(chip('acceptance ' + (out.acceptance || st.acceptance), String(out.acceptance || '').toLowerCase() === 'pass' ? 'pass' : 'none'));
-    if (out.verification) chips.append(chip('verification ' + out.verification, out.verification === 'passed' ? 'pass' : 'none'));
-    fs.append(chips);
-    const nodes = list(F.nodes), cost = nodes.reduce((a, n) => a + (num(n.cost) || 0), 0);
-    muted(fs, `${nodes.length} node${nodes.length === 1 ? '' : 's'} · ${RM.fmtDur(st.elapsed)} · ${money(cost)} so far · click a node for its goal, decision and output`);
-    const T = RM.fractalTree(nodes), ul = el('ul', undefined, 'fractal-tree');
+    if (D.decision) { const c = el('span', DECISIONS[D.decision] || D.decision, 'tag'); c.title = DECISION_HELP[D.decision] || ''; chips.append(c); }
+    if (D.by) { const c = el('span', 'decided by ' + D.by, 'plate src-plate'); c.title = BY_HELP[D.by] || ''; chips.append(c); }
+    ds.append(chips);
+    if (D.reason) ds.append(el('p', D.reason));
+    if (!nodes.length) return;
+    const total = nodes.reduce((a, n) => a + (spent(n.tokens) || 0), 0), merged = nodes.filter(n => n.status === 'MERGED').length;
+    muted(ds, [`${nodes.length} subtask${nodes.length === 1 ? '' : 's'}`, `${merged} merged`, total ? tok(total) : null,
+      D.merged ? "their work is on this task's branch, and the task is reviewed on all of it" : 'the task is reviewed on all of their work once every one has merged',
+      D.start === 'fresh' ? 'started over from the task\'s base' + (D.kept ? ` (earlier work kept at ${String(D.kept).slice(0, 12)})` : '') : null].filter(Boolean).join(' · '));
+    if (list(D.waiting).length) ds.append(el('p', 'Waiting for: ' + list(D.waiting).join(', '), 'muted'));
+    if (D.sub && D.sub.key) { const open = el('p', undefined, 'muted'); open.append(link('Open the subtasks as a plan of their own →', '#/runs/' + encodeURIComponent(D.sub.key))); ds.append(open); }
+    const T = RM.nodeTree(nodes), ul = el('ul', undefined, 'node-tree');
     for (const n of nodes) {
-      const li = el('li', undefined, 'ft-node ft-d' + Math.min(6, (T.pos[n.id] || {}).depth || 0) + (n.reserved ? ' reserved' : ''));
-      li.append(el('i', undefined, 'led st-' + String(n.ui_status || 'unknown').toLowerCase()));
-      const target = { kind: 'fractal', task: task.id, node: n.id };
-      li.append(link(n.id, ctx.hash(target), () => ctx.onSelect(target)));
-      const bits = [n.reserved ? 'reserved' : n.status, n.difficulty, n.phase ? `${n.phase}${n.iteration ? ' #' + n.iteration : ''}` : null, num(n.cost) !== null ? money(n.cost) : null].filter(Boolean);
+      const li = el('li', undefined, 'ft-node ft-d' + Math.min(6, (T.pos[n.id] || {}).depth || 0));
+      li.append(el('i', undefined, 'led st-' + String(n.status || 'unknown').toLowerCase()));
+      const a = el('a', n.task || n.id); a.href = ctx.nodeHash ? ctx.nodeHash(n) : '#'; li.append(a);
       if (n.model) li.append(plate(n.model));
-      li.append(el('span', bits.join(' · '), 'muted'));
-      const dec = n.decomposition;
-      if (dec && dec.decision) li.append(el('span', dec.decision === 'split' ? `split into ${list(dec.children).length}` : dec.decision, 'tag'));
-      if (n.has_diff) { const a = diffLink(ctx, 'diff', { kind: 'fractal', task: task.id, node: n.id }, 'diff-link small'); if (a) li.append(a); }
-      if (n.goal) li.title = n.goal;
+      li.append(el('span', [n.status, n.difficulty, num(n.attempts) > 1 ? `${n.attempts} attempts` : null, tok(spent(n.tokens))].filter(Boolean).join(' · '), 'muted'));
+      if (n.decision && n.decision !== 'atomic') { const c = el('span', DECISIONS[n.decision] || n.decision, 'tag'); c.title = DECISION_HELP[n.decision] || ''; li.append(c); }
+      if (n.has_diff && ctx.nodeHash) { const d = el('a', 'diff', 'diff-link small'); d.href = ctx.nodeHash(n) + '/diff'; li.append(d); }
+      li.title = [n.title, n.reason].filter(Boolean).join('\n');
       ul.append(li);
     }
-    fs.append(ul);
-    if (list(F.events).length) details(fs, `Recent events (${F.events.length})`, F.events.map(e => `${time(e.at)}  ${e.kind}${e.node ? ' · ' + e.node : ''}${e.decision ? ' · ' + e.decision : ''}${e.status ? ' · ' + e.status : ''}${e.reason ? ' — ' + e.reason : ''}`).join('\n'), `fractal-${task.id}-events`);
-    if (list(F.warnings).length) details(fs, `Reader warnings (${F.warnings.length})`, F.warnings.join('\n'), `fractal-${task.id}-warn`);
-  }
-  function fractalNodeView(host, ctx, sel) {
-    const run = ctx.run, path = `${fractalPath(run, sel.task)}/nodes/${encodeURIComponent(sel.node)}`;
-    const entry = lazy(ctx, path, run.updated), n = entry.data;
-    const head = el('div', undefined, 'insp-head');
-    head.append(el('h2', sel.node), el('div', `Fractal node · task ${sel.task}`, 'insp-kind'));
-    const back = { kind: 'task', id: sel.task };
-    if (n) { const chips = el('div', undefined, 'chips'); chips.append(chip(n.reserved ? 'reserved' : n.ui_status || n.status, n.reserved ? 'none' : undefined)); if (n.decomposition && n.decomposition.decision) chips.append(el('span', n.decomposition.decision, 'tag')); head.append(chips); }
-    head.append(link('← task ' + sel.task, ctx.hash(back), () => ctx.onSelect(back)));
-    if (n && n.has_diff) { const a = diffLink(ctx, 'Its candidate diff →', { kind: 'fractal', task: sel.task, node: sel.node }); if (a) head.append(a); }
-    host.append(head);
-    if (loading(host, entry, 'this node')) return;
-    if (n.goal) host.append(el('p', n.goal));
-    fields(host, [['Parent', n.parent ? link(n.parent, ctx.hash({ kind: 'fractal', task: sel.task, node: n.parent }), () => ctx.onSelect({ kind: 'fractal', task: sel.task, node: n.parent })) : '—'],
-      ['Difficulty', n.difficulty], ['Model', n.model ? plate(n.model) : '—'], ['Resolved', n.resolved_model ? plate(n.resolved_model) : '—'], ['Paths', list(n.paths).join('\n') || '—', true], ['Depends on', list(n.deps).join(', ') || '—', true],
-      ['Phase', n.phase ? `${n.phase}${n.iteration ? ' · iteration ' + n.iteration : ''}` : '—'], ['Started', time(n.started_at)], ['Ended', time(n.ended_at)],
-      ['Cost', `${money(n.cost)}${n.unknown_cost_steps ? ` (+${n.unknown_cost_steps} steps of unknown cost)` : ''}`], ['Tokens', n.tokens ? `${display(n.tokens.input_tokens)} in (${display(n.tokens.cached_input_tokens)} cached) · ${display(n.tokens.output_tokens)} out` : '—']]);
-    if (n.error) host.append(el('p', n.error, 'warn'));
-    const dec = n.decomposition;
-    if (dec) {
-      const ds = section(host, 'Decomposition');
-      fields(ds, [['Decision', dec.decision], ['Phase', dec.phase], ['Attempts', dec.attempts]]);
-      if (dec.reason) ds.append(el('p', dec.reason));
-      const adm = list(dec.admission);
-      if (adm.length) {
-        const ul = el('ul', undefined, 'plain');
-        for (const a of adm) { const li = el('li'); li.append(link(a.name, ctx.hash({ kind: 'fractal', task: sel.task, node: a.name }), () => ctx.onSelect({ kind: 'fractal', task: sel.task, node: a.name })), document.createTextNode(` · ${a.difficulty || '—'} · `), plate(a.model), document.createTextNode(` — ${a.goal || ''}`)); ul.append(li); }
-        ds.append(el('p', 'Children it admitted:', 'muted'), ul);
-      }
-      if (dec.error) ds.append(el('p', dec.error, 'warn'));
-    }
-    if (list(n.decomposition_history).length > 1) details(host, `Decomposition history (${n.decomposition_history.length})`, n.decomposition_history.map(h => `${h.phase || '—'} · ${h.decision || '—'}${h.reason ? ' — ' + h.reason : ''}`).join('\n'), `fnode-${sel.task}-${sel.node}-hist`);
-    const ps = section(host, 'Output');
-    if (n.last != null) details(ps, 'Last message', n.last, `fnode-${sel.task}-${sel.node}-last`);
-    if (n.planning_last != null) details(ps, 'Planner\'s last message', n.planning_last, `fnode-${sel.task}-${sel.node}-plan`);
-    if (n.last == null && n.planning_last == null) muted(ps, 'No output yet.');
+    ds.append(ul);
   }
 
   // Commits made outside forge that `adopt` brought in, each reviewed alone: a person's work, so no task row claims them.
@@ -1240,9 +1344,8 @@ window.ForgePanel = (() => {
     if (sel.kind === 'adoption') return adoptionView(host, ctx, sel);
     if (sel.kind === 'verification') return verificationView(host, ctx);
     if (sel.kind === 'integration') return integrationView(host, ctx);
-    if (sel.kind === 'fractal') return fractalNodeView(host, ctx, sel);
     return runView(host, ctx);
   }
-  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome };
+  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome, decompositionSection };
 })();
 if (typeof module === 'object' && module.exports) module.exports = window.ForgePanel;

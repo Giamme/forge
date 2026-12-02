@@ -5,8 +5,8 @@ mostly about making a change easy to review and safe to merge.
 
 - [Before you start](#before-you-start)
 - [Set up](#set-up)
-- [Run the tests](#run-the-tests)
-- [Rules the code follows](#rules-the-code-follows)
+- [Testing](#testing)
+- [Code style and rules](#code-style-and-rules)
 - [Docs and the changelog](#docs-and-the-changelog)
 - [Commits and pull requests](#commits-and-pull-requests)
 - [Reporting bugs and security issues](#reporting-bugs-and-security-issues)
@@ -49,10 +49,10 @@ You don't need a model provider account to work on forge. The tests never call a
 [Development](docs/development.md) has the repository layout, and
 [`references/`](references/) holds the contracts the skill itself reads.
 
-## Run the tests
+## Testing
 
 ```bash
-bash tests/check.sh
+bash tests/check.sh        # or: npm test
 ```
 
 This syntax-checks every shell script, runs the forge suite and the forge-ui suite with every
@@ -71,8 +71,7 @@ cd ui && python3 -m unittest discover -s tests -p 'test_reader.py'   # one forge
 Then run the full `bash tests/check.sh` once before you open the pull request.
 
 Optional suites skip when their dependencies are missing: the browser tests need Python
-Playwright, and the Fractal integration tests need a pinned Fractal runtime. A green run without
-them does not exercise those parts. [tests/README.md](tests/README.md) explains how to run them,
+Playwright. A green run without them does not exercise those parts. [tests/README.md](tests/README.md) explains how to run them,
 along with the fake model CLIs and the `SCENARIO` file that steers them.
 
 ### Platforms
@@ -90,7 +89,7 @@ listed in [`tests/windows-pending.txt`](tests/windows-pending.txt), which need p
 Windows port that have not landed yet. If your change makes one of them pass on Windows, delete
 its line.
 
-## Rules the code follows
+## Code style and rules
 
 These are the things reviewers check most often:
 
@@ -110,6 +109,15 @@ These are the things reviewers check most often:
 - **Platform-specific code stays behind a check** for the platform, so the code path on macOS
   and Linux is unchanged.
 - **Add a test with the change.** A bug fix comes with a test that fails without it.
+- **Lint clean.** CI runs [ruff](https://docs.astral.sh/ruff/) with only the pyflakes rules
+  ([`ruff.toml`](ruff.toml)): unused imports and variables, undefined names, repeated dict keys.
+  There are no formatting rules. To check before you push, run `ruff check .` (or
+  `pipx run ruff check .`) from the repository root. ruff is a tool you run, not a dependency
+  of forge.
+- **Links resolve.** The same CI job runs `python3 tests/check_links.py`: every relative link and
+  `#anchor` in `SKILL.md`, the README, `references/` and `docs/` must point at a file and a heading
+  that exist (anchors as GitHub slugs headings). It runs on documentation-only pull requests too,
+  so rename a heading together with the links to it.
 
 ## Docs and the changelog
 

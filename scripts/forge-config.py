@@ -662,7 +662,20 @@ def set_feature(args):
     data.setdefault('version', 1)
     save_user(data)
     emit(args, args.key, previous, value)
+    if args.key in _LATER and not args.json:
+        live = _LATER[args.key]
+        print('  applies to runs planned from now on; a plan keeps the value it was planned with'
+              + ('. For a live plan: %s' % live if live else ''))
     return 0
+
+
+# Feature keys a plan copies when it is planned (#162): a change reaches later plans only.
+_LATER = {
+    'retro': None, 'brief': None, 'brief.scope': None,
+    'brief.model': 'forge control set <plan> brief-model <spec>',
+    'summaries': 'forge control set <plan> summaries on|off',
+    'summaries.model': 'forge control set <plan> summaries-model <spec>',
+}
 
 
 def unset_feature(args):
@@ -712,7 +725,7 @@ _PROFILE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 _PROFILE_TEXT_MAX = 1024 * 1024
 _PROFILE_KEYS = (
     'routing.dwarf.<tier>, routing.qa.<tier> (tier is any, low, medium or high), '
-    'routing.planner, routing.fractal_planner, routing.final_reviewer, '
+    'routing.planner, routing.final_reviewer, '
     'routing.escalate_after, routing.escalate_effort, policy.qa_threshold, '
     'policy.retry_failed, policy.infra_retries, policy.verify_retries, policy.timeout, '
     'policy.explore, policy.shadow_rate, policy.shadow_qa, policy.fast')

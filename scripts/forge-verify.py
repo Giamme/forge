@@ -281,6 +281,21 @@ def _file_mode() -> int:
     return 0o666 & ~mask
 
 
+def _replace(tmp: str, path: Path) -> None:
+    """os.replace, which on Windows is refused (PermissionError) while another process has the
+    target open: forge-ui or a watcher reading lanes.json. The reader holds it for a moment, so
+    try again for up to 2 s instead of ending the whole verification on a read."""
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if os.name != 'nt' or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
 def write_atomic(path: Path, text: str) -> None:
     """Write through a temp file and rename. mkstemp makes the file 0600; the lane logs
     follow the umask, so the state files get the same mode (a forge-ui server may read them
@@ -290,7 +305,7 @@ def write_atomic(path: Path, text: str) -> None:
         os.fchmod(fd, _file_mode())
         with os.fdopen(fd, 'w') as fh:
             fh.write(text)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

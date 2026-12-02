@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# forge-install.sh — make /forge reachable from codex, claude, openclaude and opencode.
+# forge-install.sh — make /forge reachable from codex, claude, openclaude, opencode, antigravity and grok.
 #
 # This skill directory stays the single source of truth.
 #
@@ -134,11 +134,15 @@ install_antigravity() {
     say "$label: plugin -> $wrapper"; return "$rc"
   fi
   mkdir -p "$wrapper/skills" || return 1
+  # The plugin's version is forge's own (VERSION), not a fixed placeholder.
+  local version=""
+  read -r version < "$SKILL_DIR/VERSION" 2>/dev/null || true
+  [ -n "$version" ] || version="0"
   cat > "$wrapper/plugin.json" <<EOF
 {
   "name": "forge",
-  "description": "Dispatch a coding task to a dwarf model to implement, then an independent qa model to review its actual diff, across codex/claude/openclaude/opencode/antigravity.",
-  "version": "1.0.0",
+  "description": "Dispatch a coding task to a dwarf model to implement, then an independent qa model to review its actual diff, across codex/claude/openclaude/opencode/antigravity/grok.",
+  "version": "$version",
   "author": { "name": "forge" }
 }
 EOF
@@ -173,36 +177,18 @@ report_opencode
 say
 say "Verify with: bash $SKILL_DIR/scripts/forge-dispatch.sh doctor"
 
-# Optional context engine; failure never prevents Forge setup.
+# What a first run needs (models, reviews, forge-ui, memory, Ripwire, decision models),
+# asked once on a terminal and saved as defaults (#162). `forge update` re-runs this installer with
+# FORGE_SETUP=off: an update never asks again. Setup failing never fails the install.
 if [ "$DRY" = 1 ]; then
-  /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" --dry-run
-else
-  /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
+  say "  would: run forge setup on a terminal (models, reviews, forge-ui, memory, Ripwire; skipped once done)"
+elif [ "${FORGE_SETUP:-}" = off ]; then
+  :
+elif [ -t 0 ] && [ -t 1 ]; then
+  say
+  python3 "$SKILL_DIR/scripts/forge-setup.py" --after-install || true
+elif ! python3 "$SKILL_DIR/scripts/forge_prefs.py" done 2>/dev/null; then
+  say "Next: forge setup (models, reviews and add-ons, asked once), or forge setup --defaults"
 fi
-
-# Optional runtime; installing never activates it for a run.
-if [ "$DRY" = 1 ]; then
-  /bin/bash "$SKILL_DIR/scripts/forge-install-fractal.sh" --dry-run
-elif [ -t 0 ]; then
-  printf 'Install optional Fractal execution support? [y/N] '
-  read -r fractal_answer
-  if [ "$fractal_answer" = y ] || [ "$fractal_answer" = Y ]; then
-    /bin/bash "$SKILL_DIR/scripts/forge-install-fractal.sh" --with-prerequisites || true
-  fi
-fi
-say "Fractal CLI: $SKILL_DIR/forge fractal --help (repository-local; existing forge commands are preserved)"
-
-# Optional advisory judgments; sends task/diff/test/memory excerpts to an external
-# API. Off unless configured and enabled. Failure never prevents Forge setup.
-if [ "$DRY" = 1 ]; then
-  say "  would: offer optional Jev setup (sends data to an external API; declined by default)"
-elif [ -t 0 ]; then
-  printf 'Set up optional Jev advisory judgments? Sends task/diff excerpts to an external API. [y/N] '
-  read -r jev_answer
-  if [ "$jev_answer" = y ] || [ "$jev_answer" = Y ]; then
-    python3 "$SKILL_DIR/scripts/forge-jev.py" setup || true
-  fi
-fi
-say "Jev CLI: $SKILL_DIR/forge jev --help (optional; disabled until configured)"
 
 exit "$RESULT"

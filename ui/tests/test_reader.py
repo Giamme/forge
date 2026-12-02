@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -48,11 +49,11 @@ class ReaderTests(unittest.TestCase):
             'header': {'title': 'Read plan dirs', 'goal': 'Use standard Python.', 'criteria': None, 'links': []},
             'trail': [
                 {'attempt': 1, 'dwarf': None, 'verdict': None, 'findings': None, 'worst': None,
-                 'reason': 'first', 'executions': []},
+                 'reason': 'first', 'executions': [], 'steered': []},
                 {'attempt': 2, 'dwarf': None, 'verdict': None, 'findings': None, 'worst': None,
-                 'reason': 'unknown', 'executions': []},
+                 'reason': 'unknown', 'executions': [], 'steered': []},
                 {'attempt': 2, 'dwarf': None, 'verdict': None, 'findings': None, 'worst': None,
-                 'reason': 'unknown', 'executions': []}],
+                 'reason': 'unknown', 'executions': [], 'steered': []}],
             'wave': 1, 'status': 'MERGED', 'branch': 'forge/custom/reader', 'attempt': 2,
             'attempts': [
                 {'at': 1760620000.0, 'attempt': 1, 'status': 'FAIL', 'infra': None},
@@ -71,13 +72,14 @@ class ReaderTests(unittest.TestCase):
                 {'attempt': 2, 'k': 0, 'spec': 'sol:xhigh', 'primary': 'opus', 'started': 1760620100.0,
                  'status': 'FAIL', 'verdict': 'PASS', 'reviewed': True, 'pick': 0, **SHADOW_EXTRA}],
             'prompt': 'Read the plan.\n', 'approach': 'Use standard Python.\n',
-            'retry_findings': 'Handle missing files.\n', 'needs_input': None,
+            'retry_findings': 'Handle missing files.\n',
             'qa_tail': 'FORGE_VERDICT: FAIL\nFixed now.\nFORGE_VERDICT: PASS\n',
             'dwarf_tail': None, 'executions': [],
             'merged_at': (FIXTURE / 'tasks/reader/merged').stat().st_mtime, 'findings': NO_FINDINGS,
             'gate': None, 'known_issues': False, 'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
             'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 3, 'attempt_cap': 8,
-            'summary': None, 'summaries_override': None, 'brief': None,
+            'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
+            'steer_live': None, 'steer_sending': [],
         })
         self.assertEqual((page['accepted'], page['accepted_attempt'], page['accepted_over']), (False, None, None))
         self.assertEqual(page['status'], 'RUNNING')
@@ -114,7 +116,7 @@ class ReaderTests(unittest.TestCase):
         self.assertIsNotNone(data['integration'])  # the merged marker
         self.assertEqual(data['integration']['merged'], [{'id': 'reader', 'at': reader['merged_at']}])
         for field, value in (('final_review', None), ('final_reviews', []), ('deferrals', []), ('findings_available', True),
-                             ('fractal', None)):
+                             ('removed', None)):
             self.assertEqual(data[field], value, field)
         self.assertEqual(data['request'], 'A read-only run viewer.\n')
         self.assertIsNone(data['brief'])
@@ -154,6 +156,26 @@ class ReaderTests(unittest.TestCase):
                     self.write(run / 'qa_threshold', text)
                 settings = detail(run)['settings']
                 self.assertEqual((settings['qa_threshold'], settings['qa_threshold_source']), want, (run.name, text))
+
+    def test_an_old_fractal_run_still_reads_and_says_what_removed_it(self):
+        # The fixture of a run made with Fractal, which forge 0.23 removed: plan and solo alike.
+        plan, solo = F.make_plan(self.base / 'p'), F.make_solo(self.base / 's')
+        for run in (plan, solo):
+            self.assertIsNone(summarize(run)['removed'], run.name)
+            self.assertIsNone(detail(run)['removed'], run.name)
+            tasks = [task['id'] for task in detail(run)['tasks']]
+            F.make_old_fractal(run)
+            for read in (summarize, detail):
+                removed = read(run)['removed']
+                self.assertEqual((removed['name'], removed['since']), ('Fractal', '0.23'), run.name)
+                self.assertIn('made with Fractal, which forge 0.23 removed', removed['note'])
+            self.assertNotIn('fractal', detail(run))
+            self.assertEqual([task['id'] for task in detail(run)['tasks']], tasks)   # every task still reads
+            # a selection that said no was an ordinary run; one that cannot be parsed counts as Fractal
+            self.write(run / 'fractal-selection.json', '{"enabled": false}')
+            self.assertIsNone(summarize(run)['removed'])
+            self.write(run / 'fractal-selection.json', '{not json')
+            self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)
@@ -596,9 +618,9 @@ class ReaderTests(unittest.TestCase):
             'header': {'title': 'Ship the solo reader', 'goal': 'Implement the reader.', 'criteria': None, 'links': []},
             'trail': [
                 {'attempt': 1, 'dwarf': 'luna:low', 'verdict': None, 'findings': None, 'worst': None,
-                 'reason': 'first', 'executions': []},
+                 'reason': 'first', 'executions': [], 'steered': []},
                 {'attempt': 2, 'dwarf': 'sol:high', 'verdict': None, 'findings': None, 'worst': None,
-                 'reason': 'unknown', 'executions': []}],
+                 'reason': 'unknown', 'executions': [], 'steered': []}],
             'attempts': [
                 {'at': 1760620000.0, 'attempt': 1, 'status': 'FAIL', 'infra': None},
                 {'at': 1760621000.0, 'attempt': 2, 'status': 'RUNNING', 'infra': None}],
@@ -606,12 +628,13 @@ class ReaderTests(unittest.TestCase):
             'accepted': False, 'accepted_attempt': None, 'accepted_over': None,
             'explored': False, 'route': [],
             'shadow': [],
-            'prompt': 'Implement the reader.\n', 'approach': None, 'retry_findings': None, 'needs_input': None,
+            'prompt': 'Implement the reader.\n', 'approach': None, 'retry_findings': None,
             'qa_tail': 'Looked at the diff.\nFORGE_VERDICT: FAIL\n', 'dwarf_tail': 'Still working.\n',
             'executions': [], 'merged_at': None, 'findings': NO_FINDINGS, 'gate': None, 'known_issues': False,
             'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
             'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 2, 'attempt_cap': None,
-            'summary': None, 'summaries_override': None, 'brief': None,
+            'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
+            'steer_live': None, 'steer_sending': [],
         }])
         self.assertEqual(data['kind'], 'solo')
         self.assertIsNone(data['brief'])
@@ -670,11 +693,12 @@ class ReaderTests(unittest.TestCase):
             'attempts': [], 'escalations': [], 'verdict': None, 'accepted_by': None,
             'accepted': False, 'accepted_attempt': None, 'accepted_over': None, 'explored': False,
             'route': [], 'shadow': [],
-            'prompt': 'Old prompt.\n', 'approach': None, 'retry_findings': None, 'needs_input': None,
+            'prompt': 'Old prompt.\n', 'approach': None, 'retry_findings': None,
             'qa_tail': None, 'dwarf_tail': None, 'executions': [], 'merged_at': None, 'findings': None,
             'gate': None, 'known_issues': False, 'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
             'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 0, 'attempt_cap': None,
-            'summary': None, 'summaries_override': None, 'brief': None,
+            'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
+            'steer_live': None, 'steer_sending': [],
         }])
         json.dumps(data, allow_nan=False)
         run = self.base / 'neither'
@@ -860,6 +884,54 @@ class ReaderTests(unittest.TestCase):
         F.make_retro(run)
         self.assertEqual(detail(run)['retro'], dict(text=F.RETRO_REPORT, notes=6, user=2, forge=2, unsure=1,
                                                     verified=3, claimed=3, blocking=3))
+
+    def test_handoff_reads_the_driver_and_the_notes_newest_first(self):
+        plan = self.copy_plan()
+        self.assertIsNone(detail(plan)['handoff'])
+        now = time.time()
+        self.write(plan / 'handoff.driver.json', json.dumps(
+            dict(harness='claude-code', session='s-1', since=now - 600, last_seen=now - 60)))
+        self.write(plan / 'handoff.notes.jsonl',
+                   json.dumps(dict(at=now - 500, actor='cli', text='first')) + '\n'
+                   + 'not json\n\n'
+                   + json.dumps(dict(at='later', actor=7, text='second')) + '\n'
+                   + json.dumps(dict(at=now - 100, actor='cli', text='')) + '\n')
+        data = detail(plan)
+        handoff = data['handoff']
+        self.assertEqual(handoff['driver'], dict(harness='claude-code', session='s-1', since=now - 600,
+                                                 last_seen=now - 60, stale=False))
+        self.assertEqual(handoff['notes'], [dict(at=None, actor=None, text='second'),
+                                            dict(at=now - 500, actor='cli', text='first')])
+        self.assertEqual(handoff['notes_total'], 2)
+        self.assertIn('handoff.notes.jsonl: 2 malformed lines skipped', data['warnings'])
+
+    def test_handoff_driver_is_stale_after_twelve_hours_and_null_when_malformed(self):
+        plan = self.copy_plan()
+        now = time.time()
+        self.write(plan / 'handoff.driver.json', json.dumps(
+            dict(harness='codex', session=None, since=now - 50000, last_seen=now - 12 * 3600 - 5)))
+        self.assertEqual(detail(plan)['handoff'], dict(
+            driver=dict(harness='codex', session=None, since=now - 50000, last_seen=now - 12 * 3600 - 5, stale=True),
+            notes=[], notes_total=0))
+        for bad in (dict(harness='', since=1.0, last_seen=1.0), dict(harness='x', since=True, last_seen=1.0),
+                    dict(harness='x', session=' ' * 0, since=1.0, last_seen=1.0), [1]):
+            with self.subTest(bad=bad):
+                self.write(plan / 'handoff.driver.json', json.dumps(bad))
+                data = detail(plan)
+                self.assertIsNone(data['handoff']['driver'])
+                self.assertTrue(any(w.startswith('handoff.driver.json') for w in data['warnings']))
+
+    def test_handoff_keeps_the_newest_fifty_notes_and_cuts_long_ones(self):
+        plan = self.copy_plan()
+        lines = [json.dumps(dict(at=float(i), actor='cli', text=f'n{i}')) for i in range(60)]
+        lines.append(json.dumps(dict(at=60.0, actor='cli', text='x' * 2001)))
+        self.write(plan / 'handoff.notes.jsonl', '\n'.join(lines) + '\n')
+        handoff = detail(plan)['handoff']
+        self.assertIsNone(handoff['driver'])
+        self.assertEqual(handoff['notes_total'], 61)
+        self.assertEqual(len(handoff['notes']), 50)
+        self.assertEqual(handoff['notes'][0]['text'], 'x' * 2000 + '…')
+        self.assertEqual([n['text'] for n in handoff['notes'][1:3]], ['n59', 'n58'])
 
     def test_the_export_leaves_the_question_out_unless_texts_are_chosen(self):
         plan = self.copy_plan()
@@ -1399,6 +1471,34 @@ class TaskSummaryTests(unittest.TestCase):
         self.assertEqual((len(summary['text']), summary['text'][-1]), (20001, '…'))
         self.assertEqual(summary['sentence'], 'y' * 20000)  # at the cap, not over it
         self.assertIn('tasks/graph/summary.text', detail(self.plan)['truncated'])
+
+    def test_steer_messages_waiting_and_given_to_an_attempt(self):
+        # #134: forge control steer's queue, and the messages an attempt was given (reader has attempts 1 and 2)
+        line = lambda text, actor='ui', at=1760605000.0: json.dumps(dict(at=at, actor=actor, text=text, sha256='ab', chars=len(text)))
+        (self.plan / 'tasks/graph/steer.jsonl').write_text(line('Keep the API.') + '\nnot json\n' + line('x' * 9000, 'cli') + '\n')
+        (self.plan / 'tasks/reader/steered.2.jsonl').write_text(line('Use the parser.', 'cli') + '\n')
+        tasks = self.tasks()
+        waiting = tasks['graph']['steer_waiting']
+        self.assertEqual([(m['actor'], m['chars'], len(m['text'])) for m in waiting], [('ui', 13, 13), ('cli', 9000, 8001)])
+        self.assertEqual(waiting[0]['text'], 'Keep the API.')
+        self.assertEqual(tasks['docs']['steer_waiting'], [])
+        steered = {item['attempt']: item['steered'] for item in tasks['reader']['trail']}
+        self.assertEqual(steered[1], [])
+        self.assertEqual(steered[2], [{'actor': 'cli', 'at': 1760605000.0, 'chars': 15}])
+        self.assertEqual((tasks['graph']['steer_live'], tasks['graph']['steer_sending']), (None, []))
+
+    def test_live_steering_names_the_attempt_and_the_messages_being_sent(self):
+        # #252: steer.live names a live feeder; one whose process is gone is not live. Live messages are marked.
+        F.write(self.plan / 'tasks/graph/steer.live', json.dumps(dict(attempt=2, pid=os.getpid())) + '\n')
+        F.write(self.plan / 'tasks/graph/steer.inbox.jsonl', json.dumps(dict(at=1.0, actor='ui', text='Now.', chars=4)) + '\n')
+        F.write(self.plan / 'tasks/reader/steered.2.jsonl', json.dumps(dict(at=2.0, actor='ui', text='Live.', chars=5, mode='live')) + '\n')
+        F.write(self.plan / 'tasks/docs/steer.live', json.dumps(dict(attempt=1, pid=2 ** 22 + 12345)) + '\n')
+        tasks = self.tasks()
+        self.assertEqual(tasks['graph']['steer_live'], 2)
+        self.assertEqual(tasks['graph']['steer_sending'], [{'actor': 'ui', 'at': 1.0, 'chars': 4, 'text': 'Now.'}])
+        self.assertIsNone(tasks['docs']['steer_live'])
+        steered = {item['attempt']: item['steered'] for item in tasks['reader']['trail']}
+        self.assertEqual(steered[2], [{'actor': 'ui', 'at': 2.0, 'chars': 5, 'mode': 'live'}])
 
     def test_the_override_is_on_off_or_null(self):
         F.write(self.plan / 'tasks/reader/summaries', 'off\n')

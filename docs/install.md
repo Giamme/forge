@@ -74,9 +74,27 @@ Clone anywhere you like — the installer works out its own location and links f
 `~/.claude/skills/forge` is just the tidiest home: claude reads that path directly, and
 opencode and grok scan it on their own.
 
-The installer also offers optional Fractal support in an interactive terminal. Declining
-or a Fractal installation failure does not prevent ordinary Forge setup. See
-[Fractal installation](fractal.md#install-the-optional-runtime) for prerequisites and a separate install.
+On a terminal, the installer ends with `forge setup`: one short pass over what a first run needs
+(the models that build and review, review preferences, brief and summaries, forge-ui, project
+memory, decision models, storage, the update check and Ripwire), saved as defaults so the first
+`/forge` run asks none of it. Once it is done the installer skips it, and `forge update`
+never runs it. Without a terminal the installer prints the command instead.
+
+```bash
+forge setup                  # change the answers; Enter keeps each one
+forge setup show             # every answer, where it lives, and the command that changes it
+forge setup --defaults       # the recommended answers, no prompts
+forge setup export > s.json  # the same answers for another machine: forge setup --from s.json
+```
+
+Setup never calls a model and sends nothing anywhere unless an answer says it will. Declining an
+add-on, or one failing to install, never fails the install. See [setup](../references/setup.md)
+for every answer.
+
+forge needs no runtime beyond the harness CLIs. Fractal, the optional backend earlier versions
+could install, was removed in forge 0.23: splitting a task into subtasks is part of forge
+itself ([Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks)).
+`forge du` shows what an old Fractal runtime left on disk.
 
 ## Windows: MSYS2 mode
 
@@ -118,7 +136,7 @@ To set MSYS2 mode up:
    ```
 
    MSYS2 mode has only been tried from a git checkout: neither the npm package nor
-   `scripts/forge-install.sh` (links into the other harnesses, optional Fractal) has been tried
+   `scripts/forge-install.sh` (links into the other harnesses) has been tried
    in it.
 
 What differs in MSYS2 mode:
@@ -180,14 +198,28 @@ with the listed check rather than trusting file placement.
 | codex | symlink into **`~/.codex/skills/`** | `codex exec "do you have a skill named forge?"` |
 | opencode | **nothing** — it scans `~/.claude/` itself | `opencode debug skill` |
 | antigravity | `agy plugin install` of a generated wrapper | `agy --print='/forge'` |
+| grok | **nothing** — it lists `~/.claude/skills` itself | `skills` in a headless `init` line |
 
 > **The one ongoing caveat:** `agy plugin install` *copies* the files instead of referencing
-> them. The other four track the source directory live, so an edit reaches them instantly —
+> them. The other five track the source directory live, so an edit reaches them instantly —
 > antigravity keeps running whatever it copied. **Re-run `forge-install.sh` after any edit**,
 > or agy silently runs a stale version.
 
 `forge-install.sh --dry-run` prints what it would do and touches nothing. It never clobbers
 a real directory that isn't a symlink.
+
+### What invoking the skill pre-approves
+
+`SKILL.md`'s `allowed-tools` lists what Claude Code may run without asking during the turn that
+invokes `/forge`: `Read`, and shell commands that start with forge's own entry points (`forge …`,
+`bash <skill dir>/scripts/…`, `python3 <skill dir>/scripts/…`, `<skill dir>/forge …`). Any other
+command, and `Edit` / `Write`, follow your normal permission settings. The field grants, it does not
+restrict: it never takes a tool away. The grant ends at your next message, so the `run` you approve
+after seeing the task table is asked for as usual.
+
+openclaude, built from Claude Code, is expected to read the field the same way. Codex, opencode,
+antigravity and grok are not known to read it, so there each command follows that harness's own approval
+settings. This has not been checked against every CLI's current version.
 
 ## Updating all harness installations
 

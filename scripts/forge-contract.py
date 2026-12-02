@@ -3,7 +3,7 @@
 
 Subcommands, stdlib only, no network:
 
-  qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none]
+  qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
       "Place any learning notes before the final FORGE_VERDICT ..." sentence).
@@ -15,8 +15,8 @@ Subcommands, stdlib only, no network:
       dwarf's text mentions writing .forge/retro-inbox.jsonl when a hard blocker hits.
   gate --verdict PASS|FAIL|UNKNOWN --qa-last FILE [--threshold Pn|none] [--known-issues OUT]
       Prints ONE tab-separated line
-          decision <TAB> worst_confirmed <TAB> n_confirmed <TAB> n_unlabelled <TAB> n_below
-      and, when findings were tolerated, writes them to OUT.
+          decision <TAB> worst_confirmed <TAB> n_confirmed <TAB> n_unlabelled <TAB> n_below <TAB> reason
+      (reason is findings, tests, or -) and, when findings were tolerated, writes them to OUT.
   outside --qa-last FILE [--threshold Pn|none]
       Prints a JSON list, one object per parsed finding: n (1-based), severity (P0-P3
       or null), status, blocking (the gate's per-finding rule at the threshold) and
@@ -37,15 +37,26 @@ DEFAULT_THRESHOLD, P2, and `none` (any case) means P3, nothing tolerated.
 
 The gate. A finding is BLOCKING when it is CONFIRMED with a severity at the threshold or
 worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold or worse.
-PLAUSIBLE findings never block. decision is one of:
-  - `fail` when the verdict is PASS and at least one finding is blocking;
-  - `accept` when ALL of these hold: the verdict is FAIL; at least one CONFIRMED finding
-    exists (a FAIL with none stays a FAIL); n_unlabelled == 0, and every CONFIRMED
-    finding carries a P0-P3 label strictly less severe than the threshold;
+PLAUSIBLE findings never block. Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
+`FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) also block, regardless of
+finding severities. decision is one of:
+  - `fail` when the verdict is PASS and at least one finding is blocking or failing tests
+    are reported;
+  - `accept` when ALL of these hold: the verdict is FAIL; no failing tests are reported;
+    at least one CONFIRMED finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0,
+    and every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold;
   - `keep` otherwise, and always for UNKNOWN.
 The decision is a statement about the findings only; wiring it into a verdict is the
 caller's job. Fail-safe means blocking: anything the parser cannot read confidently
 pushes toward `keep` for a FAIL and toward `fail` for a PASS, never toward `accept`.
+
+Recaps (#254). A retry round's reviewer may recap the last round before its own review. A block
+whose first line marks it `(fixed)`, `(resolved)` or `(addressed)`, and every block in the list
+under a recap title (a heading, a bold line of its own or a short `Title:` line such as
+"Previous findings", "Findings from the last round" or "Recap"), is not a finding of this round
+and is skipped. A block that says the finding is not fixed, still present or regressed stays a
+finding, and so does a CONFIRMED block under a recap title that never says it was fixed,
+resolved, addressed, rejected or withdrawn. The recap's list ends at the next title or at a flush-left line that is not a bullet.
 
 Fields: worst_confirmed is the most severe label among CONFIRMED labelled findings
 (`-` if none); n_confirmed counts CONFIRMED findings; n_unlabelled counts CONFIRMED
@@ -73,8 +84,9 @@ them, and still when the facts brace is what closes the line. `{outside=…}` is
 way, on its own or beside `{tasks=…}`, in either order.
 
 Phantom findings. A reviewer may echo the contract it was given. Three layers keep that
-from creating findings or blocking: (1) FORGE_VERDICT, FORGE_LEARNING, FORGE_TESTS, FORGE_RETRO and
-FORGE_BLOCKED text is removed before parsing (the verdict line itself says "CONFIRMED"); (2) any line that is a
+from creating findings or blocking: (1) FORGE_VERDICT, FORGE_LEARNING, FORGE_TESTS,
+FORGE_TESTS_FAILED, FORGE_RETRO and FORGE_BLOCKED text is removed before parsing (the verdict
+line itself says "CONFIRMED"); (2) any line that is a
 contiguous fragment of this module's own contract text (all parts, kinds and thresholds,
 whitespace-collapsed, at least 25 characters, list marker ignored) is removed, which
 covers the example bullet, the severity definitions and the instructions even when
@@ -107,10 +119,10 @@ Finding.__doc__ = (
     'tagged block with neither status word). severity: 0-3 or None. line: 1-based '
     'line number of the block start in the original text. text: the block, verbatim.')
 GateResult = collections.namedtuple(
-    'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated')
+    'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated reason')
 GateResult.__doc__ = (
-    'decision accept|fail|keep, worst most severe confirmed label or "-", counters, and the '
-    'tuple of tolerated Findings (CONFIRMED, labelled, below the threshold).')
+    'decision accept|fail|keep, worst most severe confirmed label or "-", counters, tolerated '
+    'Findings tuple, and reason (findings|tests|-).')
 
 
 # --- prompt text -----------------------------------------------------------------
@@ -197,20 +209,46 @@ _SOLO_EXTRA = ['If the diff is correct, say so plainly rather than inventing som
 
 # The reviewer's own verification, bounded to the change (#89): one reviewer re-ran a whole
 # repository suite to review a one-file patch. The evidence is what the caller prints between
-# the head and the tail (fail-first, pre-review tests).
-_VERIFY = [
-    'Verify within the change: run only the tests that touch the changed code (the tests the',
-    'diff adds or edits, and the tests of the modules it changes), never the whole suite, and',
-    'spend at most about %d minutes running tests. Use any test evidence forge gives you above' % QA_TEST_MINUTES,
-    'before running a test yourself. When the targeted tests would take longer, or the change',
-    'touches shared infrastructure (a test helper, a build file, a lockfile), say so instead of',
-    'running everything. If a test needs a dependency your checkout does not have, do not look for',
-    'it elsewhere and do not install anything: report that it could not run.',
-    'Say whether tests ran, on a line of its own before the verdict, in exactly one of these forms:',
-    '  FORGE_TESTS: RAN',
-    '  FORGE_TESTS: NOT NEEDED — why',
-    '  FORGE_TESTS: COULD NOT RUN — why',
-]
+# the head and the tail (fail-first, pre-review tests). Checks in a brief's acceptance criteria
+# take priority over the default test-minute guideline; stopped/skipped checks report PARTIAL (#223).
+def _verify_lines(minutes: int = QA_TEST_MINUTES) -> list:
+    if minutes <= 0:
+        head = [
+            'Verify within the change: run only the tests that touch the changed code (the tests the',
+            'diff adds or edits, and the tests of the modules it changes), plus every check named in',
+            "the task's acceptance criteria, with no separate test-minute cap (only the review",
+            'timeout bounds it). Use any test evidence forge gives you above before running a test',
+            'yourself. When a check touches shared infrastructure (a test helper, a build file, a',
+            'lockfile) or cannot complete, report what stayed unchecked with PARTIAL instead of RAN.',
+            'If a test needs a dependency your checkout does not have, do not look for it elsewhere',
+            'and do not install anything: report that it could not run.',
+        ]
+    else:
+        head = [
+            'Verify within the change: run only the tests that touch the changed code (the tests the',
+            'diff adds or edits, and the tests of the modules it changes), never the whole suite, and',
+            "spend at most about %d minutes running tests. Checks named in the task's acceptance" % minutes,
+            'criteria take priority over that %d-minute guideline: run them unless the review' % minutes,
+            'timeout stops them, and never report an unrun or stopped acceptance check as RAN. Use',
+            'any test evidence forge gives you above before running a test yourself. When a targeted',
+            'or required check is stopped at a time limit or skipped (such as shared infrastructure),',
+            'report what stayed unchecked with PARTIAL instead of RAN. If a test needs a dependency',
+            'your checkout does not have, do not look for it elsewhere and do not install anything:',
+            'report that it could not run.',
+        ]
+    return head + [
+        'Say whether tests ran, on a line of its own before the verdict, in exactly one of these forms:',
+        '  FORGE_TESTS: RAN',
+        '  FORGE_TESTS: RAN — FAILED: <names>',
+        '  FORGE_TESTS: PARTIAL — <what stopped or was skipped>',
+        '  FORGE_TESTS: NOT NEEDED — why',
+        '  FORGE_TESTS: COULD NOT RUN — why',
+        'Use FAILED only for tests failing because of this change; mention unrelated failures in',
+        'prose.',
+    ]
+
+
+_VERIFY = _verify_lines(QA_TEST_MINUTES)
 
 _SEVERITY = [
     'Label every finding with its severity at the start of its own bullet, in exactly this form:',
@@ -302,10 +340,12 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
                  'finding is blocking.']
         if kind == 'sweep':                 # the verdict lines below say when a sweep fails
             lines[-2:] = ['not by itself justify FAIL.']
+    lines += ['File tests that fail with this change (new, or passed without it) as a CONFIRMED',
+              'finding at %s or worse (they block); mention unrelated failures in prose.' % name]
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
-def qa_text(part: str, kind: str = 'task', threshold=None) -> str:
+def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
@@ -314,10 +354,13 @@ def qa_text(part: str, kind: str = 'task', threshold=None) -> str:
         return '\n'.join(_HEAD[kind]) + '\n'
     if part != 'tail':
         raise ValueError('part must be head or tail')
+    minutes = QA_TEST_MINUTES if test_minutes is None else int(test_minutes)
+    if minutes < 0:
+        raise ValueError('test_minutes must be non-negative')
     lines = list(_SWEEP_FINDINGS if kind == 'sweep' else _FINDINGS)
     if kind in ('task', 'solo', 'adopt', 'group', 'script'):
         lines += _ALL_CONFIRMED + _SOLO_EXTRA
-    lines += [''] + _VERIFY
+    lines += [''] + _verify_lines(minutes)
     lines += [''] + _SEVERITY
     if kind in ('task', 'solo', 'group', 'script'):
         lines += [''] + _OUTSIDE
@@ -343,13 +386,13 @@ _VERIFY_SCOPE = (
     '  type checks unless the task asks for them.',
 )
 
-# When the run verifies the repository after each merge, a task that names the whole suite in its
-# acceptance criteria no longer buys a full run per attempt: forge runs it once, after the merge.
+# When the run verifies the repository, a task that names the whole suite in its acceptance criteria
+# no longer buys a full run per attempt: forge runs it once at the end of the run.
 _VERIFY_SCOPE_AFTER_MERGE = (
     '- Verify within your change: run the tests the change affects (the task\'s own tests and the',
     '  tests of the modules you changed). Never run the whole suite or repo-wide lint, format or',
     '  type checks, even when the task or its acceptance criteria name them: forge runs the',
-    '  repository\'s verification after the merge. Report that check as left to forge.',
+    '  repository\'s verification once at the end of the run. Report that check as left to forge.',
 )
 
 _DWARF = [
@@ -419,7 +462,7 @@ def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> st
 
 # --- parsing ---------------------------------------------------------------------
 
-_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS|RETRO|BLOCKED):.*$')
+_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS(?:_FAILED)?|RETRO|BLOCKED):.*$')
 _QUOTE = re.compile(r'^\s*(?:>[ \t]?)+')
 _MARKER = re.compile(r'^(?:[-*+•–]|\d{1,3}[.)]|#{1,6})\s+')
 _HEADING = re.compile(r'^ {0,3}#{1,6}[ \t]+\S')
@@ -476,10 +519,41 @@ def _starts_block(line: str) -> bool:
     return bool(_LEAD.match(line) and _LOCATION.search(line))
 
 
+# A retry round's reviewer often recaps the last round before its own review (#254). A recap is
+# not a finding of this round: a block under a recap heading ("Previous findings", "Findings from
+# the last round", ...) or one whose first line says `(fixed)` is skipped, unless it says the
+# finding is still there. Fail-safe: anything that reads as still open stays a finding.
+_RECAP_TITLE = re.compile(
+    r'^(?:recap\b|(?:previous|prior|earlier|last|past)\s+(?:round\'?s?\s+|review\'?s?\s+)?'
+    r'(?:findings?|issues?|round|review|feedback)\b'
+    r'|(?:findings?|issues?|feedback)\s+(?:from|of)\s+(?:the\s+)?(?:previous|prior|earlier|last)\b)',
+    re.IGNORECASE)
+# A bold line of its own, `**Previous findings**` or `__Previous findings:__`, titles a section.
+_BOLD_TITLE = re.compile(r'^\s*(\*\*|__)(?P<title>[^*_\n]+?)\1[ \t]*:?[ \t]*$')
+_PLAIN_TITLE = re.compile(r'^(?P<title>[^\s*_#|>-][^:\n]{0,60}):[ \t]*$')
+_FIXED = re.compile(r'[(\[][ \t]*(?:now[ \t]+|all[ \t]+)?(?:fixed|resolved|addressed)[ \t]*[.!]?[ \t]*[)\]]',
+                    re.IGNORECASE)
+_STILL_OPEN = re.compile(r'\b(?:not|un|partially|partly)[ \t-]*(?:fixed|resolved|addressed)\b|'
+                         r'\bstill[ \t]+(?:present|open|there|broken|happens|fails|reproduces)\b|'
+                         r'\bregress', re.IGNORECASE)
+
+
+def _section_title(line: str):
+    """The title a heading, a bold line of its own or a short `Title:` line gives, else None."""
+    if _HEADING.match(line):
+        return re.sub(r'^\s*#+\s*', '', line).strip(' \t*_:')
+    if _BULLET.match(line):
+        return None
+    match = _BOLD_TITLE.match(line) or _PLAIN_TITLE.match(line)
+    return match.group('title').strip(' \t*_:') if match else None
+
+
 def _blocks(lines: list) -> list:
-    blocks = []  # [start number, indent, [lines]]
+    """[start number, indent, [lines], recap] per block; recap: it opened inside a recap section."""
+    blocks = []
     current = None
     blank = False
+    recap = False
     for number, line in lines:
         if not line.strip():
             blank = True
@@ -487,13 +561,23 @@ def _blocks(lines: list) -> list:
                 current[2].append('')
             continue
         indent = len(line) - len(line.lstrip(' '))
+        title = _section_title(line)
+        if title is not None:
+            recap = bool(_RECAP_TITLE.match(title))
+            if recap and not _HEADING.match(line):
+                current = None      # the recap's title closes the block before it
+                blank = False
+                continue
+        elif recap and indent == 0 and not _BULLET.match(line) and (blank or current is None
+                                                                     or _starts_block(line)):
+            recap = False           # a flush paragraph or finding ends the recap's list
         if _starts_block(line):
             nested = (current is not None and indent > current[1]
                       and not _HEADING.match(line))
             if nested:
                 current[2].append(line)
             else:
-                current = [number, indent, [line]]
+                current = [number, indent, [line], recap]
                 blocks.append(current)
         elif current is not None:
             if blank and indent <= current[1]:
@@ -502,6 +586,25 @@ def _blocks(lines: list) -> list:
                 current[2].append(line)
         blank = False
     return blocks
+
+
+_SETTLED = re.compile(r'\b(?:fixed|resolved|addressed|rejected|withdrawn)\b', re.IGNORECASE)
+
+
+def _recap(lines: list, in_recap: bool) -> bool:
+    """Whether a block recaps an earlier round instead of reporting a finding of this one.
+
+    A CONFIRMED block under a recap title stays a finding unless it also says it was settled:
+    a new finding listed with the recap must not be lost."""
+    body = '\n'.join(lines)
+    if _STILL_OPEN.search(body):
+        return False
+    if _FIXED.search(lines[0]):
+        return True
+    if not in_recap:
+        return False
+    confirmed = _CONFIRMED.search(_NOT_CONFIRMED.sub('', body)) or _CONFIRMED_TAG.search(lines[0])
+    return not confirmed or bool(_SETTLED.search(body))
 
 
 def _severity(first_line: str):
@@ -598,7 +701,8 @@ def outside_paths(finding_text: str) -> list:
 
 def parse_findings(text: str) -> list:
     """Finding blocks of a QA reply, in order; see the module docstring for the rules."""
-    found = (_finding(start, lines) for start, _, lines in _blocks(_clean(text)))
+    found = (_finding(start, lines) for start, _, lines, recap in _blocks(_clean(text))
+             if not _recap(lines, recap))
     return [finding for finding in found if finding is not None]
 
 
@@ -616,7 +720,7 @@ def finding_blocks(finding, threshold=None) -> bool:
 
 def gate(verdict: str, text: str, threshold=None) -> GateResult:
     """Check a QA verdict against its findings: a FAIL may be accepted as
-    PASS-with-known-issues, a PASS that lists a blocking finding fails."""
+    PASS-with-known-issues, a PASS that lists a blocking finding or failing tests fails."""
     rank = _rank(threshold)
     findings = parse_findings(text)
     confirmed = [f for f in findings if f.status == 'CONFIRMED']
@@ -625,30 +729,44 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
                   + sum(1 for f in findings if f.status == 'UNSTATED'))
     worst = 'P%d' % min(f.severity for f in labelled) if labelled else '-'
     below = tuple(f for f in labelled if f.severity > rank)
+    failed_tests = bool(tests_failed(text))
     blocking = any(finding_blocks(f, threshold) for f in findings)
-    if verdict == 'PASS' and blocking:
+    if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
-    elif (verdict == 'FAIL' and confirmed and unlabelled == 0
+    elif (verdict == 'FAIL' and not failed_tests and confirmed and unlabelled == 0
           and len(below) == len(confirmed)):
         decision = 'accept'
     else:
         decision = 'keep'
-    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below)
+    reason = 'findings' if blocking else ('tests' if failed_tests else '-')
+    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below, reason)
 
 
-# A reviewer's own word on whether its tests ran (#117). Only a line of its own counts, the last one
-# when it repeats: a quoted example in prose is not its report. Unlike the verdict, nothing gates on
-# this line and it exists to be seen, so markup and any separator are forgiven, and a line that says
-# something else is `unclear` rather than silence. The forms' own "why" is the prompt echoed.
+# A reviewer's own word on whether its tests ran (#117) and whether any failed (#171). Only a
+# line of its own counts, the last one when `tests_report` repeats: a quoted example in prose is
+# not its report. Plain `RAN`, `NOT NEEDED` and `COULD NOT RUN` change no verdict, while any
+# non-echo failing-tests report (`RAN — FAILED: <names>`, `FAILED — <names>`, or
+# `FORGE_TESTS_FAILED: <names>`) blocks `accept` and turns `PASS` into `FAIL`.
 _TESTS_LINE = re.compile(r'^[ \t>*_`+-]*FORGE_TESTS:[ \t*_`]*(.*?)[ \t*_`]*$', re.M)
-_TESTS_VALUE = re.compile(r'(RAN|NOT[ _]NEEDED|COULD[ _]NOT[ _]RUN)\b(.*)$', re.I)
-_TESTS_STATUS = {'RAN': 'ran', 'NOT NEEDED': 'not_needed', 'COULD NOT RUN': 'could_not_run'}
+_TESTS_FAILED_LINE = re.compile(r'^[ \t>*_`+-]*FORGE_TESTS_FAILED:[ \t*_`]*(.*?)[ \t*_`]*$', re.M)
+_TESTS_VALUE = re.compile(r'(RAN|PARTIAL|NOT[ _]NEEDED|COULD[ _]NOT[ _]RUN)\b(.*)$', re.I)
+_TESTS_STATUS = {'RAN': 'ran', 'PARTIAL': 'partial', 'NOT NEEDED': 'not_needed', 'COULD NOT RUN': 'could_not_run'}
 _TESTS_TRIM = ' \t—–-:()'
 _TESTS_REASON_MAX = 300
+_TESTS_FAILED_HEAD = re.compile(r'^FAILED(?:\b[ \t—–-]*:?[ \t—–-]*(.*))?$', re.I)
+_TESTS_NO_FAIL = re.compile(r'^(?:none|no|0|nothing|<names>|-)$', re.I)
 
 
 def _tests_reason(text: str) -> str | None:
     return ''.join(ch for ch in text.strip(_TESTS_TRIM) if ch.isprintable())[:_TESTS_REASON_MAX] or None
+
+
+def _is_echoed_tests_reason(reason: str | None) -> bool:
+    low = (reason or '').strip().lower()
+    if low in ('why', '<what stopped or was skipped>', 'what stopped or was skipped'):
+        return True
+    match = _TESTS_FAILED_HEAD.match(low)
+    return bool(match and (match.group(1) or '').strip() == '<names>')
 
 
 # An implementer's report that a fix lives outside the task's files (#149). Same leading
@@ -678,7 +796,7 @@ def blocked_lines(message: str) -> list:
 
 
 def tests_report(text) -> dict | None:
-    """{status: ran|not_needed|could_not_run|unclear, reason} from a QA reply, or None when it does not say."""
+    """{status: ran|partial|not_needed|could_not_run|unclear, reason} from a QA reply, or None when it does not say."""
     report = None
     for value in _TESTS_LINE.findall((text or '').replace('\r\n', '\n')):
         match = _TESTS_VALUE.match(value)
@@ -686,9 +804,35 @@ def tests_report(text) -> dict | None:
             report = dict(status='unclear', reason=_tests_reason(value))
             continue
         reason = _tests_reason(match.group(2))
-        if (reason or '').lower() != 'why':
+        if not _is_echoed_tests_reason(reason):
             report = dict(status=_TESTS_STATUS[match.group(1).upper().replace('_', ' ')], reason=reason)
     return report
+
+
+def tests_failed(text) -> str | None:
+    """Failing test names (or a short summary) when any non-echo line reports failing tests, else None."""
+    normalized = (text or '').replace('\r\n', '\n')
+    for value in _TESTS_LINE.findall(normalized):
+        match = _TESTS_VALUE.match(value)
+        if not match:
+            status = 'unclear'
+            reason = _tests_reason(value)
+        else:
+            status = _TESTS_STATUS[match.group(1).upper().replace('_', ' ')]
+            reason = _tests_reason(match.group(2))
+            if _is_echoed_tests_reason(reason):
+                continue
+        if status in ('ran', 'partial', 'unclear') and reason:
+            failed = _TESTS_FAILED_HEAD.match(reason)
+            if failed:
+                detail = _tests_reason(failed.group(1) or '')
+                if not (detail and _TESTS_NO_FAIL.match(detail)):
+                    return detail or 'FAILED'
+    for raw in _TESTS_FAILED_LINE.findall(normalized):
+        detail = _tests_reason(raw)
+        if detail and not _TESTS_NO_FAIL.match(detail):
+            return detail
+    return None
 
 
 def outside_report(text: str, threshold=None) -> list:
@@ -746,6 +890,16 @@ def _read_text(path: str):
         return None
 
 
+def _nonneg_int_arg(value: str) -> int:
+    try:
+        num = int(value)
+    except ValueError:
+        num = -1
+    if num < 0:
+        raise argparse.ArgumentTypeError('invalid non-negative integer %r' % value.strip())
+    return num
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='forge-contract.py', formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -765,15 +919,18 @@ def _parser() -> argparse.ArgumentParser:
                          'forge) or group (one review over several tasks; attribute each finding)')
     qa.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
                     help='least severe level that still blocks; none = P3 (default: %s)' % DEFAULT_THRESHOLD)
+    qa.add_argument('--test-minutes', type=_nonneg_int_arg, default=None, metavar='N',
+                    help='reviewer test-time guideline in minutes, 0 = no minute cap (default: %d)'
+                         % QA_TEST_MINUTES)
     dwarf = sub.add_parser('dwarf', help='print the implementer rules block')
     dwarf.add_argument('--pre-review', action='store_true', help='forge runs the affected tests before the review')
     dwarf.add_argument('--verify-after-merge', action='store_true',
-                       help='the run verifies the repository after each merge, so the whole suite is left to it')
+                       help='the run verifies the repository once at the end of the run, so the whole suite is left to it')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
                        help='dwarf also hears about .forge/retro-inbox.jsonl')
     gate_parser = sub.add_parser(
-        'gate', help='print: decision (accept|fail|keep), worst_confirmed, n_confirmed, n_unlabelled, n_below')
+        'gate', help='print: decision (accept|fail|keep), worst_confirmed, n_confirmed, n_unlabelled, n_below, reason')
     gate_parser.add_argument('--verdict', required=True, choices=('PASS', 'FAIL', 'UNKNOWN'))
     gate_parser.add_argument('--qa-last', required=True, metavar='FILE', help="the QA reply")
     gate_parser.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
@@ -783,6 +940,7 @@ def _parser() -> argparse.ArgumentParser:
                              help='write tolerated findings here when there are any')
     tests = sub.add_parser('tests', help='print what the reply says about its tests: status, a tab, the reason')
     tests.add_argument('--qa-last', required=True, metavar='FILE', help='the QA reply')
+    tests.add_argument('--failed', action='store_true', help='print reported failing test names, if any')
     outside = sub.add_parser('outside', help='print each finding\'s outside paths as JSON')
     outside.add_argument('--qa-last', required=True, metavar='FILE', help='the QA reply')
     outside.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
@@ -796,7 +954,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
     if args.command == 'qa':
-        _emit(qa_text(args.part, args.kind, args.threshold))
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes))
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge))
@@ -808,6 +966,11 @@ def main(argv=None) -> int:
     if text is None:
         return 3
     if args.command == 'tests':
+        if args.failed:
+            failed = tests_failed(text)
+            if failed:
+                _emit(failed + '\n')
+            return 0
         report = tests_report(text)
         if report:
             _emit('%s\t%s\n' % (report['status'], report['reason'] or ''))
@@ -832,8 +995,8 @@ def main(argv=None) -> int:
             except OSError:
                 pass
             return 3
-    _emit('%s\t%s\t%d\t%d\t%d\n' % (result.decision, result.worst, result.n_confirmed,
-                                    result.n_unlabelled, result.n_below))
+    _emit('%s\t%s\t%d\t%d\t%d\t%s\n' % (result.decision, result.worst, result.n_confirmed,
+                                        result.n_unlabelled, result.n_below, result.reason))
     return 0
 
 

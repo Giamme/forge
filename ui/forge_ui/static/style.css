@@ -106,11 +106,11 @@
    an outdated review, waiting for you */
 .st-merged, .st-pass, .st-accepted, .st-nochanges { --st: var(--lamp-green); --st-lit: var(--lit-green); }
 .st-running, .st-interrupted { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
-.st-pending, .st-none, .st-unknown, .st-invalidated, .st-outdated { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
+.st-pending, .st-none, .st-unknown, .st-invalidated, .st-outdated, .st-stale { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
 .st-fail, .st-error, .st-conflict, .st-infra, .st-timeout, .st-blocked, .st-bounced, .st-incomplete { --st: var(--lamp-red); --st-lit: var(--lit-red); }
 .st-needs_input, .st-needs_decision, .st-waiting, .st-implemented { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
 [class^="st-"], [class*=" st-"] { --st-fill: var(--st); --st-ring: var(--lamp-edge); }
-.st-accepted, .st-nochanges, .st-interrupted, .st-infra, .st-timeout, .st-blocked, .st-outdated, .st-needs_input, .st-needs_decision, .st-waiting, .st-implemented { --st-fill: transparent; --st-ring: var(--st); }
+.st-accepted, .st-nochanges, .st-interrupted, .st-infra, .st-timeout, .st-blocked, .st-outdated, .st-stale, .st-needs_input, .st-needs_decision, .st-waiting, .st-implemented { --st-fill: transparent; --st-ring: var(--st); }
 /* verification lanes: flaky passed on a rerun (amber, hollow), known passed with only baseline failures (green, hollow) */
 .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); --st-fill: transparent; --st-ring: var(--st); }
 .st-known { --st: var(--lamp-green); --st-lit: var(--lit-green); --st-fill: transparent; --st-ring: var(--st); }
@@ -579,6 +579,8 @@ dialog.keys-sheet::backdrop { background: light-dark(rgb(17 22 19 / .35), rgb(0 
 .tasks-switch .sum-msgs { flex-basis: 100%; }
 .tasks-switch .sum-model { display: inline-flex; }
 .tasks-switch .sum-state { font-weight: 600; }
+.tasks-switch .sum-model-form { display: inline-flex; gap: var(--s-1); align-items: center; }
+.tasks-switch .sum-model-form input { width: 14ch; font-family: var(--mono, monospace); }
 body[data-tasks=closed] .tasks-module :is(.run-tasks, .splitter, .dt-tools, .tasks-switch, .run-questions) { display: none; }
 body[data-tasks=closed] .tasks-module .module-head { border-bottom: 0; }
 .run-tasks .dt, .run-tasks .dt-frame, .run-tasks .table-scroll { height: 100%; }
@@ -608,6 +610,9 @@ body[data-tasks=closed] .tasks-module .module-head { border-bottom: 0; }
 .insp-section { margin: var(--s-5) 0 0; }
 .inspector > .insp-section:first-child { margin-top: var(--s-1); }
 .insp-section h3 { margin: 0 0 var(--s-2); }
+.handoff-notes { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
+.handoff-notes li { margin: 0 0 var(--s-2); }
+.handoff-notes li > div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fields { display: grid; grid-template-columns: minmax(96px, 128px) minmax(0, 1fr); gap: 5px var(--s-4); margin: 0 0 var(--s-3); font-size: var(--t-sm); }
 dt { color: var(--muted); }
 dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -750,11 +755,10 @@ a.check-cmd { color: var(--ink); text-underline-offset: 2px; }
 .ph-snapshot { background: var(--ph-3); }
 .ph-verification { background: var(--ph-4); }
 .ph-finalization { background: var(--ph-2); }
-.fractal-tree { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: 3px; }
+.node-tree { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: 3px; }
 .ft-node { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--t-sm); }
 .ft-node > a { font-family: var(--mono); font-weight: 600; }
 .ft-node > .diff-link.small { margin-left: auto; }
-.ft-node.reserved > a { font-weight: 400; color: var(--muted); }
 .ft-node .muted { font-size: var(--t-xs); }
 .ft-d1 { padding-left: 16px; } .ft-d2 { padding-left: 32px; } .ft-d3 { padding-left: 48px; } .ft-d4 { padding-left: 64px; } .ft-d5 { padding-left: 80px; } .ft-d6 { padding-left: 96px; }
 .ft-node:not(.ft-d0) { border-left: 1px solid var(--rule-2); margin-left: 4px; }
@@ -766,7 +770,7 @@ p.ui-outcome { display: flex; align-items: flex-start; gap: 7px; margin: 6px 0 0
 /* an inline confirm: a strip with Confirm and Cancel keys, its lamp the route lamp (red for a destructive change) */
 .ui-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; padding: 6px var(--s-2); border: 1px solid var(--route); border-radius: var(--r-key); background: var(--key); }
 .ui-confirm.danger { border-color: var(--lamp-red); }
-.ui-confirm-text { flex: 1 1 14em; min-width: 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
+.ui-confirm-text { flex: 1 1 14em; min-width: 0; font-size: var(--t-sm); overflow-wrap: anywhere; white-space: pre-line; }
 .ui-confirm button { min-height: 28px; }
 button.ui-danger { background: var(--lamp-red); border-color: var(--lamp-red); color: light-dark(#fff, #111613); }
 button.ui-danger:hover:not(:disabled) { background: var(--lamp-red); color: light-dark(#fff, #111613); opacity: .9; }
@@ -796,6 +800,13 @@ p.ctl-why::before { content: ''; width: 7px; height: 7px; border-radius: 50%; ba
 .ctl-set button, .ctl-pin > button { min-height: 28px; }
 .ctl-set button[aria-pressed=true] { background: var(--key); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--muted); }
 .ctl-pin-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* models per difficulty (#169) and what a spec runs */
+.ctl-tiers { margin-top: var(--s-1); }
+.ctl-tier-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ctl-role { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.ctl-spec { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.ctl-model { overflow-wrap: anywhere; }
+.ctl-resolved { overflow-wrap: anywhere; }
 p.ctl-stop { display: flex; align-items: center; gap: 7px; margin: 0; padding: 4px var(--s-2); border-radius: var(--r-small); background: var(--warn-wash); color: var(--warn-ink); font-weight: 600; }
 .ctl-log { margin-top: var(--s-1); }
 /* the run's keys (drain, resume, stop), its drained or stopping state, pauses and a queued retry's answer */
@@ -825,6 +836,12 @@ p.ctl-request-refused { color: var(--warn-ink); font-weight: 600; }
 .sum-bank { justify-self: start; flex-wrap: wrap; max-width: 100%; }
 p.sum-note { margin: 0; font-size: var(--t-xs); }
 .sum-msgs:empty { display: none; }
+.steer-waiting { list-style: none; margin: 0 0 var(--s-1); padding: 0; display: grid; gap: var(--s-1); }
+.steer-waiting .steer-text { white-space: pre-wrap; margin: 0; }
+.steer-box { display: grid; gap: var(--s-1); }
+.steer-box textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.steer-box button { justify-self: start; }
+.tag.steered { margin-left: var(--s-1); }
 /* the one-sentence column: one line, cut off at the cell's edge */
 .sum-col { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* who decided an escalation, on the line that reports it */
@@ -1495,7 +1512,7 @@ table.wt-grid { width: max-content; min-width: 100%; }
 .prj-findings td { white-space: nowrap; }
 .prj-findings td.prj-wide { white-space: normal; min-width: 26em; }
 .prj-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 46em; }
-.prj-learning { display: inline-block; max-width: 48em; }
+.prj-learning { display: inline-block; max-width: 48em; white-space: normal; }
 .prj-actions { margin-top: var(--s-2); }
 .prj-actions .fnd-picked { min-width: 8em; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .prj-findings td:first-child input[type=checkbox] { margin: 0; }

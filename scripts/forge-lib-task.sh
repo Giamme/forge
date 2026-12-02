@@ -148,6 +148,22 @@ reviewed_state_matches() { # reviewed_state_matches <tdir> <wt>
   [ "$(forge_fingerprint "$wt")" = "$(cat "$tdir/source.fingerprint")" ]
 }
 
+# True when the run stopped during the review of the task's last attempt (#146): reviewed.commit is
+# that attempt's commit ("forge(<id>) attempt N: ..."), N is the attempt counter, and attempts.tsv
+# has no row for N, since a row is written only when an attempt ends. Its code was never judged, so
+# what it needs is the review, not a new implementer that keeps the code and is then refused as
+# "identical to the previous attempt".
+unjudged_attempt_commit() { # unjudged_attempt_commit <plan> <tdir>
+  local plan="$1" tdir="$2" commit n subject
+  [ -s "$tdir/reviewed.commit" ] || return 1
+  commit="$(cat "$tdir/reviewed.commit")"
+  n="$(tr -d '[:space:]' < "$tdir/attempt" 2>/dev/null)"
+  case "$n" in ''|*[!0-9]*|0) return 1 ;; esac
+  subject="$(git -C "$(cat "$plan/repo" 2>/dev/null)" log -1 --format=%s "$commit" 2>/dev/null)" || return 1
+  case "$subject" in "forge($(basename "$tdir")) attempt $n: "*) ;; *) return 1 ;; esac
+  ! awk -F'\t' -v n="$n" '$2 == n { found = 1 } END { exit !found }' "$tdir/attempts.tsv" 2>/dev/null
+}
+
 # A QA-only resume is trusted only while the worktree is still exactly what was
 # reviewed. Anything else clears the marker and the full path runs.
 resume_valid() { # resume_valid <tdir> <wt>
@@ -173,20 +189,44 @@ resume_check() { # resume_check <plan> <id>
 # tasks/<id>/escalation.pin holds one dwarf spec (written by `forge control pin`). The
 # retry claims it with an atomic rename so a writer replacing it meanwhile never races the
 # read, and settles the claim once tasks.tsv and escalations.tsv are written.
-forge_plan_is_fractal() { # forge_plan_is_fractal <plan>
-  [ -s "$1/fractal-selection.json" ] || return 1
-  python3 -c 'import json, sys
-try:
-    sys.exit(0 if json.load(open(sys.argv[1])).get("enabled") else 1)
-except Exception:
-    sys.exit(1)' "$1/fractal-selection.json"
+# --- Fractal, removed in forge 0.23 (#154): the removal note and old-record compatibility ----
+# A plan or solo directory whose fractal-selection.json says enabled ran under Fractal. It stays
+# readable from what forge recorded; nothing runs, retries or resumes it.
+FORGE_FRACTAL_REMOVED_IN=0.23
+forge_plan_was_fractal() { # forge_plan_was_fractal <plan or solo dir>
+  [ -e "$1/fractal-selection.json" ] || return 1
+  python3 "$SKILL_DIR/scripts/forge_legacy.py" was-fractal "$1"
+}
+
+# Refuses (exit 3) to run, retry or resume a directory that ran under Fractal.
+forge_refuse_fractal_run() { # forge_refuse_fractal_run <plan or solo dir> <what the command is, e.g. run>
+  forge_plan_was_fractal "$1" || return 0
+  die "$2: $1 was made with Fractal, which forge $FORGE_FRACTAL_REMOVED_IN removed: it can still be read (forge runs, forge-ui) but not run, retried or resumed. Start a new run for the work that is left." 3
+}
+
+# A removed Fractal option exits 2 with one line. Returns 1 for any other argument.
+forge_removed_flag() { # forge_removed_flag <argument>
+  case "$1" in
+    --fractal|--no-fractal|--fractal-*) ;;
+    *) return 1 ;;
+  esac
+  printf 'forge: %s was removed with Fractal in forge %s. Task decomposition is native now: see --decompose-level and docs/decomposed-runs.md\n' "$1" "$FORGE_FRACTAL_REMOVED_IN" >&2
+  exit 2
+}
+
+# The plan's dwarf tier pools: dwarf-routing.json, or the file a plan made before 0.23 has.
+forge_pools_file() { # forge_pools_file <plan>
+  if [ ! -e "$1/dwarf-routing.json" ] && [ -e "$1/fractal-routing.json" ]; then
+    printf '%s\n' "$1/fractal-routing.json"
+  else
+    printf '%s\n' "$1/dwarf-routing.json"
+  fi
 }
 
 # --- fast service tier (--fast, #68) ---------------------------------------------------
 # A plan or solo run keeps the roles that should ask for the fast tier in <dir>/fast,
 # one role per line, in the order dwarf, qa, planner, review. Specs never change: the
 # dispatch and its preflight doctor get `--service-tier fast` only for a listed role.
-# Fractal dispatches through its own runner and ignores the file.
 #
 # forge_fast_parse sets FAST_PARSED (dynamic scope: the caller's local, when it has one)
 # to `none` or the roles. forge_fast_store writes that when --fast was given this time;
@@ -268,12 +308,8 @@ forge_fast_store() { # forge_fast_store <dir> — honour FAST_GIVEN / FAST_PARSE
 }
 
 # Prints `--service-tier fast` when <role> is listed in <dir>/fast, and nothing otherwise.
-# Fractal's runner does not take the option. That is FORGE_FRACTAL_RUN once the runner is
-# selected, and also a saved selection: retry preflights before the runner is selected, so
-# the variable is still unset. A whole-run review is not a Fractal dispatch and still asks.
 forge_fast_tier() { # forge_fast_tier <dir> <role>
   local line found=0
-  [ -n "${FORGE_FRACTAL_RUN:-}" ] && return 0
   [ -f "$1/fast" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
@@ -282,23 +318,7 @@ forge_fast_tier() { # forge_fast_tier <dir> <role>
     if [ "$line" = "$2" ]; then found=1; break; fi
   done < "$1/fast"
   [ "$found" = 1 ] || return 0
-  if [ "$2" != review ] && forge_plan_is_fractal "$1"; then return 0; fi
   printf '%s %s\n' --service-tier fast
-}
-
-# One note per invocation, and only where this invocation's dispatches go through Fractal
-# (FORGE_FRACTAL_RUN already set) or are about to (a retry of a plan whose selection is on).
-# A whole-run review is not one of those dispatches, so it still asks for the tier.
-# No fast file, or no fractal selection to consult, returns before any python.
-forge_fast_fractal_note() { # forge_fast_fractal_note <dir>
-  [ -s "$1/fast" ] || return 0
-  [ -n "${FORGE_FAST_FRACTAL_NOTED:-}" ] && return 0
-  if [ -z "${FORGE_FRACTAL_RUN:-}" ]; then
-    [ -s "$1/fractal-selection.json" ] || return 0
-    forge_plan_is_fractal "$1" || return 0
-  fi
-  export FORGE_FAST_FRACTAL_NOTED=1
-  note "fast tier is not applied to Fractal dispatches"
 }
 
 # The pin's spec: the first line, trimmed, a single token (it lands in a TSV column).
@@ -427,14 +447,25 @@ carry_findings() { # carry_findings <tdir>
   rm -f "$tdir/retry_findings.session" "$tdir/retry_findings.resolved"
   carry_implementer_session "$tdir"
   printf 'review\n' > "$tdir/retry_findings.source"
-  local gthr='' gdec=''
+  local gthr='' gdec='' greason='' failed_names=''
   if [ -f "$tdir/qa.gate" ]; then
-    IFS="$(printf '\t')" read -r gthr gdec _ < "$tdir/qa.gate" || true
+    IFS="$(printf '\t')" read -r gthr gdec _ _ _ _ greason < "$tdir/qa.gate" || true
   fi
   if [ "${gdec:-}" = fail ]; then
     # forge, not the reviewer, failed this attempt: say so above the copied report.
-    { printf "forge: the reviewer's verdict was PASS, but this report lists CONFIRMED findings at or above the \`%s\` blocking threshold, so forge failed the attempt. Fix those findings.\n\n" "$gthr"
-      cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+    if [ "${greason:-}" = tests ]; then
+      failed_names="$(python3 "$SKILL_DIR/scripts/forge-contract.py" tests --failed --qa-last "$tdir/qa.last" 2>/dev/null || true)"
+      if [ -n "$failed_names" ] && [ "$failed_names" != FAILED ]; then
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests.\n\n" "$failed_names"
+          cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+      else
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests.\n\n"
+          cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+      fi
+    else
+      { printf "forge: the reviewer's verdict was PASS, but this report lists CONFIRMED findings at or above the \`%s\` blocking threshold, so forge failed the attempt. Fix those findings.\n\n" "$gthr"
+        cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+    fi
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
   fi
@@ -513,7 +544,7 @@ PY
 #   resolution-file  this dispatch's resolution (doctor output): harness=, model=, effort=
 #   harnesses        the ones that can continue this role (default: a reviewer's, claude
 #                    openclaude codex; an implementer passes claude openclaude)
-# The caller has already handled the cases that need no files (first round, Fractal). Anything
+# The caller has already handled the cases that need no files (the first round). Anything
 # that cannot be checked is fresh; nothing here aborts.
 review_session_decide() {
   local sf="$1" rf="$2" cf="$3" can="${4:-claude openclaude codex}" id="" k a b h
@@ -725,6 +756,19 @@ for item in json.load(open(sys.argv[1], encoding="utf-8")):
         print("  %s \u2014 declared by no task" % item["path"])
 PYEOF
         echo
+        local unowned
+        unowned="$(python3 -c 'import json, sys
+items = json.load(open(sys.argv[1], encoding="utf-8"))
+print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for i in items) else "")' "$tdir/outside.json" 2>/dev/null)"
+        if [ -n "$unowned" ]; then
+          # #199: no task declares any of them, so the simplest plan choice is one command, on a live run too.
+          echo "Add the path to this task's files and resume it, on a live run too (no task declares it):"
+          echo "  forge control retry $PLAN $id --decide files+=$unowned --reason \"...\" --approved"
+          echo "  (with no run live: forge-parallel.sh retry $PLAN $id --decide files+=$unowned --reason \"...\" --approved)"
+          echo "If the finding is not a change you want (it describes another module's behaviour, say), clarify the"
+          echo "brief instead and retry with --decide retry=1, as below."
+          echo
+        fi
         echo "Plan choices (this is a change of the plan, edit $PLAN/tasks.tsv):"
         echo "  1. add the path to this task's files"
         echo "  2. make this task depend on the owner (edit its deps)"
@@ -734,6 +778,9 @@ PYEOF
         echo
       fi ;;
     esac
+    echo "On a live run, give each choice below as forge control retry $PLAN $id with the same arguments"
+    echo "(forge-parallel.sh retry refuses while the run holds the plan); accept is forge control accept."
+    echo
     echo "Choices (each needs your reason; --approved says the decision is yours):"
     echo "  N more attempts:        forge-parallel.sh retry $PLAN $id --decide retry=N --reason \"...\" --approved"
     case ",${reasons// /}," in
@@ -749,8 +796,12 @@ PYEOF
       echo "  accept it as it is:     forge-parallel.sh accept $PLAN $id --reason \"...\" --approved"
       echo "                          (merges it; its findings become known issues)" ;;
     esac
-    echo "  split it:               replace its row in $PLAN/tasks.tsv with smaller tasks (each with a"
-    echo "                          tasks/<id>/prompt.md) and point its dependents at them, then forge-parallel.sh run $PLAN"
+    echo "  split it into subtasks: forge-parallel.sh retry $PLAN $id --decide split --subtasks <file> --reason \"...\" --approved"
+    echo "                          (<file> holds the subtasks, each owning paths inside this task's files; or --planner <spec>"
+    echo "                          to have a planner write them. They build on the work so far, run as a plan of their own in"
+    echo "                          tasks/$id/sub and merge into this task, which is then reviewed on all of it."
+    echo "                          --decide split=fresh starts over from the task's base instead and keeps the old work on a ref)"
+    echo "                          $(python3 "$SKILL_DIR/scripts/forge_decompose.py" limits "$PLAN" 2>/dev/null)"
   } > "$tmp" && mv "$tmp" "$tdir/decision.md" || { rm -f "${tmp:?}"; note "$id: could not write decision.md; the task stays FAIL"; return 1; }
   rm -f "${tdir:?}/decided.left"
   echo "$from" > "$tdir/decision.from"
@@ -783,6 +834,17 @@ decision_after_attempt() { # decision_after_attempt <plan> <id> <stop-before> <c
 # decision offered to a task that waits for none. Runs before anything is written.
 retry_decision_gate() { # retry_decision_gate <plan> <id> <status> <decide> <dwarf> <reason> <approved 0|1>
   local PLAN="$1" id="$2" st="$3" decide="$4" dwarf="$5" reason="$6" approved="$7" n
+  # A split (#153) is a decision any task that has not passed can take, not only one that stopped for it.
+  if [ "$st" != NEEDS_DECISION ] && forge_decide_is_split "$decide"; then
+    case "$st" in
+      MERGED|PASS|RUNNING|IMPLEMENTED|NEEDS_INPUT)
+        die "retry: '$id' is $st: only a task that has not passed, is not running and waits for no answer can be split" ;;
+    esac
+    reason="$(printf '%s' "$reason" | tr '\n\r\t' '   ' | sed 's/^ *//; s/ *$//')"
+    [ -n "$reason" ] || die "retry: a decision needs --reason \"<why>\": it is recorded with the task"
+    [ "$approved" = 1 ] || die "retry: a decision needs --approved: a split changes the plan, and is only given on the user's instruction"
+    return 0
+  fi
   if [ "$st" != NEEDS_DECISION ]; then
     if [ -n "$decide" ]; then
       case "$st" in
@@ -797,7 +859,7 @@ retry_decision_gate() { # retry_decision_gate <plan> <id> <status> <decide> <dwa
   if [ -z "$decide" ] && [ -z "$dwarf" ]; then
     die "retry: '$id' is waiting for your decision, and only a decision resumes it:
 $(sed -n '1,3p' "$PLAN/tasks/$id/decision.md" 2>/dev/null)
-read $PLAN/tasks/$id/decision.md, then retry with --decide retry=N or --decide threshold=Pn, or --dwarf <spec>, each with --reason \"...\" --approved; or accept the task"
+read $PLAN/tasks/$id/decision.md, then retry with --decide retry=N, --decide threshold=Pn or --decide split, or --dwarf <spec>, each with --reason \"...\" --approved; or accept the task"
   fi
   case "$decide" in
     "") ;;
@@ -805,11 +867,47 @@ read $PLAN/tasks/$id/decision.md, then retry with --decide retry=N or --decide t
              case "$n" in ''|*[!0-9]*) n=0 ;; esac
              [ "${#n}" -le 3 ] && [ "$n" -ge 1 ] && [ "$n" -le 20 ] || die "retry: --decide retry=N takes N from 1 to 20" ;;
     threshold=P[0-3]) ;;
-    *) die "retry: --decide takes retry=N (1 to 20) or threshold=P0|P1|P2|P3, not '$decide'" ;;
+    split|split=keep|split=fresh) ;;
+    files+=?*) ;;   # #199: checked by files_add_decision, before anything is recorded
+    *) die "retry: --decide takes retry=N (1 to 20), threshold=P0|P1|P2|P3, files+=PATH[,PATH] or split (split=fresh), not '$decide'" ;;
   esac
   reason="$(printf '%s' "$reason" | tr '\n\r\t' '   ' | sed 's/^ *//; s/ *$//')"
   [ -n "$reason" ] || die "retry: a decision needs --reason \"<why>\": it is recorded with the task"
   [ "$approved" = 1 ] || die "retry: a decision needs --approved: it resumes a task forge stopped, and is only given on the user's instruction"
+}
+
+# Whether a task's brief changed since its last dispatch (#220): true, false, or nothing when no attempt
+# recorded what it was given.
+brief_changed_word() { # brief_changed_word <tdir>
+  local tdir="$1" f cur
+  [ -f "$tdir/prompt.dispatched" ] || return 0
+  for f in prompt approach; do
+    cur="$tdir/$f.md"; [ -f "$cur" ] || cur=/dev/null
+    [ -f "$tdir/$f.dispatched" ] || continue
+    cmp -s "$tdir/$f.dispatched" "$cur" || { echo true; return 0; }
+  done
+  echo false
+}
+
+# #199: `--decide files+=<path>[,<path>]` adds paths no task declares to the task's files in tasks.tsv
+# (forge-control.py files_add: refused, with nothing written, when another task declares one). With check,
+# only checks. A refusal says why on the run output, and the caller exits 6.
+files_add_decision() { # files_add_decision <plan> <id> <decide> <reason> [check]
+  python3 - "$SKILL_DIR/scripts/forge-control.py" "$@" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('forge_control', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules['forge_control'] = module
+spec.loader.exec_module(module)
+plan, task, decide, reason = sys.argv[2:6]
+try:
+    files = module.files_add(plan, task, decide, reason, check=len(sys.argv) > 6)
+except (module.Invalid, module.Refused) as error:
+    print('forge: %s: %s' % (task, error), file=sys.stderr)
+    sys.exit(3)
+if len(sys.argv) <= 6:
+    print('forge: %s: now owns %s' % (task, files), file=sys.stderr)
+PY
 }
 
 # The decision of a NEEDS_DECISION task, recorded and then the retry prepared as `retry` does.
@@ -821,6 +919,8 @@ retry_decided() { # retry_decided <plan> <id> <decide> <new-dwarf> <reason>
   choice="$decide"; [ -z "$newdwarf" ] || choice="${choice:+$choice }dwarf=$newdwarf"
   reason="$(printf '%s' "$reason" | tr '\n\r\t' '   ' | sed 's/^ *//; s/ *$//')"
   attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
+  local brief; brief="$(brief_changed_word "$tdir")"
+  case "$decide" in files+=*) files_add_decision "$PLAN" "$id" "$decide" "$reason" check || return 6 ;; esac
   rm -rf "${undo:?}"; mkdir "$undo" 2>/dev/null || { note "$id: could not record the decision; nothing was retried"; return 1; }
   for f in decisions.tsv qa_threshold escalation.stop split.suggested escalation.next decided.left; do
     if [ -f "$tdir/$f" ]; then cp -p "$tdir/$f" "$undo/$f"; else : > "$undo/$f.absent"; fi
@@ -834,13 +934,16 @@ retry_decided() { # retry_decided <plan> <id> <decide> <new-dwarf> <reason>
   rm -f "${tdir:?}/escalation.stop" "${tdir:?}/split.suggested" "${tdir:?}/escalation.next"
   [ "$rc" != 0 ] || decided_left_set "$tdir" $(( $(decided_attempts "$decide") - 1 )) || rc=$?
   [ "$rc" != 0 ] || prepare_retry "$PLAN" "$id" "$newdwarf" decided || rc=$?
+  # The row is written once the retry is prepared, so a refused preparation leaves tasks.tsv as it was.
+  case "$decide" in files+=*) [ "$rc" != 0 ] || files_add_decision "$PLAN" "$id" "$decide" "$reason" || rc=6 ;; esac
   if [ "$rc" != 0 ]; then
     for f in decisions.tsv qa_threshold escalation.stop split.suggested escalation.next decided.left; do
       if [ -f "$undo/$f" ]; then cp -p "$undo/$f" "$tdir/$f"; else rm -f "${tdir:?}/${f:?}"; fi
     done
   else
     forge_dataset_event decision --dir "$PLAN" --task "$id" --set "choice=$choice" --set "reason=$reason" \
-      --set "attempt=$attempt"
+      --set "attempt=$attempt" ${brief:+--set "brief_changed=$brief"}
+    [ "$brief" != true ] || note "$id: its brief changed since attempt $attempt was dispatched; the next attempt gets the new text"
   fi
   rm -rf "${undo:?}"
   return $rc
@@ -891,7 +994,7 @@ report_decisions() { # report_decisions <plan>
   echo "decide with (each needs --reason \"...\" --approved; decision.md has the commands filled in):"
   echo "  forge-parallel.sh retry $plan <task-id> --decide retry=N | --decide threshold=Pn | --dwarf <spec>"
   [ "$acceptable" = 0 ] || echo "  forge-parallel.sh accept $plan <task-id>    (merge it with its findings as known issues)"
-  echo "  or split it: replace its row in $plan/tasks.tsv with smaller tasks, then forge-parallel.sh run $plan"
+  echo "  or split it into subtasks: forge-parallel.sh retry $plan <task-id> --decide split --subtasks <file> | --planner <spec>"
   echo "several side by side: add --no-dispatch to each retry, which records the decision and starts nothing, then:"
   echo "  forge-parallel.sh run $plan"
   echo
@@ -935,6 +1038,10 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
     # honest than paying an implementer to rewrite unjudged work; the marker is validated
     # against the worktree below before it is believed (a changed worktree runs the full task).
     echo qa > "$tdir/resume"
+  elif [ "$st" = INTERRUPTED ] && unjudged_attempt_commit "$PLAN" "$tdir"; then
+    # The run stopped while this attempt's committed work was under review: ask the reviewer again,
+    # with the same worktree check as above.
+    echo qa > "$tdir/resume"
   elif [ "$st" = FAIL ] && [ -f "$tdir/prereview.failed" ] && [ -s "$tdir/prereview.md" ]; then
     # No reviewer ran: forge's own pre-review tests failed (#85), and their output is the finding.
     carry_prereview "$tdir"
@@ -969,6 +1076,7 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
     qa_only=1
     [ "$st" = UNKNOWN ] && note "$id: the reviewer gave no verdict — re-running QA on the unchanged work"
     [ "$st" = INVALIDATED ] && note "$id: the last review was voided — re-running QA on the unchanged work"
+    [ "$st" = INTERRUPTED ] && note "$id: the run stopped during its review — re-running QA on the committed work"
   fi
   # Who decides the next implementer, in this order: an explicit --dwarf (the human's call,
   # source `retry`), a pin (the human's call, applied once, source `pin`), then the retry
@@ -984,8 +1092,6 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
     rm -f "$tdir/escalation.stop" "$tdir/split.suggested" "$tdir/escalation.next"
   elif [ "$has_pin" = 1 ] && [ "$qa_only" = 1 ]; then
     note "$id: the escalation pin waits for the next full retry (this one only re-runs QA)"
-  elif [ "$has_pin" = 1 ] && forge_plan_is_fractal "$PLAN"; then
-    note "$id: an escalation pin is set, but Fractal plans never apply pins — leaving it in place"
   elif [ "$has_pin" = 1 ] && ! escalation_record_ok "$PLAN" "$id"; then
     # Before the claim: a refused record leaves the pin unclaimed and tasks.tsv as it was.
     note "$id: could not record the escalation in escalations.tsv; nothing was retried"
@@ -1088,8 +1194,6 @@ prepare_resume() { # prepare_resume <plan> <id>
   [ -f "$tdir/escalation.pin" ] && [ ! -L "$tdir/escalation.pin" ] || return 0
   if resume_check "$PLAN" "$id"; then
     note "$id: the escalation pin waits for the next full retry (this resume only re-runs QA)"
-  elif forge_plan_is_fractal "$PLAN"; then
-    note "$id: an escalation pin is set, but Fractal plans never apply pins — leaving it in place"
   elif ! escalation_record_ok "$PLAN" "$id"; then
     note "$id: could not record the escalation in escalations.tsv; nothing was retried"
     return 1
@@ -1104,15 +1208,14 @@ prepare_resume() { # prepare_resume <plan> <id>
 # member of its own tier pool (forge-route.py fallback). A move is no escalation: it is recorded in
 # tasks/<id>/lateral.tsv and as a `lateral` dataset event, not in escalations.tsv, so the retry
 # policy's streak carries across it. No attempt is spent: the stop already refunded it. Returns
-# 1, changing nothing, when there is no candidate, a pin is waiting (a human's choice wins), the plan
-# is Fractal or the move cannot be recorded. The fourth argument names the cause of the stop.
+# 1, changing nothing, when there is no candidate, a pin is waiting (a human's choice wins) or the
+# move cannot be recorded. The fourth argument names the cause of the stop.
 # The fifth names the stage that stopped: dwarf (the default) or qa. A review that stopped moves to a
 # peer reviewer of the plan's qa-routing.json (forge-route.py qa-fallback), keeping its attempt and its
 # `resume` marker, so the next entry is a QA-only dispatch to the new reviewer; a pin waits for the
 # next full retry as it does for any QA-only resume, and the escalation streak is not touched.
 prepare_fallback() { # prepare_fallback <plan> <id> <excluded harness/model,...> [<cause> [<dwarf|qa>]]
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" role="${5:-dwarf}" setter=set_dwarf cur pick cause attempt line phrase
-  forge_plan_is_fractal "$PLAN" && return 1
   if [ "$role" = qa ]; then
     setter=set_qa
     # A stopped review keeps its attempt only through a valid QA-only resume; a task not yet started
@@ -1167,6 +1270,44 @@ prepare_fallback() { # prepare_fallback <plan> <id> <excluded harness/model,...>
 # attempt was not reviewed and spent nothing. The attempt number is given back (as a dwarf-stage infra
 # stop does), the implementer is told what changed, and no escalation, decision or attempt-cap gate runs:
 # nothing was spent. The status is cleared by the caller.
+# --- messages for the next attempt (#134) --------------------------------------
+# `forge control steer` queues them in tasks/<id>/steer.jsonl. As an implementer attempt starts,
+# steer_take moves them to steered.<attempt>.jsonl under the control lock; steer_section prints them
+# into that attempt's implementer and reviewer prompts (again on a re-dispatch of the same attempt).
+steer_take() { # steer_take <plan> <id> <attempt>
+  # steer.inbox.jsonl: live messages an earlier attempt's killed dispatch never sent (#252).
+  [ -s "$1/tasks/$2/steer.jsonl" ] || [ -s "$1/tasks/$2/steer.inbox.jsonl" ] || [ -e "$1/tasks/$2/steer.live" ] || return 0
+  local moved
+  moved="$(python3 "$SKILL_DIR/scripts/forge-control.py" _steer-take "$1" "$2" "$3" 2>&1)" \
+    || { note "$2: the waiting messages could not be given to attempt $3 ($moved); they stay for the next one"; return 0; }
+  [ "${moved:-0}" = 0 ] || note "$2: attempt $3 gets $moved message(s) from the user (forge control steer)"
+}
+
+steer_section() { # steer_section <tdir> <attempt> dwarf|qa
+  [ -s "$1/steered.$2.jsonl" ] || return 0
+  python3 - "$1/steered.$2.jsonl" "$3" <<'PY'
+import json, sys
+texts = []
+for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(entry, dict) and isinstance(entry.get('text'), str) and entry['text'].strip():
+        texts.append(entry['text'].strip())
+if texts:
+    if sys.argv[2] == 'qa':
+        print('\n## Messages the user sent the implementer for this attempt\n')
+        print('The user sent these to the implementer of this attempt. Treat them as part of the requirements: '
+              'work they asked for is in scope, and judge whether the attempt followed them.\n')
+    else:
+        print('\n## Messages from the user for this attempt\n')
+        print('The user sent these while the task waited or ran. Follow them. Where one conflicts with the '
+              'requirements above, follow the message and say so in your reply.\n')
+    print('\n\n---\n\n'.join(texts))
+PY
+}
+
 prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" st attempt n
   st="$(task_status "$PLAN" "$id")"
@@ -1183,7 +1324,15 @@ prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>
     printf '```diff\n'
     cat "$tdir/stale.diff" 2>/dev/null
     printf '```\n'
+    # Changed during the review (#212): that review judged the old text, so its verdict did not count, but
+    # what it found may still hold.
+    if [ -s "$tdir/qa.stale.last" ]; then
+      printf '\nThe review of your previous work finished after the change, so it judged the old text and its verdict does not count. What it said, for reference (check each point against the new requirements):\n\n'
+      cat "$tdir/qa.stale.last"
+      printf '\n'
+    fi
   } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md" || return 1
+  rm -f "$tdir/qa.stale.last"
   printf 'prompt\n' > "$tdir/.retry_findings.source.tmp" && mv "$tdir/.retry_findings.source.tmp" "$tdir/retry_findings.source" || return 1
   rm -f "$tdir/retry_findings.commit" "$tdir/resume" "$tdir/retry_findings.session" "$tdir/retry_findings.resolved"
   if [ -f "$PLAN/implementer_session" ]; then
@@ -1239,6 +1388,14 @@ retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --prompt |
   done
   st="$(task_status "$PLAN" "$id")"
   retry_decision_gate "$PLAN" "$id" "$st" "$decide" "$newdwarf" "$reason" "$approved"
+  if forge_decide_is_split "$decide"; then
+    # A split queued into the live run (#153): `forge control retry --decide split` checked the subtasks and
+    # stored them as the task's proposal. The split grants the one attempt that reviews the whole task.
+    attempt_cap_gate "$PLAN" "$id" "$st" retry=1 || return 4
+    retry_split "$PLAN" "$id" "$decide" "$reason" "" "" user || return $?
+    rm -f "$PLAN/tasks/$id/status"
+    return 0
+  fi
   # At its attempt cap (#69), a scheduler's or a control's retry is stopped for a decision, not dispatched.
   attempt_cap_gate "$PLAN" "$id" "$st" "$decide" || return 4
   if [ "$st" = NEEDS_DECISION ]; then
@@ -1325,14 +1482,14 @@ forge_now() { python3 -c 'import time; print("%.3f" % time.time())' 2>/dev/null 
 
 # The gate goes both ways, at the effective threshold. A reviewer's FAIL whose confirmed
 # findings are all labelled and less severe than the threshold is accepted as
-# PASS-with-known-issues; the literal status stays PASS, so the merge path, the scheduler
-# and Fractal need no new vocabulary. A PASS that lists a blocking CONFIRMED finding (at the
+# PASS-with-known-issues; the literal status stays PASS, so the merge path and the scheduler
+# need no new vocabulary. A PASS that lists a blocking CONFIRMED finding (at the
 # threshold or worse, or with no severity) becomes FAIL.
 # The optional 5th argument is the threshold the caller already used for this attempt's review
 # prompt; when given it is used as-is, so a change to the files between the prompt and the
 # gate cannot split one attempt across two thresholds. Absent (or empty), the files are read.
 qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
-  local plan="$1" id="$2" tdir="$3" verdict="$4" thr="${5:-}" line worst
+  local plan="$1" id="$2" tdir="$3" verdict="$4" thr="${5:-}" line worst greason
   rm -f "$tdir/qa.gate" "$tdir/known_issues.md"
   [ -n "$thr" ] || thr="$(qa_threshold_for "$plan" "$id")"
   line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "${verdict:-UNKNOWN}" \
@@ -1346,10 +1503,15 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
     fail)
       echo FAIL > "$tdir/status"
       worst="$(printf '%s' "$line" | awk -F'\t' '{print $2}')"
-      note "$id: the reviewer said PASS but listed a CONFIRMED finding at or above the $thr threshold (worst $worst) — forge made it FAIL"
+      greason="$(printf '%s' "$line" | awk -F'\t' '{print $6}')"
+      if [ "$greason" = tests ]; then
+        note "$id: the reviewer said PASS but reported failing tests — forge made it FAIL"
+      else
+        note "$id: the reviewer said PASS but listed a CONFIRMED finding at or above the $thr threshold (worst $worst) — forge made it FAIL"
+      fi
       # A scheduled task's notes go to its task.out, and a later attempt replaces qa.gate: this
       # log is what lets the run's summary say forge overrode a verdict (report_gate_flips).
-      printf '%s\t%s\t%s\t%s\n' "$(forge_now)" "$(cat "$tdir/attempt" 2>/dev/null || echo 0)" "$thr" "$worst" \
+      printf '%s\t%s\t%s\t%s\t%s\n' "$(forge_now)" "$(cat "$tdir/attempt" 2>/dev/null || echo 0)" "$thr" "$worst" "${greason:-findings}" \
         >> "$tdir/qa.flips" ;;
   esac
   return 0
@@ -1428,15 +1590,19 @@ report_known_issues() { # report_known_issues <plan>
 # The PASS verdicts forge turned into FAIL, since FORGE_RUN_STARTED (set by run and retry;
 # unset shows them all), including those whose task a later attempt fixed.
 report_gate_flips() { # report_gate_flips <plan>
-  local plan="$1" id n=0 at attempt thr worst id_w
+  local plan="$1" id n=0 at attempt thr worst greason id_w
   id_w="$(id_col_width "$plan/tasks.tsv")"
   for id in $(all_ids "$plan/tasks.tsv"); do
     [ -s "$plan/tasks/$id/qa.flips" ] || continue
-    while IFS="$(printf '\t')" read -r at attempt thr worst; do
+    while IFS="$(printf '\t')" read -r at attempt thr worst greason; do
       awk -v at="${at:-0}" -v since="${FORGE_RUN_STARTED:-0}" 'BEGIN { exit !(at + 0 >= since + 0) }' || continue
-      [ "$n" = 0 ] && echo "forge overrode the reviewer's verdict (PASS, but it listed a CONFIRMED finding at or above the threshold):"
+      [ "$n" = 0 ] && echo "forge overrode the reviewer's verdict (PASS -> FAIL):"
       n=$((n+1))
-      printf '  %-*s attempt %s: PASS -> FAIL at the %s threshold (worst %s)\n' "$id_w" "$id" "$attempt" "$thr" "$worst"
+      if [ "${greason:-findings}" = tests ]; then
+        printf '  %-*s attempt %s: PASS -> FAIL at the %s threshold (reported failing tests)\n' "$id_w" "$id" "$attempt" "$thr"
+      else
+        printf '  %-*s attempt %s: PASS -> FAIL at the %s threshold (worst %s)\n' "$id_w" "$id" "$attempt" "$thr" "$worst"
+      fi
     done < "$plan/tasks/$id/qa.flips"
   done
   [ "$n" -gt 0 ] && echo
@@ -1487,6 +1653,10 @@ PY
     sed 's/^/  /' "$d/verification.coverage.txt"
     echo
   fi
+  if [ "$(cat "$d/verification.status" 2>/dev/null)" = FAIL ] && [ -s "$d/verification.stale_setup" ]; then
+    echo "warning: stale setup ($(cat "$d/verification.stale_setup")): generated files predate merged commits; use --setup-before-verify or prepend setup to the verify command"
+    echo
+  fi
   return 0
 }
 
@@ -1509,7 +1679,6 @@ report_escalations() { # report_escalations <plan>
   head="retry policy (after $(cat "$plan/escalate_after" 2>/dev/null || echo 3) failed attempts on one model):"
   for id in $(all_ids "$plan/tasks.tsv"); do
     pin="$(pin_spec "$plan/tasks/$id/escalation.pin")"
-    [ -n "$pin" ] && forge_plan_is_fractal "$plan" && pin=""
     if [ -n "$pin" ] && [ "$(task_status "$plan" "$id")" != MERGED ]; then
       [ "$n" = 0 ] && echo "$head"
       n=$((n+1))

@@ -202,7 +202,16 @@ else:
     except (ValueError, AttributeError):
         pass
     if status and status.strip():
-        ver.append('status: %s' % text(status))
+        status_text = text(status)
+        if status_text == 'STALE':
+            vcommit = read(os.path.join(vdir, 'verification.commit'))
+            short_sha = text(vcommit)[:7] if vcommit and vcommit.strip() else ''
+            if short_sha:
+                ver.append('status: STALE (verified %s, before later merges)' % short_sha)
+            else:
+                ver.append('status: STALE (verified an earlier commit, before later merges)')
+        else:
+            ver.append('status: %s' % status_text)
         cmd = read(os.path.join(vdir, 'verification.command'))
         if lanes is not None:
             # Lanes: each one's state; a flaky lane passed only on its rerun, a known lane failed
@@ -414,6 +423,7 @@ final_review_body() {
   forge_review_snapshot "$src" "$base" "$tip" "$review" > "$out/snapshot.log" 2>&1 ||
     { note "final review: cannot build the review snapshot (see $out/snapshot.log)"; return 3; }
   forge_review_deps "$src" "$review" "$out/review.deps"
+  forge_review_submodules "$src" "$review" "$out/review.deps"
   source_fp="$(forge_fingerprint "$src")" && review_fp="$(forge_fingerprint "$review" --tracked)" ||
     { note "final review: cannot fingerprint the checkouts"; return 3; }
   printf '%s\n' "$source_fp" > "$out/source.fingerprint"
@@ -489,7 +499,12 @@ final_review_body() {
     adopt_rows "$plan"
     cat "$out/notes.md"
     [ -s "$out/previous.md" ] && cat "$out/previous.md"
-    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind final --threshold "$thr"
+    local _tm="" _tm_flag=()
+    if [ -f "$plan/qa_test_minutes" ]; then
+      _tm="$(head -1 "$plan/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
+      case "$_tm" in ''|*[!0-9]*) ;; *) _tm_flag=(--test-minutes "$_tm") ;; esac
+    fi
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind final --threshold "$thr" ${_tm_flag[@]+"${_tm_flag[@]}"}
     echo
     if [ "$inline" = 1 ]; then
       echo '```diff'; cat "$out/combined.diff"; echo '```'
@@ -511,9 +526,7 @@ final_review_body() {
   # as this one does, by the same rule as per-task QA. Anything else is a fresh dispatch.
   local rs_mode=fresh rs_reason="" rs_id="" rs_cont=()
   if [ -f "$plan/reviewer_session" ]; then
-    if [ -n "${FORGE_FRACTAL_RUN:-}" ] || forge_plan_is_fractal "$plan"; then
-      rs_reason=fractal
-    elif [ -z "$prev" ]; then
+    if [ -z "$prev" ]; then
       rs_reason=first-round
     else
       IFS=$'\t' read -r rs_mode rs_reason rs_id < <(review_session_decide \
@@ -583,7 +596,7 @@ final_review_body() {
   verdict="${verdict:-UNKNOWN}"
   local tests_note
   tests_note="$(forge_tests_note "$out/qa.last")"
-  [ -z "$tests_note" ] || note "final review: the reviewer's tests could not run: $tests_note"
+  [ -z "$tests_note" ] || note "final review: the reviewer's tests did not complete: $tests_note"
   # Same gate as per-task QA, both ways: a FAIL made only of labelled findings below the
   # threshold is accepted with known issues; a PASS listing a blocking CONFIRMED finding fails.
   gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "$verdict" \
@@ -593,7 +606,12 @@ final_review_body() {
     printf '%s\t%s\n' "$thr" "$gate_line" > "$out/qa.gate"
     case "$(printf '%s' "$gate_line" | awk -F'\t' '{print $1}')" in
       accept) verdict=ACCEPTED ;;
-      fail) [ "$verdict" = PASS ] && { verdict=FAIL; gate_forced=1; } ;;
+      fail)
+        if [ "$verdict" = PASS ]; then
+          verdict=FAIL
+          gate_forced="$(printf '%s' "$gate_line" | awk -F'\t' '{print $6}')"
+          : "${gate_forced:=finding}"
+        fi ;;
     esac
   fi
   printf '%s\n' "$verdict" > "$out/verdict"
@@ -608,7 +626,9 @@ final_review_body() {
       echo "  known issues: $out/known_issues.md"
       echo "  report: $out/qa.last" ;;
     FAIL)
-      if [ -n "$gate_forced" ]; then
+      if [ "$gate_forced" = tests ]; then
+        echo "final review ($spec): verdict FAIL (blocking) — the reviewer said PASS, but reported failing tests — forge made it FAIL."
+      elif [ -n "$gate_forced" ]; then
         echo "final review ($spec): verdict FAIL (blocking) — the reviewer said PASS, but listed a CONFIRMED finding at or above the $thr threshold — forge made it FAIL."
       else
         echo "final review ($spec): verdict FAIL (blocking) — the reviewer confirmed at least one defect in the combined result."

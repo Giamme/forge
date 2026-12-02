@@ -3,7 +3,8 @@
 
   show [RUN_DIR | --repo DIR] [--json]     (the default subcommand: `forge handoff RUN_DIR`)
       Everything a new session, or another harness, needs to carry a run on, in one output:
-      the run, the choices it was launched with, whether a scheduler lives, each task, what
+      the run, the choices it was launched with, whether a scheduler lives, each task (and under
+      a task that was split, its subtasks with the sub-plan dir they are tasks of), what
       needs a person, the last human changes, tasks left RUNNING by a dead scheduler, the
       handoff notes and driver, and the exact commands to run next.
       With no RUN_DIR it picks --repo's (default: this checkout's) newest run that is live or
@@ -28,12 +29,15 @@
   resume RUN_DIR [--take-over] [--harness H] [--session S] [--json]
       Carry a decomposed run on from any harness. It claims the run first (like claim; a refused
       claim exits 3 and does nothing else), then: with a live scheduler it only says so and points
-      at `forge control show` (nothing is started); a Fractal plan points at `forge fractal resume`;
+      at `forge control show` (nothing is started); a plan made with Fractal (removed in 0.23) is refused;
       otherwise each task left RUNNING by a dead scheduler has its worktree diff saved to
       tasks/<id>/interrupted-<epoch>.diff, the worktree reset and cleaned (only after it passes a
       guard: exactly <wt_root>/<id>, a git worktree on forge/<run_id>/<id>), the status set to
-      INTERRUPTED and the attempt counter rewound when attempts.tsv has no row for it. Every
-      INTERRUPTED task is prepared with `forge-parallel.sh retry --no-dispatch`, and the run is
+      INTERRUPTED and the attempt counter rewound when attempts.tsv has no row for it (unless
+      the attempt reached its commit: it was stopped during its review, and the retry re-runs
+      only that review). Every
+      INTERRUPTED task is prepared with `forge-parallel.sh retry --no-dispatch` (the subtasks of a split
+      task are recovered and prepared the same way, in the task's sub-plan), and the run is
       started again, detached, from run.flags.json (log: resume-<epoch>.log; the exit code goes to
       resume-<epoch>.done). Without run.flags.json it prints the run command to finish by hand.
       FORGE_HANDOFF_NO_START=1 prints the command and starts nothing.
@@ -67,6 +71,8 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_flock  # noqa: E402
+import forge_legacy  # noqa: E402
 
 PARALLEL = str(SCRIPTS / 'forge-parallel.sh')
 SWEEP_OK = re.compile(r'P[0-3]')
@@ -80,15 +86,17 @@ TASK_OK = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456
 OPTION_FILES = (
     'no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'reviewer_session_rate',
     'reviewer_session_tasks', 'implementer_session', 'fast', 'pre_review_tests', 'pre_review_parallel',
-    'qa_threshold', 'timeout', 'verify_retries', 'verify_cmd', 'verify_parallel', 'setup_cmd', 'final_qa',
+    'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd', 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa',
     'shadow_qa', 'shadow_rate', 'explore', 'escalate_after', 'retry_per_model', 'fail_first',
-    'fractal-routing.json', 'fractal-selection.json', 'jev-selection.json', 'profile.json', 'routed.json',
+    'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json',
+    # What a plan made before forge 0.23 has instead (forge_legacy.py): its tier pools and its Fractal choice.
+    'fractal-routing.json', 'fractal-selection.json',
     'qa-routing.json', 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
     'groups.tsv', 'groups.frozen', 'group_max_tasks', 'group_max_diff_kb', 'after', 'max_parallel')
 FLAG_KEYS = ('retry_failed', 'infra_retries', 'sweep', 'sweep_max', 'sweep_plausible', 'sweep_ahead',
-             'max_parallel', 'timeout', 'verify', 'fractal', 'argv', 'at')
+             'max_parallel', 'timeout', 'verify', 'argv', 'at')
 JSON_KEYS = ('run', 'choices', 'flags', 'scheduler', 'tasks', 'needs_you', 'changes', 'stale', 'notes',
-             'driver', 'next')
+             'driver', 'next', 'subtasks')
 NOTE_MAX = 2000
 SESSION_MAX = 200
 # A different driver last seen longer ago than this is replaced without --take-over. Tests patch it.
@@ -195,6 +203,7 @@ class Plan:
 # ------------------------------------------------------------------------------------ the sections
 
 def kind_of(plan, fractal):
+    # 'fractal' is an old record: a plan made before forge 0.23 removed that backend (#154).
     if (plan.path / 'tasks.tsv').is_file():
         return 'fractal' if fractal else 'decomposed'
     if (plan.path / 'prompt.md').is_file() and (plan.path / 'repo').is_file():
@@ -203,8 +212,7 @@ def kind_of(plan, fractal):
 
 
 def is_fractal(plan):
-    data = plan.json('fractal-selection.json')
-    return bool(data and data.get('enabled'))
+    return forge_legacy.was_fractal(plan.path)
 
 
 def run_section(plan, kind):
@@ -277,7 +285,52 @@ def tasks_section(plan):
     return rows
 
 
-def needs_you_section(plan, tasks, now):
+SUB_DEPTH = 8   # the depth limit of a run's decomposition tops out at 6
+
+
+def split_state(plan, task):
+    """None for a task with no sub-plan, else `open` (its subtasks' work is not on its branch yet) or `merged`."""
+    if not plan.exists(f'tasks/{task}/sub/tasks.tsv'):
+        return None
+    return 'merged' if plan.exists(f'tasks/{task}/sub.merged') else 'open'
+
+
+def subtasks_section(plan, tasks, prefix='', depth=0):
+    """The subtasks of every task that was split (#153), through every level, in tree order:
+    [{id, task, parent, plan, status, dwarf, split}]. `id` is the path from the run's own task (`d/a`),
+    `plan` the sub-plan dir the subtask is a task of: every command about it names that dir."""
+    rows = []
+    if depth >= SUB_DEPTH:
+        return rows
+    for task in tasks:
+        state = split_state(plan, task['id'])
+        if state is None:
+            continue
+        sub = Plan(plan.path / 'tasks' / task['id'] / 'sub')
+        children = tasks_section(sub)
+        plan.warnings.extend(f'{prefix}{task["id"]}/sub: {w}' for w in sub.warnings)
+        for child in children:
+            rows.append(dict(id=f'{prefix}{task["id"]}/{child["id"]}', task=child['id'], parent=prefix + task['id'],
+                             plan=str(sub.path), status=child['status'], dwarf=child['dwarf'],
+                             split=split_state(sub, child['id'])))
+            rows += subtasks_section(sub, [child], f'{prefix}{task["id"]}/', depth + 1)
+    return rows
+
+
+def needs_you_section(plan, tasks, now, subtasks=()):
+    items = needs_of(plan, tasks, now)
+    # A subtask that waits for a person waits in its own sub-plan: the item carries that plan dir.
+    by_plan = {}
+    for row in subtasks:
+        by_plan.setdefault(row['plan'], []).append(row)
+    for where, rows in by_plan.items():
+        for item in needs_of(Plan(where), [dict(id=row['task'], status=row['status']) for row in rows], now):
+            path = next(row['id'] for row in rows if row['task'] == item['task'])
+            items.append(dict(item, plan=where, path=path))
+    return items
+
+
+def needs_of(plan, tasks, now):
     items = []
     pauses = None
     for task in tasks:
@@ -354,18 +407,24 @@ def next_section(plan, run, scheduler, tasks, needs):
     live = scheduler['live']
     if live:
         steps.append(dict(command=f'forge control show {q(here)}', why='the run is live: its state and controls'))
+    elif open_tasks and run['kind'] == 'fractal':
+        steps.append(dict(command=f'forge ui open {q(here)}', why=forge_legacy.refusal('this run')))
     elif open_tasks:
         steps.append(dict(command=f'forge handoff resume {q(here)}', why='no scheduler is live and work is left'))
-        if run['kind'] == 'fractal':
-            steps.append(dict(command=f'forge fractal resume {q(run["run_id"] or here)}',
-                              why='a Fractal-backed run: recover its recorded executions'))
     for item in needs:
+        # A subtask's commands name its own sub-plan dir (#153).
+        where, name = q(item.get('plan') or here), item.get('path') or item['task']
+        verb = f'forge control retry {where} {q(item["task"])}' if live else f'{PARALLEL} retry {where} {q(item["task"])}'
         if item['kind'] == 'NEEDS_INPUT':
-            verb = f'forge control retry {q(here)} {q(item["task"])}' if live else f'{PARALLEL} retry {q(here)} {q(item["task"])}'
-            steps.append(dict(command=verb + ' --answer "…"', why=f'answer the question of {item["task"]}'))
-        elif item['kind'] == 'NEEDS_DECISION' and live:
-            steps.append(dict(command=f'forge control retry {q(here)} {q(item["task"])} --decide retry=N --reason "…" --approved',
-                              why=f'{item["task"]} needs a decision (or --decide threshold=Pn, or --dwarf SPEC)'))
+            steps.append(dict(command=verb + ' --answer "…"', why=f'answer the question of {name}'))
+        elif item['kind'] == 'NEEDS_DECISION':
+            if live:
+                steps.append(dict(command=f'forge control retry {where} {q(item["task"])} --decide retry=N --reason "…" --approved',
+                                  why=f'{name} needs a decision (or --decide threshold=Pn, or --dwarf SPEC)'))
+            if 'split' in [word.strip() for word in (item['reasons'] or '').replace('reasons:', '').split(',')]:
+                steps.append(dict(command=verb + ' --decide split --subtasks FILE --reason "…" --approved',
+                                  why=f'{name} stopped on split: split it into subtasks, only on the user\'s word '
+                                      '(FILE holds the subtasks; without a live run, --planner SPEC asks a planner instead)'))
     if tasks and not open_tasks and run['kind'] != 'solo':
         steps.append(dict(command=f'{PARALLEL} integrate {q(here)} --approved',
                           why='every task is merged; run this only on the user\'s word'))
@@ -383,10 +442,14 @@ def report(path):
     run = run_section(plan, kind)
     scheduler = scheduler_section(plan)
     tasks = tasks_section(plan)
-    needs = needs_you_section(plan, tasks, time.time())
+    subtasks = subtasks_section(plan, tasks) if kind != 'solo' else []
+    needs = needs_you_section(plan, tasks, time.time(), subtasks)
     stale = [] if scheduler['live'] else [dict(task=task['id'], note='left RUNNING with no live process')
                                           for task in tasks if task['status'] == 'RUNNING']
+    if not scheduler['live']:
+        stale += [dict(task=row['id'], note='left RUNNING with no live process') for row in subtasks if row['status'] == 'RUNNING']
     out = dict(run=run, choices=choices_section(plan), flags=flags_section(plan), scheduler=scheduler, tasks=tasks,
+               subtasks=subtasks,
                needs_you=needs, changes=changes_section(plan), stale=stale, notes=notes_section(plan),
                driver=driver_section(plan), next=next_section(plan, run, scheduler, tasks, needs))
     out['warnings'] = plan.warnings
@@ -442,20 +505,35 @@ def render(data):
         h = sched['holder']
         out.append(f'  schedule.holder: {h["command"]} (pid {h["pid"]}, since {when(h["at"])})')
     head('Tasks')
+    below = {}
+    for row in data.get('subtasks') or []:
+        below.setdefault(row['parent'], []).append(row)
+
+    def subtasks_of(parent, depth):
+        # A split task's subtasks, under it: each is a task of the sub-plan dir printed on the first line.
+        rows = below.get(parent) or []
+        if rows:
+            out.append(f'  {"  " * depth}subtasks, in {rows[0]["plan"]}:')
+        for row in rows:
+            out.append(f'  {"  " * depth}{row["task"]:<{max(1, 24 - 2 * depth)}} {row["status"]:<15} {row["dwarf"] or "-"}')
+            subtasks_of(row['id'], depth + 1)
+
     for task in data['tasks']:
         out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}')
+        subtasks_of(task['id'], 1)
     if not data['tasks']:
         out.append('  (none)')
     head('Needs you')
     for item in data['needs_you']:
+        name = item.get('path') or item['task']
         if item['kind'] == 'NEEDS_INPUT':
-            out.append(f'  {item["task"]}: NEEDS_INPUT, the question:')
+            out.append(f'  {name}: NEEDS_INPUT, the question:')
             out.extend('    ' + line for line in (item['question'] or '(needs_input.md missing)').splitlines())
         elif item['kind'] == 'NEEDS_DECISION':
-            out.append(f'  {item["task"]}: NEEDS_DECISION  {item["reasons"] or "(decision.md missing)"}')
+            out.append(f'  {name}: NEEDS_DECISION  {item["reasons"] or "(decision.md missing)"}')
         else:
             where = '/'.join(part for part in (item['harness'], item['model']) if part) or 'unknown'
-            line = f'  {item["task"]}: INFRA, {item["cause"]} on {where}'
+            line = f'  {name}: INFRA, {item["cause"]} on {where}'
             if item['stage']:
                 line += f' ({item["stage"]} stage)'
             if item['needs_you']:
@@ -805,10 +883,6 @@ def run_command(plan, flags):
         command += ['--timeout', str(flags['timeout'])]
     if isinstance(flags.get('verify'), str) and flags['verify']:
         command += ['--verify', flags['verify']]
-    if flags.get('fractal') is True:
-        command.append('--fractal')
-    elif flags.get('fractal') is False:
-        command.append('--no-fractal')
     return command
 
 
@@ -883,8 +957,23 @@ def save_diff(wt, dest):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def attempt_rewound(ctrl, plan, task):
-    """Write the attempt counter back by one when attempts.tsv has no row for it. Whether it did."""
+def attempt_committed(ctrl, plan, task, wt, number):
+    """Whether attempt NUMBER reached its commit: reviewed.commit is "forge(<task>) attempt NUMBER: ...".
+
+    Such an attempt was stopped during its review. It keeps its number: the retry re-runs only the
+    review (forge-lib-task.sh unjudged_attempt_commit), which spends no attempt.
+    """
+    commit = (ctrl.read_file(plan, f'tasks/{task}/reviewed.commit') or '').strip()
+    if not commit:
+        return False
+    result = git(wt, 'log', '-1', '--format=%s', commit)
+    subject = result.stdout.decode('utf-8', 'replace').strip() if result.returncode == 0 else ''
+    return subject.startswith(f'forge({task}) attempt {number}: ')
+
+
+def attempt_rewound(ctrl, plan, task, wt):
+    """Write the attempt counter back by one when attempts.tsv has no row for it and the attempt
+    never reached its commit. Whether it did."""
     text = ctrl.read_file(plan, f'tasks/{task}/attempt')
     word = (text or '').split()
     if not word or not word[0].isdigit() or int(word[0]) < 1:
@@ -895,6 +984,8 @@ def attempt_rewound(ctrl, plan, task):
         cols = row.split('\t')
         if len(cols) > 1 and cols[1].strip() == str(number):
             return False
+    if attempt_committed(ctrl, plan, task, wt, number):
+        return False
     ctrl.write_atomic(plan, f'tasks/{task}/attempt', f'{number - 1}\n')
     return True
 
@@ -965,10 +1056,84 @@ def recover_task(ctrl, plan, wt_root, run_id, task, warn):
     try:
         ctrl.write_atomic(str(plan), f'tasks/{task}/status', 'INTERRUPTED\n')
         interrupted_event(plan, task)
-        row['attempt_rewound'] = attempt_rewound(ctrl, str(plan), task)
+        row['attempt_rewound'] = attempt_rewound(ctrl, str(plan), task, wt)
     except (OSError, ctrl.Invalid) as error:
         warn(f'{task}: could not update its status or attempt counter ({error})')
     return row
+
+
+def resume_subtasks(ctrl, plan, warn, out, depth=0):
+    """The same recovery one level down (#153): in the sub-plan of every split task whose subtasks' work is
+    not on the task's branch yet, a subtask left RUNNING by a dead run is saved, reset and marked
+    INTERRUPTED, and every INTERRUPTED subtask is prepared. Each sub-plan is worked on under its own plan
+    lock; one a live run still holds is left alone, and said. Rows carry `plan`, the sub-plan dir."""
+    if depth >= SUB_DEPTH:
+        return
+    for task in tasks_section(Plan(plan)):
+        if split_state(Plan(plan), task['id']) != 'open':
+            continue
+        sub = os.path.join(str(plan), 'tasks', task['id'], 'sub')
+        view = Plan(sub)
+        wt_root, run_id = view.line('wt_root'), view.line('run_id')
+        if wt_root and run_id:      # else it has never run: nothing can be stale in it
+            lock = take_plan_lock(sub)
+            if lock is None:
+                warn(f'{task["id"]}: its subtasks ({sub}) are locked by {lock_holder(sub)}; nothing there was recovered')
+                continue
+            try:
+                if scheduler_section(Plan(sub))['live']:
+                    warn(f'{task["id"]}: a run of its subtasks ({sub}) is live; nothing there was recovered')
+                    continue
+                for child in tasks_section(Plan(sub)):
+                    if child['status'] == 'RUNNING':
+                        row = recover_task(ctrl, sub, wt_root, run_id, child['id'], warn)
+                        if row is not None:
+                            out['recovered'].append(dict(row, plan=sub))
+            finally:
+                try:
+                    forge_flock.flock(lock, forge_flock.LOCK_UN)
+                except (OSError, ValueError):
+                    pass
+                lock.close()
+            for child in tasks_section(Plan(sub)):
+                if child['status'] == 'INTERRUPTED':
+                    result = dict(prepare_task(sub, child['id']), plan=sub)
+                    out['prepared'].append(result)
+                    if not result['ok']:
+                        warn(f'{task["id"]}/{child["id"]}: could not be prepared for a retry: {result["message"]}')
+        resume_subtasks(ctrl, sub, warn, out, depth + 1)
+
+
+def take_plan_lock(plan):
+    """schedule.lock, the plan lock every forge-parallel.sh command that changes a plan holds (#157).
+
+    The open file while it is held, else None (another command holds it, or it cannot be taken). Held
+    while stale tasks are reset, so a `run` started meanwhile is refused at the lock instead of racing
+    the git reset and the status write; released before `retry --no-dispatch`, which takes it itself.
+    """
+    try:
+        handle = open(os.path.join(str(plan), 'schedule.lock'), 'a')
+    except OSError:
+        return None
+    try:
+        forge_flock.flock(handle, forge_flock.LOCK_EX | forge_flock.LOCK_NB)
+    except (OSError, ValueError):
+        handle.close()
+        return None
+    return handle
+
+
+def lock_holder(plan):
+    """Who holds the plan lock, in words, from schedule.holder (written by each command that takes it)."""
+    try:
+        with open(os.path.join(str(plan), 'schedule.holder'), encoding='utf-8') as handle:
+            holder = json.loads(handle.read(READ_CAP))
+    except (OSError, ValueError):
+        holder = None
+    if isinstance(holder, dict) and isinstance(holder.get('command'), str) and holder['command'].isidentifier() \
+            and type(holder.get('pid')) is int and pid_alive(holder['pid']):
+        return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
+    return 'another forge command'
 
 
 def prepare_task(plan, task):
@@ -1007,7 +1172,7 @@ def cmd_resume(args):
     if not (Path(plan) / 'tasks.tsv').is_file():
         raise Usage(f'{plan}: resume needs a decomposed run (tasks.tsv)')   # before the claim: a solo run is not marked
     claim_run(plan, args.harness, session, args.take_over)   # Held (a refused claim) exits 3 before anything else
-    out = dict(live=False, recovered=[], prepared=[], started=None, command=[])
+    out = dict(live=False, locked=False, recovered=[], prepared=[], started=None, command=[])
     view = Plan(plan)
     scheduler = scheduler_section(view)
     quote = shlex.quote
@@ -1025,22 +1190,39 @@ def cmd_resume(args):
         return finish(f'the run is live (scheduler pid {scheduler["pid"]}) and is being followed; nothing was started',
                       f'forge control show {quote(plan)}')
     if is_fractal(view):
-        run_id = view.line('run_id')
-        return finish('a Fractal plan is not restarted here; recover its recorded executions:',
-                      f'forge fractal resume {quote(run_id or plan)}')
+        return finish(forge_legacy.refusal('this plan'))
 
     ctrl, wt_root, run_id = control(), view.line('wt_root'), view.line('run_id')
-    for task in tasks_section(view):
-        if task['status'] == 'RUNNING':
-            row = recover_task(ctrl, plan, wt_root, run_id, task['id'], warn)
-            if row is not None:
-                out['recovered'].append(row)
+    # The plan lock first (#157): a command that holds it is working on the plan, and nothing here may
+    # reset its worktrees or restart it. Held through the resets, so no scheduler can start meanwhile.
+    lock = take_plan_lock(plan)
+    if lock is None:
+        out['locked'] = True
+        return finish(f'the plan is locked by {lock_holder(plan)}; nothing was recovered or started. '
+                      'Run this again once it has finished.', f'forge control show {quote(plan)}')
+    try:
+        if scheduler_section(Plan(plan))['live']:
+            out['live'] = True
+            return finish('a scheduler started while resume was starting; nothing was changed or started',
+                          f'forge control show {quote(plan)}')
+        for task in tasks_section(Plan(plan)):
+            if task['status'] == 'RUNNING':
+                row = recover_task(ctrl, plan, wt_root, run_id, task['id'], warn)
+                if row is not None:
+                    out['recovered'].append(row)
+    finally:
+        try:
+            forge_flock.flock(lock, forge_flock.LOCK_UN)
+        except (OSError, ValueError):
+            pass
+        lock.close()
     for task in tasks_section(Plan(plan)):
         if task['status'] == 'INTERRUPTED':
             result = prepare_task(plan, task['id'])
             out['prepared'].append(result)
             if not result['ok']:
                 warn(f'{task["id"]}: could not be prepared for a retry: {result["message"]}')
+    resume_subtasks(ctrl, plan, warn, out)
 
     flags_view = Plan(plan)
     flags = flags_view.json('run.flags.json')

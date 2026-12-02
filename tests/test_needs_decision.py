@@ -6,7 +6,6 @@ for the shape); the scheduler cases use the stand-in worker from test_control_re
 are borrowed, not inherited. `converge_window` is set to 2 (or 3) to keep the scenarios short."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
-import os
 from pathlib import Path
 import subprocess
 import time
@@ -109,15 +108,20 @@ class StopTests(DecisionCase):
         self.assertRegex(text, r'attempt\s+verdict\s+confirmed\s+new\s+worst')
         self.assertRegex(text, r'\n  1\s+FAIL\s+1\s+1\s+P1\n  2\s+FAIL\s+1\s+1\s+P1\n')
         self.assertIn('Attempts used so far: 2', text)
-        self.assertRegex(text, r'Attempts used so far: .*\n\nChoices \(each needs your reason')
+        self.assertRegex(text, r'Attempts used so far: .*\n\nOn a live run, give each choice below as forge control retry '
+                               r'.*\n.*accept is forge control accept\.\n\nChoices \(each needs your reason')
         for command in (f'forge-parallel.sh retry {p} a --decide retry=N --reason "..." --approved',
                         f'forge-parallel.sh retry {p} a --decide threshold=P1 --reason "..." --approved',
                         f'forge-parallel.sh retry {p} a --dwarf <spec> --reason "..." --approved',
-                        f'forge-parallel.sh accept {p} a --reason "..." --approved'):
+                        f'forge-parallel.sh accept {p} a --reason "..." --approved',
+                        # The split is one more choice of the same kind (#153), with the limits it works within.
+                        f'forge-parallel.sh retry {p} a --decide split --subtasks <file> --reason "..." --approved'):
             self.assertIn(command, text)
-        # The split is an edit of tasks.tsv and a later run: drain/add need a live scheduler, gone by now.
+        self.assertIn('decomposition limits: depth 2, at most 6 subtasks per split', text)
+        self.assertNotIn('tasks.tsv with smaller tasks', text)
+        self.assertIn(f'forge-parallel.sh run {p}', r.stdout)
+        self.assertIn('--decide split --subtasks <file> | --planner <spec>', r.stdout)
         for shown in (text, r.stdout):
-            self.assertIn(f'forge-parallel.sh run {p}', shown)
             self.assertNotIn('forge control drain', shown)
         # attempts.tsv keeps FAIL for the attempt; the status is the stop.
         attempts = [line.split('\t') for line in (p / 'tasks/a/attempts.tsv').read_text().splitlines()]

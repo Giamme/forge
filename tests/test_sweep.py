@@ -218,7 +218,7 @@ class Planner(PlanBase):
                          ['Problem 10.', 'Problem 9.'])
 
     def test_the_plans_low_tier_implements_the_fixes(self):
-        (self.plan / 'fractal-routing.json').write_text(json.dumps({'low': ['luna:low'], 'high': ['sol:xhigh']}))
+        (self.plan / 'dwarf-routing.json').write_text(json.dumps({'low': ['luna:low'], 'high': ['sol:xhigh']}))
         self.task('a', {'a.txt': 'alpha\n'}, known('- [P3][CONFIRMED] a.txt:1 — Tolerated.'), dwarf='sol:xhigh')
         self.sweep('--severity', 'P3')
         self.assertEqual((self.record()['tasks'][0]['dwarf'], self.record()['tasks'][0]['qa']), ('luna:low', 'opus'))
@@ -440,6 +440,23 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual([d['findings'][0] for d in issues['drafts']],
                          ['[P3][CONFIRMED] a.txt:1 — The greeting is lower case.'])
 
+    def test_a_fix_task_reporting_failing_tests_with_only_p3_findings_stays_fail_and_does_not_merge(self):
+        # #171: the reviewer runs the tests, sees failures, files only a P3 finding and FORGE_TESTS: RAN — FAILED.
+        # Under --qa-threshold P2 the gate must keep FAIL rather than accepting, leaving the swept finding open.
+        plan, result, issues = self.sweep_run({
+            'findings': ('The three new tests fail: test_one, test_two.\n\n'
+                         '- [P3][CONFIRMED] a.txt:1 — a misleading docstring\n'
+                         '- S1: NOT FIXED — tests still fail\n'
+                         'FORGE_TESTS: RAN — FAILED: test_one, test_two'),
+            'verdict': 'FAIL',
+        })
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((plan / 'tasks/sweep-1/status').read_text().strip(), 'FAIL')
+        self.assertFalse((plan / 'tasks/sweep-1/merged').exists())
+        self.assertTrue((plan / 'tasks/sweep-1/qa.gate').read_text().startswith('P2\tkeep\tP3\t'))
+        self.assertEqual([d['findings'][0] for d in issues['drafts']],
+                         ['[P3][CONFIRMED] a.txt:1 — The greeting is lower case.'])
+
     def test_sweep_ahead_hands_a_later_task_the_open_findings_in_its_files(self):
         self.scenario({'a.qa.1': {'findings': '- [P3][CONFIRMED] a.txt:1 — The greeting is lower case.', 'verdict': 'FAIL'}})
         plan = self.plan('a', ('a.txt', 'a.txt,b.txt'))
@@ -455,7 +472,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_the_sweeps_implementer_is_checked_before_any_model_is_paid_for(self):
         plan = self.plan('-')
-        (plan / 'fractal-routing.json').write_text(json.dumps({'low': ['literal:typo:codex']}))
+        (plan / 'dwarf-routing.json').write_text(json.dumps({'low': ['literal:typo:codex']}))
         self.assertEqual(self.run_script('forge-parallel.sh', 'run', plan, '--dry-run', '--sweep', 'P3').returncode, 0)
         result = self.run_script('forge-parallel.sh', 'run', plan, '--sweep', 'P3')
         self.assertEqual(result.returncode, 2, result.stdout)

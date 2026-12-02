@@ -24,6 +24,8 @@ import time
 from pathlib import Path
 
 from . import SCRIPTS, put_blob, put_file, sha256
+import forge_decompose  # noqa: E402  (scripts/ is on sys.path once the package is imported)
+import forge_legacy  # noqa: E402
 
 DISPATCH_ROLES = ('dwarf', 'qa', 'planner', 'side')
 # The file role stays `side`. Harvest records side_<kind> (see dispatch_event);
@@ -300,8 +302,9 @@ def locate(root: str | Path, role: str | None = None) -> dict:
     """Which run, mode and task a dispatch or pipeline root belongs to, from the path alone.
 
     Env vars cannot carry this reliably (the orchestrator dispatches the planner by hand,
-    Fractal steps run under tmux, and the importer has no env at all), so live capture
-    and import both derive it from where forge put the files.
+    and the importer has no env at all), so live capture and import both derive it from
+    where forge put the files. The steps/nodes shape is an old record: a run made with
+    Fractal, which forge 0.23 removed and the importer still reads.
     """
     p = Path(root).resolve()
     parts = p.parts
@@ -727,6 +730,26 @@ def requirement_blob(tdir: Path, stem: str):
     return put_file(tdir / (stem + '.md'), 'prompt')
 
 
+def steered_of(tdir: Path, attempt) -> tuple[list, str | None]:
+    """The messages `forge control steer` gave this attempt (#134), as `{actor, at, sha256, chars, mode}`,
+    and their texts joined for the blob. An attempt nobody steered has `[]`. mode is `queued` (given with the
+    prompt) or `live` (sent while the implementer ran, #252)."""
+    if attempt is None:
+        return [], None
+    found, texts = [], []
+    for line in (text(tdir / ('steered.%d.jsonl' % attempt)) or '').splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or not isinstance(entry.get('text'), str):
+            continue
+        found.append(dict(actor=entry.get('actor'), at=entry.get('at'), sha256=entry.get('sha256'),
+                          chars=entry.get('chars'), mode='live' if entry.get('mode') == 'live' else 'queued'))
+        texts.append(entry['text'])
+    return found, ('\n\n---\n\n'.join(texts) if texts else None)
+
+
 def task_event(attempt: Path, tdir: Path, rc, prov: dict, src: str = 'live') -> dict:
     before = prov.get('files')
     made = lambda name: produced(tdir, before, name)
@@ -738,6 +761,7 @@ def task_event(attempt: Path, tdir: Path, rc, prov: dict, src: str = 'live') -> 
     row = tasks_rows(plan / 'tasks.tsv').get(tdir.name, {})
     diff = text(tdir / 'changes.diff') if made('changes.diff') else None
     gate = first_line(tdir / 'qa.gate') if made('qa.gate') else None
+    steered, steer_text = steered_of(tdir, end)
     data = dict(
         status=status, exit=as_int(rc), attempt_start=prov.get('attempt_start'), attempt_end=end,
         trigger=prov.get('trigger'), **flags,
@@ -752,6 +776,7 @@ def task_event(attempt: Path, tdir: Path, rc, prov: dict, src: str = 'live') -> 
         retry_source=first_line(tdir / 'retry_findings.source'),
         identical_retry=bool(diff) and made('changes.prev.diff') and diff == text(tdir / 'changes.prev.diff'),
         prompt_changed=attempt_prompt_changed(status),
+        steered=steered,
         produced=sorted(n for n in WATCHED if made(n)),
         carried=sorted(n for n in WATCHED if (tdir / n).exists() and not made(n)),
         children=children(tdir, attempt.name),
@@ -771,6 +796,7 @@ def task_event(attempt: Path, tdir: Path, rc, prov: dict, src: str = 'live') -> 
         review_triage_jev=put_file(tdir / 'qa.jev.json') if made('qa.jev.json') else None,
         routing_jev=put_file(tdir / 'jev.json'),
         prompt=requirement_blob(tdir, 'prompt'), approach=requirement_blob(tdir, 'approach'),
+        steer=put_blob(steer_text, 'message') if steer_text else None,
     )
     data['blobs'] = refs
     return dict(rid=attempt.name, kind='attempt', ts=prov.get('wall_ended') or time.time(), src=src,
@@ -886,7 +912,7 @@ def run_end_event(attempt: Path, plan: Path, rc, prov: dict, src: str = 'live') 
     repo = first_line(plan / 'repo')
     data = dict(exit=as_int(rc), results=results,
                 accepted_integration=first_line(plan / 'accepted.integration'),
-                blobs=blobs(memory=put_file(Path(repo) / '.forge' / 'memory.md') if repo else None))
+                blobs=blobs(memory=put_file(_memory_md(repo)) if repo else None))
     return dict(rid=attempt.name, kind='run_end', ts=prov.get('wall_ended') or time.time(), src=src,
                 run=prov.get('run'), run_id=prov.get('run_id'), mode='parallel', parent=prov.get('parent'),
                 inv=prov.get('inv'), data=data)
@@ -926,6 +952,49 @@ def decision_snapshot(repo: str, rows: dict, head: str | None) -> dict | None:
                 excerpts[name] = body
                 total += len(body)
     return excerpts
+
+
+def decomposition_of(plan: Path) -> tuple:
+    """(parent, decomposition, chain) of a plan, each None when the plan has no such record (#153).
+
+    parent: for the sub-plan of a split task (`<plan>/tasks/<id>/sub`), the run and the task it holds the
+    subtasks of: {run, run_id, task, level, root, start, by, reason}. `level` is how deep its tasks are
+    (1 for the subtasks of a plan's own task), `root` the run at the top of the tree.
+    decomposition: {limits, frozen, nodes: {task: {decision, reason, by, children, limit}}}, the decision
+    recorded for each task of this plan: atomic, split or bounded.
+    chain: {stage, first, previous, later}: where a plan made by `next` stands in its goal, and how many
+    stages its planner proposed after it."""
+    plan = Path(plan)
+    parent = None
+    if plan.name == 'sub' and plan.parent.parent.name == 'tasks' and (plan.parents[2] / 'tasks.tsv').exists():
+        link = read_json(plan / 'parent.json')
+        if isinstance(link, dict):
+            above, level, root = plan.parents[2], 1, plan.parents[2]
+            while root.name == 'sub' and root.parent.parent.name == 'tasks' and (root.parents[2] / 'tasks.tsv').exists() \
+                    and level < 16:
+                root, level = root.parents[2], level + 1
+            parent = dict(run=run_uid(above, create=False), run_id=first_line(above / 'run_id') or above.name,
+                          task=plan.parent.name, level=level, root=run_uid(root, create=False),
+                          start=link.get('start'), by=link.get('by'), reason=link.get('reason'))
+    decomposition = None
+    record = read_json(plan / 'decomposition.json')
+    if isinstance(record, dict):
+        nodes = {}
+        for task, node in (record.get('nodes') or {}).items() if isinstance(record.get('nodes'), dict) else ():
+            if isinstance(node, dict):
+                used = node.get('limits_used') if isinstance(node.get('limits_used'), dict) else {}
+                nodes[task] = dict(decision=node.get('decision'), reason=node.get('reason'), by=node.get('by'),
+                                   children=used.get('children'), limit=used.get('limit'))
+        # The limits in force are the root plan's, each default where it set none.
+        decomposition = dict(limits=forge_decompose.limits(plan), frozen=forge_decompose.is_frozen(plan), nodes=nodes)
+    chain = None
+    link, later = read_json(plan / 'chain.json'), read_json(plan / 'later.json')
+    stages = later.get('later') if isinstance(later, dict) and isinstance(later.get('later'), list) else []
+    if isinstance(link, dict) or stages:
+        link = link if isinstance(link, dict) else {}
+        chain = dict(stage=link.get('stage'), first=link.get('first'), previous=link.get('previous'),
+                     later=[s.get('title') for s in stages if isinstance(s, dict)])
+    return parent, decomposition, chain
 
 
 def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True, head: str | None = None) -> dict:
@@ -986,6 +1055,15 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
         later['collapsed'] = collapsed_record
     if plan_gate is not None:
         later['plan_gate'] = plan_gate
+    # The decisions about the plan's tasks (#153), hashed without their times: a task split after the
+    # plan was first recorded is a new revision of the plan, and reading the same file again is not.
+    parent, decomposition, chain = decomposition_of(plan)
+    if parent is not None:
+        later['parent'] = [parent['run'], parent['task']]
+    if decomposition is not None:
+        later['decomposition'] = [decomposition['limits'], decomposition['nodes']]
+    if chain is not None:
+        later['chain'] = chain
     inputs = json.dumps([text(plan / 'goal.txt'), text(plan / 'tasks.tsv'), text(declared_path),
                          {t: [r['prompt'], r['approach']] for t, r in per_task.items()}] + ([later] if later else []),
                         sort_keys=True, default=str)
@@ -997,8 +1075,7 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
         planner=first_line(plan / 'planner'), author='planner' if list(plan.glob('attempts/planner-*')) else 'orchestrator',
         planner_dispatches=sorted(p.name for p in plan.glob('attempts/planner-*')),
         head=head, tasks=per_task, waves=waves, deferrals=(text(plan / 'deferrals.txt') or '').splitlines(),
-        pools=read_json(plan / 'fractal-routing.json'), jev_selection=read_json(plan / 'jev-selection.json'),
-        fractal_selection=read_json(plan / 'fractal-selection.json'),
+        pools=read_json(forge_legacy.pools_path(plan)), jev_selection=read_json(plan / 'jev-selection.json'),
         jev_coupling=read_json(plan / 'jev-coupling.json'),
         options=dict({name: first_line(plan / name) for name in ('verify_retries', 'timeout', 'final_qa',
                                                             'shadow_qa', 'shadow_rate', 'explore', 'reviewer_session', 'reviewer_session_rate',
@@ -1012,8 +1089,13 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
                     jev_routing=put_file(plan / 'jev-routing.tsv'),
                     snapshot=put_blob(json.dumps(snapshot_excerpts, sort_keys=True), 'request') if snapshot_excerpts else None,
                     inventory=put_blob(listing, 'request') if listing else None,
-                    memory=put_file(Path(repo) / '.forge' / 'memory.md') if repo else None),
+                    memory=put_file(_memory_md(repo)) if repo else None),
     )
+    # An old record only: a plan made before forge 0.23 says whether it ran under Fractal, and the
+    # routing analysis leaves such a run out. A plan without the file gets no such key.
+    old_selection = read_json(plan / forge_legacy.OLD_SELECTION)
+    if old_selection is not None:
+        data['fractal_selection'] = old_selection
     if plan_gates is not None:
         data['plan_gates'] = plan_gates
     if plan_shape is not None:
@@ -1032,6 +1114,13 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
             data['collapsed_from'] = origin
     if plan_gate is not None:
         data['plan_gate'] = plan_gate
+    # Recursive decomposition (#153). Absent on a plan with no such record, so an older plan keeps its shape.
+    if parent is not None:
+        data['parent'] = parent
+    if decomposition is not None:
+        data['decomposition'] = decomposition
+    if chain is not None:
+        data['chain'] = chain
     # Who started the plan: `auto` for forge-parallel.sh auto. Absent for a plan built by hand.
     orchestrator = first_line(plan / 'orchestrator')
     if orchestrator:
@@ -1041,7 +1130,9 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
                 inv=prov.get('inv'), data=data)
 
 
-# --- Fractal ------------------------------------------------------------------------------
+# --- old records: runs made with Fractal ----------------------------------------------------
+# forge 0.23 removed Fractal (#154). Nothing writes these live any more; the importer still reads
+# what such a run left on disk, so its history is not lost when its state directory is deleted.
 
 def fractal_context(task_dir: Path, create: bool) -> dict:
     request = read_json(task_dir / 'request.json') or {}
@@ -1090,3 +1181,12 @@ def fractal_task_events(task_dir: Path, ctx: dict, src: str = 'live') -> list:
                                      blobs=blobs(diff=put_file(task_dir / 'changes.diff', 'diff'),
                                                  qa=put_file(task_dir / 'qa.last', 'message')))))
     return events
+
+
+def _memory_md(repo) -> Path:
+    """repo's .forge/memory.md, in the main checkout when repo is a linked worktree (#159)."""
+    try:
+        import forge_memory_home
+    except ImportError:
+        return Path(repo) / '.forge' / 'memory.md'
+    return forge_memory_home.memory_file(repo)
