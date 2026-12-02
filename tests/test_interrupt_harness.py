@@ -80,7 +80,7 @@ class InterruptHarnessTests(unittest.TestCase):
         self.addCleanup(self.kill_harness)
 
     def kill_harness(self):
-        if self.pidfile.exists():
+        if self.pidfile.exists() and self.pidfile.read_text().strip():
             pid = int(self.pidfile.read_text())
             for target in (lambda: os.killpg(pid, signal.SIGKILL), lambda: os.kill(pid, signal.SIGKILL)):
                 try:
@@ -95,7 +95,10 @@ class InterruptHarnessTests(unittest.TestCase):
 
     def harness_started(self):
         record = self.plan / 'tasks' / 'a' / 'dwarf.harness'
-        self.assertTrue(wait_until(self.pidfile.exists, 30), 'the fake harness never started')
+        # open() creates the pid file before the fake harness's write reaches it: wait for the pid,
+        # not for the file
+        self.assertTrue(wait_until(lambda: self.pidfile.exists() and self.pidfile.read_text().strip(), 30),
+                        'the fake harness never started')
         pid = int(self.pidfile.read_text())
         wait_until(record.exists, 10)   # what the backstop reads; its absence shows below
         return pid
