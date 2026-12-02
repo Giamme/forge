@@ -1,1 +1,0 @@
-ae2d2de	fix(site): centre the hero's intro card and keep it in the header's row

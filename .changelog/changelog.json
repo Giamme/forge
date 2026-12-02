@@ -1,6 +1,430 @@
 {
   "versions": [
     {
+      "version": "0.23",
+      "date": "2026-12-02",
+      "summary": "Forge splits a large task into subtasks by itself, `forge setup` gets a new machine ready in one pass, and you can send a message to a running claude or openclaude implementer or queue one for its next attempt. Reviews run the checks a brief asks for, Fractal is removed, and each model alias now runs one exact model on every harness.",
+      "entries": [
+        {
+          "type": "added",
+          "text": "forge-ui shows who drives a run and the notes earlier sessions left: a Handoff section in Run details, with the harness and session from `forge handoff claim`, when it was last seen (stale after 12 hours, when another session may claim the run), and the `forge handoff note` notes, newest first.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "d5015e2"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]` runs a plan's verification of its integration branch again and nothing else, after a lane was fixed or to tell a flaky failure from a real one, without starting a `run` that has nothing to dispatch.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "0b12e31",
+            "8c5b605",
+            "c7aba63"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`adopt` recognises a resubmission: a range that extends one a review refused (or one named with `--resubmit <adopt-dir>`) is reviewed with the previous review's findings, the commits and the diff since that submission, and the reviewer is asked to settle each earlier finding, and look for its siblings, before reviewing the rest. After `--escalate-after` refusals of the same work (3 by default, the plan's setting when it has one) the next resubmission waits for a decision: `--decide resubmit` for one more round, `--approved` to keep it, or adopting it in parts. Each review records its submission in `adopt-*/submission`, and a refused range taken from elsewhere stays reachable at `refs/forge/adopt-refused/<adopt-dir>`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "75e238c",
+            "b3f488d"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "The approval table now lists the model each spec runs today, under the waves: `sol:high  gpt-6.2-sol on codex`. When an alias has moved to a newer model you see it before anything is spent.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "0a954a2"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "A task can be split into subtasks, at every level, by forge itself. The subtasks run as a plan of their own inside the task's files, each in its own worktree with its own review; when all have merged, the task is reviewed once on everything they produced. The planner can propose a split when it plans, you can split a task that stopped with one approved choice and no edit of `tasks.tsv` (`retry <plan> <task> --decide split --subtasks FILE`, or `--planner SPEC`; `forge control retry` on a live run), and `run --auto-split` lets the planner do it without waiting. Keeping a task whole is always valid and is recorded with its reason. A split keeps the task's work; `--decide split=fresh` starts over and keeps the old work on a ref.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "b6ac33c",
+            "03b3bad"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "Three limits bound every split: `plan --split-depth N` (default 2 levels; 0 turns splitting off), `--split-children N` (6 subtasks per split) and `--split-nodes N` (24 subtasks in the run). They are shown under the approval table and frozen by the first run. A split that would pass one is not made: the task runs as one piece and is recorded as `bounded`. One `--max-parallel` bounds the whole tree.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "9e9b778"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "A goal larger than one plan is planned stage by stage: the planner lists the stages that follow in `later`, and `forge-parallel.sh next <plan>` plans the next one from the merged plan's integration branch, with its models, options and limits, stopping at its own approval table. `integrate` on the last plan brings the whole chain.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "9e9b778"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "The tools read subtasks at every level: `forge runs tree <plan>` prints the tree with each decision and reason, `forge runs` counts subtasks, `forge runs rm` removes a run's sub-plans with it, `forge control show`, `forge handoff` and `forge watch` name subtasks by path, `forge handoff resume` recovers stale subtasks, and the dataset records each decision. forge-ui shows a split task's tree with every node's decision, reason, model, tokens and diff.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "9e9b778"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "forge-ui can set the implementer and reviewer for each task difficulty (low, medium, high) from a plan's inspector, for the tasks that have not started yet: one model or a pool separated by commas, as `--dwarf-low` and the other tier flags take them. From the terminal it is `forge control models PLAN low --dwarf haiku:xhigh,sonnet --qa opus`. Started tasks keep their model. Every model spec in the controls, a pin included, now shows the model it runs (for example `astra:xhigh runs gpt-6.2-astra on codex`), also while you type it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e2cf5da"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge setup` gets forge ready in one short pass, right after `forge install` on a terminal and again any time: it shows which agent CLIs are on this machine and which models each one runs, then asks for the models that build and review (the `balanced` profile first, or a pick per tier), the review threshold and shadow review, the defaults for `--sweep`, `--file-issues` and `--reviewer-session`, brief, summaries and retro with the model each needs, forge-ui (ask, always or never; read-only or with controls), whether this repository's `.forge/` memory is committed, kept local or off, decision models, storage, the update check and Ripwire. The answers become defaults, so the first `/forge` run asks none of it. `forge setup show` lists every answer, where it is stored and the command that changes it; `forge setup --defaults` takes the recommended answers and `forge setup export` / `--from FILE` copy them to another machine, all without a prompt. Setup never calls a model and sends nothing unless an answer says it will. Install no longer asks about Jev itself, and `forge update` never runs setup. Changing brief, summaries or retro now says it only reaches runs planned afterwards, and `forge control set <plan> summaries-model <spec>` changes a planned run's summaries model.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "6c9f2ca"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "A decomposed `run` now prints a `forge: needs you:` line the moment a task stops for a decision or an answer (and `forge: stopped:` for an infrastructure stop), with the file to read, while the other tasks keep running, so the agent driving the run can bring it to you straight away.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "8b4c6c9",
+            "fd16fe5"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "A task stopped because its fix needs a file no task declares can now get that file added and resume with one command, on a live run too: `forge control retry <plan> <task> --decide files+=<path> --reason \"…\" --approved` (or `forge-parallel.sh retry` with no run live). Its `decision.md` prints the command with the path filled in, and says that on a live run the other choices are given through `forge control retry`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ffccf4e"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge control steer <plan> <task> \"text\"` queues a message for a task's next implementer attempt, on a live run or not. It starts nothing: the next attempt, whatever starts it, gets the message in its prompt beside any review findings, and its reviewer sees it as part of the requirements. forge-ui has a *Message for the next attempt* box on each task and marks steered attempts on the attempt trail. Steered attempts are recorded in the dataset (`steered`: actor, time, hash and length) and left out of `forge dataset routing`, `reviewers`, `pairs`, `export` and forge-ui's leaderboard unless `--include-steered` is given.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "1f634a5"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge control steer <plan> <task> \"text\" --now` sends a message to a task's running claude or openclaude implementer, which takes it in at its next tool call without stopping. Those implementers now start with stream-json input (`--input-format stream-json --replay-user-messages`) fed by forge, and forge ends them a few seconds after their final result (`FORGE_LIVE_GRACE`, default 10) when no background task is open. `--now` is refused when the task has no live implementer, and a message that arrives after the final result waits for the next attempt. forge-ui adds *Send now* beside *Queue message* while the implementer runs live, and shows each message in the conversation where it landed. `control.log` records `steer-sent`, the dataset marks the message `mode: live`, and `FORGE_LIVE_STEER=off` turns it off.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "9cb1de5"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "Reviewers now run the checks a task's acceptance criteria require even when they take longer than the usual five-minute test guideline, and report `FORGE_TESTS: PARTIAL` when a check was stopped or skipped, so an incomplete review stands out in the summary and in forge-ui. `--qa-test-minutes N` changes the guideline (`0` removes it).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "98591e6"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "When a run's verification fails after a lockfile or a path in `.forge/setup-inputs` changed since setup ran, forge now says that generated files may be out of date instead of leaving you to hunt for a broken merge. `--setup-before-verify` re-runs setup in the integration checkout before verification so those files are rebuilt.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "f25f86d",
+            "8704051"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "An alias now names the same model on every harness. Rows that used to give a different model under the same name have aliases of their own: Antigravity's Claude models are `opus-4.6` and `sonnet-4.6`, GitHub Copilot's older Fable and Grok on opencode are `fable-5.1` and `grok-4.6`, and Gemini Pro on opencode is `gemini-pro:...:opencode`. `opus::antigravity` or `gemini::opencode` no longer quietly runs another model: forge passes the name through as a literal id and its note names the alias that harness serves. Dispatches recorded under the old rows are counted under the new aliases in review statistics and forge-ui's leaderboard.",
+          "breaking": true,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "41adef8"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The forge skill now loads for questions about a run that already exists (resuming, retrying, a task at `NEEDS_INPUT`, `NEEDS_DECISION` or `INFRA`), not only for starting one, and its text is shorter so the parts that matter survive a long session's compaction. Invoking `/forge` in Claude Code pre-approves only forge's own commands instead of every shell command, and the antigravity plugin carries forge's real version.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "7a7dc14"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "`sol` and `astra` now resolve to gpt-6.2-sol and gpt-6.2-astra on codex, openclaude and opencode. The previous models are still available as `sol-6.1` and `astra-6`, and dispatches recorded on them are counted under those names in `forge dataset reviewers`, review history and forge-ui's model leaderboard, never mixed into the new `sol` and `astra`. A pin such as `astra:xhigh` from forge-ui now runs the 6.2 model instead of silently falling back to the older one.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "3de62d8"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Forge now installs the latest Ripwire release instead of the pinned 0.4.0, and works with Ripwire 0.6 and later (an older binary is skipped with a note saying how to update). `forge ripwire status`, `forge ripwire install` and `forge ripwire update` show, install and update it; `update` only ever replaces the Ripwire forge installed in `~/.local/bin`. When a run ends and a newer Ripwire is out, forge says so at most once a day and, on a terminal, offers to update it right away. It stays quiet in CI, offline, and with `FORGE_RIPWIRE=off` or `FORGE_UPDATE_CHECK=off`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "f6c38e3"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "`opus`, `sonnet`, `haiku` and `fable` on claude and openclaude now run an exact model (Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2) instead of whatever the claude CLI's own `opus` or `sonnet` points to that day. What runs is what the approval table and the statistics say, and a new Claude model reaches forge through a registry update, the way new GPT models do.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "3582ca7"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "A `STALE` verification is now explained wherever it appears: `forge attribute` refuses it with a clear message, and final-review prompts and `forge pr` bodies show which earlier commit was verified.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "75f6530"
+          ]
+        },
+        {
+          "type": "removed",
+          "text": "Fractal, the optional execution backend, is removed: `forge fractal`, `--fractal`, `--no-fractal`, every `--fractal-…` flag, the solo `--dwarf-low|medium|high` pools that routed its child tasks, its installer and its forge-ui endpoints. Each removed flag and command exits 2 with one line that says so. Runs made with Fractal stay readable in `forge runs` and forge-ui, but `run`, `retry` and `forge handoff resume` refuse them; start a new run for the work that is left. `forge du` shows what the old runtime left on disk. Splitting a task into subtasks is now part of forge itself.",
+          "breaking": true,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "9e3cc26"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui: a learning's text in the Memories table wraps inside its column instead of running over the next ones; the confirm before forgetting learnings keeps one line per learning; the Worktrees dry run says when merged branches or leftover folders go too, and asks \"Remove 1 worktree?\" in the singular.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "71e025c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A run stopped while a task's committed attempt was under review (a crash, Ctrl-C, or `forge handoff resume` after one) retries that task with the review only. It used to send the task back to its implementer, whose unchanged code was then refused as identical to the previous attempt and failed without a review; `forge handoff resume` also keeps that attempt's number.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "2c9792f"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A review that reports failing tests (`FORGE_TESTS: RAN — FAILED: <names>`, `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) now keeps a `FAIL` verdict from being accepted and turns a `PASS` into `FAIL`, even when every itemised finding is milder than the blocking threshold. Reviewers are asked to report tests failing because of the change as blocking `CONFIRMED` findings (while pre-existing unrelated failures stay in prose), and retries/summaries read the gate's reason directly so `PASS -> FAIL` overrides name the failing tests.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "6860164",
+            "06d821c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Merging a commit onto the integration branch (`accept`, a deferred `adopt` or `retry`, or a mid-run merge) now marks any prior `verification.status` (`PASS`, `FAIL` or `INTERRUPTED`) as `STALE` and clears `verification.exit` whenever `accepted.integration` moves past `verification.commit`, and `accept` notes that the merged result is unverified until `run` or `integrate` verifies it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "2d3d4a7"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Reviewers can now run checks that need files your setup command generates, such as a code-generation directory, and not only installed packages. Forge links the ignored files that setup created (plus any paths listed in `.forge/review-links`) into every review checkout, never links secrets such as `.env`, and tells the reviewer up front what it could not provide.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "0c4256e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui's Findings tab no longer says issue states were read from GitHub for a repository with no GitHub remote; it says nothing was read. In read-only mode the Memories tab keeps each learning to one line: a row's `forge memory edit` and `add` commands open from its *Commands* button instead of sitting in every row.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "a65a0c8"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Verification runs the lanes (`.forge/verify.d/`) and `.forge/verify` committed on the branch it verifies, not the repository root's copy, so an adopted range that renames a suite and updates its lane is verified with the new lane. Before a run, forge says which lanes differ from the root's. Only committed files count: a repository that keeps `.forge/` out of git still uses the root's lanes.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "0b12e31"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A `retry_per_model` file that does not hold a number from 1 to 99 (edited by hand) is now named as ignored in the plan table and at run start, as the scheduler already treated it, instead of being shown as the setting with a worst case computed as if it applied.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "cf5b833"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`integrate` no longer refuses a working tree whose only changes are forge's own project memory (`.forge/memory.md` and `.forge/ledger.tsv`), and `plan` no longer warns about uncommitted work for them alone. When the tree is dirty for another reason, the refusal lists the changed paths.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e139e61"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`forge handoff resume` holds the plan's lock while it saves and resets the worktrees of stale `RUNNING` tasks, so a `run` started at the same moment is refused instead of racing the git reset and the status write. When another forge command already holds the lock, resume names it and changes and starts nothing (`\"locked\": true` in `--json`).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "5d27142"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A run from a linked git worktree whose `.forge/` is not tracked now keeps its project memory in the main checkout's `.forge/`, so `git worktree remove` can no longer delete its learnings without a word. Every reader agrees (`inject`, `forge memory show/learnings/forget/add/edit`, the decision-model gates, the run dataset), the end-of-run line names the folder, and `forge memory where <repo>` prints it. A worktree that already kept a ledger of its own has its rows moved to the main checkout's once, its files renamed `*.merged`. A tracked `.forge/` or `FORGE_MEMORY_PER_CHECKOUT=1` keeps memory per checkout.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ae74a05"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "With `--retry-per-model` and `--escalate-effort`, a task on a plan without tier pools now moves to the next effort of its model once it has failed N times there, as the escalation policy says, instead of stopping as `FAIL` with retry budget left.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "931ef05"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui no longer shows a run whose scheduler died (a crash, a killed terminal) as still running: the tasks it left running read as interrupted with `forge handoff resume` to pick the run up, the clock stops, Projects stops counting it as live, and its worktrees can be removed.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ba94537"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Editing a task's brief while its review runs no longer lets that review's `FAIL` count: the attempt is redone on the new text at no cost, with the review's findings passed along. Every other brief change after `plan` (between attempts, while a task waits) is now recorded in `control.log` when the next attempt starts, and the run summary marks a drifted file the brief names as `(named in the brief)`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ffccf4e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Switching task summaries on for a plan that has no summaries model is now refused, with the command that sets one (`forge control set <plan> summaries-model <spec>`), instead of being accepted and then skipping every summary silently. `summaries-model default` is refused while it would leave a planned plan with no model. A new `forge control set <plan> brief-model <spec>` changes the brief model of a planned plan, and `forge config set brief.model` names it. forge-ui shows the run's summaries model next to the Summaries switch, with a field that sets it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ffccf4e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A retry review that passes no longer turns into `FAIL` because the reviewer recapped the last round's findings. A bullet marked `(fixed)`, `(resolved)` or `(addressed)`, and the list under a recap title such as \"Previous findings\", are no longer read as blocking findings of this round; a recap that says a finding is not fixed, still present or regressed still blocks, and so does a `CONFIRMED` finding listed with the recap that never says it was fixed. Reviewers are also asked not to lead a fixed finding with its severity.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "da05ee5"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`plan --collapse-chains` (on by default in `auto`) no longer refuses its own plan when the planner put the chained tasks in a review group (`group …: member … is not in tasks.tsv`). Collapsing now rewrites `groups.tsv`: the parts become `combined`, and a group made only of parts is dropped. The original is kept as `groups.precollapse.tsv`, and `collapsed.json` lists the dropped groups.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "da05ee5"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Reviewers can run tests that need a git submodule: task, final, adopt and solo review snapshots now get each submodule's files the way task worktrees do, and the reviewer is told which submodules it has (or which forge could not fill). Git does not see the files, so the snapshot's fingerprint and `git status` are unchanged.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "da05ee5"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.22",
       "date": "2026-11-23",
       "summary": "Forge runs on Windows: natively from Git Bash, or inside MSYS2 if you prefer. Plus fixes for plan reviewers, retries after a brief edit, decisions and verification status.",
