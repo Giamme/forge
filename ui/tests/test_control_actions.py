@@ -6,7 +6,7 @@ import time
 import unittest
 
 from forge_ui import control, projects as P, storage, worktrees
-from test_control_api import ControlApiCase
+from test_control_api import ControlApiCase, upper_key
 
 ROWS = {'ok': True, 'dry_run': False, 'rows': [{'path': '/wt/a', 'action': 'remove', 'status': 'removed', 'reason': ''}]}
 
@@ -200,7 +200,7 @@ class CompactTests(ActionCase):
 
     def test_bad_bodies_and_unknown_run(self):
         bad = [{}, {'run': self.key, 'all': True}, {'all': False}, {'all': 1}, {'run': 'xyz'}, {'run': 3},
-               {'run': self.key.upper()}, {'all': True, 'dry_run': 'x'}, {'all': True, 'x': 1}]
+               {'run': upper_key(self.key)}, {'all': True, 'dry_run': 'x'}, {'all': True, 'x': 1}]
         for body in bad:
             self.assertEqual(self.post(body, self.PATH)[0], 400, body)
         self.assertEqual(self.post({'run': '0' * 12}, self.PATH)[0], 404)
