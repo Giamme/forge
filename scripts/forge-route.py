@@ -230,10 +230,28 @@ def load_pools(path) -> dict:
 
 
 def rank_of(spec: str, pools: dict, registry: dict):
-    """The highest tier whose pool runs this spec's model, or None when no pool does."""
+    """The tier a spec escalates from: the highest whose pool holds this very arm (model and effort),
+    else the highest whose pool runs its model, or None when no pool does.
+
+    One model can sit in several pools at different efforts (`lite` runs sonnet:medium on the medium
+    tier and sonnet:high on the high one). Placed by its model alone, sonnet:medium would count as
+    high-tier already, with nothing above it, and a medium task failing on it stopped for a decision
+    instead of moving to the high pool."""
+    own = arm(spec, registry)
+    exact = [i for i, tier in enumerate(TIERS) for s in pools.get(tier, ()) if arm(s, registry) == own]
+    if exact:
+        return max(exact)
     model = canonical(spec, registry)
     ranks = [i for i, tier in enumerate(TIERS) for s in pools.get(tier, ()) if canonical(s, registry) == model]
     return max(ranks) if ranks else None
+
+
+def effort_laddered(spec: str, pools: dict, registry: dict) -> bool:
+    """Whether the pools run this spec's model at another effort too: the profile escalates that model
+    by effort, so a failure streak counts per effort and each step up gets its own patience."""
+    model, own = canonical(spec, registry), arm(spec, registry)
+    return any(canonical(s, registry) == model and arm(s, registry) != own
+               for tier in TIERS for s in pools.get(tier, ()))
 
 
 def _aligned(spec: str, pool_of_spec: list, other: list, key):
@@ -278,6 +296,12 @@ def stronger(spec: str, pools: dict, registry: dict):
     own = pools.get(TIERS[rank]) or [spec]
     for tier in TIERS[rank + 1:]:
         pick = _aligned(spec, own, pools.get(tier) or [], lambda s: canonical(s, registry))
+        if pick:
+            return pick, None
+    # No other model above: a higher tier may run this one at another effort (lite's high tier is
+    # sonnet:high over the medium tier's sonnet:medium). That is the escalation the profile configured.
+    for tier in TIERS[rank + 1:]:
+        pick = _aligned(spec, own, pools.get(tier) or [], lambda s: arm(s, registry))
         if pick:
             return pick, None
     return None, 'it is already in the highest tier of this plan\'s pools (%s)' % TIERS[rank]
@@ -380,6 +404,12 @@ def escalation_target(source: str, frm: str, to: str, running: str, pools: dict,
     a person named a model, which is in the nearest pool to the tier the task was running in."""
     model = canonical(to, registry)
     if model == canonical(frm, registry):
+        # Except where the policy climbed a profile's effort ladder: the tier whose pool runs that arm.
+        rank = rank_of(frm, pools, registry) if source == 'policy' else None
+        if rank is not None:
+            for tier in TIERS[rank + 1:]:
+                if any(arm(s, registry) == arm(to, registry) for s in pools.get(tier, ())):
+                    return tier
         return running
     rank = rank_of(frm, pools, registry) if source == 'policy' else None
     first = rank + 1 if rank is not None else TIERS.index(running)
@@ -800,8 +830,9 @@ def per_model(plan: Path, task: str) -> dict:
     tdir = plan / 'tasks' / task
     decided = decided_attempt(tdir)
     rows = [row for row in attempt_rows(tdir) if row[0] > decided]
-    failed = failed_streak(rows, current, registry_models(), by_effort=_effort_step(plan),
-                           laterals=lateral_rows(tdir))
+    registry = registry_models()
+    by_effort = _effort_step(plan) or effort_laddered(current, load_pools(forge_legacy.pools_path(plan)), registry)
+    failed = failed_streak(rows, current, registry, by_effort=by_effort, laterals=lateral_rows(tdir))
     left = len(rungs_above(current, plan))
     out.update(rung=current, failed_on_rung=failed, rungs_left=left, retry=failed < limit or left > 0)
     return out
@@ -1068,11 +1099,13 @@ def _decide(plan: Path, tdir: Path, args, after: int):
     # A person's decision (decisions.tsv) restarts the count: only attempts after it can fail the model.
     decided = decided_attempt(tdir)
     rows = [row for row in attempt_rows(tdir) if row[0] > decided]
-    streak = failed_streak(rows, current, registry, by_effort=step, laterals=lateral_rows(tdir))
+    pools = load_pools(forge_legacy.pools_path(plan))
+    streak = failed_streak(rows, current, registry, by_effort=step or effort_laddered(current, pools, registry),
+                           laterals=lateral_rows(tdir))
     # `--decide retry=N --dwarf <spec>` (#118) is N attempts on that model, whatever the usual patience is.
     if streak < max(after, held_attempts(tdir, current)):
         return MARKERS, (), '', 0
-    target, why = stronger(current, load_pools(forge_legacy.pools_path(plan)), registry)
+    target, why = stronger(current, pools, registry)
     # Only once no higher tier has a model. A tier-up is still the stronger move.
     if target is None and step:
         target = _next_effort_spec(current)
