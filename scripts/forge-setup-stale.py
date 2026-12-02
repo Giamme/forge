@@ -82,6 +82,12 @@ def cmd_record_commit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _strip_dot_slash(path: str) -> str:
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
 def _load_setup_inputs(wt: Path, repo: Path) -> list[str] | None:
     for candidate in (wt / ".forge" / "setup-inputs", repo / ".forge" / "setup-inputs"):
         if candidate.is_file():
@@ -90,13 +96,13 @@ def _load_setup_inputs(wt: Path, repo: Path) -> list[str] | None:
             for line in raw.splitlines():
                 stripped = line.strip()
                 if stripped and not stripped.startswith("#"):
-                    patterns.append(stripped.replace("\\", "/").lstrip("./"))
+                    patterns.append(_strip_dot_slash(stripped.replace("\\", "/")))
             return patterns
     return None
 
 
 def _matches_pattern(rel_path: str, pattern: str) -> bool:
-    rel_path = rel_path.replace("\\", "/").lstrip("./")
+    rel_path = _strip_dot_slash(rel_path.replace("\\", "/"))
     if not pattern:
         return False
     if pattern.endswith("/"):
@@ -130,7 +136,7 @@ def _changed_files(wt: Path, base_commit: str, head_commit: str) -> list[str]:
     return [p.replace("\\", "/") for p in items]
 
 
-def _resolve_setup_commit(plan: Path, wt: Path, override_path: str | None) -> str:
+def _resolve_setup_commit(wt: Path, override_path: str | None) -> str:
     if override_path:
         p = Path(override_path)
         if p.is_file():
@@ -144,17 +150,6 @@ def _resolve_setup_commit(plan: Path, wt: Path, override_path: str | None) -> st
             val = marker.read_bytes().decode("utf-8", "surrogateescape").strip()
             if val:
                 return val
-    integ_marker = plan / "tasks" / "_integration" / "setup.commit"
-    try:
-        wt_real = wt.resolve()
-        integ_dir = (plan / "tasks" / "_integration").resolve()
-        wt_is_integ = wt_real == integ_dir or integ_dir in wt_real.parents
-    except OSError:
-        wt_is_integ = False
-    if wt_is_integ and integ_marker.is_file():
-        val = integ_marker.read_bytes().decode("utf-8", "surrogateescape").strip()
-        if val:
-            return val
     return ""
 
 
@@ -172,8 +167,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     wt = Path(args.wt)
     repo = Path(args.repo)
 
-    setup_commit = _resolve_setup_commit(plan, wt, args.setup_commit)
+    setup_commit = _resolve_setup_commit(wt, args.setup_commit)
     if not setup_commit:
+        # No successful setup on record (it failed, or the worktree predates the record):
+        # with the flag on that is the case a re-run helps most.
+        if (plan / "setup_before_verify").is_file():
+            return _emit("RERUN", ["no successful setup recorded for this checkout"])
         return _emit("OK", [])
     head_commit = _git_text(wt, "rev-parse", "HEAD")
     if not head_commit or setup_commit == head_commit:

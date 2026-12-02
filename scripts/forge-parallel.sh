@@ -3268,7 +3268,12 @@ verify_result_body() { # plan, checkout, artifact directory[, fixed source]
   setup_cmd_now="$(worktree_setup_command "$plan" "$repo")"
   if [ -n "$setup_cmd_now" ]; then
     local stale_out="" setup_commit_arg=""
-    [ -s "$plan/tasks/_integration/setup.commit" ] && setup_commit_arg="$plan/tasks/_integration/setup.commit"
+    # The integration worktree's record, only for that checkout: integrate's candidate and
+    # attribute's scratch have their own setup (or none), read from their git-dir marker.
+    if [ -s "$plan/tasks/_integration/setup.commit" ] && [ -s "$plan/wt_root" ] \
+       && [ "$wt" -ef "$(cat "$plan/wt_root")/_integration" ]; then
+      setup_commit_arg="$plan/tasks/_integration/setup.commit"
+    fi
     stale_out="$(python3 "$SKILL_DIR/scripts/forge-setup-stale.py" check "$plan" "$wt" "$repo" ${setup_commit_arg:+--setup-commit "$setup_commit_arg"} 2>/dev/null || true)"
     stale_status="${stale_out%%$'\t'*}"
     stale_reason="${stale_out#*$'\t'}"

@@ -1,1 +1,7 @@
-- Review snapshots now also link non-secret ignored directories and files generated during `--setup` / `.forge/setup` (and optional paths listed in `.forge/review-links`) for task, group, whole-run, shadow, adopt, and solo reviews, exclude pre-existing secrets such as `.env`, keep `git status` and fingerprints clean, and tell the reviewer up front what was linked or could not be provided (#198).
+---
+type: fixed
+breaking: false
+audience: user
+commits:
+---
+Reviewers can now run checks that need files your setup command generates, such as a code-generation directory, and not only installed packages. Forge links the ignored files that setup created (plus any paths listed in `.forge/review-links`) into every review checkout, never links secrets such as `.env`, and tells the reviewer up front what it could not provide.

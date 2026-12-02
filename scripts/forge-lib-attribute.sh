@@ -107,6 +107,8 @@ attribute_verify() { # attribute_verify <k>
       attribute_scratch_remove
       return 1
     fi
+    # The scratch checkout's own setup record, so verification's stale-setup check sees it fresh.
+    python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$ATTR_SCRATCH" 2>/dev/null || true
   fi
   t0="$(date +%s)"
   # In the background, as `run` does: a stop reaches this shell, which passes it on, and the

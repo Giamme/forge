@@ -1,1 +1,7 @@
-- Clarified the reviewer QA prompt so checks required by acceptance criteria take priority over the default 5-minute guideline, added `--qa-test-minutes N` (`0` = no minute cap) to customize the guideline across `plan`/`run`/`retry`/`review`/`solo`, and added `FORGE_TESTS: PARTIAL — <what stopped or was skipped>` so incomplete checks stand out in CLI summaries, `forge_dataset`, and `forge-ui` (#223).
+---
+type: added
+breaking: false
+audience: user
+commits:
+---
+Reviewers now run the checks a task's acceptance criteria require even when they take longer than the usual five-minute test guideline, and report `FORGE_TESTS: PARTIAL` when a check was stopped or skipped, so an incomplete review stands out in the summary and in forge-ui. `--qa-test-minutes N` changes the guideline (`0` removes it).

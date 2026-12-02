@@ -146,6 +146,27 @@ class SetupStaleUnitTests(unittest.TestCase):
         self.assertEqual(status, "STALE")
         self.assertIn("schema/user.prisma", reason)
 
+    def test_no_recorded_setup_reruns_only_with_the_flag(self):
+        # The first setup failed, or the worktree predates the record: nothing to compare.
+        self._commit("src/app.py", "print('v2')\n")
+        self.assertEqual(self._check(), ("OK", ""))
+        _write_lf(self.plan / "setup_before_verify", "on\n")
+        status, reason = self._check()
+        self.assertEqual(status, "RERUN")
+        self.assertIn("no successful setup", reason)
+
+    def test_a_dot_file_pattern_matches_in_a_subdirectory(self):
+        _write_lf(self.repo / ".forge" / "setup-inputs", ".nvmrc\n./schema/\n")
+        self._git("add", ".forge/setup-inputs")
+        self._git("commit", "-qm", "add setup-inputs")
+        subprocess.run([sys.executable, str(STALE_SCRIPT), "record-commit", str(self.repo)], check=True)
+        self._commit("web/.nvmrc", "22\n")
+        status, reason = self._check()
+        self.assertEqual(status, "STALE")
+        self.assertIn("web/.nvmrc", reason)
+        self.assertFalse(self.mod._matches_pattern("web/nvmrc", ".nvmrc"))
+        self.assertTrue(self.mod._matches_pattern("schema/user.prisma", "schema/"))
+
     def test_integ_marker_fallback_when_git_dir_marker_absent(self):
         marker = self.plan / "tasks" / "_integration" / "setup.commit"
         subprocess.run(
@@ -230,6 +251,17 @@ class SetupStaleRunTests(unittest.TestCase):
         self.assertEqual(r_v2.returncode, 0, r_v2.stdout)
         self.assertEqual((p / "verification.status").read_text(encoding="utf-8").strip(), "PASS")
         self.assertFalse((p / "verification.stale_setup").exists())
+
+        # integrate sets up its candidate itself: the flag must not run setup there again, as it
+        # would if the candidate were compared with the integration worktree's setup commit.
+        # A lockfile the user's branch changed since the run reaches the candidate only.
+        _write_lf(self.repo / "yarn.lock", "# user\n")
+        self.git("add", "yarn.lock")
+        self.git("commit", "-qm", "user lockfile")
+        r_int = self.run_script("forge-parallel.sh", "integrate", p, "--approved")
+        self.assertEqual(r_int.returncode, 0, r_int.stdout)
+        self.assertNotIn("re-running before verification", r_int.stdout)
+        self.assertEqual(list(p.glob("integrate-*/setup.verify.out")), [])
 
     def test_setup_inputs_avoids_redundant_rerun_when_only_unrelated_file_merges(self):
         self._init_setup_project(setup_inputs="package-lock.json\n")
