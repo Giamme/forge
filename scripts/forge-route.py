@@ -247,11 +247,13 @@ def rank_of(spec: str, pools: dict, registry: dict):
 
 
 def effort_laddered(spec: str, pools: dict, registry: dict) -> bool:
-    """Whether the pools run this spec's model at another effort too: the profile escalates that model
-    by effort, so a failure streak counts per effort and each step up gets its own patience."""
-    model, own = canonical(spec, registry), arm(spec, registry)
-    return any(canonical(s, registry) == model and arm(s, registry) != own
-               for tier in TIERS for s in pools.get(tier, ()))
+    """Whether the pools name this spec's model at two or more efforts, this spec's among them: the
+    profile escalates that model by effort, so a failure streak counts per effort and each step up
+    gets its own patience. A bare spec (the harness's default effort) names none."""
+    model = canonical(spec, registry)
+    efforts = {arm(s, registry)[1] for tier in TIERS for s in pools.get(tier, ()) if canonical(s, registry) == model}
+    efforts.discard('')
+    return len(efforts) > 1 and arm(spec, registry)[1] in efforts
 
 
 def _aligned(spec: str, pool_of_spec: list, other: list, key):
@@ -301,7 +303,8 @@ def stronger(spec: str, pools: dict, registry: dict):
     # No other model above: a higher tier may run this one at another effort (lite's high tier is
     # sonnet:high over the medium tier's sonnet:medium). That is the escalation the profile configured.
     for tier in TIERS[rank + 1:]:
-        pick = _aligned(spec, own, pools.get(tier) or [], lambda s: arm(s, registry))
+        named = [s for s in pools.get(tier) or [] if arm(s, registry)[1]]   # a bare spec is no step up
+        pick = _aligned(spec, own, named, lambda s: arm(s, registry))
         if pick:
             return pick, None
     return None, 'it is already in the highest tier of this plan\'s pools (%s)' % TIERS[rank]

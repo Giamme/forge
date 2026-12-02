@@ -59,6 +59,12 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(route.effort_laddered('sonnet:medium', LITE, self.registry))
         self.assertTrue(route.effort_laddered('sonnet:high', LITE, self.registry))   # its failures count on their own
         self.assertFalse(route.effort_laddered('haiku:xhigh', LITE, self.registry))
+        # A bare spec in a pool names no effort: running the model at an effort of its own is no ladder.
+        self.assertFalse(route.effort_laddered('sonnet:high', {'medium': ['sonnet'], 'high': ['opus']}, self.registry))
+
+    def test_a_bare_spec_above_is_no_step_up(self):
+        target, _why = route.stronger('sonnet:medium', {'medium': ['sonnet:medium'], 'high': ['sonnet']}, self.registry)
+        self.assertIsNone(target)
 
     def test_the_policys_climb_runs_in_the_tier_of_its_target(self):
         self.assertEqual(route.escalation_target('policy', 'sonnet:medium', 'sonnet:high', 'medium', LITE,
