@@ -2,6 +2,7 @@
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -520,6 +521,7 @@ class CollapseTests(unittest.TestCase):
                 self.assertNotIn('no criteria were written', prompt)
                 self.assertEqual(prompt.count('\n## Acceptance criteria\n'), 1)
 
+    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root reads a mode 000 file')
     def test_an_unreadable_prompt_refuses_and_keeps_the_plan(self):
         plan, _original = self.write_plan(
             [task('a', files='a.py'), task('b', deps='a', files='b.py')],
