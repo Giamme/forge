@@ -240,6 +240,31 @@ def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
     return final, usage
 
 
+# --- the role's reply when a later turn answered a background task (#270) --------------
+# Since #110 forge waits for a dispatch's background tasks, so the model can take another turn after
+# it returned its reply ("the background find finished; the plan I gave stands"). That turn's result
+# is the last one and lacks what the role returns: the planner's plan was refused and nothing was
+# built. The reply is then the latest result that carries it.
+REPLY_MARKERS = {
+    'planner': ('forge-plan block', re.compile(r'^```forge-plan[ \t]*\r?$', re.M)),
+    'qa': ('FORGE_VERDICT line', re.compile(r'^FORGE_VERDICT: (PASS|FAIL)\b', re.M)),
+}
+
+
+def role_reply(text: str, harness: str, role: str, final: str | None) -> tuple[str | None, str | None]:
+    """(reply, note): `final` unless the role must return a marked reply, `final` lacks the marker and
+    an earlier result of the session has it; the note says so."""
+    what, marker = REPLY_MARKERS.get(role, (None, None))
+    if marker is None or harness not in ('claude', 'openclaude', 'grok') or final is None or marker.search(final):
+        return final, None
+    results = [e['result'] for e in _events(text)[0] if e.get('type') == 'result' and isinstance(e.get('result'), str)]
+    for body in reversed(results[:-1]):
+        if marker.search(body):
+            return body, ('forge: %s: its last reply has no %s, so its earlier reply that has one is used '
+                          '(a later turn answered a background task)' % (role, what))
+    return final, None
+
+
 def session_id(log: str, harness: str) -> str | None:
     """The harness session this dispatch ran in, or None.
 
@@ -369,6 +394,9 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     structured = harness in STRUCTURED
     text = log.read_text(errors='replace') if structured and log.exists() else ''
     final, usage = extract(text, harness)
+    final, note = role_reply(text, harness, role, final)
+    if note:
+        print(note, file=sys.stderr)
     found = session_id(text, harness)
     speed, speed_reason = read_speed(text, harness)
     if not last.exists() or not last.stat().st_size:
