@@ -22,7 +22,8 @@ record_attempt() { # record_attempt <plan> <id>
   # A send-back that no reviewer judged keeps the task status FAIL; attempts.tsv names its kind.
   local st; st="$(task_status "$1" "$2")"
   if [ -f "$tdir/bounced" ]; then st=BOUNCED
-  elif [ -f "$tdir/message.failed" ]; then st=INCOMPLETE; fi
+  elif [ -f "$tdir/message.failed" ]; then st=INCOMPLETE
+  elif [ -f "$tdir/cutoff.failed" ]; then st=CUTOFF; fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(cat "$tdir/attempt" 2>/dev/null || echo 0)" \
     "$st" "$cls" "$(field "$1/tasks.tsv" "$2" dwarf)" >> "$tdir/attempts.tsv"
 }
@@ -500,6 +501,41 @@ carry_prereview() { carry_sent_back "$1" prereview.md prereview; }   # carry_pre
 carry_bounce() { carry_sent_back "$1" bounce.md bounce keep; }       # carry_bounce <tdir>
 # What the implementer's final message said about not finishing (#44).
 carry_message() { carry_sent_back "$1" message.md message; }         # carry_message <tdir>
+# That the implementer ran out of output room before it wrote anything, and how to avoid it (#277).
+carry_cutoff() { carry_sent_back "$1" cutoff.md cutoff; }            # carry_cutoff <tdir>
+
+# An implementer that stopped at its output limit with an empty diff (#277): FAIL with no review and
+# no noretry, so --retry-failed and the escalation policy apply as to any failed attempt. cutoff.md
+# is what the next attempt is told; the findings this attempt was sent go on with it, as a bounce
+# keeps them.
+send_back_cutoff() { # send_back_cutoff <tdir> <id>
+  local tdir="$1" id="$2" detail
+  detail="$(sed -n 's/^detail=//p' "$tdir/dwarf.cutoff" | head -1)"
+  {
+    echo "forge: your previous attempt stopped at the model's output limit before it wrote anything${detail:+ ($detail)}."
+    echo "Nothing was saved: a file written in one tool call that exceeds the limit is lost whole."
+    echo
+    echo "Write large files in parts: create the file with a short skeleton first, then add each"
+    echo "section with its own edit or append, and keep every single tool call well under the limit."
+    local carried=""
+    if [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" = cutoff ]; then
+      # A second cut-off in a row: pass on only the findings the first one carried, not its advice again.
+      carried="$(sed -n '/^The findings this attempt was sent, still to fix:$/,$p' "$tdir/retry_findings.md" 2>/dev/null | sed '1,2d')"
+    elif [ -s "$tdir/retry_findings.md" ]; then
+      carried="$(cat "$tdir/retry_findings.md")"
+    fi
+    if [ -n "$carried" ]; then
+      echo
+      echo "The findings this attempt was sent, still to fix:"
+      echo
+      printf '%s\n' "$carried"
+    fi
+  } > "$tdir/.cutoff.md.tmp" && mv "$tdir/.cutoff.md.tmp" "$tdir/cutoff.md" || { echo FAIL > "$tdir/status"; : > "$tdir/noretry"; return 0; }
+  : > "$tdir/cutoff.failed"
+  rm -f "$tdir/qa.last"
+  echo FAIL > "$tdir/status"
+  note "$id: the implementer stopped at its output limit before it wrote anything — sent back without a review (see $tdir/cutoff.md)"
+}
 
 # The implementer session that produced the judged commit (reviewed.dwarf.*, recorded with
 # reviewed.commit), kept beside the findings for a plan with --implementer-session, as
@@ -1051,6 +1087,9 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
   elif [ "$st" = FAIL ] && [ -f "$tdir/message.failed" ] && [ -s "$tdir/message.md" ]; then
     # No reviewer ran: the implementer's own final message said it did not finish (#44).
     carry_message "$tdir"
+  elif [ "$st" = FAIL ] && [ -f "$tdir/cutoff.failed" ] && [ -s "$tdir/cutoff.md" ]; then
+    # No reviewer ran: the implementer stopped at its output limit before it wrote anything (#277).
+    carry_cutoff "$tdir"
   # Only a real review replaces the findings. The runner also writes explanatory text
   # into qa.last when it fails a task without dispatching QA ("produced no changes at
   # all"), and copying that over would throw away the actual findings the previous
@@ -1564,10 +1603,21 @@ report_infra() { # report_infra <plan>
 }
 
 report_known_issues() { # report_known_issues <plan>
-  local plan="$1" id n=0 id_w
+  local plan="$1" id n=0 p=0 id_w
   id_w="$(id_col_width "$plan/tasks.tsv")"
+  # Work the unattended policy merged although its reviewer rejected it (#263), apart from the rest:
+  # a script and a person reading the summary must not take it for a clean pass.
+  for id in $(all_ids "$plan/tasks.tsv"); do
+    grep -qx 'by=forge' "$plan/tasks/$id/accepted.by" 2>/dev/null || continue
+    case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
+    [ "$p" = 0 ] && echo "accepted by --on-decision accept (its reviewer said FAIL; nobody was there to decide; the findings are open):"
+    p=$((p+1))
+    printf '  %-*s %s finding(s)  %s\n' "$id_w" "$id" "$(grep -c '^- ' "$plan/tasks/$id/known_issues.md" 2>/dev/null || echo 0)" "$plan/tasks/$id/known_issues.md"
+  done
+  [ "$p" -gt 0 ] && echo
   for id in $(all_ids "$plan/tasks.tsv"); do
     [ -s "$plan/tasks/$id/known_issues.md" ] || continue
+    grep -qx 'by=forge' "$plan/tasks/$id/accepted.by" 2>/dev/null && continue
     # A FAIL task's tolerated findings are on disk too (the gate writes them whatever its
     # decision), but nothing was accepted: only a passed or merged task's are.
     case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac

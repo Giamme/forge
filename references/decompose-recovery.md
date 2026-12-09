@@ -499,7 +499,13 @@ scheduler is live, on each pause line. forge-ui shows the same facts; the words 
 [forge-ui](ui.md).
 
 A dwarf that exits 0 with an empty final message *and* an empty diff is `class=empty`: it never
-really ran.
+really ran. One whose run ended at the model's output limit (opencode's last step finishes on
+`length`, claude's result has `stop_reason` `max_tokens`) is not infrastructure: the model was
+working and ran out of room, typically writing a large file in one tool call (#277). forge writes
+`tasks/<id>/dwarf.cutoff` and, when the attempt left no new diff, sends it back as `FAIL` without a
+review: attempts.tsv says `CUTOFF`, no `noretry` is set, so `--retry-failed` and the escalation policy
+count it like any failed attempt, and the next attempt is told (`retry_findings.source` `cutoff`) to
+write large files in parts. A reviewer or planner cut off the same way still stops as `empty`.
 
 A planned pause (a provider maintenance window, a quota reset) is `forge control drain`, not a
 signal: running tasks finish, nothing new starts, and `forge control resume` continues the same

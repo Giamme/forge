@@ -879,6 +879,7 @@ forge-parallel.sh run       <plan-dir> [--max-parallel N] [--yolo-dwarf] [--yolo
                                      [--sweep P0|P1|P2|P3 [--sweep-plausible] [--sweep-max N]]
                                      [--sweep-ahead | --no-sweep-ahead] [--attribute | --no-attribute]
                                      [--auto-split [--split-planner <spec>] | --no-auto-split]
+                                     [--on-decision stop|split|accept|split,accept]
 forge-parallel.sh retry     <plan-dir> <task-id> [--dwarf <spec>] [--answer <text> | --answer-file <file>]
                                      [--decide retry=N|threshold=Pn] [--reason "<why>" --approved]
                                      [--decide split|split=fresh (--subtasks <file> | --planner <spec>)
@@ -940,7 +941,8 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--decide split` / `--decide split=fresh` | retry | `tasks/<id>/sub`, `decomposition.json`, `decisions.tsv` | split a task that has not passed and is not running (`FAIL`, `UNKNOWN`, `INTERRUPTED`, `NEEDS_DECISION`, or not started yet) into subtasks, with `--subtasks FILE` (a `forge-plan` block or its JSON: `reason` and `tasks`) or `--planner SPEC` (one read-only planner dispatch about this task). `split` keeps the task's work and the subtasks build on it; `split=fresh` starts from the task's base and keeps the earlier work on `refs/forge/kept/<run>/<id>`. Needs `--reason` and `--approved`. Exit 2 when the task was not split: the answer kept it whole, a limit bounded it, or the subtasks were refused. See [Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) |
 | `--split-depth N` / `--split-children N` / `--split-nodes N` | plan | `decomposition.json` (`limits`) | the limits of every split: levels of subtasks (default `2`, `0` = no splitting), subtasks per split (`6`), subtasks in the whole run (`24`). Shown under the task table. The first `run` freezes them; a `plan` that would change one after that exits 2 |
 | `--auto-split` / `--no-auto-split` | run | `auto_split` | a task that stops for a decision with `split` among its reasons is split by the planner within the limits, once per task, and the run goes on with its subtasks. Off by default: the task waits for your `retry --decide split` |
-| `--split-planner SPEC` | run | `split_planner` | the model `--auto-split` asks; default the planner the plan was made with. With neither, `--auto-split` exits 2: forge does not pick a model |
+| `--split-planner SPEC` | run | `split_planner` | the model `--auto-split` asks; default the planner the plan was made with, else the frozen profile's `routing.planner`. With none, `--auto-split` exits 2: forge does not pick a model |
+| `--on-decision stop\|split\|accept\|split,accept` | run | `on_decision` | what a task that stops for a decision does when nobody is there to decide. `stop` waits for you, as before. `split` splits it as `--auto-split` does. `accept` merges its last reviewed attempt with the reviewer's findings as known issues, as `accept` would, but recorded as forge's (`accepted.by` has `by=forge`), and only when the work on disk is exactly what was reviewed. `split,accept` splits first and accepts when no split is made or the split work still stops. `accept` also applies to a `FAIL` with no automatic retry left. The run summary lists accepted tasks under "accepted by --on-decision accept", apart from known issues below the threshold, and the run exits `5`, as for a failed review, although the work merged. Default: the frozen profile's `policy.on_decision`, else `split,accept` for `auto --approved` (nobody answers it) and `stop` for a `run` you started. Sub-plans inherit it |
 | `--decide retry=N` / `--decide threshold=Pn` | retry | no — this retry only | resume a `NEEDS_DECISION` task: `N` more attempts (`N` from 1 to 20) or this task's blocking threshold (`P0`..`P3`) and then one retry. Needs `--reason` and `--approved`. Refused on any other status |
 | `--qa-threshold P0\|P1\|P2\|P3\|none\|default` | plan, run, retry, review | `qa_threshold` | the least severe CONFIRMED finding that still blocks (default `P2`); milder ones become known issues; `none` means P3, `default` removes the setting. Solo takes `P0`..`P3` or `none`. See [the verdict rule](reviews.md#verdicts-and-failure) |
 | `--verify-retries N` | run, retry, integrate | `verify_retries` | reruns of a failed verify command, or of each failed lane (default `1`, `0` = strict single run); with `.forge/verify-subset`, a failed command's failing test files run alone first and confirm a regression without a full rerun |
@@ -974,8 +976,8 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 
 **Exit codes:** `0` ok · `2` usage or validation · `3` precondition (not a git repo, …), and `run` on a strict brief plan with open questions (nothing starts) ·
 `4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused, or the gates sent items back a second time ·
-`5` some task failed QA, the combined verification failed, or a task is still waiting for an
-answer or a decision · `6` integration conflict ·
+`5` some task failed QA (including one `--on-decision accept` merged with its findings open), the
+combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict ·
 `8` **paused on an infrastructure failure** (`capacity`, `rate_limit`, `usage_limit`, `budget`,
 `auth`, `network`, `provider_down`, `empty` or `cancelled`; an old run may say `quota`): no
 attempt was spent and nothing was judged — fix a "needs you" cause, or run the same command again.

@@ -101,6 +101,9 @@ if qa and (sc.get('findings') is not None or sc.get('verdict') is not None):
  v = sc.get('verdict', verdict); result = (sc['findings']+'\\n' if sc.get('findings') else '') + ('' if v == 'none' else 'FORGE_VERDICT: '+v)
 elif not qa and sc.get('message') is not None: result = sc['message']
 if sc.get('empty'): result = ''
+# 'cutoff': the model stopped at its output limit before it replied (#277): no final message, and
+# the stream says why (claude: stop_reason max_tokens; opencode: the last step finishes on length).
+if sc.get('cutoff'): result = ''
 if sc.get('stderr'): sys.stderr.write(sc['stderr']+'\\n')
 if sc.get('stdout') is not None: print(sc['stdout']); sys.exit(sc.get('rc', 0))
 if '-o' in a:
@@ -115,14 +118,15 @@ elif '--output-format' in a:
  if a[a.index('--output-format')+1] == 'stream-json':
   print(json.dumps({'type':'system','subtype':'init','session_id':'%s','model':'fake'}))
   print(json.dumps({'type':'assistant','message':{'id':'msg_1','role':'assistant','content':[{'type':'text','text':result}],'usage':{'input_tokens':1,'output_tokens':1}}}))
- print(json.dumps({'type':'result', 'is_error':bool(sc.get('is_error')), 'result':result, 'usage':{'input_tokens':10,'cache_read_input_tokens':2,'cache_creation_input_tokens':3,'output_tokens':4}}))
+ print(json.dumps(dict({'type':'result', 'is_error':bool(sc.get('is_error')), 'result':result, 'usage':{'input_tokens':10,'cache_read_input_tokens':2,'cache_creation_input_tokens':3,'output_tokens':4}}, **({'stop_reason':'max_tokens'} if sc.get('cutoff') else {}))))
 elif '--format' in a and a[a.index('--format')+1] == 'json':
  import json   # opencode: one event per line, each step closed with its tokens
  for e in [{'type':'step_start','part':{}}, {'type':'text','part':{'text':'Looking around first.'}},
            {'type':'tool_use','part':{'tool':'bash','callID':'c1','state':{'status':'completed','input':{'command':'ls'},'output':'x'}}},
            {'type':'step_finish','part':{'tokens':{'input':6,'output':2,'reasoning':1,'cache':{'read':3,'write':1}}}},
-           {'type':'step_start','part':{}}, {'type':'text','part':{'text':result}},
-           {'type':'step_finish','part':{'tokens':{'input':4,'output':3,'reasoning':0,'cache':{'read':5,'write':0}}}}]:
+           {'type':'step_start','part':{}}] + ([{'type':'step_finish','part':{'reason':'length','tokens':{'input':4,'output':32000,'reasoning':0,'cache':{'read':5,'write':0}}}}] if sc.get('cutoff') else [
+           {'type':'text','part':{'text':result}},
+           {'type':'step_finish','part':{'tokens':{'input':4,'output':3,'reasoning':0,'cache':{'read':5,'write':0}}}}]):
   print(json.dumps(dict(e, sessionID='ses_fake')))
 else: print(result)
 sys.exit(sc.get('rc', 0))

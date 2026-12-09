@@ -139,6 +139,7 @@ A decomposed run adds:
   verify_parallel                      lanes run at once (--verify-parallel; default 3)
   decomposition.json                   the split decisions of this plan's tasks: nodes (decision atomic|split|bounded, reason, by, at, limits_used); a root plan also holds limits (depth, children, nodes) and frozen
   auto_split, split_planner            present while run --auto-split is on; the planner it asks (--split-planner)
+  on_decision                          run --on-decision: stop, split, accept or split,accept (an unattended auto --approved writes split,accept)
   later.json, chain.json               the stages a planner proposed after this plan; the stage this plan is, the first and the previous plan (written by next)
   tree.slots/                          root plan only: one lock file per task the whole tree may run at once (--max-parallel)
   tasks/<id>/sub/                      the subtasks of a split task: a plan dir of its own (tasks.tsv, run_id <run>--<id>, tasks/...), plus parent.json (task, run_id, start keep|fresh, by, at, reason)
