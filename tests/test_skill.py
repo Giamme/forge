@@ -126,7 +126,7 @@ class LauncherTests(unittest.TestCase):
     def test_a_command_group_run_alone_shows_its_help_as_a_usage_error(self):
         # Like a bare `forge`: the group's own --help, on stderr, exit 2, rather than
         # argparse's "the following arguments are required" line.
-        for name in ('decide', 'jev', 'dataset', 'ui', 'control', 'config'):
+        for name in ('decide', 'jev', 'dataset', 'ui', 'control', 'config', 'skills', 'agents'):
             with self.subTest(name):
                 result = self.forge(name)
                 self.assertEqual(result.returncode, 2, result.stderr)

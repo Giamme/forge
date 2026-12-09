@@ -24,6 +24,9 @@ usage() {
     '  install   link forge into each agent harness on this machine; --dry-run previews' \
     '  setup     what forge needs to get started, asked once: models, reviews, add-ons; show, export' \
     '  ripwire   the optional Ripwire context engine: status [--check], install, update [--version TAG]' \
+    '  doctor    the harnesses on PATH, Ripwire, and the skills and agents forge can use' \
+    '  skills    the agent skills on this machine and the marketplace: scan, list, show, search, install, update, remove' \
+    '  agents    named agents, sets of skills forge loads into dwarves and reviewers: list, show, create, edit' \
     '  decide    decision-model gates: status, gate, provider, budget, privacy, doctor, migrate, report, replay' \
     '  jev       the old decision-model commands, replaced by decide (kept for one release)' \
     '  dataset   every run'"'"'s inputs and outcomes: status, dump, import, export, outcomes, ...' \
@@ -96,6 +99,28 @@ case "${1:-}" in
         exit 2 ;;
       *) printf 'forge ripwire: unknown command: %s (status, install, update)\n' "$1" >&2; exit 2 ;;
     esac
+    ;;
+  doctor)
+    shift
+    case "${1:-}" in
+      -h|--help)
+        printf '%s\n' 'usage: forge doctor [--spec SPEC [--role dwarf|qa|planner|side] [--service-tier fast]]' '' \
+          'Without --spec: the agent harnesses on PATH, Ripwire, the skill catalogue and the agents, and which' \
+          'harnesses can run additive and isolated agents. With --spec: whether that spec resolves, its harness' \
+          'is installed and it advertises every flag forge would pass. No model is called.'
+        exit 0 ;;
+    esac
+    exec /bin/bash "$ROOT/scripts/forge-dispatch.sh" doctor "$@"
+    ;;
+  skills)
+    shift
+    help_if_bare $# python3 "$ROOT/scripts/forge-skills.py"
+    exec python3 "$ROOT/scripts/forge-skills.py" "$@"
+    ;;
+  agents)
+    shift
+    help_if_bare $# python3 "$ROOT/scripts/forge-agents.py"
+    exec python3 "$ROOT/scripts/forge-agents.py" "$@"
     ;;
   fractal)
     # Removed in forge 0.23 (#154): one line and exit 2, like a removed flag.

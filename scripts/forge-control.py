@@ -19,6 +19,14 @@
                                                  (low, medium, high) that has not started yet; SPECS is one spec or
                                                  a comma-separated pool, handed out in row order as `plan` does
   unpin <plan> <task>
+  agent <plan> <task> NAME [--role dwarf|qa]    the agent (forge agents) of the task's next attempt (#238): none runs
+                                                 it without one, inherit goes back to the plan's agent for the role
+  agents <plan> <tier> [--dwarf NAME] [--qa NAME]
+                                                 the agent of every task of one difficulty (low, medium, high) that
+                                                 has not started yet, per role: NAME, none, or inherit (the plan's)
+  skills <plan> <task> [+S] [-S] [=S] [--role dwarf|qa] [--clear]
+                                                 force (+S) or block (-S) a skill for the task's next attempt, or
+                                                 drop that line (=S); without --role for both roles (#234)
   retry <plan> <task> [--dwarf SPEC]             queue a retry of a stopped or failed task into the live run
   retry <plan> <task> --answer TEXT              answer a NEEDS_INPUT task's question (or --answer-file F, - for stdin):
                                                  queued into the live run, which writes tasks/<id>/answer.md and
@@ -502,7 +510,8 @@ def show(plan, rows):
         if not valid_task_id(task):
             continue
         base = f'tasks/{task}/'
-        tasks[task] = dict(status=task_status(plan, task), dwarf=nullable(row[4] if len(row) > 4 else None),
+        tasks[task] = dict(status=task_status(plan, task), difficulty=row[2] if len(row) > 2 and row[2] in DIFFICULTIES else None,
+                           dwarf=nullable(row[4] if len(row) > 4 else None),
                            qa=nullable(row[5] if len(row) > 5 else None),
                            qa_threshold=level(get(base + 'qa_threshold'), task_level=True),
                            retry_budget=number(get(base + 'retry_budget')),
@@ -513,6 +522,7 @@ def show(plan, rows):
             # Present on an INFRA task only (#81): its cause, where it stopped, when the limit resets, who must act.
             info = forge_infra.parse_stop(get(base + 'infra.txt'))
             tasks[task]['infra'] = forge_infra.stop_of(task, info, pauses, now)
+    agents = agents_view(plan)
     log = []
     for line in reversed((read_file(plan, 'control.log', tail=LOG_TAIL) or '').splitlines()):
         try:
@@ -525,8 +535,16 @@ def show(plan, rows):
                 break
     return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
                 live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
-                tiers=tier_summary(plan, rows), models=spec_models(tasks), registry=registry_map(),
-                decomposition=decomposition(plan))
+                tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
+                decomposition=decomposition(plan), agents=agents)
+
+
+def agents_view(plan):
+    """The plan's agents and per-task skills (#238, #234), or None when it names none."""
+    try:
+        return skillset().plan_view(plan)
+    except (OSError, ValueError):
+        return None
 
 
 def decomposition(plan):
@@ -567,9 +585,11 @@ def not_started(plan, task):
     return task_status(plan, task) == 'PENDING' and not has(plan, f'tasks/{task}/attempt')
 
 
-def tier_summary(plan, rows):
-    """{tier: {tasks, pending, dwarf: [specs], qa: [specs]}}: the specs the not-started tasks of the tier use."""
-    out = {tier: dict(tasks=0, pending=0, dwarf=[], qa=[]) for tier in DIFFICULTIES}
+def tier_summary(plan, rows, agents=None):
+    """{tier: {tasks, pending, dwarf: [specs], qa: [specs], agents: {dwarf: [names], qa: [names]}}}: the specs
+    and agents (`none` for a task without one) the not-started tasks of the tier use. `agents` is plan_view's."""
+    out = {tier: dict(tasks=0, pending=0, dwarf=[], qa=[], agents=dict(dwarf=[], qa=[])) for tier in DIFFICULTIES}
+    per_task = (agents or {}).get('tasks') or {}
     for row in rows:
         if len(row) != 7 or row[2] not in out or not valid_task_id(row[0]):
             continue
@@ -582,6 +602,9 @@ def tier_summary(plan, rows):
             for spec in forge_models.pool(row[column]):
                 if spec not in entry[key]:
                     entry[key].append(spec)
+            name = ((per_task.get(row[0]) or {}).get(key) or {}).get('agent') or 'none'
+            if name not in entry['agents'][key]:
+                entry['agents'][key].append(name)
     return out
 
 
@@ -892,6 +915,175 @@ def cmd_unpin(args):
 
     return change(args, plan, rows, 'unpin', args.task, 'pin', work, NEXT_RETRY,
                   lambda v: f'unpinned task {args.task}')
+
+
+def skillset():
+    import forge_skillset
+    return forge_skillset
+
+
+AGENT_NAME = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}$')
+
+
+def cmd_agent(args):
+    """A task's own agent for one role (#238): frozen into agents.json like the plan's own."""
+    plan, rows = load(args.plan)
+    require_task(rows, args.task)
+    name = args.name
+    if name not in ('none', 'inherit') and not AGENT_NAME.match(name):
+        raise Invalid('an agent name is 1-64 lowercase letters, digits, - or _ (none runs the task without one, '
+                      "inherit drops the task's own)")
+    refuse_task(plan, args.task)
+    ss = skillset()
+    frozen = {}
+    if name not in ('none', 'inherit'):
+        import forge_agents
+        found = ss.load_plan(plan)
+        problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+        if problems:
+            raise Invalid('; '.join(problems))
+        if not forge_agents.for_role(found['agents'][name], args.role):
+            raise Invalid(f'agent {name} is meant for {", ".join(found["agents"][name]["roles"])}, not {args.role}')
+        frozen = {name: found['agents'][name]}
+
+    def work():
+        current = ss.read_task_agents(plan, args.task)
+        previous = current.get(args.role)
+        if name == 'inherit':
+            current.pop(args.role, None)
+        else:
+            current[args.role] = '-' if name == 'none' else name
+        value = current.get(args.role)
+        data = ss.load_plan(plan)
+        data['agents'].update(frozen)
+        ss.save_plan(plan, data)
+        ss.write_task_agents(plan, args.task, current)
+        return value, previous, value != previous
+
+    def said(value):
+        if value is None:
+            return f"task {args.task}'s {args.role} takes the plan's agent again"
+        if value == '-':
+            return f"task {args.task}'s {args.role} runs without an agent"
+        return f"task {args.task}'s {args.role} runs with agent {value}"
+
+    return change(args, plan, rows, 'agent', args.task, f'agent.{args.role}', work, NEXT_ATTEMPT, said)
+
+
+def cmd_agents(args):
+    """The agent of every not-started task of one difficulty tier, per role (#239): what `models` does for
+    the model. Each task gets its own agent file, so tasks already started keep theirs."""
+    plan, rows = load(args.plan)
+    if args.tier not in DIFFICULTIES:
+        raise Invalid('the tier is low, medium or high')
+    wanted = {role: getattr(args, role) for role in ('dwarf', 'qa') if getattr(args, role) is not None}
+    if not wanted:
+        raise Invalid('give --dwarf, --qa or both: an agent name, none, or inherit')
+    for role, name in wanted.items():
+        if name not in ('none', 'inherit') and not AGENT_NAME.match(name):
+            raise Invalid(f'--{role}: an agent name is 1-64 lowercase letters, digits, - or _ (or none, inherit)')
+    ss = skillset()
+    frozen = {}
+    names = {n for n in wanted.values() if n not in ('none', 'inherit')}
+    if names:
+        import forge_agents
+        found = ss.load_plan(plan)
+        for name in sorted(names):
+            problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+            if problems:
+                raise Invalid('; '.join(problems))
+            frozen[name] = found['agents'][name]
+        for role, name in wanted.items():
+            if name in frozen and not forge_agents.for_role(frozen[name], role):
+                raise Invalid(f'agent {name} is meant for {", ".join(frozen[name]["roles"])}, not {role}')
+    tier_tasks = [r[0] for r in rows if len(r) == 7 and r[2] == args.tier and valid_task_id(r[0])]
+    changed, kept = [], {}
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        for task in tier_tasks:
+            if not not_started(plan, task):
+                kept[task] = task_status(plan, task)
+                continue
+            current = ss.read_task_agents(plan, task)
+            before = dict(current)
+            for role, name in wanted.items():
+                if name == 'inherit':
+                    current.pop(role, None)
+                else:
+                    current[role] = '-' if name == 'none' else name
+            if current != before:
+                ss.write_task_agents(plan, task, current)
+                changed.append(dict(task=task, **{role: [before.get(role), current.get(role)] for role in wanted}))
+        if frozen:
+            data = ss.load_plan(plan)
+            data['agents'].update(frozen)
+            ss.save_plan(plan, data)
+        value = ';'.join(f'{role}={name}' for role, name in wanted.items())
+        if changed:
+            audit(plan, args.actor, 'agents', None, args.tier, value, None, tasks=[c['task'] for c in changed])
+    controls = show(plan, load(args.plan)[1])
+    if args.json:
+        json.dump(dict(ok=True, changed=dict(action='agents', task=None, key=args.tier, value=value, previous=None),
+                       tasks=changed, kept=kept, applies=NEXT_START, controls=controls), sys.stdout, indent=2)
+        sys.stdout.write('\n')
+    else:
+        if not changed:
+            print(f'no {args.tier} task that has not started needed a change; nothing logged')
+        else:
+            print(f'{len(changed)} {args.tier} task{"s" if len(changed) != 1 else ""} '
+                  f'({", ".join(c["task"] for c in changed)}) now run with {value.replace(";", ", ")}; applies {NEXT_START}')
+        if kept:
+            print('kept (already started): ' + ', '.join(f'{t} ({st})' for t, st in sorted(kept.items())))
+    return 0
+
+
+def cmd_skills(args):
+    """Force or block single skills for a task (#234): tasks/<id>/skills, read at its next attempt."""
+    plan, rows = load(args.plan)
+    require_task(rows, args.task)
+    wanted = []
+    for item in args.items or []:
+        if item[:1] not in ('+', '-', '=') or not item[1:].strip():
+            raise Invalid(f'{item!r}: +SKILL forces it, -SKILL blocks it, =SKILL drops the line')
+        wanted.append((item[0], item[1:].strip()))
+    wanted += [('-', name) for name in args.block or []]
+    if not wanted and not args.clear:
+        raise Invalid('name a skill: +SKILL forces it, -SKILL blocks it, =SKILL drops the line (or --clear)')
+    for _sign, ref in wanted:
+        if re.search(r'[\s\x00-\x1f\x7f,]', ref) or ref.startswith('#'):
+            raise Invalid(f'{ref!r} is not a skill name')
+    refuse_task(plan, args.task)
+    ss = skillset()
+    found = ss.load_plan(plan)
+    problems = []
+    for sign, ref in wanted:
+        if sign == '+':
+            problems += ss.freeze_skill(found, ref, text_of(plan, 'repo'))   # before the lock: it may scan
+    if problems:
+        raise Invalid('; '.join(problems))
+    role = args.role
+
+    def text(entries):
+        return ' '.join(f'{r + ":" if r else ""}{sign}{ref}' for r, sign, ref in entries) or None
+
+    def work():
+        entries = ss.read_task_skills(plan, args.task)
+        previous = text(entries)
+        if args.clear:
+            entries = [e for e in entries if e[0] != role]
+        for sign, ref in wanted:
+            entries = [e for e in entries if not (e[0] == role and e[2] == ref)]
+            if sign in ('+', '-'):
+                entries.append((role, sign, ref))
+        data = ss.load_plan(plan)
+        data['skills'].update(found['skills'])
+        ss.save_plan(plan, data)
+        ss.write_task_skills(plan, args.task, entries)
+        value = text(entries)
+        return value, previous, value != previous
+
+    return change(args, plan, rows, 'skills', args.task, 'skills', work, NEXT_ATTEMPT,
+                  lambda v: f"task {args.task}'s skills: {v or 'as its agent has them'}")
 
 
 def pool_specs(text, what):
@@ -1793,6 +1985,10 @@ def cmd_show(args):
     widths = [max(len(r[i]) for r in table) for i in range(len(columns))]
     for r in table:
         print('  ' + '  '.join(c.ljust(w) for c, w in zip(r, widths)).rstrip())
+    if controls.get('agents'):
+        print('agents and skills:')
+        for line in skillset().table_lines(plan):
+            print(line)
     tree = controls.get('decomposition')
     if tree:
         print('  decomposition limits: ' + forge_decompose.describe(tree['limits']) + (' (frozen)' if tree['limits'].get('frozen') else ''))
@@ -1819,7 +2015,7 @@ def cmd_show(args):
 def parser():
     top = argparse.ArgumentParser(prog='forge control', description="Show and change a plan's live controls.")
     sub = top.add_subparsers(dest='command', required=True,
-                             metavar='{show,set,pin,unpin,retry,steer,accept,add,drain,resume,stop}')
+                             metavar='{show,set,pin,unpin,agent,skills,retry,steer,accept,add,drain,resume,stop}')
 
     def common(p, mutator=True):
         p.add_argument('plan', metavar='PLAN_DIR', help="the plan dir (the one with tasks.tsv)")
@@ -1849,6 +2045,26 @@ def parser():
     p.add_argument('task')
     p.add_argument('spec', help='a dwarf spec, e.g. sol:high:codex')
     p.set_defaults(func=cmd_pin)
+    p = sub.add_parser('agent', help="the agent of a task's next attempt (none: without one; inherit: the plan's)")
+    common(p)
+    p.add_argument('task')
+    p.add_argument('name', help='an agent from forge agents list, none, or inherit')
+    p.add_argument('--role', choices=('dwarf', 'qa'), default='dwarf', help='dwarf (default) or qa')
+    p.set_defaults(func=cmd_agent)
+    p = sub.add_parser('agents', help='the agent of every not-started task of one difficulty tier, per role')
+    common(p)
+    p.add_argument('tier', help='low, medium or high')
+    p.add_argument('--dwarf', metavar='NAME', help='an agent from forge agents list, none, or inherit')
+    p.add_argument('--qa', metavar='NAME', help='an agent from forge agents list, none, or inherit')
+    p.set_defaults(func=cmd_agents)
+    p = sub.add_parser('skills', help="force (+S) or block (-S) skills for a task's next attempt; =S drops a line")
+    common(p)
+    p.add_argument('task')
+    p.add_argument('items', nargs='*', metavar='+S|-S|=S')
+    p.add_argument('--block', action='append', metavar='S', help='block S (the same as -S)')
+    p.add_argument('--role', choices=('dwarf', 'qa'), help='only for this role (default: both)')
+    p.add_argument('--clear', action='store_true', help="drop the task's lines for the role first")
+    p.set_defaults(func=cmd_skills)
     p = sub.add_parser('models', help='the dwarf and/or qa model of every not-started task of one difficulty tier')
     common(p)
     p.add_argument('tier', help='low, medium or high')
@@ -1922,8 +2138,33 @@ def parser():
     return top
 
 
+def skills_argv(argv):
+    """`forge control skills PLAN TASK -docx`: a -S after the task is a skill to block, not an option."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] != 'skills':
+        return argv
+    known = {'--role', '--json', '--actor', '--clear', '--block', '-h', '--help'}
+    out, skip, positional = [], False, 0
+    for item in argv:
+        if skip:
+            out.append(item)
+            skip = False
+            continue
+        if item in ('--role', '--actor', '--block'):
+            out.append(item)
+            skip = True
+            continue
+        if item.startswith('-') and item.split('=', 1)[0] not in known and positional >= 3 and len(item) > 1:
+            out.append('--block=' + item[1:])
+            continue
+        if not item.startswith('-'):
+            positional += 1
+        out.append(item)
+    return out
+
+
 def main(argv=None) -> int:
-    args = parser().parse_args(argv)
+    args = parser().parse_args(skills_argv(argv))
     try:
         # A plan made with Fractal, which forge removed, can be shown and never changed: nothing runs it again.
         if args.func is not cmd_show and forge_legacy.was_fractal(args.plan):

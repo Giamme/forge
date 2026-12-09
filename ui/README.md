@@ -323,6 +323,24 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
   events `worktree_created` and `worktree_removed`); older ones are derived from run dirs and the
   dataset, without dates. The screen reads `/api/worktrees` when it opens and every minute, never on
   the page's poll; sizes fill in as they are measured. A run's header links to its worktrees.
+- **Skills (`#/skills`, `#/skills/market`):** every skill on this machine and which agent harness loads it,
+  the same catalogue and matrix as `forge skills list`: per harness *yes*, *skip* (in a folder it reads, but it
+  skips it; hover for why) or *-*, a clash when two skills go by one name, and where each came from (a folder, a
+  link, a plugin or the marketplace, with its version). Filter by name, harness or source; *Rescan* reads every
+  folder again. The *Marketplace* tab lists what [forge-skills](https://github.com/Giamme/forge-skills) offers,
+  what is installed here and what has a newer version. An install starts with a dry run that names every folder
+  it would write and the harnesses that read each one; a folder installed by hand or changed since is left as it
+  is unless you tick *Replace those folders too*. Installing, updating and removing each ask first, and are
+  `forge skills install`, `update` and `remove` (#236): the files are only copied and checked against the index,
+  never run.
+- **Agents (`#/agents`, `#/agents/<project id>`):** the named agents forge hands to a task's implementer or
+  reviewer (`forge agents list`): yours, and with a repository chosen its own `.forge/agents` as well (one of
+  the same name as yours wins there). *New agent* opens an editor: a name, a description, the mode (*isolated*:
+  only its skills; *additive*: the harness's own too) and what to do on a harness that cannot hide its own
+  skills, the roles it serves, its skills picked from the catalogue (searchable, by harness), and instructions
+  put at the top of each attempt's prompt. Saving runs the same check as `forge agents create` and lists what
+  it refuses; deleting asks first, and runs already planned keep their own copy. A run takes an agent in its
+  Controls (below).
 - **Diffs (`…/tasks/<id>/diff[/<source>][/file/<path> | /finding/<id>]`, `…/final-review/<name>/diff[/finding/<id>]`):** a task's
   `changes.diff`, its previous or committed diff, or exactly the diff one reviewer read (the last
   diff in that review's prompt), picked from a row of sources with each review's verdict; a final
@@ -403,6 +421,15 @@ takes effect, except a brief answer, which is sent when you press *Send*. The ro
   separated by commas. Started tasks keep their model. Every spec on the page, a pin or a tier's
   pool included, shows the model id it runs (`astra:xhigh runs gpt-6.2-astra on codex`), also while
   you type it, so a pin never changes the model generation unnoticed.
+- **Agents and skills (`forge control agent`, `agents`, `skills`):** a task's implementer and reviewer each
+  show the agent they run with and where it comes from (set for the task, the plan's for its difficulty, or the
+  plan's for every task); a picker sets the task's own agent, *none* or *inherit*. The task's skills are chips:
+  *force* loads a skill at its next attempt with its agent's, *block* keeps one away even where the harness
+  loads it on its own (a block beats a force), each for both roles or one, and a chip's × drops its line. In the
+  run's inspector, *Agents per difficulty* gives every not-started task of a tier an agent as its own. Each
+  applies at the task's next attempt (or when it starts); the inspector's *Agent and skills* section of an
+  attempt shows what it really had: each skill and how it was given, the blocked ones as blocked, not missing,
+  and for claude what it said it loaded. Read-only and exported pages show the same, without the pickers.
 - **Open findings (`forge issues`):** the findings a run, or every run of its repository,
   left open. The list opens from a quick offline listing and then fills in what is already
   filed; select findings to file as GitHub issues, or dismiss them (and undo that).
@@ -457,6 +484,9 @@ turns all of it off: no token is issued, every change is a 405, and the controls
 - `forge_ui/static/briefview.js`: a task's brief questions and answer boxes in the inspector, and the run's
   open questions above its task table (its ordering and start line are pure, node-tested).
 - `forge_ui/static/files.js`: the files heatmap (`matrix()` is pure and node-tested).
+- `forge_ui/static/skillsview.js`, `agentsview.js`, `skillsinfo.js`, `forge_ui/skillsctl.py`, `skillsets.py`: the
+  Skills and Agents screens, an attempt's and a task's agent and skills in the inspector, their routes (each one
+  `forge skills` or `forge agents` call), and the reading of a plan's `agents.json` and an attempt's skills record.
 - `forge_ui/export.py`: a run as one HTML file (the page's scripts and styles inlined, the API
   responses it reads, the 3D stage's modules as one module text, a hash-based policy).
 - `forge_ui/static/modelstats.js`, `leaderboard.js`: the leaderboard's aggregation (outcomes as

@@ -79,6 +79,10 @@ window.ForgeApp = (() => {
     const pj = hash.match(/^#\/projects(?:\/([0-9a-f]{8})(?:\/(runs|findings|memories))?)?\/?$/);
     if (pj) return { key: null, sel: null, projects: { id: pj[1] || null, tab: pj[2] || 'runs' } };
     if (/^#\/disk\/?$/.test(hash)) return { key: null, sel: null, disk: true };
+    const sk = hash.match(/^#\/skills(?:\/(market))?\/?$/);
+    if (sk) return { key: null, sel: null, skills: { tab: sk[1] ? 'market' : 'installed' } };
+    const ag = hash.match(/^#\/agents(?:\/([0-9a-f]{8}))?\/?$/);
+    if (ag) return { key: null, sel: null, agents: { project: ag[1] || null } };
     const w = hash.match(/^#\/worktrees(?:\/(repo|runs)\/([^/]+))?\/?$/);
     if (w) return { key: null, sel: null, worktrees: { repo: w[1] === 'repo' ? decodeURIComponent(w[2]) : '', run: w[1] === 'runs' ? decodeURIComponent(w[2]) : '' } };
     const m = hash.match(/^#\/runs\/([^/]+)(\/.*)?$/);
@@ -581,6 +585,29 @@ window.ForgeApp = (() => {
       runHref: key => '#/runs/' + encodeURIComponent(key),
       tablePrefs: id => state.tablePrefs[id], saveTablePrefs: (id, p) => { state.tablePrefs = { ...state.tablePrefs, [id]: p }; store.set('tables', state.tablePrefs); },
     });
+  }
+
+  /* ---------- the skills on this machine and the marketplace (#/skills, #/skills/market) ---------- */
+  // It reads /api/skills and /api/skills/market itself, when opened: never on the page's poll.
+  function renderSkills() {
+    const main = $('main');
+    if (main.dataset.view === 'skills' && state.skillsView) { state.skillsView.go(state.skills.tab); return; }
+    setView(main, 'skills'); delete main.dataset.run;
+    main.replaceChildren();
+    const v = el('section', undefined, 'worktrees-view skills-view'); v.id = 'skills-view'; main.append(v);
+    state.skillsView = window.ForgeSkills.render(v, {
+      tab: state.skills.tab,
+      tablePrefs: id => state.tablePrefs[id], saveTablePrefs: (id, p) => { state.tablePrefs = { ...state.tablePrefs, [id]: p }; store.set('tables', state.tablePrefs); },
+    });
+  }
+  /* ---------- the agents (#/agents, #/agents/<project id>) ---------- */
+  function renderAgents() {
+    const main = $('main');
+    if (main.dataset.view === 'agents' && state.agentsView) { state.agentsView.go(state.agents.project); return; }
+    setView(main, 'agents'); delete main.dataset.run;
+    main.replaceChildren();
+    const v = el('section', undefined, 'worktrees-view agents-view'); v.id = 'agents-view'; main.append(v);
+    state.agentsView = window.ForgeAgents.render(v, { project: state.agents.project });
   }
 
   /* ---------- each repository's runs, findings and memories (#/projects) ---------- */
@@ -1186,6 +1213,8 @@ window.ForgeApp = (() => {
     if (state.settings) { renderSettings(); return; }
     if (state.worktrees) { renderWorktrees(); return; }
     if (state.disk) { renderDisk(); return; }
+    if (state.skills) { renderSkills(); return; }
+    if (state.agents) { renderAgents(); return; }
     if (state.projects) { renderProjects(); return; }
     if (state.key && state.findingsPage) { renderFindings(); return; }
     if (state.key && state.groupId) { renderGroup(); return; }
@@ -1246,7 +1275,7 @@ window.ForgeApp = (() => {
       if (state.cloud) renderCloud();
       else if (state.settings) state.settingsView?.poll();       // the picker follows the run list; the page stays
       else if (state.projects) state.projectsView?.poll();
-      else if (!state.key && !state.models && !state.worktrees && !state.disk) renderMap({ rebuildBar: $('map-filters') ? !$('map-filters').contains(document.activeElement) : true });
+      else if (!state.key && !state.models && !state.worktrees && !state.disk && !state.skills && !state.agents) renderMap({ rebuildBar: $('map-filters') ? !$('map-filters').contains(document.activeElement) : true });
     }, 'Could not refresh runs');
   }
   function loadRun(key) {
@@ -1295,6 +1324,8 @@ window.ForgeApp = (() => {
     state.settings = !!parsed.settings && !!window.ForgeSettings && !SNAP;
     state.worktrees = parsed.worktrees && window.ForgeWorktrees && !SNAP ? parsed.worktrees : null;
     state.disk = !!parsed.disk && !!window.ForgeStorage && !SNAP;
+    state.skills = parsed.skills && window.ForgeSkills && !SNAP ? parsed.skills : null;
+    state.agents = parsed.agents && window.ForgeAgents && !SNAP ? parsed.agents : null;
     state.projects = parsed.projects && window.ForgeProjects && !SNAP ? parsed.projects : null;
     if (parsed.key) state.lastKey = parsed.key;
     state.findingsPage = !!parsed.findings && !!window.ForgeFindings;
@@ -1306,7 +1337,7 @@ window.ForgeApp = (() => {
     document.body.classList.toggle('cloud-mode', !!state.cloud);
     if (!state.key) document.body.classList.remove('no-tasks');
     for (const a of document.querySelectorAll('.topbar .top-link')) {
-      const here = a.getAttribute('href') === (state.cloud ? '#/cloud' : state.models ? '#/models' : state.settings ? '#/settings' : state.worktrees ? '#/worktrees' : state.disk ? '#/disk' : state.projects ? '#/projects' : !state.key ? '#/' : null);
+      const here = a.getAttribute('href') === (state.cloud ? '#/cloud' : state.models ? '#/models' : state.settings ? '#/settings' : state.worktrees ? '#/worktrees' : state.disk ? '#/disk' : state.skills ? '#/skills' : state.agents ? '#/agents' : state.projects ? '#/projects' : !state.key ? '#/' : null);
       if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     renderErrors();
@@ -1316,6 +1347,8 @@ window.ForgeApp = (() => {
     if (state.settings) { renderSettings(); return; }
     if (state.worktrees) { renderWorktrees(); return; }
     if (state.disk) { renderDisk(); return; }
+    if (state.skills) { renderSkills(); return; }
+    if (state.agents) { renderAgents(); return; }
     if (state.projects) { renderProjects(); return; }
     if (state.key && state.findingsPage) { renderFindings(); return; }
     if (state.key && state.groupId) { renderGroup(); loadRun(state.key); return; }
@@ -1368,6 +1401,8 @@ window.ForgeApp = (() => {
       ...(window.ForgeProjects ? [{ id: 'cmd:projects', label: 'Open the projects', sub: 'each repository\'s runs, findings and memories', ids: ['projects', 'repos', 'memory', 'findings'], href: '#/projects' }] : []),
       ...(window.ForgeWorktrees ? [{ id: 'cmd:worktrees', label: 'Open the worktrees', sub: 'every worktree forge created, its state and the command that removes it', ids: ['worktrees', 'cleanup'], href: '#/worktrees' }] : []),
       ...(window.ForgeStorage ? [{ id: 'cmd:disk', label: 'Open the disk report', sub: 'what forge takes on disk and the command that takes each part back', ids: ['disk', 'space', 'du', 'compact', 'cleanup'], href: '#/disk' }] : []),
+      ...(window.ForgeSkills ? [{ id: 'cmd:skills', label: 'Open the skills', sub: 'which agent harness loads each skill, updates, and the marketplace', ids: ['skills', 'marketplace', 'install'], href: '#/skills' }] : []),
+      ...(window.ForgeAgents ? [{ id: 'cmd:agents', label: 'Open the agents', sub: 'the named sets of skills a task can run with', ids: ['agents', 'agent'], href: '#/agents' }] : []),
       ...(window.ForgeSettings ? [{ id: 'cmd:settings', label: 'Open the settings', sub: 'model registry, Jev, and the .forge files of a repository', ids: ['settings', 'config', 'verify', 'jev'], href: '#/settings' }] : []),
       { id: 'cmd:notify', label: 'Notifications', sub: 'what finished or failed, and browser notifications', ids: ['alerts', 'bell'], action: () => window.ForgeNotify && window.ForgeNotify.open() },
       { id: 'cmd:dim', label: state.dim === '3d' ? 'Switch to 2D' : 'Switch to 3D', sub: state.dim === '3d' ? 'graphs and charts, no WebGL' : 'loads three.js from cdn.jsdelivr.net', ids: ['2d', '3d'],

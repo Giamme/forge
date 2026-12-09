@@ -341,6 +341,12 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/config` | set or unset one allowed key (`repo.verify`, `repo.setup`, `repo.verify-subset`, `decide.gate.<gate>`, `decide.gate.<gate>.provider`, `decide.gate.<gate>.model`); `jev.enabled` is gone; authenticated |
 | `GET /api/config/profiles?run=<key>` | `200` every profile of that run's repository, each with its level, shadowed levels, default flag and body (see Profiles) |
 | `POST /api/config/profiles` | create, edit, set, unset, remove or select a profile through `forge config profile`; authenticated |
+| `GET /api/skills` | `200` the saved skills catalogue (`forge skills list --json --as-saved`, built by a scan first when there is none) plus `home`; see Skills and agents |
+| `POST /api/skills/scan` | rescan every skills folder (`forge skills scan --json --as-saved`); authenticated, 180 s timeout |
+| `GET /api/skills/market[?refresh=1]` | `200` the marketplace index with what is installed here (`forge skills search --json`), plus `home` |
+| `POST /api/skills/install`, `/update`, `/remove` | install (or with `dry_run` plan), update or remove marketplace skills; authenticated, 300 s timeout for install and update |
+| `GET /api/agents[?run=<key>\|project=<id>]` | `200` the agents (`forge agents list --json --check`): yours, and with a run or project its repository's too |
+| `POST /api/agents` | save (create or replace) or remove an agent (`forge agents create … --force`, `forge agents remove`); authenticated |
 | `GET /api/runs/<key>/export?texts=0\|1&paths=0\|1` | `200` the run as one HTML file (see Export), `Content-Disposition: attachment`, `Content-Security-Policy: default-src 'none'; sandbox`; `404` for an unknown run |
 | `GET /` | `forge_ui/static/index.html` |
 | `GET /<name>` | that file from `forge_ui/static/` (`.html .js .css .svg` only, no subdirs) |
@@ -1107,6 +1113,23 @@ TaskDetail:
  "truncated": [], "warnings": []}
 ```
 
+`agents` (#239): the plan's agent for each role of this task and the task's own skills, from `agents.json`,
+`tasks/<id>/agent` and `tasks/<id>/skills` (`null` for a solo run, and for a plan that names no agent where the task
+has neither file):
+
+```json
+{"dwarf": {"agent": "ui", "from": "high", "forced": ["lint"], "blocked": []},
+ "qa": {"agent": null, "from": "task", "forced": ["lint"], "blocked": ["pdf"]},
+ "skills": ["+lint", "qa:-pdf"],
+ "agents": {"ui": {"mode": "isolated", "fallback": "refuse", "roles": ["dwarf"], "level": "user",
+                   "description": "Front-end work", "skills": ["pdf"]}}}
+```
+
+`from` is where the role's agent comes from: `task` (its own; `agent` `null` there is "none"), `low`, `medium` or
+`high` (the plan's agent for that difficulty), `role` (the plan's for every task) or `null` (none named). `forced`
+and `blocked` are the task's lines that apply to the role; a skill both forced and blocked is blocked. `skills` is
+the task's lines as written, and `agents` the frozen copy of each agent named (its skills by name).
+
 `texts` read `prompt.md`, `approach.md`, `retry_findings.md`, `accepted.by`,
 `known_issues.md`, `dwarf.input` and `qa.input` (a solo run: `prompt.md`, `known_issues.md`,
 `dwarf.input`, `qa.input`; the others are `null`). `reviews` lists each non-shadow `qa`
@@ -1122,7 +1145,18 @@ ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.re
 `.prompt`, then `.input`), `last` (the `<role>.last` copy), `findings` (a list of Findings for
 a finished `qa`, else `null`, in place of the summary), `owner`
 (`{"kind": "task" | "shadow" | "final_review" | "run" | "group", "id": ...}`: the task id (`solo` for a
-solo run), `<task>/<attempt>-<k>`, the review name, the group id, or `null`), `truncated` and `warnings`.
+solo run), `<task>/<attempt>-<k>`, the review name, the group id, or `null`), `skills`, `truncated` and `warnings`.
+
+`skills` (#239) is what the attempt ran with, from the `<role>.skills` record forge writes into the attempt (while it
+runs, the owner dir's), or `null` for an attempt without one (no agent and no skill of the task's own):
+`{agent, agent_level, agent_from, asked_mode, mode, harness, skills: [{name, id, how, as, why}], forced, blocked,
+hidden, notes, instructions, loaded, unexpected}`. `how` is `native` (the harness loads it from its own folders),
+`staged` (linked into a skills folder of this attempt alone) or `inline` (put at the top of the prompt: codex takes
+no skills folder for one run); `as` is the name the harness knows it by; `why` is `agent` or `forced`. `mode` differs
+from `asked_mode` when an isolated agent ran additive on a harness that cannot hide its own skills. `blocked` is
+what was kept away on purpose (the page shows it as blocked, not missing), `hidden` the harness's own skills an
+isolated agent hid. `loaded` and `unexpected` are what claude said it loaded and what it loaded besides
+(claude and openclaude only; `null` elsewhere). Stage folders, argv and environment are never passed on.
 
 FinalReviewDetail: the FinalReviewSummary, plus `meta` (every `review.meta` key),
 `tasks_summary`, `qa_input`, `qa_last`, `known_issues` (texts or `null`), `findings` (a list
@@ -1523,7 +1557,7 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
 - It holds `style.css` (with the labels' face, `D-DINCondensed-Bold.woff2`, inlined as a `data:`
   URL) and the classic scripts the run view uses (`theme.js icons.js datatable.js shell.js
   runmodel.js cloudmodel.js graph.js gantt.js verifyview.js checksview.js briefview.js groupsview.js
-  panel.js diffview.js convo.js files.js map3d.js search.js app.js`), inline; the import map; a `<script type="application/json" id="forge-snapshot">` with
+  findingsactions.js triageview.js skillsinfo.js panel.js diffview.js convo.js files.js map3d.js search.js app.js`), inline; the import map; a `<script type="application/json" id="forge-snapshot">` with
   `{meta, api}`; and a `<script type="text/plain" id="forge-stage">` holding `iso.js`,
   `cloud3d.js`, `findings3d.js`, `stagectl.js` and `scene3d.js` bundled into one module (each
   module in its own scope, relative imports bound to the earlier ones' exports, `createStage`
@@ -1665,10 +1699,14 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 
 `forge control show <plan dir> --json`: `200` with its object (`plan`, `run_id`, `live`, `removed` (`"Fractal"` for a plan made with it, else `null`),
 `decomposition` (`{limits: {depth, children, nodes, frozen}, nodes: [{id, plan, task, level, status, title, decision, reason, by, …}]}`, every node of the tree in order),
-`run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `dwarf`, `qa`, `qa_threshold`,
+`run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
 `retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
 difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
-pending tasks use), `models` ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name) and
+pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
+plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
+fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
+skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent) and
 `registry` ({alias: [[harness, model], ...]}, the first row the alias's default), from which the page
 resolves a spec typed in a picker before it is applied). No token
 is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `null`), `infra_backoff`
@@ -1703,6 +1741,9 @@ known or a spec runs is for the CLI to say (its `400` or `409` comes back as abo
 | `{"action": "stop", "now": true}` | `control stop <dir> --now --actor ui --json` |
 | `{"action": "retry", "task": "graph"}` | `control retry <dir> graph --actor ui --json` |
 | `{"action": "retry", "task": "graph", "dwarf": "sol:high:codex"}` | `control retry <dir> graph --dwarf sol:high:codex --actor ui --json` |
+| `{"action": "agent", "task": "graph", "agent": "ui", "role": "qa"}` (`agent` a name, `none` or `inherit`; `role` `dwarf`, the default, or `qa`) | `control agent <dir> graph ui --role qa --actor ui --json` |
+| `{"action": "agents", "tier": "low", "dwarf": "ui", "qa": "none"}` (`dwarf`, `qa` or both: a name, `none` or `inherit`) | `control agents <dir> low --dwarf ui --qa none --actor ui --json` |
+| `{"action": "skills", "task": "graph", "force": ["pdf"], "drop": ["lint"], "block": ["docx"], "role": "dwarf"}` (each list at most 32 names: a name, `plugin:name` or `name#id`; `clear: true` drops the role's lines first) | `control skills <dir> graph +pdf =lint --block=docx --role dwarf --actor ui --json` |
 
 `value` is always a string. `task` is optional on `set`, and only for the keys the CLI allows it
 for; the page sets `max-parallel`, `infra-backoff` (`none` drops it) and `escalate-effort`
@@ -1716,7 +1757,10 @@ Its refusals before queueing (not live, a MERGED task, a spec that fails doctor)
 `409`/`400`; the scheduler applies or refuses it later, in the `log` line with that `request` id.
 A `models` change answers like `set`, plus `tasks` (each changed task with its `dwarf` and `qa` as
 `[before, after]`), `kept` ({task: status} of the tier's tasks that had already started and keep their
-model) and `models` (the label of each spec given).
+model) and `models` (the label of each spec given). An `agents` change answers the same way (`tasks` with each role's agent
+as `[before, after]`, `tasks` empty when none needed a change) and logs one line only when a task changed. `agent`
+and `skills` answer like `set` and apply at the task's next attempt; the CLI checks the agent (and freezes it into
+`agents.json`) or a forced skill against the catalogue first, and refuses a MERGED task.
 
 ### `POST /api/runs/<key>/tasks/<id>/brief/<qid>`
 
@@ -2124,6 +2168,46 @@ built-in profile (`balanced`, `lite`) that has no copy at the level being writte
 says it is read-only and names `forge config profile create NAME --from <name>`. The CLI does the validation and the writing, so a profile created here is
 byte-for-byte the file `forge config profile create` writes.
 
+### Skills and agents (`forge_ui/skillsctl.py`, #239)
+
+The Skills, Marketplace and Agents screens read and change skills and agents through the forge CLI only, so
+they show exactly what `forge skills list --json`, `forge skills search --json` and `forge agents list --json`
+say. Every route checks the shape of its query or body first (an unknown field is `400`) and calls nothing on a
+`400`. One skills write and one agents write at a time: a second is `409 {"error": "busy"}`, except an install's
+dry run, which writes nothing and needs no turn. Reads are answered in read-only mode; writes need the token.
+
+| Request | CLI call (after `forge`) |
+|---|---|
+| `GET /api/skills` | `skills list --json --as-saved` (180 s) |
+| `POST /api/skills/scan` `{}` | `skills scan --json --as-saved` (180 s) |
+| `GET /api/skills/market[?refresh=1]` | `skills search --json [--refresh]` |
+| `POST /api/skills/install` `{name, harnesses?, force?, dry_run?}` | `skills install NAME [--harness H]... --json --as-saved --dry-run` or `--yes [--force]` (300 s) |
+| `POST /api/skills/update` `{names?, force?, check?}` | `skills update [NAME]... --json --as-saved [--check] [--force]` (300 s) |
+| `POST /api/skills/remove` `{name, harnesses?, force?}` | `skills remove NAME [--harness H]... --yes --json --as-saved [--force]` |
+| `GET /api/agents[?run=<key>\|project=<id>]` | `agents list --json --check` with `--repo <root>` of the run or project, else `--no-project` (180 s) |
+| `POST /api/agents` `{action: "save", name, level, create?, description?, skills?, mode?, fallback?, roles?, instructions?, run?\|project?}` | `agents create NAME --level L [--force] [--description=D] [--skill=S]... --mode M --fallback F [--role R]... --instructions-file - --json` plus `--repo` or `--no-project`; the instructions go on stdin |
+| `POST /api/agents` `{action: "remove", name, level, run?\|project?}` | `agents remove NAME --level L --json` plus `--repo` or `--no-project` |
+
+`--as-saved` keeps the project folders the saved catalogue already covers (the server runs in no repository).
+`GET /api/skills`, the scan and the market add `home` (the server's home folder) so the page can show paths as
+`~/...`, as the CLI's tables do. A market name matches `[a-z0-9][a-z0-9-]{0,63}`, an agent name
+`[a-z0-9][a-z0-9_-]{0,63}`, a skill reference (an agent's skills) `[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}`, optionally
+`#` and 8 hex (a catalogue id); `harnesses` is a list of `claude`, `openclaude`, `codex`, `opencode`,
+`antigravity`, `grok`. An agent has at most 64 skills, a one-line description of at most 300 characters and at most
+32,000 characters of instructions. A save without `create` replaces the agent at its level with exactly the
+editor's fields (`--force`); `create: true` is refused when the agent exists. A `repo` agent needs `run` or
+`project`, whose repository keeps it in `.forge/agents`. A run whose repository folder is gone lists your agents only.
+
+`forge skills install`, `update` and `remove` exit 1, with their JSON outcome on stdout, when they left a folder as
+it was (installed by hand, changed since it was installed, or a link): that is `200` with the outcome and
+`partial: true`. Exit 1 without an outcome (an unknown skill, an index that could not be read) is `409` with the
+CLI's message whole. The outcomes: a dry run is `{name, version, commit, license, repo, path, description,
+file_count, size, harnesses, notes, targets: [{folder, for, readers, holder}]}` (`holder` is `none`, `ours`,
+`changed`, `hand` or `link`); an install adds `done`, `current` and `skipped: [{folder, why}]`; a removal is
+`{removed, skipped, hand, lost}`; an update `{skills: [{name, from, to, status, folders, skipped, note}]}`. A refused
+agent save (exit 2) keeps every line of the CLI's message in `detail`, and `result.check` holds the check's
+`errors` and `warnings`.
+
 ## Status vocabulary for the page and the graph
 
 Both the page and the graph mark a task by its status with the CSS class
@@ -2175,7 +2259,10 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 | `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification or integration; a split task's `Decomposition` section lists its subtasks (`decompositionSection`); for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
 | `verifyview.js` | `ForgeVerify` | `render(host, {run, now, fetchJSON, rerender})`: the verification inspector panel.js delegates to: while it runs, the elapsed time, step, last line and a flag past 5 minutes without output, and a live tail of the followed lane's log (or the single log) read again each poll; when it failed, the failing tests first, grouped by lane with new or known, each opening its lane's log at its line (in an export, the tail); a lanes table (state, time, reruns, counts). Pure helpers (`model`, `laneRow`, `groupFailing`, `idleWarning`, `openStep`, `tailLane`, `logPath`, `linesPath`, `tailLines`) are a CommonJS module too |
 | `checksview.js` | `ForgeChecks` | where each task stands and the checks its agents ran: `cell(task, now, ctx)` (the task table's Now column: the running call and for how long, a `quiet N min` flag past 5 minutes without output, or why it waits), `nowSection`, `execSection` and the attempts' checks and acceptance-criteria lines (`taskChecks`, `underExecution`, `attemptCriteria`) for panel.js, `schedulerFields` (the run inspector), `banner(head, ctx)` (the run header: environment problems more than one task met, read again at most every 15 s while tasks run) and `tick(root, now)`, which app.js calls each refresh to move `data-since`, `data-until` and `data-quiet` times. Pure helpers (`nowModel`, `waitingModel`, `nowRank`, `checkRow`, `countsText`, `coverageModel`, `bannerProblems`, `schedulerModel`, `quietText`, `untilText`) are a CommonJS module too |
-| `controls.js` | `ForgeControls` | the run and task control panels that panel.js mounts (`mountRun`, `mountTask`) and the pure model under them: what each key is called and where it applies (`KEYS`), `prepare` (a draft's request body and confirm text), `bodyFor`, `savedText` and `agoText`. Every change goes through `ForgeUI` (uikit.js) to `POST /api/runs/<key>/controls`. Also a CommonJS module |
+| `controls.js` | `ForgeControls` | the run and task control panels that panel.js mounts (`mountRun`, `mountTask`) and the pure model under them: what each key is called and where it applies (`KEYS`), `prepare` (a draft's request body and confirm text), `bodyFor`, `savedText` and `agoText`; a task's agent per role and skill chips, and agents per difficulty (#239: `agentState`, `planAgent`, `agentOptions`, `skillLine`). Every change goes through `ForgeUI` (uikit.js) to `POST /api/runs/<key>/controls`. Also a CommonJS module |
+| `skillsinfo.js` | `ForgeSkillsInfo` | the inspector's read-only *Agent and skills* section of an attempt (`attemptSection(host, ExecutionDetail.skills)`: its agent, harness and mode, each skill with how it was given and whether the harness loaded it, the blocked ones as blocked, a fallback to additive) and *Agents and skills* of a task (`taskSection(host, TaskDetail.agents)`); in exports too. Pure helpers (`attemptRows`, `attemptHead`, `roleLine`, `fromText`) are a CommonJS module too |
+| `skillsview.js` | `ForgeSkills` | `render(host, {tab, tablePrefs, saveTablePrefs})`: the `#/skills` matrix of the catalogue (as `forge skills list`), its rescan, update and remove, and `#/skills/market` (the marketplace, an install that starts with a dry run). Pure helpers (`cellOf`, `sourceText`, `updateOf`, `marketState`, `filterSkills`, `targetLines`, …) are a CommonJS module too |
+| `agentsview.js` | `ForgeAgents` | `render(host, {project})`: the `#/agents` list, editor (skills picked from the catalogue) and delete. Pure helpers (`validate`, `saveBody`, `skillRef`, `resolve`, `pickable`, `checkOf`) are a CommonJS module too |
 | `briefview.js` | `ForgeBrief` | a task's brief questions in the inspector (`taskSection(host, ctx, task)`: each question with its flags and answer, the parked ones in a collapsed *Parked (wider scope)*, and an answer box per question where the page can write, which posts to `POST …/brief/<qid>`), and the run's open questions above the task table (`renderList(host, {run, projections, now, href})`, flagged first, then by projected start). Pure helpers (`openQuestions`, `orderQuestions`, `startLine`) are a CommonJS module too |
 | `diffview.js` | `ForgeDiff` | `render(host, {run, spec, fetchJSON, rerender, href, closeHref})`: a DiffDetail with its findings under their lines; `spec` is `{kind: task, task, source, file}`, `{kind: final, name, file}` or `{kind: fractal, task, node, file}` |
 | `convo.js` | `ForgeConvo` | `render(host, {run, spec: {task, exec}, brief, live, fetchJSON, rerender, diffHash, closeHref, focus})`: an ExecutionTranscript as a timeline, with search, the errors and, while the execution runs, a read of its log every 2.5 s; `focus` (an event index) opens it at that event once and stops following the end |
@@ -2193,7 +2280,7 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 
 Routes (the URL hash): `#/` the map of every run; `#/cloud`, `#/cloud/runs/<key>` (a run
 selected), `#/cloud/projects/<id>` (a project in focus), `#/cloud/models/<alias>` (the cloud
-filtered to that model); `#/models` the leaderboard; `#/runs/<key>`; `…/tasks/<id>`;
+filtered to that model); `#/models` the leaderboard; `#/skills` and `#/skills/market` the Skills screen; `#/agents` and `#/agents/<project id>` the Agents screen (your agents, and a repository's as well); `#/runs/<key>`; `…/tasks/<id>`;
 `…/tasks/<id>/executions/<name>`; `…/executions/<name>` (an execution that belongs to no
 task); an agent's conversation, `…/executions/<name>/conversation[/event/<n>]` after either; `…/final-review[/<name>]`; `…/verification`; `…/integration`; a subtask is a task of its sub-plan's run, `#/runs/<sub-plan key>/tasks/<id>`;
 and the diff viewer: `…/tasks/<id>/diff[/<source>][/file/<path>]` (`source` is `current`, `prev`,

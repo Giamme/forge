@@ -26,7 +26,7 @@ finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
 
-from forge_ui import checks, diffs, executions, findings, groups, links, repos, transcripts
+from forge_ui import checks, diffs, executions, findings, groups, links, repos, skillsets, transcripts
 from forge_ui.findings import verdict as _verdict
 
 
@@ -2904,7 +2904,7 @@ def task_detail(path, task_id, source='plan'):
     reader = _Read(path)
     kind = _kind(reader.path)
     if kind == 'solo' and task_id == 'solo':
-        base, shadows, wanted = '', [], _SOLO_TEXTS
+        base, shadows, wanted, agents = '', [], _SOLO_TEXTS, None
         attempts = _history(reader, 'attempts.tsv')
         execs = _solo_execs(reader, _solo_status(reader), attempts)
         attempt, spec = max((item['attempt'] for item in attempts), default=None), _role_spec(reader, 'qa')
@@ -2912,6 +2912,7 @@ def task_detail(path, task_id, source='plan'):
         task = _plan_task(reader, _tasks(reader), task_id)
         if task is None:
             return None
+        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'))
         base, wanted = f'tasks/{task_id}/', [field for field, _ in _TEXTS]
         execs = _task_execs(reader, task)
         shadows = _shadows(reader, task_id, execs)
@@ -2940,7 +2941,7 @@ def task_detail(path, task_id, source='plan'):
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
-                reviews=reviews, truncated=reader.truncated, warnings=reader.warnings)
+                reviews=reviews, agents=agents, truncated=reader.truncated, warnings=reader.warnings)
 
 
 def _execution(reader, name):
@@ -3008,8 +3009,14 @@ def execution_detail(path, name, source='plan'):
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
             listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+        # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
+        skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
+        if skills is None and running:
+            skills = skillsets.attempt_record(reader, posixpath.join(owner_dir, f'{role}.skills'))
+    else:
+        skills = None
     result = dict(item)
-    result.update(resolved=dict(resolved) if resolved is not None else None,
+    result.update(skills=skills, resolved=dict(resolved) if resolved is not None else None,
                   dataset=dict(item.dataset) if item.dataset is not None else None, prompt=prompt, last=last,
                   findings=listed, owner=owner, truncated=reader.truncated, warnings=reader.warnings)
     return result

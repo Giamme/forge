@@ -73,6 +73,11 @@ What the other answers change:
 - `ripwire never` silences the offer a run makes when Ripwire is missing; `forge ripwire install`
   still installs it.
 
+After the answers, setup offers to catalogue the agent skills on this machine (`forge skills scan`, kept in
+`${XDG_CONFIG_HOME:-~/.config}/forge/skills.json`); a later `forge install` offers it only when there is no
+catalogue or it is more than 7 days old. Never under CI or without a terminal, and declining changes nothing:
+`forge skills scan` builds it any time ([skills and agents](../docs/skills-and-agents.md)).
+
 ## Settings a plan copies
 
 Brief, summaries and retro are copied into a plan when it is planned, so changing them reaches
