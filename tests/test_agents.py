@@ -108,7 +108,8 @@ class ValidationTests(AgentHome):
         cat = self.catalogue()
         forge_skills.save(cat)   # the saved catalogue predates the new skill
         skill(self.home / '.claude' / 'skills' / 'fresh', 'fresh')
-        with mock.patch.dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.config)):
+        # Path.home() reads USERPROFILE on Windows, HOME elsewhere
+        with mock.patch.dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.config)):
             checked = forge_agents.check(forge_agents.new('ui', skills=['fresh']), forge_skills.load())
         self.assertEqual(checked['errors'], [])
 

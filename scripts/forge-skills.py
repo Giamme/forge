@@ -149,7 +149,25 @@ def say_err(text: str) -> None:
 
 def interactive() -> bool:
     ci = (os.environ.get('CI') or '').strip().lower()
-    return sys.stdin.isatty() and not (ci and ci not in ('0', 'false', 'no', 'off'))
+    return terminal(sys.stdin) and not (ci and ci not in ('0', 'false', 'no', 'off'))
+
+
+def terminal(stream) -> bool:
+    """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
+    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end
+    of input, which is a no."""
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if os.name != 'nt':
+            return True
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_ulong()
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def ask_yes(question: str, default: bool = False) -> bool:

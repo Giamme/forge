@@ -395,7 +395,8 @@ class FrontmatterTests(unittest.TestCase):
             a = skill(Path(tmp) / 'a', 'x', body='line one\nline two\n')
             b = Path(tmp) / 'b'
             b.mkdir()
-            (b / 'SKILL.md').write_bytes((a / 'SKILL.md').read_bytes().replace(b'\n', b'\r\n'))
+            lf = (a / 'SKILL.md').read_bytes().replace(b'\r\n', b'\n')   # write_text wrote CRLF on Windows
+            (b / 'SKILL.md').write_bytes(lf.replace(b'\n', b'\r\n'))
             (b / '.forge-skill.json').write_text('{}')
             self.assertEqual(forge_skills.content_hash(str(a)), forge_skills.content_hash(str(b)))
             (b / 'extra.md').write_text('more')
