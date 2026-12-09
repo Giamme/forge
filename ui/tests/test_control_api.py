@@ -24,6 +24,13 @@ FIXTURES = Path(__file__).parent / 'fixtures'
 ROOT = Path(__file__).resolve().parents[2]
 JSON = 'application/json'
 
+
+def upper_key(key):
+    """The key in upper case, which no run key is. A key of digits only (about 1 in 280) has no upper
+    case, so its first digit becomes an A instead."""
+    return key.upper() if key.upper() != key else 'A' + key[1:]
+
+
 FAKE = '''#!{python}
 import json, os, signal, subprocess, sys, time
 home = {home!r}
@@ -396,7 +403,7 @@ class ArgvAndMappingTests(ControlApiCase):
             self.assertEqual(self.post(body, path=f'/api/runs/{key}/controls')[0], 404, key)
             self.assertEqual(self.send('GET', f'/api/runs/{key}/controls')[0], 404, key)
         # a path, a relative path or a short key never names a run
-        for key in (str(self.plan), '..%2fplan', self.key[:11], self.key.upper(), self.key + '0'):
+        for key in (str(self.plan), '..%2fplan', self.key[:11], upper_key(self.key), self.key + '0'):
             self.assertEqual(self.send('GET', f'/api/runs/{key}/controls')[0], 404, key)
             self.assertEqual(self.post(body, path=f'/api/runs/{key}/controls')[0], 405, key)
         self.assertEqual(self.calls(), [])

@@ -47,8 +47,10 @@ homework isn't a check: the second stage is worth having because it sees the cod
   only through `integrate --approved`, and forge never pushes. → [Safety](docs/safety.md)
 - **It learns your repo.** What a run discovers goes into a small `.forge/memory.md`, and every
   later run is given it. → [Project memory](docs/memory.md)
-- **You can watch it live.** forge-ui draws every run in 3D, with diffs, findings and a model
-  leaderboard. → [forge-ui](docs/forge-ui.md)
+- **You can watch it live, and steer it.** forge-ui draws every run in 3D, with diffs, findings and
+  a model leaderboard. `forge control steer` (or a box in forge-ui) sends a task a message for its
+  next attempt, or to a running claude or openclaude implementer right away.
+  → [forge-ui](docs/forge-ui.md), [live controls](docs/decomposed-runs.md#changing-a-run-while-it-works)
 
 ## Install
 

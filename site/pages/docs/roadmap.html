@@ -8,16 +8,16 @@ source: CHANGELOG.md
 
 <h2>Planned</h2>
 <dl class="terms">
-  <dt>Long-running plans</dt><dd>Plans that keep growing over days: verification runs the lanes committed on the integration branch, <code>adopt</code> remembers earlier rounds, <code>integrate</code> accepts a tree dirty only with forge's own memory, and memory written in a linked worktree is kept. <a href="https://github.com/Giamme/forge/issues/151">#151</a> <a href="https://github.com/Giamme/forge/issues/155">#155</a> <a href="https://github.com/Giamme/forge/issues/156">#156</a> <a href="https://github.com/Giamme/forge/issues/159">#159</a></dd>
-  <dt>Decomposition at every level</dt><dd>Goal to plans to tasks to subtasks with the same rules throughout, native to forge. Each split is a recorded decision within depth and size limits you approve up front, and forge-ui shows the whole tree. <a href="https://github.com/Giamme/forge/issues/153">#153</a>. It replaces the optional Fractal runtime, which will be removed. <a href="https://github.com/Giamme/forge/issues/154">#154</a></dd>
   <dt>Skills and agents</dt><dd>A catalogue of the skills installed in each agent CLI, a marketplace that keeps upstream skills current, and named agents (a set of skills) that forge loads into a task's dwarf or reviewer, chosen at plan time or on a live run. <a href="https://github.com/Giamme/forge/issues/233">#233</a></dd>
-  <dt>Steering a live dwarf</dt><dd>An investigation into prompting a running dwarf from forge-ui, harness by harness. <a href="https://github.com/Giamme/forge/issues/134">#134</a></dd>
+  <dt>Measure reviews and routing</dt><dd>What the dataset can't answer yet: what reviewer effort buys on the same diff, a task's risk recorded apart from its difficulty, and finding facts that could support a better blocking rule. Measured in shadow first; nothing changes a verdict or routing until the numbers support it. <a href="https://github.com/Giamme/forge/issues/121">#121</a> <a href="https://github.com/Giamme/forge/issues/122">#122</a> <a href="https://github.com/Giamme/forge/issues/119">#119</a></dd>
+  <dt>Benchmarks beyond hidden tests</dt><dd>A repeatable harness for what hidden tests can't see: defects shipped, tests written, and a replay of forge's own history. <a href="https://github.com/Giamme/forge/issues/94">#94</a></dd>
 </dl>
 
 <h2>Recently released</h2>
 <table>
   <thead><tr><th>Version</th><th>Highlights</th></tr></thead>
   <tbody>
+    <tr><td><code>0.23</code></td><td>Decomposition at every level, native to forge, and Fractal removed; steering a running claude or openclaude implementer, or queueing a message for the next attempt; <code>forge setup</code>; long-running plans hold up; reviewers run the checks a brief requires and say when a review was partial; one exact model per alias.</td></tr>
     <tr><td><code>0.22</code></td><td>forge runs on Windows: natively from Git Bash with Windows' own Python, or inside MSYS2. A retry after you clarify the brief reviews the same code again; fixes for plan reviewers, decisions, verification status and wide task ids.</td></tr>
     <tr><td><code>0.21</code></td><td>Groundwork for Windows: locking, file opening and process handling through one cross-platform layer; correct phase times on macOS with Python 3.9; parallel tasks that start together no longer collide on their worktrees.</td></tr>
     <tr><td><code>0.20</code></td><td>Review findings you can trust and manage: one record per repository with issue states read from GitHub, <code>forge findings</code> and the Findings tab to mark, tag and file them, an optional triage agent whose proposals you approve; the sweep works per finding; add and edit learnings.</td></tr>

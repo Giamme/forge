@@ -228,8 +228,11 @@ class LiveStateTests(VerifyLanesCase):
         proc = subprocess.Popen(self.run_args(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(proc.kill)
         seen = None
-        deadline = time.monotonic() + 3.5
-        while time.monotonic() < deadline and not seen:
+        # The running step stays visible for the lane's 4 s sleep, but a slow runner (Windows) can take
+        # longer than that just to start forge-verify, so wait on the run itself, not on a clock started
+        # at Popen: poll until the step shows up or the run ends (or a generous cap, so a hang fails)
+        deadline = time.monotonic() + 60
+        while not seen and proc.poll() is None and time.monotonic() < deadline:
             try:
                 lane = self.lane_doc('slow')
             # PermissionError: on Windows, opening lanes.json while forge-verify's atomic replace of it runs
@@ -239,6 +242,9 @@ class LiveStateTests(VerifyLanesCase):
             if lane and lane['state'] == 'running' and lane['step'] and lane['last_line'] == 'page 3/9':
                 seen = lane
             time.sleep(0.05)
+        if not seen and proc.poll() is not None:
+            out, err = proc.communicate()
+            self.fail(f'forge-verify ended ({proc.returncode}) before lanes.json showed the running step:\n{out}{err}')
         self.assertIsNotNone(seen, 'lanes.json never showed the running step')
         self.assertEqual(seen['step']['name'], 'browser')
         self.assertEqual(self.doc()['state'], 'running')

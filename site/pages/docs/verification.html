@@ -18,11 +18,16 @@ forge config set repo.verify 'pytest -q' --repo ~/dev/api</pre>
 <ul>
   <li><strong>Coverage warnings.</strong> forge reads your test configuration and warns, before any model is paid, about suites your verify command never runs.</li>
   <li><strong>Flaky reruns.</strong> A failing check is rerun once on the same code. If the rerun passes, the result is <code>PASS</code> with a loud <code>FLAKY</code> line, never a quiet clean pass.</li>
-  <li><strong>Lanes.</strong> Split verification into named lanes that run in parallel. Only a lane that failed reruns, and failures name the failing tests, new or already known.</li>
+  <li><strong>Lanes.</strong> Split verification into named lanes that run in parallel. Only a lane that failed reruns, and failures name the failing tests, new or already known. The lanes committed on the branch being verified are the ones that run, so a change that renames a suite and updates its lane is checked with the new lane.</li>
+  <li><strong>Generated files.</strong> When verification fails after a lockfile or a path in <code>.forge/setup-inputs</code> changed since setup ran, forge says the generated files may be out of date. <code>--setup-before-verify</code> runs setup again first.</li>
+  <li><strong>Always current.</strong> Once anything merges after a verification, that result is marked <code>STALE</code>: <code>integrate</code> says the merged result is unverified until it is checked again, and <code>forge pr</code> names the earlier commit that was verified.</li>
   <li>A missing command is reported as unverified. A failing configured check blocks integration.</li>
 </ul>
 <pre>bash scripts/forge-parallel.sh run "$PLAN" \
-  --verify-lane 'unit=pytest -q tests/unit' --verify-lane 'db=pytest -q tests/db'</pre>
+  --verify-lane 'unit=pytest -q tests/unit' --verify-lane 'db=pytest -q tests/db'
+
+<span class="c"># verify again, and nothing else: after fixing a lane, or to tell a flake from a failure</span>
+bash scripts/forge-parallel.sh verify "$PLAN"</pre>
 
 <h2 id="integrate">Integrating</h2>
 <pre>bash scripts/forge-parallel.sh integrate "$PLAN" --approved</pre>
@@ -40,3 +45,4 @@ forge pr "$PLAN" --create --base main      <span class="c"># gh pr create --draf
 <h2>Bringing in outside work</h2>
 <p>Fixed something by hand in the middle of a run? <code>adopt</code> brings a commit made outside forge into the run, and the run's reviewer reviews just that range against your reason. A failed review puts the branch back unless you keep it with <code>--approved</code>.</p>
 <pre>bash scripts/forge-parallel.sh adopt "$PLAN" 3f2a9c1 --reason "hand fix for the flaky lane"</pre>
+<p>Refused, fixed and submitted again? <code>adopt</code> recognises a resubmission and reviews it against the last round's findings and what changed since. After three refusals of the same work it waits for your decision instead of going round again.</p>

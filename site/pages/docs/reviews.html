@@ -9,9 +9,11 @@ station: review,retry
 
 <h2>What the reviewer reads</h2>
 <p>The reviewer, <strong>qa</strong>, gets the task's requirements, the planned approach and the real diff, every line, new files included. It works in a throwaway copy of your repo with the attempt's own dependencies linked in, so it can run your tests. If it edits a tracked file there, its review is void and runs again on the unchanged work.</p>
+<p>The reviewer also gets what your tests need to run: the files your setup command generated, any paths listed in <code>.forge/review-links</code>, and the repo's git submodules. Secrets such as <code>.env</code> are never linked, and it's told up front what forge couldn't provide.</p>
 <p>It ends with two lines: whether its tests ran, and the verdict.</p>
 <pre data-nocopy>FORGE_TESTS: RAN
 FORGE_VERDICT: FAIL</pre>
+<p>Checks the brief's acceptance criteria ask for come first, even past the usual five-minute test guideline (<code>--qa-test-minutes N</code> changes it). A check that was stopped or skipped makes the line <code>FORGE_TESTS: PARTIAL</code>, so an incomplete review stands out in the summary and in forge-ui. Tests reported as failing because of the change (<code>FORGE_TESTS: RAN — FAILED: &lt;names&gt;</code>) turn the verdict into a FAIL.</p>
 <p>A review that never reaches a verdict counts as a fail. Merging code nobody finished judging would defeat the point.</p>
 
 <h2>How findings are rated</h2>
@@ -45,7 +47,7 @@ bash scripts/forge-parallel.sh run "$PLAN" --retry-failed 2</pre>
 <p>A retry that produces the same diff isn't reviewed again. A task that keeps failing moves to a stronger model from your pools: with <code>plan --retry-per-model N</code> each model gets N attempts before the next tier takes over, and the approval table prints the most dispatches that can cost if every model fails. The table records who decided. A review with no verdict is asked again on the same work, without paying a dwarf.</p>
 
 <h3>When the fix belongs to another task</h3>
-<p>Sometimes a blocking finding can only be fixed in a file the task doesn't own. The reviewer marks it <code>{outside=path}</code>, and a dwarf can say so itself with a <code>FORGE_BLOCKED: &lt;path&gt;: &lt;why&gt;</code> line for the reviewer to confirm. When every blocking finding is outside the task, forge stops it as <code>NEEDS_DECISION</code> instead of spending attempts on edits it may not make. It names the task that owns each file and the plan change that fixes it: add the file, depend on its owner, or merge the two rows.</p>
+<p>Sometimes a blocking finding can only be fixed in a file the task doesn't own. The reviewer marks it <code>{outside=path}</code>, and a dwarf can say so itself with a <code>FORGE_BLOCKED: &lt;path&gt;: &lt;why&gt;</code> line for the reviewer to confirm. When every blocking finding is outside the task, forge stops it as <code>NEEDS_DECISION</code> instead of spending attempts on edits it may not make. It names the task that owns each file and the plan change that fixes it: add the file, depend on its owner, or merge the two rows. Adding a file no other task declares is one command, on a live run too: <code>forge control retry "$PLAN" TASK --decide files+=PATH --reason "…" --approved</code>.</p>
 
 <h3>When you edit a prompt mid-attempt</h3>
 <p>Edit a task's <code>prompt.md</code> or <code>approach.md</code> while its dwarf works, and that attempt isn't reviewed against text it never saw. It's marked <code>STALE</code>, costs no attempt, and the dwarf runs again with the new requirements and a diff of what changed.</p>
