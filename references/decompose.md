@@ -512,6 +512,10 @@ job is mechanical, so a small model can drive it. `auto` copies the goal verbati
 5. **Without `--approved`** it stops at the table, exits 0, and prints the `run` command.
    Nothing is dispatched after the planner. `--approved` is the user's explicit
    pre-approval: `auto` then runs, with the flags after `--`, and exits with `run`'s code.
+   Nobody is there to answer a decision stop, so it defaults to `--on-decision split,accept`
+   (pass `-- --on-decision stop` when the user wants to decide). When you report, name every
+   task the summary lists under `accepted by --on-decision accept` as merged with its
+   reviewer's findings still open; the run exits `5` for them.
 
 A `--` splits the command: flags after it go to `run`. Flags before it go to `plan`, except
 `--goal-file`, `--plan`, `--one-task-difficulty`, `--no-collapse` and `--approved`, which

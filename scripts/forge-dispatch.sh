@@ -62,7 +62,9 @@
 #               means): the model never got to do its work. $ROLE.infra says which.
 #               A DWARF that exits 0 with an empty final message also writes $ROLE.infra
 #               (class=empty) but still exits 0, as does one its CLI cancelled (class=cancelled);
-#               consult the file only if the diff is empty.
+#               consult the file only if the diff is empty. A DWARF that ran out of output room
+#               before it replied (#277) exits 0 with $ROLE.cutoff instead: its attempt failed,
+#               it is not infrastructure.
 #             9 the session was not continued (--continue-session only): the harness cannot
 #               continue one, or it ran and failed. The caller may dispatch fresh; dispatch
 #               never does, so each dispatch keeps its own record. $ROLE.continue says why.
@@ -507,7 +509,7 @@ write_continue() { :; }   # redefined below once there is an attempt to archive 
 ATTEMPT=""
 if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   ATTEMPT="$(python3 "$RUNTIME" begin "$RUN_DIR" "$ROLE")" || exit 3
-  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
   trap 'exit 143' TERM
   trap 'exit 130' INT
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
@@ -971,7 +973,7 @@ fi
 # when a stale $LAST is already there. That is harmless when each run gets a fresh
 # run-dir, and silently wrong for `forge-parallel.sh retry`, which reuses the task
 # directory — it would read the first attempt's result and never notice.
-rm -f "$LAST" "$LOG" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.clock.stop" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+rm -f "$LAST" "$LOG" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.clock.stop" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
 python3 "$RUNTIME" phase "$ATTEMPT" model
 t0="$(date +%s)"
 # Process-group guard. A dwarf that starts `npm test &` and ends its turn leaves that
@@ -1197,6 +1199,15 @@ if [ -n "$INFRA" ]; then
     note "$HARNESS failed on infrastructure ($infra_class${infra_after:+, retry after ${infra_after}s}): $infra_detail — see $LOG"
     write_continue failed "infrastructure: $infra_class"
     exit 8
+  fi
+elif [ "$rc" -eq 0 ] && [ "$ROLE" = dwarf ]; then
+  # An implementer that stopped at its output limit before it replied (#277): the model was
+  # working, so it is a failed attempt, not infrastructure. The caller reads $ROLE.cutoff when
+  # the diff is empty and sends the attempt back with that reason.
+  cutoff="$(python3 "$RUNTIME" cutoff "$LOG" "$HARNESS" 2>/dev/null)" || cutoff=""
+  if [ -n "$cutoff" ]; then
+    { echo "detail=$cutoff"; echo "role=$ROLE"; echo "harness=$HARNESS"; echo "model=$MODEL"; } > "$RUN_DIR/$ROLE.cutoff"
+    note "$cutoff — recorded in $RUN_DIR/$ROLE.cutoff"
   fi
 fi
 if [ "$rc" -ne 0 ]; then

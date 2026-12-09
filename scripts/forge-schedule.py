@@ -916,6 +916,19 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             and (not (root / 'escalation.stop').exists() or _pinned(plan, name))
         )
 
+    def policy_accept(name: str) -> bool:
+        """run --on-decision accept (#263): a FAIL with no retry left, or a task a refused retry stopped
+        for a decision, has its last reviewed attempt accepted for merging when nobody is there to
+        decide. True when the task is PASS now; forge-parallel.sh says why when it refuses."""
+        try:
+            policy = (plan / 'on_decision').read_text().strip()
+        except OSError:
+            return False
+        if 'accept' not in policy.split(',') or status(name) not in ('FAIL', 'NEEDS_DECISION'):
+            return False
+        subprocess.run([forge_proc.bash_executable(), script, '_policy_accept', str(plan), name])
+        return status(name) == 'PASS'
+
     def requeue(name: str) -> bool:
         """Prepare a retry exactly as `retry` does, then put the task at the queue head. A task at its
         attempt cap (#69) is not prepared: _prepare_retry stops it for a decision instead."""
@@ -1787,7 +1800,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     infra_stopped(name)
                 elif allow_requeue and not interrupted and not graceful \
                         and state in AUTO_RETRY and retryable(name):
-                    requeue(name)
+                    # A retry the attempt cap refused stopped the task for a decision instead (#69).
+                    if not requeue(name) and policy_accept(name):
+                        merge(name)
+                elif allow_requeue and not interrupted and not graceful and state == 'FAIL' and policy_accept(name):
+                    merge(name)
                 elif state == 'STALE' and allow_requeue and not interrupted and not graceful:
                     prompt_requeue(name)
                 elif state == 'IMPLEMENTED' and allow_requeue and name in group_of:

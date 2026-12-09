@@ -159,6 +159,11 @@
 #                           task waits for your `retry --decide split`. The planner is --split-planner
 #                           SPEC, else the one the plan was made with. Kept for the plan;
 #                           --no-auto-split turns it off
+#   --on-decision P         what a task that stops for a decision does when nobody is there to
+#                           decide (#263): stop (wait for you), split (as --auto-split), accept (merge
+#                           its last reviewed attempt, its findings as known issues) or split,accept.
+#                           Kept for the plan; else the profile's policy.on_decision; auto --approved
+#                           defaults to split,accept. Also applies to a FAIL with no retry left
 #
 # Subtasks (#153): a task can be split into subtasks, at plan time by the planner or later by
 # `retry <plan> <task> --decide split`. The subtasks are a plan of their own in
@@ -2137,7 +2142,7 @@ do_task_body() (
   # (invalidated, timed out, no changes) must not leave an earlier attempt's decision for the
   # next retry note or `accept` to read; prepare_retry has already carried it forward.
   rm -f "$tdir/qa.gate" "$tdir/known_issues.md" "$tdir/invalidated.reason" "$tdir/prereview.failed" \
-        "$tdir/bounced" "$tdir/message.failed"
+        "$tdir/bounced" "$tdir/message.failed" "$tdir/cutoff.failed"
 
   # The base is pinned per task on first creation and reused by every retry. The
   # integration branch moves as later waves land, so re-reading the run-level
@@ -2322,6 +2327,11 @@ do_task_body() (
       if grep -qxE 'class=(empty|cancelled)' "$tdir/dwarf.infra" 2>/dev/null; then
         infra_stop "$tdir" "$id" dwarf "$attempt"; return 8
       fi
+      # One that ran out of output room before it wrote anything (#277) was working: a failed
+      # attempt that a retry and the escalation policy can still move on, sent back with the reason.
+      if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
+        send_back_cutoff "$tdir" "$id"; return 1
+      fi
       echo FAIL > "$tdir/status"
       : > "$tdir/noretry"
       if [ "$is_script" = 1 ]; then
@@ -2346,6 +2356,10 @@ do_task_body() (
         # A retry its CLI cancelled before it changed anything did not keep the code on purpose.
         if grep -qx 'class=cancelled' "$tdir/dwarf.infra" 2>/dev/null; then
           infra_stop "$tdir" "$id" dwarf "$attempt"; return 8
+        fi
+        # Nor did one that ran out of output room before it wrote anything (#277).
+        if [ "$is_script" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
+          send_back_cutoff "$tdir" "$id"; return 1
         fi
         echo FAIL > "$tdir/status"
         : > "$tdir/noretry"
@@ -2684,6 +2698,9 @@ do_task() {
     record_attempt "$1" "$2"
     [ -s "$1/tasks/$2/sub.waiting" ] || post_attempt "$1" "$2"
   fi
+  # run --on-decision accept (#263): a stop no split settled, when nobody is there to decide, merges the
+  # last reviewed attempt with its findings as known issues. The caller merges the PASS.
+  if [ "$(task_status "$1" "$2")" = NEEDS_DECISION ] && forge_policy_accept "$1" "$2"; then rc=0; fi
   return $rc
 }
 
@@ -3674,7 +3691,7 @@ do_run() {
   local PLAN="${1:?run needs a plan dir}"; shift
   FORGE_RUN_STARTED="$(forge_now)"   # the summary's overridden verdicts are this run's
   local run_argv=("$@")
-  local MAXP=3 DRY=0 jev_rc=0 FORECAST=1 AUTO_SPLIT="" SPLIT_PLANNER="" is_sub=0
+  local MAXP=3 DRY=0 jev_rc=0 FORECAST=1 AUTO_SPLIT="" SPLIT_PLANNER="" ON_DECISION="" is_sub=0
   forge_is_sub_plan "$PLAN" && is_sub=1
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -3682,6 +3699,7 @@ do_run() {
       --auto-split)    AUTO_SPLIT=on; shift ;;
       --no-auto-split) AUTO_SPLIT=off; shift ;;
       --split-planner) SPLIT_PLANNER="${2:?--split-planner needs a spec}"; shift 2 ;;
+      --on-decision)   ON_DECISION="${2:?--on-decision needs stop, split, accept or split,accept}"; shift 2 ;;
       --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
       --output) OUTPUT="${2:?}"; shift 2 ;;
       --max-parallel) MAXP="${2:?}"; shift 2 ;;
@@ -3711,6 +3729,8 @@ do_run() {
   [ -n "$PP_SWEEP" ] || [ "$PP_SWEEP_PLAUSIBLE$PP_SWEEP_MAX_SET" = 00 ] || die "--sweep-plausible and --sweep-max go with --sweep"
   # Auto-split (#153): kept for the plan, and refused now when there is no planner to ask.
   forge_auto_split_store "$PLAN" "$AUTO_SPLIT" "$SPLIT_PLANNER"
+  # What a decision stop does when nobody is there to decide (#263), kept for the plan.
+  forge_on_decision_store "$PLAN" "$ON_DECISION"
   case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; esac
   export FORGE_OUTPUT="$OUTPUT"
   case "$MAXP" in ''|*[!0-9]*) die "--max-parallel must be positive" ;; esac
@@ -3786,7 +3806,7 @@ do_run() {
   preflight_plan "$PLAN" || return $?
   [ -z "$PP_SWEEP" ] || sweep_preflight "$PLAN" || return $?
   # The planner --auto-split would ask, checked with the rest before any model is paid for.
-  if [ -f "$PLAN/auto_split" ] && [ -n "$(forge_split_planner "$PLAN")" ]; then
+  if { [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; } && [ -n "$(forge_split_planner "$PLAN")" ]; then
     /bin/bash "$DISPATCH" doctor --spec "$(forge_split_planner "$PLAN")" --role planner $(forge_fast_tier "$PLAN" planner) || return $?
   fi
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
@@ -3862,6 +3882,9 @@ do_run() {
   run_child=""
   [ "$sched_rc" != 0 ] && failed=1
   [ "$sched_rc" = 8 ] && paused=1
+  # Work --on-decision accepted although its reviewer said FAIL (#263) merged, but it is not a clean
+  # pass: the run exits 5, as for a failed review, and the summary lists it apart.
+  forge_policy_accepted_since "$PLAN" "$FORGE_RUN_STARTED" && failed=1
 
   forge_metric_phase verification
   # Counted after that phase call: a signal that arrived while it ran is handled only once it
@@ -4395,7 +4418,9 @@ AUTO_PROFILE
 
   # 5. Stop for approval, or run.
   if [ "$APPROVED" = 1 ]; then
-    bash "$SELF" run "$PLAN" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"}; exit $?
+    # Nobody answers an auto --approved run: unless the run or its profile says otherwise, a decision
+    # stop is split, then accepted (--on-decision split,accept, #263).
+    FORGE_UNATTENDED=1 bash "$SELF" run "$PLAN" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"}; exit $?
   fi
   local command_line
   command_line="$(printf '%q run %q' "$SELF" "$PLAN")"
@@ -4485,6 +4510,8 @@ case "$CMD" in
   _merge_group)  need_fn merge_group; merge_group "$@" ;;
   # The live scheduler's accept (forge control accept, #138): it holds the plan lock already.
   _accept)   need_fn do_accept; FORGE_ACCEPT_LIVE=1 do_accept "$@" ;;
+  # The live scheduler's --on-decision accept of a FAIL with no retry left (#263); it holds the plan lock.
+  _policy_accept) need_fn forge_policy_accept; forge_policy_accept "$@" ;;
   _prepare_retry) retry_for_scheduler "$@" ;;
   _qa_only)  qa_only_next "$@" ;;
   _waves)    compute_waves "$@" ;;

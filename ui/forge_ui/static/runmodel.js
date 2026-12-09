@@ -290,7 +290,8 @@
   // The send-backs forge writes into attempts.tsv without a reviewer's verdict. The task status stays FAIL, but each
   // is a failed attempt with its own word, and a note says what forge did with it.
   const SENT_BACK = new Map([['BOUNCED', 'sent back: the review left blocking findings unaddressed'],
-    ['INCOMPLETE', 'sent back: the dwarf said it did not finish']]);
+    ['INCOMPLETE', 'sent back: the dwarf said it did not finish'],
+    ['CUTOFF', 'sent back: the dwarf hit its output limit before it wrote anything']]);
   const attemptNote = status => SENT_BACK.get(status) || null;
   const attemptFailed = status => status === 'FAIL' || status === 'ERROR' || SENT_BACK.has(status);
   // The run's attribution (attribution.json) as the line under its verification result, or null when it names nothing.

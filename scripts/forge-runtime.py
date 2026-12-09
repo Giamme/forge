@@ -186,6 +186,27 @@ def _opencode_final(events: list) -> str:
     return final
 
 
+def output_cutoff(events: list, harness: str) -> str | None:
+    """Why the model stopped mid-answer when it hit its output limit (#277), else None: opencode's
+    last `step_finish` has reason `length`; claude's (and its kin's) last result has stop_reason
+    `max_tokens`. The model was working, so this is its attempt running out of room, not
+    infrastructure."""
+    if harness == 'opencode':
+        steps = [e for e in events if e.get('type') == 'step_finish']
+        part = steps[-1].get('part') if steps else None
+        if not isinstance(part, dict) or part.get('reason') != 'length':
+            return None
+        tokens = part.get('tokens') if isinstance(part.get('tokens'), dict) else {}
+        out = token_count(tokens.get('output'))
+        return ('opencode stopped its last step at the output limit%s before it replied'
+                % (' (%d output tokens)' % out if out is not None else ''))
+    if harness in ('claude', 'openclaude', 'grok'):
+        results = [e for e in events if e.get('type') == 'result']
+        if results and results[-1].get('stop_reason') == 'max_tokens':
+            return '%s stopped at the output limit (stop_reason max_tokens) before it replied' % harness
+    return None
+
+
 def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
     usage = dict(input_tokens=None, cached_input_tokens=None, output_tokens=None)
     final = None
@@ -238,6 +259,31 @@ def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
             usage['cached_input_tokens'] = token_count(native.get('cache_read_input_tokens'))
             usage['output_tokens'] = token_count(native.get('output_tokens'))
     return final, usage
+
+
+# --- the role's reply when a later turn answered a background task (#270) --------------
+# Since #110 forge waits for a dispatch's background tasks, so the model can take another turn after
+# it returned its reply ("the background find finished; the plan I gave stands"). That turn's result
+# is the last one and lacks what the role returns: the planner's plan was refused and nothing was
+# built. The reply is then the latest result that carries it.
+REPLY_MARKERS = {
+    'planner': ('forge-plan block', re.compile(r'^```forge-plan[ \t]*\r?$', re.M)),
+    'qa': ('FORGE_VERDICT line', re.compile(r'^FORGE_VERDICT: (PASS|FAIL)\b', re.M)),
+}
+
+
+def role_reply(text: str, harness: str, role: str, final: str | None) -> tuple[str | None, str | None]:
+    """(reply, note): `final` unless the role must return a marked reply, `final` lacks the marker and
+    an earlier result of the session has it; the note says so."""
+    what, marker = REPLY_MARKERS.get(role, (None, None))
+    if marker is None or harness not in ('claude', 'openclaude', 'grok') or final is None or marker.search(final):
+        return final, None
+    results = [e['result'] for e in _events(text)[0] if e.get('type') == 'result' and isinstance(e.get('result'), str)]
+    for body in reversed(results[:-1]):
+        if marker.search(body):
+            return body, ('forge: %s: its last reply has no %s, so its earlier reply that has one is used '
+                          '(a later turn answered a background task)' % (role, what))
+    return final, None
 
 
 def session_id(log: str, harness: str) -> str | None:
@@ -369,6 +415,9 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     structured = harness in STRUCTURED
     text = log.read_text(errors='replace') if structured and log.exists() else ''
     final, usage = extract(text, harness)
+    final, note = role_reply(text, harness, role, final)
+    if note:
+        print(note, file=sys.stderr)
     found = session_id(text, harness)
     speed, speed_reason = read_speed(text, harness)
     if not last.exists() or not last.stat().st_size:
@@ -401,8 +450,8 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     session_path.unlink(missing_ok=True)
     if found is not None:
         session_path.write_text(found + '\n')
-    for suffix in ('prompt', 'last', 'log', 'clock', 'resolved', 'cmd', 'timedout', 'settled', 'infra', 'orphans',
-                   'session', 'continue'):
+    for suffix in ('prompt', 'last', 'log', 'clock', 'resolved', 'cmd', 'timedout', 'settled', 'infra', 'cutoff',
+                   'orphans', 'session', 'continue'):
         if suffix == 'prompt' and not prompt_ready:
             continue
         source = root / (role + '.' + suffix)
@@ -736,6 +785,9 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
             if final.strip():
                 return None
             hit = classify_text('\n'.join(errors), now=now) if errors else None
+            # An implementer that ran out of output room was working: its attempt failed (#277).
+            if not hit and role == 'dwarf' and output_cutoff(events, harness):
+                return None
             return hit or ('empty', None, 'opencode finished with exit 0 but produced no final message')
         return classify_text('\n'.join(errors + [_tail(stray)]), now=now)
 
@@ -760,6 +812,8 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
                 return 'cancelled', None, 'grok cancelled the session after a tool call needed approval: ' + asked[-1]
             return 'cancelled', None, 'grok cancelled the session before it finished'
         if rc == 0 and not body.strip():
+            if role == 'dwarf' and output_cutoff(events, harness):
+                return None    # out of output room, not infrastructure (#277)
             return 'empty', None, '%s finished with exit 0 but its final result is empty' % harness
         return None
 
@@ -878,6 +932,21 @@ def classify_command(log: str, harness: str, rc: str, last: str = '', role: str 
         print('%s\t%s\t%s' % (name, '' if after is None else after, detail.replace('\t', ' ')))
 
 
+def cutoff_command(log: str, harness: str) -> None:
+    """Prints why an implementer's run ended at its output limit (#277), or nothing. forge-dispatch.sh
+    writes it to $ROLE.cutoff, which forge reads only when the attempt left no new diff: whatever the
+    model said before its last step (opencode keeps text from before a tool call as its answer), the
+    run was cut off before it wrote anything. Advisory: any error prints nothing."""
+    try:
+        text = Path(log).read_text(errors='replace')
+        events, _ = _events(text) if harness in STRUCTURED else ([], [])
+        detail = output_cutoff(events, harness)
+    except Exception:
+        detail = None
+    if detail:
+        print(detail.replace('\t', ' '))
+
+
 def report(root: str) -> None:
     records = []
     for path in sorted(Path(root).rglob('attempts/*/metrics.json')):
@@ -902,6 +971,10 @@ def main() -> None:
             report(*args)
         elif command == 'classify':
             classify_command(*args)
+        elif command == 'cutoff':
+            if len(args) != 2:
+                raise ValueError('usage: forge-runtime.py cutoff LOG HARNESS')
+            cutoff_command(*args)
         elif command == 'clock':
             clock(*args)
         elif command == 'settle':
