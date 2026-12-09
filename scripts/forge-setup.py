@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -615,6 +616,35 @@ def interview(found: list, rows: list, repo, earlier: dict, asker: Asker) -> dic
     return a
 
 
+def offer_skills_scan(asker: Asker, repo, only_when_missing: bool = False) -> None:
+    """Ask whether to catalogue the agent skills on this machine, then print the table (#235). Never
+    blocks: nothing is asked under CI or when nobody is at a terminal, and Enter or end of input moves on.
+    only_when_missing: ask only when there is no catalogue yet or it is stale (a later forge install)."""
+    if os.environ.get('CI') or not sys.stdin.isatty():
+        return
+    try:
+        import forge_skills
+        existing = forge_skills.load()
+        if only_when_missing and existing is not None and \
+                time.time() - float(existing.get('scanned_at') or 0) < forge_skills.STALE_DAYS * 86400:
+            return
+        asker.say()
+        reply = asker.line('Catalogue the skills your agents have installed? It reads their skills folders '
+                           'and keeps the list in forge\'s config; `forge skills scan` does it again later. [Y/n] ')
+        if reply.lower() in ('n', 'no'):
+            asker.say('  skipped: `forge skills scan` builds the catalogue any time')
+            return
+        catalogue = forge_skills.scan(repo=repo)
+        forge_skills.save(catalogue)
+        asker.say()
+        for line in forge_skills.matrix_lines(catalogue):
+            asker.say(line)
+    except (EOFError, KeyboardInterrupt):
+        asker.say()
+    except Exception as error:  # noqa: BLE001 - the catalogue is optional; setup goes on without it
+        asker.say('  the skills scan did not finish (%s); `forge skills scan` tries again' % error)
+
+
 def suggested(body: dict, role: str, tier: str, found: list, rows: list) -> str:
     pools = ((body.get('routing') or {}).get(role) or {}) if isinstance(body, dict) else {}
     specs = pools.get(tier) or []
@@ -772,6 +802,7 @@ def main(argv=None) -> int:
             raise Invalid('--defaults or --from, not both')
         if args.after_install and forge_prefs.done():
             print('forge setup: done earlier; `forge setup` changes the answers, `forge setup show` lists them')
+            offer_skills_scan(Asker(), repo, only_when_missing=True)
             return 0
         if args.defaults or args.source:
             answers = recommended(found, rows) if args.defaults else current(found, rows, repo)
@@ -794,6 +825,7 @@ def main(argv=None) -> int:
         print('forge setup: saving')
         rc = print_report(apply(answers, repo, True))
         print('`forge setup show` lists every answer and the command that changes it.')
+        offer_skills_scan(Asker(), repo)
         return rc
     except Invalid as error:
         print('forge setup: %s' % error, file=sys.stderr)

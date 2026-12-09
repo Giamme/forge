@@ -253,6 +253,8 @@ doctor() {
     printf '%-12s %-10s %s\n' "$h" "found" "$bin"
   done
   python3 "$SKILL_DIR/scripts/forge-ripwire.py" --doctor
+  printf '\n'
+  python3 "$SKILL_DIR/scripts/forge-skills.py" doctor 2>/dev/null || true
   cat <<'EOT'
 
 Binary presence is not reachability. A harness can be installed and still fail on
