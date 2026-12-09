@@ -6,10 +6,25 @@
   forge skills show NAME [--json]             one skill: where it is, which harnesses load it, under what name
   forge skills doctor                         the skills part of `forge doctor`
 
+  forge skills search [TERM]... [--harness H] [--refresh] [--json]
+                                              what the marketplace offers
+  forge skills install NAME [--harness H]... [--dry-run] [--yes] [--force] [--json]
+                                              from its pinned commit, into the harnesses that load it
+  forge skills update [NAME]... [--check] [--force] [--json]
+                                              marketplace skills to the index's versions
+  forge skills remove NAME [--harness H]... [--yes] [--force] [--json]
+
 The catalogue is <config home>/forge/skills.json (beside setup.json). Scanning reads the skills folders
 of claude, openclaude, codex, opencode, antigravity and grok, their installed plugins and, inside a
 repository, its own skills folders; it changes nothing outside that file. docs/skills-and-agents.md
 says where each harness looks.
+
+The marketplace is https://github.com/Giamme/forge-skills: an index of skills that live in their own
+repositories, each pinned to a commit. install shows a skill's source, version and license, downloads
+exactly its listed files at that commit, checks each one, and runs nothing; without --harness it installs
+for every harness the skill is for that is on PATH here. A folder installed by hand, or a marketplace copy
+changed since, is replaced only after asking (or with --force). When a run ends, forge says once a day
+when installed marketplace skills have newer versions (off in CI and with FORGE_UPDATE_CHECK=off).
 """
 from __future__ import annotations
 
@@ -18,10 +33,12 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_market  # noqa: E402
 import forge_skills  # noqa: E402
 
 
@@ -122,7 +139,315 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+# --- the marketplace ---------------------------------------------------------------------------
+
+def say_err(text: str) -> None:
+    print(f'forge skills: {text}', file=sys.stderr)
+
+
+def interactive() -> bool:
+    ci = (os.environ.get('CI') or '').strip().lower()
+    return sys.stdin.isatty() and not (ci and ci not in ('0', 'false', 'no', 'off'))
+
+
+def ask_yes(question: str, default: bool = False) -> bool:
+    """A yes or no from the terminal; Enter takes the default, end of input says no."""
+    try:
+        reply = input(forge_skills._plain(f'{question} [{"Y/n" if default else "y/N"}] '))
+    except EOFError:
+        print()
+        return False
+    reply = reply.strip().lower()
+    return default if not reply else reply in ('y', 'yes')
+
+
+def asker(args):
+    """What install, update and remove call before replacing or deleting what forge did not write as it
+    is: a terminal question, or nothing (skip and say --force) without a terminal, with --force or --json."""
+    if args.force or getattr(args, 'json', False) or not interactive():
+        return None
+    return lambda question: ask_yes(question)
+
+
+def size_text(n: int) -> str:
+    for unit, shift in (('MB', 20), ('KB', 10)):
+        if n >= 1 << shift:
+            value = n / (1 << shift)
+            return f'{value:.1f} {unit}' if value < 10 else f'{value:.0f} {unit}'
+    return f'{n} B'
+
+
+def index_note(index: dict) -> str:
+    age = forge_skills.age_text(time.time() - float(index['fetched'] or 0))
+    note = f'index fetched {age}'
+    if index.get('error'):
+        note += f'; the marketplace could not be reached now ({index["error"]}), so this is the cached copy'
+    return note
+
+
+def refresh_catalogue(args) -> dict | None:
+    """Rescan and save the catalogue after a change; None (and a note) when that fails."""
+    try:
+        return build(args)
+    except Exception as exc:  # noqa: BLE001 - the change itself is done; the catalogue can be rebuilt later
+        say_err(f'the skills changed, but the catalogue could not be rebuilt ({exc}): run forge skills scan')
+        return None
+
+
+def catalogue_line(catalogue: dict | None, name: str) -> str | None:
+    if not catalogue:
+        return None
+    hits = [e for e in forge_skills.find(catalogue, name) if (e.get('source') or {}).get('kind') == 'marketplace']
+    if not hits:
+        return None
+    entry = hits[0]
+    loaded = ', '.join(h for h in forge_skills.HARNESSES if h in entry['harnesses']) or 'no harness'
+    clash = '; ' + ', '.join(f'{h} sees another skill named {name}' for h in sorted(entry['clash_in'])) \
+        if entry.get('clash_in') else ''
+    return (f'Catalogue: {name} from {forge_skills.source_text(entry["source"])}, loaded by {loaded}{clash}.')
+
+
+def status_of(entry: dict, copies: list) -> str:
+    mine = [c for c in copies if c['name'] == entry['name']]
+    if not mine:
+        return ''
+    if any(c['manifest'].get('commit') == entry.get('commit') for c in mine):
+        return 'installed'
+    return f'installed {forge_market.version_text(mine[0]["manifest"])}, update available'
+
+
+def cmd_search(args) -> int:
+    if args.harness and args.harness not in forge_skills.HARNESSES:
+        say_err(f'unknown harness {args.harness} ({", ".join(forge_skills.HARNESSES)})')
+        return 2
+    try:
+        index = forge_market.load_index(refresh=args.refresh)
+    except forge_market.MarketError as exc:
+        say_err(str(exc))
+        return 1
+    entries = sorted(index['entries'].values(), key=lambda e: e['name'])
+    hits = [e for e in entries if forge_market.matches(e, args.terms)
+            and (not args.harness or args.harness in (e.get('harnesses') or forge_skills.HARNESSES))]
+    copies = forge_market.installed()
+    if args.json:
+        out = []
+        for entry in hits:
+            item = {k: v for k, v in entry.items() if k != 'files'}
+            item.update(file_count=len(entry.get('files') or []),
+                        size=sum(f['size'] for f in entry.get('files') or []),
+                        installed=[{'folder': str(c['folder']), 'commit': c['manifest'].get('commit'),
+                                    'version': c['manifest'].get('version'), 'readers': c['readers']}
+                                   for c in copies if c['name'] == entry['name']])
+            out.append(item)
+        print(json.dumps({'index': index['url'], 'fetched': index['fetched'], 'cached': index['cached'],
+                          'error': index['error'], 'problems': index['problems'], 'skills': out},
+                         indent=1, sort_keys=True))
+        return 0
+    market = forge_market.market_name(index['url'])
+    what = f' match "{" ".join(args.terms)}"' if args.terms else ''
+    what += f' for {args.harness}' if args.harness else ''
+    print(forge_skills._plain(f'Marketplace {market}: {len(hits)} of {len(entries)} skills{what} ({index_note(index)})'))
+    print()
+    for entry in hits:
+        status = status_of(entry, copies)
+        head = '  '.join(x for x in (entry['name'], forge_market.version_text(entry), entry.get('license') or '',
+                                      entry['repo'], f'[{status}]' if status else '') if x)
+        if not forge_market.pinned(entry):
+            head += '  (not pinned yet)'
+        desc = ' '.join((entry.get('description') or '').split())
+        if len(desc) > 110:
+            desc = desc[:109].rstrip() + '…'
+        print(forge_skills._plain(head))
+        if desc:
+            print(forge_skills._plain(f'    {desc}'))
+    if not hits:
+        print('  nothing matches; forge skills search with no terms lists everything')
+    for problem in index['problems'][:3]:
+        print(forge_skills._plain(f'\nLeft out, the index entry cannot be trusted as written: {problem}'))
+    print('\nforge skills install NAME installs one (add --dry-run to see where it would go).')
+    return 0
+
+
+def holder_text(target: dict, entry: dict) -> str:
+    """What install does to a target folder, as a note after it."""
+    kind, detail = target['holder'], target['detail']
+    if kind == 'ours':
+        if detail.get('commit') == entry['commit']:
+            return ' (already installed)'
+        return f' (replaces {forge_market.version_text(detail)} from the marketplace)'
+    if kind == 'changed':
+        return ' (a marketplace copy changed since it was installed: asks first)'
+    if kind == 'hand':
+        return ' (holds a skill installed by hand: asks first)'
+    if kind == 'link':
+        return f' (a link to {detail}: asks first)'
+    return ''
+
+
+def plan_lines(plan: dict) -> list:
+    entry = plan['entry']
+    home = str(Path.home())
+    files = entry['files']
+    where = f', {entry["path"]}' if entry['path'] != '.' else ''
+    lines = [f'{entry["name"]} {forge_market.version_text(entry)}  (license {entry.get("license") or "not given"})',
+             f'  from     {entry["repo"]}{where} at {entry["commit"][:12]}'
+             + (f' ({entry["updated"]})' if entry.get('updated') else ''),
+             f'  files    {len(files)}, {size_text(sum(f["size"] for f in files))}; '
+             'nothing in them runs while installing']
+    if entry.get('description'):
+        desc = ' '.join(entry['description'].split())
+        lines.insert(1, f'  about    {desc[:200] + ("…" if len(desc) > 200 else "")}')
+    shown = [forge_skills.short(str(t['folder']), home) for t in plan['targets']]
+    width = max(len(x) for x in shown) if shown else 0
+    for i, (target, folder) in enumerate(zip(plan['targets'], shown)):
+        lines.append(f'  {"into" if i == 0 else "":<7}  {folder:<{width}}  for {", ".join(target["for"])}'
+                     f'{holder_text(target, entry)}')
+    lines += [f'  note     {n}' for n in plan['notes']]
+    return [forge_skills._plain(line) for line in lines]
+
+
+def plan_json(plan: dict) -> dict:
+    entry = plan['entry']
+    return {'name': entry['name'], 'version': entry.get('version'), 'commit': entry['commit'],
+            'license': entry.get('license'), 'repo': entry['repo'], 'path': entry['path'],
+            'description': entry.get('description'), 'updated': entry.get('updated'),
+            'file_count': len(entry['files']), 'size': sum(f['size'] for f in entry['files']),
+            'harnesses': plan['harnesses'], 'notes': plan['notes'],
+            'targets': [{'folder': str(t['folder']), 'for': t['for'], 'readers': t['readers'], 'holder': t['holder']}
+                        for t in plan['targets']]}
+
+
+def cmd_install(args) -> int:
+    try:
+        plan = forge_market.plan_install(args.name, args.harness or None)
+    except forge_market.MarketError as exc:
+        say_err(str(exc))
+        return 1
+    entry = plan['entry']
+    if args.json and args.dry_run:
+        print(json.dumps(plan_json(plan), indent=1, sort_keys=True))
+        return 0
+    if not args.json:
+        print('\n'.join(plan_lines(plan)))
+        if plan['index'].get('error'):
+            print(forge_skills._plain(f'  note     {index_note(plan["index"])}'))
+    if args.dry_run:
+        return 0
+    if not args.json and not args.yes and interactive() and not ask_yes('Install?', default=True):
+        print('Nothing installed.')
+        return 1
+    current = [t for t in plan['targets'] if t['holder'] == 'ours' and t['detail'].get('commit') == entry['commit']
+               and not args.force]
+    plan = dict(plan, targets=[t for t in plan['targets'] if t not in current])
+    try:
+        result = forge_market.install(plan, force=args.force, ask=asker(args))
+    except (forge_market.MarketError, OSError) as exc:
+        say_err(f'nothing was installed: {exc}')
+        return 1
+    catalogue = refresh_catalogue(args) if result['done'] else forge_skills.load()
+    if args.json:
+        print(json.dumps(dict(plan_json(plan), done=[str(f) for f in result['done']],
+                              current=[str(t['folder']) for t in current],
+                              skipped=[{'folder': str(f), 'why': w} for f, w in result['skipped']]),
+                         indent=1, sort_keys=True))
+        return 1 if result['skipped'] else 0
+    home = str(Path.home())
+    for folder, why in result['skipped']:
+        print(forge_skills._plain(f'{forge_skills.short(str(folder), home)} {why}'))
+    if result['done']:
+        served = sorted({h for t in plan['targets'] if t['folder'] in result['done'] for h in t['for']},
+                        key=forge_market.ORDER.index)
+        print(f'Installed {entry["name"]} {forge_market.version_text(entry)} for {", ".join(served)}.')
+    elif current and not result['skipped']:
+        print(f'{entry["name"]} {forge_market.version_text(entry)} is already installed there.')
+    line = catalogue_line(catalogue, entry['name'])
+    if line:
+        print(forge_skills._plain(line))
+    return 1 if result['skipped'] else 0
+
+
+def cmd_update(args) -> int:
+    copies = forge_market.installed(names=set(args.names) if args.names else None)
+    if not copies:
+        if args.json:
+            print(json.dumps({'skills': []}))
+        elif args.names:
+            say_err(f'no skill from the marketplace named {", ".join(args.names)} is installed')
+        else:
+            print('No skills from the marketplace are installed (forge skills search lists what it offers).')
+        return 1 if args.names else 0
+    try:
+        rows = forge_market.update(args.names or None, force=args.force, ask=asker(args), check_only=args.check)
+    except forge_market.MarketError as exc:
+        say_err(str(exc))
+        return 1
+    if any(r['status'] in ('updated', 'partial') for r in rows):
+        refresh_catalogue(args)
+    if args.json:
+        print(json.dumps({'skills': rows}, indent=1, sort_keys=True, default=str))
+    else:
+        home = str(Path.home())
+        text = {'current': 'up to date', 'would-update': 'has a newer version: forge skills update installs it',
+                'updated': 'updated', 'partial': 'updated where it was unchanged', 'kept': 'kept', 'failed': 'not updated'}
+        for row in rows:
+            moved = f'{row["from"]} -> {row["to"]}' if row['to'] else row['from']
+            print(forge_skills._plain(f'{row["name"]}  {moved}  {text[row["status"]]}'
+                                      + (f': {row["note"]}' if row['note'] else '')))
+            for folder, why in row['skipped']:
+                print(forge_skills._plain(f'  {forge_skills.short(folder, home)} {why}'))
+    return 1 if any(r['status'] in ('failed', 'partial') or r['skipped'] for r in rows) else 0
+
+
+def cmd_remove(args) -> int:
+    copies = forge_market.installed(names={args.name})
+    if args.harness:
+        unknown = [h for h in args.harness if h not in forge_skills.HARNESSES]
+        if unknown:
+            say_err(f'unknown harness {", ".join(unknown)} ({", ".join(forge_skills.HARNESSES)})')
+            return 2
+        copies = [c for c in copies if set(c['readers']) & set(args.harness)]
+    home = str(Path.home())
+    if copies and not args.json and not args.yes and interactive():
+        where = ', '.join(forge_skills.short(str(c['folder']), home) for c in copies)
+        if not ask_yes(forge_skills._plain(f'Remove {args.name} ({where})?')):
+            print('Nothing removed.')
+            return 1
+    result = forge_market.remove(args.name, args.harness or None, force=args.force, ask=asker(args))
+    if result['removed']:
+        refresh_catalogue(args)
+    if args.json:
+        print(json.dumps(dict(result, skipped=[{'folder': f, 'why': w} for f, w in result['skipped']]),
+                         indent=1, sort_keys=True))
+        return 0 if result['removed'] else 1
+    for folder in result['removed']:
+        print(forge_skills._plain(f'Removed {forge_skills.short(folder, home)}'))
+    for folder, why in result['skipped']:
+        print(forge_skills._plain(f'{forge_skills.short(folder, home)} {why}'))
+    for folder in result['hand']:
+        print(forge_skills._plain(f'{forge_skills.short(folder, home)} was not installed from the marketplace: '
+                                  'left as it is (delete it yourself if you mean to)'))
+    if result['lost']:
+        print(f'{", ".join(result["lost"])} read the same folder, so they no longer load {args.name} either.')
+    if not (result['removed'] or result['skipped'] or result['hand']):
+        say_err(f'no skill named {args.name} from the marketplace is installed'
+                + (f' where {", ".join(args.harness)} loads skills' if args.harness else ''))
+    return 0 if result['removed'] else 1
+
+
+def cmd_notice(_args) -> int:
+    try:
+        line = forge_market.notice()
+    except Exception:  # noqa: BLE001 - never let the notice change a run's outcome
+        line = None
+    if line:
+        print(line)
+    return 0
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['notice']:   # what the runners call when a run ends (forge-metrics.sh); not in the help
+        return cmd_notice(None)
     parser = argparse.ArgumentParser(prog='forge skills', description=__doc__.split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog='\n\n'.join(__doc__.split('\n\n')[1:]))
@@ -147,6 +472,35 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_show)
     p = common(sub.add_parser('doctor', help='catalogue age, skills no harness loads, broken links, clashes'))
     p.set_defaults(func=cmd_doctor)
+    p = sub.add_parser('search', help='what the marketplace offers')
+    p.add_argument('terms', nargs='*', metavar='TERM', help='words to look for in names, descriptions, tags and repositories')
+    p.add_argument('--harness', metavar='H', help='only skills listed for harness H')
+    p.add_argument('--refresh', action='store_true', help='read the index now, not the copy cached for an hour')
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(func=cmd_search)
+    p = common(sub.add_parser('install', help='install a skill from the marketplace, at its pinned commit'))
+    p.add_argument('name', help='the skill, as forge skills search names it')
+    p.add_argument('--harness', metavar='H', action='append', choices=forge_skills.HARNESSES,
+                   help='install for H (repeatable); default: every harness the skill is for that is on PATH')
+    p.add_argument('--dry-run', action='store_true', help='show the source, version, license and folders; install nothing')
+    p.add_argument('--yes', action='store_true', help='do not ask before installing')
+    p.add_argument('--force', action='store_true', help='replace a folder installed by hand or changed since, without asking')
+    p.add_argument('--json', action='store_true', help='print the outcome as JSON (asks nothing)')
+    p.set_defaults(func=cmd_install)
+    p = common(sub.add_parser('update', help='bring marketplace skills to the versions the index pins'))
+    p.add_argument('names', nargs='*', metavar='NAME', help='only these skills (default: every one installed)')
+    p.add_argument('--check', action='store_true', help='only say which skills have a newer version')
+    p.add_argument('--force', action='store_true', help='replace copies changed since they were installed, without asking')
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(func=cmd_update)
+    p = common(sub.add_parser('remove', help='remove a skill installed from the marketplace'))
+    p.add_argument('name')
+    p.add_argument('--harness', metavar='H', action='append',
+                   help='only the copies in folders H reads (other harnesses reading them lose it too)')
+    p.add_argument('--yes', action='store_true', help='do not ask before removing')
+    p.add_argument('--force', action='store_true', help='also remove copies changed since they were installed')
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(func=cmd_remove)
     args = parser.parse_args(argv)
     if not getattr(args, 'func', None):
         parser.print_help(sys.stderr)

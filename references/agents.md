@@ -1,9 +1,9 @@
 # Skills and agents
 
-forge catalogues the skills each harness loads (`forge skills`), groups them into named agents
-(`forge agents`), and loads an agent's exact skill set into a decomposed run's dwarves or reviewers.
-A task can also force or block single skills. All of it is opt-in: offer it, never add it. The user
-guide is [skills and agents](../docs/skills-and-agents.md).
+forge catalogues the skills each harness loads (`forge skills`), installs skills from the marketplace,
+groups them into named agents (`forge agents`), and loads an agent's exact skill set into a decomposed
+run's dwarves or reviewers. A task can also force or block single skills. All of it is opt-in: offer it,
+never add it. The user guide is [skills and agents](../docs/skills-and-agents.md).
 
 ## When to offer
 
@@ -30,6 +30,22 @@ guide is [skills and agents](../docs/skills-and-agents.md).
 3. Run `forge agents create` only for the agents the user accepted, exactly as accepted. Never save,
    edit (`forge agents edit`) or remove (`forge agents remove`) an agent the user has not confirmed.
 4. Run `forge agents check NAME` and relay its errors and notes.
+
+## The marketplace: install nothing unconfirmed
+
+When an agent the user wants needs a skill that is not installed, or the user asks for one:
+
+1. `forge skills search TERM` finds it in the index (`--json` for every field).
+2. Show `forge skills install NAME --dry-run`: the source repository and commit, version, license, size and
+   the folders it goes into. Install only on the user's yes, with exactly the harnesses they chose
+   (`--harness H`, repeatable; without it, every harness the skill is for that is on PATH). Pass `--yes`
+   (there is no terminal to ask), never `--force` unless the user said to replace that folder.
+3. Exit 1 means a folder was left alone (installed by hand, a link, or a marketplace copy changed since):
+   relay the line, and ask before re-running with `--force`.
+
+`forge skills update --check` lists installed skills with a newer version; `forge skills update` and
+`forge skills remove NAME` also run only on the user's word. Runs end with one line, at most once a day,
+when updates exist: relay it as is.
 
 ## Agents in a run
 

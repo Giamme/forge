@@ -8,6 +8,9 @@ happens to be installed. forge makes that visible and controllable:
 
 - **The catalogue** (`forge skills`) lists every skill installed on this machine and which harnesses
   load it, under what name.
+- **The marketplace** ([Giamme/forge-skills](https://github.com/Giamme/forge-skills)) indexes skills
+  from their own repositories; `forge skills install` puts one where your harnesses load it, and
+  `forge skills update` keeps it at the version the index pins.
 - **Named agents** (`forge agents`) group skills by job: a `ui` agent with the design skills, a
   strict reviewer with none.
 - **Agents in a run**: a decomposed plan names an agent for its dwarves and its reviewers, per role,
@@ -49,6 +52,58 @@ antigravity and grok from their documentation.
 | opencode | `${XDG_CONFIG_HOME:-~/.config}/opencode/skills` (and `skill`), `~/.claude/skills`, `~/.agents/skills` | `.opencode/skills`, `.claude/skills`, `.agents/skills` | nested folders; needs a frontmatter `name`; `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` drop folders |
 | antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity/skills`, `~/.gemini/antigravity-cli/skills` | `.agents/skills` | loose skills in `~/.gemini/skills` are not loaded (the catalogue shows them as loaded by no harness); plugin skills are |
 | grok | `${GROK_HOME:-~/.grok}/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | `.grok/skills`, `.agents/skills`, `.claude/skills` | |
+
+## The marketplace
+
+[Giamme/forge-skills](https://github.com/Giamme/forge-skills) is an index of skills that live in their own
+GitHub repositories. Each entry names the skill's folder in its repository, pinned to one commit, and lists
+every file there with its size and git blob id; a daily workflow moves each entry to its upstream's newest
+release (or newest commit, when it has no releases) once that version's `SKILL.md` parses. The index hosts
+no skill itself. [Its contributing guide](https://github.com/Giamme/forge-skills/blob/main/CONTRIBUTING.md)
+says how to add one.
+
+| Command | Does |
+|---|---|
+| `forge skills search [TERM]... [--harness H] [--refresh] [--json]` | the index's skills whose name, description, tags or repository hold every term; marks the ones installed here and those with a newer version |
+| `forge skills install NAME [--harness H]... [--dry-run] [--yes] [--force] [--json]` | shows the skill's source, version, license, size and the folders it goes into, asks once on a terminal, then installs it from its pinned commit |
+| `forge skills update [NAME]... [--check] [--force] [--json]` | brings the skills installed from the marketplace to the commit the index pins now; `--check` only says which have one |
+| `forge skills remove NAME [--harness H]... [--yes] [--force] [--json]` | deletes the marketplace copies of a skill (with `--harness`, only those in folders H reads, and says which other harnesses read them too) |
+
+```bash
+forge skills search design
+forge skills install impeccable --dry-run     # where it would go, nothing written
+forge skills install impeccable               # every harness it is for that is on PATH
+forge skills install pdf --harness claude --harness codex
+```
+
+**Where a copy goes.** Without `--harness`, a skill is installed for every harness its entry lists that is
+on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all six, one in
+claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's and
+antigravity's. opencode and grok get a copy in their own folder when claude's is not among the targets or
+they do not read it (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`). `--dry-run` shows the folders and who
+reads each.
+
+**What it downloads.** Exactly the files the entry lists, at the pinned commit, from
+raw.githubusercontent.com; each one must match its size and blob id, or nothing is installed. Nothing a
+skill ships runs while installing or updating; a file is executable only when git records it so. Each
+copy gets a `.forge-skill.json` with where it came from (repository, folder, commit, version, license)
+and its files as installed, so the catalogue shows it as `marketplace owner/repo VERSION`.
+
+**What it never overwrites.** A folder of the same name installed by hand (or by another tool), a link,
+and a marketplace copy changed since it was installed are replaced only after a yes on the terminal, or
+with `--force`; without a terminal they are left as they are and the command exits 1, saying why.
+`remove` never touches a folder installed by hand. A skill that left the index stays installed.
+
+**Updates.** When a solo run, `plan` or `run` ends, forge checks the index at most once a day (when
+skills from the marketplace are installed) and prints one line naming those with a newer version. Like
+forge's own update check it is silent offline, never fails a run, and is off in CI, with
+`FORGE_UPDATE_CHECK=off` or when `forge setup` turned update checks off.
+
+**Files and settings.** The index is cached for an hour in
+`${XDG_STATE_HOME:-~/.local/state}/forge/skills-index.json` (offline, `search` and `install` use the cached
+copy and say so); the daily check keeps `skills-check.json` beside it. `FORGE_SKILLS_INDEX` reads another
+index (an https URL or a file, for a team's own marketplace in the same format) and `FORGE_SKILLS_RAW`
+another file host laid out as `<raw>/<owner>/<repo>/<commit>/<path>`.
 
 ## Named agents: `forge agents`
 

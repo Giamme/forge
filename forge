@@ -25,7 +25,7 @@ usage() {
     '  setup     what forge needs to get started, asked once: models, reviews, add-ons; show, export' \
     '  ripwire   the optional Ripwire context engine: status [--check], install, update [--version TAG]' \
     '  doctor    the harnesses on PATH, Ripwire, and the skills and agents forge can use' \
-    '  skills    the agent skills on this machine and which harnesses load them: scan, list, show' \
+    '  skills    the agent skills on this machine and the marketplace: scan, list, show, search, install, update, remove' \
     '  agents    named agents, sets of skills forge loads into dwarves and reviewers: list, show, create, edit' \
     '  decide    decision-model gates: status, gate, provider, budget, privacy, doctor, migrate, report, replay' \
     '  jev       the old decision-model commands, replaced by decide (kept for one release)' \

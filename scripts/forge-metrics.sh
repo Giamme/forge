@@ -76,4 +76,6 @@ forge_update_notice() {
   python3 "$SKILL_DIR/scripts/forge-version.py" notice --source "$SKILL_DIR" </dev/null >&2 2>/dev/null || true
   # The same for Ripwire (#170): on a terminal it asks before updating; without one it prints the command.
   python3 "$SKILL_DIR/scripts/forge-ripwire.py" --notice </dev/null >&2 2>/dev/null || true
+  # And for skills installed from the marketplace (#236): one line naming those with a newer version.
+  python3 "$SKILL_DIR/scripts/forge-skills.py" notice </dev/null >&2 2>/dev/null || true
 }

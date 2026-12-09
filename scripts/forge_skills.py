@@ -788,7 +788,8 @@ def scan(repo=None, env=None, home=None, only=None, now=None) -> dict:
         if entry is None:
             entry = entries[key] = {
                 'id': f'{name}#{info["hash"][7:15]}', 'name': name, 'description': info.get('description'),
-                'version': info.get('version'), 'license': info.get('license'), 'hash': info['hash'],
+                'version': info.get('version'),
+                'license': info.get('license') or (info.get('manifest') or {}).get('license'), 'hash': info['hash'],
                 'hash_partial': info['hash_partial'], 'frontmatter': info['frontmatter'],
                 'yaml_problems': info['yaml_problems'], 'problem': info.get('problem'), 'paths': [], 'installs': [],
                 'harnesses': {}, 'skipped': {}, 'clash': [], 'clash_in': {}, 'source': None}

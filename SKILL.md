@@ -26,7 +26,7 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
   [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries).
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
-- [Skills and agents](references/agents.md): named agents, a task's own skills; save none unconfirmed.
+- [Skills and agents](references/agents.md): agents, a task's skills, the marketplace; nothing unconfirmed.
 - [Memory](references/memory.md): `.forge/` learning and spend records (`--no-memory` disables them).
 - [forge-ui](references/ui.md): the opt-in run viewer; `forge ui open|status|stop`, `FORGE_UI=off`, privacy.
 - [Dataset](references/dataset.md): every run's inputs and outcomes, outside the repo; `FORGE_DATASET=off`.
