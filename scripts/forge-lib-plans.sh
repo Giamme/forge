@@ -683,6 +683,17 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
   return 0
 }
 
+# Whether --on-decision accepted a task of <plan> since <epoch> (this run's start).
+forge_policy_accepted_since() { # forge_policy_accepted_since <plan> <epoch>
+  local id at
+  for id in $(all_ids "$1/tasks.tsv"); do
+    grep -qx 'by=forge' "$1/tasks/$id/accepted.by" 2>/dev/null || continue
+    at="$(sed -n 's/^epoch=//p' "$1/tasks/$id/accepted.by" | head -1)"
+    awk -v at="${at:-0}" -v since="${2:-0}" 'BEGIN { exit !(at + 0 >= int(since + 0)) }' && return 0
+  done
+  return 1
+}
+
 # --- combine --------------------------------------------------------------------
 # Every source plan is locked for the whole operation (a concurrent run would move the
 # very integration branch being merged). The lock is taken by re-exec, like the router's

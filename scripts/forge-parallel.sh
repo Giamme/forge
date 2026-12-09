@@ -3882,6 +3882,9 @@ do_run() {
   run_child=""
   [ "$sched_rc" != 0 ] && failed=1
   [ "$sched_rc" = 8 ] && paused=1
+  # Work --on-decision accepted although its reviewer said FAIL (#263) merged, but it is not a clean
+  # pass: the run exits 5, as for a failed review, and the summary lists it apart.
+  forge_policy_accepted_since "$PLAN" "$FORGE_RUN_STARTED" && failed=1
 
   forge_metric_phase verification
   # Counted after that phase call: a signal that arrived while it ran is handled only once it

@@ -37,7 +37,7 @@ class PolicyCase(split_fixtures.SplitCase):
 class AcceptTests(PolicyCase):
     def test_a_decision_stop_is_accepted_merged_and_reported_apart(self):
         p, r = self.stopped(run_flags=('--on-decision', 'accept'))
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
         self.assertEqual(self.status(p, 'd'), 'MERGED')
         self.assertEqual(self.status(p, 'c'), 'MERGED')                # its dependent ran after it
         self.assertEqual(self.calls().count('qa'), 4)                  # d's three reviews and c's: no planner
@@ -67,7 +67,7 @@ class AcceptTests(PolicyCase):
 
     def test_split_then_accept_with_no_planner_to_ask_accepts(self):
         p, r = self.stopped(run_flags=('--on-decision', 'split,accept'))
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
         self.assertEqual(self.status(p, 'd'), 'MERGED')
         self.assertIn('no planner to split it', self.task_out(p, 'd'))
         self.assertIn('by=forge', self.text(p, 'd', 'accepted.by'))
@@ -76,7 +76,7 @@ class AcceptTests(PolicyCase):
         p = self.planned('--dwarf-low', 'sol')
         self.scenario({'d.qa.*': {'verdict': 'FAIL', 'findings': SAME}, 'd.dwarf.2': {'content': 'try 2'}})
         r = self.forge('run', p, '--retry-failed', 1, '--on-decision', 'accept')
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
         self.assertEqual(self.status(p, 'd'), 'MERGED')
         self.assertIn('failed review with no automatic retry left', self.text(p, 'd', 'known_issues.md'))
         self.assertIn('accepted by --on-decision accept', r.stdout)
@@ -115,7 +115,7 @@ class SplitTests(PolicyCase):
         one = block(child('a', files=['a.txt', 'b.txt', 'd.txt']), reason='one change')
         p, r = self.stopped(more={'d.qa.4': {'findings': one, 'verdict': 'none'}},
                             run_flags=('--on-decision', 'split,accept', '--split-planner', 'sol'))
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
         self.assertEqual(self.status(p, 'd'), 'MERGED')
         self.assertEqual(self.node(p, 'd')['decision'], 'atomic')
         self.assertIn('by=forge', self.text(p, 'd', 'accepted.by'))

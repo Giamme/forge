@@ -512,7 +512,8 @@ choice, as every `NEEDS_DECISION` does. Its `decision.md` names the split among 
 by default a task that stops for one is split by the planner, and when no split is made (no planner,
 a limit, a planner that keeps it whole) or the split work still stops, its last reviewed attempt is
 accepted: merged, with the reviewer's findings recorded as known issues and the acceptance recorded
-as forge's, not yours. The run summary lists such tasks on their own. `--on-decision stop` keeps the
+as forge's, not yours. The run summary lists such tasks on their own, and the run exits `5`, as
+for a failed review, although their work merged. `--on-decision stop` keeps the
 old behaviour (wait), `split` or `accept` does only that step, and a profile can set
 `policy.on_decision`.
 
