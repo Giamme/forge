@@ -2137,7 +2137,7 @@ do_task_body() (
   # (invalidated, timed out, no changes) must not leave an earlier attempt's decision for the
   # next retry note or `accept` to read; prepare_retry has already carried it forward.
   rm -f "$tdir/qa.gate" "$tdir/known_issues.md" "$tdir/invalidated.reason" "$tdir/prereview.failed" \
-        "$tdir/bounced" "$tdir/message.failed"
+        "$tdir/bounced" "$tdir/message.failed" "$tdir/cutoff.failed"
 
   # The base is pinned per task on first creation and reused by every retry. The
   # integration branch moves as later waves land, so re-reading the run-level
@@ -2322,6 +2322,11 @@ do_task_body() (
       if grep -qxE 'class=(empty|cancelled)' "$tdir/dwarf.infra" 2>/dev/null; then
         infra_stop "$tdir" "$id" dwarf "$attempt"; return 8
       fi
+      # One that ran out of output room before it wrote anything (#277) was working: a failed
+      # attempt that a retry and the escalation policy can still move on, sent back with the reason.
+      if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
+        send_back_cutoff "$tdir" "$id"; return 1
+      fi
       echo FAIL > "$tdir/status"
       : > "$tdir/noretry"
       if [ "$is_script" = 1 ]; then
@@ -2346,6 +2351,10 @@ do_task_body() (
         # A retry its CLI cancelled before it changed anything did not keep the code on purpose.
         if grep -qx 'class=cancelled' "$tdir/dwarf.infra" 2>/dev/null; then
           infra_stop "$tdir" "$id" dwarf "$attempt"; return 8
+        fi
+        # Nor did one that ran out of output room before it wrote anything (#277).
+        if [ "$is_script" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
+          send_back_cutoff "$tdir" "$id"; return 1
         fi
         echo FAIL > "$tdir/status"
         : > "$tdir/noretry"

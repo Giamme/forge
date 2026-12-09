@@ -58,8 +58,9 @@ time order: an attempt that PASSed, then a merge that CONFLICTed, then a human `
 | `outcome` | integrated task, per horizon | written by `forge dataset outcomes`, which the end of every `run` and `integrate` also runs for its repository: how many of the lines a task added survive N days after it landed, and what reverted it |
 
 An attempt that forge sent back without a review keeps the status `FAIL` in the dataset, and
-`sent_back` says what sent it back (`prereview`, `bounce` or `message`). `attempts.tsv` names the
-`bounce` and `message` cases `BOUNCED` and `INCOMPLETE`; those two statuses exist only there. An
+`sent_back` says what sent it back (`prereview`, `bounce`, `message` or `cutoff`). `attempts.tsv` names
+the `bounce`, `message` and `cutoff` cases `BOUNCED`, `INCOMPLETE` and `CUTOFF`; those statuses exist
+only there. An
 attempt that stopped for the user's answer has the status `NEEDS_INPUT` in the dataset.
 
 A dispatch carries `session_id` and `session_continue`. `session_id` comes from the attempt
