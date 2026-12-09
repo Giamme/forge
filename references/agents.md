@@ -63,9 +63,11 @@ when updates exist: relay it as is.
 - `plan` exits 2 for an unknown agent or skill and 3 when a planned harness cannot honour an agent or a
   blocked skill. Relay the reason and the choices it prints (the agent's mode or fallback, the task's
   skills, or its model) and plan again once the user has chosen.
-- Live, only on the user's word: `forge control agent <plan> <task> NAME|none|inherit [--role qa]` and
-  `forge control skills <plan> <task> +S -S =S [--role qa] [--clear]`. They apply from the task's next
-  attempt and are logged in `control.log`; `forge control show` lists them.
+- Live, only on the user's word: `forge control agent <plan> <task> NAME|none|inherit [--role qa]`,
+  `forge control agents <plan> low|medium|high [--dwarf NAME] [--qa NAME]` (every task of that difficulty
+  not started yet) and `forge control skills <plan> <task> +S -S =S [--role qa] [--clear]`. They apply from
+  the task's next attempt and are logged in `control.log`; `forge control show` lists them. forge-ui's
+  Agents and Skills screens and a plan's Controls do the same from the page.
 
 ## Reporting
 
