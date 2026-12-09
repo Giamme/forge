@@ -147,9 +147,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
    each listed requirement (with `--planner`, re-dispatch with that file appended), then run `plan`
    once more; forge never sends the same thing back twice.
 4. After the run (the `run` that `auto` printed, or `auto --approved`), read `<plan>/results.tsv` and each
-   failed task's `qa.last`, and report as above. `auto --approved` defaults to `--on-decision split,accept`
-   (pass `-- --on-decision stop` when the user wants to decide): name every task the summary lists under
-   `accepted by --on-decision accept` as merged with its reviewer's findings still open.
+   failed task's `qa.last`, and report as above.
 
 The common invocation is `/forge "<goal>" --dwarf <spec> [--qa <spec>]`. Use
 [offline tests and evaluation cases](tests/README.md) when maintaining this skill.
