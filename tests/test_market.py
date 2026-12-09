@@ -191,6 +191,7 @@ class InstallTests(Market):
         entry = self.catalogue_entry('tidy')
         self.assertEqual(entry['source']['kind'], 'marketplace')
         self.assertEqual((entry['source']['commit'], entry['source']['version']), ('1' * 40, '1.0.0'))
+        self.assertEqual(entry['source']['name'], 'tidy')        # what forge-ui passes to update and remove
         self.assertLessEqual({'claude', 'codex', 'opencode'}, set(entry['harnesses']))
         self.assertIn('marketplace acme/skills 1.0.0', self.ok('list', '--no-project').stdout)
 

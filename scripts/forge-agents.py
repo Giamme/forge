@@ -2,7 +2,7 @@
 """forge agents: named agents, each a set of skills from the catalogue that forge loads into a run's
 dwarves or reviewers.
 
-  forge agents list [--json]
+  forge agents list [--json [--check]]
   forge agents show NAME [--json]
   forge agents create NAME [--description TEXT] [--skill S]... [--mode isolated|additive]
                       [--role dwarf|qa]... [--fallback refuse|additive]
@@ -10,6 +10,9 @@ dwarves or reviewers.
   forge agents edit NAME [the same flags; --skill replaces the list] [--add-skill S]... [--remove-skill S]...
   forge agents remove NAME [--level user|repo]
   forge agents check [NAME]... [--json]
+
+create, edit and remove take --json (forge-ui reads the outcome); --instructions-file - reads the
+instructions from stdin; --no-project leaves the repository's agents out.
 
 An agent is a Markdown file: <config home>/forge/agents/NAME.md (--level user, the default) or
 .forge/agents/NAME.md in the repository (--level repo, can be committed). A repository agent wins over a
@@ -37,7 +40,14 @@ def say_err(text: str) -> None:
 
 
 def repo_of(args) -> str | None:
+    if getattr(args, 'no_project', False):
+        return None
     return forge_skills.git_top(args.repo or os.getcwd())
+
+
+def emit(args, data: dict) -> None:
+    """The outcome of a change as one JSON object, for --json."""
+    print(json.dumps(data, indent=1, sort_keys=True))
 
 
 def where_text(agent: dict) -> str:
@@ -48,6 +58,8 @@ def where_text(agent: dict) -> str:
 def instructions_from(args) -> str | None:
     if args.instructions is not None and args.instructions_file:
         raise forge_agents.AgentError('--instructions or --instructions-file, not both')
+    if args.instructions_file == '-':
+        return sys.stdin.read()
     if args.instructions_file:
         try:
             return Path(args.instructions_file).read_text(encoding='utf-8')
@@ -67,7 +79,16 @@ def cmd_list(args) -> int:
     repo = repo_of(args)
     agents = forge_agents.load_all(repo)
     if args.json:
-        print(json.dumps({'repo': repo, 'agents': list(agents.values())}, indent=1, sort_keys=True))
+        # The user agents a repository agent of the same name hides, listed too: the repository's wins.
+        hidden = [dict(a, shadowed_by=agents[n]['path']) for n, a in forge_agents.user_agents().items()
+                  if n in agents and agents[n].get('level') == 'repo']
+        out = {'repo': repo, 'agents': list(agents.values()), 'shadowed': hidden}
+        if args.check:
+            cat = forge_agents.catalogue(repo=repo)
+            for agent in out['agents'] + out['shadowed']:
+                if not agent.get('error'):
+                    agent['check'] = forge_agents.check(agent, cat, rescan=False, repo=repo)
+        print(json.dumps(out, indent=1, sort_keys=True))
         return 0
     if not agents:
         print('No agents yet. `forge agents create NAME --skill S ...` makes one; `forge skills list` shows the skills.')
@@ -142,17 +163,27 @@ def cmd_show(args) -> int:
     return 1 if checked['errors'] else 0
 
 
-def save_checked(agent: dict, level: str, repo, verb: str) -> int:
+def save_checked(agent: dict, level: str, repo, verb: str, args=None) -> int:
+    if level == 'repo' and not repo:
+        say_err('a repository agent needs a repository: run this inside one, or pass --repo')
+        return 2
     checked = forge_agents.check(agent, repo=repo)
     if checked['errors']:
         say_err(f'{agent["name"]} not saved:')
         report(checked)
+        if getattr(args, 'json', False):   # the check on stdout too: forge-ui lists each error by its field
+            emit(args, {'ok': False, 'action': verb, 'agent': dict(agent, level=level), 'check': checked})
         return 2
     path = forge_agents.write(agent, forge_agents.level_dir(level, repo))
+    other = forge_agents.get(agent['name'], repo, level='user' if level == 'repo' else 'repo') if repo else None
+    if getattr(args, 'json', False):
+        saved = forge_agents.get(agent['name'], repo, level=level) or dict(agent, level=level, path=str(path))
+        emit(args, {'ok': True, 'action': verb, 'agent': saved, 'check': checked,
+                    'other': other['path'] if other else None, 'in_use': level if not other or level == 'repo' else 'repo'})
+        return 0
     print(f'forge agents: {verb} {agent["name"]} ({"repository" if level == "repo" else "user"} agent, '
           f'{forge_skills.short(str(path))})')
     report(checked, out=sys.stdout)
-    other = forge_agents.get(agent['name'], repo, level='user' if level == 'repo' else 'repo') if repo else None
     if other:
         winner = 'this one' if level == 'repo' else f'the repository agent at {forge_skills.short(other["path"])}'
         print(f'  note: there is also a {"user" if level == "repo" else "repository"} agent named '
@@ -172,7 +203,7 @@ def cmd_create(args) -> int:
         return 2
     agent = forge_agents.new(args.name, args.description or '', args.skill or [], args.mode or 'isolated',
                              args.role or [], args.fallback or 'refuse', instructions_from(args) or '')
-    return save_checked(agent, args.level, repo, 'created')
+    return save_checked(agent, args.level, repo, 'created', args)
 
 
 def cmd_edit(args) -> int:
@@ -212,7 +243,7 @@ def cmd_edit(args) -> int:
     if not changes:
         say_err(f'nothing to change: pass a flag (forge agents edit --help), or edit {agent["path"]}')
         return 2
-    return save_checked(agent, level, repo, 'saved')
+    return save_checked(agent, level, repo, 'saved', args)
 
 
 def cmd_remove(args) -> int:
@@ -226,8 +257,11 @@ def cmd_remove(args) -> int:
     except OSError as exc:
         say_err(f'cannot remove {agent["path"]}: {exc.strerror or exc}')
         return 1
-    print(f'forge agents: removed {args.name} ({where_text(agent)})')
     left = forge_agents.get(args.name, repo)
+    if getattr(args, 'json', False):
+        emit(args, {'ok': True, 'action': 'removed', 'agent': agent, 'in_use': left})
+        return 0
+    print(f'forge agents: removed {args.name} ({where_text(agent)})')
     if left:
         print(f'  note: the {"user" if left["level"] == "user" else "repository"} agent {args.name} at '
               f'{forge_skills.short(left["path"])} is the one in use now')
@@ -266,6 +300,7 @@ def main(argv=None) -> int:
 
     def common(p):
         p.add_argument('--repo', help='the repository whose .forge/agents count (default: the one you are in)')
+        p.add_argument('--no-project', action='store_true', help="leave any repository's agents out")
         return p
 
     def fields(p, editing=False):
@@ -279,11 +314,13 @@ def main(argv=None) -> int:
         p.add_argument('--fallback', choices=forge_agents.FALLBACKS,
                        help='where a harness cannot hide its own skills: refuse (default) or run additive')
         p.add_argument('--instructions', help='text given to the agent at the top of its prompt')
-        p.add_argument('--instructions-file', metavar='FILE', help='the instructions from a file')
+        p.add_argument('--instructions-file', metavar='FILE', help='the instructions from a file (- reads stdin)')
+        p.add_argument('--json', action='store_true', help='print the outcome as JSON')
         return p
 
     p = common(sub.add_parser('list', help='every agent and where it is kept'))
     p.add_argument('--json', action='store_true')
+    p.add_argument('--check', action='store_true', help="with --json: each agent's check against the catalogue")
     p.set_defaults(func=cmd_list)
     p = common(sub.add_parser('show', help='one agent: skills, where each is installed, harness support'))
     p.add_argument('name')
@@ -304,6 +341,7 @@ def main(argv=None) -> int:
     p = common(sub.add_parser('remove', help='delete an agent'))
     p.add_argument('name')
     p.add_argument('--level', choices=('user', 'repo'), help='which of two agents with the name (default: the one in use)')
+    p.add_argument('--json', action='store_true')
     p.set_defaults(func=cmd_remove)
     p = common(sub.add_parser('check', help='validate agents against the skill catalogue'))
     p.add_argument('names', nargs='*', metavar='NAME')

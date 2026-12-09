@@ -220,11 +220,31 @@ On a live run, or between runs, `forge control` changes a task's next attempt an
 
 ```bash
 forge control agent  PLAN TASK NAME|none|inherit [--role qa]    # the task's own agent (inherit: the plan's again)
+forge control agents PLAN TIER [--dwarf NAME] [--qa NAME]       # every not-started task of a tier gets it as its own
 forge control skills PLAN TASK +S -S =S [--role qa] [--clear]   # force, block, drop a line; --clear drops the role's lines
 ```
 
-`forge control show` lists each task's agent and skill changes under `agents and skills:` (`agents` in
-`--json`).
+`forge control agents` is to agents what `forge control models` is to models: each `low`, `medium` or
+`high` task that has not started gets the agent (`none`, `inherit`) as its own, and tasks already
+started keep theirs. `forge control show` lists each task's agent and skill changes under
+`agents and skills:` (`agents` in `--json`, with each tier's agents under `tiers`).
+
+## In forge-ui
+
+The same things have screens in [forge-ui](../ui/README.md), each change one call of the commands
+above, confirmed first:
+
+- **Skills** (`#/skills`): the catalogue's matrix, the skills each harness loads, where each came from,
+  with *Rescan*, *Update* and *Remove*; the *Marketplace* tab installs a skill after a dry run that
+  names every folder it would write.
+- **Agents** (`#/agents`): your agents and a repository's, an editor that picks the skills from the
+  catalogue, and *Delete*.
+- **A run's Controls**: a task's agent per role and its forced and blocked skills as chips, and
+  *Agents per difficulty* for the tasks that have not started. So an agent made on the Agents screen
+  runs a task without the terminal: choose it in the task's Controls, or for its difficulty.
+- **The inspector**: an attempt's *Agent and skills* (what `<role>.skills` recorded: each skill and how
+  it was given, what claude said it loaded, a blocked skill as blocked, not missing) and a task's
+  *Agents and skills*. Read-only and exported pages show these too, without the controls.
 
 ## `forge doctor`
 

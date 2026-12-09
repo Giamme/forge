@@ -191,6 +191,21 @@ press the button, with no dry run. The HTTP shapes are in
   A control that cannot apply (a budget with no live scheduler, a merged task) is disabled and
   says why. A task waiting `NEEDS_INPUT` is not *Retry now*: its answer field is described above
   and runs `forge control retry --answer`.
+- **Agents and skills of a task** (a plan's inspector): each role shows the agent it runs with and where that
+  comes from (set for the task, the plan's for its difficulty, or the plan's for every task), with a picker for
+  the task's own agent, *none* or *inherit* (`forge control agent`). The task's forced and blocked skills are
+  chips with a × that drops the line, and a field forces or blocks one more, for both roles or one
+  (`forge control skills`). The run's inspector adds **Agents per difficulty** for the tasks that have not
+  started (`forge control agents`). Each is confirmed first and applies at the task's next attempt. An
+  attempt's *Agent and skills* section shows what it really had (each skill and how it was given, what claude
+  said it loaded, a blocked skill as blocked, not missing), on read-only and exported pages too. See
+  [skills and agents](skills-and-agents.md#in-forge-ui).
+- **Skills (`#/skills`, `#/skills/market`) and Agents (`#/agents`):** the catalogue's matrix (which harness loads
+  each skill, where it came from), *Rescan*, *Update* and *Remove*, and the marketplace, where an install
+  dry-runs [`forge skills install`](skills-and-agents.md#the-marketplace) first and lists every folder it would
+  write, then asks. The Agents screen lists your agents and a repository's, edits them in a form whose skills
+  are picked from the catalogue (`forge agents create --force`), and deletes one after a confirm. Under
+  `--read-only` both screens show the same, without the buttons.
 - **Projects (`#/projects`):** one page per repository with its runs, every finding forge's reviews
   wrote about it (each attempt, final reviews, shadow reviews behind a toggle), and every memory forge
   keeps for it, whichever run or checkout they came from. Repeats across rounds are one row with a count.

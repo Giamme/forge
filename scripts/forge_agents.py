@@ -168,6 +168,11 @@ def _scan_level(folder: Path, level: str) -> dict:
     return found
 
 
+def user_agents() -> dict:
+    """name -> every user agent, shadowed or not."""
+    return _scan_level(user_dir(), 'user')
+
+
 def load_all(repo=None) -> dict:
     """name -> the agent in use, with `level` (repo or user) and, when a repository agent shadows a user
     agent of the same name, `shadows` (the user agent's path)."""

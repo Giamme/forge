@@ -361,3 +361,135 @@ test('a pin asks with the model the spec runs', () => {
   const p = C.prepare({ kind: 'pin', task: 'page', alias: 'sol', effort: 'xhigh', controls: show({ registry: REGISTRY }) });
   assert.match(p.confirm, /`sol:xhigh` \(gpt-6\.2-sol on codex\)/);
 });
+
+// #239: `forge control show --json` of a plan with agents (scripts/forge_skillset.py plan_view, forge-control.py tiers)
+const agentShow = () => {
+  const base = show();
+  const tasks = Object.fromEntries(Object.entries(base.tasks).map(([id, t]) => [id, { ...t, difficulty: { reader: 'high', page: 'high', graph: 'medium', docs: 'low' }[id] }]));
+  return show({
+    tasks,
+    agents: {
+      roles: { dwarf: { any: 'base', high: 'ui', low: '-' }, qa: { any: 'rev' } },
+      agents: { ui: { mode: 'isolated', fallback: 'refuse', roles: ['dwarf'], level: 'user', description: '', skills: ['pdf'] },
+        base: { mode: 'additive', fallback: 'refuse', roles: [], level: 'repo', description: '', skills: [] } },
+      tasks: {
+        page: { dwarf: { agent: 'front', from: 'task', forced: ['pdf'], blocked: ['docx'] }, qa: { agent: 'rev', from: 'role', forced: [], blocked: ['docx'] },
+          skills: ['dwarf:+pdf', '-docx', 'not a line', 7] },
+        docs: { dwarf: { agent: null, from: 'task', forced: [], blocked: [] }, qa: { agent: 'rev', from: 'role', forced: [], blocked: [] }, skills: [] },
+        graph: { dwarf: { agent: 'base', from: 'role', forced: [], blocked: [] }, qa: { agent: 'rev', from: 'role', forced: [], blocked: [] }, skills: [] },
+      },
+    },
+    tiers: { low: { tasks: 1, pending: 1, dwarf: [], qa: [], agents: { dwarf: ['none'], qa: ['rev', 3] } } },
+  });
+};
+
+test('a line of a task\'s skills file is a sign, a skill and maybe a role', () => {
+  assert.deepEqual(C.skillLine('+pdf'), { role: null, sign: '+', name: 'pdf', text: '+pdf' });
+  assert.deepEqual(C.skillLine(' qa:-acme:lint '), { role: 'qa', sign: '-', name: 'acme:lint', text: 'qa:-acme:lint' });
+  assert.deepEqual(C.skillLine('dwarf:+tdd#1a2b3c4d'), { role: 'dwarf', sign: '+', name: 'tdd#1a2b3c4d', text: 'dwarf:+tdd#1a2b3c4d' });
+  for (const wrong of ['pdf', '+', '-  ', 'ops:+pdf', '=pdf', '', null, undefined]) assert.equal(C.skillLine(wrong), null, String(wrong));
+});
+
+test('a task\'s agent per role: its own, else the tier\'s, else the role\'s, and where each comes from', () => {
+  const c = agentShow();
+  const page = C.agentState(c, 'page');
+  assert.equal(page.known, true);
+  assert.deepEqual(page.dwarf, { agent: 'front', from: 'task', forced: ['pdf'], blocked: ['docx'], plan: 'ui' }, 'plan: what it takes back on inherit');
+  assert.deepEqual(page.qa, { agent: 'rev', from: 'role', forced: [], blocked: ['docx'], plan: 'rev' });
+  assert.deepEqual(page.lines.map(l => l.text), ['dwarf:+pdf', '-docx'], 'what is not a line is left out');
+  assert.deepEqual(Object.keys(page.agents), ['ui', 'base']);
+  assert.equal(C.planAgent(c, 'docs', 'dwarf'), null, "a tier's `-` is no agent");
+  assert.equal(C.planAgent(c, 'graph', 'dwarf'), 'base', 'a tier without its own takes the role\'s');
+  assert.equal(C.planAgent(c, 'reader', 'dwarf'), 'ui');
+  assert.equal(C.planAgent(c, 'nope', 'qa'), 'rev');
+  assert.equal(C.planAgent(show(), 'page', 'dwarf'), null, 'a plan without agents');
+  const none = C.agentState(show(), 'page');
+  assert.equal(none.known, false);
+  assert.deepEqual(none.dwarf, { agent: null, from: null, forced: [], blocked: [], plan: null });
+  assert.deepEqual(none.lines, []);
+  assert.equal(C.agentChoice(page.dwarf), 'front');
+  assert.equal(C.agentChoice(C.agentState(c, 'docs').dwarf), 'none', 'set to none for the task');
+  assert.equal(C.agentChoice(page.qa), 'inherit');
+  assert.equal(C.fromText('task'), 'set for this task');
+  assert.equal(C.fromText('high'), "the plan's agent for high tasks");
+  assert.equal(C.fromText('role'), "the plan's agent for every task");
+  assert.equal(C.fromText(null), 'the plan names none');
+});
+
+test('the agents a role can take: one with errors is listed but not offered, one for the other role is left out', () => {
+  const listing = { agents: [
+    { name: 'ui', level: 'user', mode: 'isolated', roles: ['dwarf'], check: { errors: [], warnings: ['x'] } },
+    { name: 'rev', level: 'repo', mode: 'additive', roles: ['qa'], check: { errors: [] } },
+    { name: 'any', level: 'user', mode: 'additive', roles: [], check: { errors: ['skill nope is not in the catalogue'] } },
+    { name: 'broken', level: 'user', error: 'not JSON' },
+    { name: 'Bad Name', level: 'user' }, null, 'x',
+  ] };
+  assert.deepEqual(C.agentOptions(listing, 'dwarf'), [
+    { name: 'ui', ok: true, why: null, label: 'ui (isolated, yours)' },
+    { name: 'any', ok: false, why: 'skill nope is not in the catalogue', label: 'any (additive, yours) · has errors' },
+    { name: 'broken', ok: false, why: 'not JSON', label: 'broken (isolated, yours) · has errors' },
+  ]);
+  assert.deepEqual(C.agentOptions(listing, 'qa').map(o => [o.name, o.ok]), [['rev', true], ['any', false], ['broken', false]]);
+  assert.equal(C.agentOptions(listing, 'qa')[0].label, 'rev (additive, this repository)');
+  assert.deepEqual(C.agentOptions(null, 'qa'), []);
+  assert.deepEqual(C.tierAgents(agentShow(), 'low'), { dwarf: ['none'], qa: ['rev'] });
+  assert.deepEqual(C.tierAgents(agentShow(), 'high'), { dwarf: [], qa: [] });
+  assert.deepEqual(C.skillNamesOf({ skills: [{ name: 'pdf' }, { name: 'docx' }, { name: 'pdf' }, { id: 'x' }, null] }), ['docx', 'pdf']);
+  assert.deepEqual(C.skillNamesOf(null), []);
+});
+
+test('an agent change for a task becomes its body and says when it takes effect', () => {
+  const p = C.prepare({ kind: 'agent', task: 'page', role: 'dwarf', agent: ' ui ' });
+  assert.deepEqual(p.body, { action: 'agent', task: 'page', agent: 'ui', role: 'dwarf' });
+  assert.equal(p.confirm, "Run task `page`'s implementer with agent `ui`? Takes effect at its next attempt");
+  assert.equal(C.prepare({ kind: 'agent', task: 'page', role: 'qa', agent: 'none' }).confirm, "Run task `page`'s reviewer without an agent? Takes effect at its next attempt");
+  assert.equal(C.prepare({ kind: 'agent', task: 'page', role: 'dwarf', agent: 'inherit', plan: 'ui' }).confirm,
+    "Drop task `page`'s implementer's own agent? It takes the plan's (`ui`). Takes effect at its next attempt");
+  assert.match(C.prepare({ kind: 'agent', task: 'page', role: 'dwarf', agent: 'inherit' }).confirm, /the plan's \(none\)/);
+  for (const bad of [{ role: 'dwarf', agent: 'Bad' }, { role: 'ops', agent: 'ui' }, { role: 'dwarf', agent: '' }, { role: 'dwarf', agent: '-' }]) {
+    assert.equal(C.prepare({ kind: 'agent', task: 'page', ...bad }).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(C.prepare({ kind: 'agent', role: 'dwarf', agent: 'ui' }).ok, false, 'no task');
+});
+
+test('agents per difficulty become their body and ask with the count of tasks not started', () => {
+  const p = C.prepare({ kind: 'agents', tier: 'low', dwarf: 'ui', qa: 'none', pending: 3 });
+  assert.deepEqual(p.body, { action: 'agents', tier: 'low', dwarf: 'ui', qa: 'none' });
+  assert.equal(p.confirm, 'Use agent `ui` for the implementer and no agent for the reviewer in the 3 low tasks that have not started? '
+    + 'Each gets it as its own; takes effect when each task starts, and started tasks keep theirs');
+  assert.deepEqual(C.prepare({ kind: 'agents', tier: 'high', qa: 'inherit', pending: 1 }).body, { action: 'agents', tier: 'high', qa: 'inherit' });
+  assert.match(C.prepare({ kind: 'agents', tier: 'high', qa: 'inherit', pending: 1 }).confirm, /^Use the plan's agent for the reviewer in the 1 high task that has not started\?/);
+  assert.equal(C.prepare({ kind: 'agents', tier: 'low' }).ok, false, 'nothing chosen');
+  assert.equal(C.prepare({ kind: 'agents', tier: 'huge', dwarf: 'ui' }).ok, false);
+  assert.equal(C.prepare({ kind: 'agents', tier: 'low', qa: 'Rev!' }).ok, false);
+  assert.equal(C.savedText({ ok: true, changed: { action: 'agents', key: 'low', value: 'dwarf=ui', previous: null }, tasks: [], applies: 'x' }),
+    'Nothing changed: every task of the tier that has not started already had it.');
+  assert.equal(C.savedText({ ok: true, changed: { action: 'agents', key: 'low', value: 'dwarf=ui', previous: null }, tasks: [{ task: 'docs' }], applies: 'when each task starts' }),
+    'Saved. Applies when each task starts.');
+});
+
+test('a task\'s skills become one body: forced, blocked and dropped lines, a role, or a clear', () => {
+  const p = C.prepare({ kind: 'skills', task: 'page', force: ['pdf', ' pdf ', 'acme:lint'], block: ['docx'], drop: [], role: 'dwarf' });
+  assert.deepEqual(p.body, { action: 'skills', task: 'page', force: ['pdf', 'acme:lint'], block: ['docx'], role: 'dwarf' });
+  assert.equal(p.confirm, "For task `page`'s implementer: force `pdf`, `acme:lint`, block `docx`? Takes effect at its next attempt; a block beats a force");
+  assert.deepEqual(C.prepare({ kind: 'skills', task: 'page', drop: ['x'] }).body, { action: 'skills', task: 'page', drop: ['x'] });
+  assert.equal(C.prepare({ kind: 'skills', task: 'page', clear: true }).confirm, 'For task `page`: clear its lines? Takes effect at its next attempt');
+  assert.deepEqual(C.prepare({ kind: 'skills', task: 'page', clear: true, role: 'qa' }).body, { action: 'skills', task: 'page', role: 'qa', clear: true });
+  assert.deepEqual(C.prepare({ kind: 'skills', task: 'page', force: ['tdd#1a2b3c4d'] }).body.force, ['tdd#1a2b3c4d'], 'a skill id from the catalogue');
+  for (const bad of [{}, { force: ['two words'] }, { block: ['#1a2b3c4d'] }, { force: ['a,b'] }, { force: ['pdf'], role: 'ops' },
+    { force: Array.from({ length: 33 }, (_, i) => 's' + i) }]) {
+    assert.equal(C.prepare({ kind: 'skills', task: 'page', ...bad }).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(C.prepare({ kind: 'skills', force: ['pdf'] }).ok, false, 'no task');
+});
+
+test('the change log names agent and skill changes', () => {
+  assert.deepEqual(C.logLine({ at: 5, actor: 'ui', action: 'agent', task: 'page', key: 'agent.dwarf', value: 'ui', previous: null }),
+    { who: 'ui', what: 'Agent · implementer · page', from: "plan's", to: 'ui', at: 5 });
+  assert.equal(C.logLine({ actor: 'cli', action: 'agent', task: 'page', key: 'agent.qa', value: '-', previous: 'rev' }).to, 'none');
+  assert.equal(C.logLine({ actor: 'cli', action: 'agent', task: 'page', key: 'agent.qa', value: '-', previous: 'rev' }).what, 'Agent · reviewer · page');
+  assert.deepEqual(C.logLine({ at: 6, actor: 'ui', action: 'agents', task: null, key: 'low', value: 'dwarf=ui;qa=none', previous: null }),
+    { who: 'ui', what: 'Agents · low', from: 'unset', to: 'dwarf=ui;qa=none', at: 6 });
+  assert.deepEqual(C.logLine({ at: 7, actor: 'ui', action: 'skills', task: 'page', key: 'skills', value: '+pdf -docx', previous: null }),
+    { who: 'ui', what: 'Skills · page', from: 'none', to: '+pdf -docx', at: 7 });
+});

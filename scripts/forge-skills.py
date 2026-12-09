@@ -45,6 +45,8 @@ import forge_skills  # noqa: E402
 def repo_for(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
+    if getattr(args, 'as_saved', False):   # the repository the saved catalogue covers, if any (forge-ui)
+        return (forge_skills.load() or {}).get('repo')
     return forge_skills.git_top(args.repo or os.getcwd())
 
 
@@ -456,6 +458,7 @@ def main(argv=None) -> int:
     def common(p):
         p.add_argument('--repo', help='the repository whose own skills folders count (default: the one you are in)')
         p.add_argument('--no-project', action='store_true', help="leave the repository's own skills folders out")
+        p.add_argument('--as-saved', action='store_true', help='the project folders the saved catalogue covers, if any')
         return p
 
     p = common(sub.add_parser('scan', help='rebuild the catalogue and print it'))

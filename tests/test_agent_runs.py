@@ -238,6 +238,37 @@ class ControlTests(AgentRunBase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn('unknown skill no-such-skill', bad.stderr)
 
+    def test_agents_for_a_tier_change_only_the_tasks_not_started(self):
+        self.agent()
+        (self.plan / 'tasks.tsv').write_text('a\t-\tlow\tsrc\tsol\topus\tFirst\n'
+                                             'b\t-\tlow\tsrc\tsol\topus\tSecond\n'
+                                             'c\t-\thigh\tsrc\tsol\topus\tThird\n')
+        for task in ('b', 'c'):
+            (self.plan / 'tasks' / task).mkdir(parents=True)
+        (self.plan / 'tasks' / 'b' / 'status').write_text('RUNNING\n')
+        done = self.control('agents', self.plan, 'low', '--dwarf', 'ui', '--qa', 'none', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        answer = json.loads(done.stdout)
+        self.assertEqual(answer['tasks'], [{'task': 'a', 'dwarf': [None, 'ui'], 'qa': [None, '-']}])
+        self.assertEqual(answer['kept'], {'b': 'RUNNING'})
+        self.assertEqual((self.plan / 'tasks' / 'a' / 'agent').read_text(), 'dwarf=ui\nqa=-\n')
+        self.assertFalse((self.plan / 'tasks' / 'b' / 'agent').exists())     # started: keeps what it had
+        self.assertFalse((self.plan / 'tasks' / 'c' / 'agent').exists())     # another tier
+        self.assertEqual(answer['controls']['agents']['tasks']['a']['dwarf'], {'agent': 'ui', 'from': 'task',
+                                                                             'forced': [], 'blocked': []})
+        self.assertIn('ui', json.loads((self.plan / 'agents.json').read_text())['agents'])
+        # the tier's not-started tasks (only a): what the page's tier row shows
+        self.assertEqual(answer['controls']['tiers']['low']['agents'], {'dwarf': ['ui'], 'qa': ['none']})
+        self.assertEqual(answer['controls']['tiers']['high']['agents'], {'dwarf': ['none'], 'qa': ['none']})
+        log = [json.loads(line) for line in (self.plan / 'control.log').read_text().splitlines()]
+        self.assertEqual((log[-1]['action'], log[-1]['key'], log[-1]['tasks']), ('agents', 'low', ['a']))
+        self.assertEqual(self.control('agents', self.plan, 'low', '--dwarf', 'inherit', '--qa', 'inherit').returncode, 0)
+        self.assertFalse((self.plan / 'tasks' / 'a' / 'agent').exists())
+        bad = self.control('agents', self.plan, 'low', '--dwarf', 'ghost')
+        self.assertEqual(bad.returncode, 2, bad.stdout)
+        self.assertIn('no agent named ghost', bad.stderr)
+        self.assertEqual(self.control('agents', self.plan, 'huge', '--dwarf', 'ui').returncode, 2)
+
     def test_show_has_no_agents_for_a_plan_without_them(self):
         shown = json.loads(self.control('show', self.plan, '--json').stdout)
         self.assertIsNone(shown['agents'])

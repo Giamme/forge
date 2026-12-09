@@ -977,6 +977,8 @@ window.ForgePanel = (() => {
       const cause = RM.causeLabel(m.cause);
       ms.append(el('p', `moved sideways: ${display(m.role)} ${display(m.from)} → ${display(m.to)}${cause ? ` (${cause})` : ''} · attempt ${display(m.attempt)} · ${time(m.at)}`, 'muted'));
     }
+    // its agent per role and its own forced and blocked skills (#239), read-only: the controls change them
+    if (!solo && window.ForgeSkillsInfo && detail.data && detail.data.agents) window.ForgeSkillsInfo.taskSection(host, detail.data.agents);
     controlsSection(host, ctx, task);
 
     // timings
@@ -1089,6 +1091,8 @@ window.ForgePanel = (() => {
     if (!e) { loading(host, entry, 'this execution'); return; }
     const ms = section(host, 'Model');
     fields(ms, modelFields(e.model));
+    // the agent and skills it ran with (#239): what was given, how, what the harness said it loaded, what was blocked
+    if (window.ForgeSkillsInfo && entry.data && entry.data.skills) window.ForgeSkillsInfo.attemptSection(host, entry.data.skills);
     const ts = section(host, 'Timings');
     const running = e.state === 'running';
     fields(ts, [['Started', time(e.started)], ['Ended', running ? 'running' : time(e.ended)], ['Duration', RM.fmtDur(e.duration_s ?? (running && num(e.started) !== null ? now - e.started : null))],

@@ -180,6 +180,60 @@ class LevelTests(AgentHome):
         self.assertIn('unknown skill ghost', data['broken']['errors'][0])
 
 
+class JsonTests(AgentHome):
+    """What forge-ui's Agents screen reads (#239): list --json --check, the outcome of a change as JSON, and
+    instructions on stdin."""
+
+    def test_create_with_json_prints_the_saved_agent_and_its_check(self):
+        done = subprocess.run([sys.executable, str(CLI), 'create', 'ui', '--skill', 'impeccable', '--role', 'dwarf',
+                               '--instructions-file', '-', '--json', '--no-project'], env=self.env, cwd=str(self.repo),
+                              input='Keep it small.\n--force is just text.\n', capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        data = json.loads(done.stdout)
+        self.assertEqual((data['ok'], data['action'], data['agent']['name'], data['agent']['level']), (True, 'created', 'ui', 'user'))
+        self.assertEqual(data['agent']['instructions'], 'Keep it small.\n--force is just text.')
+        self.assertEqual(data['check']['errors'], [])
+        self.assertEqual((data['other'], data['in_use']), (None, 'user'))
+
+    def test_a_refused_save_prints_its_check_on_stdout_too(self):
+        done = self.cli('create', 'ui', '--skill', 'impecable', '--json')
+        self.assertEqual(done.returncode, 2)
+        data = json.loads(done.stdout)
+        self.assertEqual((data['ok'], data['agent']['name']), (False, 'ui'))
+        self.assertIn('impecable', data['check']['errors'][0])
+        self.assertIn('not saved', done.stderr)
+        self.assertFalse((self.config / 'forge' / 'agents' / 'ui.md').exists())
+        self.assertEqual(self.cli('create', 'ui', '--level', 'repo', '--no-project', '--json').returncode, 2,
+                         'a repository agent needs a repository')
+
+    def test_list_json_checks_each_agent_and_names_the_user_agents_the_repository_hides(self):
+        self.assertEqual(self.cli('create', 'ui', '--skill', 'impeccable').returncode, 0)
+        self.assertEqual(self.cli('create', 'ui', '--skill', 'pdf#' + '0' * 8, '--level', 'repo').returncode, 2)
+        self.assertEqual(self.cli('create', 'ui', '--skill', 'make-interfaces-feel-better', '--level', 'repo').returncode, 0)
+        (self.config / 'forge' / 'agents' / 'ghost.md').write_text('---\nname: ghost\nskills: [ghost]\n---\n')
+        listed = json.loads(self.cli('list', '--json', '--check').stdout)
+        self.assertEqual(listed['repo'], str(self.repo.resolve()))
+        agents = {a['name']: a for a in listed['agents']}
+        self.assertEqual((agents['ui']['level'], agents['ui']['check']['errors']), ('repo', []))
+        self.assertIn('unknown skill ghost', agents['ghost']['check']['errors'][0])
+        self.assertEqual([(a['name'], a['level']) for a in listed['shadowed']], [('ui', 'user')])
+        self.assertTrue(listed['shadowed'][0]['shadowed_by'].endswith(os.path.join('.forge', 'agents', 'ui.md')))
+        mine = json.loads(self.cli('list', '--json', '--no-project').stdout)
+        self.assertEqual((mine['repo'], mine['shadowed']), (None, []))
+        self.assertEqual(sorted((a['name'], a['level']) for a in mine['agents']), [('ghost', 'user'), ('ui', 'user')])
+        self.assertNotIn('check', mine['agents'][0], 'only with --check')
+
+    def test_remove_with_json_says_which_agent_is_in_use_now(self):
+        self.cli('create', 'ui', '--skill', 'impeccable')
+        self.cli('create', 'ui', '--skill', 'make-interfaces-feel-better', '--level', 'repo')
+        done = self.cli('remove', 'ui', '--level', 'repo', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        data = json.loads(done.stdout)
+        self.assertEqual((data['ok'], data['action'], data['agent']['level']), (True, 'removed', 'repo'))
+        self.assertEqual(data['in_use']['level'], 'user')
+        self.assertFalse((self.repo / '.forge' / 'agents' / 'ui.md').exists())
+
+
 class LauncherTests(AgentHome):
     def test_launcher_routes_agents(self):
         done = subprocess.run(['bash', str(ROOT / 'forge'), 'agents', 'list'], env=self.env, cwd=str(self.repo),

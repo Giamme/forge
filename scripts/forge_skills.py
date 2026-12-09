@@ -732,7 +732,9 @@ def installed_harnesses(env=None) -> dict:
 def _source(install: dict, info: dict) -> dict:
     if info.get('manifest'):
         manifest = info['manifest']
-        return {'kind': 'marketplace', 'source': manifest.get('source'), 'repo': manifest.get('repo'),
+        # name: the marketplace's name for it (forge skills update NAME), which its SKILL.md may not use
+        return {'kind': 'marketplace', 'name': manifest.get('name'), 'market': manifest.get('market'),
+                'source': manifest.get('source'), 'repo': manifest.get('repo'),
                 'commit': manifest.get('commit'), 'version': manifest.get('version'),
                 'license': manifest.get('license'), 'installed_at': manifest.get('installed_at')}
     plugin = next((r for r in install['readers'] if r.get('plugin')), None)

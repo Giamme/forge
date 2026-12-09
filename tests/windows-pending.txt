@@ -285,3 +285,8 @@ ui:test_decomposition
 # skills and agents (#238, #234), written after the first Windows runs and never run there: they stage skill
 # folders with links (a junction or a copy on Windows) and compare the paths those point at
 forge:test_skillsets.PrepareTests
+
+# skills and agents in forge-ui (#239), written after the first Windows runs and never run there: the routes call
+# a fake forge CLI (a #! script), and the agents JSON tests compare repository paths as text
+ui:test_skills_api
+forge:test_agents.JsonTests
