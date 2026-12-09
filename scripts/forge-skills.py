@@ -100,6 +100,25 @@ def cmd_doctor(args) -> int:
             print(f'skills       could not scan the skills folders: {exc}')
             return 0
     print('\n'.join(forge_skills.doctor_lines(catalogue, live=live)))
+    try:
+        import forge_agents
+        import forge_skillset
+        agents = forge_agents.load_all(repo_for(args))
+        if agents:
+            broken = [n for n, a in agents.items() if forge_agents.check(a, catalogue, rescan=False)['errors']]
+            levels = {}
+            for agent in agents.values():
+                levels[agent.get('level')] = levels.get(agent.get('level'), 0) + 1
+            where = ', '.join(f'{n} {"repository" if lvl == "repo" else "user"}' for lvl, n in sorted(levels.items()))
+            text = f'{len(agents)} ({where})'
+            if broken:
+                text += f'; with problems: {", ".join(broken)} (forge agents check)'
+            print(f'agents       {text}')
+        else:
+            print('agents       none yet: `forge agents create NAME --skill S` makes one (optional)')
+        print('\n'.join(forge_skillset.doctor_lines()))
+    except Exception as exc:  # noqa: BLE001 - doctor reports, it never fails on this
+        print(f'agents       could not read the agents: {exc}')
     return 0
 
 

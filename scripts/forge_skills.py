@@ -414,10 +414,20 @@ def _dir(env, var, default: Path) -> Path:
     return Path(value).expanduser() if value else default
 
 
+def home_of(env=None) -> Path:
+    """The home folder of an environment: its HOME (USERPROFILE first on Windows), else this process's."""
+    if env is None or env is os.environ:
+        return Path.home()
+    for key in (('USERPROFILE', 'HOME') if os.name == 'nt' else ('HOME',)):
+        if env.get(key):
+            return Path(env[key])
+    return Path.home()
+
+
 def harness_dirs(env=None, home=None) -> dict:
     """The config folders the harnesses and their env overrides point at."""
     env = os.environ if env is None else env
-    home = Path(home) if home else Path.home()
+    home = Path(home) if home else home_of(env)
     xdg = env.get('XDG_CONFIG_HOME') or ''
     return {
         'home': home,
@@ -874,14 +884,20 @@ def unseen(catalogue: dict) -> list:
 
 
 def short(p: str | None, home: str | None = None) -> str:
+    """p with the home folder as ~. Resolved paths (macOS's /private/var, a linked home) count too."""
     if not p:
         return ''
     home = home or str(Path.home())
-    if p == home:
-        return '~'
-    for sep in ('/', os.sep):
-        if p.startswith(home + sep):
-            return '~' + p[len(home):]
+    homes = [home]
+    real = os.path.realpath(home)
+    if real != home:
+        homes.append(real)
+    for h in homes:
+        if p == h:
+            return '~'
+        for sep in ('/', os.sep):
+            if p.startswith(h + sep):
+                return '~' + p[len(h):]
     return p
 
 

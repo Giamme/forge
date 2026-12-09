@@ -87,6 +87,18 @@ class ShowTests(HandoffCase):
         self.assertIn('live, pid %d' % os.getpid(), text)
         self.assertIn('schedule.holder: run', text)
 
+    def test_a_tasks_own_agent_and_skills(self):
+        plan = self.make([('a', 'MERGED'), ('b', 'PENDING')])
+        (plan / 'tasks' / 'b' / 'agent').write_text('dwarf=ui\nqa=-\n')
+        (plan / 'tasks' / 'b' / 'skills').write_text('+pdf\nqa:-docx\n')
+        (plan / 'agents.json').write_text('{"roles": {"dwarf": {"any": "ui"}}}\n')
+        tasks = {t['id']: t for t in self.data(plan)['tasks']}
+        self.assertNotIn('agent', tasks['a'])
+        self.assertEqual((tasks['b']['agent'], tasks['b']['skills']), ('dwarf=ui qa=-', '+pdf qa:-docx'))
+        text = self.run_cli(str(plan)).stdout
+        self.assertIn('agent dwarf=ui qa=-  skills +pdf qa:-docx', text)
+        self.assertIn('agents.json', text)
+
     def test_run_section_and_text_order(self):
         plan = self.make()
         data = self.data(plan)

@@ -88,7 +88,7 @@ OPTION_FILES = (
     'reviewer_session_tasks', 'implementer_session', 'fast', 'pre_review_tests', 'pre_review_parallel',
     'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd', 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa',
     'shadow_qa', 'shadow_rate', 'explore', 'escalate_after', 'retry_per_model', 'fail_first',
-    'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json',
+    'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json', 'agents.json',
     # What a plan made before forge 0.23 has instead (forge_legacy.py): its tier pools and its Fractal choice.
     'fractal-routing.json', 'fractal-selection.json',
     'qa-routing.json', 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
@@ -281,7 +281,13 @@ def tasks_section(plan):
         else:
             words = (plan.read(f'tasks/{task}/status') or '').split()
             status = words[0] if words else 'PENDING'
-        rows.append(dict(id=task, status=status, dwarf=(cols[4].strip() or None) if len(cols) > 4 else None))
+        row = dict(id=task, status=status, dwarf=(cols[4].strip() or None) if len(cols) > 4 else None)
+        # The task's own agent and skill changes (#238, #234), as `forge control agent` and `skills` left them.
+        for key, name in (('agent', 'agent'), ('skills', 'skills')):
+            lines = [x.strip() for x in (plan.read(f'tasks/{task}/{name}') or '').splitlines() if x.strip()]
+            if lines:
+                row[key] = ' '.join(lines)
+        rows.append(row)
     return rows
 
 
@@ -519,7 +525,8 @@ def render(data):
             subtasks_of(row['id'], depth + 1)
 
     for task in data['tasks']:
-        out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}')
+        extra = ''.join(f'  {key} {task[key]}' for key in ('agent', 'skills') if task.get(key))
+        out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}{extra}')
         subtasks_of(task['id'], 1)
     if not data['tasks']:
         out.append('  (none)')

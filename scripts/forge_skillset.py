@@ -1,0 +1,703 @@
+"""The exact skill set of one attempt (#238, #234): which skills a dwarf or reviewer gets, how each
+harness is given them, and the record of what it had.
+
+A plan names agents per role, per difficulty tier and per task (<plan>/agents.json, frozen at `plan`;
+<plan>/tasks/<id>/agent), and a task can force or block single skills (<plan>/tasks/<id>/skills). At
+dispatch the runner turns that into a spec (spec()), and forge-dispatch.sh hands the spec to prepare(),
+which builds a skills folder for the attempt outside the worktree, writes the harness's arguments and
+environment, puts the agent's instructions and any inlined skill at the top of the prompt, and records
+it all in <run dir>/<role>.skills. With no agent and no forced or blocked skill none of this runs: the
+argv and the prompt are what they were.
+
+How each harness takes a skill set for one invocation (probed offline with the real CLIs, 2026-12-09;
+grok and antigravity from their docs):
+
+  harness      add skills for one run                        hide its own skills
+  claude       --add-dir <stage> (<stage>/.claude/skills)     --settings: skillOverrides off, plugins off,
+                                                              disableBundledSkills
+  openclaude   --add-dir <stage> (<stage>/.openclaude/skills) no: isolated is refused or runs additive
+  codex        no per-run folder: SKILL.md inlined            -c skills.config=[{name, enabled=false}],
+                                                              -c skills.bundled.enabled=false
+  opencode     OPENCODE_CONFIG_CONTENT skills.paths           permission.skill: * deny, the agent's allow
+  antigravity  inlined                                        no
+  grok         inlined                                        no
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_agents  # noqa: E402
+import forge_posix  # noqa: E402
+import forge_skills  # noqa: E402
+
+VERSION = 1
+TIERS = ('high', 'medium', 'low')
+ROLES = ('dwarf', 'qa')
+# harness: (how skills are added for one run, whether its own skills can be hidden, evidence)
+SUPPORT = {
+    'claude': ('native', True, 'probed claude 2.1.337'),
+    'openclaude': ('native', False, 'probed openclaude 0.32.0'),
+    'codex': ('inline', True, 'probed codex 0.175.0'),
+    'opencode': ('native', True, 'probed opencode 1.19.6'),
+    'antigravity': ('inline', False, 'docs'),
+    'grok': ('inline', False, 'docs'),
+}
+INLINE_MAX_DEFAULT = 48 << 10
+# Skills claude 2.1.337 keeps on with disableBundledSkills (probed); an isolated agent switches them off
+# by name too. What a claude attempt really loaded is in its record either way (`loaded`, `unexpected`).
+CLAUDE_BUILTIN_ON = ('doctor', 'plugin-authoring')
+AGENTS_FILE = 'agents.json'
+
+
+class Refused(Exception):
+    """The attempt cannot have the skill set it asks for on this harness; nothing was started."""
+
+
+def inline_max() -> int:
+    try:
+        return max(0, int(os.environ.get('FORGE_SKILLS_INLINE_MAX') or INLINE_MAX_DEFAULT))
+    except ValueError:
+        return INLINE_MAX_DEFAULT
+
+
+# --- what a harness can do ---------------------------------------------------------------
+
+def decide(harness: str, mode: str, fallback: str, blocked: bool = False):
+    """(mode used, note): how an agent in `mode` runs on `harness`. Raises Refused when it cannot.
+    blocked: some skills must be kept away, which needs a harness that can hide skills."""
+    adds, hides, _evidence = SUPPORT[harness]
+    if mode == 'isolated' and not hides:
+        if fallback == 'additive' and not blocked:
+            return 'additive', f'{harness} cannot hide its own skills, so this isolated agent runs additive (fallback)'
+        raise Refused(f'{harness} cannot hide its own skills, so an isolated agent cannot run there '
+                      '(give the agent fallback: additive, make it additive, or pick another harness)')
+    if blocked and not hides:
+        raise Refused(f'{harness} cannot hide a skill it loads, so a blocked skill cannot be kept away there')
+    return mode, None
+
+
+def support_text(harness: str, mode: str, fallback: str = 'refuse') -> str:
+    adds, hides, evidence = SUPPORT[harness]
+    how = 'its skills loaded natively' if adds == 'native' else 'its skills inlined into the prompt'
+    if harness == 'codex':
+        how = "skills codex has loaded natively, the rest inlined"
+    docs = ' (from its docs)' if evidence == 'docs' else ''
+    try:
+        used, note = decide(harness, mode, fallback)
+    except Refused:
+        return f'refused: cannot hide its own skills{docs}'
+    if note:
+        return f'runs additive (fallback): {how}{docs}'
+    if used == 'isolated':
+        return f'isolated: {how}, its own skills hidden{docs}'
+    return f'additive: {how}{docs}'
+
+
+def support_rows(agent: dict) -> list:
+    return [(h, support_text(h, agent.get('mode') or 'isolated', agent.get('fallback') or 'refuse'))
+            for h in forge_skills.HARNESSES]
+
+
+def doctor_lines() -> list:
+    lines = ['agents       harness      additive                 isolated']
+    for harness in forge_skills.HARNESSES:
+        adds, hides, evidence = SUPPORT[harness]
+        add = 'yes (native)' if adds == 'native' else 'yes (inlined SKILL.md)'
+        if harness == 'codex':
+            add = 'yes (native or inlined)'
+        iso = 'yes' if hides else 'no (refused or runs additive)'
+        docs = '   from its docs' if evidence == 'docs' else ''
+        lines.append(f'             {harness:<12} {add:<24} {iso}{docs}')
+    return lines
+
+
+# --- the plan's agents --------------------------------------------------------------------
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def load_plan(plan) -> dict:
+    data = _read_json(Path(plan) / AGENTS_FILE)
+    data.setdefault('version', VERSION)
+    data.setdefault('roles', {})
+    data.setdefault('agents', {})
+    data.setdefault('skills', {})
+    return data
+
+
+def save_plan(plan, data: dict) -> None:
+    _write_atomic(Path(plan) / AGENTS_FILE, json.dumps(data, indent=1, sort_keys=True) + '\n')
+
+
+def task_file(plan, task: str, name: str) -> Path:
+    return Path(plan) / 'tasks' / task / name
+
+
+def read_task_agents(plan, task: str) -> dict:
+    """{role: name or '-'} from <plan>/tasks/<id>/agent (lines `dwarf=ui`, `qa=-`)."""
+    found = {}
+    try:
+        lines = task_file(plan, task, 'agent').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        role, _, name = line.strip().partition('=')
+        if role in ROLES and name.strip():
+            found[role] = name.strip()
+    return found
+
+
+def write_task_agents(plan, task: str, values: dict) -> None:
+    path = task_file(plan, task, 'agent')
+    lines = [f'{role}={values[role]}' for role in ROLES if values.get(role)]
+    if not lines:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return
+    _write_atomic(path, '\n'.join(lines) + '\n')
+
+
+def parse_skill_lines(lines) -> list:
+    """[(role or None, '+' or '-', skill)] from a task's skills file: `+pdf`, `-docx`, `qa:+lint`."""
+    out = []
+    for raw in lines:
+        # a comment starts with # at the start of the line or after a space; a skill id has one inside (pdf#1a2b3c4d)
+        line = re.sub(r'(^|\s)#.*', '', raw).strip()
+        if not line:
+            continue
+        role = None
+        head, sep, rest = line.partition(':')
+        if sep and head in ROLES and rest[:1] in ('+', '-'):
+            role, line = head, rest.strip()
+        if line[:1] not in ('+', '-') or not line[1:].strip():
+            raise ValueError(f'{raw.strip()!r}: write +SKILL to force it or -SKILL to block it '
+                             '(dwarf: or qa: in front for one role)')
+        out.append((role, line[0], line[1:].strip()))
+    return out
+
+
+def read_task_skills(plan, task: str) -> list:
+    try:
+        lines = task_file(plan, task, 'skills').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return []
+    return parse_skill_lines(lines)
+
+
+def write_task_skills(plan, task: str, entries: list) -> None:
+    path = task_file(plan, task, 'skills')
+    if not entries:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return
+    lines = [f'{role + ":" if role else ""}{sign}{name}' for role, sign, name in entries]
+    _write_atomic(path, '\n'.join(lines) + '\n')
+
+
+def skill_changes(entries: list, role: str):
+    """(forced, blocked) for one role: role-less entries count for both, and a block beats a force (#234)."""
+    forced, blocked = [], []
+    for entry_role, sign, name in entries:
+        if entry_role in (None, role):
+            target = blocked if sign == '-' else forced
+            if name not in target:
+                target.append(name)
+    return [n for n in forced if n not in blocked], blocked
+
+
+def tasks_of(plan) -> list:
+    import forge_decompose
+    return forge_decompose.read_rows(plan)
+
+
+def agent_for(plan, task: str, role: str, data: dict | None = None, row: dict | None = None):
+    """(agent name or None, where it came from: task, the tier, or the role)."""
+    data = load_plan(plan) if data is None else data
+    per_task = read_task_agents(plan, task).get(role)
+    if per_task:
+        return (None, 'task') if per_task == '-' else (per_task, 'task')
+    roles = (data.get('roles') or {}).get(role) or {}
+    if row is None:
+        row = next((r for r in tasks_of(plan) if r['id'] == task), None)
+    tier = (row or {}).get('difficulty')
+    if tier in TIERS and roles.get(tier):
+        name = roles[tier]
+        return (None, tier) if name == '-' else (name, tier)
+    name = roles.get('any')
+    return (name, 'role') if name and name != '-' else (None, None)
+
+
+def freeze_agent(data: dict, name: str, repo, cat: dict | None = None) -> list:
+    """Resolve, check and keep agent `name` in the plan data. Returns the problems (none: kept)."""
+    agent = forge_agents.get(name, repo)
+    if agent is None:
+        names = list(forge_agents.load_all(repo))
+        import difflib
+        near = difflib.get_close_matches(name, names, 3, 0.6)
+        return [f'no agent named {name}' + (f' (did you mean {", ".join(near)}?)' if near else
+                                            ' (forge agents list shows them)')]
+    checked = forge_agents.check(agent, cat, repo=repo)
+    if checked['errors']:
+        return [f'agent {name}: {e}' for e in checked['errors']]
+    data['agents'][name] = forge_agents.frozen(agent, checked)
+    return []
+
+
+def freeze_skill(data: dict, ref: str, repo, cat: dict | None = None) -> list:
+    if ref in data['skills']:
+        return []
+    cat = cat if cat is not None else forge_agents.catalogue(repo=repo)
+    entry, problem = forge_agents.resolve_skill(ref, cat)
+    if problem:
+        cat = forge_agents.catalogue(refresh=True, repo=repo)
+        entry, problem = forge_agents.resolve_skill(ref, cat)
+    if problem:
+        return [problem]
+    data['skills'][ref] = {'name': entry['name'], 'id': entry['id'], 'path': entry['paths'][0], 'hash': entry['hash']}
+    return []
+
+
+def plan_harnesses(row: dict, role: str, plan) -> list:
+    """The harnesses a task's role may run on, as planned: its spec or pool, else the role's pools."""
+    import forge_models
+    specs = forge_models.pool(row.get(role) or '')
+    if not specs:
+        pools = _read_json(Path(plan) / f'{role}-routing.json')
+        for key in (row.get('difficulty'), 'any'):
+            if isinstance(pools.get(key), list) and pools[key]:
+                specs = pools[key]
+                break
+    harnesses = []
+    rows = forge_models.registry_rows()
+    for spec in specs:
+        resolved = forge_models.resolve(spec, rows)
+        if resolved and resolved['harness'] in SUPPORT and resolved['harness'] not in harnesses:
+            harnesses.append(resolved['harness'])
+    return harnesses
+
+
+def check_plan(plan, repo=None) -> dict:
+    """{errors, notes, tasks}: every task and role's agent and skill changes, refused where a planned
+    harness cannot honour them, before any model is paid for. tasks: {id: {role: summary}}."""
+    data = load_plan(plan)
+    errors, notes, tasks = [], [], {}
+    for row in tasks_of(plan):
+        task = row['id']
+        try:
+            entries = read_task_skills(plan, task)
+        except ValueError as exc:
+            errors.append(f'{task}: skills file: {exc}')
+            entries = []
+        for role in ROLES:
+            name, where = agent_for(plan, task, role, data, row)
+            forced, blocked = skill_changes(entries, role)
+            if not name and not forced and not blocked:
+                continue
+            agent = data['agents'].get(name) if name else None
+            if name and agent is None:
+                errors.append(f'{task} {role}: agent {name} is not part of this plan (set it with --{role}-agent '
+                              'or forge control agent)')
+                continue
+            if agent and not forge_agents.for_role(agent, role):
+                errors.append(f'{task}: agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
+                continue
+            for ref in forced:
+                if ref not in data['skills']:
+                    errors.append(f'{task} {role}: forced skill {ref} is not resolved in this plan')
+            mode = agent['mode'] if agent else 'additive'
+            fallback = agent['fallback'] if agent else 'refuse'
+            used = []
+            for harness in plan_harnesses(row, role, plan):
+                try:
+                    got, note = decide(harness, mode, fallback, blocked=bool(blocked))
+                    used.append(f'{harness}:{got}')
+                    if note:
+                        notes.append(f'{task} {role}: {note}')
+                except Refused as exc:
+                    errors.append(f'{task} {role} on {harness}: {exc}')
+            tasks.setdefault(task, {})[role] = {
+                'agent': name, 'from': where, 'mode': mode, 'forced': forced, 'blocked': blocked, 'harnesses': used}
+    return {'errors': errors, 'notes': notes, 'tasks': tasks}
+
+
+def spec(plan, task: str, role: str) -> dict | None:
+    """What forge-dispatch.sh --agent-spec gets for one task and role, or None when the attempt runs
+    as forge always ran it (no agent, nothing forced or blocked)."""
+    data = load_plan(plan)
+    name, where = agent_for(plan, task, role, data)
+    forced, blocked = skill_changes(read_task_skills(plan, task), role)
+    if not name and not forced and not blocked:
+        return None
+    agent = data['agents'].get(name) if name else None
+    if name and agent is None:
+        raise Refused(f'agent {name} is not part of this plan')
+    return {'version': VERSION, 'task': task, 'role': role, 'agent': agent, 'agent_from': where,
+            'force': [dict(data['skills'][r], asked=r) for r in forced if r in data['skills']],
+            'force_missing': [r for r in forced if r not in data['skills']], 'block': blocked}
+
+
+def has_skillsets(plan) -> bool:
+    """Whether a plan names any agent or per-task skill (agents.json is written whenever it does)."""
+    return (Path(plan) / AGENTS_FILE).is_file()
+
+
+def plan_view(plan) -> dict | None:
+    """The plan's agents for `forge control show --json` and forge-ui: roles (role -> tier -> name), the
+    frozen agents ({name: {mode, fallback, roles, level, skills: [names]}}) and every task's agent per
+    role (with where it comes from) and skill changes. None for a plan without agents.json."""
+    if not has_skillsets(plan):
+        return None
+    data = load_plan(plan)
+    tasks = {}
+    for row in tasks_of(plan):
+        task = row['id']
+        try:
+            entries = read_task_skills(plan, task)
+        except ValueError:
+            entries = []
+        item = {}
+        for role in ROLES:
+            name, where = agent_for(plan, task, role, data, row)
+            forced, blocked = skill_changes(entries, role)
+            item[role] = {'agent': name, 'from': where, 'forced': forced, 'blocked': blocked}
+        item['skills'] = [f'{r + ":" if r else ""}{sign}{ref}' for r, sign, ref in entries]
+        tasks[task] = item
+    agents = {name: {'mode': a['mode'], 'fallback': a['fallback'], 'roles': a.get('roles') or [],
+                     'level': a.get('level'), 'description': a.get('description') or '',
+                     'skills': [s['name'] for s in a['skills']]} for name, a in data['agents'].items()}
+    return {'roles': data['roles'], 'agents': agents, 'tasks': tasks}
+
+
+def table_lines(plan) -> list:
+    """The approval table's agents and skills lines; none for a plan without agents.json."""
+    view = plan_view(plan)
+    if view is None:
+        return []
+    lines = []
+    for role in ROLES:
+        roles = view['roles'].get(role) or {}
+        if roles:
+            parts = [roles['any'] if roles.get('any') else 'none']
+            parts += [f'{t}={roles[t]}' for t in TIERS if roles.get(t)]
+            lines.append(f'  {role}: ' + ', '.join(parts))
+    for name, agent in sorted(view['agents'].items()):
+        skills = ', '.join(agent['skills']) or 'no skills'
+        lines.append(f'  agent {name} ({agent["mode"]}, {agent.get("level") or "?"}): {skills}')
+    for task, item in view['tasks'].items():
+        bits = [f'{role}={item[role]["agent"]}' for role in ROLES
+                if item[role]['from'] == 'task' and item[role]['agent']]
+        bits += [f'{role}=none' for role in ROLES if item[role]['from'] == 'task' and not item[role]['agent']]
+        bits += item['skills']
+        if bits:
+            lines.append(f'  task {task}: ' + ' '.join(bits))
+    return lines
+
+
+# --- one attempt ---------------------------------------------------------------------------
+
+def _same(a: str, b: str) -> bool:
+    return forge_skills._same(a, b)
+
+
+def _link(target: str, at: Path) -> str:
+    """Link (or, failing that, copy) a skill folder into the stage; returns how."""
+    at.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, str(at), target_is_directory=True)
+        return 'link'
+    except (OSError, NotImplementedError):
+        pass
+    if os.name == 'nt':
+        try:
+            import _winapi
+            _winapi.CreateJunction(target, str(at))
+            return 'junction'
+        except (ImportError, OSError):
+            pass
+    shutil.copytree(target, str(at), symlinks=True)
+    return 'copy'
+
+
+def _toml_string(value: str) -> str:
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def _skill_text(folder: str) -> str:
+    try:
+        with open(os.path.join(folder, 'SKILL.md'), 'rb') as fh:
+            return fh.read(forge_skills.SKILL_MD_MAX).decode('utf-8', errors='replace')
+    except OSError as exc:
+        raise Refused(f'cannot read {folder}/SKILL.md ({exc.strerror or exc})')
+
+
+def _staged_name(skill: dict) -> str:
+    return skill['name'].split(':')[-1]
+
+
+def wanted_skills(spec_data: dict) -> tuple:
+    """(skills, blocked refs, mode, fallback): the agent's skills plus the forced ones, minus the blocked."""
+    agent = spec_data.get('agent')
+    skills, seen = [], set()
+    for skill in (agent or {}).get('skills') or []:
+        if skill['id'] not in seen:
+            seen.add(skill['id'])
+            skills.append(dict(skill, why='agent'))
+    for skill in spec_data.get('force') or []:
+        if skill['id'] not in seen:
+            seen.add(skill['id'])
+            skills.append(dict(skill, why='forced'))
+    blocked = list(spec_data.get('block') or [])
+    keep = [s for s in skills if not ({s['name'], s['id'], s.get('asked')} & set(blocked))]
+    mode = (agent or {}).get('mode') or 'additive'
+    fallback = (agent or {}).get('fallback') or 'refuse'
+    return keep, blocked, mode, fallback
+
+
+def native_view(harness: str, repo: str | None, env=None) -> list:
+    """What `harness` loads on its own here: [(entry, its name for it)]."""
+    catalogue = forge_skills.scan(repo=repo, env=env, only=[harness])
+    return [(e, e['harnesses'][harness]['name']) for e in catalogue['skills'] if harness in e['harnesses']]
+
+
+def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | None, prompt_file: str | None,
+            env=None) -> dict:
+    """Build the attempt's skill set for `harness`. Returns the record (also written to
+    <run_dir>/<role>.skills), with `args` for the command line and `env` for the harness's
+    environment; the agent's instructions and inlined skills go at the top of prompt_file.
+    Raises Refused, before anything is started, when the harness cannot do it."""
+    env = os.environ if env is None else env
+    if harness not in SUPPORT:
+        raise Refused(f'no skill loading for harness {harness}')
+    if spec_data.get('force_missing'):
+        raise Refused('forced skills not resolved in the plan: ' + ', '.join(spec_data['force_missing']))
+    agent = spec_data.get('agent')
+    skills, blocked, asked_mode, fallback = wanted_skills(spec_data)
+    mode, note = decide(harness, asked_mode, fallback, blocked=bool(blocked))
+    for skill in skills:
+        if not os.path.isfile(os.path.join(skill['path'], 'SKILL.md')):
+            raise Refused(f'skill {skill["name"]} is gone from {skill["path"]} (forge skills scan, then plan again)')
+    # <run_dir>/<role>.skillset: a task's run dir also holds its `skills` file (#234)
+    stage = Path(run_dir) / f'{role}.skillset'
+    if stage.exists() or stage.is_symlink():
+        shutil.rmtree(str(stage), ignore_errors=True)
+        if stage.is_symlink():
+            stage.unlink()
+    stage.mkdir(parents=True, exist_ok=True)
+    host_stage = forge_posix.host_path(str(stage))
+    native = native_view(harness, repo, env)
+    by_path = {}
+    for entry, name in native:
+        for path in entry['paths']:
+            by_path[os.path.normcase(os.path.realpath(path))] = (entry, name)
+    args, env_out, notes, hidden, record_skills = [], {}, [note] if note else [], [], []
+    staged, inline = [], []
+    wanted_paths = set()
+    for skill in skills:
+        real = os.path.normcase(os.path.realpath(skill['path']))
+        wanted_paths.add(real)
+        hit = by_path.get(real)
+        plugin_hit = hit and (hit[0].get('source') or {}).get('kind') == 'plugin'
+        if hit and not (plugin_hit and mode == 'isolated' and harness == 'claude'):
+            record_skills.append(dict(skill, how='native', **{'as': hit[1]}))
+            continue
+        adds = SUPPORT[harness][0]
+        if adds == 'native' and not (harness == 'opencode' and not forge_skills.read_skill(skill['path']).get('name')):
+            staged.append(skill)
+        else:
+            inline.append(skill)
+    names = {}
+    for skill in staged:
+        name = _staged_name(skill)
+        if name in names:
+            raise Refused(f'two skills would both be named {name} on {harness}: {names[name]} and {skill["id"]}')
+        names[name] = skill['id']
+    # what the harness would load on its own that this attempt does not want
+    unwanted = [(e, n) for e, n in native
+                if not any(os.path.normcase(os.path.realpath(p)) in wanted_paths for p in e['paths'])]
+    if mode == 'isolated':
+        to_hide = unwanted
+    else:
+        to_hide = [(e, n) for e, n in unwanted if {e['name'], e['id'], n} & set(blocked)]
+    clash = sorted({n for _e, n in to_hide} & set(names))
+    if clash and harness in ('claude', 'opencode'):
+        raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
+                      f'and {harness} hides skills by name')
+    if harness in ('claude', 'openclaude'):
+        folder = '.claude' if harness == 'claude' else '.openclaude'
+        for skill in staged:
+            how = _link(skill['path'], stage / folder / 'skills' / _staged_name(skill))
+            record_skills.append(dict(skill, how='staged', **{'as': _staged_name(skill), 'linked': how}))
+        if staged:
+            args += ['--add-dir', host_stage]
+        if harness == 'claude' and (mode == 'isolated' or to_hide):
+            settings = {}
+            overrides = {n: 'off' for e, n in to_hide if (e.get('source') or {}).get('kind') != 'plugin'}
+            if mode == 'isolated':
+                overrides.update({n: 'off' for n in CLAUDE_BUILTIN_ON if n not in names and n not in
+                                  {s['as'] for s in record_skills}})
+            if overrides:
+                settings['skillOverrides'] = overrides
+            plugins = sorted({(e.get('source') or {}).get('plugin') for e, _n in to_hide
+                              if (e.get('source') or {}).get('kind') == 'plugin'})
+            if mode == 'isolated':
+                plugins = sorted(set(plugins) | {r['plugin'] for r in forge_skills.plugin_roots(env, None, repo)
+                                                 if r['harness'] == 'claude' and r['active']})
+                settings['disableBundledSkills'] = True
+                settings['syncClaudeAiSkills'] = False
+            if plugins:
+                settings['enabledPlugins'] = {p: False for p in plugins if p}
+            hidden = sorted(n for n in overrides if n not in CLAUDE_BUILTIN_ON) + [f'plugin {p}' for p in plugins if p] + (
+                ['bundled skills'] if mode == 'isolated' else [])
+            path = stage / 'claude-settings.json'
+            path.write_text(json.dumps(settings, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+            args += ['--settings', forge_posix.host_path(str(path))]
+    elif harness == 'opencode':
+        for skill in staged:
+            how = _link(skill['path'], stage / _staged_name(skill))
+            record_skills.append(dict(skill, how='staged', **{'as': forge_skills.read_skill(skill['path'])['name'],
+                                                              'linked': how}))
+        config = {}
+        current = env.get('OPENCODE_CONFIG_CONTENT')
+        if current:
+            try:
+                config = json.loads(current)
+                if not isinstance(config, dict):
+                    config = {}
+            except ValueError:
+                notes.append('OPENCODE_CONFIG_CONTENT was not JSON; replaced for this attempt')
+                config = {}
+        if staged:
+            skills_cfg = config.setdefault('skills', {})
+            paths = skills_cfg.get('paths') if isinstance(skills_cfg.get('paths'), list) else []
+            skills_cfg['paths'] = paths + [host_stage]
+        if mode == 'isolated' or to_hide:
+            permission = config.setdefault('permission', {})
+            rules = permission.get('skill') if isinstance(permission.get('skill'), dict) else {}
+            if mode == 'isolated':
+                rules = {'*': 'deny'}
+                for skill in record_skills:
+                    rules[skill['as']] = 'allow'
+                hidden = sorted(n for _e, n in to_hide) + ['every other skill']
+            else:
+                for _e, n in to_hide:
+                    rules[n] = 'deny'
+                hidden = sorted(n for _e, n in to_hide)
+            permission['skill'] = rules
+        if config:
+            env_out['OPENCODE_CONFIG_CONTENT'] = json.dumps(config, sort_keys=False)
+    elif harness == 'codex':
+        if mode == 'isolated' or to_hide:
+            names_off = sorted({n for _e, n in to_hide})
+            if names_off:
+                args += ['-c', 'skills.config=[' + ', '.join(
+                    '{name=%s, enabled=false}' % _toml_string(n) for n in names_off) + ']']
+            if mode == 'isolated':
+                args += ['-c', 'skills.bundled.enabled=false']
+            hidden = names_off + (['bundled skills'] if mode == 'isolated' else [])
+    else:
+        if to_hide:
+            raise Refused(f'{harness} cannot hide {", ".join(sorted(n for _e, n in to_hide))}')
+    block = []
+    if inline:
+        texts, size = [], 0
+        for skill in inline:
+            text = _skill_text(skill['path']).rstrip() + '\n'
+            size += len(text.encode('utf-8'))
+            texts.append((skill, text))
+        limit = inline_max()
+        if size > limit:
+            raise Refused(f'{harness} takes skills only inlined into the prompt, and these are {size // 1024} KB, over '
+                          f'the {limit // 1024} KB limit (FORGE_SKILLS_INLINE_MAX): '
+                          + ', '.join(s['name'] for s in inline))
+        block.append('<forge-skills>')
+        block.append('These skills are part of this task. Each is a SKILL.md, given here in full; read the files '
+                     'it refers to in its folder.')
+        for skill, text in texts:
+            block.append('')
+            block.append(f'<skill name="{skill["name"]}" folder="{forge_posix.host_path(skill["path"])}">')
+            block.append(text.rstrip())
+            block.append('</skill>')
+            record_skills.append(dict(skill, how='inline', **{'as': skill['name']}))
+        block.append('</forge-skills>')
+        notes.append(f'{len(inline)} skill(s) inlined into the prompt ({size} bytes): {harness} takes no skills folder '
+                     'for one run')
+    preface = []
+    if agent and agent.get('instructions'):
+        preface += [f'<forge-agent name="{agent["name"]}">', agent['instructions'].strip(), '</forge-agent>', '']
+    if block:
+        preface += block + ['']
+    if preface and prompt_file:
+        original = Path(prompt_file).read_text(encoding='utf-8', errors='replace')
+        Path(prompt_file).write_text('\n'.join(preface) + '\n' + original, encoding='utf-8')
+    order = {s['id']: i for i, s in enumerate(skills)}
+    record_skills.sort(key=lambda s: order.get(s['id'], 0))
+    record = {
+        'version': VERSION, 'role': role, 'harness': harness, 'task': spec_data.get('task'),
+        'agent': agent['name'] if agent else None, 'agent_level': (agent or {}).get('level'),
+        'agent_from': spec_data.get('agent_from'), 'asked_mode': asked_mode if agent else None,
+        'mode': mode if agent or blocked else 'additive',
+        'skills': [{k: s.get(k) for k in ('name', 'id', 'path', 'hash', 'how', 'as', 'why', 'linked') if s.get(k)}
+                   for s in record_skills],
+        'forced': [s['name'] for s in spec_data.get('force') or []], 'blocked': blocked, 'hidden': hidden,
+        'instructions': bool(agent and agent.get('instructions')), 'notes': notes, 'stage': str(stage),
+        'args': args, 'env': sorted(env_out),
+    }
+    _write_atomic(Path(run_dir) / f'{role}.skills', json.dumps(record, indent=1, sort_keys=True) + '\n')
+    with open(stage / 'argv', 'wb') as fh:
+        fh.write(b''.join(a.encode('utf-8') + b'\0' for a in args))
+    with open(stage / 'env', 'wb') as fh:
+        fh.write(b''.join(f'{k}={v}'.encode('utf-8') + b'\0' for k, v in sorted(env_out.items())))
+    return dict(record, env_values=env_out)
+
+
+def summary(record: dict) -> str:
+    """One line for a report: `agent ui (isolated) on claude: impeccable (staged), pdf (native); hidden 4`."""
+    if not record:
+        return ''
+    parts = []
+    head = f'agent {record["agent"]} ({record["mode"]})' if record.get('agent') else f'skills ({record.get("mode")})'
+    skills = ', '.join(f'{s["name"]} ({s["how"]})' for s in record.get('skills') or []) or 'no skills'
+    parts.append(f'{head} on {record.get("harness")}: {skills}')
+    if record.get('blocked'):
+        parts.append('blocked ' + ', '.join(record['blocked']))
+    if record.get('hidden'):
+        parts.append(f'hid {len(record["hidden"])}')
+    for note in record.get('notes') or []:
+        if 'fallback' in note:
+            parts.append(note)
+    return '; '.join(parts)

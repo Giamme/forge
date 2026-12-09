@@ -26,13 +26,14 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
   [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries).
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
+- [Skills and agents](references/agents.md): named agents, a task's own skills; save none unconfirmed.
 - [Memory](references/memory.md): `.forge/` learning and spend records (`--no-memory` disables them).
 - [forge-ui](references/ui.md): the opt-in run viewer; `forge ui open|status|stop`, `FORGE_UI=off`, privacy.
 - [Dataset](references/dataset.md): every run's inputs and outcomes, outside the repo; `FORGE_DATASET=off`.
 - [Decision models](references/decision-models.md): optional Jev or Clef gates, off until opted in with `forge decide`,
   fail-open; they never change a tier, pick a model or stand in for QA or verification (`--jev-act` changes nothing).
 - [Ripwire](references/ripwire.md): automatic context when compatible; `--no-ripwire` or `FORGE_RIPWIRE=off`
-  disables it for every role, a dispatched planner included. Runners offer installation once.
+  disables it for every role, the planner too; runners offer installation once.
 
 ## Reporting
 
@@ -40,8 +41,7 @@ Runners default to summary output. Read each `dwarf.last` and `qa.last` once; re
 when needed. Report findings faithfully and name verification limits. Source or review mutations
 invalidate acceptance. A missing verdict is UNKNOWN. No repository verification command means
 UNVERIFIED, even when QA passes. `STALE` means verification ran on an earlier commit: the
-integration tip is unverified until `run` or `integrate` verifies it. Read `<plan>/control.log`
-and mention any human change made mid-run
+integration tip is unverified until `run` or `integrate` verifies it. Mention any human change made mid-run
 (`forge control show <plan>` lists them). Keep execution completion, QA acceptance and verification
 apart. Offer the leftover findings as issues ([findings](references/findings.md)).
 
@@ -93,7 +93,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 | `--pre-review-tests` | `plan` | run the affected tests before review; a red attempt goes back unreviewed |
 | `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table ([subtasks](references/decompose.md#subtasks-a-task-split-at-any-level)) |
 | `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task ([groups](references/decompose-opt-in.md#groups-and-group-review-opt-in)) |
-| `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): absent on account stays standard with a note; openclaude, opencode, antigravity and grok exit 3; solo takes `dwarf`, `qa`, `none` |
+| `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): openclaude, opencode, antigravity and grok exit 3; solo takes `dwarf`, `qa`, `none` |
 | retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief and summaries need a model the user names |
 
 ## Existing runs
@@ -132,7 +132,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
    requirements in `prompt.md`; short titles are insufficient for QA.
 2. Preflight every selected role, an optional planner included, before the first model call:
    `bash <skill_dir>/scripts/forge-dispatch.sh doctor --spec <spec> --role <role>`. It checks resolution,
-   executable and flags without quota; authentication, quota and live availability stay unverified
+   executable and flags without quota; auth, quota and live availability stay unverified
    unless the user asks for a live probe.
 3. One implementation: [solo](references/solo.md). `--decompose-level low|medium|high`: read
    [planning a plan](references/decompose.md). With `--planner`, call `forge-parallel.sh auto` once, as

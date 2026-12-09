@@ -15,6 +15,7 @@
 # imports fcntl, which Windows does not have (most of these are the end-to-end tests built on test_forge.py's fixtures)
 forge:test_addressed_gate
 forge:test_adopt
+forge:test_agent_runs
 forge:test_attempt_cap
 forge:test_attribute
 forge:test_attribution_gate
@@ -117,6 +118,7 @@ forge:test_worktree_events
 
 # starts a forge script, a fake CLI or a POSIX tool directly (also the UI control endpoints, which answer 502 when they cannot start the forge CLI); Windows cannot run a #! script without the launchers part 2 adds
 forge:test_config
+forge:test_agents.LauncherTests
 forge:test_decide_flags.OptionsShellTests
 forge:test_findings_cli
 forge:test_guards.IdentityStopTests
@@ -187,6 +189,7 @@ forge:test_jev.ConfigTests
 forge:test_verify_lanes.OutputFileTests
 
 # compares paths or text that differ on Windows: backslashes, 8.3 short names (RUNNER~1), CRLF line ends, or a home that Path.home() takes from USERPROFILE, not HOME
+forge:test_agents.LevelTests
 forge:test_brief_prompts
 forge:test_decide_report.CountingTests
 forge:test_findings_store.FileRuleTests
@@ -278,3 +281,7 @@ ui:test_run_checks.Now
 forge:test_decompose
 forge:test_planner_split
 ui:test_decomposition
+
+# skills and agents (#238, #234), written after the first Windows runs and never run there: they stage skill
+# folders with links (a junction or a copy on Windows) and compare the paths those point at
+forge:test_skillsets.PrepareTests

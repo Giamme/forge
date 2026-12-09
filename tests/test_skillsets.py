@@ -1,0 +1,402 @@
+"""Skill sets for runs (#238) and per-task force and block (#234): what each harness can do, how a plan
+names its agents and a task's skill changes, and the folder, arguments, environment and prompt one
+attempt gets on each harness. The dispatch and plan wiring is in test_agent_runs.py."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import dataset_isolation  # noqa: F401  (throwaway config and data homes for this process)
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_agents  # noqa: E402
+import forge_skills  # noqa: E402
+import forge_skillset as ss  # noqa: E402
+
+CLI = ROOT / 'scripts' / 'forge-skillset.py'
+TASKS = ('# id\tdeps\tdifficulty\tfiles\tdwarf\tqa\ttitle\n'
+         'a\t-\thigh\tsrc\tsol:high:codex\topus\tFirst\n'
+         'b\ta\tlow\tsrc\tsol:high:openclaude\t-\tSecond\n'
+         'c\t-\tlow\tsrc\tgemini\t-\tThird\n')
+
+
+def skill(folder: Path, name, description='does a thing', body='Use it.'):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: {description}\n---\n{body}\n', encoding='utf-8')
+    return folder
+
+
+class SkillHome(unittest.TestCase):
+    """A home whose harnesses load: claude impeccable, pdf (forms) and docx; codex and opencode
+    make-interfaces-feel-better; codex its own pdf (aloud); no harness `loose` (~/.gemini/skills)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / 'home'
+        self.config = self.root / 'config'
+        self.repo = self.root / 'repo'
+        for d in (self.home, self.config, self.repo):
+            d.mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(('FORGE_', 'XDG_', 'OPENCODE_', 'GROK_', 'CODEX_', 'CLAUDE_')) and k != 'CI'}
+        self.env.update(HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.config))
+        skill(self.home / '.claude' / 'skills' / 'impeccable', 'impeccable', 'design that holds up')
+        skill(self.home / '.claude' / 'skills' / 'pdf', 'pdf', 'fills forms')
+        skill(self.home / '.claude' / 'skills' / 'docx', 'docx', 'writes Word files')
+        skill(self.home / '.codex' / 'skills' / 'pdf', 'pdf', 'reads aloud')
+        skill(self.home / '.agents' / 'skills' / 'make-interfaces-feel-better', 'make-interfaces-feel-better')
+        skill(self.home / '.gemini' / 'skills' / 'loose', 'loose', 'nobody loads it', 'LOOSE_BODY')
+        self.run_dir = self.root / 'run'
+        self.run_dir.mkdir()
+        self.prompt = self.run_dir / 'prompt.md'
+        self.prompt.write_text('Implement change. REQUIREMENT_SENTINEL\n', encoding='utf-8')
+
+    def catalogue(self):
+        return forge_skills.scan(env=self.env, home=self.home, repo=str(self.repo))
+
+    def entry(self, ref, cat=None):
+        found, problem = forge_agents.resolve_skill(ref, cat or self.catalogue())
+        self.assertIsNone(problem)
+        return found
+
+    def spec(self, skills=('impeccable',), mode='isolated', fallback='refuse', instructions='', force=(), block=(),
+             agent=True):
+        cat = self.catalogue()
+        frozen = None
+        if agent:
+            made = forge_agents.new('ui', skills=skills, mode=mode, fallback=fallback, instructions=instructions)
+            checked = forge_agents.check(made, cat, rescan=False)
+            self.assertEqual(checked['errors'], [])
+            frozen = forge_agents.frozen(made, checked)
+        forced = []
+        for ref in force:
+            e = self.entry(ref, cat)
+            forced.append({'name': e['name'], 'id': e['id'], 'path': e['paths'][0], 'hash': e['hash'], 'asked': ref})
+        return {'version': 1, 'task': 'a', 'role': 'dwarf', 'agent': frozen, 'agent_from': 'role' if agent else None,
+                'force': forced, 'force_missing': [], 'block': list(block)}
+
+    def prepare(self, spec, harness, env=None):
+        return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), str(self.repo), str(self.prompt),
+                          env=self.env if env is None else env)
+
+    def stage(self):
+        return self.run_dir / 'dwarf.skillset'
+
+    def how(self, record):
+        return {s['name']: s['how'] for s in record['skills']}
+
+
+class DecideTests(unittest.TestCase):
+    def test_isolated_runs_where_the_harness_can_hide_its_own_skills(self):
+        for harness in ('claude', 'codex', 'opencode'):
+            self.assertEqual(ss.decide(harness, 'isolated', 'refuse'), ('isolated', None), harness)
+
+    def test_isolated_is_refused_or_falls_back_where_it_cannot(self):
+        for harness in ('openclaude', 'antigravity', 'grok'):
+            with self.assertRaises(ss.Refused, msg=harness):
+                ss.decide(harness, 'isolated', 'refuse')
+            used, note = ss.decide(harness, 'isolated', 'additive')
+            self.assertEqual(used, 'additive')
+            self.assertIn('fallback', note)
+
+    def test_a_blocked_skill_needs_a_harness_that_hides(self):
+        self.assertEqual(ss.decide('claude', 'additive', 'refuse', blocked=True), ('additive', None))
+        for harness in ('openclaude', 'antigravity', 'grok'):
+            with self.assertRaises(ss.Refused):
+                ss.decide(harness, 'additive', 'refuse', blocked=True)
+            with self.assertRaises(ss.Refused):   # the additive fallback cannot keep a blocked skill away either
+                ss.decide(harness, 'isolated', 'additive', blocked=True)
+
+    def test_additive_runs_everywhere(self):
+        for harness in forge_skills.HARNESSES:
+            self.assertEqual(ss.decide(harness, 'additive', 'refuse'), ('additive', None))
+
+    def test_support_text_says_what_happens(self):
+        self.assertEqual(ss.support_text('grok', 'isolated'), 'refused: cannot hide its own skills (from its docs)')
+        self.assertTrue(ss.support_text('openclaude', 'isolated', 'additive').startswith('runs additive (fallback)'))
+        self.assertIn('its own skills hidden', ss.support_text('claude', 'isolated'))
+        self.assertIn('inlined', ss.support_text('codex', 'additive'))
+        self.assertEqual(len(ss.doctor_lines()), 1 + len(forge_skills.HARNESSES))
+
+
+class SkillLinesTests(unittest.TestCase):
+    def test_parse_roles_comments_and_blanks(self):
+        lines = ['+pdf', '  -docx  # not this time', '', '# a note', 'qa:+lint', 'dwarf:-pdf#1a2b3c4d']
+        self.assertEqual(ss.parse_skill_lines(lines), [(None, '+', 'pdf'), (None, '-', 'docx'), ('qa', '+', 'lint'),
+                                                       ('dwarf', '-', 'pdf#1a2b3c4d')])
+
+    def test_bad_lines_are_refused(self):
+        for bad in ('pdf', '+', 'boss:+pdf', '*pdf'):
+            with self.assertRaises(ValueError, msg=bad):
+                ss.parse_skill_lines([bad])
+
+    def test_a_block_beats_a_force_and_role_less_lines_count_for_both(self):
+        entries = ss.parse_skill_lines(['qa:-pdf', '+pdf', '-docx', 'dwarf:+docx', '+lint'])
+        self.assertEqual(ss.skill_changes(entries, 'dwarf'), (['pdf', 'lint'], ['docx']))
+        self.assertEqual(ss.skill_changes(entries, 'qa'), (['lint'], ['pdf', 'docx']))
+
+
+class PlanTests(SkillHome):
+    def setUp(self):
+        super().setUp()
+        self.plan = self.root / 'plan'
+        (self.plan / 'tasks').mkdir(parents=True)
+        (self.plan / 'tasks.tsv').write_text(TASKS, encoding='utf-8')
+        patcher = mock.patch.dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.config))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name, mode, fallback, roles in (('ui', 'isolated', 'refuse', ['dwarf']), ('wide', 'isolated', 'additive', []),
+                                            ('helper', 'additive', 'refuse', [])):
+            forge_agents.write(forge_agents.new(name, skills=['impeccable'], mode=mode, fallback=fallback, roles=roles),
+                               forge_agents.user_dir())
+
+    def freeze(self, *args):
+        return subprocess.run([sys.executable, str(CLI), 'freeze', str(self.plan), '--repo', str(self.repo), *args],
+                              env=self.env, capture_output=True, text=True, timeout=120)
+
+    def test_freeze_keeps_agents_task_choices_and_forced_skills(self):
+        done = self.freeze('--dwarf-agent', 'helper', '--dwarf-agent-high', 'wide', '--task-agent', 'b=none',
+                           '--task-skills', 'a=+loose,-docx', '--task-skills', 'c=qa:-pdf')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        data = json.loads((self.plan / 'agents.json').read_text())
+        self.assertEqual(data['roles'], {'dwarf': {'any': 'helper', 'high': 'wide'}})
+        self.assertEqual(sorted(data['agents']), ['helper', 'wide'])
+        frozen = data['agents']['wide']['skills'][0]
+        self.assertEqual(frozen['name'], 'impeccable')
+        self.assertTrue(frozen['hash'].startswith('sha256:'))
+        self.assertEqual(data['skills']['loose']['name'], 'loose')
+        self.assertEqual((self.plan / 'tasks' / 'b' / 'agent').read_text(), 'dwarf=-\n')
+        self.assertEqual((self.plan / 'tasks' / 'a' / 'skills').read_text(), '+loose\n-docx\n')
+        self.assertEqual((self.plan / 'tasks' / 'c' / 'skills').read_text(), 'qa:-pdf\n')
+
+    def test_freeze_refuses_unknown_agents_skills_and_wrong_roles(self):
+        done = self.freeze('--dwarf-agent', 'uii', '--qa-agent', 'ui', '--task-skills', 'a=+nothing-like-it',
+                           '--task-agent', 'zz=ui')
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('no agent named uii (did you mean ui?)', done.stderr)
+        self.assertIn('agent ui is meant for dwarf, not qa', done.stderr)
+        self.assertIn('unknown skill nothing-like-it', done.stderr)
+        self.assertIn('no task zz', done.stderr)
+
+    def test_an_ambiguous_skill_must_be_named_by_its_id(self):
+        done = self.freeze('--task-skills', 'a=+pdf')
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('names 2 different skills', done.stderr)
+        self.assertFalse((self.plan / 'tasks' / 'a' / 'skills').exists())   # nothing is kept from a refused freeze
+        aloud = [e for e in self.catalogue()['skills'] if e['name'] == 'pdf' and 'codex' in e['harnesses']][0]
+        self.assertEqual(self.freeze('--task-skills', f'a=+{aloud["id"]}').returncode, 0)
+        self.assertEqual(json.loads((self.plan / 'agents.json').read_text())['skills'][aloud['id']]['name'], 'pdf')
+
+    def test_the_task_wins_then_the_tier_then_the_role(self):
+        self.assertEqual(self.freeze('--dwarf-agent', 'helper', '--dwarf-agent-low', 'none').returncode, 0)
+        self.assertEqual(ss.agent_for(self.plan, 'a', 'dwarf'), ('helper', 'role'))
+        self.assertEqual(ss.agent_for(self.plan, 'b', 'dwarf'), (None, 'low'))
+        ss.write_task_agents(self.plan, 'b', {'dwarf': 'wide'})
+        self.assertEqual(ss.agent_for(self.plan, 'b', 'dwarf'), ('wide', 'task'))
+        self.assertEqual(ss.agent_for(self.plan, 'a', 'qa'), (None, None))
+
+    def test_spec_is_none_without_an_agent_or_a_skill_change(self):
+        self.assertIsNone(ss.spec(self.plan, 'a', 'dwarf'))
+        self.assertEqual(self.freeze('--task-skills', 'a=+loose,-docx').returncode, 0)
+        found = ss.spec(self.plan, 'a', 'dwarf')
+        self.assertIsNone(found['agent'])
+        self.assertEqual([s['name'] for s in found['force']], ['loose'])
+        self.assertEqual(found['block'], ['docx'])
+        self.assertIsNone(ss.spec(self.plan, 'b', 'dwarf'))
+
+    def test_check_refuses_what_a_planned_harness_cannot_honour(self):
+        # a: codex (hides), b: openclaude (cannot hide), c: antigravity (cannot hide)
+        self.assertEqual(self.freeze('--dwarf-agent', 'ui', '--task-agent', 'c=wide',
+                                     '--task-skills', 'a=-docx').returncode, 0)
+        result = ss.check_plan(self.plan)
+        self.assertEqual(len(result['errors']), 1, result)
+        self.assertIn('b dwarf on openclaude', result['errors'][0])
+        self.assertEqual(result['tasks']['a']['dwarf']['harnesses'], ['codex:isolated'])
+        self.assertEqual(result['tasks']['c']['dwarf']['harnesses'], ['antigravity:additive'])
+        self.assertIn('runs additive (fallback)', result['notes'][0])
+        checked = subprocess.run([sys.executable, str(CLI), 'check', str(self.plan)], env=self.env,
+                                 capture_output=True, text=True, timeout=120)
+        self.assertEqual(checked.returncode, 3)
+        self.assertIn('cannot hide its own skills', checked.stderr)
+
+    def test_check_and_table_do_nothing_for_a_plan_without_agents(self):
+        for command in ('check', 'table'):
+            done = subprocess.run([sys.executable, str(CLI), command, str(self.plan)], env=self.env,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '', ''), command)
+        self.assertFalse((self.plan / 'agents.json').exists())
+
+    def test_table_lines(self):
+        self.assertEqual(self.freeze('--dwarf-agent', 'helper', '--dwarf-agent-high', 'wide', '--task-agent', 'b=none',
+                                     '--task-skills', 'c=+loose').returncode, 0)
+        lines = ss.table_lines(self.plan)
+        self.assertIn('  dwarf: helper, high=wide', lines)
+        self.assertIn('  agent wide (isolated, user): impeccable', lines)
+        self.assertIn('  task b: dwarf=none', lines)
+        self.assertIn('  task c: +loose', lines)
+
+    def test_spec_command_writes_or_removes_the_file(self):
+        out = self.root / 'dwarf.agent.json'
+        out.write_text('stale')
+        done = subprocess.run([sys.executable, str(CLI), 'spec', str(self.plan), 'a', 'dwarf', str(out)], env=self.env,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual((done.returncode, done.stdout), (0, ''))
+        self.assertFalse(out.exists())
+        self.assertEqual(self.freeze('--dwarf-agent', 'ui').returncode, 0)
+        done = subprocess.run([sys.executable, str(CLI), 'spec', str(self.plan), 'a', 'dwarf', str(out)], env=self.env,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.stdout.strip(), str(out))
+        self.assertEqual(json.loads(out.read_text())['agent']['name'], 'ui')
+
+
+class PrepareTests(SkillHome):
+    def test_claude_isolated_stages_links_and_hides_the_rest(self):
+        record = self.prepare(self.spec(skills=['impeccable', 'loose'], instructions='Be careful.'), 'claude')
+        stage = self.stage()
+        self.assertEqual(self.how(record), {'impeccable': 'native', 'loose': 'staged'})
+        self.assertTrue((stage / '.claude' / 'skills' / 'loose' / 'SKILL.md').is_file())
+        settings_path = stage / 'claude-settings.json'
+        self.assertEqual(record['args'], ['--add-dir', str(stage), '--settings', str(settings_path)])
+        settings = json.loads(settings_path.read_text())
+        self.assertEqual(settings['skillOverrides'], {'pdf': 'off', 'docx': 'off', 'doctor': 'off',
+                                                      'plugin-authoring': 'off'})
+        self.assertIs(settings['disableBundledSkills'], True)
+        self.assertIs(settings['syncClaudeAiSkills'], False)
+        self.assertEqual(record['hidden'], ['docx', 'pdf', 'bundled skills'])
+        prompt = self.prompt.read_text()
+        self.assertTrue(prompt.startswith('<forge-agent name="ui">\nBe careful.\n</forge-agent>\n'), prompt)
+        self.assertTrue(prompt.endswith('Implement change. REQUIREMENT_SENTINEL\n'))
+        saved = json.loads((self.run_dir / 'dwarf.skills').read_text())
+        self.assertEqual((saved['agent'], saved['mode'], saved['harness']), ('ui', 'isolated', 'claude'))
+        self.assertEqual((stage / 'argv').read_bytes().split(b'\0')[:-1], [a.encode() for a in record['args']])
+        self.assertFalse(str(stage).startswith(str(self.repo)))
+
+    def test_claude_additive_with_a_blocked_skill_hides_only_that_one(self):
+        record = self.prepare(self.spec(skills=['loose'], mode='additive', block=['docx']), 'claude')
+        settings = json.loads((self.stage() / 'claude-settings.json').read_text())
+        self.assertEqual(settings, {'skillOverrides': {'docx': 'off'}})
+        self.assertEqual(record['hidden'], ['docx'])
+        self.assertEqual(record['blocked'], ['docx'])
+
+    def test_claude_without_changes_adds_nothing(self):
+        record = self.prepare(self.spec(skills=['impeccable'], mode='additive'), 'claude')
+        self.assertEqual((record['args'], record['env']), ([], []))
+        self.assertFalse((self.stage() / 'claude-settings.json').exists())
+        self.assertEqual(self.prompt.read_text(), 'Implement change. REQUIREMENT_SENTINEL\n')
+
+    def test_claude_refuses_a_staged_skill_that_shares_a_hidden_ones_name(self):
+        aloud = [e for e in self.catalogue()['skills'] if e['name'] == 'pdf' and 'codex' in e['harnesses']][0]
+        with self.assertRaises(ss.Refused) as caught:
+            self.prepare(self.spec(skills=[aloud['id']]), 'claude')
+        self.assertIn('share the name', str(caught.exception))
+
+    def test_opencode_merges_its_config_and_denies_every_other_skill(self):
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT=json.dumps({'model': 'x', 'skills': {'paths': ['/p']}}))
+        record = self.prepare(self.spec(skills=['impeccable', 'loose']), 'opencode', env=env)
+        self.assertEqual(self.how(record), {'impeccable': 'native', 'loose': 'staged'})
+        self.assertTrue((self.stage() / 'loose' / 'SKILL.md').is_file())
+        config = json.loads(record['env_values']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(config['model'], 'x')
+        self.assertEqual(config['skills']['paths'], ['/p', str(self.stage())])
+        self.assertEqual(config['permission']['skill'], {'*': 'deny', 'impeccable': 'allow', 'loose': 'allow'})
+        self.assertEqual(record['env'], ['OPENCODE_CONFIG_CONTENT'])
+        env_file = (self.stage() / 'env').read_bytes()
+        self.assertTrue(env_file.startswith(b'OPENCODE_CONFIG_CONTENT={') and env_file.endswith(b'\0'))
+
+    def test_opencode_additive_denies_only_the_blocked(self):
+        record = self.prepare(self.spec(skills=['impeccable'], mode='additive', block=['pdf']), 'opencode')
+        config = json.loads(record['env_values']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(config, {'permission': {'skill': {'pdf': 'deny'}}})
+
+    def test_codex_turns_off_its_own_and_inlines_what_it_does_not_load(self):
+        record = self.prepare(self.spec(skills=['impeccable', 'make-interfaces-feel-better']), 'codex')
+        self.assertEqual(self.how(record), {'impeccable': 'inline', 'make-interfaces-feel-better': 'native'})
+        self.assertEqual(record['args'], ['-c', 'skills.config=[{name="pdf", enabled=false}]',
+                                          '-c', 'skills.bundled.enabled=false'])
+        prompt = self.prompt.read_text()
+        self.assertTrue(prompt.startswith('<forge-skills>\n'), prompt)
+        self.assertIn('<skill name="impeccable" folder="', prompt)
+        self.assertIn('description: design that holds up', prompt)
+        self.assertNotIn('make-interfaces-feel-better', prompt)
+
+    def test_grok_inlines_and_refuses_what_it_cannot_do(self):
+        record = self.prepare(self.spec(skills=['loose'], mode='additive'), 'grok')
+        self.assertEqual((self.how(record), record['args']), ({'loose': 'inline'}, []))
+        self.assertIn('LOOSE_BODY', self.prompt.read_text())
+        for spec in (self.spec(skills=['loose']), self.spec(skills=['loose'], mode='additive', block=['pdf'])):
+            with self.assertRaises(ss.Refused):
+                self.prepare(spec, 'grok')
+
+    def test_openclaude_runs_an_isolated_agent_additive_when_allowed(self):
+        record = self.prepare(self.spec(skills=['loose'], fallback='additive'), 'openclaude')
+        self.assertEqual(record['mode'], 'additive')
+        self.assertIn('fallback', record['notes'][0])
+        self.assertTrue((self.stage() / '.openclaude' / 'skills' / 'loose' / 'SKILL.md').is_file())
+        self.assertEqual(record['args'], ['--add-dir', str(self.stage())])
+        self.assertIn('fallback', ss.summary(record))
+
+    def test_the_inline_limit_refuses_before_anything_starts(self):
+        with mock.patch.dict(os.environ, FORGE_SKILLS_INLINE_MAX='10'):
+            with self.assertRaises(ss.Refused) as caught:
+                self.prepare(self.spec(skills=['loose'], mode='additive'), 'grok')
+        self.assertIn('FORGE_SKILLS_INLINE_MAX', str(caught.exception))
+        self.assertEqual(self.prompt.read_text(), 'Implement change. REQUIREMENT_SENTINEL\n')
+
+    def test_forced_skills_join_the_agent_and_blocked_ones_leave(self):
+        record = self.prepare(self.spec(skills=['impeccable', 'loose'], force=['make-interfaces-feel-better'],
+                                        block=['loose']), 'claude')
+        self.assertEqual(self.how(record), {'impeccable': 'native', 'make-interfaces-feel-better': 'staged'})
+        self.assertEqual({s['name']: s['why'] for s in record['skills']},
+                         {'impeccable': 'agent', 'make-interfaces-feel-better': 'forced'})
+
+    def test_a_task_without_an_agent_can_still_force_a_skill(self):
+        record = self.prepare(self.spec(agent=False, force=['loose']), 'claude')
+        self.assertEqual((record['agent'], record['mode']), (None, 'additive'))
+        self.assertEqual(self.how(record), {'loose': 'staged'})
+        self.assertEqual(record['args'], ['--add-dir', str(self.stage())])
+
+    def test_missing_and_vanished_skills_are_refused(self):
+        spec = self.spec(skills=['loose'])
+        with self.assertRaises(ss.Refused):
+            self.prepare(dict(spec, force_missing=['ghost']), 'claude')
+        shutil.rmtree(self.home / '.gemini' / 'skills' / 'loose')
+        with self.assertRaises(ss.Refused) as caught:
+            self.prepare(spec, 'claude')
+        self.assertIn('is gone', str(caught.exception))
+
+    def test_a_second_attempt_starts_from_a_fresh_stage(self):
+        self.prepare(self.spec(skills=['loose']), 'claude')
+        self.prompt.write_text('Second.\n', encoding='utf-8')
+        record = self.prepare(self.spec(skills=['impeccable'], mode='additive'), 'claude')
+        self.assertFalse((self.stage() / '.claude').exists())
+        self.assertEqual(record['args'], [])
+
+    def test_prepare_command_reports_a_refusal(self):
+        spec_file = self.root / 'spec.json'
+        spec_file.write_text(json.dumps(self.spec(skills=['loose'])))
+        done = subprocess.run([sys.executable, str(CLI), 'prepare', '--spec', str(spec_file), '--harness', 'grok',
+                               '--role', 'dwarf', '--run-dir', str(self.run_dir), '--prompt', str(self.prompt)],
+                              env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 3)
+        self.assertIn('agent ui on grok: grok cannot hide its own skills', done.stderr)
+        done = subprocess.run([sys.executable, str(CLI), 'prepare', '--spec', str(spec_file), '--harness', 'claude',
+                               '--role', 'dwarf', '--run-dir', str(self.run_dir), '--repo', str(self.repo),
+                               '--prompt', str(self.prompt)], env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('agent ui (isolated) on claude: loose (staged)', done.stderr)
+        shown = subprocess.run([sys.executable, str(CLI), 'show', str(self.run_dir / 'dwarf.skills')], env=self.env,
+                               capture_output=True, text=True, timeout=60)
+        self.assertTrue(shown.stdout.startswith('agent ui (isolated) on claude'), shown.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

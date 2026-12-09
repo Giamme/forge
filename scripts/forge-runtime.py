@@ -401,8 +401,9 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     session_path.unlink(missing_ok=True)
     if found is not None:
         session_path.write_text(found + '\n')
+    observe_skills(root / (role + '.skills'), text, harness)
     for suffix in ('prompt', 'last', 'log', 'clock', 'resolved', 'cmd', 'timedout', 'settled', 'infra', 'orphans',
-                   'session', 'continue'):
+                   'session', 'continue', 'skills'):
         if suffix == 'prompt' and not prompt_ready:
             continue
         source = root / (role + '.' + suffix)
@@ -878,11 +879,53 @@ def classify_command(log: str, harness: str, rc: str, last: str = '', role: str 
         print('%s\t%s\t%s' % (name, '' if after is None else after, detail.replace('\t', ' ')))
 
 
+def observe_skills(record_path: Path, text: str, harness: str) -> None:
+    """Add to an attempt's skills record (#238) what the harness says it loaded: claude and openclaude
+    list their skills in the stream-json init event. `unexpected` names what an isolated agent had
+    beyond its own skills (a built-in the harness keeps on, say). Advisory: any error leaves the
+    record as it was."""
+    if harness not in ('claude', 'openclaude') or not record_path.exists() or not text:
+        return
+    try:
+        record = json.loads(record_path.read_text())
+        loaded = None
+        for line in text.splitlines():
+            if '"init"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get('type') == 'system' and event.get('subtype') == 'init':
+                skills = event.get('skills')
+                if isinstance(skills, list):
+                    loaded = [str(s) for s in skills]
+                break
+        if loaded is None:
+            return
+        record['loaded'] = loaded
+        if record.get('mode') == 'isolated':
+            expected = {s.get('as') for s in record.get('skills') or []}
+            expected |= {s.get('name') for s in record.get('skills') if s.get('how') == 'inline'}
+            record['unexpected'] = [name for name in loaded if name not in expected]
+        tmp = record_path.with_name(record_path.name + '.tmp')
+        tmp.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
+        os.replace(tmp, record_path)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return
+
+
 def report(root: str) -> None:
     records = []
     for path in sorted(Path(root).rglob('attempts/*/metrics.json')):
         record = json.loads(path.read_text())
         record['artifact'] = str(path)
+        # The attempt's agent and skills (#238), when it had any.
+        for skills in sorted(path.parent.glob('*.skills')):
+            try:
+                record['skills'] = json.loads(skills.read_text())
+            except (OSError, ValueError):
+                pass
         records.append(record)
     print(json.dumps({'attempts': records}, indent=2))
 

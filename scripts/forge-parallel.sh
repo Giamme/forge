@@ -56,6 +56,14 @@
 #   --dwarf-medium <spec>
 #   --dwarf-low <spec>
 #   --qa, --qa-high, --qa-medium, --qa-low    identical grammar
+#   --dwarf-agent NAME      opt-in (#238): load agent NAME (forge agents) into every dwarf; `none` clears
+#   --dwarf-agent-high NAME, --dwarf-agent-medium NAME, --dwarf-agent-low NAME   per difficulty tier
+#   --qa-agent NAME, --qa-agent-high NAME, ...   the same for the reviewers
+#   --task-agent ID[:qa]=NAME   one task's agent (dwarf unless :qa); NAME none runs it without one
+#   --task-skills ID=[ROLE:]+S,-S   force (+) or block (-) single skills for one task (#234)
+#                           Agents and skills are frozen into agents.json and tasks/<id>/agent|skills,
+#                           shown in the table, and checked against each planned harness: one that
+#                           cannot load them refuses the plan before any model runs
 #   --decompose-level L     the --decompose-level the goal was split at, kept as a record
 #   --shadow-qa <spec[,..]> opt-in: a second review of a sampled share of reviewed attempts,
 #                           by a listed reviewer of another model family, recorded and
@@ -719,7 +727,7 @@ forge_groups_flags_early() {
         printf '%s' "${2:-}" | grep -Eq '^[0-9]{1,9}$' && [ "$((10#$2))" -ge 1 ] \
           || die "--group-max-diff-kb needs a positive integer"
         shift 2 ;;
-      --repo|--after|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
+      --repo|--after|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
         if [ $# -ge 2 ]; then shift 2; else shift; fi ;;
       *) shift ;;
     esac
@@ -770,6 +778,7 @@ do_plan() {
   local PF_NAME="" PF_NONE=0 PF_QT=0
   forge_profile_precheck "$PLAN" "$@"
   local REPO="" D_ANY="" D_HI="" D_MD="" D_LO="" Q_ANY="" Q_HI="" Q_MD="" Q_LO=""
+  local AGENT_FLAGS=()
   PP_INFRA_FALLBACK=""
   local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL=""
   local FAST_GIVEN=0 FAST_PARSED=""
@@ -838,6 +847,9 @@ do_plan() {
       --qa-high)      Q_HI="${2:?}"; shift 2 ;;
       --qa-medium)    Q_MD="${2:?}"; shift 2 ;;
       --qa-low)       Q_LO="${2:?}"; shift 2 ;;
+      --dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills)
+        [ -n "${2:-}" ] || die "$1 needs a value (an agent name, or none)"
+        AGENT_FLAGS+=("$1" "$2"); shift 2 ;;
       --ui|--no-ui)   forge_ui_flag "$1"; shift ;;
       --fail-first)   FAIL_FIRST=on; shift ;;
       --no-fail-first) FAIL_FIRST=off; shift ;;
@@ -1013,6 +1025,11 @@ for key,value in zip(('any','low','medium','high'),sys.argv[2:]):
     if value: data[key]=[s.strip() for s in value.split(',') if s.strip()]
 p.write_text(json.dumps(data))
 PY
+  # Agents and per-task skills (#238, #234): resolved against the skill catalogue and frozen with the
+  # plan, so an edit to an agent after approval changes nothing. A re-plan keeps what it does not name.
+  if [ ${#AGENT_FLAGS[@]} -gt 0 ]; then
+    python3 "$SKILL_DIR/scripts/forge-skillset.py" freeze "$PLAN" --repo "$REPO" "${AGENT_FLAGS[@]}" || exit 2
+  fi
 
   # Uncommitted work is invisible to every dwarf, because worktrees branch from a
   # commit. That is the likeliest way to get a confusingly wrong result, so it is
@@ -1285,6 +1302,12 @@ EOF
     [ ! -d "$PLAN/tasks/$seen_id" ] || record_seen_inputs "$PLAN/tasks/$seen_id" || true
   done
 
+  # An agent or a blocked skill a planned harness cannot honour refuses the plan here, before any
+  # model is paid for (#238). Nothing runs for a plan without agents.json.
+  local agents_refused=0
+  if [ -f "$PLAN/agents.json" ]; then
+    python3 "$SKILL_DIR/scripts/forge-skillset.py" check "$PLAN" || agents_refused=1
+  fi
   render_table "$PLAN"
   forge_decompose_table "$PLAN"
   if [ -n "$qa_kept_msg" ]; then
@@ -1304,6 +1327,12 @@ EOF
   # Before the UNASSIGNED return, so the URL prints under the table either way.
   forge_ui_launch "$PLAN"
 
+  if [ "$agents_refused" = 1 ]; then
+    note ""
+    note "the plan's agents or task skills cannot run on a harness it plans (above): change the agent's"
+    note "mode or fallback, the task's skills, or its model, then plan again"
+    return 3
+  fi
   if [ "$unassigned" -gt 0 ]; then
     mv -f "$orig_tasks" "$T"
     note ""
@@ -1399,6 +1428,19 @@ print('max-attempts %s stops these tasks before the top of their ladder: %s (pla
 PY
 }
 
+# forge_agent_spec <plan> <task> <role> <tdir>: the --agent-spec option of a task's dispatch, in
+# AGENT_SPEC_ARGS (#238, #234): the agent the plan names for the role and tier or the task, and the
+# skills the task forces or blocks. Empty, and nothing started, for a plan without agents.json and a
+# task without an agent or skills file. Fails (with the reason on stderr) when the spec cannot be made.
+forge_agent_spec() {
+  AGENT_SPEC_ARGS=()
+  [ -f "$1/agents.json" ] || [ -f "$1/tasks/$2/agent" ] || [ -f "$1/tasks/$2/skills" ] || return 0
+  local out
+  out="$(python3 "$SKILL_DIR/scripts/forge-skillset.py" spec "$1" "$2" "$3" "$4/$3.agent.json")" || return 3
+  [ -z "$out" ] || AGENT_SPEC_ARGS=(--agent-spec "$out")
+  return 0
+}
+
 render_table() {
   local PLAN="$1" T="$1/tasks.tsv" W="$1/waves.tsv"
   local run_id; run_id="$(cat "$PLAN/run_id")"
@@ -1468,6 +1510,8 @@ EOF
     echo "fast tier: $fast_roles — billed at a higher rate (codex service_tier=fast; claude fast mode needs extra usage enabled)"
   fi
   forge_features_table "$PLAN"
+  # Agents and per-task skills (#238, #234): nothing for a plan without them.
+  [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
     local profile_line; profile_line="$(forge_profile_py line "$PLAN/profile.json" 2>/dev/null)"
     [ -z "$profile_line" ] || echo "$profile_line"
@@ -2247,8 +2291,13 @@ do_task_body() (
     local dwarf_cmd=(/bin/bash "$DISPATCH" dwarf "$dw" --repo "$wt" --run-dir "$tdir" \
           --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/dwarf.input" ${yd:+"$yd"} $ft_dwarf --output "${FORGE_OUTPUT:-summary}" \
           --steer "$PLAN" "$id" "$attempt")
-    "${dwarf_cmd[@]}" ${is_cont[@]+"${is_cont[@]}"} >"$tdir/dwarf.out" 2>&1
-    rc=$?
+    if forge_agent_spec "$PLAN" "$id" dwarf "$tdir" 2>"$tdir/dwarf.out"; then
+      dwarf_cmd+=(${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"})   # kept for the fresh retry below too
+      "${dwarf_cmd[@]}" ${is_cont[@]+"${is_cont[@]}"} >"$tdir/dwarf.out" 2>&1
+      rc=$?
+    else
+      rc=3
+    fi
     if [ "$rc" = 9 ] && [ "$is_mode" = continued ]; then
       # The session was not continued (the harness cannot, or it failed). Why comes from the
       # continued dispatch's record, which a fresh one clears.
@@ -2584,8 +2633,13 @@ for r in json.load(sys.stdin):
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
         --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}")
-  "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1
-  rc=$?
+  if forge_agent_spec "$PLAN" "$id" qa "$tdir" 2>"$tdir/qa.out"; then
+    qa_cmd+=(${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"})
+    "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1
+    rc=$?
+  else
+    rc=3
+  fi
   if [ "$rc" = 9 ] && [ "$rs_mode" = continued ]; then
     # The session was not continued (the harness cannot, or it failed). Same input, fresh: the
     # fresh dispatch decides the task. Why comes from the first dispatch's record, which the

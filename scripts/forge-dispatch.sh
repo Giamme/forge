@@ -22,6 +22,8 @@
 #   any role: [--timeout <seconds>]   0 disables the watchdog
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
+#   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
+#                                  it): exits 3 before the harness starts when the harness cannot load them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
 #                                  A measured slowdown is `forge: note: …` on stderr, never in
 #                                  the resolved block. A plain dispatch does not print it.
@@ -298,6 +300,7 @@ RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""
+AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
@@ -316,6 +319,7 @@ while [ $# -gt 0 ]; do
     --dry-run)      DRY=1; shift ;;
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
+    --agent-spec)   AGENT_SPEC="${2:?--agent-spec needs a file}"; shift 2 ;;
     *)              die "unknown option '$1'" ;;
   esac
 done
@@ -509,7 +513,7 @@ write_continue() { :; }   # redefined below once there is an attempt to archive 
 ATTEMPT=""
 if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   ATTEMPT="$(python3 "$RUNTIME" begin "$RUN_DIR" "$ROLE")" || exit 3
-  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/$ROLE.skills"
   trap 'exit 143' TERM
   trap 'exit 130' INT
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
@@ -618,6 +622,17 @@ if [ -n "$CONTINUE_ID" ]; then
     cat "$PROMPT_FILE"
   } > "$continued_prompt" && mv "$continued_prompt" "$RUN_DIR/$ROLE.prompt" || { rm -f "$continued_prompt"; die "cannot install continued prompt"; }
 fi
+# An agent, or skills a task forces or blocks (#238, #234): the attempt's own skills folder outside the
+# repository, the harness's arguments and environment, and the agent's instructions and any inlined
+# skill at the top of the prompt, recorded in $ROLE.skills. Without --agent-spec nothing here runs.
+if [ -n "$AGENT_SPEC" ]; then
+  [ "$NATIVE_REVIEW" != 1 ] || die "an agent or a task's skills need a prompt, and --native-review sends none" 3
+  [ -r "$AGENT_SPEC" ] || die "cannot read --agent-spec '$AGENT_SPEC'"
+  python3 "$SKILL_DIR/scripts/forge-skillset.py" prepare --spec "$AGENT_SPEC" --harness "$HARNESS" --role "$ROLE" \
+    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
+  while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
+  while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
+fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
 
@@ -672,6 +687,7 @@ build_cmd() {
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         else codex_read_only; fi
+        CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
         case "$CONTINUE_ID" in -*) CMD+=(-- "$CONTINUE_ID") ;; esac
         CMD+=(-)
         PROMPT_VIA_STDIN=1
@@ -683,6 +699,7 @@ build_cmd() {
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         elif [ "$ROLE" = "dwarf" ]; then CMD+=(--approve-for-me)
         else codex_read_only; fi
+        CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})   # an agent's skill overrides (#238)
         CMD+=(-)
         PROMPT_VIA_STDIN=1
       fi
@@ -692,6 +709,8 @@ build_cmd() {
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
       CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      # An agent's skills folder and settings (#238), before the variadic flags below.
+      CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       # One JSON message per line: what the agent said and every tool call, so the run keeps
       # its conversation (forge-ui reads it), ending in the `result` line forge-runtime.py
       # takes the final message and the tokens from. stream-json needs --verbose with -p.
@@ -905,6 +924,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   echo "timeout_source=$LIMIT_SOURCE"
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
+  [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
   # worth recording rather than inferring from the role and harness later.
   echo "delivery=$([ "$NATIVE_REVIEW" = 1 ] && echo native_review || echo custom)"
@@ -990,7 +1010,11 @@ RUNCMD=("${CMD[@]}")
 # Windows MSYS2 mode (forge-win.sh): the harness gets the PATH it had in Git Bash, not MSYS2's.
 [ -z "${FORGE_WIN_AGENT_PATH:-}" ] || RUNCMD=(env -u MSYS -u FORGE_WIN_AGENT_PATH "PATH=$FORGE_WIN_AGENT_PATH" "MSYSTEM=${FORGE_WIN_MSYSTEM-}" "${CMD[@]}")
 [ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session -- "${RUNCMD[@]}")
-role_env() { [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"; }
+role_env() {
+  [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
+  local kv
+  for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
+}
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops

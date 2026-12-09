@@ -21,6 +21,8 @@ as if the dwarf had written it.
   <role>.settled      only when claude/openclaude stayed up on a background task after its final result and forge ended it: ended_by=grace|timeout, backend_exit=; the result stands (not a timeout)
   <role>.session      session id reported by claude, openclaude or codex; absent when the dispatch published none
   <role>.continue     only when the dispatch was asked to continue a session (a reviewer's, or an implementer's): requested=, mode=continued|failed, reason=
+  <role>.skills       only with an agent or a task's skill changes: the agent, the mode used, each skill and how it was given (native, staged, inline), what was blocked and hidden, notes; for claude also loaded= and unexpected=
+  <role>.skillset/    that attempt's skill set: linked skill folders, claude-settings.json, the arguments and environment it added; outside the worktree, rebuilt each attempt
   changes.diff        the dwarf's real diff, which is qa's input
 ```
 
@@ -89,6 +91,10 @@ A decomposed run adds:
   tasks/<id>/qa_threshold              optional per-task blocking threshold: P0-P3, or none (P3; exempt from a looser plan threshold)
   tasks/<id>/escalations.tsv           epoch, attempt, from-spec, to-spec, source (policy|retry|pin|fallback); older rows have 4 columns
   tasks/<id>/running.tier              tier<TAB>spec<TAB>epoch: the tier the task runs in, written at each assignment (plan, escalation, pin, retry --dwarf, lateral move); the newer of it and route.jsonl's last pick counts, and neither once the task runs another spec
+  agents.json                          the agents the plan names, frozen with their skills' folders and hashes; the agent per role and tier; skills tasks force
+  tasks/<id>/agent                     the task's own agent per role (dwarf=ui, qa=-), from --task-agent or forge control agent
+  tasks/<id>/skills                    the task's forced (+S) and blocked (-S) skills, qa: or dwarf: in front for one role
+  tasks/<id>/<role>.agent.json         the agent spec of the task's current attempt (forge-dispatch.sh --agent-spec)
   tasks/<id>/escalation.pin            a human's one-shot model for the next full retry: one dwarf spec on one line
   tasks/<id>/escalation.pin.applying   the pin while a retry has claimed it; removed once the retry is recorded
   tasks/<id>/retry_findings.commit     commit the carried review judged
