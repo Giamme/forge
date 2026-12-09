@@ -162,6 +162,17 @@ class DefaultsTests(PolicyCase):
         self.forge('run', p)
         self.assertEqual((p / 'on_decision').read_text().strip(), 'stop')
 
+    def test_the_plan_table_says_what_a_split_stop_will_do(self):
+        p = self.plan_dir()
+        r = self.forge('plan', p, '--repo', self.repo, '--no-memory')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn('auto --approved does by default', r.stdout)
+        q = self.plan_dir(name='kept')
+        (q / 'on_decision').write_text('split,accept\n')
+        r = self.forge('plan', q, '--repo', self.repo, '--no-memory')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn('--on-decision split,accept: a task that stops for a decision is split by the planner', r.stdout)
+
     def test_sub_plans_and_profiles_carry_it(self):
         self.assertIn('on_decision', forge_decompose.OPTION_FILES)
         self.assertEqual(profiles.ON_DECISION, ('stop', 'split', 'accept', 'split,accept'))

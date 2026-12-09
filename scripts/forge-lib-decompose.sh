@@ -101,8 +101,11 @@ forge_decompose_table() { # forge_decompose_table <plan>
   forge_decompose_py limits "$plan" 2>/dev/null || return 0
   if [ -f "$plan/auto_split" ]; then
     echo "  auto-split is on: a task that stops on \`split\` is split by the planner within these limits"
+  elif forge_on_decision_has "$plan" split; then
+    echo "  --on-decision $(forge_on_decision "$plan"): a task that stops for a decision is split by the planner within these limits"
   else
-    echo "  a task that stops on \`split\` waits for your choice (run --auto-split lets the planner split it within these limits)"
+    # `plan` prints this before an `auto --approved` stores its unattended default (#263).
+    echo "  a task that stops on \`split\` waits for your choice (run --auto-split or --on-decision split lets the planner split it within these limits; auto --approved does by default)"
   fi
   [ -z "${DECOMPOSE_LINES:-}" ] || printf '%s\n' "$DECOMPOSE_LINES" | sed 's/^/  /'
   tree="$(forge_decompose_py tree "$plan" --split-only 2>/dev/null)"
