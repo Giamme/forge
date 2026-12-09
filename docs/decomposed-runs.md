@@ -503,9 +503,18 @@ answer, and it is recorded with its reason.
 | the planner, when it plans | a task of its reply carries `subtasks` (and a one-line `reason`); `plan` makes the sub-plan and shows it under the table | `planner` |
 | you, for a task that stopped | `retry <plan-dir> <id> --decide split --subtasks FILE --reason "…" --approved`, or `--planner SPEC` instead of the file to ask a planner | `user` |
 | the run, when you asked for it | `run --auto-split [--split-planner SPEC]`: a task that stops for a decision with `split` among its reasons is split by the planner without waiting | `auto` |
+| the run, when nobody is there to decide | `run --on-decision split` or `split,accept` (the default of `auto --approved`) | `auto` |
 
-Without `--auto-split`, a task that stops on `split` waits for your choice, as every
-`NEEDS_DECISION` does. Its `decision.md` names the split among the choices.
+Without `--auto-split` or an `--on-decision` policy, a task that stops on `split` waits for your
+choice, as every `NEEDS_DECISION` does. Its `decision.md` names the split among the choices.
+
+**Unattended runs (`--on-decision`).** An `auto --approved` run has nobody to answer a decision, so
+by default a task that stops for one is split by the planner, and when no split is made (no planner,
+a limit, a planner that keeps it whole) or the split work still stops, its last reviewed attempt is
+accepted: merged, with the reviewer's findings recorded as known issues and the acceptance recorded
+as forge's, not yours. The run summary lists such tasks on their own. `--on-decision stop` keeps the
+old behaviour (wait), `split` or `accept` does only that step, and a profile can set
+`policy.on_decision`.
 
 ```bash
 # the subtasks, as a forge-plan block or its bare JSON (forge-planner.py node-prompt describes it)

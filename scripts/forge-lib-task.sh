@@ -1603,10 +1603,21 @@ report_infra() { # report_infra <plan>
 }
 
 report_known_issues() { # report_known_issues <plan>
-  local plan="$1" id n=0 id_w
+  local plan="$1" id n=0 p=0 id_w
   id_w="$(id_col_width "$plan/tasks.tsv")"
+  # Work the unattended policy merged although its reviewer rejected it (#263), apart from the rest:
+  # a script and a person reading the summary must not take it for a clean pass.
+  for id in $(all_ids "$plan/tasks.tsv"); do
+    grep -qx 'by=forge' "$plan/tasks/$id/accepted.by" 2>/dev/null || continue
+    case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
+    [ "$p" = 0 ] && echo "accepted by --on-decision accept (its reviewer said FAIL; nobody was there to decide; the findings are open):"
+    p=$((p+1))
+    printf '  %-*s %s finding(s)  %s\n' "$id_w" "$id" "$(grep -c '^- ' "$plan/tasks/$id/known_issues.md" 2>/dev/null || echo 0)" "$plan/tasks/$id/known_issues.md"
+  done
+  [ "$p" -gt 0 ] && echo
   for id in $(all_ids "$plan/tasks.tsv"); do
     [ -s "$plan/tasks/$id/known_issues.md" ] || continue
+    grep -qx 'by=forge' "$plan/tasks/$id/accepted.by" 2>/dev/null && continue
     # A FAIL task's tolerated findings are on disk too (the gate writes them whatever its
     # decision), but nothing was accepted: only a passed or merged task's are.
     case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac

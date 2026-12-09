@@ -617,6 +617,72 @@ do_accept() {
   return 0
 }
 
+# --on-decision accept (#263): a task that stopped for a decision (or, from the scheduler, a FAIL with
+# no retry left) when nobody is there to decide. Its last reviewed attempt is accepted as `accept`
+# would, with the reviewer's findings as known issues, and marked PASS for the caller to merge (the
+# scheduler, or `retry`, merges a PASS the way it merges any). Refused, leaving the task as it was,
+# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), and the reviewed
+# work is exactly what is on disk. 0 when accepted.
+forge_policy_accept() { # forge_policy_accept <plan> <id>
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n
+  forge_on_decision_has "$PLAN" accept || return 1
+  [ ! -s "$tdir/sub.waiting" ] || return 1
+  st="$(task_status "$PLAN" "$id")"
+  case "$st" in
+    NEEDS_DECISION)
+      case "$(decision_from "$tdir")" in FAIL|UNKNOWN) ;; *) return 1 ;; esac
+      why="it stopped for a decision ($(sed -n '1s/^reasons: //p' "$tdir/decision.md" 2>/dev/null))" ;;
+    FAIL) why="it failed review with no automatic retry left" ;;
+    *) return 1 ;;
+  esac
+  case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *)
+    note "$id: --on-decision accept: no reviewer verdict on its last attempt to accept; it stays $st"; return 1 ;;
+  esac
+  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
+  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  wt="$(cat "$PLAN/wt_root")/$id"; br="forge/$run_id/$id"
+  if [ ! -s "$tdir/reviewed.commit" ] || [ ! -s "$tdir/source.fingerprint" ] || [ ! -e "$wt/.git" ] \
+     || [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" != "$(cat "$tdir/reviewed.commit")" ] \
+     || [ "$(forge_fingerprint "$wt" 2>/dev/null)" != "$(cat "$tdir/source.fingerprint")" ]; then
+    note "$id: --on-decision accept: its work changed since its last review, so there is no reviewed attempt to accept; it stays $st"
+    return 1
+  fi
+  sha="$(cat "$tdir/reviewed.commit")"
+  attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
+  when="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+  body="$(plans_reviewer_text "$tdir" FAIL)"
+  n="$(printf '%s\n' "$body" | grep -c '^- ')"
+  {
+    if [ -s "$tdir/known_issues.md" ]; then cat "$tdir/known_issues.md"; echo; fi
+    echo "## Accepted by forge's unattended policy (--on-decision accept), not by a person"
+    echo
+    echo "Why: $why, and nobody was there to decide."
+    echo "Accepted on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
+    echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+    echo
+    [ -z "$body" ] || printf '%s\n' "$body"
+    [ "$n" != 0 ] || { echo; echo "- [FAIL] the reviewer left no itemised findings; read tasks/$id/qa.last"; }
+  } > "$tdir/.known_issues.new" && mv "$tdir/.known_issues.new" "$tdir/known_issues.md" \
+    || { rm -f "$tdir/.known_issues.new"; note "$id: --on-decision accept: could not write known_issues.md; it stays $st"; return 1; }
+  {
+    echo "task=$id"
+    echo "status=FAIL"
+    echo "reason=--on-decision accept: $why"
+    echo "by=forge"
+    echo "policy=on-decision"
+    echo "at=$when"
+    echo "epoch=$(date +%s)"
+    echo "attempt=$attempt"
+    echo "reviewed_commit=$sha"
+  } > "$tdir/accepted.by"
+  forge_dataset_event decision --dir "$PLAN" --task "$id" --set choice=accept --set "reason=--on-decision accept: $why" \
+    --set "attempt=$attempt" --set by=auto
+  rm -f "$tdir/decision.md" "$tdir/decision.from"
+  echo PASS > "$tdir/status"
+  note "$id: accepted by --on-decision accept ($why); its reviewer's findings are known issues in $tdir/known_issues.md"
+  return 0
+}
+
 # --- combine --------------------------------------------------------------------
 # Every source plan is locked for the whole operation (a concurrent run would move the
 # very integration branch being merged). The lock is taken by re-exec, like the router's

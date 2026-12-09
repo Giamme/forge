@@ -121,10 +121,49 @@ forge_decompose_table() { # forge_decompose_table <plan>
 
 # --- run -------------------------------------------------------------------------------------
 
-# The planner a split is asked of: run --split-planner, else the planner the plan was made with.
+# The planner a split is asked of: run --split-planner, else the planner the plan was made with,
+# else the frozen profile's routing.planner (a one-task plan has no planner of its own, #263).
 forge_split_planner() { # forge_split_planner <plan>
   if [ -s "$1/split_planner" ]; then head -1 "$1/split_planner"
-  elif [ -s "$1/planner" ]; then head -1 "$1/planner"; fi
+  elif [ -s "$1/planner" ]; then head -1 "$1/planner"
+  elif [ -f "$1/profile.json" ]; then
+    forge_profile_py value "$1/profile.json" routing.planner 2>/dev/null | awk -F'\t' '$1 == "routing.planner" && $2 != "" { print $2; exit }'
+  fi
+}
+
+# --- unattended decision policy (#263) ---------------------------------------------------------
+# What a task that stops for a decision does when nobody is there to decide: `stop` (wait, as
+# always), `split` (the planner splits it, as --auto-split does), `accept` (its last reviewed attempt
+# is merged with the reviewer's findings as known issues), or `split,accept` (split first; accept
+# when no split is made or the split work still stops). Kept for the plan in on_decision; a plan
+# without the file stops.
+forge_on_decision_valid() { # forge_on_decision_valid <policy>
+  case "$1" in stop|split|accept|split,accept) return 0 ;; *) return 1 ;; esac
+}
+forge_on_decision() { # forge_on_decision <plan>: the plan's policy, `stop` when none is kept
+  local v; v="$(head -1 "$1/on_decision" 2>/dev/null | tr -d ' \r')"
+  if forge_on_decision_valid "$v"; then printf '%s\n' "$v"; else echo stop; fi
+}
+forge_on_decision_has() { # forge_on_decision_has <plan> <split|accept>
+  case ",$(forge_on_decision "$1")," in *",$2,"*) return 0 ;; *) return 1 ;; esac
+}
+# run --on-decision, else the frozen profile's policy.on_decision, else for an unattended run
+# (auto --approved, FORGE_UNATTENDED=1) `split,accept`. A plan that already keeps one keeps it.
+forge_on_decision_store() { # forge_on_decision_store <plan> <policy|"">
+  local plan="$1" v="$2" from=flag
+  if [ -z "$v" ] && [ ! -s "$plan/on_decision" ]; then
+    if [ -f "$plan/profile.json" ]; then
+      v="$(forge_profile_py value "$plan/profile.json" policy.on_decision 2>/dev/null | awk -F'\t' '$1 == "policy.on_decision" { print $2; exit }')"
+      from=profile
+    fi
+    if [ -z "$v" ] && [ "${FORGE_UNATTENDED:-}" = 1 ]; then v="split,accept"; from=unattended; fi
+  fi
+  [ -n "$v" ] || return 0
+  forge_on_decision_valid "$v" || die "--on-decision must be stop, split, accept or split,accept (got '$v')" 2
+  printf '%s\n' "$v" > "$plan/on_decision" || die "could not write $plan/on_decision"
+  if [ "$v" != stop ] && [ "$from" = unattended ]; then
+    note "unattended run: a task that stops for a decision is handled by --on-decision $v (--on-decision stop waits for you instead)"
+  fi
 }
 
 # run --auto-split / --no-auto-split / --split-planner, as do_run parsed them. Kept as plan files.
@@ -371,14 +410,18 @@ retry_split() { # retry_split <plan> <id> <split|split=fresh> <reason> <file|"">
 # split a limit refused, waits for the user like any other stop.
 forge_auto_split() { # forge_auto_split <plan> <id>
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" reasons spec rc=0
-  [ -f "$PLAN/auto_split" ] || return 1
+  [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split || return 1
   [ "$(task_status "$PLAN" "$id")" = NEEDS_DECISION ] || return 1
   reasons="$(sed -n '1s/^reasons: //p' "$tdir/decision.md" 2>/dev/null)"
   case ", $reasons," in *", split,"*) ;; *) return 1 ;; esac
   forge_is_split "$PLAN" "$id" && return 1
   [ ! -f "$tdir/auto_split.asked" ] || return 1
   spec="$(forge_split_planner "$PLAN")"
-  [ -n "$spec" ] || { note "$id: --auto-split has no planner to ask (run --split-planner SPEC); the task waits for your decision"; return 1; }
+  if [ -z "$spec" ]; then
+    if forge_on_decision_has "$PLAN" accept; then note "$id: no planner to split it (run --split-planner SPEC); --on-decision accepts it instead"
+    else note "$id: --auto-split has no planner to ask (run --split-planner SPEC); the task waits for your decision"; fi
+    return 1
+  fi
   : > "$tdir/auto_split.asked"
   retry_split "$PLAN" "$id" split "auto-split: the task stopped on split ($reasons)" "" "$spec" auto || rc=$?
   if [ "$rc" != 0 ]; then
@@ -419,7 +462,7 @@ do_next() {
   for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests \
            pre_review_parallel fail_first qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa \
            explore escalate_after retry_per_model max_attempts profile.json retro_mode summaries summaries_model \
-           auto_split split_planner; do
+           auto_split split_planner on_decision; do
     [ ! -f "$PLAN/$f" ] || cp -p "$PLAN/$f" "$new/$f" || die "could not write $new/$f" 3
   done
   [ ! -d "$PLAN/verify.d" ] || cp -Rp "$PLAN/verify.d" "$new/verify.d" || die "could not write $new/verify.d" 3
