@@ -11,7 +11,7 @@ The README is the short overview. These pages hold the rest, one topic each.
 | [Models, efforts and harnesses](models.md) | the `alias:effort:harness` spec, effort ladders and clamping, yolo mode, the model registry |
 | [Decomposed runs](decomposed-runs.md) | decompose levels and difficulty, routing, waves, capsules, planning, splitting a task into subtasks, resuming, split and combine, `tasks.tsv` |
 | [Reviews, retries and recovery](reviews.md) | verdicts, retries, infrastructure stops, severity thresholds, accepting, whole-run and shadow reviews, guards, verification, fail-first |
-| [Skills and agents](skills-and-agents.md) | the skill catalogue, named agents, loading an agent's skills into a run, a task's own skills |
+| [Skills and agents](skills-and-agents.md) | the skill catalogue, the marketplace, named agents, loading an agent's skills into a run, a task's own skills, their forge-ui screens |
 | [Project memory](memory.md) | `.forge/memory.md` and the ledger, what each role is told, whether to commit it, spend |
 | [forge-ui](forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
 | [Run dataset](dataset.md) | every run's inputs and outcomes, kept for training decision models |
