@@ -487,6 +487,74 @@ Every change is appended to `control.log` (one JSON line: `at`, `actor` `cli` or
 human interventions are on the record next to what the policy did. Setting a control to the
 value it already has changes and logs nothing.
 
+## Screenshots after merge
+
+A reviewer judges a UI task from its diff and tests; you judge it by eye. With an executable
+`.forge/screenshots` in the repo, forge captures a task's screens as soon as it merges onto the
+integration branch, on the merged commit (so earlier merged work is in them), while the other tasks
+keep running. You can then ask for a change during the run: `forge control add` for a follow-up task,
+or a note for a dependent task that has not started.
+
+A task opts in with a `## Screens` section in `tasks/<id>/prompt.md` naming the routes, states and
+widths that show its change. The approval table names the tasks it will capture and suggests the
+section for tasks whose `files` look like UI (components, styles, templates). Without the hook, or
+without the section, nothing changes.
+
+forge exports the merged commit into a throwaway directory (dependency directories such as
+`node_modules` are linked in) and calls the hook there, detached from the scheduler, one capture of a
+run at a time:
+
+```
+.forge/screenshots <task id> <checkout> <out dir> [<declared file>...]
+```
+
+The working directory is the checkout. The environment has `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`,
+`_OUT`, `_COMMIT`, `_FILES` (one per line), `_SCREENS` (a file holding the task's `## Screens` section)
+and `_RUN_DIR`. The hook starts the app however the repo needs, writes PNGs into the out dir, and may
+write `<out dir>/index.json`, a list of `{"file", "route", "width", "state", "title"}`. forge copies the
+PNGs into `tasks/<id>/screenshots/` with its own `index.json` (status, commit, the images) and the
+hook's output in `hook.log`, and the run prints `forge: screenshots for <id>: <dir> (N images)`. They
+also show in forge-ui on the task and in `forge handoff`.
+
+A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600) is one
+`forge: warning: screenshots for <id> failed: …` line. It never changes a task's status or the run's
+verdict. The hook is read from your repo, never from the merged checkout, and must be owned by you and
+not writable by others. The full contract is in
+[references/decompose-opt-in.md](../references/decompose-opt-in.md#screenshots-after-merge-opt-in).
+
+An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
+route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.
+
+```bash
+#!/bin/bash
+# .forge/screenshots <task> <checkout> <out> [files...]
+set -euo pipefail
+task="$1"; out="$3"
+port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+npx next dev -p "$port" -H 127.0.0.1 &   # its output lands in tasks/<id>/screenshots/hook.log
+server=$!
+trap 'pkill -P "$server" 2>/dev/null; kill "$server" 2>/dev/null || true' EXIT
+for _ in $(seq 120); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+routes="$(sed -n 's/^- \(\/[^ ]*\).*/\1/p' "$FORGE_SCREENSHOTS_SCREENS")"
+ROUTES="${routes:-/}" PORT="$port" OUT="$out" node --input-type=module -e '
+import { chromium } from "playwright";
+const browser = await chromium.launch({ channel: "chrome" });
+const index = [];
+for (const route of process.env.ROUTES.split("\n")) {
+  for (const [name, width] of [["desktop", 1280], ["phone", 390]]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(`http://127.0.0.1:${process.env.PORT}${route}`, { waitUntil: "networkidle" });
+    const file = `${route.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "home"}-${name}.png`;
+    await page.screenshot({ path: `${process.env.OUT}/${file}`, fullPage: true });
+    index.push({ file, route, width, state: "default" });
+    await page.close();
+  }
+}
+await browser.close();
+(await import("node:fs")).writeFileSync(`${process.env.OUT}/index.json`, JSON.stringify(index));
+'
+```
+
 ## Splitting a task into subtasks
 
 A task can itself be split, and so can each of its subtasks: goal, plans, tasks and subtasks

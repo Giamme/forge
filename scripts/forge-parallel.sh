@@ -1515,6 +1515,8 @@ EOF
     echo "fast tier: $fast_roles — billed at a higher rate (codex service_tier=fast; claude fast mode needs extra usage enabled)"
   fi
   forge_features_table "$PLAN"
+  # Screenshots after merge (#267): nothing without the repo's .forge/screenshots.
+  python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
@@ -2797,6 +2799,9 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
     [ ! -f "$tdir/sweep.json" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" settle "$PLAN" "$id" >/dev/null 2>&1 || true
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=MERGED --set commit="$reviewed" \
       --set integration="$integration"
+    # Screenshots of a UI task on the merged commit (#267): only with the repo's .forge/screenshots and the
+    # task's `## Screens` section. Detached, so the scheduler never waits; a failure is a warning, never a status.
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort

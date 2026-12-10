@@ -96,6 +96,7 @@ forge:test_run_flags
 forge:test_runs_rm
 forge:test_runtime
 forge:test_schedule_live
+forge:test_screenshots
 forge:test_script_plan
 forge:test_script_run
 forge:test_side

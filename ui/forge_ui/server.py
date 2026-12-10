@@ -45,6 +45,7 @@ _EXEC_DIFF_PATH = re.compile(_EXEC_PATH.pattern + '/diff')
 _TRANSCRIPT_PATH = re.compile(_EXEC_PATH.pattern + '/transcript')
 _EXEC_CHECKS_PATH = re.compile(_EXEC_PATH.pattern + '/checks')
 _TASK_CHECKS_PATH = re.compile(_TASK_PATH.pattern + '/checks')
+_SCREENSHOT_PATH = re.compile(_TASK_PATH.pattern + '/screenshots/([^/]+)')
 _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
@@ -303,6 +304,13 @@ class Handler(BaseHTTPRequestHandler):
         match = _EXPORT_PATH.fullmatch(path)
         if match:
             return self._export(catalog, match.group(1))
+        match = _SCREENSHOT_PATH.fullmatch(path)
+        if match:
+            # A PNG .forge/screenshots captured after the task merged (#267): bytes, not JSON. The page asks for it
+            # with ?v=<when the capture ended>, so a cached copy is never one of an earlier capture.
+            task_id = _task_id(match.group(2))
+            body = None if task_id is None else catalog.screenshot(match.group(1), task_id, match.group(3))
+            return self._json(404, {'error': 'not found'}) if body is None else (200, 'image/png', body, {'Cache-Control': 'private, max-age=3600'})
         value = api_get(catalog, path)
         if value is not NO_ROUTE:
             return self._found(value)
@@ -438,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(int(status))
             self.send_header('Content-Type', ctype)
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', extra.pop('Cache-Control', 'no-store'))
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Security-Policy', extra.pop('Content-Security-Policy', _CSP))
             self.send_header('Referrer-Policy', 'no-referrer')
