@@ -488,6 +488,43 @@ RETRYABLE = ('FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'I
 AUTO_RETRY = ('FAIL', 'UNKNOWN', 'INVALIDATED')
 
 
+def held_reason(plan: object, name: str) -> str | None:
+    """Why no run re-queues this task by itself, whatever its --retry-failed (#265); None when nothing
+    on disk holds it. The file checks of the scheduler's `retryable`, shared with the end-of-run hint
+    (`forge-schedule.py held`) so the hint offers `run --retry-failed` only where a run would act."""
+    if _read_budget(plan, 'tasks', name, 'decided.left') == 0:
+        return 'the attempts a decision allowed are used up'
+    root = Path(plan) / 'tasks' / name
+    if (root / 'noretry').exists():
+        return 'its last attempt produced no new work'
+    if (root / 'escalation.stop').exists() and not _pinned(plan, name):
+        return 'the retry policy found no stronger model to try'
+    return None
+
+
+def held_report(plan: str, names: list) -> None:
+    """For each named task a run with --retry-failed would look at (a status in AUTO_RETRY): `auto<TAB>id`
+    when it would re-queue it, `held<TAB>id<TAB>reason` when it would not. Other tasks print nothing."""
+    for name in names:
+        root = Path(plan) / 'tasks' / name
+        if (root / 'merged').exists():
+            continue
+        try:
+            state = (root / 'status').read_text().strip()
+        except OSError:
+            continue
+        if state not in AUTO_RETRY:
+            continue
+        if state == 'INVALIDATED':
+            try:
+                if (root / 'invalidated.reason').read_text().strip() != 'review':
+                    continue
+            except OSError:
+                continue
+        reason = held_reason(plan, name)
+        print('held\t' + name + '\t' + reason if reason else 'auto\t' + name)
+
+
 def list_requests(plan: object) -> list:
     """Request file names in order; temp (dot) files and anything not a regular file are skipped."""
     directory = os.path.join(os.path.realpath(plan), REQUESTS)
@@ -1953,6 +1990,16 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 mark(name, 'INTERRUPTED')
             if state in AUTO_RETRY and not interrupted and retryable(name):
                 requeue(name)
+            elif state in AUTO_RETRY and not interrupted and budget(name) > 0:
+                # A run asked for retries does not re-queue this one: say which task and why (#265),
+                # rather than end with the same summary and no word.
+                why = held_reason(plan, name)
+                if why is None and per_model_limit() is not None and per_model_seen.get(name) is not None:
+                    why = 'the retry policy allows no further attempt'
+                if why is not None:
+                    print('forge: ' + name + ' stays ' + state + ', not re-queued by --retry-failed: ' + why
+                          + '; resume it with: forge-parallel.sh retry ' + str(plan) + ' ' + name,
+                          file=sys.stderr, flush=True)
             if state == 'STALE' and not interrupted:
                 prompt_requeue(name)   # left by an interrupted run; the task is PENDING again, so it stays in pending
             if state == 'INFRA' and not interrupted and not resume(name):
@@ -2231,6 +2278,9 @@ def main() -> None:
             except ValueError as error:
                 print('forge: --infra-backoff: ' + str(error), file=sys.stderr)
                 sys.exit(2)
+            sys.exit(0)
+        if sys.argv[1] == 'held':
+            held_report(sys.argv[2], sys.argv[3:])
             sys.exit(0)
         if sys.argv[1] == 'lock':
             _, script, command, plan, *args = sys.argv[1:]

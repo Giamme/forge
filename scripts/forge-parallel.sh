@@ -4046,10 +4046,22 @@ do_run() {
   # The retry hint is for tasks that actually failed; a run that only failed verification,
   # or only paused on infrastructure, has nothing to retry task by task. An interrupted task
   # has its own hint above, a task waiting for an answer or a decision its own block.
-  if [ "$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" {n++} END {print n+0}' "$PLAN/results.tsv")" -gt 0 ]; then
+  local retry_ids; retry_ids="$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" {print $1}' "$PLAN/results.tsv")"
+  if [ -n "$retry_ids" ]; then
     echo "retry a failed task with its reviewer's findings:"
     echo "  forge-parallel.sh retry $PLAN <task-id> [--dwarf <spec>]"
-    echo "or let a run retry them itself:  forge-parallel.sh run $PLAN --retry-failed 1"
+    # Offer `run --retry-failed` only for a task a run would re-queue (#265): one whose decided attempts
+    # are used up, or that the scheduler holds for another reason, is named with that reason instead.
+    local retry_held
+    # shellcheck disable=SC2086  # ids are single words
+    retry_held="$(python3 "$SKILL_DIR/scripts/forge-schedule.py" held "$PLAN" $retry_ids 2>/dev/null)"
+    if printf '%s\n' "$retry_held" | grep -q '^auto'; then
+      echo "or let a run retry them itself:  forge-parallel.sh run $PLAN --retry-failed 1"
+    fi
+    if printf '%s\n' "$retry_held" | grep -q '^held'; then
+      echo "a run does not retry these by itself; use retry:"
+      printf '%s\n' "$retry_held" | awk -F'\t' '$1=="held" {printf "  %s: %s\n", $2, $3}'
+    fi
     echo
   fi
   if [ "$failed" = 1 ] && [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$(cat "$PLAN/verification.status" 2>/dev/null)" = FAIL ]; then
