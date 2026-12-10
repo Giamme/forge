@@ -247,7 +247,8 @@ implicated tasks or `-`, QA spec. Status writes are atomic.
   the candidate leaves the members `IMPLEMENTED`, and `retry` of an `IMPLEMENTED` task
   exits 3, so the printed `forge-parallel.sh retry` line does not apply until a member is
   no longer `IMPLEMENTED`. A conflict merging onto integration sets every member to
-  `CONFLICT`, and a `CONFLICT` task can be retried.
+  `CONFLICT`, and a `CONFLICT` task can be retried. A group member takes the ordinary full
+  retry, not the re-merge of a lone task's reviewed commit.
 - **`WAITING`.** A member is not `IMPLEMENTED`. **`REVIEWING`.** A review is running.
   Neither is retried with `forge group retry`.
 

@@ -230,7 +230,7 @@ JEV_OPTS=0
 # Flags shared by several subcommands, then the helper libraries. Functions only, resolved
 # at call time, so they may use die/note/field and friends defined below.
 source "$SKILL_DIR/scripts/forge-parallel-options.sh"
-for forge_lib in task gates verify attribute plans review adopt group decompose; do
+for forge_lib in task gates verify attribute plans review adopt group decompose remerge; do
   [ -f "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh" ] && source "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh"
 done
 OUTPUT=summary
@@ -2494,6 +2494,8 @@ do_task_body() (
     check_drift "$(field "$T" "$id" files)" "$tdir" "$wt" "$base"
     if [ -s "$tdir/drift.txt" ]; then
       note "$id: touched undeclared file(s): $(tr '\n' ' ' < "$tdir/drift.txt")"
+      local owned; owned="$(drift_owners "$PLAN" "$id" "$tdir/drift.txt" | sed 's/^  - //' | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+      [ -z "$owned" ] || note "$id: another task of this run declares some of them, so its merge may conflict: $owned"
     fi
 
     (cd "$wt" && git -c user.name=forge -c user.email=forge@local \
@@ -2659,6 +2661,12 @@ for r in json.load(sys.stdin):
       sed 's/^/  - /' "$tdir/drift.txt"
       echo "That is not automatically wrong — judge whether each was actually necessary. It"
       echo "matters because another task may own those files."
+      local drift_owned; drift_owned="$(drift_owners "$PLAN" "$id" "$tdir/drift.txt")"
+      if [ -n "$drift_owned" ]; then
+        # #271: a file another task of this run declares is where this task's merge would conflict.
+        echo "Other tasks of this run declare some of them, so merging this task may conflict with theirs:"
+        printf '%s\n' "$drift_owned"
+      fi
       echo
     fi
     if [ -s "$tdir/drift.dropped" ]; then
@@ -2823,6 +2831,8 @@ for r in json.load(sys.stdin):
 # the attempt (including infrastructure stops, which spend nothing) for later audit.
 do_task() {
   local rc
+  # A CONFLICT task's retry (#271): its reviewed commit is re-based on the integration branch, no attempt.
+  if [ -f "$1/tasks/$2/remerge" ]; then remerge_task "$1" "$2"; return $?; fi
   do_task_body "$@"; rc=$?
   record_attempt "$1" "$2"
   # A split task waiting for its subtasks (#153) was not attempted: nothing to judge or escalate.
@@ -3096,8 +3106,11 @@ do_retry() {
   else
     [ -z "$SUBTASKS$SPLIT_PLANNER" ] || die "retry: --subtasks and --planner go with --decide split" 2
   fi
+  # A CONFLICT task that passed review is re-based, not attempted again (#271): no attempt is spent.
+  local remerge=0
+  if [ "$st" = CONFLICT ] && [ -z "$DECIDE" ] && remerge_eligible "$PLAN" "$id"; then remerge=1; fi
   # A task at its attempt cap (#69) is refused with the decision commands unless --decide retry=N reaches past it.
-  if ! attempt_cap_gate "$PLAN" "$id" "$st" "$cap_decide"; then write_results "$PLAN"; return 2; fi
+  if [ "$remerge" = 0 ] && ! attempt_cap_gate "$PLAN" "$id" "$st" "$cap_decide"; then write_results "$PLAN"; return 2; fi
   # The user's answer to a NEEDS_INPUT task's question (validated above): written before
   # anything else is prepared, atomically, and kept when the preparation then refuses (the
   # same answer can be retried).
@@ -3120,6 +3133,8 @@ do_retry() {
     retry_split "$PLAN" "$id" "$DECIDE" "$REASON" "$SUBTASKS" "$SPLIT_PLANNER" user || prc=$?
   elif [ "$st" = NEEDS_DECISION ]; then
     retry_decided "$PLAN" "$id" "$DECIDE" "$NEWDWARF" "$REASON" || prc=$?
+  elif [ "$remerge" = 1 ]; then
+    prepare_remerge "$PLAN" "$id" "$NEWDWARF" || prc=$?
   else
     prepare_retry "$PLAN" "$id" "$NEWDWARF" || prc=$?
     # A person's plain retry ends what an earlier decision allowed; resuming after an
@@ -4133,10 +4148,25 @@ do_run() {
     done
     echo
   fi
+  # Tasks that passed review and only conflicted on merge (#271): their retry re-bases the reviewed commit.
+  local conflicted="" cid
+  for cid in $(awk -F'\t' '$2=="CONFLICT" {print $1}' "$PLAN/results.tsv"); do
+    [ -s "$PLAN/tasks/$cid/conflict.files" ] && conflicted="${conflicted:+$conflicted }$cid"
+  done
+  if [ -n "$conflicted" ]; then
+    echo "passed review, conflicted on merge (a retry re-bases the reviewed commit on the integration branch:"
+    echo "no model when that is clean, else the implementer resolves and only the resolution is reviewed):"
+    for cid in $conflicted; do
+      printf '  %s: %s\n' "$cid" "$(tr '\n' ' ' < "$PLAN/tasks/$cid/conflict.files" | sed 's/ *$//')"
+      echo "    forge-parallel.sh retry $PLAN $cid   (on a live run: forge control retry $PLAN $cid)"
+    done
+    echo
+  fi
   # The retry hint is for tasks that actually failed; a run that only failed verification,
   # or only paused on infrastructure, has nothing to retry task by task. An interrupted task
   # has its own hint above, a task waiting for an answer or a decision its own block.
   local retry_ids; retry_ids="$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" {print $1}' "$PLAN/results.tsv")"
+  for cid in $conflicted; do retry_ids="$(printf '%s\n' $retry_ids | grep -vx "$cid")"; done
   if [ -n "$retry_ids" ]; then
     echo "retry a failed task with its reviewer's findings:"
     echo "  forge-parallel.sh retry $PLAN <task-id> [--dwarf <spec>]"

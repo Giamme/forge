@@ -1448,6 +1448,12 @@ retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --prompt |
     rm -f "$PLAN/tasks/$id/status"
     return 0
   fi
+  # A CONFLICT task that passed review (#271): re-based on the integration branch, no attempt spent.
+  if [ "$st" = CONFLICT ] && [ -z "$decide" ] && remerge_eligible "$PLAN" "$id"; then
+    prepare_remerge "$PLAN" "$id" "$newdwarf" || return $?
+    rm -f "$PLAN/tasks/$id/status"
+    return 0
+  fi
   # At its attempt cap (#69), a scheduler's or a control's retry is stopped for a decision, not dispatched.
   attempt_cap_gate "$PLAN" "$id" "$st" "$decide" || return 4
   if [ "$st" = NEEDS_DECISION ]; then

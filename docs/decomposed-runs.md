@@ -641,7 +641,11 @@ A path the task's brief names, as when you added it to `prompt.md` mid-run, is m
 `(named in the brief)`, so an approved scope change reads apart from drift nothing explains.
 
 Never a failure — a dwarf that genuinely needed one more file did the right thing. What it
-buys is that a merge `CONFLICT` two waves later arrives with its cause already named.
+buys is that a merge `CONFLICT` two waves later arrives with its cause already named. A drifted path
+another task of the run declares is named to the reviewer and in the run output. A `CONFLICT` task's
+retry (`forge control retry` on a live run) re-bases its reviewed commit on the integration branch:
+no model when that is clean, else the implementer resolves the conflict and only the resolution is
+reviewed, and no attempt is spent.
 
 An edit of a file that a later task owns is dropped instead: when a task that depends on this
 one, directly or through others, lists the exact path in its `files`, the runner restores the

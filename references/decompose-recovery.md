@@ -62,6 +62,30 @@ work: no dwarf, no new commit, no attempt spent. A `tasks/<id>/resume` marker re
 revalidated against the branch tip and the saved source fingerprint before it is trusted; if the
 worktree changed, the full task runs. Findings are carried only from a real review.
 
+**`CONFLICT` re-bases the reviewed commit (#271).** A `CONFLICT` task passed review and only failed
+to merge, because the integration branch moved under it. Its retry, `forge-parallel.sh retry` after the run or
+`forge control retry <plan> <task>` on a live run, does not implement or review the task again and spends no
+attempt. It merges the current integration head into the task's reviewed commit, in the task's worktree:
+
+- **Clean:** the task is `PASS` on that merge commit and merges with no model dispatched. When the repository
+  has `.forge/verify-subset`, the tests the change affects run first; red is a `FAIL` sent back with their output.
+- **Conflicted:** the implementer is dispatched in resolve mode ("your change passed review; integration moved;
+  make both hold; do not change the passed behaviour") with the conflicted files, the integration commits that
+  touched them and the reviewed diff. Forge commits the merge. The reviewer then judges only the resolution: it
+  gets the reviewed diff, those integration commits, and the merge's combined diff. `PASS` merges; `FAIL` is a
+  normal `FAIL` whose retry fixes the findings on the merged work. A resolve that leaves conflict markers, or a
+  dispatch that reaches no verdict, puts the worktree back at the reviewed commit and leaves the task `CONFLICT`.
+
+Either way the task's `base_ref` becomes that integration head, so a later retry or `accept` sees the task's
+change over the branch it merges into. Inputs and outputs are in `tasks/<id>/remerge.d/`. On a live run the
+re-merge waits while a running task declares one of the conflicted files or has drifted into it (the overlap
+rule of waves), so it does not conflict again; the run prints `forge: <task> waits for <other>, which works on
+a file it conflicted on, before its re-merge` once. A task whose last attempt did not pass review (an `accept`
+that conflicted), whose worktree or branch moved since its review, a member of a `review=group` group, or a
+retry with `--decide` takes the ordinary full retry instead. A live run
+announces the conflict as `forge: needs you: <task> CONFLICT (…) -> …/conflict.files` with the command, and the
+run summary lists each one with both commands.
+
 On a retry whose diff changed, QA receives the previous round under **Findings from the
 previous review round**, the diff since that round (`tasks/<id>/changes.since.diff`,
 `changes.since.range` and `changes.since.stat`; omitted when the earlier commit is
