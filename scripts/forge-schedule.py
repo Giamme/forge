@@ -482,7 +482,9 @@ SPLIT_DECISIONS = ('split', 'split=keep', 'split=fresh')   # #153: the task beco
 # No budget, pin or sweep reaches it, because every automatic path asks for a status in AUTO_RETRY.
 # STALE (the prompt changed while the attempt ran, #150) is retryable by hand, but it is not in AUTO_RETRY:
 # its path is prompt_requeue, which spends no retry.
-RETRYABLE = ('FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED', 'STALE')
+# CONFLICT (#271): a task that passed review and only failed to merge. Its retry re-bases the reviewed commit
+# on the integration branch (forge-lib-remerge.sh); like STALE it is retried by hand, never by a budget.
+RETRYABLE = ('FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED', 'STALE', 'CONFLICT')
 # What --retry-failed retries on its own. INVALIDATED only for a review voided while the committed
 # work stayed as it was (tasks/<id>/invalidated.reason is `review`): that retry is a fresh review.
 AUTO_RETRY = ('FAIL', 'UNKNOWN', 'INVALIDATED')
@@ -561,6 +563,15 @@ def waiting_line(plan: object, name: str, state: str) -> str | None:
         return 'forge: needs you: %s NEEDS_DECISION (%s) -> %s' % (name, reasons or 'see decision.md', root / 'decision.md')
     if state == 'NEEDS_INPUT':
         return 'forge: needs you: %s NEEDS_INPUT (a question to answer) -> %s' % (name, root / 'needs_input.md')
+    if state == 'CONFLICT' and not (root / 'remerge').exists():
+        try:
+            files = ', '.join(line for line in (root / 'conflict.files').read_text(errors='replace').splitlines() if line)
+        except OSError:
+            files = ''
+        return ('forge: needs you: %s CONFLICT (passed review; merging onto the integration branch conflicted%s. '
+                'forge control retry %s %s re-bases the reviewed commit: no model on a clean re-base, else the implementer '
+                'resolves and only the resolution is reviewed) -> %s') % (
+                    name, ' in ' + files if files else '', plan, name, root / 'conflict.files')
     if state == 'INFRA':
         cause = forge_infra.cause_of(infra_info(root).get('class'))
         return 'forge: stopped: %s INFRA (%s, no attempt spent) -> %s' % (name, cause, root / 'infra.txt')
@@ -810,6 +821,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     sweep_checked = {}   # the answer of this invocation's one `plan --check`
     brief_mode = brief_level(plan)   # advisory never waits; strict was settled before the scheduler started
     brief_told = set()   # (task, qid or '') whose brief wait was already printed
+    remerge_told = set()  # (task, other) whose re-merge wait was already printed (#271)
     brief_waiting = set()  # tasks the last dispatch pass held for a brief answer or the brief writer
     # When the writer was last looked at, and what was seen. -inf, not 0.0: time.monotonic() has no
     # defined start, and where it is small (seen with Python 3.9 on a macOS runner) the first look
@@ -848,6 +860,35 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if failed:
             _warn('brief: could not flag the dependents of ' + name + ' as possibly stale'
                   + (' (' + detail[0] + ')' if detail else ''))
+
+    def remerge_waits(name: str) -> bool:
+        """A CONFLICT task's re-merge (#271) waits while a running task declares or has edited (its drift) one
+        of the files it conflicted on, the overlap rule of waves: started now, it would conflict again."""
+        root = plan / 'tasks' / name
+        if not (root / 'remerge').exists():
+            return False
+        try:
+            files = ','.join(line for line in (root / 'conflict.files').read_text(errors='replace').splitlines()
+                             if line and ',' not in line)
+        except OSError:
+            return False
+        if not files:
+            return False
+        for other in active:
+            if other not in tasks or other == name:
+                continue
+            try:
+                drift = ','.join(line for line in (plan / 'tasks' / other / 'drift.txt').read_text(
+                    errors='replace').splitlines() if line and ',' not in line)
+            except OSError:
+                drift = ''
+            if overlap(files, tasks[other][3]) or (drift and overlap(files, drift)):
+                if (name, other) not in remerge_told:
+                    remerge_told.add((name, other))
+                    print('forge: ' + name + ' waits for ' + other + ', which works on a file it conflicted on, '
+                          'before its re-merge', file=sys.stderr, flush=True)
+                return True
+        return False
 
     def brief_held(name: str) -> bool:
         """Under gated only: the task has a must_answer question nobody answered, or no brief.json yet while
@@ -2115,6 +2156,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     brief_waiting.add(name)
                     continue
                 if any(overlap(tasks[name][3], tasks[other][3]) for other in active if other in tasks):
+                    continue
+                if remerge_waits(name):
                     continue
                 if pauses and scope_held(name):
                     # Each move changes the models it is held on: the implementer, then the reviewer, in one pass,

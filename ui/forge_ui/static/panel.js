@@ -927,6 +927,33 @@ window.ForgePanel = (() => {
     U.controlsEnabled().then(on => { if (!on && box.isConnected) box.remove(); if (!on && !waiting.length && s.isConnected) s.remove(); });
   }
 
+  // the screens the repo's .forge/screenshots captured on the merged commit (#267): seen while the run goes on,
+  // so a person can still ask for a change (a follow-up task, or a note for a task that has not started)
+  function screenshotsSection(host, ctx, task, detail) {
+    const shots = detail.data && detail.data.screenshots;
+    if (!shots) return;
+    const s = section(host, 'Screenshots');
+    const images = list(shots.images), n = images.length;
+    const state = shots.status === 'running' ? 'Capturing on the merged commit…'
+      : shots.status === 'ok' ? `${n} captured after the merge`
+      : `The capture ${shots.status === 'timeout' ? 'timed out' : 'failed'}${shots.reason ? ': ' + shots.reason : ''}${n ? ` (${n} kept)` : ''}. The task stays merged; see screenshots/hook.log in the task dir.`;
+    muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+    if (!n) return;
+    const grid = el('div', undefined, 'shots');
+    for (const img of images) {
+      const src = `/api/runs/${encodeURIComponent(ctx.run.key)}/tasks/${encodeURIComponent(task.id)}/screenshots/${encodeURIComponent(img.file)}?v=${encodeURIComponent(String(shots.ended || ''))}`;
+      const width = img.width === null || img.width === undefined ? null : typeof img.width === 'number' ? img.width + 'px' : String(img.width);
+      const label = [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
+      const fig = el('figure', undefined, 'shot');
+      const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const pic = el('img'); pic.src = src; pic.alt = label; pic.loading = 'lazy';
+      pic.addEventListener('error', () => fig.replaceChildren(el('figcaption', `${label}: the image is not available here`, 'muted')), { once: true });
+      a.append(pic); fig.append(a, el('figcaption', label));
+      grid.append(fig);
+    }
+    s.append(grid);
+  }
+
   function taskView(host, ctx, task) {
     const run = ctx.run, now = ctx.now, solo = run.kind === 'solo';
     const detail = lazy(ctx, `/api/runs/${encodeURIComponent(run.key)}/tasks/${encodeURIComponent(task.id)}`, run.updated);
@@ -958,6 +985,7 @@ window.ForgePanel = (() => {
     if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
+    if (!solo) screenshotsSection(host, ctx, task, detail);
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);

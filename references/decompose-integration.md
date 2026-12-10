@@ -81,6 +81,8 @@ follows, and Followed by, the plans whose `after` names this run.
 <plan-dir>/handoff.driver.json                  harness, session, since, last_seen of the session driving the run
 <plan-dir>/tasks/<id>/interrupted-<epoch>.diff  uncommitted work saved before forge handoff resume resets a stale RUNNING worktree
 <plan-dir>/resume-<epoch>.{log,done}            log of the run forge handoff resume started, and its exit code once that run ends
+<plan-dir>/tasks/<id>/screenshots/              PNGs, index.json and hook.log of .forge/screenshots after the task merged (#267)
+<plan-dir>/screenshots.lock                     one capture of a run at a time
 <repo>/.forge/                                  project memory (survives the run)
 <repo>/../.forge-worktrees/<run-id>/<task-id>   task worktree
 <repo>/../.forge-worktrees/<run-id>/_integration integration worktree
@@ -217,7 +219,7 @@ The user's own branch and working tree are untouched for the whole run.
 | a run that sits idle with tasks `PENDING` | `forge control drain` is in effect (`forge control show` says `drained`; `forge control resume` continues), every scope a task needs is paused on infrastructure (`infra.paused`), or `max-parallel` is lower than you think |
 | a `FAIL` task merged anyway | the threshold (`P2` by default) tolerated its findings, or a person ran `accept`; see `known_issues.md` and `qa.gate` |
 | a task `FAIL`ed although its reviewer said `PASS` | forge's gate: a CONFIRMED finding at or above the threshold was listed (`qa.gate` decision `fail`); the retry starts with a note saying so |
-| task status `CONFLICT` | QA passed but the merge onto the integration branch conflicted — `files` was understated somewhere |
+| task status `CONFLICT` | QA passed but the merge onto the integration branch conflicted — `files` was understated somewhere. `forge control retry` (live) or `forge-parallel.sh retry` re-bases the reviewed commit: no model when that is clean, else the implementer resolves and only the resolution is reviewed. See [Retrying](decompose-recovery.md#retrying-and-resuming-an-interrupted-run) |
 | every wave has one task | `files` sets overlap across most tasks; the decomposition is not actually parallel |
 | dwarves ignore existing work | `goal.txt` or `files` missing, so the capsule carries no useful status |
 | `.forge/` appears in a task's diff | the capture is missing `':(exclude).forge'` — see `memory.md` |

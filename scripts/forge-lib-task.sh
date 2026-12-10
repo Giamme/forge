@@ -826,6 +826,19 @@ print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for
     echo "                          (this task's blocking threshold, then one retry)"
     echo "  clarify the brief:      edit tasks/$id/prompt.md (or approach.md), then retry with --decide retry=1"
     echo "                          (--reason \"...\" --approved; unchanged code is re-reviewed against the new brief)"
+    case ",${reasons// /}," in *,converging,*)
+      # #264: reviews that keep inventing new edge cases converge once the brief says which are not the task's.
+      echo "                          First choice: add an \"## Out of scope\" entry for the cases the last reviews"
+      echo "                          invented. Reviewers treat a case an entry covers as a note, not a finding."
+      local oos_cands
+      oos_cands="$(python3 "$SKILL_DIR/scripts/forge-ledger.py" candidates "$tdir" --window "$win" 2>/dev/null)"
+      if [ -n "$oos_cands" ]; then
+        echo "                          Candidates, the last reviews' new findings with reach=unusual:"
+        printf '%s\n' "$oos_cands" | sed 's/^/                            - /'
+      else
+        echo "                          (the last reviews marked no new finding reach=unusual: see their qa.last)"
+      fi ;;
+    esac
     echo "  a named model:          forge-parallel.sh retry $PLAN $id --dwarf <spec> --reason \"...\" --approved"
     echo "                          (one attempt; with --decide retry=N, up to N attempts held on that model)"
     case "$from" in FAIL|UNKNOWN)       # with no reviewer verdict, accept has nothing to override
@@ -1435,6 +1448,12 @@ retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --prompt |
     rm -f "$PLAN/tasks/$id/status"
     return 0
   fi
+  # A CONFLICT task that passed review (#271): re-based on the integration branch, no attempt spent.
+  if [ "$st" = CONFLICT ] && [ -z "$decide" ] && remerge_eligible "$PLAN" "$id"; then
+    prepare_remerge "$PLAN" "$id" "$newdwarf" || return $?
+    rm -f "$PLAN/tasks/$id/status"
+    return 0
+  fi
   # At its attempt cap (#69), a scheduler's or a control's retry is stopped for a decision, not dispatched.
   attempt_cap_gate "$PLAN" "$id" "$st" "$decide" || return 4
   if [ "$st" = NEEDS_DECISION ]; then
@@ -1547,6 +1566,12 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
       --qa-last "$tdir/qa.last" --threshold "$thr" --known-issues "$tdir/known_issues.md" 2>/dev/null)" || return 0
   [ -n "$line" ] || return 0
   printf '%s\t%s\n' "$thr" "$line" > "$tdir/qa.gate"
+  # #264: cases the brief's `## Out of scope` covers are notes, not findings; say how many there were.
+  local oos
+  oos="$(grep -E '^[[:space:]>*_`+-]*FORGE_OUT_OF_SCOPE:' "$tdir/qa.last" 2>/dev/null | grep -vc '<entry number>')"
+  if [ "${oos:-0}" -gt 0 ] 2>/dev/null; then
+    note "$id: the reviewer set $oos case(s) aside under the brief's Out of scope (FORGE_OUT_OF_SCOPE lines in $tdir/qa.last)"
+  fi
   case "$(printf '%s' "$line" | awk -F'\t' '{print $1}')" in
     accept)
       echo PASS > "$tdir/status"

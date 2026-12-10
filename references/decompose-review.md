@@ -46,6 +46,13 @@ run on the combined result (not after each merge; if it fails, `forge-parallel.s
 searches the merge order). Without verification, the implementer runs the whole suite only
 when the task asks for it.
 
+A brief's `## Out of scope` section binds the reviewer (#264): `qa --part tail --brief
+tasks/<id>/prompt.md` lists its entries, numbered, and the reviewer writes a case one covers as a
+`FORGE_OUT_OF_SCOPE: <entry number> <the entry> — <file:line, the case>` line instead of a
+finding. The gate removes those lines with the other `FORGE_` protocol lines, so they never
+block; a finding the entries do not cover is gated as before. Task, scripted, solo and group
+reviews pass the brief; see [out-of-scope cases](../docs/reviews.md#out-of-scope-cases-in-a-brief).
+
 ### Fail-first evidence (opt-in)
 
 `plan --fail-first` (and `forge-solo.sh --fail-first`) checks that the tests a change adds

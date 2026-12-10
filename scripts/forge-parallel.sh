@@ -232,7 +232,7 @@ JEV_OPTS=0
 # Flags shared by several subcommands, then the helper libraries. Functions only, resolved
 # at call time, so they may use die/note/field and friends defined below.
 source "$SKILL_DIR/scripts/forge-parallel-options.sh"
-for forge_lib in task gates verify attribute plans review adopt group decompose; do
+for forge_lib in task gates verify attribute plans review adopt group decompose remerge; do
   [ -f "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh" ] && source "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh"
 done
 OUTPUT=summary
@@ -1550,6 +1550,8 @@ EOF
     echo "fast tier: $fast_roles — billed at a higher rate (codex service_tier=fast; claude fast mode needs extra usage enabled)"
   fi
   forge_features_table "$PLAN"
+  # Screenshots after merge (#267): nothing without the repo's .forge/screenshots.
+  python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
@@ -1899,6 +1901,74 @@ drift_labelled() { # drift_labelled <tdir>
     fi
   done < "$tdir/drift.txt"
   printf '%s' "$out"
+}
+
+# Every task that depends on <id>, directly or through other tasks, with its declared files:
+# `<task>\t<files>`, one per line.
+dependent_files() { # dependent_files <tasks.tsv> <id>
+  awk -F'\t' -v root="$2" -v dc="$(col_no deps)" -v fc="$(col_no files)" '
+    !/^#/ && NF { n++; ids[n] = $1; deps[$1] = $dc; files[$1] = $fc }
+    END {
+      seen[root] = 1
+      do {
+        grew = 0
+        for (i = 1; i <= n; i++) {
+          t = ids[i]; if (t in seen) continue
+          m = split(deps[t], d, ",")
+          for (j = 1; j <= m; j++) if (d[j] in seen) { seen[t] = 1; grew = 1; print t "\t" files[t]; break }
+        }
+      } while (grew)
+    }' "$1"
+}
+
+# Drift into a file that a later task owns is dropped before the diff is captured (#276). A task
+# that depends on this one, directly or through others, declares the file in `files`, so its edit
+# here can only be overwritten by that task or conflict with a sibling that made the same edit (two
+# page tasks that each committed their partial build of the index.html an assemble task writes).
+# The file goes back to its content at the task's base (or away, when the base has none), in the
+# index and the worktree alike, so the review, the commit and the merge never see it. Only an exact
+# path counts: a later task that declares a directory may not own every file in it. Each dropped
+# path is kept in drift.dropped as `<path>\t<owner>`, for the review prompt and the run summary.
+drop_owned_drift() { # drop_owned_drift <tasks.tsv> <id> <tdir> <wt> <base>
+  local T="$1" id="$2" tdir="$3" wt="$4" base="$5" owners declared f d covered owner o of w
+  rm -f "$tdir/drift.dropped"
+  owners="$(dependent_files "$T" "$id")"
+  [ -n "$owners" ] || return 0
+  declared="$(field "$T" "$id" files)"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    covered=0
+    if [ "$declared" != "-" ] && [ -n "$declared" ]; then
+      for d in $(printf '%s' "$declared" | tr ',' ' '); do
+        case "$f" in "$d"|"$d"/*) covered=1 ;; esac
+      done
+    fi
+    [ "$covered" = 0 ] || continue
+    owner=""
+    while IFS="$(printf '\t')" read -r o of; do
+      [ -n "$o" ] && [ "$of" != "-" ] || continue
+      for w in $(printf '%s' "$of" | tr ',' ' '); do
+        w="${w#./}"
+        [ "$w" = "$f" ] && { owner="$o"; break; }
+      done
+      [ -z "$owner" ] || break
+    done <<EOF
+$owners
+EOF
+    [ -n "$owner" ] || continue
+    if git -C "$wt" cat-file -e "$base:$f" 2>/dev/null; then
+      git -C "$wt" checkout -q "$base" -- "$f" || return 1
+    else
+      git -C "$wt" rm -q -f -- "$f" >/dev/null || return 1
+    fi
+    printf '%s\t%s\n' "$f" "$owner" >> "$tdir/drift.dropped"
+  done <<EOF
+$(cd "$wt" && git diff --cached --name-only "$base" -- . ":(exclude).forge" 2>/dev/null)
+EOF
+  if [ -s "$tdir/drift.dropped" ]; then
+    note "$id: dropped its edit of file(s) a later task owns: $(awk -F'\t' '{ printf "%s%s (owned by %s)", (NR > 1 ? ", " : ""), $1, $2 }' "$tdir/drift.dropped")"
+  fi
+  return 0
 }
 
 check_drift() { # check_drift <declared-comma-list> <tdir> <wt> <base>
@@ -2401,8 +2471,10 @@ do_task_body() (
     # Left in, it would reach QA as if a dwarf had written it, and any task whose
     # files touched it would collide with every other task in the wave planner.
     [ -s "$tdir/changes.diff" ] && mv "$tdir/changes.diff" "$tdir/changes.prev.diff"
-    (cd "$wt" && git add -A -- . ":(exclude).forge" \
-        && git diff --cached --binary "$base" -- . ":(exclude).forge") > "$tdir/changes.diff" 2>/dev/null || { echo ERROR > "$tdir/status"; return 1; }
+    # An edit of a file a later task owns is dropped first (#276), so nothing below sees it.
+    (cd "$wt" && git add -A -- . ":(exclude).forge") >/dev/null 2>&1 \
+      && drop_owned_drift "$T" "$id" "$tdir" "$wt" "$base" \
+      && (cd "$wt" && git diff --cached --binary "$base" -- . ":(exclude).forge") > "$tdir/changes.diff" 2>/dev/null || { echo ERROR > "$tdir/status"; return 1; }
     if [ ! -s "$tdir/changes.diff" ]; then
       # A harness that exited 0 with an empty final message and changed nothing did not
       # decline the task; it never really ran (login, quota, a dropped connection). Nor did one
@@ -2459,6 +2531,8 @@ do_task_body() (
     check_drift "$(field "$T" "$id" files)" "$tdir" "$wt" "$base"
     if [ -s "$tdir/drift.txt" ]; then
       note "$id: touched undeclared file(s): $(tr '\n' ' ' < "$tdir/drift.txt")"
+      local owned; owned="$(drift_owners "$PLAN" "$id" "$tdir/drift.txt" | sed 's/^  - //' | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+      [ -z "$owned" ] || note "$id: another task of this run declares some of them, so its merge may conflict: $owned"
     fi
 
     (cd "$wt" && git -c user.name=forge -c user.email=forge@local \
@@ -2624,6 +2698,22 @@ for r in json.load(sys.stdin):
       sed 's/^/  - /' "$tdir/drift.txt"
       echo "That is not automatically wrong — judge whether each was actually necessary. It"
       echo "matters because another task may own those files."
+      local drift_owned; drift_owned="$(drift_owners "$PLAN" "$id" "$tdir/drift.txt")"
+      if [ -n "$drift_owned" ]; then
+        # #271: a file another task of this run declares is where this task's merge would conflict.
+        echo "Other tasks of this run declare some of them, so merging this task may conflict with theirs:"
+        printf '%s\n' "$drift_owned"
+      fi
+      echo
+    fi
+    if [ -s "$tdir/drift.dropped" ]; then
+      # Not in the diff below: forge put them back before the commit (#276).
+      echo "Dropped from this diff: the implementer also changed these files, which a task that"
+      echo "depends on this one declares and will write itself. Forge restored them to the base"
+      echo "before the commit, so they are not part of this review or of what merges:"
+      awk -F'\t' '{ printf "  - %s (owned by %s)\n", $1, $2 }' "$tdir/drift.dropped"
+      echo "Judge the diff without them. If the task cannot work without one, say so with"
+      echo "{outside=<path>} on the finding."
       echo
     fi
     local qa_test_mins="" qa_test_mins_flag=()
@@ -2633,7 +2723,9 @@ for r in json.load(sys.stdin):
         case "$qa_test_mins" in ''|*[!0-9]*) qa_test_mins="" ;; *) qa_test_mins_flag=(--test-minutes "$qa_test_mins") ; break ;; esac
       fi
     done
-    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"}
+    # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
+      --brief "$tdir/prompt.md"
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'
@@ -2776,6 +2868,8 @@ for r in json.load(sys.stdin):
 # the attempt (including infrastructure stops, which spend nothing) for later audit.
 do_task() {
   local rc
+  # A CONFLICT task's retry (#271): its reviewed commit is re-based on the integration branch, no attempt.
+  if [ -f "$1/tasks/$2/remerge" ]; then remerge_task "$1" "$2"; return $?; fi
   do_task_body "$@"; rc=$?
   record_attempt "$1" "$2"
   # A split task waiting for its subtasks (#153) was not attempted: nothing to judge or escalate.
@@ -2832,6 +2926,9 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
     [ ! -f "$tdir/sweep.json" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" settle "$PLAN" "$id" >/dev/null 2>&1 || true
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=MERGED --set commit="$reviewed" \
       --set integration="$integration"
+    # Screenshots of a UI task on the merged commit (#267): only with the repo's .forge/screenshots and the
+    # task's `## Screens` section. Detached, so the scheduler never waits; a failure is a warning, never a status.
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort
@@ -3049,8 +3146,11 @@ do_retry() {
   else
     [ -z "$SUBTASKS$SPLIT_PLANNER" ] || die "retry: --subtasks and --planner go with --decide split" 2
   fi
+  # A CONFLICT task that passed review is re-based, not attempted again (#271): no attempt is spent.
+  local remerge=0
+  if [ "$st" = CONFLICT ] && [ -z "$DECIDE" ] && remerge_eligible "$PLAN" "$id"; then remerge=1; fi
   # A task at its attempt cap (#69) is refused with the decision commands unless --decide retry=N reaches past it.
-  if ! attempt_cap_gate "$PLAN" "$id" "$st" "$cap_decide"; then write_results "$PLAN"; return 2; fi
+  if [ "$remerge" = 0 ] && ! attempt_cap_gate "$PLAN" "$id" "$st" "$cap_decide"; then write_results "$PLAN"; return 2; fi
   # The user's answer to a NEEDS_INPUT task's question (validated above): written before
   # anything else is prepared, atomically, and kept when the preparation then refuses (the
   # same answer can be retried).
@@ -3073,6 +3173,8 @@ do_retry() {
     retry_split "$PLAN" "$id" "$DECIDE" "$REASON" "$SUBTASKS" "$SPLIT_PLANNER" user || prc=$?
   elif [ "$st" = NEEDS_DECISION ]; then
     retry_decided "$PLAN" "$id" "$DECIDE" "$NEWDWARF" "$REASON" || prc=$?
+  elif [ "$remerge" = 1 ]; then
+    prepare_remerge "$PLAN" "$id" "$NEWDWARF" || prc=$?
   else
     prepare_retry "$PLAN" "$id" "$NEWDWARF" || prc=$?
     # A person's plain retry ends what an earlier decision allowed; resuming after an
@@ -4033,13 +4135,17 @@ do_run() {
 
   # Undeclared files are reported here rather than buried in a task log, because
   # this is the list that explains any CONFLICT above.
-  local drift=0 id_w
+  # An edit dropped because a later task owns the file (#276) is listed with that owner: it did not merge.
+  local drift=0 id_w line
   id_w="$(id_col_width "$T")"
   for id in $(all_ids "$T"); do
-    if [ -s "$PLAN/tasks/$id/drift.txt" ]; then
+    if [ -s "$PLAN/tasks/$id/drift.txt" ] || [ -s "$PLAN/tasks/$id/drift.dropped" ]; then
       [ "$drift" = 0 ] && echo "scope drift (touched files the task did not declare):"
       drift=1
-      printf '  %-*s %s\n' "$id_w" "$id" "$(drift_labelled "$PLAN/tasks/$id")"
+      line=""
+      [ ! -s "$PLAN/tasks/$id/drift.txt" ] || line="$(drift_labelled "$PLAN/tasks/$id")"
+      [ ! -s "$PLAN/tasks/$id/drift.dropped" ] || line="${line:+$line }$(awk -F'\t' '{ printf "%s%s (dropped: owned by %s)", (NR > 1 ? " " : ""), $1, $2 }' "$PLAN/tasks/$id/drift.dropped")"
+      printf '  %-*s %s\n' "$id_w" "$id" "$line"
     fi
   done
   [ "$drift" = 1 ] && echo
@@ -4082,10 +4188,25 @@ do_run() {
     done
     echo
   fi
+  # Tasks that passed review and only conflicted on merge (#271): their retry re-bases the reviewed commit.
+  local conflicted="" cid
+  for cid in $(awk -F'\t' '$2=="CONFLICT" {print $1}' "$PLAN/results.tsv"); do
+    [ -s "$PLAN/tasks/$cid/conflict.files" ] && conflicted="${conflicted:+$conflicted }$cid"
+  done
+  if [ -n "$conflicted" ]; then
+    echo "passed review, conflicted on merge (a retry re-bases the reviewed commit on the integration branch:"
+    echo "no model when that is clean, else the implementer resolves and only the resolution is reviewed):"
+    for cid in $conflicted; do
+      printf '  %s: %s\n' "$cid" "$(tr '\n' ' ' < "$PLAN/tasks/$cid/conflict.files" | sed 's/ *$//')"
+      echo "    forge-parallel.sh retry $PLAN $cid   (on a live run: forge control retry $PLAN $cid)"
+    done
+    echo
+  fi
   # The retry hint is for tasks that actually failed; a run that only failed verification,
   # or only paused on infrastructure, has nothing to retry task by task. An interrupted task
   # has its own hint above, a task waiting for an answer or a decision its own block.
   local retry_ids; retry_ids="$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" {print $1}' "$PLAN/results.tsv")"
+  for cid in $conflicted; do retry_ids="$(printf '%s\n' $retry_ids | grep -vx "$cid")"; done
   if [ -n "$retry_ids" ]; then
     echo "retry a failed task with its reviewer's findings:"
     echo "  forge-parallel.sh retry $PLAN <task-id> [--dwarf <spec>]"
