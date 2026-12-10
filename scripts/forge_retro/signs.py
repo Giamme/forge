@@ -414,7 +414,7 @@ def _atomic(path: Path, text: str) -> None:
 def _event(plan: Path, name: str, values: dict) -> None:
     """One dataset event. Fail-open: retro/signs.json and signs.reviewed.jsonl are the record."""
     try:
-        from forge_dataset.capture import point
-        point(name, str(plan), values.get('task'), dict(values))
+        import forge_retro
+        forge_retro.event(plan, name, values)
     except Exception:
         return

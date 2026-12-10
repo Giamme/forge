@@ -417,9 +417,15 @@ def _dump(note: dict) -> str:
 
 def _emit(plan: Path, note: dict) -> None:
     """One retro_note dataset event. Fail-open: the plan files are the record."""
+    event(plan, 'retro_note', note)
+
+
+def event(plan, name: str, values: dict) -> None:
+    """One dataset point event (`retro_note`, or deep mode's `retro_sign` and `retro_sign_review`).
+    Write-only, through capture, and fail-open: the plan files are the record."""
     try:
         from forge_dataset.capture import point
-        point('retro_note', str(plan), note.get('task'), dict(note))
+        point(name, str(plan), values.get('task'), dict(values))
     except Exception:
         return
 
