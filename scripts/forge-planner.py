@@ -188,7 +188,9 @@ def build_prompt(request: str, level: str | None) -> str:
         '**A single-file deliverable** (one HTML page, one script, one notebook) is split by module '
         'when it splits at all. Each task owns its own source file (for example `src/physics.js`), '
         'and one final low-difficulty task assembles them into the required file. That keeps file '
-        'ownership per file and makes the parallel wave real.',
+        'ownership per file and makes the parallel wave real. A module task whose prompt has it run '
+        'the build to test must also say not to commit what the build writes: that file belongs to '
+        'the assembling task.',
         'Rate `difficulty` by what the task demands of the model, not by how much code it produces: '
         '`low` is mechanical and local (rename, move, docs, a test for behaviour that already exists); '
         '`medium` is a self-contained implementation against a clear spec; `high` needs design '
