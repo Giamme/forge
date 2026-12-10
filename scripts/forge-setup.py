@@ -244,8 +244,10 @@ def check(answers: dict, repo) -> dict:
             out[key] = word(key, THRESHOLDS)
         elif key in ('brief',):
             out[key] = word(key, BRIEF_LEVELS)
-        elif key in ('summaries', 'retro'):
+        elif key == 'summaries':
             out[key] = word(key, ('off', 'on'))
+        elif key == 'retro':
+            out[key] = word(key, ('off', 'on', 'deep'))
         elif key == 'memory':
             out[key] = word(key, MEMORY)
         elif key == 'storage_compact':
@@ -576,7 +578,8 @@ def interview(found: list, rows: list, repo, earlier: dict, asker: Asker) -> dic
     if a['summaries'] == 'on':
         a['summaries_model'] = asker.text('  summaries model:', a['summaries_model'], spec_problem(rows, found))
     a['retro'] = asker.choice('  Retro notes on what got in a run\'s way, kept on this machine:', [
-        ('off', 'none'), ('on', 'on')], a['retro'])
+        ('off', 'none'), ('on', 'on'),
+        ('deep', "on, and forge checks the run's own records for signs of a forge fault")], a['retro'])
     asker.say()
 
     a['ui'] = asker.choice('forge-ui, the local run viewer in your browser:', [

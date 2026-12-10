@@ -47,7 +47,7 @@ see the same values. Nothing setup saves is hidden: `forge setup show` lists it 
 | `shadow_qa`, `shadow_rate` | a reviewer spec or `off`; the share of tasks it reviews | the default profile's `policy` |
 | `brief`, `brief_model` | `off`, `advisory`, `gated`, `strict`; the model it needs | `decide.json` `features` |
 | `summaries`, `summaries_model` | `off`, `on`; the model it needs | `decide.json` `features` |
-| `retro` | `off`, `on` | `decide.json` `features` |
+| `retro` | `off`, `on`, `deep` | `decide.json` `features` |
 | `storage_compact`, `storage_warn_gb` | `auto`, `off`; gigabytes or `off` | `decide.json` `features` |
 | `memory` | `commit`, `local`, `off`, per repository | that clone's `git config forge.memory` |
 | `ui`, `ui_controls` | `ask`, `always`, `never`; `on` or `off` (read-only) | `setup.json` |

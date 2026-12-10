@@ -7,7 +7,8 @@ the notes to the plan. Nothing here is written to project memory, the ledger, or
 
 Stored notes carry the agent's fields plus role, spec, alias, harness, effort, tier, task,
 attempt, run_id, version, os, t and check (`verified` or `claimed`). An orchestrator note,
-from `note`, is always `claimed`.
+from `note`, is always `claimed`. A note from deep mode's review of a warning sign
+(`deep_note`, #275) is `verified`: the quote it cites was found in the run record it names.
 """
 from __future__ import annotations
 
@@ -116,6 +117,30 @@ def note(plan, **fields) -> list:
     _persist(plan, [stored], None)
     _emit(plan, stored)
     return [stored]
+
+
+def deep_note(plan, sign: dict, kind: str, fixable_by: str, summary: str, record: str, quote: str) -> dict:
+    """Store the note a reviewed deep-mode sign became (#275). `verified`: its quote is in its record.
+
+    The evidence is the record and the quote, not a command, so the report matches the
+    pattern on its summary. `source: deep` and `sign` say where it came from.
+    """
+    plan = _require_plan(plan)
+    agent = _from_object({
+        'type': kind,
+        'fixable_by': fixable_by,
+        'summary': summary,
+        'blocking': False,
+        'evidence': {'command': None, 'exit': None, 'error': '%s: %s' % (record, quote)},
+    })
+    stored = _stamp(agent, _context(plan, 'orchestrator', {}, sign.get('task'), sign.get('attempt')),
+                    'verified')
+    stored['source'] = 'deep'
+    stored['sign'] = sign.get('id')
+    stored['record'] = record
+    _persist(plan, [stored], sign.get('task'))
+    _emit(plan, stored)
+    return stored
 
 
 # --- parsing ---------------------------------------------------------------------
