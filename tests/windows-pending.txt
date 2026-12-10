@@ -27,6 +27,7 @@ forge:test_brief_proposals
 forge:test_brief_schedule
 forge:test_chain
 forge:test_compare
+forge:test_conflict_retry
 forge:test_control
 forge:test_control_answer
 forge:test_control_requests

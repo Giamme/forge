@@ -100,8 +100,12 @@ class ConflictRetryTests(unittest.TestCase):
         r = self.forge('run', p)
         self.assertEqual(r.returncode, 5, r.stdout)
         self.assertEqual((self.status(p, 'a'), self.status(p, 'b')), ('MERGED', 'FAIL'))
+        # What a CONFLICT leaves: the last attempt passed review, the merge conflicted.
         (p / 'tasks/b/status').write_text('CONFLICT\n')
         (p / 'tasks/b/conflict.files').write_text('b.txt\n')
+        rows = (p / 'tasks/b/attempts.tsv').read_text().splitlines()
+        last = rows[-1].split('\t'); self.assertEqual(last[2], 'FAIL'); last[2] = 'PASS'
+        (p / 'tasks/b/attempts.tsv').write_text('\n'.join(rows[:-1] + ['\t'.join(last)]) + '\n')
         calls = self.calls()
         r = self.forge('retry', p, 'b')
         self.assertEqual(r.returncode, 0, r.stdout)

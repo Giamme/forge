@@ -217,7 +217,7 @@ The user's own branch and working tree are untouched for the whole run.
 | a run that sits idle with tasks `PENDING` | `forge control drain` is in effect (`forge control show` says `drained`; `forge control resume` continues), every scope a task needs is paused on infrastructure (`infra.paused`), or `max-parallel` is lower than you think |
 | a `FAIL` task merged anyway | the threshold (`P2` by default) tolerated its findings, or a person ran `accept`; see `known_issues.md` and `qa.gate` |
 | a task `FAIL`ed although its reviewer said `PASS` | forge's gate: a CONFIRMED finding at or above the threshold was listed (`qa.gate` decision `fail`); the retry starts with a note saying so |
-| task status `CONFLICT` | QA passed but the merge onto the integration branch conflicted — `files` was understated somewhere |
+| task status `CONFLICT` | QA passed but the merge onto the integration branch conflicted — `files` was understated somewhere. `forge control retry` (live) or `forge-parallel.sh retry` re-bases the reviewed commit: no model when that is clean, else the implementer resolves and only the resolution is reviewed. See [Retrying](decompose-recovery.md#retrying-and-resuming-an-interrupted-run) |
 | every wave has one task | `files` sets overlap across most tasks; the decomposition is not actually parallel |
 | dwarves ignore existing work | `goal.txt` or `files` missing, so the capsule carries no useful status |
 | `.forge/` appears in a task's diff | the capture is missing `':(exclude).forge'` — see `memory.md` |

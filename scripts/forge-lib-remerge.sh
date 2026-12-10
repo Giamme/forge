@@ -17,11 +17,14 @@
 # Files, in tasks/<id>/: remerge (the marker: the reviewed commit the retry starts from) and remerge.d/
 # (this re-merge's conflict.files, commits.txt, the dispatches' inputs and outputs, and its review).
 
-# 0 when a CONFLICT task can take the re-merge path: its reviewed commit is still what its branch and
-# worktree hold, and it is not a member of a review=group group (whose conflict is its group's).
+# 0 when a CONFLICT task can take the re-merge path: its last judged attempt passed review (an `accept`
+# of a FAIL that conflicted recorded nothing, so it is not taken for a pass), its reviewed commit is still
+# what its branch and worktree hold, and it is not a member of a review=group group (whose conflict is its
+# group's).
 remerge_eligible() { # remerge_eligible <plan> <id>
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" reviewed wt gid="" grev=""
   [ "$(task_status "$PLAN" "$id")" = CONFLICT ] || return 1
+  [ "$(awk -F'\t' 'NF >= 3 { s = $3 } END { print s }' "$tdir/attempts.tsv" 2>/dev/null)" = PASS ] || return 1
   reviewed="$(cat "$tdir/reviewed.commit" 2>/dev/null)"
   [ -n "$reviewed" ] && [ -s "$tdir/base_ref" ] && [ -s "$tdir/source.fingerprint" ] || return 1
   [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
@@ -197,6 +200,9 @@ remerge_task() ( # remerge_task <plan> <id>
     remerge_undo "$wt" "$tdir" "$reviewed" "$id: could not make the review copy of the resolution; it stays CONFLICT"
     return 1
   fi
+  # The reviewer can run the tests on the merged result, as in a task's own review.
+  forge_review_deps "$wt" "$review" "$rd/review.deps"
+  forge_review_submodules "$wt" "$review" "$rd/review.deps"
   thr="$(qa_threshold_for "$PLAN" "$id")"
   {
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind task
@@ -223,6 +229,8 @@ remerge_task() ( # remerge_task <plan> <id>
     echo "## Integration commits that touched the conflicted files"
     echo
     remerge_fenced "$rd/commits.diff" 65536 diff
+    echo
+    cat "$rd/review.deps" 2>/dev/null
     echo
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind task --threshold "$thr"
     echo

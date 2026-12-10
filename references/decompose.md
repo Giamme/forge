@@ -120,7 +120,14 @@ it, so `src/routes` covers `src/routes/api.py`). Undeclared paths go into
 whether the diff went outside the task's scope and previously had no way to know. It is a
 warning and never a failure: a dwarf that genuinely had to touch one more file did the right
 thing. What it buys is that a merge `CONFLICT` two waves later arrives with its cause
-already named, instead of leaving someone to diff two branches to find out.
+already named, instead of leaving someone to diff two branches to find out. When a drifted
+path is one another task of the run declares, the run notes it and the reviewer is told
+(`Other tasks of this run declare some of them, so merging this task may conflict with
+theirs`), before the merge rather than at it. A `CONFLICT` task can be retried, live
+(`forge control retry`) or after the run: its reviewed commit is re-based on the integration
+branch, with no model when that is clean, else the implementer resolves the conflict and only
+the resolution is reviewed (see
+[Retrying](decompose-recovery.md#retrying-and-resuming-an-interrupted-run)).
 
 `plan` resolves difficulty into concrete specs and writes them back into the `dwarf`/`qa`
 columns, so `run` never consults the routing rules. This is also what makes a gate override
