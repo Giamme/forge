@@ -98,6 +98,12 @@ run goes on, with the same exit code.
   output, or why a task waits (dependencies, shared files, no free slot, a drain or stop, an
   infrastructure pause with its countdown, the retry policy's stop and its split). The run
   inspector says what the scheduler is doing.
+- **Waiting on a person:** an [external step](decompose.md#external-steps) at `EXTERNAL` is
+  labelled "waiting on a person" (the lamp class stays `EXTERNAL`, drawn like `NEEDS_INPUT`, never
+  a failure). Its inspector shows its owner, its done-when line, since when it waits and a
+  `forge control done <plan> <id> --evidence "…"` command to copy (the page does not run it); once
+  done, the evidence and who gave it. The run summary carries `waiting_on` (id, owner, done_when,
+  since) while a step waits.
 - **Groups:** when the run has `groups.tsv`, the run page shows a Groups block. Each row is the
   title, the goal or "(no goal)", "one review" or "per-task review", the reviewer, and the
   member chips. A `review=group` row also shows its status, round and implicated members, and

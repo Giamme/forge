@@ -229,6 +229,7 @@ when it retries one, and when a task stops for you while the others go on:
 forge: needs you: auth NEEDS_DECISION (plan) -> /tmp/forge-auth/tasks/auth/decision.md
 forge: needs you: docs NEEDS_INPUT (a question to answer) -> /tmp/forge-auth/tasks/docs/needs_input.md
 forge: stopped: api INFRA (rate_limit, no attempt spent) -> /tmp/forge-auth/tasks/api/infra.txt
+forge: needs you: signoff EXTERNAL (owner user: you accept the spike result) -> forge control done /tmp/forge-auth signoff --evidence "<url or text>"
 ```
 
 An agent that started the run in the background and cannot read its output as it comes can follow
@@ -658,7 +659,7 @@ docs	-	low	README.md	-	-	Document the auth flow
 | `deps` | comma-list of task ids that must land first, or `-` |
 | `difficulty` | `low` \| `medium` \| `high` |
 | `files` | expected touch set, comma-separated — **drives disjointness** |
-| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs `tasks/<id>/run` |
+| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs `tasks/<id>/run`; `external` is a step done outside forge |
 | `title` | one line, shown in the approval table and the capsule |
 
 Each task also needs `tasks/<id>/prompt.md`, written the same way a single-task forge goal is.
@@ -676,3 +677,13 @@ A `dwarf` value of `script` runs the executable `tasks/<id>/run` and is not give
 implementer dispatch. A non-zero exit or a timeout is `FAIL` with no review and no escalation.
 A retry runs the command again from the base, so the way to change the diff is to edit `run`.
 See [Scripted tasks](../references/decompose.md#scripted-tasks).
+
+A `dwarf` value of `external` (with `qa` `-`) is a step forge never runs: a spike, a dependency
+choice, a look check against a design, a sign-off, an outward action such as a deploy. Use one
+instead of a task when forge cannot do or review the work, so the plan, not the agent's notes,
+holds the order between that step and the tasks. Its `prompt.md` needs an `owner: user` (or
+`owner: agent`) line and a `done when: ...` line. Once its deps merge it waits as `EXTERNAL`
+("waiting on a person"), its dependents wait for it, and
+`forge control done "$PLAN" <id> --evidence "<url or text>"` marks it done and lets them start.
+`plan --after` refuses to chain after a plan with an open external step. See
+[External steps](../references/decompose.md#external-steps).

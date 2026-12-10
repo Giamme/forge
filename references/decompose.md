@@ -99,7 +99,7 @@ tests	mul	medium	tests/test_calc.py	-	-	Tests for multiply()
 | `deps` | comma-list of task ids that must land first, or `-` |
 | `difficulty` | `low` \| `medium` \| `high` |
 | `files` | expected touch set, comma-separated. Drives disjointness — see below |
-| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs the executable `tasks/<id>/run` ([Scripted tasks](#scripted-tasks)) |
+| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs the executable `tasks/<id>/run` ([Scripted tasks](#scripted-tasks)); `external` is a step done outside forge ([External steps](#external-steps)) |
 | `title` | one line, shown in the approval table and the capsule |
 
 Each task also needs `tasks/<id>/prompt.md` — the implementation instruction, written the
@@ -270,6 +270,63 @@ A retry runs the same command again from the base. Editing `tasks/<id>/run` is h
 changes. An unchanged command repeats the previous diff, and that retry stops: `FAIL`,
 `noretry`, and `The retry changed nothing: the diff is byte-identical to the previous
 attempt.` It is not reviewed again.
+
+### External steps
+
+Some steps of a program are not work forge should run: a spike that measures and merges
+nothing, a dependency choice that needs the network, a check by eye against a design board, a
+sign-off the user owns, an outward action (a live eval, a deploy, the final PR). Put such a step in
+`tasks.tsv` as a row whose `dwarf` cell is `external`, so the order between it and the tasks lives
+in the plan and not in the driving agent's notes. Use a task instead when forge can do and review the
+work; use a scripted task when the step is one exact command.
+
+The row's `qa` cell is `-` (no reviewer), its `files` is usually `-`. Its `tasks/<id>/prompt.md`
+says what the step is, and has two lines that `plan` checks, exiting 2 before anything is resolved
+when either is missing:
+
+```
+owner: user            (or agent: the agent driving forge)
+done when: the spike note says go or no-go, with the bundle size
+```
+
+`plan` keeps the row as `external` with `qa` `-`. Doctor checks no model for it, it joins no
+review group, a pool that names `external` is refused, and the approval table counts it in
+`tasks:` but in no dispatch and adds a block that lists each external step with its owner and
+done-when line.
+
+At run time the scheduler never dispatches it. Once its own deps have merged, its status is
+`EXTERNAL` (forge-ui: "waiting on a person"), `tasks/<id>/external.since` records when, and `run`
+prints
+
+```
+forge: needs you: gate EXTERNAL (owner user: the lane matches board 3) -> forge control done <plan> gate --evidence "<url or text>"
+```
+
+Its dependents wait for it. A run with nothing else to do ends, leaving them `PENDING` (not
+`BLOCKED`, and not offered for retry), and the run summary has a `waiting on a person` block with
+the owner, how long it has waited and the command. `forge handoff` lists it under Needs you with
+the same command, `forge runs` adds `waiting on <owner>: <id> (<age>)`, and forge-ui shows a
+"Waiting on a person" section in the task's inspector with a command to copy.
+
+Its owner marks it done once the work is done:
+
+```
+forge control done <plan> <id> --evidence "<url, path or what was decided>" [--by NAME]
+```
+
+(`forge-parallel.sh done` is the same command). The evidence (1 to 4000 characters) goes to
+`tasks/<id>/external.json` with `by`, `at` and the owner, the step counts as `MERGED`, and
+`results.tsv` holds `external: <evidence>` where a task holds its branch. A live run starts the
+dependents at its next pass; otherwise the next `run` does. `done` is refused for a task forge
+runs, for a step already done, and before the step's own deps have merged. `retry` and
+`forge control retry` refuse an external step, `forge control add` does not add one (plan it),
+and it never counts as an attempt.
+
+`plan --after` refuses (exit 2) to chain a plan after one that has an open external step, as it
+refuses any plan whose tasks have not all merged, and names the step, its owner, its done-when line
+and the `forge control done` command. That is how a sign-off between two plans holds the second
+one: it cannot be planned, so it cannot run, until the step is done. A spike's result note and patch go in the
+evidence (a path or URL); the patch itself comes into the run through `adopt`.
 
 ## Subtasks: a task split at any level
 

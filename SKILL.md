@@ -33,7 +33,7 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
 - [Decision models](references/decision-models.md): optional Jev or Clef gates, off until opted in with `forge decide`,
   fail-open; they never change a tier, pick a model or stand in for QA or verification (`--jev-act` changes nothing).
 - [Ripwire](references/ripwire.md): automatic context when compatible; `--no-ripwire` or `FORGE_RIPWIRE=off`
-  disables it for every role, the planner too; runners offer installation once.
+  disables it for all roles and the planner; runners offer installation once.
 
 ## Reporting
 
@@ -93,7 +93,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 | `--pre-review-tests` | `plan` | run the affected tests before review; a red attempt goes back unreviewed |
 | `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table ([subtasks](references/decompose.md#subtasks-a-task-split-at-any-level)) |
 | `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task ([groups](references/decompose-opt-in.md#groups-and-group-review-opt-in)) |
-| `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): openclaude, opencode, antigravity and grok exit 3; solo takes `dwarf`, `qa`, `none` |
+| `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): harnesses without one exit 3; solo takes `dwarf`, `qa`, `none` |
 | retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief and summaries need a model the user names |
 
 ## Existing runs
@@ -101,8 +101,8 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 - When a session starts on a repo with an active or unfinished run, or the user names one, run `forge
   handoff` first and work from its output. Never start `run` while its scheduler is live: continue with
   `forge handoff resume <plan> --harness <this harness>`, which follows a live run and restarts a stopped
-  one with its recorded flags. Take over another driver only on
-  the user's word (`--take-over`). Record what is not on disk with `forge handoff note`.
+  one with its recorded flags. Take over another driver only on the user's word (`--take-over`). Record
+  what is not on disk with `forge handoff note`.
 - Exit `130` / `INTERRUPTED`: signalled or stopped; `forge handoff resume <plan>` carries it on; relay the
   `retry` lines it printed.
 - `waiting for your answer:` is `NEEDS_INPUT`: relay each question verbatim and pass the reply with `retry
@@ -112,15 +112,16 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
   word, never to keep a run going; on a live run use `forge control retry … --decide` or `forge control
   accept`. The split choice is `--decide split` with the subtasks; the task is then reviewed on their work
   ([when reviews don't converge](references/decompose-recovery.md#when-reviews-dont-converge)).
+- Plan steps forge can't run (spike, sign-off) as [`external` rows](references/decompose.md#external-steps); mark
+  one done on its owner's word.
 - A live `run` prints `forge: needs you: <task> <STATUS> (<why>) -> <file>` when a task stops for the user:
   relay it at once; the run goes on. Can't read background output live? Run `forge watch <plan>`.
 - `waiting for their subtasks:` a subtask failed or waits: act in its `tasks/<id>/sub` plan, then `run`.
 - A group at `NEEDS_DECISION`: present `forge group show <plan>`; run `forge group retry <plan> <gid>
   --tasks <ids>` only on the user's word. An oversized group is split in `groups.tsv` and planned again,
   not retried.
-- Exit `8` / `INFRA` is an infrastructure stop (`capacity`, `rate_limit`, `usage_limit`, `budget`, `auth`,
-  `network`, `provider_down`, `empty`, `cancelled`; old runs say `quota`), not a task failure: no attempt
-  was spent. Report each "needs you" item with its hint and re-run only when told
+- Exit `8` / `INFRA` is an infrastructure stop (old runs say `quota`), not a task failure: no attempt was
+  spent. Report each "needs you" item and hint; re-run only when told
   ([infrastructure failures](references/decompose-recovery.md#infrastructure-failures)).
 - Offer a multi-task plan's whole-run review (`review`, or `integrate --final-review <qa-spec>`) only when
   asked: it spends QA quota.
