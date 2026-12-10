@@ -23,7 +23,7 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
   gates, plan shape), [reviews and verdicts](references/decompose-review.md),
   [retries, stops and recovery](references/decompose-recovery.md),
   [integration and verification](references/decompose-integration.md),
-  [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries).
+  [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries, screenshots).
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
 - [Skills and agents](references/agents.md): agents, a task's skills, the marketplace; nothing unconfirmed.
@@ -94,7 +94,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 | `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table ([subtasks](references/decompose.md#subtasks-a-task-split-at-any-level)) |
 | `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task ([groups](references/decompose-opt-in.md#groups-and-group-review-opt-in)) |
 | `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): openclaude, opencode, antigravity and grok exit 3; solo takes `dwarf`, `qa`, `none` |
-| retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief and summaries need a model the user names |
+| retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief, summaries need a user-named model |
 
 ## Existing runs
 
