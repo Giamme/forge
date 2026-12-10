@@ -6,10 +6,13 @@
                         --out <prereview.json> --report <prereview.md>
                         [--map <.forge/test-map>] [--deps-from <dir>] [--max-files N]
                         [--timeout S] [--slots-dir <dir> --slots N] [--log <file>]
+                        [--for review|accept]
     forge-pre-review.py select --repo <dir> --base <commit> --reviewed <commit> [--map <file>]
                         [--max-files N]
 
-Opt-in (`plan --pre-review-tests`). Never the whole suite. The selection, in order:
+Opt-in (`plan --pre-review-tests`). `run --on-decision accept` runs the same check, with
+`--for accept`, before it merges a reviewed attempt nobody was there to accept (#263). Never the
+whole suite. The selection, in order:
 
   1. the test files the change adds or edits;
   2. for each changed source file, the tests from the first of these that answers:
@@ -353,18 +356,25 @@ def _tail(result) -> str:
     return ''
 
 
-def report(result) -> str:
-    """The retry findings of a `failed` check: what the implementer gets instead of a review."""
-    lines = ['Pre-review tests (observed by forge, not by a reviewer): forge ran the tests this attempt',
-             'affects before dispatching a review, and they failed, so no reviewer was asked.',
-             'Command: ' + result['command'],
-             'Failing on this attempt (they pass on the task base, or are new):']
+def report(result, purpose='review') -> str:
+    """The retry findings of a `failed` check: what the implementer gets instead of a review. With
+    purpose `accept`, why --on-decision accept refused a reviewed attempt (#263)."""
+    if purpose == 'accept':
+        lines = ['Tests of an unattended accept (observed by forge): --on-decision accept would have merged',
+                 "this reviewed attempt with its reviewer's findings open, so forge first ran the tests it",
+                 'affects. They failed, so forge did not accept it, and the task waits for a person.']
+    else:
+        lines = ['Pre-review tests (observed by forge, not by a reviewer): forge ran the tests this attempt',
+                 'affects before dispatching a review, and they failed, so no reviewer was asked.']
+    lines += ['Command: ' + result['command'],
+              'Failing on this attempt (they pass on the task base, or are new):']
     lines += ['  - ' + path for path in result['failing']]
     if result['preexisting']:
         lines += ['Failing on the task base too (not caused by this attempt):']
         lines += ['  - ' + path for path in result['preexisting']]
-    lines += ['', 'End of the output:', '```', _tail(result).rstrip(), '```', '',
-              'Fix these failures; the review runs once they pass.']
+    lines += ['', 'End of the output:', '```', _tail(result).rstrip(), '```', '']
+    lines.append('Accept it by hand (`accept`) only if these failures are acceptable; or retry or split it.'
+                 if purpose == 'accept' else 'Fix these failures; the review runs once they pass.')
     return '\n'.join(lines) + '\n'
 
 
@@ -407,6 +417,8 @@ def main(argv=None) -> int:
             p.add_argument('--slots-dir')
             p.add_argument('--slots', type=int, default=SLOTS)
             p.add_argument('--log')
+            p.add_argument('--for', dest='purpose', choices=('review', 'accept'), default='review',
+                           help='what the check gates: a review (default), or an unattended accept (#263)')
     args = parser.parse_args(argv)
     if args.cmd == 'select':
         work = Path(tempfile.mkdtemp(prefix='forge-prereview-'))
@@ -427,7 +439,7 @@ def main(argv=None) -> int:
     try:
         Path(args.out).write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8')
         if result['status'] == 'failed':
-            Path(args.report).write_text(report(result), encoding='utf-8')
+            Path(args.report).write_text(report(result, args.purpose), encoding='utf-8')
     except OSError:
         pass
     if args.log:

@@ -621,8 +621,8 @@ do_accept() {
 # no retry left) when nobody is there to decide. Its last reviewed attempt is accepted as `accept`
 # would, with the reviewer's findings as known issues, and marked PASS for the caller to merge (the
 # scheduler, or `retry`, merges a PASS the way it merges any). Refused, leaving the task as it was,
-# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), and the reviewed
-# work is exactly what is on disk. 0 when accepted.
+# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), the reviewed work is
+# exactly what is on disk, and the tests it affects (.forge/verify-subset) do not fail. 0 when accepted.
 forge_policy_accept() { # forge_policy_accept <plan> <id>
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n
   forge_on_decision_has "$PLAN" accept || return 1
@@ -648,6 +648,18 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
     return 1
   fi
   sha="$(cat "$tdir/reviewed.commit")"
+  # Nobody reads the findings before this merge, so the tests the attempt affects must still pass: an
+  # attempt that breaks one (balqa's pandas-ai, whose last attempt broke an existing test) waits for a
+  # person instead. Needs .forge/verify-subset; without it the end-of-run verification is the check.
+  if ! forge_accept_tests "$PLAN" "$tdir" "$REPO" "$sha"; then
+    if [ -f "$tdir/decision.md" ] && ! grep -q '^## Not accepted unattended' "$tdir/decision.md"; then
+      { echo; echo "## Not accepted unattended"; echo
+        echo "--on-decision accept did not merge the last reviewed attempt: the tests it affects fail on it and pass on its base."
+        echo "See tasks/$id/accept.tests.md."; } >> "$tdir/decision.md"
+    fi
+    note "$id: --on-decision accept: the tests this attempt affects fail on it and pass on its base, so forge does not accept it (see $tdir/accept.tests.md); it stays $st"
+    return 1
+  fi
   attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
   when="$(date '+%Y-%m-%dT%H:%M:%S%z')"
   body="$(plans_reviewer_text "$tdir" FAIL)"
