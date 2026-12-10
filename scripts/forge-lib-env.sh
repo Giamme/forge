@@ -14,6 +14,11 @@ forge_is_windows() {
   esac
 }
 
+# Any Windows host, MSYS2 mode (#164) included: for what neither mode offers, such as live steering (#252, #278).
+forge_on_windows_host() {
+  case "${OSTYPE:-}" in msys*|cygwin*) return 0 ;; *) return 1 ;; esac
+}
+
 forge_posix_path() {
   local p="${1:-}"
   p="${p%$'\r'}"

@@ -834,8 +834,9 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
 # watchdog killed it as TIMEOUT. A result is not always the end, though: a background task that
 # completes wakes the session for another turn, sometimes after a long wait (an hour and more on a
 # slow suite). A new turn always opens with system/init, and until one does the only events after
-# a result are the background tasks' own.
-BACKGROUND_EVENTS = ('task_updated', 'task_notification', 'background_tasks_changed', 'hook_started', 'hook_response')
+# a result are the background tasks' own, and the summaries newer CLIs write after a turn (#278).
+BACKGROUND_EVENTS = ('task_updated', 'task_notification', 'background_tasks_changed', 'hook_started', 'hook_response',
+                     'post_turn_summary', 'task_summary')
 SETTLE_POLL_S = 5.0
 
 
