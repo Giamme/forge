@@ -405,7 +405,13 @@ def driver_section(plan):
     return {key: data.get(key) for key in ('harness', 'session', 'since', 'last_seen')}
 
 
-def next_section(plan, run, scheduler, tasks, needs):
+def driver_holds(driver, now):
+    """True when a claim by a different driver than this one is refused without --take-over."""
+    return driver is not None and now - driver['last_seen'] < DRIVER_STALE_S
+
+
+def next_section(plan, run, scheduler, tasks, needs, holder=None):
+    """holder: the parsed driver record when it is recent enough to refuse a resume without --take-over."""
     here = str(plan.path)
     q = shlex.quote
     steps = []
@@ -416,7 +422,13 @@ def next_section(plan, run, scheduler, tasks, needs):
     elif open_tasks and run['kind'] == 'fractal':
         steps.append(dict(command=f'forge ui open {q(here)}', why=forge_legacy.refusal('this run')))
     elif open_tasks:
-        steps.append(dict(command=f'forge handoff resume {q(here)}', why='no scheduler is live and work is left'))
+        if holder is None:
+            steps.append(dict(command=f'forge handoff resume {q(here)}', why='no scheduler is live and work is left'))
+        else:
+            steps.append(dict(command=f'forge handoff resume {q(here)} --harness HARNESS --take-over',
+                              why=f'no scheduler is live and work is left; {held_message(holder)}, under '
+                                  f'{DRIVER_STALE_S // 3600} hours ago, so another session needs --take-over '
+                                  '(HARNESS: yours, such as claude-code or codex)'))
     for item in needs:
         # A subtask's commands name its own sub-plan dir (#153).
         where, name = q(item.get('plan') or here), item.get('path') or item['task']
@@ -457,7 +469,10 @@ def report(path):
     out = dict(run=run, choices=choices_section(plan), flags=flags_section(plan), scheduler=scheduler, tasks=tasks,
                subtasks=subtasks,
                needs_you=needs, changes=changes_section(plan), stale=stale, notes=notes_section(plan),
-               driver=driver_section(plan), next=next_section(plan, run, scheduler, tasks, needs))
+               driver=driver_section(plan))
+    # The same rule claim_run refuses by, so the suggested resume is not refused (#230).
+    holder = parse_driver(plan.read('handoff.driver.json'))
+    out['next'] = next_section(plan, run, scheduler, tasks, needs, holder if driver_holds(holder, time.time()) else None)
     out['warnings'] = plan.warnings
     return out
 
@@ -491,8 +506,19 @@ def render(data):
         if run[key]:
             out.append(f'  {label:<12} {run[key]}')
     head('Launch choices')
+    flags = data['flags'] or {}
+
+    def flag_text(key, value):
+        return when(value) if key == 'at' else json.dumps(value, ensure_ascii=False)
+
     for name, value in data['choices'].items():
-        out.append(f'  {name:<24} {"(present)" if value == "" else "(unreadable)" if value is None else value}')
+        shown = "(present)" if value == "" else "(unreadable)" if value is None else value
+        if name in flags:
+            # A key in both the plan files and run.flags.json is listed once (#230), with both sources when they differ.
+            flag = flags[name]
+            if not (value is not None and value != '' and (value == flag or value == flag_text(name, flag))):
+                shown = f'{shown} (plan file); run.flags.json: {flag_text(name, flag)}'
+        out.append(f'  {name:<24} {shown}')
     if not data['choices']:
         out.append('  (no option files)')
     if data['flags'] is None:
@@ -500,8 +526,8 @@ def render(data):
                    else '  run.flags.json unreadable')
     else:
         for key, value in data['flags'].items():
-            shown = when(value) if key == 'at' else json.dumps(value, ensure_ascii=False)
-            out.append(f'  {key:<24} {shown}')
+            if key not in data['choices']:
+                out.append(f'  {key:<24} {flag_text(key, value)}')
     head('Scheduler')
     if sched['live']:
         out.append(f'  live, pid {sched["pid"]}, started {when(sched["started"])}')
@@ -827,7 +853,7 @@ def claim_run(plan, harness, session, take_over):
         elif previous['harness'] == harness and previous['session'] == session:
             record = {'harness': harness, 'session': session, 'since': previous['since'], 'last_seen': now}
             took_over = False
-        elif now - previous['last_seen'] < DRIVER_STALE_S and not take_over:
+        elif driver_holds(previous, now) and not take_over:
             raise Held(previous)
         else:
             record = {'harness': harness, 'session': session, 'since': now, 'last_seen': now}

@@ -135,6 +135,25 @@ class ShowTests(HandoffCase):
         commands = [step['command'] for step in self.data(plan)['next']]
         self.assertEqual(commands, [f'forge handoff resume {plan}'])
 
+    def test_resume_offers_take_over_when_another_driver_is_recent(self):
+        # #230: a driver seen inside the stale window refuses a plain resume, so the next command says --take-over.
+        plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
+        now = time.time()
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'session': 's1',
+                                                              'since': now - 600, 'last_seen': now - 60}))
+        data = self.data(plan)
+        self.assertEqual([step['command'] for step in data['next']],
+                         [f'forge handoff resume {plan} --harness HARNESS --take-over'])
+        self.assertIn('claude-code/s1 holds this run', data['next'][0]['why'])
+        self.assertIn('--take-over', self.run_cli(str(plan)).stdout)
+        # Seen 12 hours ago or earlier: claim replaces it without the flag, so plain resume again.
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'session': 's1',
+                                                              'since': now - 50000, 'last_seen': now - 13 * 3600}))
+        self.assertEqual([step['command'] for step in self.data(plan)['next']], [f'forge handoff resume {plan}'])
+        # A record claim would not read is no holder either.
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'last_seen': now}))
+        self.assertEqual([step['command'] for step in self.data(plan)['next']], [f'forge handoff resume {plan}'])
+
     def test_relative_run_dir_gives_absolute_commands(self):
         plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
         result = self.run_cli(plan.name, '--json')  # cwd is self.root
@@ -220,6 +239,25 @@ class ShowTests(HandoffCase):
         self.assertEqual(data['warnings'], [])
         text = self.run_cli(str(plan)).stdout
         self.assertIn('sweep                    "P3"', text)
+
+    def test_a_choice_in_both_plan_files_and_flags_is_listed_once(self):
+        # #230: max_parallel and timeout are plan files and run.flags.json keys; the text lists each once.
+        plan = self.make()
+        (plan / 'max_parallel').write_text('4\n')
+        (plan / 'timeout').write_text('1800\n')
+        (plan / 'run.flags.json').write_text(json.dumps({'max_parallel': 4, 'timeout': 900, 'retry_failed': 1,
+                                                         'argv': [], 'at': 1.0}))
+        lines = self.run_cli(str(plan)).stdout.splitlines()
+        start = lines.index('Launch choices')
+        section = lines[start + 1:lines.index('', start)]
+        keys = [line.split()[0] for line in section]
+        self.assertEqual(len(keys), len(set(keys)), section)
+        self.assertIn('  max_parallel             4', section)
+        self.assertIn('  timeout                  1800 (plan file); run.flags.json: 900', section)
+        self.assertIn('  retry_failed             1', section)
+        # --json keeps both sources as they are.
+        data = self.data(plan)
+        self.assertEqual((data['choices']['timeout'], data['flags']['timeout']), ('1800', 900))
 
     def test_malformed_notes_and_driver_are_tolerated(self):
         plan = self.make()
