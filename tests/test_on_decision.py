@@ -33,6 +33,12 @@ class PolicyCase(split_fixtures.SplitCase):
     def task_out(self, p, task):
         return self.text(p, task, 'task.out')
 
+    def with_tests(self, dwarfs, run_flags):
+        """The repository has a per-file test command (.forge/verify-subset), as for --pre-review-tests."""
+        (self.repo / '.forge').mkdir(exist_ok=True)
+        (self.repo / '.forge/verify-subset').write_text('for f in {files}; do python3 "$f" || exit 1; done\n')
+        return self.stopped(more=dwarfs, run_flags=run_flags)
+
 
 class AcceptTests(PolicyCase):
     def test_a_decision_stop_is_accepted_merged_and_reported_apart(self):
@@ -92,6 +98,34 @@ class AcceptTests(PolicyCase):
         self.assertIn('changed since its last review', r.stdout)
         self.assertEqual(self.status(p, 'd'), 'NEEDS_DECISION')
         self.assertFalse((p / 'tasks/d/accepted.by').exists())
+
+    def test_an_attempt_that_breaks_the_tests_it_affects_is_not_accepted(self):
+        # balqa's pandas-ai: the last attempt broke an existing test, and an unattended accept would
+        # have shipped it. With .forge/verify-subset, forge runs the tests the attempt affects first.
+        broken = {'d.dwarf.%d' % n: {'content': 'try %d' % n, 'files': {'tests/test_d.py': "raise SystemExit('d is broken')\n"}}
+                  for n in range(1, 9)}
+        p, r = self.with_tests(broken, ('--on-decision', 'accept'))
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual(self.status(p, 'd'), 'NEEDS_DECISION')           # waits for a person, as before
+        self.assertEqual(self.status(p, 'c'), 'BLOCKED')           # its dependent still waits on it
+        self.assertFalse((p / 'tasks/d/accepted.by').exists())
+        self.assertIn('the tests this attempt affects fail on it and pass on its base', r.stdout + self.task_out(p, 'd'))
+        report = self.text(p, 'd', 'accept.tests.md')
+        self.assertIn('so forge did not accept it', report)
+        self.assertIn('tests/test_d.py', report)
+        self.assertIn('d is broken', report)
+        self.assertIn('## Not accepted unattended', self.text(p, 'd', 'decision.md'))
+        self.assertEqual(self.text(p, 'd', 'decision.md').splitlines()[0], 'reasons: split')
+
+    def test_an_attempt_whose_affected_tests_pass_is_accepted(self):
+        green = {'d.dwarf.%d' % n: {'content': 'try %d' % n, 'files': {'tests/test_d.py': 'pass\n'}} for n in range(1, 9)}
+        p, r = self.with_tests(green, ('--on-decision', 'accept'))
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
+        self.assertEqual(self.status(p, 'd'), 'MERGED')
+        self.assertIn('by=forge', self.text(p, 'd', 'accepted.by'))
+        import json
+        self.assertEqual(json.loads(self.text(p, 'd', 'accept.tests.json'))['status'], 'passed')
+        self.assertFalse((p / 'tasks/d/accept.tests.md').exists())
 
     def test_a_bad_value_is_refused_before_anything_runs(self):
         p = self.planned()

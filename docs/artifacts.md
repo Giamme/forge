@@ -80,6 +80,8 @@ A decomposed run adds:
                                        the commit and worktree fingerprint a review=group member stopped at
   tasks/<id>/settled.group             gid and round, once a group FAIL judged this member
   tasks/<id>/known_issues.md, qa.gate  findings the threshold tolerated, and the gate's decision (accept, fail or keep)
+  tasks/<id>/accept.tests.json, .md, .log
+                                       run --on-decision accept: the affected tests run before an unattended accept; .md when they failed and the task was not accepted
   sweep/plan.json, plan.md             run --sweep: the fix tasks, their findings, and every finding left out with its reason
   tasks/<id>/sweep.json                a fix task's findings (S1, S2, ...), each with its source task and key
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it

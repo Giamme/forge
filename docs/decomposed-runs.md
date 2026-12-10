@@ -519,7 +519,10 @@ accepted: merged, with the reviewer's findings recorded as known issues and the 
 as forge's, not yours. The run summary lists such tasks on their own, and the run exits `5`, as
 for a failed review, although their work merged. `--on-decision stop` keeps the
 old behaviour (wait), `split` or `accept` does only that step, and a profile can set
-`policy.on_decision`.
+`policy.on_decision`. Before an unattended accept, when the repository has a
+`.forge/verify-subset` command, forge runs the tests the attempt affects on the reviewed commit, as
+`plan --pre-review-tests` does; when one fails on it and passes on the task's base, the task is not
+accepted and waits for you (`tasks/<id>/accept.tests.md` says which, and `decision.md` says why).
 
 ```bash
 # the subtasks, as a forge-plan block or its bare JSON (forge-planner.py node-prompt describes it)
