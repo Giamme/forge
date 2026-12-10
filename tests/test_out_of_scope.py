@@ -164,7 +164,8 @@ class PlanAdvisoryTests(unittest.TestCase):
         found = self.notes({'http': 'Add a timeout to every request.',
                             'md': 'Parse the Markdown tables.',
                             'scoped': 'Parse the input format.\n\n## Out of scope\n\n- form feeds after a row',
-                            'plain': 'Rename the config key.'})
+                            'plain': 'Rename the config key.',
+                            'code': 'Rename the key; `cargo test parser` passes.\n\n```\nparse(x)\n```'})
         self.assertEqual([tid for tid, _ in found], ['http', 'md'])
         self.assertIn('the prompt is about timeout', found[0][1])
         self.assertIn('a reviewer records a case an entry covers as a note', found[0][1])

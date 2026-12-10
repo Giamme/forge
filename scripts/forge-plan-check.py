@@ -92,9 +92,22 @@ def _contract():
     return module
 
 
+def _prose(text: str) -> str:
+    """The text outside fenced blocks and inline code spans: a command such as `cargo test parser`
+    names what is run, not what the task is about."""
+    lines, fenced = [], False
+    for line in (text or '').splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            lines.append(COMMAND_SPAN.sub(' ', line))
+    return '\n'.join(lines)
+
+
 def edge_prone_without_scope(prompt: str):
-    """The first edge-prone word of a prompt with no `Out of scope` entries, else None."""
-    match = EDGE_PRONE.search(prompt or '')
+    """The first edge-prone word of a prompt's prose (code left out) when it has no `Out of scope`
+    entries, else None."""
+    match = EDGE_PRONE.search(_prose(prompt))
     if match is None or _contract().out_of_scope_entries(prompt):
         return None
     return match.group(1).lower()

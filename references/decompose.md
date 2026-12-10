@@ -418,7 +418,7 @@ So:
   `tests/check.sh`, a bare `unittest discover`, `npm test`, `make check`, `cargo test` and the
   like, or a command of the plan's `--verify` or the repository's `.forge/verify`), and tasks
   with no `## Out of scope` section whose prompt names timeouts, cancellation, parsing, Markdown,
-  an encoding or an input format. A heading inside a code fence, or with nothing under it, does
+  an encoding or an input format (outside code spans and fenced code). A heading inside a code fence, or with nothing under it, does
   not count. The block never changes the table or the exit code.
 
 ## Plan gates: sent back, and the block under the table
