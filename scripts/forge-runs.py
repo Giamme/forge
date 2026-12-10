@@ -43,7 +43,7 @@ import forge_registry  # noqa: E402
 from forge_ui import reader  # noqa: E402
 
 FIELDS = ('key', 'run_id', 'kind', 'goal', 'repo', 'path', 'created', 'updated', 'task_count', 'counts',
-          'verification_status', 'final_review', 'after', 'removed', 'decomposition')
+          'verification_status', 'final_review', 'after', 'removed', 'decomposition', 'waiting_on')
 
 
 def repo_of(start: Path) -> Path:
@@ -109,8 +109,12 @@ def line(run: dict, now: float, with_repo: bool = False) -> str:
     # Tasks that were split (#153): their subtasks are plans of their own under the run dir, counted here.
     tree = run.get('decomposition') or {}
     split = f"  {tree['subtasks']} subtasks in {tree['split']} split task{'' if tree['split'] == 1 else 's'}" if tree.get('split') else ''
+    # External steps waiting on a person (#227): which, whose, since when.
+    waits = ''.join(f"  waiting on {step.get('owner') or '?'}: {step['id']}"
+                    + (f" ({age(step['since'], now)})" if isinstance(step.get('since'), (int, float)) else '')
+                    for step in run.get('waiting_on') or [])
     return (f"{run['run_id'] or run['key']}  {run['kind']}{repo}  {age(run['updated'], now)}  {counts}{split}{checks}{chain}{removed}"
-            f"  {goal}\n    {run['path']}")
+            f"{waits}  {goal}\n    {run['path']}")
 
 
 def remove(argv) -> int:

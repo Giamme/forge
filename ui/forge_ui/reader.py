@@ -20,6 +20,7 @@ _inserted = _SCRIPTS not in sys.path
 if _inserted:
     sys.path.insert(0, _SCRIPTS)
 try:
+    import forge_external  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
 finally:
@@ -332,8 +333,28 @@ def _nullable(value):
 
 
 def _model_name(spec):
-    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, so it is not one."""
-    return None if not spec or spec == 'script' else spec
+    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, and `external` is a step done
+    outside forge (#227), so neither is one."""
+    return None if not spec or spec in ('script', 'external') else spec
+
+
+def _external(reader, prefix, prompt):
+    """An external step (#227): owner, done_when, since (when it started waiting, epoch seconds) and done (the
+    record `forge control done` wrote: evidence, by, at), each None when unknown."""
+    found = forge_external.parse(prompt or '')
+    since = reader.word(prefix + '/' + forge_external.SINCE)
+    try:
+        since = float(since) if since else None
+    except ValueError:
+        since = None
+    record = reader.object(prefix + '/' + forge_external.RECORD) if reader.exists(prefix + '/' + forge_external.RECORD) else None
+    done = None
+    if record is not None:
+        at = record.get('at')
+        done = dict(evidence=record.get('evidence') if isinstance(record.get('evidence'), str) else None,
+                    by=record.get('by') if isinstance(record.get('by'), str) else None,
+                    at=at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
+    return dict(owner=found['owner'], done_when=found['done_when'], since=since, done=done)
 
 
 def _tasks(reader):
@@ -753,6 +774,13 @@ def _summary(reader, source):
         result['parent'] = parent
     if tree is not None:
         result['decomposition'] = tree
+    # External steps waiting on their owner now (#227). Absent on a plan that has none.
+    waiting_on = [dict(id=task['id'], **{key: value for key, value in
+                                         _external(reader, f"tasks/{task['id']}", reader.text(f"tasks/{task['id']}/prompt.md")).items()
+                                         if key != 'done'})
+                  for task in tasks if task['status'] == forge_external.STATUS]
+    if waiting_on:
+        result['waiting_on'] = waiting_on
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -1038,7 +1066,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING',))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED'))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -1956,7 +1984,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     ident = task['id']
     prefix = f'tasks/{ident}'
     task.update(wave=waves.get(ident), branch=branches.get(ident))
-    if not task['branch'] and run_id:
+    if task['dwarf'] == forge_external.KIND:
+        task['branch'] = None   # done outside forge: results.tsv holds its evidence there, and it has no branch
+    elif not task['branch'] and run_id:
         try:
             if (reader.path / prefix).is_dir():
                 task['branch'] = f'forge/{run_id}/{ident}'
@@ -1979,6 +2009,10 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
         task[field] = reader.cap(texts[field], prefix + '/' + field)
     # the implementer's question for the user, when the task stopped NEEDS_INPUT
     task['needs_input'] = reader.cap(reader.text(prefix + '/needs_input.md'), prefix + '/needs_input')
+    # a step done outside forge (#227): its owner, what counts as done, and once done its evidence. Absent on
+    # every other task.
+    if task['dwarf'] == forge_external.KIND:
+        task['external'] = _external(reader, prefix, texts['prompt'])
     # the stop records: why an INFRA dispatch stopped, the lateral moves, the review ledger, and a NEEDS_DECISION's question
     task['infra'] = _infra(reader, prefix, task['status'], task['id'])
     task['lateral'] = _lateral(reader, prefix + '/lateral.tsv')

@@ -12,7 +12,7 @@ window.ForgePanel = (() => {
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const display = v => v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v);
   const STATUSES = new Set(['merged', 'pass', 'running', 'pending', 'fail', 'error', 'infra', 'timeout', 'unknown', 'invalidated', 'blocked',
-    'interrupted', 'nochanges', 'conflict', 'accepted', 'none', 'outdated', 'needs_input', 'needs_decision', 'waiting', 'implemented']);
+    'interrupted', 'nochanges', 'conflict', 'accepted', 'none', 'outdated', 'needs_input', 'needs_decision', 'external', 'waiting', 'implemented']);
   const cache = new Map();                                  // path → {data, error, at}
   const shownText = new Map();                              // task id → which header text is open (prompt, approach, criteria)
   function el(tag, text, className) {
@@ -104,6 +104,27 @@ window.ForgePanel = (() => {
     const pause = list(ctx.run.scheduler && ctx.run.scheduler.pauses).find(p => list(p.tasks).includes(task.id)) || {};
     const hint = inf.hint || pause.hint;
     if (inf.needs_you === true || pause.needs_you === true) s.append(el('p', 'needs you' + (hint ? `: ${hint}` : ''), 'warn'));
+  }
+  // An external step (#227): done outside forge by its owner. While it waits: who, since when, what counts as done,
+  // and the command that marks it done. Once done: the evidence it was marked done with.
+  function externalSection(host, ctx, task) {
+    const x = task.external || {}, done = x.done || null;
+    const s = section(host, done ? 'External step: done' : 'Waiting on a person');
+    if (!done) muted(s, 'forge does not run this step. Its dependents start once its owner marks it done.');
+    fields(s, [['Owner', x.owner || '—'], ['Done when', x.done_when || '—'],
+      ['Waiting since', !done && num(x.since) !== null ? new Date(x.since * 1000).toLocaleString() : undefined],
+      ['Evidence', done ? done.evidence : undefined, true], ['Done by', done ? done.by || undefined : undefined]]);
+    if (done || ctx.run.kind === 'solo') return;
+    const plan = ctx.run.path ? shellWord(ctx.run.path) : '<plan>';
+    const text = `forge control done ${plan} ${shellWord(task.id)} --evidence "…"`;
+    const copy = el('button', 'Copy command'); copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; }
+      catch (_) { copy.textContent = 'Copy failed: select the command instead'; }
+    });
+    const line = el('div', undefined, 'waiting-cmd');
+    line.append(el('pre', text, 'cmd'), copy);
+    s.append(line);
   }
   function waitingSection(host, ctx, task) {
     const s = section(host, 'Waiting for you');
@@ -982,7 +1003,8 @@ window.ForgePanel = (() => {
     head.append(chips);
     const dl = diffLink(ctx, solo ? 'View the diff →' : 'View its diff, findings pinned to their lines →', { kind: 'task', task: task.id, source: 'current' }); if (dl) head.append(dl);
     host.append(head);
-    if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
+    if (task.external) externalSection(host, ctx, task);
+    else if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
     if (!solo) screenshotsSection(host, ctx, task, detail);

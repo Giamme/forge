@@ -38,7 +38,8 @@
   const RETRYABLE = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED'];   // scripts/forge-schedule.py RETRYABLE
   // A task waiting for the user is not retried from forge-ui. NEEDS_INPUT needs an answer (retry --answer);
   // NEEDS_DECISION is resumed with the CLI commands the decision text lists.
-  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION']);
+  // EXTERNAL (#227) is marked done by its owner (forge control done), never retried.
+  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']);
 
   const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -71,7 +72,7 @@
   // alias with a harness is a literal model id; null when it cannot be resolved (or is a pool).
   function resolveSpec(registry, spec) {
     const text = String(spec === undefined || spec === null ? '' : spec).trim();
-    if (!text || text.includes(',') || text === 'script' || text === '-') return null;
+    if (!text || text.includes(',') || text === 'script' || text === 'external' || text === '-') return null;
     const parts = text.split(':'), alias = parts[0], harness = parts.slice(2).join(':');
     const rows = Array.isArray(obj(registry)[alias]) ? registry[alias] : [];
     const row = rows.find(r => Array.isArray(r) && (!harness || r[0] === harness));

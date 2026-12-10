@@ -15,8 +15,9 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DONE = new Set(['MERGED', 'PASS', 'NOCHANGES']);
   const BAD = new Set(['FAIL', 'ERROR', 'CONFLICT', 'INFRA', 'TIMEOUT', 'INVALIDATED', 'INTERRUPTED', 'UNKNOWN', 'BLOCKED']);
-  // NEEDS_INPUT (an answer) and NEEDS_DECISION (a choice): stopped for the user. Neither DONE nor BAD, so never a failure.
-  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION']);
+  // NEEDS_INPUT (an answer) and NEEDS_DECISION (a choice): stopped for the user. EXTERNAL (#227): a step done outside
+  // forge, waiting on its owner. Neither DONE nor BAD, so never a failure.
+  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']);
   const isWaiting = status => WAITING.has(status);
   const WEIGHT = { low: 1, medium: 2, high: 3 };
   const weight = t => WEIGHT[String(t && t.difficulty || '').toLowerCase()] || 2;
@@ -237,7 +238,7 @@
     auth: 'login needed', network: 'network down', provider_down: 'provider down', empty: 'empty answer', cancelled: 'cancelled' };
   const causeLabel = cause => cause ? (Object.prototype.hasOwnProperty.call(CAUSE_LABELS, cause) ? CAUSE_LABELS[cause] : String(cause)) : null;
   // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it.
-  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review' };
+  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person' };
   function statusLabel(status) {
     const word = status == null ? '' : String(status);
     return Object.prototype.hasOwnProperty.call(STATUS_LABELS, word) ? STATUS_LABELS[word] : word;
