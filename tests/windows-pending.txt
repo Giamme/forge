@@ -81,6 +81,7 @@ forge:test_repo_identity
 forge:test_report_replay
 forge:test_retro_wiring
 forge:test_retry
+forge:test_retry_failed_held
 forge:test_retry_per_model_run
 forge:test_retry_sources
 forge:test_review
