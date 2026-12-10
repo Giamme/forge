@@ -5,7 +5,8 @@
       Everything a new session, or another harness, needs to carry a run on, in one output:
       the run, the choices it was launched with, whether a scheduler lives, each task (and under
       a task that was split, its subtasks with the sub-plan dir they are tasks of), what
-      needs a person, the last human changes, tasks left RUNNING by a dead scheduler, the
+      needs a person, the screenshots captured after a UI task merged (#267), the last human
+      changes, tasks left RUNNING by a dead scheduler, the
       handoff notes and driver, and the exact commands to run next.
       With no RUN_DIR it picks --repo's (default: this checkout's) newest run that is live or
       has a task not MERGED, from forge's run registry.
@@ -292,6 +293,26 @@ def tasks_section(plan):
     return rows
 
 
+def screenshots_section(plan, tasks):
+    """What .forge/screenshots captured after each UI task merged (#267), newest first: the driving session
+    relays these to the person, who can still ask for changes while the run goes on."""
+    found = []
+    for task in tasks:
+        rel = f'tasks/{task["id"]}/screenshots'
+        index = plan.json(rel + '/index.json')
+        if index is None:
+            continue
+        images = [item for item in index.get('images') or [] if isinstance(item, dict) and isinstance(item.get('file'), str)]
+        status = index.get('status') if isinstance(index.get('status'), str) else None
+        ended = index.get('ended') if isinstance(index.get('ended'), (int, float)) and not isinstance(index.get('ended'), bool) else None
+        found.append(dict(task=task['id'], status=status, dir=str(plan.path / rel),
+                          commit=index.get('commit') if isinstance(index.get('commit'), str) else None, at=ended,
+                          reason=index.get('reason') if isinstance(index.get('reason'), str) else None,
+                          images=[str(item['file']) for item in images]))
+    found.sort(key=lambda item: -(item['at'] or float('inf')))
+    return found
+
+
 SUB_DEPTH = 8   # the depth limit of a run's decomposition tops out at 6
 
 
@@ -479,7 +500,8 @@ def report(path):
         stale += [dict(task=row['id'], note='left RUNNING with no live process') for row in subtasks if row['status'] == 'RUNNING']
     out = dict(run=run, choices=choices_section(plan), flags=flags_section(plan), scheduler=scheduler, tasks=tasks,
                subtasks=subtasks,
-               needs_you=needs, changes=changes_section(plan), stale=stale, notes=notes_section(plan),
+               needs_you=needs, screenshots=screenshots_section(plan, tasks) if kind != 'solo' else [],
+               changes=changes_section(plan), stale=stale, notes=notes_section(plan),
                driver=driver_section(plan))
     # The same rule claim_run refuses by, so the suggested resume is not refused (#230).
     holder = parse_driver(plan.read('handoff.driver.json'))
@@ -591,6 +613,16 @@ def render(data):
                 out.append(f'    {item["hint"]}')
     if not data['needs_you']:
         out.append('  nothing')
+    if data.get('screenshots'):
+        head('Screenshots (newest first; show them to the person, who can still ask for changes)')
+        for item in data['screenshots']:
+            count = len(item['images'])
+            line = f'  {item["task"]}: {item["status"] or "?"}, {count} image{"" if count == 1 else "s"} in {item["dir"]}'
+            if item['commit']:
+                line += f' (commit {item["commit"][:12]})'
+            out.append(line)
+            if item['reason']:
+                out.append(f'    {item["reason"]}')
     head(f'Human changes (last {CHANGES}, newest first)')
     for entry in data['changes']:
         bits = [when(entry.get('at')), str(entry.get('actor') or '?'), str(entry.get('action') or '?')]

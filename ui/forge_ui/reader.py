@@ -2054,6 +2054,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
+    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
+    if task['status'] == 'MERGED':
+        reader.stat(prefix + '/screenshots/index.json')
     return execs + [item for _, items, _ in shadows for item in items]
 
 
@@ -2920,6 +2923,64 @@ def _plan_task(reader, tasks, task_id):
     return task
 
 
+# --- screenshots of a UI task, captured after it merged (#267) ----------------------------------------
+
+SCREENSHOT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png')
+_SCREENSHOT_STATES = ('running', 'ok', 'failed', 'timeout')
+_MAX_SCREENSHOTS = 50
+_MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024
+
+
+def _json_number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+def _screenshots(reader, prefix):
+    """TaskDetail.screenshots: what .forge/screenshots captured on the task's merged commit, from
+    tasks/<id>/screenshots/index.json; None when nothing was captured. Only images whose file is there are listed."""
+    obj = reader.object(prefix + 'screenshots/index.json')
+    if obj is None:
+        return None
+    images = []
+    for item in list(obj.get('images') or [])[:_MAX_SCREENSHOTS]:
+        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not SCREENSHOT_NAME.fullmatch(item['file']):
+            continue
+        if not reader.exists(prefix + 'screenshots/' + item['file']):
+            continue
+        width = item.get('width')
+        images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
+                           title=_text_or_none(item.get('title')),
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), started=_json_number(obj.get('started')),
+                ended=_json_number(obj.get('ended')), images=images)
+
+
+def screenshot_file(path, task_id, name, source='plan'):
+    """The bytes of one captured PNG of a plan task, or None. The file must be a regular file directly in
+    tasks/<id>/screenshots/ of a task of tasks.tsv, after symlinks are resolved, and a PNG."""
+    if _kind(path) != 'plan' or not isinstance(name, str) or not SCREENSHOT_NAME.fullmatch(name):
+        return None
+    reader = _Read(path)
+    if not any(task['id'] == task_id for task in _tasks(reader)):
+        return None
+    folder = reader.path / 'tasks' / task_id / 'screenshots'
+    try:
+        root = folder.resolve()
+        target = (folder / name).resolve()
+        if target.parent != root or root.parent != (reader.path / 'tasks' / task_id).resolve():
+            return None
+        with target.open('rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_SCREENSHOT_BYTES:
+                return None
+            body = stream.read(_MAX_SCREENSHOT_BYTES + 1)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return body if body.startswith(b'\x89PNG\r\n\x1a\n') else None
+
+
 def _review(kind, item, text):
     return dict(kind=kind, execution=item['id'], attempt=item['attempt'], spec=(item['model'] or {}).get('spec'),
                 verdict=item['verdict'], state=item['state'], findings=findings.listing(text), tests=findings.tests(text))
@@ -2974,8 +3035,9 @@ def task_detail(path, task_id, source='plan'):
                             spec=entry['spec'] if isinstance(entry['spec'], str) else None, verdict=entry['verdict'],
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
+    shots = _screenshots(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
-                reviews=reviews, agents=agents, truncated=reader.truncated, warnings=reader.warnings)
+                reviews=reviews, agents=agents, screenshots=shots, truncated=reader.truncated, warnings=reader.warnings)
 
 
 def _execution(reader, name):
@@ -3906,6 +3968,11 @@ class Catalog:
 
     def task(self, key, task_id):
         return self._find(key, task_detail, task_id)
+
+    def screenshot(self, key, task_id, name):
+        """The bytes of a task's captured PNG (#267), or None."""
+        _found, where = self._where(key)
+        return None if where is None else screenshot_file(where[0], task_id, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)

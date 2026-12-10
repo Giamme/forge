@@ -15,6 +15,10 @@ What the orchestrator does in each mode:
   (`T`: `environment`, `sandbox`, `tooling`, `prompt`, `forge-bug` or `other`; `F`: `user`, `forge` or
   `unsure`), and at the end of the run relay the groups in `<plan>/retro.md`. `forge retro issues` posts
   only on the user's approval of the exact text it prints (`--apply --approve <hash>`).
+- **Screenshots**: when the repo has `.forge/screenshots` and the plan table suggests a `## Screens`
+  section for a task, offer to add one. Relay each `forge: screenshots for <id>: <dir>` line (and the
+  Screenshots part of `forge handoff`) at once, with the images, so the user can ask for changes while the
+  run goes on.
 
 ## Contents
 
@@ -22,6 +26,7 @@ What the orchestrator does in each mode:
 - [Retro notes (opt-in)](#retro-notes-opt-in)
 - [Brief mode (opt-in)](#brief-mode-opt-in)
 - [Task summaries (opt-in)](#task-summaries-opt-in)
+- [Screenshots after merge (opt-in)](#screenshots-after-merge-opt-in)
 
 ## Groups and group review (opt-in)
 
@@ -247,7 +252,8 @@ implicated tasks or `-`, QA spec. Status writes are atomic.
   the candidate leaves the members `IMPLEMENTED`, and `retry` of an `IMPLEMENTED` task
   exits 3, so the printed `forge-parallel.sh retry` line does not apply until a member is
   no longer `IMPLEMENTED`. A conflict merging onto integration sets every member to
-  `CONFLICT`, and a `CONFLICT` task can be retried.
+  `CONFLICT`, and a `CONFLICT` task can be retried. A group member takes the ordinary full
+  retry, not the re-merge of a lone task's reviewed commit.
 - **`WAITING`.** A member is not `IMPLEMENTED`. **`REVIEWING`.** A review is running.
   Neither is retried with `forge group retry`.
 
@@ -525,3 +531,47 @@ Files it adds: the plan files `summaries` and `summaries_model`; `summaries.out`
 `tasks/<id>/summary.json`, `summary.error` (after a failed reply) and `tasks/<id>/summaries`
 (`on` or `off`, the task's override). Its events are `side_dispatch` (kind `summary`) and the
 `side_summary` role in the dataset.
+
+## Screenshots after merge (opt-in)
+
+A reviewer judges from the diff and the tests; a person judges a UI by eye. When a UI task merges,
+forge can capture its screens on the merged commit, so the person sees them while the run goes on and
+can ask for a change (`forge control add` for a follow-up task, or a note for a dependent task that has
+not started) instead of a second run (#267).
+
+It needs both:
+
+- **the hook**: an executable `.forge/screenshots` in the repo, owned by you and not writable by others.
+  It is read from the repo itself, never from the merged checkout, so no task can change the hook it is
+  captured with. It may be committed, like `.forge/verify`.
+- **the task's opt-in**: a `## Screens` (or `### Screens`) section in `tasks/<id>/prompt.md`, listing the
+  routes, states and widths that show the change. The section is also part of the implementer's prompt.
+  The approval table names the tasks it captures, and suggests the section for a task whose `files` look
+  like UI (components, styles, templates) and has none.
+
+After `merge_task` merges such a task onto the integration branch (in `run`, `retry` and `accept`),
+`scripts/forge-screenshots.py` exports the merged commit into a throwaway directory (a private index, as
+fail-first does; `node_modules`, `.venv` and the other dependency directories are linked from the
+integration worktree, else the repo), and runs, detached from the scheduler and one capture of a run at
+a time:
+
+```
+.forge/screenshots <task id> <checkout> <out dir> [<declared file>...]
+```
+
+with the checkout as its working directory and `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`, `_OUT`, `_COMMIT`,
+`_FILES` (one per line), `_SCREENS` (a file holding the `## Screens` section) and `_RUN_DIR` set. The hook
+starts the app as the repo needs, writes PNGs into the out dir, and may write `index.json` there: a list
+of `{"file", "route", "width", "state", "title"}`. forge keeps the PNGs (at most 50, each a real PNG of at
+most 20 MB) in `tasks/<id>/screenshots/`, with `hook.log` (the last 20 KB of the hook's output) and
+`index.json`: `task`, `commit`, `status` (`running`, `ok`, `failed`, `timeout`), `reason`, `started`,
+`ended` and `images` (each with its `commit` and what the hook said of it). The run prints one line:
+`forge: screenshots for <id>: <dir> (N images)`.
+
+A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600; it is
+then stopped with its process group) is one warning line, `forge: warning: screenshots for <id> failed:
+…`. It never changes a task's status or the run's verdict, and the scheduler never waits for it. A capture
+still going when the run ends finishes on its own. A sub-plan's tasks (the subtasks of a split task) are
+not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
+`--json`), and forge-ui shows them as a gallery on the task. The screenshots are for people: forge never
+judges them, and nothing pauses for them.

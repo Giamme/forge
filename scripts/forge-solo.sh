@@ -371,7 +371,7 @@ fi
   _SOLO_TM="$(head -1 "$RUN/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
   _SOLO_TM_FLAG=()
   case "$_SOLO_TM" in ''|*[!0-9]*) ;; *) _SOLO_TM_FLAG=(--test-minutes "$_SOLO_TM") ;; esac
-  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"}
+  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"} --brief "$RUN/prompt.md"
   echo
   # --irreversible-delete: a deleted file shows as a header, not every line it had (one deleted
   # data directory once made a 7.1M-character prompt that the reviewer's CLI refused).

@@ -23,7 +23,7 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
   gates, plan shape), [reviews and verdicts](references/decompose-review.md),
   [retries, stops and recovery](references/decompose-recovery.md),
   [integration and verification](references/decompose-integration.md),
-  [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries).
+  [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries, screenshots).
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
 - [Skills and agents](references/agents.md): agents, a task's skills, the marketplace; nothing unconfirmed.
@@ -33,7 +33,7 @@ Read the one that applies before acting; every flag is in [commands](docs/comman
 - [Decision models](references/decision-models.md): optional Jev or Clef gates, off until opted in with `forge decide`,
   fail-open; they never change a tier, pick a model or stand in for QA or verification (`--jev-act` changes nothing).
 - [Ripwire](references/ripwire.md): automatic context when compatible; `--no-ripwire` or `FORGE_RIPWIRE=off`
-  disables it for all roles and the planner; runners offer installation once.
+  disables it for all roles, planner too; runners offer installation once.
 
 ## Reporting
 
@@ -94,7 +94,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 | `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table ([subtasks](references/decompose.md#subtasks-a-task-split-at-any-level)) |
 | `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task ([groups](references/decompose-opt-in.md#groups-and-group-review-opt-in)) |
 | `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): harnesses without one exit 3; solo takes `dwarf`, `qa`, `none` |
-| retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief and summaries need a model the user names |
+| retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief, summaries need a user-named model |
 
 ## Existing runs
 
@@ -121,7 +121,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
   --tasks <ids>` only on the user's word. An oversized group is split in `groups.tsv` and planned again,
   not retried.
 - Exit `8` / `INFRA` is an infrastructure stop (old runs say `quota`), not a task failure: no attempt was
-  spent. Report each "needs you" item and hint; re-run only when told
+  spent. Report each "needs you" item and hint; re-run only if told
   ([infrastructure failures](references/decompose-recovery.md#infrastructure-failures)).
 - Offer a multi-task plan's whole-run review (`review`, or `integrate --final-review <qa-spec>`) only when
   asked: it spends QA quota.

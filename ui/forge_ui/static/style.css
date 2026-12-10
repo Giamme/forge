@@ -610,6 +610,10 @@ body[data-tasks=closed] .tasks-module .module-head { border-bottom: 0; }
 .insp-section { margin: var(--s-5) 0 0; }
 .inspector > .insp-section:first-child { margin-top: var(--s-1); }
 .insp-section h3 { margin: 0 0 var(--s-2); }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s-2); }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.shot figcaption { font-size: var(--t-xs); color: var(--muted); overflow-wrap: anywhere; }
 .handoff-notes { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
 .handoff-notes li { margin: 0 0 var(--s-2); }
 .handoff-notes li > div { white-space: pre-wrap; overflow-wrap: anywhere; }
