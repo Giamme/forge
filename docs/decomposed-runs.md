@@ -352,6 +352,10 @@ and refresh `last_seen`. A different driver last seen under 12 hours ago is refu
 Replacing a driver appends one `control.log` line (`action` `take-over`, `actor` `cli`,
 `key` `driver`) and a dataset `control` event. When `control.log` is not a regular file
 the replacement is refused before the driver file changes. Take over only when asked.
+While a driver seen under 12 hours ago holds the run, `show` suggests
+`forge handoff resume RUN_DIR --harness HARNESS --take-over` (put your harness for `HARNESS`)
+instead of a plain resume, which would be refused. Codex documents no session id it passes to its tools, so a
+Codex driver's `session` stays empty unless you pass `--session` yourself.
 
 Running `run` again, and an explicit `retry` for a failed or interrupted task, stays
 the way to finish by hand. That is also the command resume prints when
