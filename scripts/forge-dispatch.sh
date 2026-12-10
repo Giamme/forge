@@ -484,7 +484,8 @@ case "$RESULT_GRACE" in ''|*[!0-9]*) die "FORGE_RESULT_GRACE must be a nonnegati
 # A claude or openclaude implementer given --steer reads stream-json on stdin: forge-control.py
 # _steer-feed sends the prompt as the first user message, then each `forge control steer --now`
 # message, which the CLI takes in at its next tool boundary. Windows has no FIFO for the feed, so
-# it dispatches as before. Preflight turns it off for a CLI whose help lacks the input flags.
+# it dispatches as before, in MSYS2 mode too (#278). Preflight turns it off for a CLI whose help
+# lacks the input flags.
 LIVE_GRACE="${FORGE_LIVE_GRACE:-10}"
 case "$LIVE_GRACE" in ''|*[!0-9]*) die "FORGE_LIVE_GRACE must be a nonnegative integer" ;; esac
 if [ -n "$LIVE_PLAN" ]; then
@@ -492,7 +493,7 @@ if [ -n "$LIVE_PLAN" ]; then
   [ -d "$LIVE_PLAN" ] || die "--steer: '$LIVE_PLAN' is not a directory"
   LIVE_PLAN="$(cd "$LIVE_PLAN" && pwd)"
   case "${FORGE_LIVE_STEER:-on}" in off|OFF|Off|0|no|false) ;; *)
-    if [ "$ROLE" = dwarf ] && ! forge_is_windows; then
+    if [ "$ROLE" = dwarf ] && ! forge_on_windows_host; then
       case "$HARNESS" in claude|openclaude) LIVE=1 ;; esac
     fi ;;
   esac

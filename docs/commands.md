@@ -726,7 +726,7 @@ turn under way is never ended by the grace, however long it is silent. The grace
 because that wake-up can come many minutes later. `<role>.resolved` records `result_grace=`.
 
 **Live steering (#252).** forge-parallel dispatches an implementer with `--steer <plan> <task>
-<attempt>`. On claude and openclaude (not on Windows, and not with `FORGE_LIVE_STEER=off`) it then
+<attempt>`. On claude and openclaude (not on Windows, MSYS2 mode included, and not with `FORGE_LIVE_STEER=off`) it then
 runs with `--input-format stream-json --replay-user-messages`, its stdin fed by `forge-control.py
 _steer-feed`: the prompt first, then each `forge control steer --now` message. A CLI whose help lacks
 those flags runs as before, with a note. The feeder stops at the model's final result; unsent

@@ -242,6 +242,29 @@ class QuickSettleTests(unittest.TestCase):
         self.assertEqual(self.settle([self.INIT, self.RESULT, self.OPEN], '1', '0.2', 10), 'grace')
         self.assertIsNone(self.settle([self.INIT], '0', '0.2', 1.5))
 
+    def test_the_summaries_a_newer_cli_writes_after_its_result_still_settle(self):
+        # #278: Claude Code 2.1.330 writes post_turn_summary and task_summary after the final result.
+        trail = [{'type': 'system', 'subtype': 'post_turn_summary'}, {'type': 'system', 'subtype': 'task_summary'}]
+        self.assertEqual(self.settle([self.INIT, self.RESULT, *trail], '0', '0.2', 10), 'quick')
+        self.assertEqual(self.settle([self.INIT, self.RESULT, *trail], '0.3', '', 10), 'grace')
+
+
+class WindowsHostTests(unittest.TestCase):
+    """#278: live steering stays off on any Windows host, MSYS2 mode included, as docs/commands.md says."""
+
+    def test_the_live_gate_asks_for_any_windows_host(self):
+        env_lib = ROOT / 'scripts' / 'forge-lib-env.sh'
+        cases = (('linux-gnu', '', 1), ('darwin23', 'msys2', 1), ('msys', '', 0), ('msys', 'native', 0),
+                 ('msys', 'msys2', 0), ('cygwin', 'msys2', 0))
+        for ostype, mode, expected in cases:
+            with self.subTest(ostype=ostype, mode=mode):
+                done = subprocess.run(['bash', '-c', f'OSTYPE={ostype}; FORGE_WIN_MODE={mode}; . "$1"; forge_on_windows_host',
+                                       '_', str(env_lib)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(done.returncode, expected, done.stderr)
+        gate = [x for x in (ROOT / 'scripts' / 'forge-dispatch.sh').read_text().splitlines() if 'LIVE=1' in x or '"$ROLE" = dwarf ] &&' in x]
+        self.assertTrue(any('! forge_on_windows_host' in x for x in gate), gate)
+        self.assertFalse(any('forge_is_windows' in x for x in gate), gate)
+
 
 if __name__ == '__main__':
     unittest.main()
