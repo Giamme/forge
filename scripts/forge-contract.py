@@ -4,9 +4,12 @@
 Subcommands, stdlib only, no network:
 
   qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
+     [--brief FILE]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
-      "Place any learning notes before the final FORGE_VERDICT ..." sentence).
+      "Place any learning notes before the final FORGE_VERDICT ..." sentence). --brief
+      names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
+      lists its entries and says they bind (task, script and solo kinds).
   dwarf [--pre-review]
       Prints the implementer rules block that callers append to the dwarf prompt;
       --pre-review adds that forge runs the affected tests before the review (#85).
@@ -83,9 +86,17 @@ review may put `{tasks=…}` on that same line; the facts are still read when th
 them, and still when the facts brace is what closes the line. `{outside=…}` is cut the same
 way, on its own or beside `{tasks=…}`, in either order.
 
+Out of scope (#264). A brief may hold an `## Out of scope` section (any heading level, closing `#`s
+allowed, a heading inside fenced code ignored); `out_of_scope_entries` reads its list items, or its
+paragraphs when it has none. When the review prompt carries the entries, the reviewer writes a case one
+of them covers as a note, `FORGE_OUT_OF_SCOPE: <entry number> <the entry> — <file:line, the case>`,
+and not as a finding. The note is a protocol line: the parser removes it like the others, so it never
+blocks, and a finding the entries do not cover is parsed and gated as before. The reviewer decides
+what an entry covers; forge does not check it.
+
 Phantom findings. A reviewer may echo the contract it was given. Three layers keep that
 from creating findings or blocking: (1) FORGE_VERDICT, FORGE_LEARNING, FORGE_TESTS,
-FORGE_TESTS_FAILED, FORGE_RETRO and FORGE_BLOCKED text is removed before parsing (the verdict
+FORGE_TESTS_FAILED, FORGE_RETRO, FORGE_BLOCKED and FORGE_OUT_OF_SCOPE text is removed before parsing (the verdict
 line itself says "CONFIRMED"); (2) any line that is a
 contiguous fragment of this module's own contract text (all parts, kinds and thresholds,
 whitespace-collapsed, at least 25 characters, list marker ignored) is removed, which
@@ -326,6 +337,33 @@ _CHECKED = [
 ]
 
 
+# #264: a brief's `## Out of scope` entries bind the review. A covered case is a note on a protocol
+# line, which the parser removes, so it can never block; anything else is a finding as before. The
+# entries follow these lines, numbered, so the note can name one. Lines stay under 96 characters.
+OUT_OF_SCOPE_KINDS = ('task', 'solo', 'group', 'script')
+_OUT_OF_SCOPE = [
+    'The brief lists cases that are out of scope for this task. These entries bind your review:',
+    'a case one of them covers is not part of the task, so do not report it as a finding, whatever',
+    'its severity, and do not let it decide your verdict. Write it as a note instead, on a line',
+    'of its own, naming the entry that covers it:',
+    '  FORGE_OUT_OF_SCOPE: <entry number> <the entry, in a few words> — <file:line, the case>',
+    'Use a note only for a case an entry plainly covers. A problem no entry covers is a finding',
+    'as usual, and blocks at the threshold as usual. The entries:',
+]
+
+
+def _out_of_scope_clause(entries) -> list:
+    """The binding paragraph and the numbered entries; [] for none. An entry is a string, or a
+    (label, text) pair when the caller numbers them itself (a group review: `<task>.<n>`)."""
+    rows = []
+    for number, entry in enumerate(entries or (), 1):
+        label, text = entry if isinstance(entry, (tuple, list)) else (str(number), entry)
+        text = ' '.join(str(text).split())
+        if text:
+            rows.append('  %s. %s' % (label, text))
+    return _OUT_OF_SCOPE + rows if rows else []
+
+
 def _threshold_clause(rank: int, kind: str = 'task') -> list:
     name = SEVERITIES[rank]
     blocking = ', '.join(SEVERITIES[:rank + 1])
@@ -345,8 +383,11 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
-def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None) -> str:
-    """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank."""
+def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None) -> str:
+    """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
+
+    out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
+    script, solo or group review; other kinds and an empty list print no paragraph."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     rank = _rank(threshold)
@@ -367,6 +408,9 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None) ->
     if kind == 'group':
         lines += [''] + _GROUP_ATTRIB
     lines += [''] + _threshold_clause(rank, kind) + _CHECKED
+    scope = _out_of_scope_clause(out_of_scope) if kind in OUT_OF_SCOPE_KINDS else []
+    if scope:
+        lines += [''] + scope
     if kind == 'sweep':
         lines += [''] + _SWEEP_STATUS
         where = ' at the blocking threshold (%s or worse)' % SEVERITIES[rank]
@@ -462,7 +506,7 @@ def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> st
 
 # --- parsing ---------------------------------------------------------------------
 
-_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS(?:_FAILED)?|RETRO|BLOCKED):.*$')
+_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS(?:_FAILED)?|RETRO|BLOCKED|OUT_OF_SCOPE):.*$')
 _QUOTE = re.compile(r'^\s*(?:>[ \t]?)+')
 _MARKER = re.compile(r'^(?:[-*+•–]|\d{1,3}[.)]|#{1,6})\s+')
 _HEADING = re.compile(r'^ {0,3}#{1,6}[ \t]+\S')
@@ -492,6 +536,7 @@ def _contract_flat() -> str:
                 parts.append(qa_text(part, kind, threshold))
     for role in RETRO_ROLES:                # an echoed retro instruction is not a finding either
         parts.append(retro_text(role))
+    parts.append('\n'.join(_OUT_OF_SCOPE))
     return _collapse(' '.join(parts))
 
 
@@ -704,6 +749,101 @@ def parse_findings(text: str) -> list:
     found = (_finding(start, lines) for start, _, lines, recap in _blocks(_clean(text))
              if not _recap(lines, recap))
     return [finding for finding in found if finding is not None]
+
+
+# --- the brief's out-of-scope section (#264) ----------------------------------------
+
+_OOS_TITLE = re.compile(r'out[ \t-]+of[ \t-]+scope[ \t]*:?', re.IGNORECASE)
+_OOS_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+_OOS_ATX = re.compile(r'^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$')
+_OOS_ITEM = re.compile(r'^( *)(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)')
+_OOS_NOTE = re.compile(r'^[ \t>*_`+-]*FORGE_OUT_OF_SCOPE:[ \t*_`]*(.*?)[ \t*_`]*$', re.M)
+
+
+def _atx(line: str):
+    """(level, title) of a CommonMark ATX heading, a closing `#` run cut; None for any other line."""
+    match = _OOS_ATX.match(line)
+    if not match:
+        return None
+    title = match.group(2) or ''
+    cut = re.sub(r'(?:^|[ \t]+)#+$', '', title)
+    return len(match.group(1)), cut.strip(' \t')
+
+
+def out_of_scope_entries(text: str) -> list:
+    """The entries of a brief's `Out of scope` sections, in order, each on one line.
+
+    A section is an ATX heading whose title is `Out of scope` (any level, any case, an optional
+    colon, a closing `#` run allowed) outside fenced code, up to the next heading of the same or a
+    higher level. Its entries are its top-level list items, continuation lines, nested items and
+    fenced lines joined to the item they follow; a section with no list item gives one entry per
+    paragraph. A heading inside a fence is content, never a section."""
+    sections, current, fence, level = [], None, None, None
+    for line in (text or '').replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+        found = _OOS_FENCE.match(line)
+        if fence is not None:
+            if found and found.group(1)[0] == fence[0] and len(found.group(1)) >= len(fence) \
+                    and not found.group(2).strip():
+                fence = None
+            if current is not None:
+                current.append((line, True))
+            continue
+        if found and not (found.group(1)[0] == '`' and '`' in found.group(2)):
+            fence = found.group(1)
+            if current is not None:
+                current.append((line, True))
+            continue
+        heading = _atx(line)
+        if heading:
+            if current is not None and heading[0] <= level:
+                current = None
+            if current is None and _OOS_TITLE.fullmatch(heading[1]):
+                level, current = heading[0], []
+                sections.append(current)
+                continue
+            if current is not None:
+                current.append(None)        # a subheading ends the entry above it
+                continue
+        if current is not None:
+            current.append((line, False))
+    entries = []
+    for lines in sections:
+        items = [_OOS_ITEM.match(row[0]) if row is not None and not row[1] else None for row in lines]
+        top = min((len(m.group(1)) for m in items if m), default=None)
+        chunk = None
+        for row, item in zip(lines, items):
+            line = row[0] if row is not None else None
+            if line is None:
+                chunk = None
+            elif top is None:                        # paragraphs
+                if line.strip():
+                    if chunk is None:
+                        chunk = []
+                        entries.append(chunk)
+                    chunk.append(line)
+                else:
+                    chunk = None
+            elif item and len(item.group(1)) <= top:
+                chunk = [line[item.end():]]
+                entries.append(chunk)
+            elif chunk is not None and line.strip():
+                chunk.append(line)
+    out = []
+    for chunk in entries:
+        joined = ' '.join(' '.join(chunk).split())
+        if joined:
+            out.append(joined)
+    return out
+
+
+def out_of_scope_notes(text: str) -> list:
+    """The text of every `FORGE_OUT_OF_SCOPE:` line of a QA reply, in order, empty ones left out."""
+    notes = []
+    for raw in _OOS_NOTE.findall((text or '').replace('\r\n', '\n')):
+        note = ' '.join(raw.split())
+        if note and not note.startswith('<entry number>'):
+            notes.append(note)
+    return notes
 
 
 # --- the gate --------------------------------------------------------------------
@@ -922,6 +1062,9 @@ def _parser() -> argparse.ArgumentParser:
     qa.add_argument('--test-minutes', type=_nonneg_int_arg, default=None, metavar='N',
                     help='reviewer test-time guideline in minutes, 0 = no minute cap (default: %d)'
                          % QA_TEST_MINUTES)
+    qa.add_argument('--brief', metavar='FILE', default=None,
+                    help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
+                         'script, solo and group); an unreadable file or no section adds nothing')
     dwarf = sub.add_parser('dwarf', help='print the implementer rules block')
     dwarf.add_argument('--pre-review', action='store_true', help='forge runs the affected tests before the review')
     dwarf.add_argument('--verify-after-merge', action='store_true',
@@ -954,7 +1097,14 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
     if args.command == 'qa':
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes))
+        entries = None
+        if args.brief and args.part == 'tail':
+            try:
+                with open(args.brief, 'rb') as handle:
+                    entries = out_of_scope_entries(handle.read().decode('utf-8', 'replace'))
+            except OSError:
+                entries = None      # a missing brief binds nothing; the review still runs
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries))
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge))

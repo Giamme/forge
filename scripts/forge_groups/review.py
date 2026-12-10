@@ -198,7 +198,10 @@ def prompt(plan: Path, gid: str, threshold) -> str:
         out += _member(plan, repo, task, tasks.get(task, []), gdir, current, earlier, history) + ['']
     raw_mins = _read(plan / 'qa_test_minutes').strip()
     test_minutes = int(raw_mins) if raw_mins.isdigit() else None
-    out += [contract.qa_text('tail', 'group', threshold, test_minutes).rstrip('\n'), '']
+    # #264: each member's `## Out of scope` entries bind the review, numbered `<task>.<n>`.
+    scope = [('%s.%d' % (task, number), entry) for task in group.members
+             for number, entry in enumerate(contract.out_of_scope_entries(_read(plan / 'tasks' / task / 'prompt.md')), 1)]
+    out += [contract.qa_text('tail', 'group', threshold, test_minutes, scope).rstrip('\n'), '']
     out += ['```diff', _combined(repo, gdir, base, commit).rstrip('\n'), '```']
     return '\n'.join(out) + '\n'
 

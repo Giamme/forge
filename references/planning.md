@@ -24,7 +24,9 @@ The planner is instructed to read only and uses QA permission flags. These flags
 Ask it for the approach only: in a decomposed run, `tasks.tsv` rows plus a few lines of
 approach per task; in a single-task run, just the approach. Ask too for tasks small enough to
 pass on a first attempt, each ending its prompt with an `## Acceptance criteria` section of
-checks the reviewer can verify; see [task size](decompose.md#task-size-and-acceptance-criteria). Write each task's approach to
+checks the reviewer can verify, and, for a task about timeouts, parsing or an input format, an
+`## Out of scope` section listing the cases it need not handle (reviewers do not block on them);
+see [task size](decompose.md#task-size-and-acceptance-criteria). Write each task's approach to
 `tasks/<id>/approach.md`, where the runner picks it up for both the dwarf and qa.
 
 If `plan` exits 4 (the prompt or coverage gate is `on` and sent work back), read

@@ -403,13 +403,23 @@ So:
   verification runs the suite once at the end of the run after the tasks merge (a failure is not
   attributed to a task; run `forge-parallel.sh attribute <plan-dir>` or pass `--attribute` on
   `run` to search the merge order), and naming it here makes every attempt run it.
+- When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
+  an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
+  handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans
+  are treated inside link text"). Each entry binds the reviewer: a case it covers is written
+  as a `FORGE_OUT_OF_SCOPE:` note naming the entry, never blocks, and is not a finding a retry
+  must fix. A problem no entry covers is a finding as before. Write the contract the task
+  must meet in the body and the cases it need not meet here; the reviewer decides what an
+  entry covers, so word each one as a case, not as a topic. See
+  [out of scope](../docs/reviews.md#out-of-scope-cases-in-a-brief).
 - `plan` prints an advisory block under the table naming tasks at 7,000 characters or 9
   declared files and over, with the history for their size, tasks with no acceptance
-  criteria, and tasks whose acceptance criteria ask for the whole suite (forge's
+  criteria, tasks whose acceptance criteria ask for the whole suite (forge's
   `tests/check.sh`, a bare `unittest discover`, `npm test`, `make check`, `cargo test` and the
-  like, or a command of the plan's `--verify` or the repository's `.forge/verify`). A heading
-  inside a code fence, or with nothing under it, does not count. The block never changes the
-  table or the exit code.
+  like, or a command of the plan's `--verify` or the repository's `.forge/verify`), and tasks
+  with no `## Out of scope` section whose prompt names timeouts, cancellation, parsing, Markdown,
+  an encoding or an input format. A heading inside a code fence, or with nothing under it, does
+  not count. The block never changes the table or the exit code.
 
 ## Plan gates: sent back, and the block under the table
 
