@@ -1515,6 +1515,18 @@ qa_threshold_source() { # qa_threshold_source <plan> <id> -> set | default
   local v; v="$(qa_threshold_walk "$1" "$2")"; printf '%s\n' "${v##* }"
 }
 
+# qa_threshold_notice <plan>: one line naming the plan-level threshold in force and where it came
+# from, when $PLAN/qa_threshold sets one other than the default; nothing otherwise. `review
+# --qa-threshold` writes that same file, so without this a later `run` changes its gate
+# silently (#226).
+qa_threshold_notice() {
+  local v level
+  v="$(qa_threshold_walk "$1" "")"; level="${v%% *}"
+  [ "${v##* }" = set ] && [ "$level" != "$FORGE_QA_THRESHOLD_DEFAULT" ] || return 0
+  printf 'QA threshold in force: %s, from %s/qa_threshold (the default is %s; --qa-threshold default or forge control set %s qa-threshold default resets it)\n' \
+    "$level" "$1" "$FORGE_QA_THRESHOLD_DEFAULT" "$1"
+}
+
 # Epoch seconds with milliseconds, for the flip log and FORGE_RUN_STARTED. Whole seconds cannot
 # tell a flip from just before a run started apart from one in the same second after it.
 forge_now() { python3 -c 'import time; print("%.3f" % time.time())' 2>/dev/null || date +%s; }
