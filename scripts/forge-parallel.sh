@@ -100,9 +100,11 @@
 #                           Kept in `after` (PREV's path) and `integration.base`; plan creates
 #                           forge/<run>-integration there. A re-plan without the flag keeps it
 #   --retro | --no-retro   agents record what got in their way (retro, #132); plan file `retro_mode`
-#                           (on or off; not `retro`, the notes directory). Without a flag the plan
-#                           keeps its earlier choice, else (first plan only) takes the user
-#                           `features` setting. The first plan with it on says what is recorded
+#   --retro=on|deep|off     (on, deep or off; not `retro`, the notes directory). `--retro` is on;
+#                           deep (#275) adds forge's own check of the run's records at the end.
+#                           Without a flag the plan keeps its earlier choice, else (first plan
+#                           only) takes the user `features` setting. The first plan with it on
+#                           says what is recorded
 #   --brief LEVEL           advisory, gated, strict or off (#135): one cheap read-only dispatch per
 #                           task before it starts. Plan files `brief`, `brief_scope` (--brief-scope
 #                           task|wave|plan, default task) and `brief_model` (--brief-model SPEC). On
@@ -451,7 +453,7 @@ forge_features_resolve() { # forge_features_resolve <plan>
   local u_retro=off u_brief=off u_scope=task u_bmodel="" u_summ=off u_smodel=""
   while IFS== read -r key val; do
     case "$key" in
-      retro) [ "$val" = on ] && u_retro=on ;;
+      retro) case "$val" in on|deep) u_retro="$val" ;; esac ;;
       brief) [ -n "$val" ] && u_brief="$val" ;;
       brief.scope) [ -n "$val" ] && u_scope="$val" ;;
       brief.model) u_bmodel="$val" ;;
@@ -468,11 +470,13 @@ FEATURES_EOF
   f_scope="$(forge_feature_file "$plan" brief_scope)"; f_bmodel="$(forge_feature_file "$plan" brief_model)"
   f_summ="$(forge_feature_file "$plan" summaries)"; f_smodel="$(forge_feature_file "$plan" summaries_model)"
 
-  # retro: `on`; `off` when a flag or the plan says so; else no file
+  # retro: `on` or `deep`; `off` when a flag or the plan says so; else no file
   local retro="${RETRO_FLAG:-${f_retro:-$u_retro}}"
   FEAT_RETRO=""
-  if [ "$retro" = on ]; then FEAT_RETRO=on
-  elif [ -n "$RETRO_FLAG" ] || [ -n "$f_retro" ]; then FEAT_RETRO=off; fi
+  case "$retro" in
+    on|deep) FEAT_RETRO="$retro" ;;
+    *) if [ -n "$RETRO_FLAG" ] || [ -n "$f_retro" ]; then FEAT_RETRO=off; fi ;;
+  esac
 
   # brief: the level, its scope and its model
   local level="${BRIEF_FLAG:-${f_brief:-$u_brief}}"
@@ -520,6 +524,9 @@ forge_features_scan() { # forge_features_scan "$@": sets the *_FLAG variables of
     case "$1" in
       --retro)        RETRO_FLAG=on ;;
       --no-retro)     RETRO_FLAG=off ;;
+      --retro=*)
+        case "${1#--retro=}" in on|deep|off) RETRO_FLAG="${1#--retro=}" ;;
+          *) die "--retro must be on, deep or off (--retro=deep)" ;; esac ;;
       --brief)
         case "${2:-}" in advisory|gated|strict|off) BRIEF_FLAG="$2"; shift ;;
           *) die "--brief must be advisory, gated, strict or off" ;; esac ;;
@@ -551,7 +558,7 @@ forge_features_store() { # forge_features_store <plan>
       printf '%s\n' "$val" > "$plan/$name" || die "could not write $plan/$name" 3
     fi
   done
-  if [ "$FEAT_RETRO" = on ]; then forge_retro_notice "$plan"; fi
+  case "$FEAT_RETRO" in on|deep) forge_retro_notice "$plan" ;; esac
   return 0
 }
 
@@ -621,11 +628,28 @@ forge_retro_report() { # forge_retro_report <plan>
   return 0
 }
 
+# 0 when this plan's retro is deep (#275): on, plus forge's check of the run's own records.
+forge_retro_deep() { # forge_retro_deep <plan>
+  PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" python3 - "$1" >/dev/null 2>&1 <<'PY'
+import sys
+import forge_side
+sys.exit(0 if forge_side.retro_level(sys.argv[1]) == 'deep' else 1)
+PY
+}
+
 # Write retro.md and print the one summary line when the report has any pattern. Nothing
-# when it does not, or when retro is off (no call, no file).
+# when it does not, or when retro is off (no call, no file). When some forge pattern is not
+# answered yet for this run, a second line names `forge retro issues` (#274): an unattended
+# run posts nothing, and this is how the user files it later. With retro deep (#275) the
+# warning-sign check runs first, with no model call, and a line names `forge retro signs`
+# when it found any. A failed check is one warning; the run's result does not change.
 forge_retro_summary_line() { # forge_retro_summary_line <plan>
   forge_retro_on "$1" || return 0
   local json
+  if forge_retro_deep "$1"; then
+    python3 "$SKILL_DIR/scripts/forge-retro.py" signs "$1" --save >/dev/null 2>&1 \
+      || note "retro: could not check the run's records for warning signs"
+  fi
   json="$(python3 "$SKILL_DIR/scripts/forge-retro.py" report "$1" --json 2>/dev/null)" || {
     note "retro: could not write the report"
     return 0
@@ -644,6 +668,16 @@ for group in doc.get("groups") or []:
         f += k
 if n:
     sys.stdout.write("retro: %d patterns (%d you can fix, %d for forge): %s/retro.md\n" % (n, u, f, plan))
+pending = doc.get("forge_pending") or 0
+if pending:
+    sys.stdout.write("retro: to file what forge should fix (%d, you see the exact text first): forge retro issues %s\n"
+                     % (pending, plan))
+signs = doc.get("signs") or {}
+if signs.get("pending"):
+    left = signs.get("left_out") or 0
+    sys.stdout.write("retro: deep found %d warning sign%s to review%s: forge retro signs %s\n" % (
+        signs["pending"], "" if signs["pending"] == 1 else "s",
+        " (%d left out by the limit)" % left if left else "", plan))
 ' "$1"
   return 0
 }
@@ -651,9 +685,10 @@ if n:
 # One line per feature that is on, from the plan files (what the run will do).
 forge_features_table() { # forge_features_table <plan>
   local plan="$1" level scope model
-  if [ "$(forge_feature_file "$plan" retro_mode)" = on ]; then
-    echo "retro: agents record what got in their way; report at retro.md (local only)"
-  fi
+  case "$(forge_feature_file "$plan" retro_mode)" in
+    on) echo "retro: agents record what got in their way; report at retro.md (local only)" ;;
+    deep) echo "retro: deep; agents record what got in their way, and forge checks the run's records at the end; report at retro.md (local only)" ;;
+  esac
   level="$(forge_feature_file "$plan" brief)"
   case "$level" in
     advisory|gated|strict)
@@ -881,7 +916,7 @@ do_plan() {
         forge_fast_parse "$2" plan
         FAST_GIVEN=1
         shift 2 ;;
-      --retro|--no-retro) shift ;;                      # read by forge_features_scan
+      --retro|--no-retro|--retro=*) shift ;;            # read by forge_features_scan
       --brief|--brief-scope|--brief-model|--summaries|--summaries-model) shift 2 ;;
       *)
         # `case` is not a loop, so `continue` here belongs to the enclosing while.
@@ -4544,8 +4579,8 @@ AUTO_PROFILE
     local retro_scan=""
     for retro_scan in ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; do
       case "$retro_scan" in
-        --retro) AUTO_RETRO_FLAG=on ;;
-        --no-retro) AUTO_RETRO_FLAG=off ;;
+        --retro|--retro=on|--retro=deep) AUTO_RETRO_FLAG=on ;;
+        --no-retro|--retro=off) AUTO_RETRO_FLAG=off ;;
       esac
     done
     note "auto: checking the planner ($PLANNER) before any model call"

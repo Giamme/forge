@@ -448,9 +448,41 @@ class RetroIssuesTests(unittest.TestCase):
         self.assertEqual(first['posted'][0]['choice'], 'comment:9')
         self.assertNotIn('skipped', first['posted'][0])
         self.assertEqual(len(self.writes()), 1)
-        _res, second = self.invoke_json('--apply', '--approve', chosen['approve'], *choices)
+        # Answered once, so not offered again; --all brings it back.
+        _res, again = self.invoke_json('--all', *choices)
+        self.assertEqual(again['approve'], chosen['approve'])
+        _res, second = self.invoke_json('--all', '--apply', '--approve', chosen['approve'], *choices)
         self.assertEqual(second['posted'][0]['skipped'], 'adds nothing')
         self.assertEqual(len(self.writes()), 1)
+
+    def test_answered_patterns_are_not_offered_again_for_the_run(self):
+        # #274: asked once. Skipped or filed for this plan, a pattern is left out of the next
+        # call (after a retry, say); the rest keep their numbers. New patterns still come.
+        choices = ['--choice', 'r1=skip', '--choice', 'r2=new', '--choice', 'r3=skip']
+        _res, dry = self.invoke_json(*choices)
+        self.invoke_json('--apply', '--approve', dry['approve'], *choices)
+        self.assertEqual(len(self.writes()), 1)
+        handled = [json.loads(line) for line in
+                   (self.plan / 'retro' / 'handled.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([item['choice'] for item in handled], ['skip', 'new', 'skip'])
+        self.write_state()
+        res, again = self.invoke_json()
+        self.assertEqual(again['drafts'], [])
+        self.assertEqual(again['handled'], 3)
+        # Nothing to ask: no gh call at all, and the text form says so.
+        self.assertEqual(self.calls(), [])
+        text = self.invoke()
+        self.assertIn('nothing to file', text.stdout)
+        self.assertIn('already answered for this run: 3', text.stdout)
+        # A new forge pattern after a retry is offered, under its own number.
+        extra = note('beta', 'forge', 'delta new pattern', 'python3 new.py', 'opus', 'claude')
+        with (self.plan / 'retro' / 'notes.jsonl').open('a', encoding='utf-8') as handle:
+            handle.write(json.dumps(extra, sort_keys=True) + '\n')
+        _res, later = self.invoke_json()
+        self.assertEqual([draft['title'] for draft in later['drafts']], ['delta new pattern'])
+        self.assertEqual(later['handled'], 3)
+        _res, everything = self.invoke_json('--all')
+        self.assertEqual(len(everything['drafts']), 4)
 
     def test_a_changed_error_is_posted_on_the_same_fingerprint(self):
         # The fingerprint follows the command, so a new error is the same finding.

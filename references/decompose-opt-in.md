@@ -15,6 +15,22 @@ What the orchestrator does in each mode:
   (`T`: `environment`, `sandbox`, `tooling`, `prompt`, `forge-bug` or `other`; `F`: `user`, `forge` or
   `unsure`), and at the end of the run relay the groups in `<plan>/retro.md`. `forge retro issues` posts
   only on the user's approval of the exact text it prints (`--apply --approve <hash>`).
+- **Retro, end of run: ask once** (#274). When the run prints `retro: to file what forge should fix
+  … forge retro issues <plan>`: run `forge retro issues <plan> --json` (it posts nothing), search
+  forge's issues (`gh issue list --repo <repo> --search …`) and say which drafts look already
+  covered, show each draft's exact title and body, and ask one question: file (`new`), comment on
+  an existing issue (`comment:N`) or skip, per draft. Only after a yes to that exact text run
+  `forge retro issues <plan> --apply --approve <hash> --choice rN=…` with the same choices. No line,
+  no question. On "no" or "skip", post nothing (`--choice rN=skip` with `--apply` records the skip,
+  so a retry does not ask again). An unattended run asks nothing and posts nothing; the line stays
+  for later. On exit `3` (never-send, `gh` missing or signed out) do not ask: say why in one line.
+- **Retro deep: review the signs** (#275). When the run prints `retro: deep found N warning signs
+  … forge retro signs <plan>`, run `forge retro signs <plan>` and, for each sign to review (at most
+  the limit it shows), read the record it names and sort it: `forge` (a forge bug), `user` (this
+  machine), `normal`, or `unsure`. Record each with `forge retro review <plan> <sign> --outcome O`;
+  any outcome but `normal` needs `--summary S --record FILE --quote TEXT`, a line from that record
+  inside the plan dir, or nothing is stored. A sign you cannot back with a record is `normal` or
+  left unreviewed, never a note. Then ask once, as above, if the run now has forge patterns.
 - **Screenshots**: when the repo has `.forge/screenshots` and the plan table suggests a `## Screens`
   section for a task, offer to add one. Relay each `forge: screenshots for <id>: <dir>` line (and the
   Screenshots part of `forge handoff`) at once, with the images, so the user can ask for changes while the
@@ -320,7 +336,7 @@ decision and the rearm above. Exit codes and flags are in
 `plan --retro` makes each agent record what got in its way: a sandbox that blocked a command, a
 tool that is not installed, an instruction it could not follow, a forge fault. A note says what
 happened and who can fix it. Without a flag a plan keeps its earlier choice, and a first plan
-takes the user setting (`forge config set retro on`). `plan --no-retro` turns it off.
+takes the user setting (`forge config set retro on`, or `deep`). `plan --no-retro` turns it off.
 
 - **What an agent writes.** Most tasks have nothing to report, and a hard task is not a note.
   A note is one `FORGE_RETRO: {json}` line in the final message. The planner, QA and the
@@ -347,6 +363,30 @@ takes the user setting (`forge config set retro on`). `plan --no-retro` turns it
   `forge retro issues PLAN --apply --approve HASH` posts only when the hash matches those texts
   and the `--choice rN=new|comment:N|skip` choices. It needs an authenticated `gh`, and it
   refuses a never-send repository. Both refusals exit `3`.
+- **Asked once** (#274). When the report has a `forge` pattern not answered yet, the run prints a
+  second line, `retro: to file what forge should fix (N, you see the exact text first): forge
+  retro issues PLAN`, and the orchestrator asks the user once (see the top of this page). Each
+  draft `--apply` files, comments or skips is written to `retro/handled.jsonl`; the report marks
+  it and a later call for the same plan (after a retry, say) leaves it out, with its `rN` number
+  kept. New patterns are still offered; `--all` offers the handled ones again. With nothing left,
+  the command prints `nothing to file` and calls no `gh`.
+- **Deep** (#275). `plan --retro=deep` or `forge config set retro deep` is `on` plus a check of
+  the run's own records at its end, with no model call (`plan --retro` is still `on`;
+  `--retro=off` is `--no-retro`). `forge retro signs PLAN --save` writes `retro/signs.json` and
+  one `retro_sign` dataset event per sign; the run does it before the report. The signs are
+  `identical-diff` (a retry failed as identical; says when the previous attempt was never
+  judged, the #146 shape), `left-running` (RUNNING, or `scheduler.live`, with no scheduler
+  alive), `no-verdict` (an `UNKNOWN` review), `attempt-mismatch` (the attempt counter and
+  `attempts.tsv` disagree on a finished task), `repeated-work` (an attempt judged twice, or run
+  after a PASS) and `refused-then-worked` (a `control.log` request refused, then applied). Each
+  names its task, attempt and record. The first `FORGE_RETRO_DEEP_LIMIT` (5) are for review; the
+  report's "Warning signs" section says how many were found, reviewed and left out by the limit.
+  `forge retro review PLAN SIGN --outcome forge|user|normal|unsure` records the orchestrator's
+  finding in `retro/signs.reviewed.jsonl` (a `retro_sign_review` event). Any outcome but
+  `normal` also stores a `verified` note with `source: deep`, but only when `--record` is a file
+  inside the plan dir that contains `--quote`; otherwise it exits `3` and stores nothing. A sign
+  is a clue, never a draft on its own. A failed check is one warning line; the run's result and
+  exit code do not change. An unattended run saves the signs for the next look at the run.
 - **Never memory.** Notes never go into `.forge/memory.md` or the ledger, and no prompt reads
   them back. A retro plan does add a short instruction block to each prompt, at its end.
 - **Off.** With retro off (`--no-retro`, no setting, or `FORGE_RETRO=off`) no instruction is
@@ -354,7 +394,9 @@ takes the user setting (`forge config set retro on`). `plan --no-retro` turns it
   prompts stay as they were without the feature. `forge retro note` still records a note when
   it is called, because it does not check the setting.
 
-Files it adds: `retro_mode` (plan file), `retro/notes.jsonl`, `retro/.lock`, `retro.md`,
+Files it adds: `retro_mode` (plan file: `on` or `deep`), `retro/notes.jsonl`, `retro/.lock`, `retro.md`,
+`retro/handled.jsonl` (once `issues --apply` answers), `retro/signs.json` and
+`retro/signs.reviewed.jsonl` (deep only),
 `tasks/<id>/retro.json`, and `.forge/retro-inbox.jsonl` in a worktree (removed once its notes
 are stored). It costs no model call of its own.
 
