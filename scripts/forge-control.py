@@ -41,6 +41,13 @@
   accept <plan> <task> --reason TEXT --approved  queue an accept of a FAIL, UNKNOWN or NEEDS_DECISION task into the
                                                  live run: its findings become known issues, it merges, its dependents start
   add   <plan> <task>                            queue a row added to tasks.tsv (with its prompt.md) into the live run
+  done  <plan> <task> --evidence TEXT [--by NAME]
+                                                 mark an external step (#227, a dwarf cell of `external`) done: its
+                                                 evidence (a URL or text, 1 to 4000 characters) goes to
+                                                 tasks/<id>/external.json and results.tsv, and the step counts as
+                                                 MERGED, so its dependents start (a live run at its next pass, else
+                                                 the next `run`). Refused before the step's own deps have merged.
+                                                 No run needs to be live; `forge-parallel.sh done` is the same command
   drain <plan>                                   start nothing new; running tasks finish and the scheduler waits
                                                  while tasks remain (with none left to start, the run ends as usual)
   resume <plan>                                  end a drain
@@ -109,6 +116,7 @@ SCRIPTS = os.path.dirname(os.path.realpath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 import forge_decompose  # noqa: E402
+import forge_external  # noqa: E402
 import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_legacy  # noqa: E402
@@ -1927,8 +1935,56 @@ def cmd_accept(args):
     return queue(args, plan, 'accept', args.task, None, accept_reason=reason)
 
 
+def cmd_done(args):
+    """An external step's owner marks it done (#227). Written directly, under the control lock: the scheduler
+    never touches a step past EXTERNAL, and it sees the merged marker at its next pass."""
+    plan, rows = load(args.plan)
+    task = args.task
+    require_task(rows, task)
+    row = next(r for r in rows if r[0] == task)
+    if len(row) < 5 or row[4].strip() != forge_external.KIND:
+        raise Refused(f'task {task} is not an external step (its dwarf cell is {row[4] if len(row) > 4 else "-"!r}); '
+                      'only a row whose dwarf cell is `external` is marked done by hand')
+    evidence = (args.evidence or '').strip()
+    if not evidence or '\x00' in evidence or len(evidence) > forge_external.EVIDENCE_MAX:
+        raise Invalid(f'--evidence needs 1 to {forge_external.EVIDENCE_MAX} characters: a URL, a path or what was '
+                      'decided')
+    by = (args.by or '').strip() or None
+    if by is not None and (len(by) > 200 or re.search(r'[\x00-\x1f\x7f]', by)):
+        raise Invalid('--by needs a short name on one line')
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        state = task_status(plan, task, strict=True)
+        if state == 'MERGED':
+            done = forge_external.record(plan, task) or {}
+            raise Refused(f"external step {task} is already done ({forge_external.one_line(done.get('evidence') or '', 120)})")
+        deps = [d for d in row[1].split(',') if d and d != '-']
+        waiting = [f'{d} ({task_status(plan, d)})' for d in deps if task_status(plan, d) != 'MERGED']
+        if waiting:
+            raise Refused(f'external step {task} comes after {", ".join(waiting)}: it can be marked done once '
+                          'those have merged')
+        found = forge_external.info(plan, task)
+        record = dict(evidence=evidence, by=by, actor=args.actor, owner=found['owner'], at=time.time(),
+                      waited_since=found['since'])
+        write_atomic(plan, f'tasks/{task}/{forge_external.RECORD}', json.dumps(record, indent=2) + '\n')
+        write_atomic(plan, f'tasks/{task}/merged', '')
+        audit(plan, args.actor, 'done', task, 'evidence', forge_external.one_line(evidence, 200), state)
+    live = is_live(plan)
+    applies = "at the live run's next pass" if live else 'at the next run'
+    if args.json:
+        json.dump(dict(ok=True, task=task, done=record, applies=applies), sys.stdout, indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'external step {task} is done; its dependents start {applies}'
+              + ('' if live else f' (forge-parallel.sh run {shlex.quote(plan)})'))
+    return 0
+
+
 def cmd_add(args):
     plan, rows = load(args.plan)
+    if any(r[0] == args.task and len(r) > 4 and r[4].strip() == forge_external.KIND for r in rows):
+        raise Refused(f'task {args.task} is an external step: it joins a plan through `forge-parallel.sh plan`, '
+                      'not a live add')
     dwarf, qa = check_row(plan, rows, args.task)
     doctor(dwarf, 'dwarf')
     doctor(qa, 'qa')
@@ -2015,7 +2071,7 @@ def cmd_show(args):
 def parser():
     top = argparse.ArgumentParser(prog='forge control', description="Show and change a plan's live controls.")
     sub = top.add_subparsers(dest='command', required=True,
-                             metavar='{show,set,pin,unpin,agent,skills,retry,steer,accept,add,drain,resume,stop}')
+                             metavar='{show,set,pin,unpin,agent,skills,retry,steer,accept,add,done,drain,resume,stop}')
 
     def common(p, mutator=True):
         p.add_argument('plan', metavar='PLAN_DIR', help="the plan dir (the one with tasks.tsv)")
@@ -2125,6 +2181,12 @@ def parser():
     common(p)
     p.add_argument('task')
     p.set_defaults(func=cmd_add)
+    p = sub.add_parser('done', help='mark an external step done, with its evidence: its dependents start')
+    common(p)
+    p.add_argument('task')
+    p.add_argument('--evidence', metavar='TEXT', required=True, help='a URL, a path or what was decided (required)')
+    p.add_argument('--by', metavar='NAME', help='who did it (optional)')
+    p.set_defaults(func=cmd_done)
     p = sub.add_parser('drain', help='start nothing new; running tasks finish and the scheduler waits while tasks remain (live only)')
     common(p)
     p.set_defaults(func=cmd_drain)

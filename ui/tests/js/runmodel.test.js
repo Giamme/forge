@@ -466,6 +466,13 @@ test('the retro section reads as one line of counts; unsure notes appear only wh
   assert.equal(RM.retroSummary(undefined), null);
 });
 
+test('an external step (#227) waits on a person like NEEDS_INPUT, and says so', () => {
+  assert.equal(RM.isWaiting('EXTERNAL'), true);
+  assert.equal(RM.statusText({ status: 'EXTERNAL' }), 'waiting on a person');
+  assert.equal(RM.runState({ counts: { EXTERNAL: 1, MERGED: 2 } }), 'pending');
+  assert.equal(RM.finishState({ tasks: [{ id: 'a', status: 'MERGED' }, { id: 'g', status: 'EXTERNAL' }] }).integration.status, 'WAITING');
+});
+
 test('NEEDS_INPUT and NEEDS_DECISION wait for the user: neither done nor failed, and no failure notification', () => {
   assert.equal(RM.isWaiting('FAIL'), false);
   // only the user is missing: the integration waits; a failed task still blocks it; work still pending stays pending

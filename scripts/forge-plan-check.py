@@ -804,6 +804,10 @@ def command_collapse(plan: Path) -> int:
     if info['shape'] != 'chain':
         print('not collapsed: %s' % info['shape'])
         return 0
+    # A step done outside forge (#227) cannot become part of a task forge runs.
+    if any(row.get('dwarf', '').strip() == 'external' for row in rows):
+        print('not collapsed: external step')
+        return 0
     try:
         prompts, approaches = {}, {}
         for row in rows:

@@ -230,7 +230,13 @@ plans_chain_early() {
   prid="$(head -1 "$prev/run_id")"
   for id in $(all_ids "$prev/tasks.tsv"); do
     st="$(task_status "$prev" "$id")"
-    [ "$st" = MERGED ] || bad="${bad:+$bad, }$id ($st)"
+    [ "$st" != MERGED ] || continue
+    # An external step (#227), a sign-off say, names its owner and what it waits for.
+    if [ "$(field "$prev/tasks.tsv" "$id" dwarf)" = external ]; then
+      bad="${bad:+$bad, }$id ($st, an external step: $(python3 "$SKILL_DIR/scripts/forge_external.py" describe "$prev" "$id" 2>/dev/null); mark it done with forge control done $prev $id --evidence ...)"
+    else
+      bad="${bad:+$bad, }$id ($st)"
+    fi
   done
   [ -z "$bad" ] || die "plan $prid is not finished: not merged yet: $bad" 2
   ibr="forge/$prid-integration"

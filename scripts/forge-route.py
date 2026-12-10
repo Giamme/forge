@@ -769,7 +769,7 @@ def _setting(plan: Path) -> int:
 # scheduler and the plan table ask (may it retry, what is the worst case) are answered here.
 
 MAX_RUNGS = 12
-NON_MODEL_DWARFS = ('', '-', 'UNASSIGNED', 'script')
+NON_MODEL_DWARFS = ('', '-', 'UNASSIGNED', 'script', 'external')
 
 
 def per_model_setting(plan: Path):

@@ -69,6 +69,7 @@ import time
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+import forge_external  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
@@ -344,6 +345,11 @@ def needs_of(plan, tasks, now):
         if task['status'] == 'NEEDS_INPUT':
             question = plan.read(base + 'needs_input.md')
             items.append(dict(task=task['id'], kind='NEEDS_INPUT', question=question.rstrip() if question else None))
+        elif task['status'] == forge_external.STATUS:
+            # An external step (#227): done outside forge, by its owner, and marked done by hand.
+            found = forge_external.info(plan.path, task['id'])
+            items.append(dict(task=task['id'], kind=forge_external.STATUS, owner=found['owner'],
+                              done_when=found['done_when'], since=found['since']))
         elif task['status'] == 'NEEDS_DECISION':
             text = plan.read(base + 'decision.md')
             first = text.splitlines()[0].strip() if text and text.strip() else None
@@ -435,6 +441,11 @@ def next_section(plan, run, scheduler, tasks, needs, holder=None):
         verb = f'forge control retry {where} {q(item["task"])}' if live else f'{PARALLEL} retry {where} {q(item["task"])}'
         if item['kind'] == 'NEEDS_INPUT':
             steps.append(dict(command=verb + ' --answer "…"', why=f'answer the question of {name}'))
+        elif item['kind'] == forge_external.STATUS:
+            steps.append(dict(command=f'forge control done {where} {q(item["task"])} --evidence "…"',
+                              why=f'{name} is an external step for {item["owner"] or "its owner"}: once '
+                                  f'{forge_external.one_line(item["done_when"] or "it is done", 160)}, mark it done '
+                                  'with a URL or a note; its dependents then start'))
         elif item['kind'] == 'NEEDS_DECISION':
             if live:
                 steps.append(dict(command=f'forge control retry {where} {q(item["task"])} --decide retry=N --reason "…" --approved',
@@ -559,7 +570,11 @@ def render(data):
     head('Needs you')
     for item in data['needs_you']:
         name = item.get('path') or item['task']
-        if item['kind'] == 'NEEDS_INPUT':
+        if item['kind'] == forge_external.STATUS:
+            since = f' since {when(item["since"])}' if item.get('since') else ''
+            out.append(f'  {name}: EXTERNAL, waiting on {item["owner"] or "?"}{since}: '
+                       f'{forge_external.one_line(item["done_when"] or "(no done when line)", 200)}')
+        elif item['kind'] == 'NEEDS_INPUT':
             out.append(f'  {name}: NEEDS_INPUT, the question:')
             out.extend('    ' + line for line in (item['question'] or '(needs_input.md missing)').splitlines())
         elif item['kind'] == 'NEEDS_DECISION':

@@ -32,6 +32,7 @@
 #   forge-parallel.sh attribute <plan-dir> [--force]   (find a merge that breaks the failed verification)
 #   forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]   (verify the integration branch again, nothing else)
 #   forge-parallel.sh accept <plan-dir> <task-id> --reason "<why>" --approved
+#   forge-parallel.sh done <plan-dir> <task-id> --evidence "<url or text>"   (an external step, #227; = forge control done)
 #   forge-parallel.sh adopt <plan-dir> <commit|a..b> | --head --reason "<why>" [--qa <spec>] [--approved]
 #                                     (a commit made outside forge, reviewed alone, comes into the run)
 #   forge-parallel.sh split <plan-dir> <new-plan> --tasks <id,id> [--dry-run]
@@ -302,8 +303,10 @@ pool_pick() { # pool_pick <comma-list> <index>
 forge_refuse_script_pool() { # forge_refuse_script_pool <flag> <comma-list>
   local spec
   for spec in $(printf '%s' "${2:-}" | tr ',' ' '); do
-    [ "$spec" = script ] || continue
-    die "the $1 pool names 'script', which is reserved for a task that runs tasks/<id>/run"
+    case "$spec" in
+      script) die "the $1 pool names 'script', which is reserved for a task that runs tasks/<id>/run" ;;
+      external) die "the $1 pool names 'external', which is reserved for a step done outside forge" ;;
+    esac
   done
 }
 
@@ -1151,6 +1154,9 @@ EOF
   # routed, such as the default reviewer, is frozen into the next plan (#178). The copy is only
   # made for a refusal, under one name, so an exit in between leaves at most this one file,
   # which the next plan removes.
+  # External steps (#227): each one's prompt.md names its owner and when it is done. Checked before
+  # anything is resolved, so a refusal leaves tasks.tsv as it was.
+  python3 "$SKILL_DIR/scripts/forge_external.py" check "$PLAN" || die "fix the external steps above and plan again"
   local tmp="$PLAN/.tasks.tsv.new" orig_tasks="$PLAN/.tasks.tsv.orig"
   : > "$tmp"
   rm -f "$orig_tasks"
@@ -1179,6 +1185,11 @@ EOF
     # choice, so it must be re-resolved rather than preserved like a real override.
     # `script` is an override too: no pool, no exploration, and the cell stays `script`.
     [ "$dw" = "UNASSIGNED" ] && dw="-"
+    # `external` (#227): a step done outside forge. No implementer, no reviewer: both cells are kept as is.
+    if [ "$dw" = "external" ]; then
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$deps" "$diff" "$files" external - "$title" >> "$tmp"
+      continue
+    fi
     if [ "$dw" = "script" ]; then
       [ -x "$PLAN/tasks/$id/run" ] \
         || die "task '$id' is a script task but tasks/$id/run is missing or not executable"
@@ -1456,7 +1467,10 @@ render_table() {
   [ -s "$PLAN/goal.txt" ] && echo "goal: $(head -1 "$PLAN/goal.txt")"
   # A scripted task runs tasks/<id>/run: no implementer dispatch. Its review still counts.
   local dwarfs scripted=0 script_ids="" sid
-  dwarfs="$(awk -F'\t' '!/^#/ && NF && $5 != "script" { c++ } END { print c + 0 }' "$T")"
+  dwarfs="$(awk -F'\t' '!/^#/ && NF && $5 != "script" && $5 != "external" { c++ } END { print c + 0 }' "$T")"
+  # An external step (#227) is done outside forge: no implementer and no review.
+  local externals; externals="$(awk -F'\t' '!/^#/ && NF && $5 == "external" { c++ } END { print c + 0 }' "$T")"
+  local n_all="$n"; n=$((n - externals))   # n: the tasks forge runs and reviews
   while IFS= read -r sid; do
     [ -n "$sid" ] || continue
     scripted=$((scripted + 1))
@@ -1476,11 +1490,12 @@ EOF
     reviews=$((n - grp_m + grp_n))
     est=$((dwarfs + reviews + (est - dwarfs - n)))
   fi
-  echo "tasks: $n   waves: $waves   estimated dispatches: $est ($dwarfs dwarf + $reviews qa$extra)"
+  echo "tasks: $n_all   waves: $waves   estimated dispatches: $est ($dwarfs dwarf + $reviews qa$extra)"
   [ -z "$grp_counts" ] || echo "reviews: $reviews ($grp_n groups replace $grp_m task reviews)"
   if [ "$scripted" -gt 0 ]; then
     echo "scripted tasks: $scripted ($script_ids) run tasks/<id>/run; no implementer model"
   fi
+  [ "$externals" = 0 ] || python3 "$SKILL_DIR/scripts/forge_external.py" table "$PLAN" 2>/dev/null || true
   render_retry_per_model "$PLAN"
   if [ -s "$PLAN/shadow_qa" ]; then
     local rate; rate="$(cat "$PLAN/shadow_rate" 2>/dev/null || echo 0.1)"
@@ -1641,6 +1656,8 @@ preflight_plan() {
       if [ "$role" = dwarf ] && [ "$spec" = script ]; then
         continue
       fi
+      # An external step (#227) runs no model in either role.
+      [ "$(field "$plan/tasks.tsv" "$id" dwarf)" != external ] || continue
       # Once per spec, role and options: the same arguments get the same answer, and a note doctor
       # adds (a slow effort) is said once, not once per task.
       key="$role|$spec|$flags|$ft"
@@ -2892,6 +2909,9 @@ do_retry() {
   local PLAN="${1:?retry needs a plan dir}" id="${2:?retry needs a task id}"; shift 2
   FORGE_RUN_STARTED="$(forge_now)"
   forge_refuse_fractal_run "$PLAN" retry
+  if [ -f "$PLAN/tasks.tsv" ] && [ "$(field "$PLAN/tasks.tsv" "$id" dwarf)" = external ]; then
+    die "retry: '$id' is an external step: forge never runs it. Mark it done with: forge control done $PLAN $id --evidence \"<url or text>\"" 2
+  fi
   local NEWDWARF="" jev_rc=0 ANSWER="" ANSWER_FILE="" HAVE_ANSWER=0 DECIDE="" REASON="" APPROVED=0 NO_DISPATCH=0
   local SUBTASKS="" SPLIT_PLANNER=""
   # An answer is validated before any option below writes into the plan: a rejected answer
@@ -3505,6 +3525,12 @@ write_results() { # write_results <plan>
   run_id="$(cat "$PLAN/run_id")"
   : > "$PLAN/results.tsv"
   for id in $(all_ids "$T"); do
+    # An external step (#227) has no branch: its third cell is the evidence it was marked done with.
+    if [ "$(field "$T" "$id" dwarf)" = external ]; then
+      printf '%s\t%s\t%s\n' "$id" "$(task_status "$PLAN" "$id")" \
+        "$(python3 "$SKILL_DIR/scripts/forge_external.py" results "$PLAN" "$id" 2>/dev/null || echo external)" >> "$PLAN/results.tsv"
+      continue
+    fi
     printf '%s\t%s\tforge/%s/%s\n' "$id" "$(task_status "$PLAN" "$id")" "$run_id" "$id" >> "$PLAN/results.tsv"
   done
 }
@@ -3842,6 +3868,10 @@ do_run() {
     echo "integration:   $int_br"
     local id
     for id in $(awk -F'\t' '{print $2}' "$W"); do
+      if [ "$(field "$T" "$id" dwarf)" = external ]; then
+        echo "  $id: external step, done outside forge (forge control done $PLAN $id --evidence ...)"
+        continue
+      fi
       echo "  $id -> $wt_root/$id  (branch forge/$run_id/$id)"
       echo "      dwarf: $DISPATCH dwarf $(field "$T" "$id" dwarf) --repo $wt_root/$id"
       echo "      qa   : $DISPATCH qa    $(field "$T" "$id" qa) --repo $wt_root/$id"
@@ -4034,6 +4064,8 @@ do_run() {
     done
     echo
   fi
+  # External steps waiting on their owner (#227): what each waits for, and the command that marks it done.
+  python3 "$SKILL_DIR/scripts/forge_external.py" waiting "$PLAN" 2>/dev/null || true
   # Tasks stopped for a decision (#69): why, and the choices. Not failures to retry either.
   report_decisions "$PLAN"
   # Split tasks whose subtasks have not all merged (#153): not failures of the task either.
@@ -4050,7 +4082,7 @@ do_run() {
   # The retry hint is for tasks that actually failed; a run that only failed verification,
   # or only paused on infrastructure, has nothing to retry task by task. An interrupted task
   # has its own hint above, a task waiting for an answer or a decision its own block.
-  local retry_ids; retry_ids="$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" {print $1}' "$PLAN/results.tsv")"
+  local retry_ids; retry_ids="$(awk -F'\t' '$2!="MERGED" && $2!="INFRA" && $2!="PENDING" && $2!="BLOCKED" && $2!="INTERRUPTED" && $2!="NEEDS_INPUT" && $2!="NEEDS_DECISION" && $2!="IMPLEMENTED" && $2!="EXTERNAL" {print $1}' "$PLAN/results.tsv")"
   if [ -n "$retry_ids" ]; then
     echo "retry a failed task with its reviewer's findings:"
     echo "  forge-parallel.sh retry $PLAN <task-id> [--dwarf <spec>]"
@@ -4571,6 +4603,8 @@ case "$CMD" in
   split)     need_fn do_split;   do_split "$@" ;;
   attribute) need_fn do_attribute; do_attribute "$@" ;;
   verify)    do_verify "$@" ;;
+  # An external step's owner marks it done (#227): the same command as `forge control done`.
+  done)      exec python3 "$SKILL_DIR/scripts/forge-control.py" done "$@" ;;
   combine)   need_fn do_combine; do_combine "$@" ;;
   next)      need_fn do_next;    do_next "$@" ;;
   _task)     do_task "$@" ;;

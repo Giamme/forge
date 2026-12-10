@@ -39,6 +39,7 @@ forge:test_dispatch
 forge:test_effort_step
 forge:test_efforts
 forge:test_escalation_pin
+forge:test_external_steps
 forge:test_fail_first
 forge:test_fast_roles
 forge:test_feature_plan_options

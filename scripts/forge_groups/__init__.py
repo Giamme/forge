@@ -161,6 +161,8 @@ def validate(plan, groups, max_tasks=6) -> None:
         for member in g.members:
             if _is_sweep(plan, member):
                 raise GroupError('group %s: member %s is a sweep task' % (g.id, member))
+            if tasks[member][4] == 'external':
+                raise GroupError('group %s: member %s is an external step, done outside forge' % (g.id, member))
 
 
 def derive(plan, review='task', max_tasks=6) -> list:
@@ -187,7 +189,8 @@ def derive(plan, review='task', max_tasks=6) -> list:
         waves.setdefault(int(row[0]), set()).add(row[1])
     groups = []
     for wave in sorted(waves):
-        members = [t for t in tasks if t in waves[wave]]
+        # An external step (#227) is done outside forge: it is never a member.
+        members = [t for t in tasks if t in waves[wave] and tasks[t][4] != 'external']
         if review == 'group':
             members = [t for t in members if tasks[t][2] != 'high']
         chunks = [members[i:i + max_tasks] for i in range(0, len(members), max_tasks)]

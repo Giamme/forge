@@ -25,6 +25,10 @@ Group review (#140) is opt-in through groups.tsv: the members of a `review=group
 IMPLEMENTED, and once all are, the scheduler runs the group as one unit of work (`_group`, keyed
 `group:<gid>` in `active`), then merges a PASS (`_merge_group`) or sends the implicated members back
 (`_group_settle`, then the ordinary requeue). A plan without such a group never reaches that code.
+
+An external step (#227, a dwarf cell of `external`, forge_external.py) is never dispatched. Once its deps have
+merged it is marked EXTERNAL with a `forge: needs you:` line, and its dependents wait until `forge control done`
+marks it MERGED. A run that has nothing else to do ends then, leaving those dependents PENDING, not BLOCKED.
 """
 from __future__ import annotations
 
@@ -50,6 +54,7 @@ import time
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_decompose  # noqa: E402
+import forge_external  # noqa: E402
 import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
@@ -215,7 +220,7 @@ def spec_pair(registry: list, spec: str) -> tuple | None:
     `script` is a task kind (it runs tasks/<id>/run), not a model. It is none even when a
     registry alias is named script, so a pause on that alias's harness cannot hold the task
     through its implementer."""
-    if not spec or spec in ('-', 'UNASSIGNED', 'script') or ',' in spec:
+    if not spec or spec in ('-', 'UNASSIGNED', 'script', 'external') or ',' in spec:
         return None
     parts = spec.split(':')
     alias, harness = parts[0], ':'.join(parts[2:])
@@ -561,6 +566,8 @@ def waiting_line(plan: object, name: str, state: str) -> str | None:
         return 'forge: needs you: %s NEEDS_DECISION (%s) -> %s' % (name, reasons or 'see decision.md', root / 'decision.md')
     if state == 'NEEDS_INPUT':
         return 'forge: needs you: %s NEEDS_INPUT (a question to answer) -> %s' % (name, root / 'needs_input.md')
+    if state == forge_external.STATUS:
+        return forge_external.waiting_line(plan, name)
     if state == 'INFRA':
         cause = forge_infra.cause_of(infra_info(root).get('class'))
         return 'forge: stopped: %s INFRA (%s, no attempt spent) -> %s' % (name, cause, root / 'infra.txt')
@@ -751,6 +758,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if GROUP_KEY + g.id in tasks:
                 raise ValueError('task ' + GROUP_KEY + g.id + ' clashes with group ' + g.id)
     group_of = {m: g.id for g in rgroups.values() for m in g.members}   # member -> its review group
+    external = {name for name, row in tasks.items() if row[4] == forge_external.KIND}   # never dispatched (#227)
     active = {}        # task id, or GROUP_KEY + gid for a running group review
     task_jobs: dict[str, forge_proc.ProcessJob] = {}
 
@@ -1074,7 +1082,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             qa_only = (plan / 'tasks' / name / 'resume').exists() and subprocess.run(
                 [forge_proc.bash_executable(), script, '_qa_only', str(plan), name],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            specs = [row[5]] if qa_only or row[4] == 'script' else [row[4], row[5]]
+            specs = [] if name in external else [row[5]] if qa_only or row[4] == 'script' else [row[4], row[5]]
             pairs_cache[name] = [spec_pair(registry, spec) for spec in specs]
         return pairs_cache[name]
 
@@ -1378,6 +1386,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         name, dwarf = request['task'], request.get('dwarf')
         if name not in tasks:
             return 'refused', 'this run does not know task ' + name
+        if name in external:
+            return 'refused', name + ' is an external step: forge never runs it; mark it done with forge control done'
         if name in active:
             return 'refused', 'the task is running'
         if name in pending:
@@ -1850,6 +1860,22 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if not reaped:
                 return
 
+    def waits_on_person() -> set:
+        """The pending tasks that wait, through their deps, on an external step that is EXTERNAL now (#227)."""
+        held_by = {name for name in external if status(name) == forge_external.STATUS}
+        found = set()
+        changed = True
+        while changed:
+            changed = False
+            for name in pending:
+                if name in found:
+                    continue
+                deps = [d for d in tasks[name][1].split(',') if d and d != '-']
+                if any(dep in held_by or dep in found for dep in deps):
+                    found.add(name)
+                    changed = True
+        return found
+
     def announce_wait(name: str) -> None:
         """#193: say at once that a task stopped for the user, so the agent driving the run can put it to them while
         the other tasks go on. An INFRA stop dispatched again at once, or a task already queued again, says nothing."""
@@ -2007,6 +2033,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 continue
             if status(name) not in ('PENDING', 'BLOCKED', 'INFRA'):
                 pending.remove(name)   # an IMPLEMENTED member is not implemented again: its group is reviewed
+            if name in external and status(name) == forge_external.STATUS:
+                print(waiting_line(plan, name, forge_external.STATUS), file=sys.stderr, flush=True)
         for gid in rgroups:
             if gmerged(gid):
                 continue
@@ -2110,6 +2138,13 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 deps = [d for d in tasks[name][1].split(',') if d and d != '-']
                 if any(status(dep) != 'MERGED' for dep in deps):
                     continue
+                if name in external:
+                    # Done outside forge (#227): no dispatch, no slot. It waits on its owner from now on.
+                    pending.remove(name)
+                    if status(name) != 'MERGED':
+                        forge_external.mark_waiting(plan, name)
+                        print(waiting_line(plan, name, forge_external.STATUS), file=sys.stderr, flush=True)
+                    continue
                 if brief_held(name):
                     # A wait, not a stop: the rest of the plan runs, and the run does not end while it lasts.
                     brief_waiting.add(name)
@@ -2171,9 +2206,15 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     break
                 if not pending and sweep_due() and start_sweep():
                     continue
+                person = waits_on_person()
                 for name in pending:
-                    if status(name) != 'IMPLEMENTED':   # waiting for its group, not blocked
+                    # Waiting for its group, or for an external step's owner (#227): not blocked.
+                    if status(name) != 'IMPLEMENTED' and name not in person:
                         mark(name, 'BLOCKED')
+                if person:
+                    print('forge: ' + str(len(person)) + ' task(s) wait for an external step: '
+                          + ', '.join(sorted(person)) + '; mark it done with forge control done, then run again',
+                          file=sys.stderr, flush=True)
                 break
             time.sleep(0.05)
         report_waiting_groups()
