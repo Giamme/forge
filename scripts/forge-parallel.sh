@@ -3859,6 +3859,8 @@ do_run() {
   [ ! -f "$PLAN/no_ripwire" ] || export FORGE_RIPWIRE=off
   preflight_plan "$PLAN" || return $?
   [ -z "$PP_SWEEP" ] || sweep_preflight "$PLAN" || return $?
+  # A plan-level threshold other than the default, possibly left by `review --qa-threshold` (#226).
+  qa_threshold_notice "$PLAN"
   # The planner --auto-split would ask, checked with the rest before any model is paid for.
   if { [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; } && [ -n "$(forge_split_planner "$PLAN")" ]; then
     /bin/bash "$DISPATCH" doctor --spec "$(forge_split_planner "$PLAN")" --role planner $(forge_fast_tier "$PLAN" planner) || return $?
@@ -3985,6 +3987,8 @@ do_run() {
   render_results_table "$PLAN"
   echo
   if [ -n "$retro_line" ]; then printf '%s\n\n' "$retro_line"; fi
+  local qa_notice; qa_notice="$(qa_threshold_notice "$PLAN")"
+  [ -z "$qa_notice" ] || { echo "$qa_notice"; echo; }
   run_report_extras "$PLAN"
   # Pre-review tests (#85): every check of the plan, and the reviews the red ones saved.
   local pre_review
