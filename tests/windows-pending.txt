@@ -68,6 +68,7 @@ forge:test_message_gate
 forge:test_needs_decision
 forge:test_needs_input
 forge:test_on_decision
+forge:test_out_of_scope
 forge:test_outside_stop
 forge:test_output_limit
 forge:test_plan_ops

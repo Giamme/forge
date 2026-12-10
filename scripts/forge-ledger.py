@@ -10,6 +10,11 @@ over the last rows. A later change wires the signal into the runner; this file i
       the ledger is not added twice. Exits 0 when there is nothing to append.
   signal <task-dir> [--window N] [--share S]
       Prints `fire<TAB><summary>` and exits 0 when the signal fires; exits 1 (printing nothing) when not.
+  candidates <task-dir> [--window N]
+      Prints the new CONFIRMED findings with `reach=unusual` of the task's last N reviews (the window,
+      after its last decision), one first line each without the facts brace: the cases a converging
+      task's decision.md offers as `## Out of scope` entries (#264). Exits 0, printing nothing when
+      there are none.
   replay <plan-dir> [--window N]
       Rebuilds every task's rows from its review dirs, in order, and prints them with the row where
       the signal would first fire. Writes nothing. For calibration, and for runs recorded before
@@ -187,13 +192,7 @@ def review_row(task_dir: Path, review: Path, previous, gate: str = '-') -> dict:
     """
     text = _read(review / 'qa.last') or ''
     confirmed = _confirmed(text)
-    unused = _confirmed(_read(previous / 'qa.last') or '') if previous is not None else []
-    carried = 0
-    for finding in confirmed:
-        hit = next((i for i, other in enumerate(unused) if same_finding(finding, other)), None)
-        if hit is not None:
-            del unused[hit]
-            carried += 1
+    carried = len(confirmed) - len(new_findings(review, previous))
     labelled = [finding.severity for finding in confirmed if finding.severity is not None]
     started = _started(review)
     return dict(
@@ -330,6 +329,53 @@ def _signal(task_dir: Path, window, share: float) -> int:
     return 0
 
 
+def new_findings(review: Path, previous) -> list:
+    """The CONFIRMED findings of a review that no finding of the previous review carries (review_row's rule)."""
+    unused = _confirmed(_read(previous / 'qa.last') or '') if previous is not None else []
+    out = []
+    for finding in _confirmed(_read(review / 'qa.last') or ''):
+        hit = next((i for i, other in enumerate(unused) if same_finding(finding, other)), None)
+        if hit is None:
+            out.append(finding)
+        else:
+            del unused[hit]
+    return out
+
+
+_CANDIDATE_MAX = 200
+
+
+def unusual_candidates(task_dir: Path, window: int) -> list:
+    """First lines of the new `reach=unusual` findings of the last `window` ledger rows after the last
+    decision, oldest first, a repeated line once. The reviews the reviewers invented cases in."""
+    task_dir = Path(task_dir)
+    rows = after_decision(read_ledger(task_dir / 'ledger.tsv'), task_dir / 'decisions.tsv')
+    names = {row['review'] for row in rows[-window:]} if window > 0 else set()
+    reviews = review_dirs(task_dir)
+    out = []
+    for index, review in enumerate(reviews):
+        if review.name not in names:
+            continue
+        for finding in new_findings(review, reviews[index - 1] if index else None):
+            found = contract.facts(finding.text)
+            if not found or found.get('reach') != 'unusual':
+                continue
+            line = contract.split_facts(finding.text.split('\n', 1)[0])[0]
+            line = ' '.join(re.sub(r'^\s*(?:[-*+\u2022\u2013]|\d{1,3}[.)])\s+', '', line).split())
+            if len(line) > _CANDIDATE_MAX:
+                line = line[:_CANDIDATE_MAX - 1].rstrip() + '\u2026'
+            if line and line not in out:
+                out.append(line)
+    return out
+
+
+def _candidates(task_dir: Path, window) -> int:
+    task_dir = task_dir.resolve()
+    for line in unusual_candidates(task_dir, _window(task_dir.parent.parent, window)):
+        print(line)
+    return 0
+
+
 def _replay(plan: Path, window) -> int:
     if not plan.is_dir():
         sys.stderr.write('forge-ledger: no plan directory %s\n' % plan)
@@ -359,7 +405,7 @@ def _parser() -> argparse.ArgumentParser:
         description='The findings ledger of a task, and the signal for reviews that do not converge.',
         epilog='The signal fires when the last N reviews of a task all failed, mostly with new findings, '
                'and the worst severity did not improve. Calibrated: window 4 (the default) stopped no task '
-               'that later passed. Exit codes: append 0; signal 0 fired, 1 did not; replay 0 (2 for a missing plan).')
+               'that later passed. Exit codes: append 0; signal 0 fired, 1 did not; candidates 0; replay 0 (2 for a missing plan).')
     sub = parser.add_subparsers(dest='command', required=True)
     append = sub.add_parser('append', help="append the task's latest review to tasks/<id>/ledger.tsv")
     append.add_argument('plan', help='the plan directory')
@@ -370,6 +416,10 @@ def _parser() -> argparse.ArgumentParser:
                         help='reviews the signal looks at (default: <plan>/converge_window, else %d)' % DEFAULT_WINDOW)
     signal.add_argument('--share', type=float, default=DEFAULT_SHARE, metavar='S',
                         help='least share of the findings of reviews 2..N that must be new (default %s)' % DEFAULT_SHARE)
+    candidates = sub.add_parser('candidates', help="print the new reach=unusual findings of the window's reviews, "
+                                                    'one per line (out-of-scope candidates for decision.md)')
+    candidates.add_argument('task_dir', help='tasks/<id> of the plan')
+    candidates.add_argument('--window', type=int, default=None, metavar='N', help='as for signal')
     replay = sub.add_parser('replay', help='rebuild every task of a plan from its review dirs and print the signal, writing nothing')
     replay.add_argument('plan_dir', help='the plan directory')
     replay.add_argument('--window', type=int, default=None, metavar='N', help='as for signal')
@@ -382,6 +432,8 @@ def main(argv=None) -> int:
         return _append(Path(args.plan), args.id)
     if args.command == 'signal':
         return _signal(Path(args.task_dir), args.window, args.share)
+    if args.command == 'candidates':
+        return _candidates(Path(args.task_dir), args.window)
     return _replay(Path(args.plan_dir), args.window)
 
 

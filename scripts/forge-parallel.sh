@@ -2678,7 +2678,9 @@ for r in json.load(sys.stdin):
         case "$qa_test_mins" in ''|*[!0-9]*) qa_test_mins="" ;; *) qa_test_mins_flag=(--test-minutes "$qa_test_mins") ; break ;; esac
       fi
     done
-    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"}
+    # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
+      --brief "$tdir/prompt.md"
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'

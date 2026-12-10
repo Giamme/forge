@@ -272,6 +272,11 @@ The choices:
   runs the task again while the attempts already spent sit on the cap.
 - `forge-parallel.sh retry <plan> <id> --decide threshold=Pn --reason "…" --approved` sets this
   task's blocking threshold (`P0`, `P1`, `P2` or `P3`) and then retries once.
+- Clarify the brief: edit `tasks/<id>/prompt.md` (or `approach.md`), then `--decide retry=1`. For
+  reason `converging`, `decision.md` puts first adding an `## Out of scope` entry for the cases the
+  last reviews invented, and lists their new findings marked `reach=unusual` as candidates (see
+  [out-of-scope cases](../docs/reviews.md#out-of-scope-cases-in-a-brief)). Reviewers then record
+  a case an entry covers as a note, not a blocking finding; one the entries do not cover still blocks.
 - `forge-parallel.sh retry <plan> <id> --dwarf <spec> --reason "…" --approved` names a model for
   one attempt. Add `--decide retry=N` for up to N attempts: the retry policy keeps the task on that
   model until they are used, and they end early the way any retry does, on a pass or when the reviews
