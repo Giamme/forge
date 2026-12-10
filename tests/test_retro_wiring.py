@@ -333,10 +333,10 @@ class RetroWiringTests(unittest.TestCase):
 
     def test_deep_checks_the_records_at_the_end_and_names_the_signs(self):
         # #275: a review with no verdict is a warning sign. Deep adds nothing to a prompt.
-        self.scenario({'a.qa.1': {'findings': 'looked at it', 'verdict': 'none'}})
+        # `*`: the two runs share the fake's call counter.
+        self.scenario({'a.qa.*': {'findings': 'looked at it', 'verdict': 'none'}})
         on = self.plan_of('--retro', name='verdictless-on')
         on_run = self.run_script('forge-parallel.sh', 'run', on)
-        self.scenario({'a.qa.1': {'findings': 'looked at it', 'verdict': 'none'}})
         deep = self.plan_of('--retro=deep', name='verdictless-deep')
         self.assertEqual((deep / 'retro_mode').read_text(encoding='utf-8').strip(), 'deep')
         deep_run = self.run_script('forge-parallel.sh', 'run', deep)

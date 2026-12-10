@@ -113,7 +113,8 @@ an affected badge beside its status and in its inspector: `affected by <pid>`, o
 already started` when the task had already started. The marker's reason (`changed`, `added` or
 `dependent`) is the badge's tooltip. The summaries switch sits with that list.
 A run with a retro report or notes shows a Retro section in its run details: the note counts on one line,
-then the report, collapsed.
+then the report, collapsed. With retro deep the report has a Warning signs section: each sign, its record,
+and whether it was reviewed or left out by the limit.
 A run someone drove with `forge handoff` shows a Handoff section there too: the driver (harness,
 session, since when, last seen, and *stale* once it is over 12 hours old, when another session may
 claim the run), then the session notes, newest first.
