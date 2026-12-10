@@ -60,7 +60,8 @@ the request verbatim, the decomposition rules and the reply format. The rules ar
 [decompose.md](decompose.md) plus: one task is a valid answer; a pure chain is worse than one
 task (prefer parallel branches); never two tasks on one file unless a dep orders them; a
 single-file deliverable is split by module, each task owning its own source file, with one final
-low-difficulty task assembling the required file; each task prompt ends with `## Acceptance
+low-difficulty task assembling the required file (a module task told to run the build is told not
+to commit its output); each task prompt ends with `## Acceptance
 criteria` and never asks for the whole suite. A planner you dispatch by hand (above) can be
 given this same prompt file as `--prompt-file`.
 

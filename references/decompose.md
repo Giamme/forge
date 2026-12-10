@@ -46,7 +46,8 @@ be verified on its own, and never emit two tasks that must edit the same file â€
 task, or add a dep. A single-file deliverable (one HTML page, one script, one notebook)
 still splits by module when it splits at all: each task owns its own source file (for
 example `src/physics.js`), and one final low-difficulty task assembles them into the
-required file. A pure chain is worse than one task: no two tasks run at once, and each
+required file. A module task told to run the build to test is also told not to commit what
+the build writes: that file is the assembling task's. A pure chain is worse than one task: no two tasks run at once, and each
 pays its own implementation and review. Prefer parallel branches; when the request allows
 none, return one task. `plan` still accepts a chain; the approval table says when one
 task would have run once. The counts are guidance, not quotas; a goal with three natural
@@ -121,6 +122,16 @@ whether the diff went outside the task's scope and previously had no way to know
 warning and never a failure: a dwarf that genuinely had to touch one more file did the right
 thing. What it buys is that a merge `CONFLICT` two waves later arrives with its cause
 already named, instead of leaving someone to diff two branches to find out.
+
+One kind of drift is dropped rather than reported: an edit of a file that a task depending on
+this one (directly or through others) lists, as an exact path, in its own `files`. That task
+writes the file itself, so the edit could only be overwritten by it or conflict with a sibling
+that made the same edit (two page tasks that each commit a partial build of the `index.html` an
+assemble task produces). Before the diff is captured, the runner puts such a file back to its
+content at the task's base, or removes it when the base has none, and lists it in
+`tasks/<id>/drift.dropped` (`<path>\t<owner>`). The review prompt says which files were dropped
+and why, and the run summary shows each as `<path> (dropped: owned by <owner>)`. A file that a
+later task covers only through a declared directory is still ordinary drift.
 
 `plan` resolves difficulty into concrete specs and writes them back into the `dwarf`/`qa`
 columns, so `run` never consults the routing rules. This is also what makes a gate override

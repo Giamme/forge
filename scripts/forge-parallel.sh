@@ -1866,6 +1866,74 @@ drift_labelled() { # drift_labelled <tdir>
   printf '%s' "$out"
 }
 
+# Every task that depends on <id>, directly or through other tasks, with its declared files:
+# `<task>\t<files>`, one per line.
+dependent_files() { # dependent_files <tasks.tsv> <id>
+  awk -F'\t' -v root="$2" -v dc="$(col_no deps)" -v fc="$(col_no files)" '
+    !/^#/ && NF { n++; ids[n] = $1; deps[$1] = $dc; files[$1] = $fc }
+    END {
+      seen[root] = 1
+      do {
+        grew = 0
+        for (i = 1; i <= n; i++) {
+          t = ids[i]; if (t in seen) continue
+          m = split(deps[t], d, ",")
+          for (j = 1; j <= m; j++) if (d[j] in seen) { seen[t] = 1; grew = 1; print t "\t" files[t]; break }
+        }
+      } while (grew)
+    }' "$1"
+}
+
+# Drift into a file that a later task owns is dropped before the diff is captured (#276). A task
+# that depends on this one, directly or through others, declares the file in `files`, so its edit
+# here can only be overwritten by that task or conflict with a sibling that made the same edit (two
+# page tasks that each committed their partial build of the index.html an assemble task writes).
+# The file goes back to its content at the task's base (or away, when the base has none), in the
+# index and the worktree alike, so the review, the commit and the merge never see it. Only an exact
+# path counts: a later task that declares a directory may not own every file in it. Each dropped
+# path is kept in drift.dropped as `<path>\t<owner>`, for the review prompt and the run summary.
+drop_owned_drift() { # drop_owned_drift <tasks.tsv> <id> <tdir> <wt> <base>
+  local T="$1" id="$2" tdir="$3" wt="$4" base="$5" owners declared f d covered owner o of w
+  rm -f "$tdir/drift.dropped"
+  owners="$(dependent_files "$T" "$id")"
+  [ -n "$owners" ] || return 0
+  declared="$(field "$T" "$id" files)"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    covered=0
+    if [ "$declared" != "-" ] && [ -n "$declared" ]; then
+      for d in $(printf '%s' "$declared" | tr ',' ' '); do
+        case "$f" in "$d"|"$d"/*) covered=1 ;; esac
+      done
+    fi
+    [ "$covered" = 0 ] || continue
+    owner=""
+    while IFS="$(printf '\t')" read -r o of; do
+      [ -n "$o" ] && [ "$of" != "-" ] || continue
+      for w in $(printf '%s' "$of" | tr ',' ' '); do
+        w="${w#./}"
+        [ "$w" = "$f" ] && { owner="$o"; break; }
+      done
+      [ -z "$owner" ] || break
+    done <<EOF
+$owners
+EOF
+    [ -n "$owner" ] || continue
+    if git -C "$wt" cat-file -e "$base:$f" 2>/dev/null; then
+      git -C "$wt" checkout -q "$base" -- "$f" || return 1
+    else
+      git -C "$wt" rm -q -f -- "$f" >/dev/null || return 1
+    fi
+    printf '%s\t%s\n' "$f" "$owner" >> "$tdir/drift.dropped"
+  done <<EOF
+$(cd "$wt" && git diff --cached --name-only "$base" -- . ":(exclude).forge" 2>/dev/null)
+EOF
+  if [ -s "$tdir/drift.dropped" ]; then
+    note "$id: dropped its edit of file(s) a later task owns: $(awk -F'\t' '{ printf "%s%s (owned by %s)", (NR > 1 ? ", " : ""), $1, $2 }' "$tdir/drift.dropped")"
+  fi
+  return 0
+}
+
 check_drift() { # check_drift <declared-comma-list> <tdir> <wt> <base>
   local declared="$1" tdir="$2" wt="$3" base="$4" touched f d covered
   : > "$tdir/drift.txt"
@@ -2366,8 +2434,10 @@ do_task_body() (
     # Left in, it would reach QA as if a dwarf had written it, and any task whose
     # files touched it would collide with every other task in the wave planner.
     [ -s "$tdir/changes.diff" ] && mv "$tdir/changes.diff" "$tdir/changes.prev.diff"
-    (cd "$wt" && git add -A -- . ":(exclude).forge" \
-        && git diff --cached --binary "$base" -- . ":(exclude).forge") > "$tdir/changes.diff" 2>/dev/null || { echo ERROR > "$tdir/status"; return 1; }
+    # An edit of a file a later task owns is dropped first (#276), so nothing below sees it.
+    (cd "$wt" && git add -A -- . ":(exclude).forge") >/dev/null 2>&1 \
+      && drop_owned_drift "$T" "$id" "$tdir" "$wt" "$base" \
+      && (cd "$wt" && git diff --cached --binary "$base" -- . ":(exclude).forge") > "$tdir/changes.diff" 2>/dev/null || { echo ERROR > "$tdir/status"; return 1; }
     if [ ! -s "$tdir/changes.diff" ]; then
       # A harness that exited 0 with an empty final message and changed nothing did not
       # decline the task; it never really ran (login, quota, a dropped connection). Nor did one
@@ -2589,6 +2659,16 @@ for r in json.load(sys.stdin):
       sed 's/^/  - /' "$tdir/drift.txt"
       echo "That is not automatically wrong — judge whether each was actually necessary. It"
       echo "matters because another task may own those files."
+      echo
+    fi
+    if [ -s "$tdir/drift.dropped" ]; then
+      # Not in the diff below: forge put them back before the commit (#276).
+      echo "Dropped from this diff: the implementer also changed these files, which a task that"
+      echo "depends on this one declares and will write itself. Forge restored them to the base"
+      echo "before the commit, so they are not part of this review or of what merges:"
+      awk -F'\t' '{ printf "  - %s (owned by %s)\n", $1, $2 }' "$tdir/drift.dropped"
+      echo "Judge the diff without them. If the task cannot work without one, say so with"
+      echo "{outside=<path>} on the finding."
       echo
     fi
     local qa_test_mins="" qa_test_mins_flag=()
@@ -3998,13 +4078,17 @@ do_run() {
 
   # Undeclared files are reported here rather than buried in a task log, because
   # this is the list that explains any CONFLICT above.
-  local drift=0 id_w
+  # An edit dropped because a later task owns the file (#276) is listed with that owner: it did not merge.
+  local drift=0 id_w line
   id_w="$(id_col_width "$T")"
   for id in $(all_ids "$T"); do
-    if [ -s "$PLAN/tasks/$id/drift.txt" ]; then
+    if [ -s "$PLAN/tasks/$id/drift.txt" ] || [ -s "$PLAN/tasks/$id/drift.dropped" ]; then
       [ "$drift" = 0 ] && echo "scope drift (touched files the task did not declare):"
       drift=1
-      printf '  %-*s %s\n' "$id_w" "$id" "$(drift_labelled "$PLAN/tasks/$id")"
+      line=""
+      [ ! -s "$PLAN/tasks/$id/drift.txt" ] || line="$(drift_labelled "$PLAN/tasks/$id")"
+      [ ! -s "$PLAN/tasks/$id/drift.dropped" ] || line="${line:+$line }$(awk -F'\t' '{ printf "%s%s (dropped: owned by %s)", (NR > 1 ? " " : ""), $1, $2 }' "$PLAN/tasks/$id/drift.dropped")"
+      printf '  %-*s %s\n' "$id_w" "$id" "$line"
     fi
   done
   [ "$drift" = 1 ] && echo

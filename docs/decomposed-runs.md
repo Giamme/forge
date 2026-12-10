@@ -640,6 +640,18 @@ A path the task's brief names, as when you added it to `prompt.md` mid-run, is m
 Never a failure — a dwarf that genuinely needed one more file did the right thing. What it
 buys is that a merge `CONFLICT` two waves later arrives with its cause already named.
 
+An edit of a file that a later task owns is dropped instead: when a task that depends on this
+one, directly or through others, lists the exact path in its `files`, the runner restores the
+file to the task's base (or removes it, if the base has none) before the diff is captured. It
+never reaches the review or the merge, so two page tasks that each ran the build and committed a
+partial `index.html` no longer conflict over a file the assemble task writes anyway. The review
+prompt names the dropped files, `tasks/<id>/drift.dropped` lists them, and the summary marks them:
+
+```
+scope drift (touched files the task did not declare):
+  page-history   index.html (dropped: owned by assemble)
+```
+
 ## `tasks.tsv`
 
 Tab-separated, one row per task, written during decomposition:

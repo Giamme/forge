@@ -36,6 +36,7 @@ forge:test_decompose_control
 forge:test_decompose_run
 forge:test_decompose_tools
 forge:test_dispatch
+forge:test_drift_owned
 forge:test_effort_step
 forge:test_efforts
 forge:test_escalation_pin
