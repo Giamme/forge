@@ -22,6 +22,9 @@
 #   any role: [--timeout <seconds>]   0 disables the watchdog
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
+#   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
+#                                  attached (--image); a codex whose help lacks the flag, and every other
+#                                  harness, reads the files the prompt lists instead
 #   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
 #                                  it): exits 3 before the harness starts when the harness cannot load them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
@@ -303,6 +306,7 @@ OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""
 AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
+IMAGES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
@@ -322,6 +326,7 @@ while [ $# -gt 0 ]; do
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
     --agent-spec)   AGENT_SPEC="${2:?--agent-spec needs a file}"; shift 2 ;;
+    --image)        [ $# -ge 2 ] && [ -f "$2" ] || die "--image needs an image file"; IMAGES+=("$2"); shift 2 ;;
     *)              die "unknown option '$1'" ;;
   esac
 done
@@ -653,6 +658,16 @@ codex_read_only() {
         -c "permissions.forge-read-only.filesystem={\"/\"=\"read\", \"$path\"=\"write\"}")
 }
 
+# A UI task's captures for a codex reviewer (#272), right after the subcommand: --image takes several
+# values, so an option must follow it, never the prompt's `-`.
+codex_images() {
+  local img
+  for img in ${IMAGES[@]+"${IMAGES[@]}"}; do
+    ! forge_is_windows || img="$(forge_host_path "$img")"
+    CMD+=(--image "$img")
+  done
+}
+
 # Sets CMD (and PROMPT_VIA_STDIN) for the dispatch, or for the fresh one when CONTINUE_ID is empty.
 D_REPO="$REPO"; D_RUN_DIR="$RUN_DIR"; D_LAST="$LAST"; D_PROMPT_FILE="$PROMPT_FILE"; D_GUARD="$GUARD"
 if forge_is_windows; then
@@ -685,6 +700,7 @@ build_cmd() {
         # An id that starts with '-' would be read as a flag, so it goes after a `--`.
         CMD=(codex exec resume)
         case "$CONTINUE_ID" in -*) ;; *) CMD+=("$CONTINUE_ID") ;; esac
+        codex_images
         CMD+=(--json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
         [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
@@ -695,7 +711,9 @@ build_cmd() {
         CMD+=(-)
         PROMPT_VIA_STDIN=1
       else
-        CMD=(codex exec --json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
+        CMD=(codex exec)
+        codex_images
+        CMD+=(--json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
         [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         # --approve-for-me and --dangerously-bypass-... are mutually exclusive.
@@ -884,6 +902,15 @@ preflight_command() {
       break
     done
   fi
+  # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
+  if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then
+    if [ -n "$CONTINUE_ID" ]; then help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" || help=""
+    else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
+    if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
+      IMAGES=(); build_cmd
+      note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
+    fi
+  fi
   # grok's help hides --background-wait-timeout, which every grok recipe passes. grok checks
   # every flag and its value before it answers --help, so a help call with the flag in front
   # proves it exists.
@@ -927,6 +954,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   echo "timeout_source=$LIMIT_SOURCE"
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
+  [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
   [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
   # worth recording rather than inferring from the role and harness later.

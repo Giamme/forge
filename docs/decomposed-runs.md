@@ -523,6 +523,31 @@ verdict. The hook is read from your repo, never from the merged checkout, and mu
 not writable by others. The full contract is in
 [references/decompose-opt-in.md](../references/decompose-opt-in.md#screenshots-after-merge-opt-in).
 
+### Screens in the review
+
+The same hook and section also put the look in front of the task's own reviewer and implementer (#272),
+because their sandboxes usually cannot start the app or a browser (`listen EPERM` on `127.0.0.1`).
+Captures always run outside them, in forge's own process.
+
+- **The reviewer** sees the change. After the implementer commits and before the review, forge runs the
+  hook on the attempt's commit and on the task's base (`FORGE_SCREENSHOTS_PHASE` is `after`, then
+  `before`) and puts both sets in the review prompt, with the brief's reference images. A codex reviewer
+  gets them attached as images. Every other harness opens the listed files, which a run dir it can read
+  holds. The reviewer says what it sees, and a finding about the look ends with `evidence=seen`.
+- **Reference images**: in the `## Screens` section, `- reference: design/board.png — the mockup` or a
+  Markdown image `![phone mockup](phone.jpg)`. The path is read from the task dir
+  (`tasks/<id>/phone.jpg`) or from the repository at the task's base. PNG and JPEG only.
+- **The implementer** can ask to look once per attempt. A claude or openclaude implementer is told it may
+  end its reply with `FORGE_CAPTURE: <which screens, states and widths>`. forge then captures its working
+  tree (`FORGE_SCREENSHOTS_PHASE=request`, `FORGE_SCREENSHOTS_REQUEST` holds what it asked) and continues
+  the same session once with the images. Harnesses that cannot continue a session are not offered the
+  round.
+
+A capture that fails is said in the prompt, and the review goes on from the code. A group review
+(`review=group`) gets no captures. Review captures wait for the run's capture lock, like the ones after
+a merge, and each one is bounded by `FORGE_SCREENSHOTS_TIMEOUT`. The images stay in
+`tasks/<id>/review-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
+
 An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
 route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.
 

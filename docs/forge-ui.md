@@ -109,7 +109,10 @@ the header and the trail only. A merged task whose screens the repo's `.forge/sc
 (see [screenshots after merge](decomposed-runs.md#screenshots-after-merge)) shows them as a
 Screenshots gallery: the capture's state, the merged commit and one thumbnail per image (route, state
 and width), each opening the full PNG; a failed or timed-out capture says why and that the task stays
-merged. Above a plan's task table sit its open brief questions, flagged
+merged. A task whose review was captured (see
+[screens in the review](decomposed-runs.md#screens-in-the-review)) has *Screens in review*: the after
+and before captures of the latest reviewed attempt, the brief's reference images, and the capture its
+implementer asked for, if any. Above a plan's task table sit its open brief questions, flagged
 first and then by projected start, in those same groups, and under them the proposals. Each
 proposal shows its state, scope, group, summary, diff and hash. One in state `proposed` has
 *Approve* and *Reject*; the reject reason is optional. A task an approved proposal marked carries

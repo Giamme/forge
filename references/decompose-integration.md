@@ -82,6 +82,8 @@ follows, and Followed by, the plans whose `after` names this run.
 <plan-dir>/tasks/<id>/interrupted-<epoch>.diff  uncommitted work saved before forge handoff resume resets a stale RUNNING worktree
 <plan-dir>/resume-<epoch>.{log,done}            log of the run forge handoff resume started, and its exit code once that run ends
 <plan-dir>/tasks/<id>/screenshots/              PNGs, index.json and hook.log of .forge/screenshots after the task merged (#267)
+<plan-dir>/tasks/<id>/review-screens/           the review's after/before captures and the brief's references, with index.json, prompt.txt and images.list (#272)
+<plan-dir>/tasks/<id>/capture-request/          the implementer's FORGE_CAPTURE round: PNGs, index.json, hook.log (#272)
 <plan-dir>/screenshots.lock                     one capture of a run at a time
 <repo>/.forge/                                  project memory (survives the run)
 <repo>/../.forge-worktrees/<run-id>/<task-id>   task worktree

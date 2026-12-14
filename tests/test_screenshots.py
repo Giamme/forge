@@ -21,18 +21,24 @@ SCRIPT = ROOT / 'scripts' / 'forge-screenshots.py'
 HANDOFF = ROOT / 'scripts' / 'forge-handoff.py'
 PNG = '\\211PNG\\r\\n\\032\\n'
 # HOOK_MODE: ok (two PNGs, a bad one, a text file and its own index.json), fail (one PNG, exit 3),
-# sleep (past any timeout), empty (exit 0, nothing written). HOOK_SEEN: where it records what it was given.
+# sleep (past any timeout), empty (exit 0, nothing written). HOOK_SEEN: where it records what it was given,
+# once per task and once per task and phase (merged, after, before, request).
 HOOK = r'''#!/bin/bash
 task="$1"; checkout="$2"; out="$3"; shift 3
+phase="${FORGE_SCREENSHOTS_PHASE:-merged}"
 {
   echo "task=$task"
+  echo "phase=$phase"
+  echo "request=${FORGE_SCREENSHOTS_REQUEST:-}"
+  echo "attempt=${FORGE_SCREENSHOTS_ATTEMPT:-}"
+  echo "has_c=$([ -f c.txt ] && echo yes || echo no)"
   echo "cwd_is_checkout=$([ "$(pwd -P)" = "$(cd "$checkout" && pwd -P)" ] && echo yes || echo no)"
   echo "env_task=$FORGE_SCREENSHOTS_TASK"
   echo "files=$*"
   echo "has_a=$([ -f a.txt ] && echo yes || echo no)"
   echo "has_b=$([ -f b.txt ] && echo yes || echo no)"
-  echo "screens=$(cat "$FORGE_SCREENSHOTS_SCREENS")"
-} >> "$HOOK_SEEN.$task"
+  echo "screens=$(cat "$FORGE_SCREENSHOTS_SCREENS" | head -1)"
+} | tee -a "$HOOK_SEEN.$task.$phase" >> "$HOOK_SEEN.$task"
 echo "hook output for $task"
 case "${HOOK_MODE:-ok}" in
   sleep) sleep 30 ;;
@@ -40,7 +46,7 @@ case "${HOOK_MODE:-ok}" in
   fail) printf 'PNGBYTES' > "$out/partial.png"; echo "the dev server did not start" >&2; exit 3 ;;
 esac
 [ -z "${HOOK_SLEEP:-}" ] || sleep "$HOOK_SLEEP"
-if [ -n "${HOOK_WAIT_FOR:-}" ] && [ "$task" = "${HOOK_WAIT_TASK:-}" ]; then
+if [ -n "${HOOK_WAIT_FOR:-}" ] && [ "$task" = "${HOOK_WAIT_TASK:-}" ] && [ "$phase" = merged ]; then
   # Hold this capture until another task's implementer starts: only a scheduler that does not wait gets there.
   i=0
   while [ "$i" -lt 240 ] && ! grep -q "$HOOK_WAIT_FOR" "$EVENTS" 2>/dev/null; do sleep 0.5; i=$((i + 1)); done
@@ -225,12 +231,127 @@ class ScriptTests(unittest.TestCase):
     def test_a_bad_commit_is_a_usage_error(self):
         self.assertEqual(self.script('capture', self.plan, 'a', 'HEAD').returncode, 2)
 
+    # --- the task's own loop (#272): the review's before/after captures and the implementer's round -----
+
+    def review_setup(self):
+        """A base with a design board in the repo, an attempt over it, and a brief naming three references."""
+        write_hook(self.repo)
+        (self.repo / 'design').mkdir()
+        (self.repo / 'design/board.png').write_bytes(b'\x89PNG\r\n\x1a\nboard')
+        self.git('add', '-A', '--', 'design'); self.git('commit', '-qm', 'board')
+        base = self.git('rev-parse', 'HEAD')
+        (self.repo / 'b.txt').write_text('the attempt\n')
+        self.git('add', 'b.txt'); self.git('commit', '-qm', 'attempt')
+        attempt = self.git('rev-parse', 'HEAD')
+        (self.plan / 'tasks/a/phone.jpg').write_bytes(b'\xff\xd8\xffphone')
+        (self.plan / 'tasks/a/prompt.md').write_text(
+            'Make the glow visible. TASK_a\n\n## Screens\n\n- / at 1280 and 390, busy state\n'
+            '- reference: design/board.png — the mockup board\n- ![phone mockup](phone.jpg)\n'
+            '- reference: ../../repo/a.txt\n- reference: missing.png\n')
+        return base, attempt
+
+    def test_the_review_captures_the_attempt_and_its_base_beside_the_brief_s_references(self):
+        base, attempt = self.review_setup()
+        result = self.script('review', self.plan, 'a', base, attempt, '2')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.plan / 'tasks/a/review-screens'
+        index = json.loads((dest / 'index.json').read_text())
+        self.assertEqual((index['status'], index['commit'], index['base'], index['attempt']), ('ok', attempt, base, '2'))
+        self.assertEqual([i['file'] for i in index['after']['images']], ['home-desktop.png', 'home-phone.png'])
+        self.assertEqual(index['before']['status'], 'ok')
+        self.assertEqual([(r['file'], r['note']) for r in index['references']],
+                         [('board.png', 'the mockup board'), ('phone.jpg', 'phone mockup')])
+        self.assertEqual(index['references'][0]['source'], f'design/board.png at {base[:12]}')
+        self.assertEqual(index['references'][1]['source'], 'tasks/a/phone.jpg')
+        self.assertEqual([m['path'] for m in index['missing_references']], ['../../repo/a.txt', 'missing.png'])
+        self.assertEqual((dest / 'reference/board.png').read_bytes(), b'\x89PNG\r\n\x1a\nboard')
+        # The hook ran on the attempt (which has b.txt) and on the base (which does not), outside the repo.
+        after, before = (dict(line.split('=', 1) for line in (self.root / f'seen.a.{phase}').read_text().splitlines())
+                         for phase in ('after', 'before'))
+        self.assertEqual((after['has_b'], before['has_b'], after['attempt']), ('yes', 'no', '2'))
+        # The prompt section names every image, says how to see them, and asks for evidence=seen.
+        out = result.stdout
+        self.assertIn(f'After this attempt (commit {attempt[:12]}):', out)
+        self.assertIn(f'  - {dest / "after/home-desktop.png"} — / at 1280, default', out)
+        self.assertIn(f'Before it (the task\'s base, {base[:12]}):', out)
+        self.assertIn(f'  - {dest / "reference/board.png"} — the mockup board', out)
+        self.assertIn('(reference missing.png not shown: not found', out)
+        self.assertIn('evidence=seen', out)
+        self.assertIn('  | - / at 1280 and 390, busy state', out)
+        self.assertEqual((dest / 'prompt.txt').read_text(), out)
+        # A harness that takes images gets the after images first, then the base, then the references.
+        self.assertEqual((dest / 'images.list').read_text().splitlines(),
+                         [str(dest / 'after/home-desktop.png'), str(dest / 'after/home-phone.png'),
+                          str(dest / 'before/home-desktop.png'), str(dest / 'before/home-phone.png'),
+                          str(dest / 'reference/board.png'), str(dest / 'reference/phone.jpg')])
+        self.assertIn('the review sees 2 captures of attempt 2 (2 of its base)', result.stderr)
+        # A QA-only resume of the same commit reuses the captures: the hook does not run again.
+        runs = (self.root / 'seen.a').read_text().count('task=a')
+        again = self.script('review', self.plan, 'a', base, attempt, '2')
+        self.assertEqual(again.stdout, out)
+        self.assertEqual((self.root / 'seen.a').read_text().count('task=a'), runs)
+
+    def test_a_failed_review_capture_is_said_in_the_prompt_and_reviewed_from_the_code(self):
+        base, attempt = self.review_setup()
+        self.env['HOOK_MODE'] = 'empty'
+        result = self.script('review', self.plan, 'a', base, attempt, '1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Forge could not capture this attempt (the hook wrote no PNG into its out dir', result.stdout)
+        self.assertIn('a missing capture is not a finding', result.stdout)
+        self.assertNotIn('evidence=seen', result.stdout)
+        self.assertEqual((self.plan / 'tasks/a/review-screens/images.list').read_text(), '')
+        self.assertIn('forge: warning: a: the review capture of attempt 1 failed', result.stderr)
+
+    def test_without_a_hook_or_a_screens_section_the_review_and_the_implementer_see_nothing(self):
+        base, attempt = self.review_setup()
+        stale = self.plan / 'tasks/b/review-screens'; stale.mkdir()
+        for task in ('b',):
+            for args in (('review', self.plan, task, base, attempt, '1'), ('offer', self.plan, task)):
+                result = self.script(*args)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+        self.assertFalse(stale.exists())
+        self.assertIn('FORGE_CAPTURE: <which screens', self.script('offer', self.plan, 'a').stdout)
+        (self.repo / '.forge/screenshots').unlink()
+        self.assertEqual(self.script('offer', self.plan, 'a').stdout, '')
+        self.assertEqual(self.script('review', self.plan, 'a', base, attempt, '1').stdout, '')
+
+    def test_an_implementer_s_capture_request_is_answered_once_per_attempt_from_its_working_tree(self):
+        write_hook(self.repo)
+        (self.repo / 'c.txt').write_text('not committed yet\n')
+        last = self.root / 'dwarf.last'
+        last.write_text('The glow is in place.\n\nFORGE_CAPTURE: / at 390, busy state\n')
+        head, status = self.git('rev-parse', 'HEAD'), self.git('status', '--porcelain')
+        result = self.script('request', self.plan, 'a', self.repo, '3', '--last', last)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.plan / 'tasks/a/capture-request'
+        index = json.loads((dest / 'index.json').read_text())
+        self.assertEqual((index['status'], index['attempt'], index['request']), ('ok', '3', '/ at 390, busy state'))
+        seen = dict(line.split('=', 1) for line in (self.root / 'seen.a.request').read_text().splitlines())
+        self.assertEqual((seen['has_c'], seen['request']), ('yes', '/ at 390, busy state'))
+        self.assertIn(f'  - {dest / "home-phone.png"} — / at 390', result.stdout)
+        self.assertIn('only capture round', result.stdout)
+        # The snapshot commit is on no branch: HEAD, the index and the files are as they were.
+        self.assertEqual((self.git('rev-parse', 'HEAD'), self.git('status', '--porcelain')), (head, status))
+        self.assertNotEqual(index['commit'], head)
+        # One round per attempt; the next attempt may ask again; no request, no round.
+        self.assertEqual(self.script('request', self.plan, 'a', self.repo, '3', '--last', last).returncode, 1)
+        self.assertEqual(self.script('request', self.plan, 'a', self.repo, '4', '--last', last).returncode, 0)
+        last.write_text('Done.\n')
+        self.assertEqual(self.script('request', self.plan, 'a', self.repo, '5', '--last', last).returncode, 1)
+
+    def test_a_ui_task_whose_brief_talks_about_its_look_is_pointed_out(self):
+        write_hook(self.repo)
+        (self.plan / 'tasks/b/prompt.md').write_text('Make the glow clearly visible. TASK_b\n')
+        out = self.script('table', self.plan).stdout
+        self.assertIn('b (its brief talks about how it looks) touch UI files', out)
+
 
 class RunnerTests(unittest.TestCase):
     setUp = fixtures.ForgeTests.setUp
     git = fixtures.ForgeTests.git
     run_script = fixtures.ForgeTests.run_script
     calls = fixtures.ForgeTests.calls
+    scenario = fixtures.ForgeTests.scenario
 
     def plan(self):
         write_hook(self.repo)
@@ -292,6 +413,51 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((self.index(p, 'a')['status'], self.index(p, 'b')['status']), ('failed', 'failed'))
         self.assertTrue((p / 'tasks/a/merged').exists() and (p / 'tasks/b/merged').exists())
         self.assertEqual(result.stdout.count('forge: warning: screenshots for a failed: the hook exited 3'), 1, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
+
+    def test_the_implementer_gets_one_capture_round_and_the_reviewer_sees_before_and_after(self):
+        # #272: a claude implementer asks to see its change; a codex reviewer that takes images gets them attached.
+        write_hook(self.repo)
+        codex = self.bin / 'codex'
+        codex.write_text(fixtures.FAKE.replace('--approve-for-me --base', '--approve-for-me --image --base'))
+        codex.chmod(0o755)
+        self.env.update(HOOK_SEEN=str(self.root / 'seen'))
+        self.scenario({'a.dwarf.1': {'message': 'Glow added.\nFORGE_CAPTURE: / at 390, busy'},
+                       # The follow-up names no task, so the fake CLI calls its task `change`.
+                       'change.dwarf.*': {'no_edit': True, 'message': 'Looked at it: the glow shows. Done.'}})
+        p = self.root / 'plan'
+        (p / 'tasks' / 'a').mkdir(parents=True)
+        (p / 'tasks' / 'a' / 'prompt.md').write_text(SCREENS.format(id='a'))
+        (p / 'tasks.tsv').write_text('a\t-\tlow\ta.txt\topus\tsol\tA\n')
+        result = self.run_script('forge-parallel.sh', 'plan', p, '--repo', self.repo, '--no-memory')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        t = p / 'tasks' / 'a'
+        self.assertEqual(self.calls(), ['dwarf', 'dwarf', 'qa'])
+        self.assertIn('FORGE_CAPTURE: <which screens', (t / 'dwarf.input').read_text())
+        # The round: the working tree before forge committed it, then the same session continued with the images.
+        self.assertEqual(json.loads((t / 'capture-request/index.json').read_text())['request'], '/ at 390, busy')
+        self.assertIn(str(t / 'capture-request' / 'home-phone.png'), (t / 'dwarf.capture.input').read_text())
+        self.assertIn('--resume', (t / 'dwarf.cmd').read_text())
+        self.assertIn('FORGE_CAPTURE', (t / 'dwarf.precapture.last').read_text())
+        self.assertEqual((t / 'dwarf.last').read_text().strip(), 'Looked at it: the glow shows. Done.')
+        # The review: after and before captures in the prompt, attached to the codex reviewer.
+        qa_input = (t / 'qa.input').read_text()
+        self.assertIn('After this attempt (commit', qa_input)
+        self.assertIn(str(t / 'review-screens/before/home-desktop.png'), qa_input)
+        self.assertIn('--image ' + str(t / 'review-screens/after/home-desktop.png'), (t / 'qa.cmd').read_text())
+        after = dict(line.split('=', 1) for line in (self.root / 'seen.a.after').read_text().splitlines())
+        before = dict(line.split('=', 1) for line in (self.root / 'seen.a.before').read_text().splitlines())
+        self.assertEqual((after['has_a'], before['has_a']), ('yes', 'no'))
+        self.assertTrue((t / 'merged').exists())
+
+    def test_an_implementer_whose_session_cannot_continue_is_not_offered_a_round(self):
+        p = self.plan()          # implementers on codex (sol)
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('FORGE_CAPTURE', (p / 'tasks/a/dwarf.input').read_text())
+        self.assertIn('Screens: this task changes how something looks', (p / 'tasks/a/qa.input').read_text())
         self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
 
     def test_without_the_hook_a_run_is_unchanged(self):

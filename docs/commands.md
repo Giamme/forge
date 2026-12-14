@@ -654,7 +654,7 @@ forge-dispatch.sh dwarf   <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>
                                  [--agent-spec <file>]
 forge-dispatch.sh side    <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
 forge-dispatch.sh qa      <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
-                                 [--native-review [--review-base <ref>]]
+                                 [--native-review [--review-base <ref>]] [--image <file>]...
 forge-dispatch.sh planner <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--dry-run]
 forge-dispatch.sh efforts --spec <spec>
 ```
@@ -685,6 +685,7 @@ that same model, so the row matches it; opencode's haiku does not. The line is
 | `--dry-run` | resolve and print the command; run nothing |
 | `--native-review` | qa only; use codex's built-in reviewer |
 | `--review-base <ref>` | qa only; base ref for the native review |
+| `--image <file>` | qa; repeatable. An image for the reviewer, such as a UI task's captures. codex gets it attached with `--image` when its help advertises the flag. Otherwise it is dropped with a note, and the prompt's file list stands. Other harnesses ignore it. `images=<n>` in `<role>.resolved`. See [screens in the review](decomposed-runs.md#screens-in-the-review) |
 | `--agy-timeout <s>` | antigravity `--print-timeout` (long runs need this raised) |
 | `--timeout <s>` | kill this dispatch after `<s>` seconds; `0` disables. See the precedence below |
 | `--agent-spec <file>` | the attempt's agent and skill changes, as `forge-skillset.py spec` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |

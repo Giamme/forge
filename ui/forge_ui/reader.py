@@ -2941,35 +2941,92 @@ def _screenshots(reader, prefix):
     obj = reader.object(prefix + 'screenshots/index.json')
     if obj is None:
         return None
-    images = []
-    for item in list(obj.get('images') or [])[:_MAX_SCREENSHOTS]:
-        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not SCREENSHOT_NAME.fullmatch(item['file']):
-            continue
-        if not reader.exists(prefix + 'screenshots/' + item['file']):
-            continue
-        width = item.get('width')
-        images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
-                           title=_text_or_none(item.get('title')),
-                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+    images = _image_list(reader, prefix + 'screenshots/', obj.get('images'))
     status = obj.get('status')
     return dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(obj.get('reason')),
                 commit=_text_or_none(obj.get('commit'), 64), started=_json_number(obj.get('started')),
                 ended=_json_number(obj.get('ended')), images=images)
 
 
-def screenshot_file(path, task_id, name, source='plan'):
-    """The bytes of one captured PNG of a plan task, or None. The file must be a regular file directly in
-    tasks/<id>/screenshots/ of a task of tasks.tsv, after symlinks are resolved, and a PNG."""
-    if _kind(path) != 'plan' or not isinstance(name, str) or not SCREENSHOT_NAME.fullmatch(name):
+def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
+    """The images of a capture index whose file is in `folder`, with what the hook said of each."""
+    images = []
+    for item in list(items or [])[:_MAX_SCREENSHOTS]:
+        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not names.fullmatch(item['file']):
+            continue
+        if not reader.exists(folder + item['file']):
+            continue
+        width = item.get('width')
+        images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
+                           title=_text_or_none(item.get('title')),
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+    return images
+
+
+# The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
+# capture round (#272). Each folder is served from its own place in the task dir; only references may be JPEG.
+REFERENCE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|jpe?g)', re.IGNORECASE)
+CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'review-screens/after': ('review-screens', 'after'),
+                   'review-screens/before': ('review-screens', 'before'),
+                   'review-screens/reference': ('review-screens', 'reference'), 'capture-request': ('capture-request',)}
+
+
+def _review_screens(reader, prefix):
+    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
+    tasks/<id>/review-screens/index.json; None when no review was captured."""
+    obj = reader.object(prefix + 'review-screens/index.json')
+    if obj is None:
+        return None
+    sides = {}
+    for side in ('after', 'before'):
+        part = obj.get(side) if isinstance(obj.get(side), dict) else {}
+        status = part.get('status')
+        sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
+                           images=_image_list(reader, prefix + f'review-screens/{side}/', part.get('images')))
+    refs = []
+    for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
+        if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
+                and reader.exists(prefix + 'review-screens/reference/' + item['file'])):
+            refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
+    missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
+               for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
+    status = obj.get('status')
+    attempt = obj.get('attempt')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(attempt, 20),
+                commit=_text_or_none(obj.get('commit'), 64), base=_text_or_none(obj.get('base'), 64),
+                started=_json_number(obj.get('started')), ended=_json_number(obj.get('ended')),
+                after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
+
+
+def _capture_request(reader, prefix):
+    """TaskDetail.capture_request: the implementer's capture round (FORGE_CAPTURE), or None."""
+    obj = reader.object(prefix + 'capture-request/index.json')
+    if obj is None:
+        return None
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(obj.get('attempt'), 20),
+                request=_text_or_none(obj.get('request')), reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), ended=_json_number(obj.get('ended')),
+                images=_image_list(reader, prefix + 'capture-request/', obj.get('images')))
+
+
+def capture_file(path, task_id, folder, name, source='plan'):
+    """(bytes, content type) of one captured image of a plan task, or None. `folder` is a key of
+    CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
+    (or a JPEG among the references)."""
+    parts = CAPTURE_FOLDERS.get(folder)
+    names = REFERENCE_NAME if folder == 'review-screens/reference' else SCREENSHOT_NAME
+    if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
         return None
     reader = _Read(path)
     if not any(task['id'] == task_id for task in _tasks(reader)):
         return None
-    folder = reader.path / 'tasks' / task_id / 'screenshots'
+    task_dir = reader.path / 'tasks' / task_id
+    where = task_dir.joinpath(*parts)
     try:
-        root = folder.resolve()
-        target = (folder / name).resolve()
-        if target.parent != root or root.parent != (reader.path / 'tasks' / task_id).resolve():
+        root = where.resolve()
+        target = (where / name).resolve()
+        if target.parent != root or root != task_dir.resolve().joinpath(*parts):
             return None
         with target.open('rb') as stream:
             info = os.fstat(stream.fileno())
@@ -2978,7 +3035,18 @@ def screenshot_file(path, task_id, name, source='plan'):
             body = stream.read(_MAX_SCREENSHOT_BYTES + 1)
     except (OSError, RuntimeError, ValueError):
         return None
-    return body if body.startswith(b'\x89PNG\r\n\x1a\n') else None
+    if body.startswith(b'\x89PNG\r\n\x1a\n'):
+        return body, 'image/png'
+    if names is REFERENCE_NAME and body.startswith(b'\xff\xd8\xff'):
+        return body, 'image/jpeg'
+    return None
+
+
+def screenshot_file(path, task_id, name, source='plan'):
+    """The bytes of one captured PNG of a plan task, or None. The file must be a regular file directly in
+    tasks/<id>/screenshots/ of a task of tasks.tsv, after symlinks are resolved, and a PNG."""
+    found = capture_file(path, task_id, 'screenshots', name, source)
+    return None if found is None else found[0]
 
 
 def _review(kind, item, text):
@@ -3036,8 +3104,11 @@ def task_detail(path, task_id, source='plan'):
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
     shots = _screenshots(reader, base) if kind == 'plan' else None
+    review_shots = _review_screens(reader, base) if kind == 'plan' else None
+    asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
-                reviews=reviews, agents=agents, screenshots=shots, truncated=reader.truncated, warnings=reader.warnings)
+                reviews=reviews, agents=agents, screenshots=shots, review_screens=review_shots, capture_request=asked,
+                truncated=reader.truncated, warnings=reader.warnings)
 
 
 def _execution(reader, name):
@@ -3973,6 +4044,11 @@ class Catalog:
         """The bytes of a task's captured PNG (#267), or None."""
         _found, where = self._where(key)
         return None if where is None else screenshot_file(where[0], task_id, name, source=where[1])
+
+    def capture(self, key, task_id, folder, name):
+        """(bytes, content type) of a task's review capture, reference image or requested capture (#272), or None."""
+        _found, where = self._where(key)
+        return None if where is None else capture_file(where[0], task_id, folder, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)
