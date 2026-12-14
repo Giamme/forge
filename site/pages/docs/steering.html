@@ -37,12 +37,14 @@ forge control steer "$PLAN" docs "the fixture is wrong, not the code" --now</pre
     <tr><td><code>stop --now</code></td><td>Interrupt running tasks too, like Ctrl-C. Their partial work is kept.</td></tr>
     <tr><td><code>retry TASK</code></td><td>Queue a retry of a stopped or failed task, optionally <code>--dwarf</code> on another model.</td></tr>
     <tr><td><code>add TASK</code></td><td>Queue a row you appended to <code>tasks.tsv</code>, with its prompt.</td></tr>
+    <tr><td><code>done TASK</code></td><td>Mark an external step done with <code>--evidence</code>; the tasks waiting on it start.</td></tr>
     <tr><td><code>accept TASK</code></td><td>Accept a failed task with <code>--reason</code> and <code>--approved</code>; the tasks waiting on it start.</td></tr>
   </tbody>
 </table>
 <pre>forge control drain "$PLAN"
 forge control retry "$PLAN" docs --dwarf opus:high
 forge control accept "$PLAN" tooling --reason "the P2 is a test-only nit" --approved</pre>
+<p>A <code>CONFLICT</code> task retried this way isn't built and reviewed again: its reviewed work is re-based on what has merged since, and only a conflict resolution is reviewed. A task's agent and skills change the same way, for its next attempt: <code>forge control agent</code>, <code>agents</code> and <code>skills</code> (see <a href="skills-and-agents.html">Skills and agents</a>).</p>
 <p>A retry or add only queues a request; the scheduler applies or refuses it and logs the outcome under the same request id.</p>
 
 <h2>When a task keeps failing</h2>

@@ -28,6 +28,11 @@ FORGE_VERDICT: FAIL</pre>
 </table>
 <p>Each finding is <strong>confirmed</strong> or <strong>plausible</strong>, names a file and line, and ends with three facts: how likely its trigger is (<code>reach</code>), whether this change introduced it (<code>origin</code>), and how the reviewer knows (<code>evidence</code>: ran, traced or suspected). Those facts are recorded to test better blocking rules; today they decide nothing.</p>
 
+<h3>Cases the brief leaves out</h3>
+<p>A task's <code>prompt.md</code> can list what it doesn't need to handle under <code>## Out of scope</code>. The reviewer is told those entries bind: a case one covers is a note naming the entry, never a blocking finding, while anything no entry covers blocks as before. <code>plan</code> names tasks about timeouts, parsing or input formats that have no such section, and a task whose reviews keep finding new edge cases suggests an entry first.</p>
+<h3>Reviews that see the screen</h3>
+<p>For a UI task, the reviewer can get before and after screenshots of the change, next to the design it should match. See <a href="parallel-runs.html#screenshots">Screenshots of UI tasks</a>.</p>
+
 <h2>When a task passes</h2>
 <p>forge decides from the findings, not the reviewer's word, against a threshold: <span class="sev p2">P2</span> unless you set <code>--qa-threshold</code>.</p>
 <ul>
@@ -44,7 +49,8 @@ bash scripts/forge-parallel.sh retry "$PLAN" token-model --dwarf sol:xhigh
 
 <span class="c"># or retry rejected tasks automatically inside the run, up to twice</span>
 bash scripts/forge-parallel.sh run "$PLAN" --retry-failed 2</pre>
-<p>A retry that produces the same diff isn't reviewed again. A task that keeps failing moves to a stronger model from your pools: with <code>plan --retry-per-model N</code> each model gets N attempts before the next tier takes over, and the approval table prints the most dispatches that can cost if every model fails. The table records who decided. A review with no verdict is asked again on the same work, without paying a dwarf.</p>
+<p>A retry that produces the same diff isn't reviewed again. A task that keeps failing moves to a stronger model from your pools: with <code>plan --retry-per-model N</code> each model gets N attempts before the next tier takes over, and the approval table prints the most dispatches that can cost if every model fails. The table records who decided. A review with no verdict is asked again on the same work, without paying a dwarf. A profile that runs one model at several efforts (<code>sonnet:medium</code> for medium tasks, <code>sonnet:high</code> for high ones) climbs to the higher effort before it stops for a decision.</p>
+<p>An implementer that runs out of output room before writing anything, usually by trying to write a large file in one go, is a failed attempt (<code>CUTOFF</code>), not a provider problem: it's sent back without a review and told to write in parts.</p>
 
 <h3>When the fix belongs to another task</h3>
 <p>Sometimes a blocking finding can only be fixed in a file the task doesn't own. The reviewer marks it <code>{outside=path}</code>, and a dwarf can say so itself with a <code>FORGE_BLOCKED: &lt;path&gt;: &lt;why&gt;</code> line for the reviewer to confirm. When every blocking finding is outside the task, forge stops it as <code>NEEDS_DECISION</code> instead of spending attempts on edits it may not make. It names the task that owns each file and the plan change that fixes it: add the file, depend on its owner, or merge the two rows. Adding a file no other task declares is one command, on a live run too: <code>forge control retry "$PLAN" TASK --decide files+=PATH --reason "…" --approved</code>.</p>

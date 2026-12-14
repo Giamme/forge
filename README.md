@@ -42,6 +42,13 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **Only reviewed work merges.** Every task is reviewed on its own diff. A failed task keeps its
   branch for a retry with the reviewer's findings, and only passing tasks merge.
   → [Reviews](docs/reviews.md)
+- **UI work is checked by eye too.** With a `.forge/screenshots` hook, forge captures a UI task as it
+  merges, and its reviewer sees before/after screenshots next to the mockups the brief names.
+  → [Screenshots](docs/decomposed-runs.md#screenshots-after-merge)
+- **Unattended runs still ship.** When nobody is there to decide, `run --on-decision` splits a stuck
+  task or accepts its reviewed work with the findings as known issues, and a plan can hold the steps
+  only a person can do (a sign-off, a deploy) so the tasks after them wait.
+  → [Decomposed runs](docs/decomposed-runs.md)
 - **You decide what gets spent and what lands.** A decomposed run shows you the task table and
   stops before any dispatch. Solo changes stay uncommitted, decomposed work lands on your branch
   only through `integrate --approved`, and forge never pushes. → [Safety](docs/safety.md)
