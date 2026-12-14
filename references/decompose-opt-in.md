@@ -634,7 +634,7 @@ can start the app. forge runs every capture itself, outside them.
 `FORGE_SCREENSHOTS_TIMEOUT`. It also copies the reference images the section names. A reference is a line
 `reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB.
 The path is read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`.
-Absolute paths and URLs are refused. All of it lands in `tasks/<id>/review-screens/`:
+Absolute paths and URLs are refused. All of it lands in `tasks/<id>/qa-screens/`:
 
 - `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` the hook's output.
 - `index.json` holds `task`, `attempt`, `commit`, `base`, `status` (the after capture's), `after` and
@@ -651,7 +651,7 @@ The task passes each listed file to dispatch as `--image`. codex puts them after
 `exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every
 other harness opens the files, which sit in the run dir it can read (claude's `--add-dir`). A QA-only
 resume of the same commit and base reuses the captures. A task without the hook or the section prints
-nothing, and an older `review-screens/` is removed. A group review (`review=group`) gets no captures.
+nothing, and an older `qa-screens/` is removed. A group review (`review=group`) gets no captures.
 `evidence=seen` is a fourth value of the `evidence` fact (#119): recorded, never gating.
 
 **Capture round.** When the task captures screens and its implementer runs on claude or openclaude (the

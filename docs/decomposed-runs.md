@@ -546,7 +546,7 @@ Captures always run outside them, in forge's own process.
 A capture that fails is said in the prompt, and the review goes on from the code. A group review
 (`review=group`) gets no captures. Review captures wait for the run's capture lock, like the ones after
 a merge, and each one is bounded by `FORGE_SCREENSHOTS_TIMEOUT`. The images stay in
-`tasks/<id>/review-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
+`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
 
 An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
 route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.

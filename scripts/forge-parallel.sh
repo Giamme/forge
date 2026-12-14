@@ -2693,11 +2693,11 @@ do_task_body() (
   # .forge/screenshots, for the reviewer to see. Nothing without the hook and a ## Screens section.
   local qa_images=() qa_image
   python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
-      > "$tdir/review-screens.txt" || : > "$tdir/review-screens.txt"
-  if [ -s "$tdir/review-screens.txt" ] && [ -s "$tdir/review-screens/images.list" ]; then
+      > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
+  if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
     while IFS= read -r qa_image; do
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
-    done < "$tdir/review-screens/images.list"
+    done < "$tdir/qa-screens/images.list"
   fi
   # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
   local qa_kind=task
@@ -2780,7 +2780,7 @@ for r in json.load(sys.stdin):
       echo "{outside=<path>} on the finding."
       echo
     fi
-    if [ -s "$tdir/review-screens.txt" ]; then cat "$tdir/review-screens.txt"; echo; fi
+    if [ -s "$tdir/qa-screens.txt" ]; then cat "$tdir/qa-screens.txt"; echo; fi
     local qa_test_mins="" qa_test_mins_flag=()
     for _tmf in "$tdir/qa_test_minutes" "$PLAN/qa_test_minutes"; do
       if [ -f "$_tmf" ]; then

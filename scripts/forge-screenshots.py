@@ -31,7 +31,7 @@ output in `hook.log`, and prints one line: `forge: screenshots for <id>: <dir>`.
 
 The same hook serves the task's own loop (#272). Before the review, `review` captures the attempt's
 commit and its base (FORGE_SCREENSHOTS_PHASE after and before; `merged` after a merge, `request` for
-an implementer's round) into tasks/<id>/review-screens/, with the reference images the `## Screens`
+an implementer's round) into tasks/<id>/qa-screens/, with the reference images the `## Screens`
 section names (`reference: <path> — note`, or a Markdown image; read from the task dir or from the
 repository at the task's base). The reviewer gets the images and judges the look. An implementer
 whose reply ends in `FORGE_CAPTURE: <states>` gets one capture of its working tree per attempt
@@ -546,10 +546,10 @@ def review(plan: Path, task: str, base: str, commit: str, attempt: str) -> int:
     """Capture this attempt and its base for the review, outside every sandbox; print the prompt's section.
 
     Prints nothing (and leaves nothing) without a hook and a `## Screens` section. A QA-only resume of the
-    same commit reuses the captures. tasks/<id>/review-screens/ holds after/, before/, reference/,
+    same commit reuses the captures. tasks/<id>/qa-screens/ holds after/, before/, reference/,
     index.json, prompt.txt and images.list (the files dispatch attaches with --image)."""
     ready = screens_ready(plan, task)
-    dest = plan / 'tasks' / task / 'review-screens'
+    dest = plan / 'tasks' / task / 'qa-screens'
     if ready is None:
         if dest.is_dir() and not dest.is_symlink():
             shutil.rmtree(dest, ignore_errors=True)   # an earlier attempt's, from before the hook or section went

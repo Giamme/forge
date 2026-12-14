@@ -2966,15 +2966,15 @@ def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
 # The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
 # capture round (#272). Each folder is served from its own place in the task dir; only references may be JPEG.
 REFERENCE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|jpe?g)', re.IGNORECASE)
-CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'review-screens/after': ('review-screens', 'after'),
-                   'review-screens/before': ('review-screens', 'before'),
-                   'review-screens/reference': ('review-screens', 'reference'), 'capture-request': ('capture-request',)}
+CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-screens', 'after'),
+                   'qa-screens/before': ('qa-screens', 'before'),
+                   'qa-screens/reference': ('qa-screens', 'reference'), 'capture-request': ('capture-request',)}
 
 
 def _review_screens(reader, prefix):
     """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
-    tasks/<id>/review-screens/index.json; None when no review was captured."""
-    obj = reader.object(prefix + 'review-screens/index.json')
+    tasks/<id>/qa-screens/index.json; None when no review was captured."""
+    obj = reader.object(prefix + 'qa-screens/index.json')
     if obj is None:
         return None
     sides = {}
@@ -2982,11 +2982,11 @@ def _review_screens(reader, prefix):
         part = obj.get(side) if isinstance(obj.get(side), dict) else {}
         status = part.get('status')
         sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
-                           images=_image_list(reader, prefix + f'review-screens/{side}/', part.get('images')))
+                           images=_image_list(reader, prefix + f'qa-screens/{side}/', part.get('images')))
     refs = []
     for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
         if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
-                and reader.exists(prefix + 'review-screens/reference/' + item['file'])):
+                and reader.exists(prefix + 'qa-screens/reference/' + item['file'])):
             refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
     missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
                for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
@@ -3015,7 +3015,7 @@ def capture_file(path, task_id, folder, name, source='plan'):
     CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
     (or a JPEG among the references)."""
     parts = CAPTURE_FOLDERS.get(folder)
-    names = REFERENCE_NAME if folder == 'review-screens/reference' else SCREENSHOT_NAME
+    names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
     if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
         return None
     reader = _Read(path)

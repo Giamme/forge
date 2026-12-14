@@ -1007,13 +1007,13 @@ window.ForgePanel = (() => {
       const afterImgs = list(after.images), beforeImgs = list(before.images), refs = list(shots.references);
       const state = shots.status === 'running' ? `Capturing attempt ${shots.attempt || ''} for its review…`
         : afterImgs.length ? `The reviewer of attempt ${shots.attempt || '?'} saw ${afterImgs.length} capture${afterImgs.length === 1 ? '' : 's'}`
-        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See review-screens/after.log in the task dir.`;
+        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See qa-screens/after.log in the task dir.`;
       muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
       const v = shots.ended || shots.started;
-      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'review-screens/after', afterImgs, v, shotLabel)); }
-      if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'review-screens/before', beforeImgs, v, shotLabel)); }
+      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel)); }
+      if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'qa-screens/before', beforeImgs, v, shotLabel)); }
       else if (afterImgs.length && before.status && before.status !== 'running') muted(s, `No capture of the base${before.reason ? ': ' + before.reason : ''}.`);
-      if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'review-screens/reference', refs, v, r => r.note || r.path || r.file)); }
+      if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'qa-screens/reference', refs, v, r => r.note || r.path || r.file)); }
       for (const miss of list(shots.missing_references)) muted(s, `Reference ${miss.path || '?'} not shown: ${miss.reason || 'not found'}.`);
     }
     if (asked) {

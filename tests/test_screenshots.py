@@ -254,7 +254,7 @@ class ScriptTests(unittest.TestCase):
         base, attempt = self.review_setup()
         result = self.script('review', self.plan, 'a', base, attempt, '2')
         self.assertEqual(result.returncode, 0, result.stderr)
-        dest = self.plan / 'tasks/a/review-screens'
+        dest = self.plan / 'tasks/a/qa-screens'
         index = json.loads((dest / 'index.json').read_text())
         self.assertEqual((index['status'], index['commit'], index['base'], index['attempt']), ('ok', attempt, base, '2'))
         self.assertEqual([i['file'] for i in index['after']['images']], ['home-desktop.png', 'home-phone.png'])
@@ -299,12 +299,12 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('Forge could not capture this attempt (the hook wrote no PNG into its out dir', result.stdout)
         self.assertIn('a missing capture is not a finding', result.stdout)
         self.assertNotIn('evidence=seen', result.stdout)
-        self.assertEqual((self.plan / 'tasks/a/review-screens/images.list').read_text(), '')
+        self.assertEqual((self.plan / 'tasks/a/qa-screens/images.list').read_text(), '')
         self.assertIn('forge: warning: a: the review capture of attempt 1 failed', result.stderr)
 
     def test_without_a_hook_or_a_screens_section_the_review_and_the_implementer_see_nothing(self):
         base, attempt = self.review_setup()
-        stale = self.plan / 'tasks/b/review-screens'; stale.mkdir()
+        stale = self.plan / 'tasks/b/qa-screens'; stale.mkdir()
         for task in ('b',):
             for args in (('review', self.plan, task, base, attempt, '1'), ('offer', self.plan, task)):
                 result = self.script(*args)
@@ -445,8 +445,8 @@ class RunnerTests(unittest.TestCase):
         # The review: after and before captures in the prompt, attached to the codex reviewer.
         qa_input = (t / 'qa.input').read_text()
         self.assertIn('After this attempt (commit', qa_input)
-        self.assertIn(str(t / 'review-screens/before/home-desktop.png'), qa_input)
-        self.assertIn('--image ' + str(t / 'review-screens/after/home-desktop.png'), (t / 'qa.cmd').read_text())
+        self.assertIn(str(t / 'qa-screens/before/home-desktop.png'), qa_input)
+        self.assertIn('--image ' + str(t / 'qa-screens/after/home-desktop.png'), (t / 'qa.cmd').read_text())
         after = dict(line.split('=', 1) for line in (self.root / 'seen.a.after').read_text().splitlines())
         before = dict(line.split('=', 1) for line in (self.root / 'seen.a.before').read_text().splitlines())
         self.assertEqual((after['has_a'], before['has_a']), ('yes', 'no'))

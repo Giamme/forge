@@ -93,7 +93,7 @@ class ScreenshotTests(unittest.TestCase):
 
 
     def review_screens(self):
-        dest = self.plan / 'tasks' / 'reader' / 'review-screens'
+        dest = self.plan / 'tasks' / 'reader' / 'qa-screens'
         for side in ('after', 'before', 'reference'):
             (dest / side).mkdir(parents=True)
         (dest / 'after/home-desktop.png').write_bytes(PNG)
@@ -132,16 +132,16 @@ class ScreenshotTests(unittest.TestCase):
     def test_the_server_serves_the_review_images_from_their_own_folders_only(self):
         self.review_screens()
         base = f'/api/runs/{self.key}/tasks/reader'
-        status, headers, body = self.get(base + '/review-screens/after/home-desktop.png?v=9.5')
+        status, headers, body = self.get(base + '/qa-screens/after/home-desktop.png?v=9.5')
         self.assertEqual((status, headers['Content-Type'], body), (200, 'image/png', PNG))
-        status, headers, body = self.get(base + '/review-screens/reference/board.jpg')
+        status, headers, body = self.get(base + '/qa-screens/reference/board.jpg')
         self.assertEqual((status, headers['Content-Type'], body), (200, 'image/jpeg', JPEG))
         self.assertEqual(self.get(base + '/capture-request/home-phone.png')[0], 200)
-        for path in ('/review-screens/reference/fake.png', '/review-screens/after/board.jpg', '/review-screens/after/index.json',
-                     '/review-screens/elsewhere/home-desktop.png', '/review-screens/home-desktop.png',
-                     '/capture-request/index.json', '/review-screens/after/..%2F..%2Fscreenshots%2Fhome-desktop.png'):
+        for path in ('/qa-screens/reference/fake.png', '/qa-screens/after/board.jpg', '/qa-screens/after/index.json',
+                     '/qa-screens/elsewhere/home-desktop.png', '/qa-screens/home-desktop.png',
+                     '/capture-request/index.json', '/qa-screens/after/..%2F..%2Fscreenshots%2Fhome-desktop.png'):
             self.assertEqual(self.get(base + path)[0], 404, path)
-        self.assertEqual(self.get(f'/api/runs/{self.key}/tasks/page/review-screens/after/home-desktop.png')[0], 404)
+        self.assertEqual(self.get(f'/api/runs/{self.key}/tasks/page/qa-screens/after/home-desktop.png')[0], 404)
 
 if __name__ == '__main__':
     unittest.main()
