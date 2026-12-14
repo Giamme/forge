@@ -34,7 +34,8 @@ What the orchestrator does in each mode:
 - **Screenshots**: when the repo has `.forge/screenshots` and the plan table suggests a `## Screens`
   section for a task, offer to add one. Relay each `forge: screenshots for <id>: <dir>` line (and the
   Screenshots part of `forge handoff`) at once, with the images, so the user can ask for changes while the
-  run goes on.
+  run goes on. A design board or mockup the user gives goes in the section as `reference: <path>`, so the
+  reviewer judges the look against it.
 
 ## Contents
 
@@ -617,3 +618,51 @@ still going when the run ends finishes on its own. A sub-plan's tasks (the subta
 not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
 `--json`), and forge-ui shows them as a gallery on the task. The screenshots are for people: forge never
 judges them, and nothing pauses for them.
+
+The hook also gets `FORGE_SCREENSHOTS_PHASE`: `merged` here, and `after`, `before` or `request` for the
+captures below.
+
+### Screens in the review, and the implementer's capture round (#272)
+
+The same two opt-ins (the hook and a `## Screens` section) also show the look to the task's own
+reviewer and implementer. Their sandboxes often cannot listen on `127.0.0.1` (`listen EPERM`), so neither
+can start the app. forge runs every capture itself, outside them.
+
+**Review.** In the task pipeline, after the pre-review tests and before the review prompt is built,
+`forge-screenshots.py review PLAN TASK BASE COMMIT ATTEMPT` runs the hook on the attempt's commit
+(`after`) and then on the task's base (`before`), under `screenshots.lock`, each bounded by
+`FORGE_SCREENSHOTS_TIMEOUT`. It also copies the reference images the section names. A reference is a line
+`reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB.
+The path is read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`.
+Absolute paths and URLs are refused. All of it lands in `tasks/<id>/qa-screens/`:
+
+- `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` the hook's output.
+- `index.json` holds `task`, `attempt`, `commit`, `base`, `status` (the after capture's), `after` and
+  `before` (each with `status`, `reason`, `commit` and `images`), `references` (`file`, `path`, `source`,
+  `note`) and `missing_references` (`path`, `reason`).
+- `prompt.txt` is the review prompt's *Screens* section. It quotes the `## Screens` section, lists each
+  image with what the hook said of it, and asks the reviewer to say what it sees and to end a finding
+  about the look with `evidence=seen`. When the after capture failed, it says so and that a missing
+  capture is not a finding.
+- `images.list` names what is attached: the after images, then the base's, then the references, at most
+  12, and only when the after capture worked.
+
+The task passes each listed file to dispatch as `--image`. codex puts them after `exec` (or
+`exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every
+other harness opens the files, which sit in the run dir it can read (claude's `--add-dir`). A QA-only
+resume of the same commit and base reuses the captures. A task without the hook or the section prints
+nothing, and an older `qa-screens/` is removed. A group review (`review=group`) gets no captures.
+`evidence=seen` is a fourth value of the `evidence` fact (#119): recorded, never gating.
+
+**Capture round.** When the task captures screens and its implementer runs on claude or openclaude (the
+harnesses whose session forge continues), the implementer prompt ends with the paragraph from
+`forge-screenshots.py offer`: it may end its reply with `FORGE_CAPTURE: <which screens, states and
+widths>`. After that dispatch, `forge-screenshots.py request PLAN TASK WORKTREE ATTEMPT --last dwarf.last`
+snapshots the worktree into a commit on no branch (a private index; `.forge/` left out; the branch, the
+index and the files untouched), runs the hook on it (`FORGE_SCREENSHOTS_PHASE=request`,
+`FORGE_SCREENSHOTS_REQUEST`, `FORGE_SCREENSHOTS_ATTEMPT`) into `tasks/<id>/capture-request/`, and prints
+the follow-up prompt. The task then dispatches the implementer once more with `--continue-session` and
+that prompt, without Ripwire or live steering. The first reply, log and session stay as
+`dwarf.precapture.*`. The round happens at most once per attempt (`capture-request/index.json` records
+the attempt). If the session cannot be continued (exit 9), the attempt stands on the first reply. A
+failed capture still continues the session, with the reason, so the implementer can finish.

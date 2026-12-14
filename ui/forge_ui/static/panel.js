@@ -975,6 +975,55 @@ window.ForgePanel = (() => {
     s.append(grid);
   }
 
+  // one figure per captured image; `folder` is where the task dir keeps it (#267, #272)
+  function shotGrid(ctx, task, folder, images, version, label) {
+    const grid = el('div', undefined, 'shots');
+    for (const img of images) {
+      const src = `/api/runs/${encodeURIComponent(ctx.run.key)}/tasks/${encodeURIComponent(task.id)}/${folder}/${encodeURIComponent(img.file)}?v=${encodeURIComponent(String(version || ''))}`;
+      const text = label(img);
+      const fig = el('figure', undefined, 'shot');
+      const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const pic = el('img'); pic.src = src; pic.alt = text; pic.loading = 'lazy';
+      pic.addEventListener('error', () => fig.replaceChildren(el('figcaption', `${text}: the image is not available here`, 'muted')), { once: true });
+      a.append(pic); fig.append(a, el('figcaption', text));
+      grid.append(fig);
+    }
+    return grid;
+  }
+
+  function shotLabel(img) {
+    const width = img.width === null || img.width === undefined ? null : typeof img.width === 'number' ? img.width + 'px' : String(img.width);
+    return [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
+  }
+
+  // what the reviewer of a UI task saw (#272): this attempt and its base, captured outside the sandboxes,
+  // beside the brief's reference images; and the capture the implementer asked for during its attempt
+  function reviewScreensSection(host, ctx, task, detail) {
+    const shots = detail.data && detail.data.review_screens, asked = detail.data && detail.data.capture_request;
+    if (!shots && !asked) return;
+    const s = section(host, 'Screens in review');
+    if (shots) {
+      const after = shots.after || {}, before = shots.before || {};
+      const afterImgs = list(after.images), beforeImgs = list(before.images), refs = list(shots.references);
+      const state = shots.status === 'running' ? `Capturing attempt ${shots.attempt || ''} for its review…`
+        : afterImgs.length ? `The reviewer of attempt ${shots.attempt || '?'} saw ${afterImgs.length} capture${afterImgs.length === 1 ? '' : 's'}`
+        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See qa-screens/after.log in the task dir.`;
+      muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+      const v = shots.ended || shots.started;
+      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel)); }
+      if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'qa-screens/before', beforeImgs, v, shotLabel)); }
+      else if (afterImgs.length && before.status && before.status !== 'running') muted(s, `No capture of the base${before.reason ? ': ' + before.reason : ''}.`);
+      if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'qa-screens/reference', refs, v, r => r.note || r.path || r.file)); }
+      for (const miss of list(shots.missing_references)) muted(s, `Reference ${miss.path || '?'} not shown: ${miss.reason || 'not found'}.`);
+    }
+    if (asked) {
+      const imgs = list(asked.images);
+      s.append(el('h4', `The implementer asked to see it (attempt ${asked.attempt || '?'})`));
+      muted(s, `${asked.request ? '“' + asked.request + '” · ' : ''}${asked.status === 'ok' ? imgs.length + ' captured' : asked.status === 'running' ? 'capturing…' : 'the capture ' + (asked.status === 'timeout' ? 'timed out' : 'failed') + (asked.reason ? ': ' + asked.reason : '')}`);
+      if (imgs.length) s.append(shotGrid(ctx, task, 'capture-request', imgs, asked.ended, shotLabel));
+    }
+  }
+
   function taskView(host, ctx, task) {
     const run = ctx.run, now = ctx.now, solo = run.kind === 'solo';
     const detail = lazy(ctx, `/api/runs/${encodeURIComponent(run.key)}/tasks/${encodeURIComponent(task.id)}`, run.updated);
@@ -1008,6 +1057,7 @@ window.ForgePanel = (() => {
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
     if (!solo) screenshotsSection(host, ctx, task, detail);
+    if (!solo) reviewScreensSection(host, ctx, task, detail);
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);

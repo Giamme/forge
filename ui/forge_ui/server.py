@@ -46,6 +46,7 @@ _TRANSCRIPT_PATH = re.compile(_EXEC_PATH.pattern + '/transcript')
 _EXEC_CHECKS_PATH = re.compile(_EXEC_PATH.pattern + '/checks')
 _TASK_CHECKS_PATH = re.compile(_TASK_PATH.pattern + '/checks')
 _SCREENSHOT_PATH = re.compile(_TASK_PATH.pattern + '/screenshots/([^/]+)')
+_CAPTURE_PATH = re.compile(_TASK_PATH.pattern + '/(qa-screens/(?:after|before|reference)|capture-request)/([^/]+)')
 _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
@@ -311,6 +312,12 @@ class Handler(BaseHTTPRequestHandler):
             task_id = _task_id(match.group(2))
             body = None if task_id is None else catalog.screenshot(match.group(1), task_id, match.group(3))
             return self._json(404, {'error': 'not found'}) if body is None else (200, 'image/png', body, {'Cache-Control': 'private, max-age=3600'})
+        match = _CAPTURE_PATH.fullmatch(path)
+        if match:
+            # A UI task's review captures, its brief's reference images, or its implementer's capture (#272).
+            task_id = _task_id(match.group(2))
+            found = None if task_id is None else catalog.capture(match.group(1), task_id, match.group(3), match.group(4))
+            return self._json(404, {'error': 'not found'}) if found is None else (200, found[1], found[0], {'Cache-Control': 'private, max-age=3600'})
         value = api_get(catalog, path)
         if value is not NO_ROUTE:
             return self._found(value)

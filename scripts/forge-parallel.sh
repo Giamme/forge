@@ -2375,6 +2375,17 @@ do_task_body() (
         --run-dir "$tdir" > "$tdir/dwarf.memory"
     # The messages queued for this task's next attempt (forge control steer, #134) are this attempt's.
     steer_take "$PLAN" "$id" "$attempt"
+    # A UI task's capture round (#272): offered only with the repo's hook, a ## Screens section, and an
+    # implementer whose session forge can continue (claude, openclaude).
+    rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
+    if [ -s "$tdir/dwarf.capture.offer" ]; then
+      local cap_harness
+      cap_harness="$(FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$PLAN/capabilities}" \
+        /bin/bash "$DISPATCH" doctor --spec "$dw" --role dwarf $yd $ft_dwarf 2>/dev/null | sed -n 's/^harness=//p')"
+      case "$cap_harness" in claude|openclaude) ;; *) rm -f "$tdir/dwarf.capture.offer" ;; esac
+    fi
+    [ -s "$tdir/dwarf.capture.offer" ] || rm -f "$tdir/dwarf.capture.offer"
     {
       python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" --memory "$tdir/dwarf.memory"
       steer_section "$tdir" "$attempt" dwarf
@@ -2384,6 +2395,7 @@ do_task_body() (
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
         $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge)
+      [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
       forge_retro_prompt "$PLAN" dwarf
@@ -2451,6 +2463,31 @@ do_task_body() (
         note "$id: the continued implementer session failed after changing files — not running a fresh one on top"
       fi
     fi
+    # The implementer asked to see its change (FORGE_CAPTURE, #272): forge captures its working tree outside
+    # the sandbox and continues the same session once with the images. Its first reply is kept beside.
+    if [ "$rc" = 0 ] && [ -s "$tdir/dwarf.capture.offer" ] && [ -s "$tdir/dwarf.session" ] &&
+       python3 "$SKILL_DIR/scripts/forge-screenshots.py" request "$PLAN" "$id" "$wt" "$attempt" \
+         --last "$tdir/dwarf.last" > "$tdir/dwarf.capture.input"; then
+      forge_retro_record "$PLAN" dwarf "$tdir" "$id" "$attempt" "$wt/.forge/retro-inbox.jsonl"
+      local cap_file cap_retro=0
+      for cap_file in last log out session; do
+        rm -f "$tdir/dwarf.precapture.$cap_file"
+        [ ! -f "$tdir/dwarf.$cap_file" ] || cp "$tdir/dwarf.$cap_file" "$tdir/dwarf.precapture.$cap_file"
+      done
+      local cap_cmd=(/bin/bash "$DISPATCH" dwarf "$dw" --repo "$wt" --run-dir "$tdir" --no-ripwire \
+            --prompt-file "$tdir/dwarf.capture.input" ${yd:+"$yd"} $ft_dwarf --output "${FORGE_OUTPUT:-summary}" \
+            ${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"} --continue-session "$(head -1 "$tdir/dwarf.session")")
+      "${cap_cmd[@]}" >"$tdir/dwarf.out" 2>&1
+      rc=$?
+      if [ "$rc" = 9 ]; then
+        # The session could not be continued: the attempt stands on the implementer's first reply.
+        for cap_file in last log out session; do
+          [ ! -f "$tdir/dwarf.precapture.$cap_file" ] || cp "$tdir/dwarf.precapture.$cap_file" "$tdir/dwarf.$cap_file"
+        done
+        rc=0; cap_retro=1   # its notes are recorded already
+        note "$id: could not continue the implementer's session for its capture round; going on with its first reply"
+      fi
+    fi
     if [ -f "$PLAN/implementer_session" ]; then
       # One row per attempt, describing the dispatch whose result counts.
       local is_row=1
@@ -2473,7 +2510,7 @@ do_task_body() (
     /bin/bash "$MEMORY" record "$REPO" --last "$tdir/dwarf.last" --role dwarf \
         --run-id "$run_id" --task "$id" --model "$dw" --run-dir "$tdir" \
         --duration "$(dispatch_duration "$tdir" dwarf)" >/dev/null 2>&1
-    forge_retro_record "$PLAN" dwarf "$tdir" "$id" "$attempt" "$wt/.forge/retro-inbox.jsonl"
+    [ "${cap_retro:-0}" = 1 ] || forge_retro_record "$PLAN" dwarf "$tdir" "$id" "$attempt" "$wt/.forge/retro-inbox.jsonl"
 
     guard_after_dwarf "$wt" "$tdir" "$id"
     # Before the snapshot, so a dwarf that only asked a question (and changed nothing) still reaches it.
@@ -2652,6 +2689,16 @@ do_task_body() (
   if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
   fi
+  # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
+  # .forge/screenshots, for the reviewer to see. Nothing without the hook and a ## Screens section.
+  local qa_images=() qa_image
+  python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
+      > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
+  if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
+    while IFS= read -r qa_image; do
+      [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
+    done < "$tdir/qa-screens/images.list"
+  fi
   # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
   local qa_kind=task
   [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
@@ -2733,6 +2780,7 @@ for r in json.load(sys.stdin):
       echo "{outside=<path>} on the finding."
       echo
     fi
+    if [ -s "$tdir/qa-screens.txt" ]; then cat "$tdir/qa-screens.txt"; echo; fi
     local qa_test_mins="" qa_test_mins_flag=()
     for _tmf in "$tdir/qa_test_minutes" "$PLAN/qa_test_minutes"; do
       if [ -f "$_tmf" ]; then
@@ -2790,7 +2838,8 @@ for r in json.load(sys.stdin):
     fi
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
-        --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}")
+        --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
+        ${qa_images[@]+"${qa_images[@]}"})
   if forge_agent_spec "$PLAN" "$id" qa "$tdir" 2>"$tdir/qa.out"; then
     qa_cmd+=(${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"})
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1

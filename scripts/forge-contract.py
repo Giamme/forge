@@ -79,7 +79,8 @@ lowercase prose do not count. The severity is the first P0-P3 token of the block
 line (`[P2]`, `(P2)`, `**P2**`, `P2:`, `P2 -` or a standalone `P2`; uppercase only).
 
 Facts (#119). A finding may end its first line (or, wrapped, its last) with
-`{reach=main|realistic|unusual origin=new|existing evidence=ran|traced|suspected}`. They are
+`{reach=main|realistic|unusual origin=new|existing evidence=ran|traced|suspected|seen}` (seen: a UI
+task's captures showed it, #272). They are
 recorded in shadow and decide nothing: the gate never reads them, and `split_facts` cuts the
 suffix for readers that show the line. A missing or malformed suffix changes nothing. A group
 review may put `{tasks=…}` on that same line; the facts are still read when that brace follows
@@ -284,7 +285,7 @@ _SEVERITY = [
 # at the END of the first line, never after the tags: `forge issues` would read a third tag as part
 # of the location, and forge-ui strips only two.
 FACTS = {'reach': ('main', 'realistic', 'unusual'), 'origin': ('new', 'existing'),
-         'evidence': ('ran', 'traced', 'suspected')}
+         'evidence': ('ran', 'traced', 'suspected', 'seen')}
 
 # Group review (#140) attributes each finding to a member. The facts brace above is a different
 # tag and may sit on the same bullet; `{tasks=…}` has to be its own brace or the two are confused.
