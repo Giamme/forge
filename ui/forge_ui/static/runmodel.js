@@ -15,8 +15,9 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DONE = new Set(['MERGED', 'PASS', 'NOCHANGES']);
   const BAD = new Set(['FAIL', 'ERROR', 'CONFLICT', 'INFRA', 'TIMEOUT', 'INVALIDATED', 'INTERRUPTED', 'UNKNOWN', 'BLOCKED']);
-  // NEEDS_INPUT (an answer) and NEEDS_DECISION (a choice): stopped for the user. Neither DONE nor BAD, so never a failure.
-  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION']);
+  // NEEDS_INPUT (an answer) and NEEDS_DECISION (a choice): stopped for the user. EXTERNAL (#227): a step done outside
+  // forge, waiting on its owner. Neither DONE nor BAD, so never a failure.
+  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']);
   const isWaiting = status => WAITING.has(status);
   const WEIGHT = { low: 1, medium: 2, high: 3 };
   const weight = t => WEIGHT[String(t && t.difficulty || '').toLowerCase()] || 2;
@@ -237,7 +238,7 @@
     auth: 'login needed', network: 'network down', provider_down: 'provider down', empty: 'empty answer', cancelled: 'cancelled' };
   const causeLabel = cause => cause ? (Object.prototype.hasOwnProperty.call(CAUSE_LABELS, cause) ? CAUSE_LABELS[cause] : String(cause)) : null;
   // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it.
-  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review' };
+  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person' };
   function statusLabel(status) {
     const word = status == null ? '' : String(status);
     return Object.prototype.hasOwnProperty.call(STATUS_LABELS, word) ? STATUS_LABELS[word] : word;
@@ -290,7 +291,8 @@
   // The send-backs forge writes into attempts.tsv without a reviewer's verdict. The task status stays FAIL, but each
   // is a failed attempt with its own word, and a note says what forge did with it.
   const SENT_BACK = new Map([['BOUNCED', 'sent back: the review left blocking findings unaddressed'],
-    ['INCOMPLETE', 'sent back: the dwarf said it did not finish']]);
+    ['INCOMPLETE', 'sent back: the dwarf said it did not finish'],
+    ['CUTOFF', 'sent back: the dwarf hit its output limit before it wrote anything']]);
   const attemptNote = status => SENT_BACK.get(status) || null;
   const attemptFailed = status => status === 'FAIL' || status === 'ERROR' || SENT_BACK.has(status);
   // The run's attribution (attribution.json) as the line under its verification result, or null when it names nothing.

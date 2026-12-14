@@ -27,7 +27,7 @@ File schema, the same at both levels (unknown keys are kept and ignored):
                      "fast": ["dwarf"|"qa"|"planner"|"review", ...]},
          "gates": {...as above...}, "budget": {...as above...}}},
      "privacy": "never-send",
-     "features": {"retro": "off"|"on",
+     "features": {"retro": "off"|"on"|"deep",
                   "brief": {"level": "off"|"advisory"|"gated"|"strict",
                             "scope": "task"|"wave"|"plan", "model": "<spec>"},
                   "summaries": {"mode": "off"|"on", "model": "<spec>"}}}

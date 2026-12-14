@@ -21,7 +21,7 @@ read-only here: the skill dir is often a live symlink to a checkout, so an edit 
 runs already in progress; edit the checkout.
 
 `retro`, `brief`, `brief.scope`, `brief.model`, `summaries` and `summaries.model` are the user-level
-feature settings (decide.json `features`). `brief` is the level (off, advisory, gated or strict);
+feature settings (decide.json `features`). `retro` is off, on or deep (#275); `brief` is the level (off, advisory, gated or strict);
 `summaries` is the mode (off or on); `brief.scope` is task, wave or plan. A model is a spec, checked
 the way a profile routing spec is. Setting brief or summaries on with no model is stored; refusing
 to plan without one is a later step. `storage.compact` (auto, the default, or off) is whether forge
@@ -69,7 +69,8 @@ from forge_decide import GATES, MODES, load_repo, load_user, save_repo, save_use
 from forge_decide import profiles
 from forge_decide.migrate import run as migrate_run
 from forge_decide.providers import spec_for_site
-from forge_side import (BRIEF_LEVELS, BRIEF_SCOPES, FEATURE_KEYS, ON_OFF, STORAGE_COMPACT, stored_features)
+from forge_side import (BRIEF_LEVELS, BRIEF_SCOPES, FEATURE_KEYS, ON_OFF, RETRO_LEVELS, STORAGE_COMPACT,
+                        stored_features)
 
 REPO_FILES = ('verify', 'setup', 'verify-subset')
 KEYS = tuple('repo.' + n for n in REPO_FILES)
@@ -557,7 +558,11 @@ _FEATURE_FIELD = {
 
 def _feature_value(key, value):
     """The value to store, or Invalid. Checked before anything is written."""
-    if key in ('retro', 'summaries'):
+    if key == 'retro':
+        if value not in RETRO_LEVELS:
+            raise Invalid('retro must be off, on or deep')
+        return value
+    if key == 'summaries':
         if value not in ON_OFF:
             raise Invalid('%s must be off or on' % key)
         return value

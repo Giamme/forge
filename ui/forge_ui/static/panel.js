@@ -12,7 +12,7 @@ window.ForgePanel = (() => {
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const display = v => v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v);
   const STATUSES = new Set(['merged', 'pass', 'running', 'pending', 'fail', 'error', 'infra', 'timeout', 'unknown', 'invalidated', 'blocked',
-    'interrupted', 'nochanges', 'conflict', 'accepted', 'none', 'outdated', 'needs_input', 'needs_decision', 'waiting', 'implemented']);
+    'interrupted', 'nochanges', 'conflict', 'accepted', 'none', 'outdated', 'needs_input', 'needs_decision', 'external', 'waiting', 'implemented']);
   const cache = new Map();                                  // path → {data, error, at}
   const shownText = new Map();                              // task id → which header text is open (prompt, approach, criteria)
   function el(tag, text, className) {
@@ -104,6 +104,27 @@ window.ForgePanel = (() => {
     const pause = list(ctx.run.scheduler && ctx.run.scheduler.pauses).find(p => list(p.tasks).includes(task.id)) || {};
     const hint = inf.hint || pause.hint;
     if (inf.needs_you === true || pause.needs_you === true) s.append(el('p', 'needs you' + (hint ? `: ${hint}` : ''), 'warn'));
+  }
+  // An external step (#227): done outside forge by its owner. While it waits: who, since when, what counts as done,
+  // and the command that marks it done. Once done: the evidence it was marked done with.
+  function externalSection(host, ctx, task) {
+    const x = task.external || {}, done = x.done || null;
+    const s = section(host, done ? 'External step: done' : 'Waiting on a person');
+    if (!done) muted(s, 'forge does not run this step. Its dependents start once its owner marks it done.');
+    fields(s, [['Owner', x.owner || '—'], ['Done when', x.done_when || '—'],
+      ['Waiting since', !done && num(x.since) !== null ? new Date(x.since * 1000).toLocaleString() : undefined],
+      ['Evidence', done ? done.evidence : undefined, true], ['Done by', done ? done.by || undefined : undefined]]);
+    if (done || ctx.run.kind === 'solo') return;
+    const plan = ctx.run.path ? shellWord(ctx.run.path) : '<plan>';
+    const text = `forge control done ${plan} ${shellWord(task.id)} --evidence "…"`;
+    const copy = el('button', 'Copy command'); copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; }
+      catch (_) { copy.textContent = 'Copy failed: select the command instead'; }
+    });
+    const line = el('div', undefined, 'waiting-cmd');
+    line.append(el('pre', text, 'cmd'), copy);
+    s.append(line);
   }
   function waitingSection(host, ctx, task) {
     const s = section(host, 'Waiting for you');
@@ -927,6 +948,82 @@ window.ForgePanel = (() => {
     U.controlsEnabled().then(on => { if (!on && box.isConnected) box.remove(); if (!on && !waiting.length && s.isConnected) s.remove(); });
   }
 
+  // the screens the repo's .forge/screenshots captured on the merged commit (#267): seen while the run goes on,
+  // so a person can still ask for a change (a follow-up task, or a note for a task that has not started)
+  function screenshotsSection(host, ctx, task, detail) {
+    const shots = detail.data && detail.data.screenshots;
+    if (!shots) return;
+    const s = section(host, 'Screenshots');
+    const images = list(shots.images), n = images.length;
+    const state = shots.status === 'running' ? 'Capturing on the merged commit…'
+      : shots.status === 'ok' ? `${n} captured after the merge`
+      : `The capture ${shots.status === 'timeout' ? 'timed out' : 'failed'}${shots.reason ? ': ' + shots.reason : ''}${n ? ` (${n} kept)` : ''}. The task stays merged; see screenshots/hook.log in the task dir.`;
+    muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+    if (!n) return;
+    const grid = el('div', undefined, 'shots');
+    for (const img of images) {
+      const src = `/api/runs/${encodeURIComponent(ctx.run.key)}/tasks/${encodeURIComponent(task.id)}/screenshots/${encodeURIComponent(img.file)}?v=${encodeURIComponent(String(shots.ended || ''))}`;
+      const width = img.width === null || img.width === undefined ? null : typeof img.width === 'number' ? img.width + 'px' : String(img.width);
+      const label = [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
+      const fig = el('figure', undefined, 'shot');
+      const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const pic = el('img'); pic.src = src; pic.alt = label; pic.loading = 'lazy';
+      pic.addEventListener('error', () => fig.replaceChildren(el('figcaption', `${label}: the image is not available here`, 'muted')), { once: true });
+      a.append(pic); fig.append(a, el('figcaption', label));
+      grid.append(fig);
+    }
+    s.append(grid);
+  }
+
+  // one figure per captured image; `folder` is where the task dir keeps it (#267, #272)
+  function shotGrid(ctx, task, folder, images, version, label) {
+    const grid = el('div', undefined, 'shots');
+    for (const img of images) {
+      const src = `/api/runs/${encodeURIComponent(ctx.run.key)}/tasks/${encodeURIComponent(task.id)}/${folder}/${encodeURIComponent(img.file)}?v=${encodeURIComponent(String(version || ''))}`;
+      const text = label(img);
+      const fig = el('figure', undefined, 'shot');
+      const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const pic = el('img'); pic.src = src; pic.alt = text; pic.loading = 'lazy';
+      pic.addEventListener('error', () => fig.replaceChildren(el('figcaption', `${text}: the image is not available here`, 'muted')), { once: true });
+      a.append(pic); fig.append(a, el('figcaption', text));
+      grid.append(fig);
+    }
+    return grid;
+  }
+
+  function shotLabel(img) {
+    const width = img.width === null || img.width === undefined ? null : typeof img.width === 'number' ? img.width + 'px' : String(img.width);
+    return [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
+  }
+
+  // what the reviewer of a UI task saw (#272): this attempt and its base, captured outside the sandboxes,
+  // beside the brief's reference images; and the capture the implementer asked for during its attempt
+  function reviewScreensSection(host, ctx, task, detail) {
+    const shots = detail.data && detail.data.review_screens, asked = detail.data && detail.data.capture_request;
+    if (!shots && !asked) return;
+    const s = section(host, 'Screens in review');
+    if (shots) {
+      const after = shots.after || {}, before = shots.before || {};
+      const afterImgs = list(after.images), beforeImgs = list(before.images), refs = list(shots.references);
+      const state = shots.status === 'running' ? `Capturing attempt ${shots.attempt || ''} for its review…`
+        : afterImgs.length ? `The reviewer of attempt ${shots.attempt || '?'} saw ${afterImgs.length} capture${afterImgs.length === 1 ? '' : 's'}`
+        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See qa-screens/after.log in the task dir.`;
+      muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+      const v = shots.ended || shots.started;
+      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel)); }
+      if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'qa-screens/before', beforeImgs, v, shotLabel)); }
+      else if (afterImgs.length && before.status && before.status !== 'running') muted(s, `No capture of the base${before.reason ? ': ' + before.reason : ''}.`);
+      if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'qa-screens/reference', refs, v, r => r.note || r.path || r.file)); }
+      for (const miss of list(shots.missing_references)) muted(s, `Reference ${miss.path || '?'} not shown: ${miss.reason || 'not found'}.`);
+    }
+    if (asked) {
+      const imgs = list(asked.images);
+      s.append(el('h4', `The implementer asked to see it (attempt ${asked.attempt || '?'})`));
+      muted(s, `${asked.request ? '“' + asked.request + '” · ' : ''}${asked.status === 'ok' ? imgs.length + ' captured' : asked.status === 'running' ? 'capturing…' : 'the capture ' + (asked.status === 'timeout' ? 'timed out' : 'failed') + (asked.reason ? ': ' + asked.reason : '')}`);
+      if (imgs.length) s.append(shotGrid(ctx, task, 'capture-request', imgs, asked.ended, shotLabel));
+    }
+  }
+
   function taskView(host, ctx, task) {
     const run = ctx.run, now = ctx.now, solo = run.kind === 'solo';
     const detail = lazy(ctx, `/api/runs/${encodeURIComponent(run.key)}/tasks/${encodeURIComponent(task.id)}`, run.updated);
@@ -955,9 +1052,12 @@ window.ForgePanel = (() => {
     head.append(chips);
     const dl = diffLink(ctx, solo ? 'View the diff →' : 'View its diff, findings pinned to their lines →', { kind: 'task', task: task.id, source: 'current' }); if (dl) head.append(dl);
     host.append(head);
-    if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
+    if (task.external) externalSection(host, ctx, task);
+    else if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
+    if (!solo) screenshotsSection(host, ctx, task, detail);
+    if (!solo) reviewScreensSection(host, ctx, task, detail);
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);
@@ -977,6 +1077,8 @@ window.ForgePanel = (() => {
       const cause = RM.causeLabel(m.cause);
       ms.append(el('p', `moved sideways: ${display(m.role)} ${display(m.from)} → ${display(m.to)}${cause ? ` (${cause})` : ''} · attempt ${display(m.attempt)} · ${time(m.at)}`, 'muted'));
     }
+    // its agent per role and its own forced and blocked skills (#239), read-only: the controls change them
+    if (!solo && window.ForgeSkillsInfo && detail.data && detail.data.agents) window.ForgeSkillsInfo.taskSection(host, detail.data.agents);
     controlsSection(host, ctx, task);
 
     // timings
@@ -1089,6 +1191,8 @@ window.ForgePanel = (() => {
     if (!e) { loading(host, entry, 'this execution'); return; }
     const ms = section(host, 'Model');
     fields(ms, modelFields(e.model));
+    // the agent and skills it ran with (#239): what was given, how, what the harness said it loaded, what was blocked
+    if (window.ForgeSkillsInfo && entry.data && entry.data.skills) window.ForgeSkillsInfo.attemptSection(host, entry.data.skills);
     const ts = section(host, 'Timings');
     const running = e.state === 'running';
     fields(ts, [['Started', time(e.started)], ['Ended', running ? 'running' : time(e.ended)], ['Duration', RM.fmtDur(e.duration_s ?? (running && num(e.started) !== null ? now - e.started : null))],

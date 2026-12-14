@@ -52,13 +52,14 @@ WATCHED = (
     'verification.retry.log', 'verification.flaky', 'verification.coverage.txt',
     'verification.jev.json', 'verification.runs.tsv', 'verification.commit', 'verification.fingerprint',
     'verification.lanes.json', 'results.tsv',
-    'prereview.failed', 'bounced', 'message.failed', 'needs_input.md', 'lateral.tsv',
+    'prereview.failed', 'bounced', 'message.failed', 'cutoff.failed', 'needs_input.md', 'lateral.tsv',
     'decision.md', 'decisions.tsv', 'ledger.tsv',
     'prompt.md', 'approach.md', 'prompt.dispatched', 'approach.dispatched', 'stale.diff',
 )
 
 # The markers of an attempt forge sent back without a review, and the kind each one records.
-SENT_BACK = (('prereview.failed', 'prereview'), ('bounced', 'bounce'), ('message.failed', 'message'))
+SENT_BACK = (('prereview.failed', 'prereview'), ('bounced', 'bounce'), ('message.failed', 'message'),
+             ('cutoff.failed', 'cutoff'))
 
 _VERDICT = re.compile(r'^FORGE_VERDICT: (PASS|FAIL)([ \t]+(—|–|-)( .*)?)?[ \t]*$')
 _LEARNING = re.compile(r'^\s*FORGE_LEARNING:\s*(.+)$')

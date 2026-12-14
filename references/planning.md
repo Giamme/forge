@@ -24,7 +24,9 @@ The planner is instructed to read only and uses QA permission flags. These flags
 Ask it for the approach only: in a decomposed run, `tasks.tsv` rows plus a few lines of
 approach per task; in a single-task run, just the approach. Ask too for tasks small enough to
 pass on a first attempt, each ending its prompt with an `## Acceptance criteria` section of
-checks the reviewer can verify; see [task size](decompose.md#task-size-and-acceptance-criteria). Write each task's approach to
+checks the reviewer can verify, and, for a task about timeouts, parsing or an input format, an
+`## Out of scope` section listing the cases it need not handle (reviewers do not block on them);
+see [task size](decompose.md#task-size-and-acceptance-criteria). Write each task's approach to
 `tasks/<id>/approach.md`, where the runner picks it up for both the dwarf and qa.
 
 If `plan` exits 4 (the prompt or coverage gate is `on` and sent work back), read
@@ -60,7 +62,8 @@ the request verbatim, the decomposition rules and the reply format. The rules ar
 [decompose.md](decompose.md) plus: one task is a valid answer; a pure chain is worse than one
 task (prefer parallel branches); never two tasks on one file unless a dep orders them; a
 single-file deliverable is split by module, each task owning its own source file, with one final
-low-difficulty task assembling the required file; each task prompt ends with `## Acceptance
+low-difficulty task assembling the required file (a module task told to run the build is told not
+to commit its output); each task prompt ends with `## Acceptance
 criteria` and never asks for the whole suite. A planner you dispatch by hand (above) can be
 given this same prompt file as `--prompt-file`.
 

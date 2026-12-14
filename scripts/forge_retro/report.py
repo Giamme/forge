@@ -8,6 +8,12 @@ tasks that failed the same way under different worktree paths are one pattern.
 Who can fix a pattern is decided after that merge. Notes that name different owners stay
 one pattern: the majority `fixable_by` is the group, and a tie is unsure.
 `forge retro report` writes the file atomically.
+
+A forge pattern that `forge retro issues --apply` already filed, commented or skipped for this
+run is listed in `retro/handled.jsonl` (#274). The report marks it, and `forge_pending` counts
+the forge patterns that are not, which is what the end-of-run line offers to file. A note from
+deep mode (`source: deep`, #275) says so, and `retro/signs.json`, when deep mode wrote it, adds
+the warning signs and what became of them.
 """
 from __future__ import annotations
 
@@ -91,6 +97,7 @@ _HEX = re.compile(r'(?<![0-9a-f])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?![0-9a-f])')
 _NUMBER = re.compile(r'\d+')
 
 EMPTY = "Nothing got in the agents' way in this run.\n"
+HANDLED = 'handled.jsonl'
 
 
 def normalise(text: str) -> str:
@@ -155,18 +162,51 @@ def build(plan) -> dict:
     rows = _task_rows(plan)
     run_models = _run_models(rows, notes)
     earlier = _earlier_index(_current_ids(plan))
-    grouped = _patterns(notes, len(rows), run_models, earlier)
+    grouped = _patterns(notes, len(rows), run_models, earlier, handled_keys(plan))
     groups = []
     for key, title in GROUPS:
         if grouped[key]:
             groups.append({'id': key, 'title': title, 'patterns': grouped[key]})
-    return {
+    document = {
         'empty': not notes and not malformed,
         'tasks': len(rows),
         'models': run_models,
         'groups': groups,
         'malformed': malformed,
+        'forge_pending': sum(1 for item in grouped['forge'] if not item.get('handled')),
     }
+    signs = _signs_section(plan)
+    if signs is not None:
+        document['signs'] = signs
+        if signs['found']:
+            document['empty'] = False
+    return document
+
+
+def handled_keys(plan) -> dict:
+    """pattern key -> the last choice `forge retro issues --apply` recorded for it in this run."""
+    found = {}
+    for line in _text(Path(plan) / 'retro' / HANDLED).splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        key, choice = item.get('key'), item.get('choice')
+        if (isinstance(key, list) and len(key) == 3 and all(isinstance(part, str) for part in key)
+                and isinstance(choice, str) and choice):
+            found[tuple(key)] = choice
+    return found
+
+
+def _signs_section(plan: Path):
+    """Deep mode's warning signs, or None when no check was saved for this plan."""
+    try:
+        from forge_retro import signs as retro_signs
+        return retro_signs.summary(plan)
+    except Exception:
+        return None
 
 
 def render(document: dict) -> str:
@@ -180,6 +220,9 @@ def render(document: dict) -> str:
         for pattern in group['patterns']:
             out.extend(_render_pattern(pattern))
             out.append('')
+    signs = document.get('signs') or {}
+    if signs.get('found'):
+        out.extend(_render_signs(signs))
     malformed = document.get('malformed') or []
     if malformed:
         noun = 'note' if len(malformed) == 1 else 'notes'
@@ -237,7 +280,7 @@ def _owner(notes) -> str:
     return 'unsure'
 
 
-def _patterns(notes, task_total, run_models, earlier) -> dict:
+def _patterns(notes, task_total, run_models, earlier, handled=None) -> dict:
     order = []
     buckets = {}
     for note in notes:
@@ -249,8 +292,10 @@ def _patterns(notes, task_total, run_models, earlier) -> dict:
     grouped = {key: [] for key, _title in GROUPS}
     for key in order:
         owner = _owner(buckets[key])
-        grouped[owner].append(
-            _pattern(buckets[key], task_total, run_models, earlier, owner))
+        item = _pattern(buckets[key], task_total, run_models, earlier, owner)
+        if owner == 'forge' and handled and key in handled:
+            item['handled'] = handled[key]
+        grouped[owner].append(item)
     for items in grouped.values():
         items.sort(key=lambda item: (
             -item['tasks_hit'], item['summary'].lower(), item['type'], item['command'] or ''))
@@ -262,8 +307,10 @@ def _pattern(notes, task_total, run_models, earlier, group_id) -> dict:
     seen = set()
     models, harnesses = [], []
     verified = claimed = 0
-    blocking = False
+    blocking = deep = False
     for note in notes:
+        if note.get('source') == 'deep':
+            deep = True
         task = _text_field(note.get('task'))
         if task and task not in seen:
             seen.add(task)
@@ -282,7 +329,7 @@ def _pattern(notes, task_total, run_models, earlier, group_id) -> dict:
     kind = representative.get('type') if representative.get('type') in TYPES else 'other'
     specific = models[0] if len(run_models) >= 2 and len(models) == 1 else None
     key = _pattern_key(representative)
-    return {
+    found = {
         'type': kind,
         'summary': _summary(notes, representative),
         'command': _command(representative),
@@ -299,6 +346,9 @@ def _pattern(notes, task_total, run_models, earlier, group_id) -> dict:
         'model_specific': specific,
         'fix': _fix(kind, harnesses) if group_id == 'user' else None,
     }
+    if deep:
+        found['deep'] = True
+    return found
 
 
 def _representative(notes) -> dict:
@@ -359,6 +409,8 @@ def _render_pattern(pattern: dict) -> list:
     if pattern['model_specific']:
         bits.append('possibly specific to %s, not forge' % pattern['model_specific'])
     out.append('. '.join(bits) + '.')
+    if pattern.get('deep'):
+        out.append("Found by deep mode's check of the run's records.")
     earlier = pattern['earlier_runs']
     if earlier == 1:
         earlier_text = 'and 1 earlier run'
@@ -372,6 +424,43 @@ def _render_pattern(pattern: dict) -> list:
         out.append('')
         out.append('Fix: ' + pattern['fix']['action'])
         out.append(pattern['fix']['why'])
+    if pattern.get('handled'):
+        out.append('')
+        out.append('Already answered for this run: %s.' % _handled_word(pattern['handled']))
+    return out
+
+
+def _handled_word(choice: str) -> str:
+    if choice == 'new':
+        return 'filed as a new issue'
+    if choice.startswith('comment:'):
+        return 'added as a comment on #%s' % choice.split(':', 1)[1]
+    return 'skipped'
+
+
+def _render_signs(signs: dict) -> list:
+    """Deep mode's section: the counts, then each sign with its record and its outcome."""
+    out = ['## Warning signs (deep mode)', '']
+    out.append('%d found, %d reviewed, %d left out by the limit of %d.' % (
+        signs['found'], signs['reviewed'], signs['left_out'], signs['limit']))
+    out.append('A sign is a clue from the run\'s records, not a finding. Only a reviewed sign '
+               'that cites a record becomes a note.')
+    out.append('')
+    for sign in signs.get('signs') or []:
+        where = sign.get('task') or 'the run'
+        if sign.get('attempt') is not None:
+            where += ', attempt %s' % sign['attempt']
+        line = '- `%s` (%s): %s Record: `%s`.' % (sign['id'], where, sign.get('detail') or sign['kind'],
+                                                  sign.get('record') or '-')
+        outcome = sign.get('outcome')
+        if outcome:
+            line += ' Reviewed: %s.' % outcome
+        elif sign.get('left_out'):
+            line += ' Left out by the limit.'
+        else:
+            line += ' Not reviewed yet.'
+        out.append(line)
+    out.append('')
     return out
 
 

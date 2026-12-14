@@ -234,6 +234,12 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.decide()['default_profile'], 'balanced')   # back to the built-in itself
         self.assertEqual(self.setup('set', 'ui', 'maybe').returncode, 2)
         self.assertEqual(self.setup('set', 'memory', 'off').returncode, 2)   # not in a repository
+        # #275: retro is off, on or deep.
+        done = self.setup('set', 'retro', 'deep')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.decide()['features']['retro'], 'deep')
+        self.assertEqual(self.show()['answers']['retro'], 'deep')
+        self.assertEqual(self.setup('set', 'retro', 'loud').returncode, 2)
 
     # ------------------------------------------------------------------------------- memory
 

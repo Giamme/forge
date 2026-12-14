@@ -64,6 +64,14 @@ run goes on, with the same exit code.
 - **Memories** (Projects): each learning's state, as `forge memory learnings` reports it.
   *Forget selected* dry-runs `forge memory forget` on the checkout shown (`--actor ui`), then
   confirms with the learnings and the `memory.md` lines that go.
+- **Skills and agents:** the Skills screen is `forge skills list`'s matrix (which harness loads each skill,
+  where it came from) with *Rescan*, *Update* and *Remove*, and a *Marketplace* tab that installs a skill after a
+  dry run naming every folder it would write. The Agents screen lists your agents and a repository's, edits
+  them (skills picked from the catalogue) and deletes them. A plan's Controls set a task's agent per role, force
+  or block single skills as chips, and give every not-started task of a difficulty an agent
+  (`forge control agent`, `skills`, `agents`); the inspector shows what each attempt really loaded, a blocked
+  skill as blocked. Each change is one `forge skills`, `forge agents` or `forge control` call, confirmed first.
+  See [skills and agents](../docs/skills-and-agents.md#in-forge-ui).
 - **Settings:** `forge config show` in one view: the registry, decision-model gates (each says what it does, when, what it sends and what `on` changes, and **How to set this up** opens a setup guide), profiles,
   the per-repo files, the dataset and `FORGE_*` variables, with edits where the server can write.
 - **Export a run:** one HTML file to share that opens without forge-ui; prompts, diffs, reports
@@ -90,6 +98,12 @@ run goes on, with the same exit code.
   output, or why a task waits (dependencies, shared files, no free slot, a drain or stop, an
   infrastructure pause with its countdown, the retry policy's stop and its split). The run
   inspector says what the scheduler is doing.
+- **Waiting on a person:** an [external step](decompose.md#external-steps) at `EXTERNAL` is
+  labelled "waiting on a person" (the lamp class stays `EXTERNAL`, drawn like `NEEDS_INPUT`, never
+  a failure). Its inspector shows its owner, its done-when line, since when it waits and a
+  `forge control done <plan> <id> --evidence "…"` command to copy (the page does not run it); once
+  done, the evidence and who gave it. The run summary carries `waiting_on` (id, owner, done_when,
+  since) while a step waits.
 - **Groups:** when the run has `groups.tsv`, the run page shows a Groups block. Each row is the
   title, the goal or "(no goal)", "one review" or "per-task review", the reviewer, and the
   member chips. A `review=group` row also shows its status, round and implicated members, and

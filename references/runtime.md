@@ -45,6 +45,8 @@ class means for a recovery (scope, first move, what to do without a peer).
 - `provider_down`: one provider failing while the connection works (bad gateway, service unavailable, gateway time-out, HTTP 502/503/504).
 - `network`: local connectivity (ECONNRESET and similar codes, getaddrinfo, connection refused or reset, fetch failed, name resolution, certificate).
 - `empty`: exit 0 with no final answer. `cancelled`: the CLI stopped a working model to ask for approval.
+  An implementer whose run ended at its output limit is not `empty` (#277): `forge-runtime.py cutoff LOG
+  HARNESS` names the limit, dispatch writes it to `dwarf.cutoff`, and the attempt is a failed one.
 
 The order is auth > usage_limit > budget > capacity > rate_limit > provider_down > network, and
 the first class with a matching phrase wins. A usage-limit message that also mentions credits

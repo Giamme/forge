@@ -130,7 +130,7 @@ plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt
 
 # Per-plan option files carried to a derived plan. The cost-bearing choices a user made
 # for this plan apply to the plan made from it; `planner` does not (nothing plans again).
-PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa shadow_qa shadow_rate explore escalate_after retry_per_model dwarf-routing.json fractal-routing.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after"
+PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa shadow_qa shadow_rate explore escalate_after retry_per_model dwarf-routing.json fractal-routing.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after agents.json"
 
 # --- plan --after: a plan that starts from another plan's integration branch (#143) -------
 # $PLAN/after holds the previous plan's absolute path; $PLAN/integration.base the commit its work
@@ -230,7 +230,13 @@ plans_chain_early() {
   prid="$(head -1 "$prev/run_id")"
   for id in $(all_ids "$prev/tasks.tsv"); do
     st="$(task_status "$prev" "$id")"
-    [ "$st" = MERGED ] || bad="${bad:+$bad, }$id ($st)"
+    [ "$st" != MERGED ] || continue
+    # An external step (#227), a sign-off say, names its owner and what it waits for.
+    if [ "$(field "$prev/tasks.tsv" "$id" dwarf)" = external ]; then
+      bad="${bad:+$bad, }$id ($st, an external step: $(python3 "$SKILL_DIR/scripts/forge_external.py" describe "$prev" "$id" 2>/dev/null); mark it done with forge control done $prev $id --evidence ...)"
+    else
+      bad="${bad:+$bad, }$id ($st)"
+    fi
   done
   [ -z "$bad" ] || die "plan $prid is not finished: not merged yet: $bad" 2
   ibr="forge/$prid-integration"
@@ -615,6 +621,95 @@ do_accept() {
     fi
   fi
   return 0
+}
+
+# --on-decision accept (#263): a task that stopped for a decision (or, from the scheduler, a FAIL with
+# no retry left) when nobody is there to decide. Its last reviewed attempt is accepted as `accept`
+# would, with the reviewer's findings as known issues, and marked PASS for the caller to merge (the
+# scheduler, or `retry`, merges a PASS the way it merges any). Refused, leaving the task as it was,
+# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), the reviewed work is
+# exactly what is on disk, and the tests it affects (.forge/verify-subset) do not fail. 0 when accepted.
+forge_policy_accept() { # forge_policy_accept <plan> <id>
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n
+  forge_on_decision_has "$PLAN" accept || return 1
+  [ ! -s "$tdir/sub.waiting" ] || return 1
+  st="$(task_status "$PLAN" "$id")"
+  case "$st" in
+    NEEDS_DECISION)
+      case "$(decision_from "$tdir")" in FAIL|UNKNOWN) ;; *) return 1 ;; esac
+      why="it stopped for a decision ($(sed -n '1s/^reasons: //p' "$tdir/decision.md" 2>/dev/null))" ;;
+    FAIL) why="it failed review with no automatic retry left" ;;
+    *) return 1 ;;
+  esac
+  case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *)
+    note "$id: --on-decision accept: no reviewer verdict on its last attempt to accept; it stays $st"; return 1 ;;
+  esac
+  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
+  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  wt="$(cat "$PLAN/wt_root")/$id"; br="forge/$run_id/$id"
+  if [ ! -s "$tdir/reviewed.commit" ] || [ ! -s "$tdir/source.fingerprint" ] || [ ! -e "$wt/.git" ] \
+     || [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" != "$(cat "$tdir/reviewed.commit")" ] \
+     || [ "$(forge_fingerprint "$wt" 2>/dev/null)" != "$(cat "$tdir/source.fingerprint")" ]; then
+    note "$id: --on-decision accept: its work changed since its last review, so there is no reviewed attempt to accept; it stays $st"
+    return 1
+  fi
+  sha="$(cat "$tdir/reviewed.commit")"
+  # Nobody reads the findings before this merge, so the tests the attempt affects must still pass: an
+  # attempt that breaks one (balqa's pandas-ai, whose last attempt broke an existing test) waits for a
+  # person instead. Needs .forge/verify-subset; without it the end-of-run verification is the check.
+  if ! forge_accept_tests "$PLAN" "$tdir" "$REPO" "$sha"; then
+    if [ -f "$tdir/decision.md" ] && ! grep -q '^## Not accepted unattended' "$tdir/decision.md"; then
+      { echo; echo "## Not accepted unattended"; echo
+        echo "--on-decision accept did not merge the last reviewed attempt: the tests it affects fail on it and pass on its base."
+        echo "See tasks/$id/accept.tests.md."; } >> "$tdir/decision.md"
+    fi
+    note "$id: --on-decision accept: the tests this attempt affects fail on it and pass on its base, so forge does not accept it (see $tdir/accept.tests.md); it stays $st"
+    return 1
+  fi
+  attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
+  when="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+  body="$(plans_reviewer_text "$tdir" FAIL)"
+  n="$(printf '%s\n' "$body" | grep -c '^- ')"
+  {
+    if [ -s "$tdir/known_issues.md" ]; then cat "$tdir/known_issues.md"; echo; fi
+    echo "## Accepted by forge's unattended policy (--on-decision accept), not by a person"
+    echo
+    echo "Why: $why, and nobody was there to decide."
+    echo "Accepted on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
+    echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+    echo
+    [ -z "$body" ] || printf '%s\n' "$body"
+    [ "$n" != 0 ] || { echo; echo "- [FAIL] the reviewer left no itemised findings; read tasks/$id/qa.last"; }
+  } > "$tdir/.known_issues.new" && mv "$tdir/.known_issues.new" "$tdir/known_issues.md" \
+    || { rm -f "$tdir/.known_issues.new"; note "$id: --on-decision accept: could not write known_issues.md; it stays $st"; return 1; }
+  {
+    echo "task=$id"
+    echo "status=FAIL"
+    echo "reason=--on-decision accept: $why"
+    echo "by=forge"
+    echo "policy=on-decision"
+    echo "at=$when"
+    echo "epoch=$(date +%s)"
+    echo "attempt=$attempt"
+    echo "reviewed_commit=$sha"
+  } > "$tdir/accepted.by"
+  forge_dataset_event decision --dir "$PLAN" --task "$id" --set choice=accept --set "reason=--on-decision accept: $why" \
+    --set "attempt=$attempt" --set by=auto
+  rm -f "$tdir/decision.md" "$tdir/decision.from"
+  echo PASS > "$tdir/status"
+  note "$id: accepted by --on-decision accept ($why); its reviewer's findings are known issues in $tdir/known_issues.md"
+  return 0
+}
+
+# Whether --on-decision accepted a task of <plan> since <epoch> (this run's start).
+forge_policy_accepted_since() { # forge_policy_accepted_since <plan> <epoch>
+  local id at
+  for id in $(all_ids "$1/tasks.tsv"); do
+    grep -qx 'by=forge' "$1/tasks/$id/accepted.by" 2>/dev/null || continue
+    at="$(sed -n 's/^epoch=//p' "$1/tasks/$id/accepted.by" | head -1)"
+    awk -v at="${at:-0}" -v since="${2:-0}" 'BEGIN { exit !(at + 0 >= int(since + 0)) }' && return 0
+  done
+  return 1
 }
 
 # --- combine --------------------------------------------------------------------

@@ -25,7 +25,7 @@ SKILL = Path(__file__).resolve().parent.parent
 
 # CLI names that are not model versions: the CLI maps them to its current model of that family.
 MOVING_NAMES = {'opus': 'Opus', 'sonnet': 'Sonnet', 'haiku': 'Haiku', 'fable': 'Fable'}
-NOT_MODELS = ('', '-', 'UNASSIGNED', 'script')
+NOT_MODELS = ('', '-', 'UNASSIGNED', 'script', 'external')
 
 
 def registry_rows(path=None) -> list:

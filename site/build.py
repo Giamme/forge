@@ -35,6 +35,7 @@ DOCS_NAV = [
     ]),
     ("The run", [
         ("models", "Models and CLIs"),
+        ("skills-and-agents", "Skills and agents"),
         ("parallel-runs", "Parallel runs"),
         ("brief", "Questions before a task"),
         ("reviews", "Reviews and retries"),

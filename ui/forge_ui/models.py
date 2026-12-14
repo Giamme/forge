@@ -331,7 +331,7 @@ def _facts(path, summary, root):
             explored, propensity = _route(rd, base)
             # A scripted task (#142) ran a command, not a model: its attempts are no implementer's result.
             # Its reviews still count for the reviewer.
-            scripted = task['dwarf'] == 'script'
+            scripted = task['dwarf'] in ('script', 'external')
             tasks.append(dict(base_row, task=task['id'], kind='plan', difficulty=task['difficulty'] or None,
                               explored=explored, propensity=propensity, final_status=task['status'],
                               accepted=reader._nonempty(rd, base + '/accepted.by'),

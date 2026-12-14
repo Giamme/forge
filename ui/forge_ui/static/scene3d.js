@@ -177,7 +177,7 @@ export async function createStage(host, cb = {}) {
     const parts = [r.kind === 'solo' ? (Object.keys(c)[0] || 'solo') : `${merged}/${total} done`];
     if (running) parts.push(`${running} running`);
     if (bad) parts.push(`${bad} failed`);
-    const waiting = (c.NEEDS_INPUT || 0) + (c.NEEDS_DECISION || 0);
+    const waiting = (c.NEEDS_INPUT || 0) + (c.NEEDS_DECISION || 0) + (c.EXTERNAL || 0);
     if (waiting) parts.push(`${waiting} waiting for you`);     // not in the failed count: each waits for the user
     const reviewStatus = RM.runReviewStatus(r);
     if (reviewStatus) parts.push(`review ${reviewStatus}`);

@@ -667,8 +667,9 @@ final_review_for_integrate() { # <plan> <parent> <candidate_sha> <candidate> <ou
 # --- the subcommand ----------------------------------------------------------------------
 do_review() {
   local PLAN="${1:?review needs a plan dir}"; shift
-  local qa_arg="" yolo_given="" routput=summary
+  local qa_arg="" yolo_given="" routput=summary thr_given=""
   while [ $# -gt 0 ]; do
+    [ "$1" != --qa-threshold ] || thr_given="${2:-}"
     case "$1" in
       --qa)         qa_arg="${2:?--qa needs a spec}"; shift 2 ;;
       --yolo-qa)    yolo_given=1; shift ;;
@@ -724,6 +725,15 @@ do_review() {
        echo "'forge-parallel.sh retry $PLAN <task-id>' for a task that is not MERGED; then review again." ;;
     8) echo "Nothing was judged and nothing was changed. Fix the cause, then run again:"
        echo "  forge-parallel.sh review $PLAN" ;;
+  esac
+  # --qa-threshold is a plan option: it stays in $PLAN/qa_threshold and gates the plan's later
+  # task reviews too, not only this one (#226).
+  case "$thr_given" in
+    ''|default) ;;
+    *) echo
+       echo "Note: --qa-threshold $thr_given was saved in $PLAN/qa_threshold, so it now also applies to this"
+       echo "plan's next task reviews (run, retry), not only to this review. To go back to the default ($FORGE_QA_THRESHOLD_DEFAULT):"
+       echo "  forge control set $PLAN qa-threshold default   (or pass --qa-threshold default to the next run)" ;;
   esac
   return "$rc"
 }

@@ -5,7 +5,8 @@
       Everything a new session, or another harness, needs to carry a run on, in one output:
       the run, the choices it was launched with, whether a scheduler lives, each task (and under
       a task that was split, its subtasks with the sub-plan dir they are tasks of), what
-      needs a person, the last human changes, tasks left RUNNING by a dead scheduler, the
+      needs a person, the screenshots captured after a UI task merged (#267), the last human
+      changes, tasks left RUNNING by a dead scheduler, the
       handoff notes and driver, and the exact commands to run next.
       With no RUN_DIR it picks --repo's (default: this checkout's) newest run that is live or
       has a task not MERGED, from forge's run registry.
@@ -69,6 +70,7 @@ import time
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+import forge_external  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
@@ -88,7 +90,7 @@ OPTION_FILES = (
     'reviewer_session_tasks', 'implementer_session', 'fast', 'pre_review_tests', 'pre_review_parallel',
     'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd', 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa',
     'shadow_qa', 'shadow_rate', 'explore', 'escalate_after', 'retry_per_model', 'fail_first',
-    'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json',
+    'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json', 'agents.json',
     # What a plan made before forge 0.23 has instead (forge_legacy.py): its tier pools and its Fractal choice.
     'fractal-routing.json', 'fractal-selection.json',
     'qa-routing.json', 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
@@ -281,8 +283,34 @@ def tasks_section(plan):
         else:
             words = (plan.read(f'tasks/{task}/status') or '').split()
             status = words[0] if words else 'PENDING'
-        rows.append(dict(id=task, status=status, dwarf=(cols[4].strip() or None) if len(cols) > 4 else None))
+        row = dict(id=task, status=status, dwarf=(cols[4].strip() or None) if len(cols) > 4 else None)
+        # The task's own agent and skill changes (#238, #234), as `forge control agent` and `skills` left them.
+        for key, name in (('agent', 'agent'), ('skills', 'skills')):
+            lines = [x.strip() for x in (plan.read(f'tasks/{task}/{name}') or '').splitlines() if x.strip()]
+            if lines:
+                row[key] = ' '.join(lines)
+        rows.append(row)
     return rows
+
+
+def screenshots_section(plan, tasks):
+    """What .forge/screenshots captured after each UI task merged (#267), newest first: the driving session
+    relays these to the person, who can still ask for changes while the run goes on."""
+    found = []
+    for task in tasks:
+        rel = f'tasks/{task["id"]}/screenshots'
+        index = plan.json(rel + '/index.json')
+        if index is None:
+            continue
+        images = [item for item in index.get('images') or [] if isinstance(item, dict) and isinstance(item.get('file'), str)]
+        status = index.get('status') if isinstance(index.get('status'), str) else None
+        ended = index.get('ended') if isinstance(index.get('ended'), (int, float)) and not isinstance(index.get('ended'), bool) else None
+        found.append(dict(task=task['id'], status=status, dir=str(plan.path / rel),
+                          commit=index.get('commit') if isinstance(index.get('commit'), str) else None, at=ended,
+                          reason=index.get('reason') if isinstance(index.get('reason'), str) else None,
+                          images=[str(item['file']) for item in images]))
+    found.sort(key=lambda item: -(item['at'] or float('inf')))
+    return found
 
 
 SUB_DEPTH = 8   # the depth limit of a run's decomposition tops out at 6
@@ -338,6 +366,11 @@ def needs_of(plan, tasks, now):
         if task['status'] == 'NEEDS_INPUT':
             question = plan.read(base + 'needs_input.md')
             items.append(dict(task=task['id'], kind='NEEDS_INPUT', question=question.rstrip() if question else None))
+        elif task['status'] == forge_external.STATUS:
+            # An external step (#227): done outside forge, by its owner, and marked done by hand.
+            found = forge_external.info(plan.path, task['id'])
+            items.append(dict(task=task['id'], kind=forge_external.STATUS, owner=found['owner'],
+                              done_when=found['done_when'], since=found['since']))
         elif task['status'] == 'NEEDS_DECISION':
             text = plan.read(base + 'decision.md')
             first = text.splitlines()[0].strip() if text and text.strip() else None
@@ -399,7 +432,13 @@ def driver_section(plan):
     return {key: data.get(key) for key in ('harness', 'session', 'since', 'last_seen')}
 
 
-def next_section(plan, run, scheduler, tasks, needs):
+def driver_holds(driver, now):
+    """True when a claim by a different driver than this one is refused without --take-over."""
+    return driver is not None and now - driver['last_seen'] < DRIVER_STALE_S
+
+
+def next_section(plan, run, scheduler, tasks, needs, holder=None):
+    """holder: the parsed driver record when it is recent enough to refuse a resume without --take-over."""
     here = str(plan.path)
     q = shlex.quote
     steps = []
@@ -410,13 +449,24 @@ def next_section(plan, run, scheduler, tasks, needs):
     elif open_tasks and run['kind'] == 'fractal':
         steps.append(dict(command=f'forge ui open {q(here)}', why=forge_legacy.refusal('this run')))
     elif open_tasks:
-        steps.append(dict(command=f'forge handoff resume {q(here)}', why='no scheduler is live and work is left'))
+        if holder is None:
+            steps.append(dict(command=f'forge handoff resume {q(here)}', why='no scheduler is live and work is left'))
+        else:
+            steps.append(dict(command=f'forge handoff resume {q(here)} --harness HARNESS --take-over',
+                              why=f'no scheduler is live and work is left; {held_message(holder)}, under '
+                                  f'{DRIVER_STALE_S // 3600} hours ago, so another session needs --take-over '
+                                  '(HARNESS: yours, such as claude-code or codex)'))
     for item in needs:
         # A subtask's commands name its own sub-plan dir (#153).
         where, name = q(item.get('plan') or here), item.get('path') or item['task']
         verb = f'forge control retry {where} {q(item["task"])}' if live else f'{PARALLEL} retry {where} {q(item["task"])}'
         if item['kind'] == 'NEEDS_INPUT':
             steps.append(dict(command=verb + ' --answer "…"', why=f'answer the question of {name}'))
+        elif item['kind'] == forge_external.STATUS:
+            steps.append(dict(command=f'forge control done {where} {q(item["task"])} --evidence "…"',
+                              why=f'{name} is an external step for {item["owner"] or "its owner"}: once '
+                                  f'{forge_external.one_line(item["done_when"] or "it is done", 160)}, mark it done '
+                                  'with a URL or a note; its dependents then start'))
         elif item['kind'] == 'NEEDS_DECISION':
             if live:
                 steps.append(dict(command=f'forge control retry {where} {q(item["task"])} --decide retry=N --reason "…" --approved',
@@ -450,8 +500,12 @@ def report(path):
         stale += [dict(task=row['id'], note='left RUNNING with no live process') for row in subtasks if row['status'] == 'RUNNING']
     out = dict(run=run, choices=choices_section(plan), flags=flags_section(plan), scheduler=scheduler, tasks=tasks,
                subtasks=subtasks,
-               needs_you=needs, changes=changes_section(plan), stale=stale, notes=notes_section(plan),
-               driver=driver_section(plan), next=next_section(plan, run, scheduler, tasks, needs))
+               needs_you=needs, screenshots=screenshots_section(plan, tasks) if kind != 'solo' else [],
+               changes=changes_section(plan), stale=stale, notes=notes_section(plan),
+               driver=driver_section(plan))
+    # The same rule claim_run refuses by, so the suggested resume is not refused (#230).
+    holder = parse_driver(plan.read('handoff.driver.json'))
+    out['next'] = next_section(plan, run, scheduler, tasks, needs, holder if driver_holds(holder, time.time()) else None)
     out['warnings'] = plan.warnings
     return out
 
@@ -485,8 +539,19 @@ def render(data):
         if run[key]:
             out.append(f'  {label:<12} {run[key]}')
     head('Launch choices')
+    flags = data['flags'] or {}
+
+    def flag_text(key, value):
+        return when(value) if key == 'at' else json.dumps(value, ensure_ascii=False)
+
     for name, value in data['choices'].items():
-        out.append(f'  {name:<24} {"(present)" if value == "" else "(unreadable)" if value is None else value}')
+        shown = "(present)" if value == "" else "(unreadable)" if value is None else value
+        if name in flags:
+            # A key in both the plan files and run.flags.json is listed once (#230), with both sources when they differ.
+            flag = flags[name]
+            if not (value is not None and value != '' and (value == flag or value == flag_text(name, flag))):
+                shown = f'{shown} (plan file); run.flags.json: {flag_text(name, flag)}'
+        out.append(f'  {name:<24} {shown}')
     if not data['choices']:
         out.append('  (no option files)')
     if data['flags'] is None:
@@ -494,8 +559,8 @@ def render(data):
                    else '  run.flags.json unreadable')
     else:
         for key, value in data['flags'].items():
-            shown = when(value) if key == 'at' else json.dumps(value, ensure_ascii=False)
-            out.append(f'  {key:<24} {shown}')
+            if key not in data['choices']:
+                out.append(f'  {key:<24} {flag_text(key, value)}')
     head('Scheduler')
     if sched['live']:
         out.append(f'  live, pid {sched["pid"]}, started {when(sched["started"])}')
@@ -519,14 +584,19 @@ def render(data):
             subtasks_of(row['id'], depth + 1)
 
     for task in data['tasks']:
-        out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}')
+        extra = ''.join(f'  {key} {task[key]}' for key in ('agent', 'skills') if task.get(key))
+        out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}{extra}')
         subtasks_of(task['id'], 1)
     if not data['tasks']:
         out.append('  (none)')
     head('Needs you')
     for item in data['needs_you']:
         name = item.get('path') or item['task']
-        if item['kind'] == 'NEEDS_INPUT':
+        if item['kind'] == forge_external.STATUS:
+            since = f' since {when(item["since"])}' if item.get('since') else ''
+            out.append(f'  {name}: EXTERNAL, waiting on {item["owner"] or "?"}{since}: '
+                       f'{forge_external.one_line(item["done_when"] or "(no done when line)", 200)}')
+        elif item['kind'] == 'NEEDS_INPUT':
             out.append(f'  {name}: NEEDS_INPUT, the question:')
             out.extend('    ' + line for line in (item['question'] or '(needs_input.md missing)').splitlines())
         elif item['kind'] == 'NEEDS_DECISION':
@@ -543,6 +613,16 @@ def render(data):
                 out.append(f'    {item["hint"]}')
     if not data['needs_you']:
         out.append('  nothing')
+    if data.get('screenshots'):
+        head('Screenshots (newest first; show them to the person, who can still ask for changes)')
+        for item in data['screenshots']:
+            count = len(item['images'])
+            line = f'  {item["task"]}: {item["status"] or "?"}, {count} image{"" if count == 1 else "s"} in {item["dir"]}'
+            if item['commit']:
+                line += f' (commit {item["commit"][:12]})'
+            out.append(line)
+            if item['reason']:
+                out.append(f'    {item["reason"]}')
     head(f'Human changes (last {CHANGES}, newest first)')
     for entry in data['changes']:
         bits = [when(entry.get('at')), str(entry.get('actor') or '?'), str(entry.get('action') or '?')]
@@ -820,7 +900,7 @@ def claim_run(plan, harness, session, take_over):
         elif previous['harness'] == harness and previous['session'] == session:
             record = {'harness': harness, 'session': session, 'since': previous['since'], 'last_seen': now}
             took_over = False
-        elif now - previous['last_seen'] < DRIVER_STALE_S and not take_over:
+        elif driver_holds(previous, now) and not take_over:
             raise Held(previous)
         else:
             record = {'harness': harness, 'session': session, 'since': now, 'last_seen': now}

@@ -1296,5 +1296,42 @@ class SideRoleTests(DispatchBase):
         self.assertEqual(self.calls(), [])
 
 
+
+class ImageTests(DispatchBase):
+    """--image (#272): a UI task's captures go to a codex reviewer that advertises the flag; nothing else changes."""
+
+    def setUp(self):
+        super().setUp()
+        self.image = self.root / 'after.png'
+        self.image.write_bytes(b'\x89PNG\r\n\x1a\nimage')
+
+    def codex_with_image_flag(self):
+        cli = self.bin / 'codex'
+        cli.write_text(fixtures.FAKE.replace('--approve-for-me --base', '--approve-for-me --image --base'))
+        cli.chmod(0o755)
+
+    def test_a_codex_reviewer_gets_each_image_before_its_other_options(self):
+        self.codex_with_image_flag()
+        result = self.dispatch('qa', 'sol', '--image', self.image, '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        cmd = self.read('qa.cmd')
+        self.assertIn(f'codex exec --image {self.image} --image {self.image} --json', cmd)
+        self.assertEqual(self.kv('qa.resolved')['images'], '2')
+
+    def test_a_codex_without_the_flag_reads_the_files_instead(self):
+        result = self.dispatch('qa', 'sol', '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('does not advertise --image', result.stdout)
+        self.assertNotIn('--image', self.read('qa.cmd'))
+        self.assertNotIn('images', self.kv('qa.resolved'))
+
+    def test_other_harnesses_and_missing_files(self):
+        result = self.dispatch('qa', 'opus', '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('--image', self.read('qa.cmd'))
+        missing = self.dispatch('qa', 'sol', '--image', self.root / 'nope.png')
+        self.assertEqual(missing.returncode, 2, missing.stdout)
+        self.assertIn('--image needs an image file', missing.stdout)
+
 if __name__ == '__main__':
     unittest.main()

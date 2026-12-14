@@ -270,6 +270,44 @@ class PlanOptionTests(unittest.TestCase):
         self.planned(p=p)
         self.assertTrue((p / 'retro' / 'notes.jsonl').is_file())
 
+    # --- retro deep (#275): off | on | deep ------------------------------------------------------
+    def retro_level_of(self, p):
+        from forge_side import retro_level
+        os.environ['XDG_CONFIG_HOME'] = self.env['XDG_CONFIG_HOME']
+        try:
+            return retro_level(p)
+        finally:
+            os.environ['XDG_CONFIG_HOME'] = dataset_isolation.CONFIG
+
+    def test_retro_deep_from_the_flag_and_the_user_setting(self):
+        p, out = self.planned('--retro=deep')
+        self.assertEqual(self.present(p), {'retro_mode': 'deep'})
+        self.assertIn("retro: deep; agents record what got in their way, and forge checks the run's records", out)
+        self.assertEqual(self.retro_level_of(p), 'deep')
+        self.assertEqual(self.settings_of(p)[0], True)    # every check for `on` accepts deep
+        # A re-plan keeps it; plain --retro still means on; --retro=off is --no-retro.
+        self.planned(p=p)
+        self.assertEqual(self.present(p), {'retro_mode': 'deep'})
+        self.planned('--retro', p=p)
+        self.assertEqual(self.present(p), {'retro_mode': 'on'})
+        self.planned('--retro=off', p=p)
+        self.assertEqual(self.present(p), {'retro_mode': 'off'})
+        self.user({'retro': 'deep'})
+        q, _ = self.planned()
+        self.assertEqual(self.present(q), {'retro_mode': 'deep'})
+        r, _ = self.planned('--retro')
+        self.assertEqual(self.present(r), {'retro_mode': 'on'})
+
+    def test_an_old_plan_and_a_bad_retro_value(self):
+        # A plan written before deep existed (`on`) reads as on, never deep.
+        p, _ = self.planned('--retro')
+        self.assertEqual(self.retro_level_of(p), 'on')
+        q = self.new_plan()
+        r = self.plan_cmd(q, '--retro=loud')
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn('--retro must be on, deep or off', r.stdout)
+        self.assertEqual(self.present(q), {})
+
     # --- no model, no plan ---------------------------------------------------------------------
     def test_brief_or_summaries_on_without_a_model_is_refused_and_leaves_no_files(self):
         cases = (

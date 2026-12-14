@@ -21,6 +21,8 @@ as if the dwarf had written it.
   <role>.settled      only when claude/openclaude stayed up on a background task after its final result and forge ended it: ended_by=grace|timeout, backend_exit=; the result stands (not a timeout)
   <role>.session      session id reported by claude, openclaude or codex; absent when the dispatch published none
   <role>.continue     only when the dispatch was asked to continue a session (a reviewer's, or an implementer's): requested=, mode=continued|failed, reason=
+  <role>.skills       only with an agent or a task's skill changes: the agent, the mode used, each skill and how it was given (native, staged, inline), what was blocked and hidden, notes; for claude also loaded= and unexpected=
+  <role>.skillset/    that attempt's skill set: linked skill folders, claude-settings.json, the arguments and environment it added; outside the worktree, rebuilt each attempt
   changes.diff        the dwarf's real diff, which is qa's input
 ```
 
@@ -78,6 +80,8 @@ A decomposed run adds:
                                        the commit and worktree fingerprint a review=group member stopped at
   tasks/<id>/settled.group             gid and round, once a group FAIL judged this member
   tasks/<id>/known_issues.md, qa.gate  findings the threshold tolerated, and the gate's decision (accept, fail or keep)
+  tasks/<id>/accept.tests.json, .md, .log
+                                       run --on-decision accept: the affected tests run before an unattended accept; .md when they failed and the task was not accepted
   sweep/plan.json, plan.md             run --sweep: the fix tasks, their findings, and every finding left out with its reason
   tasks/<id>/sweep.json                a fix task's findings (S1, S2, ...), each with its source task and key
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it
@@ -89,6 +93,10 @@ A decomposed run adds:
   tasks/<id>/qa_threshold              optional per-task blocking threshold: P0-P3, or none (P3; exempt from a looser plan threshold)
   tasks/<id>/escalations.tsv           epoch, attempt, from-spec, to-spec, source (policy|retry|pin|fallback); older rows have 4 columns
   tasks/<id>/running.tier              tier<TAB>spec<TAB>epoch: the tier the task runs in, written at each assignment (plan, escalation, pin, retry --dwarf, lateral move); the newer of it and route.jsonl's last pick counts, and neither once the task runs another spec
+  agents.json                          the agents the plan names, frozen with their skills' folders and hashes; the agent per role and tier; skills tasks force
+  tasks/<id>/agent                     the task's own agent per role (dwarf=ui, qa=-), from --task-agent or forge control agent
+  tasks/<id>/skills                    the task's forced (+S) and blocked (-S) skills, qa: or dwarf: in front for one role
+  tasks/<id>/<role>.agent.json         the agent spec of the task's current attempt (forge-dispatch.sh --agent-spec)
   tasks/<id>/escalation.pin            a human's one-shot model for the next full retry: one dwarf spec on one line
   tasks/<id>/escalation.pin.applying   the pin while a retry has claimed it; removed once the retry is recorded
   tasks/<id>/retry_findings.commit     commit the carried review judged
@@ -133,6 +141,7 @@ A decomposed run adds:
   verify_parallel                      lanes run at once (--verify-parallel; default 3)
   decomposition.json                   the split decisions of this plan's tasks: nodes (decision atomic|split|bounded, reason, by, at, limits_used); a root plan also holds limits (depth, children, nodes) and frozen
   auto_split, split_planner            present while run --auto-split is on; the planner it asks (--split-planner)
+  on_decision                          run --on-decision: stop, split, accept or split,accept (an unattended auto --approved writes split,accept)
   later.json, chain.json               the stages a planner proposed after this plan; the stage this plan is, the first and the previous plan (written by next)
   tree.slots/                          root plan only: one lock file per task the whole tree may run at once (--max-parallel)
   tasks/<id>/sub/                      the subtasks of a split task: a plan dir of its own (tasks.tsv, run_id <run>--<id>, tasks/...), plus parent.json (task, run_id, start keep|fresh, by, at, reason)

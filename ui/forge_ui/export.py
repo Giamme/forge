@@ -28,7 +28,7 @@ STATIC = server.STATIC_DIR
 # groupsview.js is the group page. It is named here before that file exists; _page skips a
 # SCRIPTS entry whose file is absent, so the export still builds.
 SCRIPTS = ('theme.js', 'icons.js', 'datatable.js', 'shell.js', 'runmodel.js', 'cloudmodel.js', 'graph.js', 'gantt.js', 'verifyview.js', 'checksview.js',
-           'briefview.js', 'groupsview.js', 'findingsactions.js', 'triageview.js', 'panel.js', 'diffview.js', 'convo.js', 'files.js', 'map3d.js', 'search.js', 'app.js')
+           'briefview.js', 'groupsview.js', 'findingsactions.js', 'triageview.js', 'skillsinfo.js', 'panel.js', 'diffview.js', 'convo.js', 'files.js', 'map3d.js', 'search.js', 'app.js')
 LEFT_OUT = {
     'uikit.js': 'write helpers and the guards that keep a poll from redrawing what a person holds; a snapshot neither writes nor polls',
     'controls.js': 'changes a live run',
@@ -41,6 +41,8 @@ LEFT_OUT = {
     'findingsview.js': 'the open-findings page dismisses findings or files them as issues',
     'worktreesview.js': 'the Worktrees screen needs /api/worktrees',
     'storageview.js': 'the Disk screen needs /api/storage',
+    'skillsview.js': 'the Skills screen needs /api/skills and the marketplace',
+    'agentsview.js': 'the Agents screen needs /api/agents',
     'projectsview.js': 'the Projects screen needs every run of the repository',
 }
 MODULES = ('iso.js', 'cloud3d.js', 'findings3d.js', 'stagectl.js', 'scene3d.js')   # bundled in dependency order

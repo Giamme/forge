@@ -46,7 +46,8 @@ be verified on its own, and never emit two tasks that must edit the same file �
 task, or add a dep. A single-file deliverable (one HTML page, one script, one notebook)
 still splits by module when it splits at all: each task owns its own source file (for
 example `src/physics.js`), and one final low-difficulty task assembles them into the
-required file. A pure chain is worse than one task: no two tasks run at once, and each
+required file. A module task told to run the build to test is also told not to commit what
+the build writes: that file is the assembling task's. A pure chain is worse than one task: no two tasks run at once, and each
 pays its own implementation and review. Prefer parallel branches; when the request allows
 none, return one task. `plan` still accepts a chain; the approval table says when one
 task would have run once. The counts are guidance, not quotas; a goal with three natural
@@ -99,7 +100,7 @@ tests	mul	medium	tests/test_calc.py	-	-	Tests for multiply()
 | `deps` | comma-list of task ids that must land first, or `-` |
 | `difficulty` | `low` \| `medium` \| `high` |
 | `files` | expected touch set, comma-separated. Drives disjointness — see below |
-| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs the executable `tasks/<id>/run` ([Scripted tasks](#scripted-tasks)) |
+| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs the executable `tasks/<id>/run` ([Scripted tasks](#scripted-tasks)); `external` is a step done outside forge ([External steps](#external-steps)) |
 | `title` | one line, shown in the approval table and the capsule |
 
 Each task also needs `tasks/<id>/prompt.md` — the implementation instruction, written the
@@ -120,7 +121,24 @@ it, so `src/routes` covers `src/routes/api.py`). Undeclared paths go into
 whether the diff went outside the task's scope and previously had no way to know. It is a
 warning and never a failure: a dwarf that genuinely had to touch one more file did the right
 thing. What it buys is that a merge `CONFLICT` two waves later arrives with its cause
-already named, instead of leaving someone to diff two branches to find out.
+already named, instead of leaving someone to diff two branches to find out. When a drifted
+path is one another task of the run declares, the run notes it and the reviewer is told
+(`Other tasks of this run declare some of them, so merging this task may conflict with
+theirs`), before the merge rather than at it. A `CONFLICT` task can be retried, live
+(`forge control retry`) or after the run: its reviewed commit is re-based on the integration
+branch, with no model when that is clean, else the implementer resolves the conflict and only
+the resolution is reviewed (see
+[Retrying](decompose-recovery.md#retrying-and-resuming-an-interrupted-run)).
+
+One kind of drift is dropped rather than reported: an edit of a file that a task depending on
+this one (directly or through others) lists, as an exact path, in its own `files`. That task
+writes the file itself, so the edit could only be overwritten by it or conflict with a sibling
+that made the same edit (two page tasks that each commit a partial build of the `index.html` an
+assemble task produces). Before the diff is captured, the runner puts such a file back to its
+content at the task's base, or removes it when the base has none, and lists it in
+`tasks/<id>/drift.dropped` (`<path>\t<owner>`). The review prompt says which files were dropped
+and why, and the run summary shows each as `<path> (dropped: owned by <owner>)`. A file that a
+later task covers only through a declared directory is still ordinary drift.
 
 `plan` resolves difficulty into concrete specs and writes them back into the `dwarf`/`qa`
 columns, so `run` never consults the routing rules. This is also what makes a gate override
@@ -271,6 +289,63 @@ changes. An unchanged command repeats the previous diff, and that retry stops: `
 `noretry`, and `The retry changed nothing: the diff is byte-identical to the previous
 attempt.` It is not reviewed again.
 
+### External steps
+
+Some steps of a program are not work forge should run: a spike that measures and merges
+nothing, a dependency choice that needs the network, a check by eye against a design board, a
+sign-off the user owns, an outward action (a live eval, a deploy, the final PR). Put such a step in
+`tasks.tsv` as a row whose `dwarf` cell is `external`, so the order between it and the tasks lives
+in the plan and not in the driving agent's notes. Use a task instead when forge can do and review the
+work; use a scripted task when the step is one exact command.
+
+The row's `qa` cell is `-` (no reviewer), its `files` is usually `-`. Its `tasks/<id>/prompt.md`
+says what the step is, and has two lines that `plan` checks, exiting 2 before anything is resolved
+when either is missing:
+
+```
+owner: user            (or agent: the agent driving forge)
+done when: the spike note says go or no-go, with the bundle size
+```
+
+`plan` keeps the row as `external` with `qa` `-`. Doctor checks no model for it, it joins no
+review group, a pool that names `external` is refused, and the approval table counts it in
+`tasks:` but in no dispatch and adds a block that lists each external step with its owner and
+done-when line.
+
+At run time the scheduler never dispatches it. Once its own deps have merged, its status is
+`EXTERNAL` (forge-ui: "waiting on a person"), `tasks/<id>/external.since` records when, and `run`
+prints
+
+```
+forge: needs you: gate EXTERNAL (owner user: the lane matches board 3) -> forge control done <plan> gate --evidence "<url or text>"
+```
+
+Its dependents wait for it. A run with nothing else to do ends, leaving them `PENDING` (not
+`BLOCKED`, and not offered for retry), and the run summary has a `waiting on a person` block with
+the owner, how long it has waited and the command. `forge handoff` lists it under Needs you with
+the same command, `forge runs` adds `waiting on <owner>: <id> (<age>)`, and forge-ui shows a
+"Waiting on a person" section in the task's inspector with a command to copy.
+
+Its owner marks it done once the work is done:
+
+```
+forge control done <plan> <id> --evidence "<url, path or what was decided>" [--by NAME]
+```
+
+(`forge-parallel.sh done` is the same command). The evidence (1 to 4000 characters) goes to
+`tasks/<id>/external.json` with `by`, `at` and the owner, the step counts as `MERGED`, and
+`results.tsv` holds `external: <evidence>` where a task holds its branch. A live run starts the
+dependents at its next pass; otherwise the next `run` does. `done` is refused for a task forge
+runs, for a step already done, and before the step's own deps have merged. `retry` and
+`forge control retry` refuse an external step, `forge control add` does not add one (plan it),
+and it never counts as an attempt.
+
+`plan --after` refuses (exit 2) to chain a plan after one that has an open external step, as it
+refuses any plan whose tasks have not all merged, and names the step, its owner, its done-when line
+and the `forge control done` command. That is how a sign-off between two plans holds the second
+one: it cannot be planned, so it cannot run, until the step is done. A spike's result note and patch go in the
+evidence (a path or URL); the patch itself comes into the run through `adopt`.
+
 ## Subtasks: a task split at any level
 
 Goal, plans, tasks and subtasks follow one rule: a node is either done as one piece or split
@@ -403,13 +478,23 @@ So:
   verification runs the suite once at the end of the run after the tasks merge (a failure is not
   attributed to a task; run `forge-parallel.sh attribute <plan-dir>` or pass `--attribute` on
   `run` to search the merge order), and naming it here makes every attempt run it.
+- When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
+  an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
+  handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans
+  are treated inside link text"). Each entry binds the reviewer: a case it covers is written
+  as a `FORGE_OUT_OF_SCOPE:` note naming the entry, never blocks, and is not a finding a retry
+  must fix. A problem no entry covers is a finding as before. Write the contract the task
+  must meet in the body and the cases it need not meet here; the reviewer decides what an
+  entry covers, so word each one as a case, not as a topic. See
+  [out of scope](../docs/reviews.md#out-of-scope-cases-in-a-brief).
 - `plan` prints an advisory block under the table naming tasks at 7,000 characters or 9
   declared files and over, with the history for their size, tasks with no acceptance
-  criteria, and tasks whose acceptance criteria ask for the whole suite (forge's
+  criteria, tasks whose acceptance criteria ask for the whole suite (forge's
   `tests/check.sh`, a bare `unittest discover`, `npm test`, `make check`, `cargo test` and the
-  like, or a command of the plan's `--verify` or the repository's `.forge/verify`). A heading
-  inside a code fence, or with nothing under it, does not count. The block never changes the
-  table or the exit code.
+  like, or a command of the plan's `--verify` or the repository's `.forge/verify`), and tasks
+  with no `## Out of scope` section whose prompt names timeouts, cancellation, parsing, Markdown,
+  an encoding or an input format (outside code spans and fenced code). A heading inside a code fence, or with nothing under it, does
+  not count. The block never changes the table or the exit code.
 
 ## Plan gates: sent back, and the block under the table
 
@@ -512,6 +597,10 @@ job is mechanical, so a small model can drive it. `auto` copies the goal verbati
 5. **Without `--approved`** it stops at the table, exits 0, and prints the `run` command.
    Nothing is dispatched after the planner. `--approved` is the user's explicit
    pre-approval: `auto` then runs, with the flags after `--`, and exits with `run`'s code.
+   Nobody is there to answer a decision stop, so it defaults to `--on-decision split,accept`
+   (pass `-- --on-decision stop` when the user wants to decide). When you report, name every
+   task the summary lists under `accepted by --on-decision accept` as merged with its
+   reviewer's findings still open; the run exits `5` for them.
 
 A `--` splits the command: flags after it go to `run`. Flags before it go to `plan`, except
 `--goal-file`, `--plan`, `--one-task-difficulty`, `--no-collapse` and `--approved`, which

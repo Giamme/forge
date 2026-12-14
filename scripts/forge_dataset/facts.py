@@ -1,7 +1,7 @@
 """`forge dataset facts`: the reach, origin and evidence reviewers give each finding (#119), measured in shadow.
 
 A reviewer ends a finding's first line with `{reach=main|realistic|unusual origin=new|existing
-evidence=ran|traced|suspected}`. Nothing in forge decides on these facts yet. This report says whether
+evidence=ran|traced|suspected|seen}`. Nothing in forge decides on these facts yet. This report says whether
 a gate that did would be better than the severity line alone:
 
   coverage   how many findings carry the facts, and how reach splits by severity
@@ -31,7 +31,7 @@ from . import connect, dataset_dir, is_side_role
 from .export import Runs, Store, _ending_qa, not_an_attempt, shadow_pairs
 
 FACTS = {'reach': ('main', 'realistic', 'unusual'), 'origin': ('new', 'existing'),
-         'evidence': ('ran', 'traced', 'suspected')}
+         'evidence': ('ran', 'traced', 'suspected', 'seen')}
 LINE_WINDOW = 10
 EXAMPLES = 50
 RULES = {

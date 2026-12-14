@@ -100,10 +100,10 @@ class ControlTests(unittest.TestCase):
                                             infra_paused=None, pre_review_tests='off', pre_review_parallel=2))
         self.assertEqual(list(shown['tasks']), ['a', 'b'])
         self.assertEqual(shown['tasks']['a'], dict(
-            status='FAIL', dwarf='sol:high:codex', qa='astra:xhigh:codex', qa_threshold='none', retry_budget=2,
+            status='FAIL', difficulty='high', dwarf='sol:high:codex', qa='astra:xhigh:codex', qa_threshold='none', retry_budget=2,
             retries_used=1, pin='sol:xhigh:codex', escalation_stop=True, escalation_next='sol:xhigh:codex'))
         self.assertEqual(shown['tasks']['b'], dict(
-            status='MERGED', dwarf='sol:high:codex', qa=None, qa_threshold=None, retry_budget=None, retries_used=0,
+            status='MERGED', difficulty='low', dwarf='sol:high:codex', qa=None, qa_threshold=None, retry_budget=None, retries_used=0,
             pin=None, escalation_stop=False, escalation_next=None))
         self.assertEqual([e['at'] for e in shown['log']], [2.0, 1.0])   # newest first, the bad line skipped
 
@@ -552,7 +552,8 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(done['kept'], {'l3': 'RUNNING', 'l4': 'MERGED'})
         self.assertEqual(done['changed'], dict(action='models', task=None, key='low', value='dwarf=astra:xhigh,haiku;qa=sonnet',
                                                previous=None))
-        self.assertEqual(done['controls']['tiers']['low'], dict(tasks=4, pending=2, dwarf=['astra:xhigh'], qa=['sonnet']))
+        self.assertEqual(done['controls']['tiers']['low'], dict(tasks=4, pending=2, dwarf=['astra:xhigh'], qa=['sonnet'],
+                                                                 agents=dict(dwarf=['none'], qa=['none'])))
         [entry] = self.log()
         self.assertEqual((entry['actor'], entry['action'], entry['key'], entry['tasks']), ('ui', 'models', 'low', ['l1', 'l2']))
         calls = Path(str(self.stub) + '.calls').read_text().splitlines()
@@ -588,7 +589,8 @@ class ControlTests(unittest.TestCase):
         shown = self.show()
         self.assertEqual(shown['models']['astra:xhigh:codex'], 'gpt-6.2-astra on codex')
         self.assertEqual(shown['registry']['sol'][0], ['codex', 'gpt-6.2-sol'])
-        self.assertEqual(shown['tiers']['high'], dict(tasks=1, pending=1, dwarf=['sol:high:codex'], qa=['astra:xhigh:codex']))
+        self.assertEqual(shown['tiers']['high'], dict(tasks=1, pending=1, dwarf=['sol:high:codex'], qa=['astra:xhigh:codex'],
+                                                    agents=dict(dwarf=['none'], qa=['none'])))
         self.assertIn('gpt-6.2-sol on codex', self.ok('pin', self.plan, 'a', 'sol:xhigh:codex').stdout)
 
     # ------------------------------------------------------------------------------------ dataset

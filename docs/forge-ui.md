@@ -105,7 +105,14 @@ question belongs to a group, or one is plan-scoped, the list is split: each grou
 goal, then a Plan heading, then No group for a question with no group. A list with neither stays
 flat. Parked questions stay behind a collapsed *Parked (wider scope)* block, grouped
 the same way. An answered parked `wave` or `plan` question has *Propose a change*. A solo run has
-the header and the trail only. Above a plan's task table sit its open brief questions, flagged
+the header and the trail only. A merged task whose screens the repo's `.forge/screenshots` captured
+(see [screenshots after merge](decomposed-runs.md#screenshots-after-merge)) shows them as a
+Screenshots gallery: the capture's state, the merged commit and one thumbnail per image (route, state
+and width), each opening the full PNG; a failed or timed-out capture says why and that the task stays
+merged. A task whose review was captured (see
+[screens in the review](decomposed-runs.md#screens-in-the-review)) has *Screens in review*: the after
+and before captures of the latest reviewed attempt, the brief's reference images, and the capture its
+implementer asked for, if any. Above a plan's task table sit its open brief questions, flagged
 first and then by projected start, in those same groups, and under them the proposals. Each
 proposal shows its state, scope, group, summary, diff and hash. One in state `proposed` has
 *Approve* and *Reject*; the reject reason is optional. A task an approved proposal marked carries
@@ -113,7 +120,8 @@ an affected badge beside its status and in its inspector: `affected by <pid>`, o
 already started` when the task had already started. The marker's reason (`changed`, `added` or
 `dependent`) is the badge's tooltip. The summaries switch sits with that list.
 A run with a retro report or notes shows a Retro section in its run details: the note counts on one line,
-then the report, collapsed.
+then the report, collapsed. With retro deep the report has a Warning signs section: each sign, its record,
+and whether it was reviewed or left out by the limit.
 A run someone drove with `forge handoff` shows a Handoff section there too: the driver (harness,
 session, since when, last seen, and *stale* once it is over 12 hours old, when another session may
 claim the run), then the session notes, newest first.
@@ -191,6 +199,21 @@ press the button, with no dry run. The HTTP shapes are in
   A control that cannot apply (a budget with no live scheduler, a merged task) is disabled and
   says why. A task waiting `NEEDS_INPUT` is not *Retry now*: its answer field is described above
   and runs `forge control retry --answer`.
+- **Agents and skills of a task** (a plan's inspector): each role shows the agent it runs with and where that
+  comes from (set for the task, the plan's for its difficulty, or the plan's for every task), with a picker for
+  the task's own agent, *none* or *inherit* (`forge control agent`). The task's forced and blocked skills are
+  chips with a × that drops the line, and a field forces or blocks one more, for both roles or one
+  (`forge control skills`). The run's inspector adds **Agents per difficulty** for the tasks that have not
+  started (`forge control agents`). Each is confirmed first and applies at the task's next attempt. An
+  attempt's *Agent and skills* section shows what it really had (each skill and how it was given, what claude
+  said it loaded, a blocked skill as blocked, not missing), on read-only and exported pages too. See
+  [skills and agents](skills-and-agents.md#in-forge-ui).
+- **Skills (`#/skills`, `#/skills/market`) and Agents (`#/agents`):** the catalogue's matrix (which harness loads
+  each skill, where it came from), *Rescan*, *Update* and *Remove*, and the marketplace, where an install
+  dry-runs [`forge skills install`](skills-and-agents.md#the-marketplace) first and lists every folder it would
+  write, then asks. The Agents screen lists your agents and a repository's, edits them in a form whose skills
+  are picked from the catalogue (`forge agents create --force`), and deletes one after a confirm. Under
+  `--read-only` both screens show the same, without the buttons.
 - **Projects (`#/projects`):** one page per repository with its runs, every finding forge's reviews
   wrote about it (each attempt, final reviews, shadow reviews behind a toggle), and every memory forge
   keeps for it, whichever run or checkout they came from. Repeats across rounds are one row with a count.

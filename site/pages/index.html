@@ -300,20 +300,19 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
     </div>
     <div class="next">
       <div class="next-col">
-        <h3><span class="lamp is-green"></span>New in 0.23</h3>
+        <h3><span class="lamp is-green"></span>New in 0.24</h3>
         <ul>
-          <li><b>Decomposition at every level</b><span>forge splits a task into subtasks itself, each split a recorded decision within limits you approve. The Fractal runtime is gone.</span><a href="https://github.com/Giamme/forge/issues/153">#153</a></li>
-          <li><b>Steer a running dwarf</b><span>Send a message to a live claude or openclaude implementer, or queue one for a task's next attempt.</span><a href="https://github.com/Giamme/forge/issues/252">#252</a></li>
-          <li><b>One pass with <code>forge setup</code></b><span>Pick models, reviews, forge-ui and memory once, and the first <code>/forge</code> run asks none of it.</span><a href="https://github.com/Giamme/forge/issues/162">#162</a></li>
-          <li><b>Long-running plans</b><span>Verification runs the lanes on the branch it checks, <code>adopt</code> remembers earlier rounds, and worktree memory is kept.</span><a href="https://github.com/Giamme/forge/issues/151">#151</a></li>
-          <li><b>Reviews that check what they claim</b><span>Reviewers run the checks a brief requires and get the files setup generates; a partial review says so.</span><a href="https://github.com/Giamme/forge/issues/223">#223</a></li>
-          <li><b>One model per alias</b><span>An alias runs the same exact model on every harness, and the approval table shows which.</span><a href="https://github.com/Giamme/forge/issues/187">#187</a></li>
+          <li><b>A catalogue of your skills</b><span><code>forge skills</code> lists every skill each agent CLI loads, under what name, and flags two skills that clash.</span><a href="https://github.com/Giamme/forge/issues/235">#235</a></li>
+          <li><b>A skills marketplace</b><span>Search, install and update skills from forge-skills, with every folder shown before anything is written.</span><a href="https://github.com/Giamme/forge/issues/236">#236</a></li>
+          <li><b>Named agents</b><span>Group skills into an agent and give it to a plan's implementers or reviewers: each attempt loads exactly that set.</span><a href="https://github.com/Giamme/forge/issues/237">#237</a></li>
+          <li><b>UI tasks with screenshots</b><span>Captures as each UI task merges, and reviewers who see the before and after next to the design.</span><a href="https://github.com/Giamme/forge/issues/272">#272</a></li>
+          <li><b>Unattended runs that ship</b><span>With nobody there to decide, <code>run --on-decision</code> splits or accepts a stuck task, after the tests it touches pass.</span><a href="https://github.com/Giamme/forge/issues/263">#263</a></li>
+          <li><b>Steps forge can't run</b><span>A plan tracks a sign-off, a spike or a deploy, and the tasks after it wait until you mark it done.</span><a href="https://github.com/Giamme/forge/issues/227">#227</a></li>
         </ul>
       </div>
       <div class="next-col">
         <h3><span class="lamp"></span>Planned</h3>
         <ul>
-          <li><b>Skills and agents</b><span>A catalogue of the skills you have installed, a marketplace, and named agents forge loads into each task.</span><a href="https://github.com/Giamme/forge/issues/233">#233</a></li>
           <li><b>Measure reviews and routing</b><span>What reviewer effort buys, task risk apart from difficulty, and finding facts, measured in shadow before anything changes a verdict.</span><a href="https://github.com/Giamme/forge/issues/121">#121</a></li>
           <li><b>Benchmarks beyond hidden tests</b><span>Defects shipped, tests written, and a replay of forge's own history.</span><a href="https://github.com/Giamme/forge/issues/94">#94</a></li>
         </ul>

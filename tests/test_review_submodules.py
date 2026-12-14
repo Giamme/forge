@@ -75,7 +75,7 @@ class ReviewSubmodulesTests(unittest.TestCase):
 
     def test_every_snapshot_with_a_dependency_note_fills_submodules_too(self):
         # Task, final, adopt and solo reviews: each forge_review_deps call is followed by this one.
-        for name in ('forge-parallel.sh', 'forge-lib-review.sh', 'forge-lib-adopt.sh', 'forge-solo.sh'):
+        for name in ('forge-parallel.sh', 'forge-lib-review.sh', 'forge-lib-adopt.sh', 'forge-lib-remerge.sh', 'forge-solo.sh'):
             text = (fixtures.ROOT / 'scripts' / name).read_text()
             calls = re.findall(r'^\s*forge_review_deps (.*)$', text, re.M)
             self.assertTrue(calls, name)

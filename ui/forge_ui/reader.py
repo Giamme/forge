@@ -20,13 +20,14 @@ _inserted = _SCRIPTS not in sys.path
 if _inserted:
     sys.path.insert(0, _SCRIPTS)
 try:
+    import forge_external  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
 
-from forge_ui import checks, diffs, executions, findings, groups, links, repos, transcripts
+from forge_ui import checks, diffs, executions, findings, groups, links, repos, skillsets, transcripts
 from forge_ui.findings import verdict as _verdict
 
 
@@ -332,8 +333,28 @@ def _nullable(value):
 
 
 def _model_name(spec):
-    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, so it is not one."""
-    return None if not spec or spec == 'script' else spec
+    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, and `external` is a step done
+    outside forge (#227), so neither is one."""
+    return None if not spec or spec in ('script', 'external') else spec
+
+
+def _external(reader, prefix, prompt):
+    """An external step (#227): owner, done_when, since (when it started waiting, epoch seconds) and done (the
+    record `forge control done` wrote: evidence, by, at), each None when unknown."""
+    found = forge_external.parse(prompt or '')
+    since = reader.word(prefix + '/' + forge_external.SINCE)
+    try:
+        since = float(since) if since else None
+    except ValueError:
+        since = None
+    record = reader.object(prefix + '/' + forge_external.RECORD) if reader.exists(prefix + '/' + forge_external.RECORD) else None
+    done = None
+    if record is not None:
+        at = record.get('at')
+        done = dict(evidence=record.get('evidence') if isinstance(record.get('evidence'), str) else None,
+                    by=record.get('by') if isinstance(record.get('by'), str) else None,
+                    at=at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
+    return dict(owner=found['owner'], done_when=found['done_when'], since=since, done=done)
 
 
 def _tasks(reader):
@@ -753,6 +774,13 @@ def _summary(reader, source):
         result['parent'] = parent
     if tree is not None:
         result['decomposition'] = tree
+    # External steps waiting on their owner now (#227). Absent on a plan that has none.
+    waiting_on = [dict(id=task['id'], **{key: value for key, value in
+                                         _external(reader, f"tasks/{task['id']}", reader.text(f"tasks/{task['id']}/prompt.md")).items()
+                                         if key != 'done'})
+                  for task in tasks if task['status'] == forge_external.STATUS]
+    if waiting_on:
+        result['waiting_on'] = waiting_on
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -1038,7 +1066,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING',))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED'))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -1956,7 +1984,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     ident = task['id']
     prefix = f'tasks/{ident}'
     task.update(wave=waves.get(ident), branch=branches.get(ident))
-    if not task['branch'] and run_id:
+    if task['dwarf'] == forge_external.KIND:
+        task['branch'] = None   # done outside forge: results.tsv holds its evidence there, and it has no branch
+    elif not task['branch'] and run_id:
         try:
             if (reader.path / prefix).is_dir():
                 task['branch'] = f'forge/{run_id}/{ident}'
@@ -1979,6 +2009,10 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
         task[field] = reader.cap(texts[field], prefix + '/' + field)
     # the implementer's question for the user, when the task stopped NEEDS_INPUT
     task['needs_input'] = reader.cap(reader.text(prefix + '/needs_input.md'), prefix + '/needs_input')
+    # a step done outside forge (#227): its owner, what counts as done, and once done its evidence. Absent on
+    # every other task.
+    if task['dwarf'] == forge_external.KIND:
+        task['external'] = _external(reader, prefix, texts['prompt'])
     # the stop records: why an INFRA dispatch stopped, the lateral moves, the review ledger, and a NEEDS_DECISION's question
     task['infra'] = _infra(reader, prefix, task['status'], task['id'])
     task['lateral'] = _lateral(reader, prefix + '/lateral.tsv')
@@ -2020,6 +2054,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
+    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
+    if task['status'] == 'MERGED':
+        reader.stat(prefix + '/screenshots/index.json')
     return execs + [item for _, items, _ in shadows for item in items]
 
 
@@ -2886,6 +2923,132 @@ def _plan_task(reader, tasks, task_id):
     return task
 
 
+# --- screenshots of a UI task, captured after it merged (#267) ----------------------------------------
+
+SCREENSHOT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png')
+_SCREENSHOT_STATES = ('running', 'ok', 'failed', 'timeout')
+_MAX_SCREENSHOTS = 50
+_MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024
+
+
+def _json_number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+def _screenshots(reader, prefix):
+    """TaskDetail.screenshots: what .forge/screenshots captured on the task's merged commit, from
+    tasks/<id>/screenshots/index.json; None when nothing was captured. Only images whose file is there are listed."""
+    obj = reader.object(prefix + 'screenshots/index.json')
+    if obj is None:
+        return None
+    images = _image_list(reader, prefix + 'screenshots/', obj.get('images'))
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), started=_json_number(obj.get('started')),
+                ended=_json_number(obj.get('ended')), images=images)
+
+
+def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
+    """The images of a capture index whose file is in `folder`, with what the hook said of each."""
+    images = []
+    for item in list(items or [])[:_MAX_SCREENSHOTS]:
+        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not names.fullmatch(item['file']):
+            continue
+        if not reader.exists(folder + item['file']):
+            continue
+        width = item.get('width')
+        images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
+                           title=_text_or_none(item.get('title')),
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+    return images
+
+
+# The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
+# capture round (#272). Each folder is served from its own place in the task dir; only references may be JPEG.
+REFERENCE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|jpe?g)', re.IGNORECASE)
+CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-screens', 'after'),
+                   'qa-screens/before': ('qa-screens', 'before'),
+                   'qa-screens/reference': ('qa-screens', 'reference'), 'capture-request': ('capture-request',)}
+
+
+def _review_screens(reader, prefix):
+    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
+    tasks/<id>/qa-screens/index.json; None when no review was captured."""
+    obj = reader.object(prefix + 'qa-screens/index.json')
+    if obj is None:
+        return None
+    sides = {}
+    for side in ('after', 'before'):
+        part = obj.get(side) if isinstance(obj.get(side), dict) else {}
+        status = part.get('status')
+        sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
+                           images=_image_list(reader, prefix + f'qa-screens/{side}/', part.get('images')))
+    refs = []
+    for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
+        if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
+                and reader.exists(prefix + 'qa-screens/reference/' + item['file'])):
+            refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
+    missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
+               for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
+    status = obj.get('status')
+    attempt = obj.get('attempt')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(attempt, 20),
+                commit=_text_or_none(obj.get('commit'), 64), base=_text_or_none(obj.get('base'), 64),
+                started=_json_number(obj.get('started')), ended=_json_number(obj.get('ended')),
+                after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
+
+
+def _capture_request(reader, prefix):
+    """TaskDetail.capture_request: the implementer's capture round (FORGE_CAPTURE), or None."""
+    obj = reader.object(prefix + 'capture-request/index.json')
+    if obj is None:
+        return None
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(obj.get('attempt'), 20),
+                request=_text_or_none(obj.get('request')), reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), ended=_json_number(obj.get('ended')),
+                images=_image_list(reader, prefix + 'capture-request/', obj.get('images')))
+
+
+def capture_file(path, task_id, folder, name, source='plan'):
+    """(bytes, content type) of one captured image of a plan task, or None. `folder` is a key of
+    CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
+    (or a JPEG among the references)."""
+    parts = CAPTURE_FOLDERS.get(folder)
+    names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
+    if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
+        return None
+    reader = _Read(path)
+    if not any(task['id'] == task_id for task in _tasks(reader)):
+        return None
+    task_dir = reader.path / 'tasks' / task_id
+    where = task_dir.joinpath(*parts)
+    try:
+        root = where.resolve()
+        target = (where / name).resolve()
+        if target.parent != root or root != task_dir.resolve().joinpath(*parts):
+            return None
+        with target.open('rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_SCREENSHOT_BYTES:
+                return None
+            body = stream.read(_MAX_SCREENSHOT_BYTES + 1)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if body.startswith(b'\x89PNG\r\n\x1a\n'):
+        return body, 'image/png'
+    if names is REFERENCE_NAME and body.startswith(b'\xff\xd8\xff'):
+        return body, 'image/jpeg'
+    return None
+
+
+def screenshot_file(path, task_id, name, source='plan'):
+    """The bytes of one captured PNG of a plan task, or None. The file must be a regular file directly in
+    tasks/<id>/screenshots/ of a task of tasks.tsv, after symlinks are resolved, and a PNG."""
+    found = capture_file(path, task_id, 'screenshots', name, source)
+    return None if found is None else found[0]
+
+
 def _review(kind, item, text):
     return dict(kind=kind, execution=item['id'], attempt=item['attempt'], spec=(item['model'] or {}).get('spec'),
                 verdict=item['verdict'], state=item['state'], findings=findings.listing(text), tests=findings.tests(text))
@@ -2904,7 +3067,7 @@ def task_detail(path, task_id, source='plan'):
     reader = _Read(path)
     kind = _kind(reader.path)
     if kind == 'solo' and task_id == 'solo':
-        base, shadows, wanted = '', [], _SOLO_TEXTS
+        base, shadows, wanted, agents = '', [], _SOLO_TEXTS, None
         attempts = _history(reader, 'attempts.tsv')
         execs = _solo_execs(reader, _solo_status(reader), attempts)
         attempt, spec = max((item['attempt'] for item in attempts), default=None), _role_spec(reader, 'qa')
@@ -2912,6 +3075,7 @@ def task_detail(path, task_id, source='plan'):
         task = _plan_task(reader, _tasks(reader), task_id)
         if task is None:
             return None
+        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'))
         base, wanted = f'tasks/{task_id}/', [field for field, _ in _TEXTS]
         execs = _task_execs(reader, task)
         shadows = _shadows(reader, task_id, execs)
@@ -2939,8 +3103,12 @@ def task_detail(path, task_id, source='plan'):
                             spec=entry['spec'] if isinstance(entry['spec'], str) else None, verdict=entry['verdict'],
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
+    shots = _screenshots(reader, base) if kind == 'plan' else None
+    review_shots = _review_screens(reader, base) if kind == 'plan' else None
+    asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
-                reviews=reviews, truncated=reader.truncated, warnings=reader.warnings)
+                reviews=reviews, agents=agents, screenshots=shots, review_screens=review_shots, capture_request=asked,
+                truncated=reader.truncated, warnings=reader.warnings)
 
 
 def _execution(reader, name):
@@ -3008,8 +3176,14 @@ def execution_detail(path, name, source='plan'):
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
             listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+        # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
+        skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
+        if skills is None and running:
+            skills = skillsets.attempt_record(reader, posixpath.join(owner_dir, f'{role}.skills'))
+    else:
+        skills = None
     result = dict(item)
-    result.update(resolved=dict(resolved) if resolved is not None else None,
+    result.update(skills=skills, resolved=dict(resolved) if resolved is not None else None,
                   dataset=dict(item.dataset) if item.dataset is not None else None, prompt=prompt, last=last,
                   findings=listed, owner=owner, truncated=reader.truncated, warnings=reader.warnings)
     return result
@@ -3865,6 +4039,16 @@ class Catalog:
 
     def task(self, key, task_id):
         return self._find(key, task_detail, task_id)
+
+    def screenshot(self, key, task_id, name):
+        """The bytes of a task's captured PNG (#267), or None."""
+        _found, where = self._where(key)
+        return None if where is None else screenshot_file(where[0], task_id, name, source=where[1])
+
+    def capture(self, key, task_id, folder, name):
+        """(bytes, content type) of a task's review capture, reference image or requested capture (#272), or None."""
+        _found, where = self._where(key)
+        return None if where is None else capture_file(where[0], task_id, folder, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)

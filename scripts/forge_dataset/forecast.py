@@ -81,7 +81,7 @@ def plan_tasks(plan: Path) -> tuple:
         tid = row.get('id')
         if not tid:
             continue
-        if (row.get('dwarf') or '').strip() == 'script':
+        if (row.get('dwarf') or '').strip() in ('script', 'external'):
             continue
         if (plan / 'tasks' / tid / 'merged').exists():
             merged.append(tid)

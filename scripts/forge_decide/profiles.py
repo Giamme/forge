@@ -48,7 +48,9 @@ ROUTING_KEYS = POOLS + ROUTING_SPECS + ('escalate_after', 'escalate_effort')
 THRESHOLDS = ('P0', 'P1', 'P2', 'P3', 'none')
 FAST_ROLES = ('dwarf', 'qa', 'planner', 'review')
 POLICY_INTS = ('retry_failed', 'infra_retries', 'verify_retries', 'timeout')
-POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast') + POLICY_INTS
+# What a decision stop does when nobody is there to decide (#263); run --on-decision takes the same words.
+ON_DECISION = ('stop', 'split', 'accept', 'split,accept')
+POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS
 BUDGET_KEYS = ('run_tokens', 'run_usd', 'daily_tokens', 'daily_usd')
 
 BUILTIN_PATH = Path(__file__).with_name('builtin_profiles.json')
@@ -257,6 +259,9 @@ def _validate_policy(policy, out: list) -> None:
         elif key == 'fast':
             if not isinstance(value, list) or any(role not in FAST_ROLES for role in value):
                 out.append(f'{path}: not a list of roles from {", ".join(FAST_ROLES)}')
+        elif key == 'on_decision':
+            if value not in ON_DECISION:
+                out.append(f'{path}: {value!r} is not one of {", ".join(ON_DECISION)}')
 
 
 def _validate_gates(gates, providers, out: list) -> None:

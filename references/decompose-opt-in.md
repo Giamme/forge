@@ -15,6 +15,27 @@ What the orchestrator does in each mode:
   (`T`: `environment`, `sandbox`, `tooling`, `prompt`, `forge-bug` or `other`; `F`: `user`, `forge` or
   `unsure`), and at the end of the run relay the groups in `<plan>/retro.md`. `forge retro issues` posts
   only on the user's approval of the exact text it prints (`--apply --approve <hash>`).
+- **Retro, end of run: ask once** (#274). When the run prints `retro: to file what forge should fix
+  … forge retro issues <plan>`: run `forge retro issues <plan> --json` (it posts nothing), search
+  forge's issues (`gh issue list --repo <repo> --search …`) and say which drafts look already
+  covered, show each draft's exact title and body, and ask one question: file (`new`), comment on
+  an existing issue (`comment:N`) or skip, per draft. Only after a yes to that exact text run
+  `forge retro issues <plan> --apply --approve <hash> --choice rN=…` with the same choices. No line,
+  no question. On "no" or "skip", post nothing (`--choice rN=skip` with `--apply` records the skip,
+  so a retry does not ask again). An unattended run asks nothing and posts nothing; the line stays
+  for later. On exit `3` (never-send, `gh` missing or signed out) do not ask: say why in one line.
+- **Retro deep: review the signs** (#275). When the run prints `retro: deep found N warning signs
+  … forge retro signs <plan>`, run `forge retro signs <plan>` and, for each sign to review (at most
+  the limit it shows), read the record it names and sort it: `forge` (a forge bug), `user` (this
+  machine), `normal`, or `unsure`. Record each with `forge retro review <plan> <sign> --outcome O`;
+  any outcome but `normal` needs `--summary S --record FILE --quote TEXT`, a line from that record
+  inside the plan dir, or nothing is stored. A sign you cannot back with a record is `normal` or
+  left unreviewed, never a note. Then ask once, as above, if the run now has forge patterns.
+- **Screenshots**: when the repo has `.forge/screenshots` and the plan table suggests a `## Screens`
+  section for a task, offer to add one. Relay each `forge: screenshots for <id>: <dir>` line (and the
+  Screenshots part of `forge handoff`) at once, with the images, so the user can ask for changes while the
+  run goes on. A design board or mockup the user gives goes in the section as `reference: <path>`, so the
+  reviewer judges the look against it.
 
 ## Contents
 
@@ -22,6 +43,7 @@ What the orchestrator does in each mode:
 - [Retro notes (opt-in)](#retro-notes-opt-in)
 - [Brief mode (opt-in)](#brief-mode-opt-in)
 - [Task summaries (opt-in)](#task-summaries-opt-in)
+- [Screenshots after merge (opt-in)](#screenshots-after-merge-opt-in)
 
 ## Groups and group review (opt-in)
 
@@ -247,7 +269,8 @@ implicated tasks or `-`, QA spec. Status writes are atomic.
   the candidate leaves the members `IMPLEMENTED`, and `retry` of an `IMPLEMENTED` task
   exits 3, so the printed `forge-parallel.sh retry` line does not apply until a member is
   no longer `IMPLEMENTED`. A conflict merging onto integration sets every member to
-  `CONFLICT`, and a `CONFLICT` task can be retried.
+  `CONFLICT`, and a `CONFLICT` task can be retried. A group member takes the ordinary full
+  retry, not the re-merge of a lone task's reviewed commit.
 - **`WAITING`.** A member is not `IMPLEMENTED`. **`REVIEWING`.** A review is running.
   Neither is retried with `forge group retry`.
 
@@ -314,7 +337,7 @@ decision and the rearm above. Exit codes and flags are in
 `plan --retro` makes each agent record what got in its way: a sandbox that blocked a command, a
 tool that is not installed, an instruction it could not follow, a forge fault. A note says what
 happened and who can fix it. Without a flag a plan keeps its earlier choice, and a first plan
-takes the user setting (`forge config set retro on`). `plan --no-retro` turns it off.
+takes the user setting (`forge config set retro on`, or `deep`). `plan --no-retro` turns it off.
 
 - **What an agent writes.** Most tasks have nothing to report, and a hard task is not a note.
   A note is one `FORGE_RETRO: {json}` line in the final message. The planner, QA and the
@@ -341,6 +364,30 @@ takes the user setting (`forge config set retro on`). `plan --no-retro` turns it
   `forge retro issues PLAN --apply --approve HASH` posts only when the hash matches those texts
   and the `--choice rN=new|comment:N|skip` choices. It needs an authenticated `gh`, and it
   refuses a never-send repository. Both refusals exit `3`.
+- **Asked once** (#274). When the report has a `forge` pattern not answered yet, the run prints a
+  second line, `retro: to file what forge should fix (N, you see the exact text first): forge
+  retro issues PLAN`, and the orchestrator asks the user once (see the top of this page). Each
+  draft `--apply` files, comments or skips is written to `retro/handled.jsonl`; the report marks
+  it and a later call for the same plan (after a retry, say) leaves it out, with its `rN` number
+  kept. New patterns are still offered; `--all` offers the handled ones again. With nothing left,
+  the command prints `nothing to file` and calls no `gh`.
+- **Deep** (#275). `plan --retro=deep` or `forge config set retro deep` is `on` plus a check of
+  the run's own records at its end, with no model call (`plan --retro` is still `on`;
+  `--retro=off` is `--no-retro`). `forge retro signs PLAN --save` writes `retro/signs.json` and
+  one `retro_sign` dataset event per sign; the run does it before the report. The signs are
+  `identical-diff` (a retry failed as identical; says when the previous attempt was never
+  judged, the #146 shape), `left-running` (RUNNING, or `scheduler.live`, with no scheduler
+  alive), `no-verdict` (an `UNKNOWN` review), `attempt-mismatch` (the attempt counter and
+  `attempts.tsv` disagree on a finished task), `repeated-work` (an attempt judged twice, or run
+  after a PASS) and `refused-then-worked` (a `control.log` request refused, then applied). Each
+  names its task, attempt and record. The first `FORGE_RETRO_DEEP_LIMIT` (5) are for review; the
+  report's "Warning signs" section says how many were found, reviewed and left out by the limit.
+  `forge retro review PLAN SIGN --outcome forge|user|normal|unsure` records the orchestrator's
+  finding in `retro/signs.reviewed.jsonl` (a `retro_sign_review` event). Any outcome but
+  `normal` also stores a `verified` note with `source: deep`, but only when `--record` is a file
+  inside the plan dir that contains `--quote`; otherwise it exits `3` and stores nothing. A sign
+  is a clue, never a draft on its own. A failed check is one warning line; the run's result and
+  exit code do not change. An unattended run saves the signs for the next look at the run.
 - **Never memory.** Notes never go into `.forge/memory.md` or the ledger, and no prompt reads
   them back. A retro plan does add a short instruction block to each prompt, at its end.
 - **Off.** With retro off (`--no-retro`, no setting, or `FORGE_RETRO=off`) no instruction is
@@ -348,7 +395,9 @@ takes the user setting (`forge config set retro on`). `plan --no-retro` turns it
   prompts stay as they were without the feature. `forge retro note` still records a note when
   it is called, because it does not check the setting.
 
-Files it adds: `retro_mode` (plan file), `retro/notes.jsonl`, `retro/.lock`, `retro.md`,
+Files it adds: `retro_mode` (plan file: `on` or `deep`), `retro/notes.jsonl`, `retro/.lock`, `retro.md`,
+`retro/handled.jsonl` (once `issues --apply` answers), `retro/signs.json` and
+`retro/signs.reviewed.jsonl` (deep only),
 `tasks/<id>/retro.json`, and `.forge/retro-inbox.jsonl` in a worktree (removed once its notes
 are stored). It costs no model call of its own.
 
@@ -525,3 +574,95 @@ Files it adds: the plan files `summaries` and `summaries_model`; `summaries.out`
 `tasks/<id>/summary.json`, `summary.error` (after a failed reply) and `tasks/<id>/summaries`
 (`on` or `off`, the task's override). Its events are `side_dispatch` (kind `summary`) and the
 `side_summary` role in the dataset.
+
+## Screenshots after merge (opt-in)
+
+A reviewer judges from the diff and the tests; a person judges a UI by eye. When a UI task merges,
+forge can capture its screens on the merged commit, so the person sees them while the run goes on and
+can ask for a change (`forge control add` for a follow-up task, or a note for a dependent task that has
+not started) instead of a second run (#267).
+
+It needs both:
+
+- **the hook**: an executable `.forge/screenshots` in the repo, owned by you and not writable by others.
+  It is read from the repo itself, never from the merged checkout, so no task can change the hook it is
+  captured with. It may be committed, like `.forge/verify`.
+- **the task's opt-in**: a `## Screens` (or `### Screens`) section in `tasks/<id>/prompt.md`, listing the
+  routes, states and widths that show the change. The section is also part of the implementer's prompt.
+  The approval table names the tasks it captures, and suggests the section for a task whose `files` look
+  like UI (components, styles, templates) and has none.
+
+After `merge_task` merges such a task onto the integration branch (in `run`, `retry` and `accept`),
+`scripts/forge-screenshots.py` exports the merged commit into a throwaway directory (a private index, as
+fail-first does; `node_modules`, `.venv` and the other dependency directories are linked from the
+integration worktree, else the repo), and runs, detached from the scheduler and one capture of a run at
+a time:
+
+```
+.forge/screenshots <task id> <checkout> <out dir> [<declared file>...]
+```
+
+with the checkout as its working directory and `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`, `_OUT`, `_COMMIT`,
+`_FILES` (one per line), `_SCREENS` (a file holding the `## Screens` section) and `_RUN_DIR` set. The hook
+starts the app as the repo needs, writes PNGs into the out dir, and may write `index.json` there: a list
+of `{"file", "route", "width", "state", "title"}`. forge keeps the PNGs (at most 50, each a real PNG of at
+most 20 MB) in `tasks/<id>/screenshots/`, with `hook.log` (the last 20 KB of the hook's output) and
+`index.json`: `task`, `commit`, `status` (`running`, `ok`, `failed`, `timeout`), `reason`, `started`,
+`ended` and `images` (each with its `commit` and what the hook said of it). The run prints one line:
+`forge: screenshots for <id>: <dir> (N images)`.
+
+A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600; it is
+then stopped with its process group) is one warning line, `forge: warning: screenshots for <id> failed:
+…`. It never changes a task's status or the run's verdict, and the scheduler never waits for it. A capture
+still going when the run ends finishes on its own. A sub-plan's tasks (the subtasks of a split task) are
+not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
+`--json`), and forge-ui shows them as a gallery on the task. The screenshots are for people: forge never
+judges them, and nothing pauses for them.
+
+The hook also gets `FORGE_SCREENSHOTS_PHASE`: `merged` here, and `after`, `before` or `request` for the
+captures below.
+
+### Screens in the review, and the implementer's capture round (#272)
+
+The same two opt-ins (the hook and a `## Screens` section) also show the look to the task's own
+reviewer and implementer. Their sandboxes often cannot listen on `127.0.0.1` (`listen EPERM`), so neither
+can start the app. forge runs every capture itself, outside them.
+
+**Review.** In the task pipeline, after the pre-review tests and before the review prompt is built,
+`forge-screenshots.py review PLAN TASK BASE COMMIT ATTEMPT` runs the hook on the attempt's commit
+(`after`) and then on the task's base (`before`), under `screenshots.lock`, each bounded by
+`FORGE_SCREENSHOTS_TIMEOUT`. It also copies the reference images the section names. A reference is a line
+`reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB.
+The path is read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`.
+Absolute paths and URLs are refused. All of it lands in `tasks/<id>/qa-screens/`:
+
+- `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` the hook's output.
+- `index.json` holds `task`, `attempt`, `commit`, `base`, `status` (the after capture's), `after` and
+  `before` (each with `status`, `reason`, `commit` and `images`), `references` (`file`, `path`, `source`,
+  `note`) and `missing_references` (`path`, `reason`).
+- `prompt.txt` is the review prompt's *Screens* section. It quotes the `## Screens` section, lists each
+  image with what the hook said of it, and asks the reviewer to say what it sees and to end a finding
+  about the look with `evidence=seen`. When the after capture failed, it says so and that a missing
+  capture is not a finding.
+- `images.list` names what is attached: the after images, then the base's, then the references, at most
+  12, and only when the after capture worked.
+
+The task passes each listed file to dispatch as `--image`. codex puts them after `exec` (or
+`exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every
+other harness opens the files, which sit in the run dir it can read (claude's `--add-dir`). A QA-only
+resume of the same commit and base reuses the captures. A task without the hook or the section prints
+nothing, and an older `qa-screens/` is removed. A group review (`review=group`) gets no captures.
+`evidence=seen` is a fourth value of the `evidence` fact (#119): recorded, never gating.
+
+**Capture round.** When the task captures screens and its implementer runs on claude or openclaude (the
+harnesses whose session forge continues), the implementer prompt ends with the paragraph from
+`forge-screenshots.py offer`: it may end its reply with `FORGE_CAPTURE: <which screens, states and
+widths>`. After that dispatch, `forge-screenshots.py request PLAN TASK WORKTREE ATTEMPT --last dwarf.last`
+snapshots the worktree into a commit on no branch (a private index; `.forge/` left out; the branch, the
+index and the files untouched), runs the hook on it (`FORGE_SCREENSHOTS_PHASE=request`,
+`FORGE_SCREENSHOTS_REQUEST`, `FORGE_SCREENSHOTS_ATTEMPT`) into `tasks/<id>/capture-request/`, and prints
+the follow-up prompt. The task then dispatches the implementer once more with `--continue-session` and
+that prompt, without Ripwire or live steering. The first reply, log and session stay as
+`dwarf.precapture.*`. The round happens at most once per attempt (`capture-request/index.json` records
+the attempt). If the session cannot be continued (exit 9), the attempt stands on the first reply. A
+failed capture still continues the session, with the reason, so the implementer can finish.

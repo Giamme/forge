@@ -91,6 +91,12 @@ Setup never calls a model and sends nothing anywhere unless an answer says it wi
 add-on, or one failing to install, never fails the install. See [setup](../references/setup.md)
 for every answer.
 
+Setup ends by offering to catalogue the agent skills on this machine (`forge skills scan`): which
+skills each harness loads and under what name. A later `forge install` offers it again when there is
+no catalogue yet or it is more than a week old; it is never asked under CI or without a terminal.
+The catalogue is what [skills and agents](skills-and-agents.md) build on: the marketplace, named
+agents and a task's own skills.
+
 forge needs no runtime beyond the harness CLIs. Fractal, the optional backend earlier versions
 could install, was removed in forge 0.23: splitting a task into subtasks is part of forge
 itself ([Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks)).
@@ -176,6 +182,10 @@ grok         found      /Users/you/.grok/bin/grok
 ```
 
 A `MISSING` harness is fine — forge only needs the ones you actually route models through.
+
+`forge doctor` runs the same check and ends with the skills part: the catalogue's age, skills no
+harness loads, broken links and name clashes, and which harnesses can run additive and isolated
+agents ([skills and agents](skills-and-agents.md#forge-doctor)).
 
 **Binary presence is not reachability.** A harness can be installed and still fail on auth or
 billing (opencode in particular fails this way), and that failure only surfaces mid-dispatch.

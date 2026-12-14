@@ -478,6 +478,12 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn('applies', self.run_cfg('set', 'storage.compact', 'off').stdout)
         replaced = json.loads(self.run_cfg('set', 'retro', 'on', '--json').stdout)
         self.assertEqual((replaced['previous'], replaced['value']), ('off', 'on'))
+        # #275: deep is a third level, stored and shown as it is.
+        deep = json.loads(self.run_cfg('set', 'retro', 'deep', '--json').stdout)
+        self.assertEqual((deep['previous'], deep['value']), ('on', 'deep'))
+        self.assertEqual(json.loads(path.read_text())['features']['retro'], 'deep')
+        self.assertEqual(json.loads(self.run_cfg('show', '--json').stdout)['features']['retro'], 'deep')
+        self.assertEqual(self.run_cfg('set', 'retro', 'on').returncode, 0)
 
         for key, value in reversed(cases):
             out = self.run_cfg('unset', key, '--json')
@@ -514,8 +520,9 @@ class ConfigTests(unittest.TestCase):
         blob = b'{"version": 1, "custom": true}\n'
         path.write_bytes(blob)
         cases = [
-            (('set', 'retro', 'maybe'), 'retro must be off or on'),
-            (('set', 'retro', 'on '), 'retro must be off or on'),
+            (('set', 'retro', 'maybe'), 'retro must be off, on or deep'),
+            (('set', 'retro', 'on '), 'retro must be off, on or deep'),
+            (('set', 'retro', 'Deep'), 'retro must be off, on or deep'),
             (('set', 'summaries', 'sometimes'), 'summaries must be off or on'),
             (('set', 'brief', 'repo'), 'brief must be off, advisory, gated or strict'),
             (('set', 'brief.scope', 'nope'), 'brief.scope must be task, wave or plan'),

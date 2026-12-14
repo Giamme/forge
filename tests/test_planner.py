@@ -410,6 +410,7 @@ class PromptTests(PlannerCase):
         for needle in ('One task is a valid answer', 'A pure chain is worse than one task',
                        'Prefer branches that can run in parallel', 'Never two tasks that edit the same file',
                        'single-file deliverable', 'src/physics.js', 'final low-difficulty task',
+                       'not to commit what the build writes',
                        '## Acceptance criteria', 'Never ask for the whole test suite',
                        '7000 characters of prompt and 9 files', '```forge-plan', '"tasks"',
                        'usually one per wave of the plan\'s dependency order',

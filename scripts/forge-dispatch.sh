@@ -22,6 +22,11 @@
 #   any role: [--timeout <seconds>]   0 disables the watchdog
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
+#   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
+#                                  attached (--image); a codex whose help lacks the flag, and every other
+#                                  harness, reads the files the prompt lists instead
+#   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
+#                                  it): exits 3 before the harness starts when the harness cannot load them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
 #                                  A measured slowdown is `forge: note: …` on stderr, never in
 #                                  the resolved block. A plain dispatch does not print it.
@@ -62,7 +67,9 @@
 #               means): the model never got to do its work. $ROLE.infra says which.
 #               A DWARF that exits 0 with an empty final message also writes $ROLE.infra
 #               (class=empty) but still exits 0, as does one its CLI cancelled (class=cancelled);
-#               consult the file only if the diff is empty.
+#               consult the file only if the diff is empty. A DWARF that ran out of output room
+#               before it replied (#277) exits 0 with $ROLE.cutoff instead: its attempt failed,
+#               it is not infrastructure.
 #             9 the session was not continued (--continue-session only): the harness cannot
 #               continue one, or it ran and failed. The caller may dispatch fresh; dispatch
 #               never does, so each dispatch keeps its own record. $ROLE.continue says why.
@@ -253,6 +260,8 @@ doctor() {
     printf '%-12s %-10s %s\n' "$h" "found" "$bin"
   done
   python3 "$SKILL_DIR/scripts/forge-ripwire.py" --doctor
+  printf '\n'
+  python3 "$SKILL_DIR/scripts/forge-skills.py" doctor 2>/dev/null || true
   cat <<'EOT'
 
 Binary presence is not reachability. A harness can be installed and still fail on
@@ -296,6 +305,8 @@ RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""
+AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
+IMAGES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
@@ -314,6 +325,8 @@ while [ $# -gt 0 ]; do
     --dry-run)      DRY=1; shift ;;
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
+    --agent-spec)   AGENT_SPEC="${2:?--agent-spec needs a file}"; shift 2 ;;
+    --image)        [ $# -ge 2 ] && [ -f "$2" ] || die "--image needs an image file"; IMAGES+=("$2"); shift 2 ;;
     *)              die "unknown option '$1'" ;;
   esac
 done
@@ -476,7 +489,8 @@ case "$RESULT_GRACE" in ''|*[!0-9]*) die "FORGE_RESULT_GRACE must be a nonnegati
 # A claude or openclaude implementer given --steer reads stream-json on stdin: forge-control.py
 # _steer-feed sends the prompt as the first user message, then each `forge control steer --now`
 # message, which the CLI takes in at its next tool boundary. Windows has no FIFO for the feed, so
-# it dispatches as before. Preflight turns it off for a CLI whose help lacks the input flags.
+# it dispatches as before, in MSYS2 mode too (#278). Preflight turns it off for a CLI whose help
+# lacks the input flags.
 LIVE_GRACE="${FORGE_LIVE_GRACE:-10}"
 case "$LIVE_GRACE" in ''|*[!0-9]*) die "FORGE_LIVE_GRACE must be a nonnegative integer" ;; esac
 if [ -n "$LIVE_PLAN" ]; then
@@ -484,7 +498,7 @@ if [ -n "$LIVE_PLAN" ]; then
   [ -d "$LIVE_PLAN" ] || die "--steer: '$LIVE_PLAN' is not a directory"
   LIVE_PLAN="$(cd "$LIVE_PLAN" && pwd)"
   case "${FORGE_LIVE_STEER:-on}" in off|OFF|Off|0|no|false) ;; *)
-    if [ "$ROLE" = dwarf ] && ! forge_is_windows; then
+    if [ "$ROLE" = dwarf ] && ! forge_on_windows_host; then
       case "$HARNESS" in claude|openclaude) LIVE=1 ;; esac
     fi ;;
   esac
@@ -507,7 +521,7 @@ write_continue() { :; }   # redefined below once there is an attempt to archive 
 ATTEMPT=""
 if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   ATTEMPT="$(python3 "$RUNTIME" begin "$RUN_DIR" "$ROLE")" || exit 3
-  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+  rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/$ROLE.skills"
   trap 'exit 143' TERM
   trap 'exit 130' INT
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
@@ -616,6 +630,17 @@ if [ -n "$CONTINUE_ID" ]; then
     cat "$PROMPT_FILE"
   } > "$continued_prompt" && mv "$continued_prompt" "$RUN_DIR/$ROLE.prompt" || { rm -f "$continued_prompt"; die "cannot install continued prompt"; }
 fi
+# An agent, or skills a task forces or blocks (#238, #234): the attempt's own skills folder outside the
+# repository, the harness's arguments and environment, and the agent's instructions and any inlined
+# skill at the top of the prompt, recorded in $ROLE.skills. Without --agent-spec nothing here runs.
+if [ -n "$AGENT_SPEC" ]; then
+  [ "$NATIVE_REVIEW" != 1 ] || die "an agent or a task's skills need a prompt, and --native-review sends none" 3
+  [ -r "$AGENT_SPEC" ] || die "cannot read --agent-spec '$AGENT_SPEC'"
+  python3 "$SKILL_DIR/scripts/forge-skillset.py" prepare --spec "$AGENT_SPEC" --harness "$HARNESS" --role "$ROLE" \
+    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
+  while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
+  while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
+fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
 
@@ -631,6 +656,16 @@ codex_read_only() {
   path="${path//\"/\\\"}"
   CMD+=(-c 'default_permissions="forge-read-only"'
         -c "permissions.forge-read-only.filesystem={\"/\"=\"read\", \"$path\"=\"write\"}")
+}
+
+# A UI task's captures for a codex reviewer (#272), right after the subcommand: --image takes several
+# values, so an option must follow it, never the prompt's `-`.
+codex_images() {
+  local img
+  for img in ${IMAGES[@]+"${IMAGES[@]}"}; do
+    ! forge_is_windows || img="$(forge_host_path "$img")"
+    CMD+=(--image "$img")
+  done
 }
 
 # Sets CMD (and PROMPT_VIA_STDIN) for the dispatch, or for the fresh one when CONTINUE_ID is empty.
@@ -665,22 +700,27 @@ build_cmd() {
         # An id that starts with '-' would be read as a flag, so it goes after a `--`.
         CMD=(codex exec resume)
         case "$CONTINUE_ID" in -*) ;; *) CMD+=("$CONTINUE_ID") ;; esac
+        codex_images
         CMD+=(--json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
         [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         else codex_read_only; fi
+        CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
         case "$CONTINUE_ID" in -*) CMD+=(-- "$CONTINUE_ID") ;; esac
         CMD+=(-)
         PROMPT_VIA_STDIN=1
       else
-        CMD=(codex exec --json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
+        CMD=(codex exec)
+        codex_images
+        CMD+=(--json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
         [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         # --approve-for-me and --dangerously-bypass-... are mutually exclusive.
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         elif [ "$ROLE" = "dwarf" ]; then CMD+=(--approve-for-me)
         else codex_read_only; fi
+        CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})   # an agent's skill overrides (#238)
         CMD+=(-)
         PROMPT_VIA_STDIN=1
       fi
@@ -690,6 +730,8 @@ build_cmd() {
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
       CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      # An agent's skills folder and settings (#238), before the variadic flags below.
+      CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       # One JSON message per line: what the agent said and every tool call, so the run keeps
       # its conversation (forge-ui reads it), ending in the `result` line forge-runtime.py
       # takes the final message and the tokens from. stream-json needs --verbose with -p.
@@ -860,6 +902,15 @@ preflight_command() {
       break
     done
   fi
+  # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
+  if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then
+    if [ -n "$CONTINUE_ID" ]; then help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" || help=""
+    else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
+    if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
+      IMAGES=(); build_cmd
+      note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
+    fi
+  fi
   # grok's help hides --background-wait-timeout, which every grok recipe passes. grok checks
   # every flag and its value before it answers --help, so a help call with the flag in front
   # proves it exists.
@@ -903,6 +954,8 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   echo "timeout_source=$LIMIT_SOURCE"
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
+  [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
+  [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
   # worth recording rather than inferring from the role and harness later.
   echo "delivery=$([ "$NATIVE_REVIEW" = 1 ] && echo native_review || echo custom)"
@@ -971,7 +1024,7 @@ fi
 # when a stale $LAST is already there. That is harmless when each run gets a fresh
 # run-dir, and silently wrong for `forge-parallel.sh retry`, which reuses the task
 # directory — it would read the first attempt's result and never notice.
-rm -f "$LAST" "$LOG" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.clock.stop" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+rm -f "$LAST" "$LOG" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.clock.stop" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
 python3 "$RUNTIME" phase "$ATTEMPT" model
 t0="$(date +%s)"
 # Process-group guard. A dwarf that starts `npm test &` and ends its turn leaves that
@@ -988,7 +1041,11 @@ RUNCMD=("${CMD[@]}")
 # Windows MSYS2 mode (forge-win.sh): the harness gets the PATH it had in Git Bash, not MSYS2's.
 [ -z "${FORGE_WIN_AGENT_PATH:-}" ] || RUNCMD=(env -u MSYS -u FORGE_WIN_AGENT_PATH "PATH=$FORGE_WIN_AGENT_PATH" "MSYSTEM=${FORGE_WIN_MSYSTEM-}" "${CMD[@]}")
 [ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session -- "${RUNCMD[@]}")
-role_env() { [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"; }
+role_env() {
+  [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
+  local kv
+  for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
+}
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
@@ -1197,6 +1254,15 @@ if [ -n "$INFRA" ]; then
     note "$HARNESS failed on infrastructure ($infra_class${infra_after:+, retry after ${infra_after}s}): $infra_detail — see $LOG"
     write_continue failed "infrastructure: $infra_class"
     exit 8
+  fi
+elif [ "$rc" -eq 0 ] && [ "$ROLE" = dwarf ]; then
+  # An implementer that stopped at its output limit before it replied (#277): the model was
+  # working, so it is a failed attempt, not infrastructure. The caller reads $ROLE.cutoff when
+  # the diff is empty and sends the attempt back with that reason.
+  cutoff="$(python3 "$RUNTIME" cutoff "$LOG" "$HARNESS" 2>/dev/null)" || cutoff=""
+  if [ -n "$cutoff" ]; then
+    { echo "detail=$cutoff"; echo "role=$ROLE"; echo "harness=$HARNESS"; echo "model=$MODEL"; } > "$RUN_DIR/$ROLE.cutoff"
+    note "$cutoff — recorded in $RUN_DIR/$ROLE.cutoff"
   fi
 fi
 if [ "$rc" -ne 0 ]; then

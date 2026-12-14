@@ -605,6 +605,7 @@ class ReportTests(unittest.TestCase):
         document, path = report.write(plan)
         self.assertEqual(document, {
             'empty': True, 'tasks': 0, 'models': [], 'groups': [], 'malformed': [],
+            'forge_pending': 0,
         })
         self.assertEqual(path.read_text(encoding='utf-8'), EMPTY)
         self.assertFalse((plan / 'retro' / 'notes.jsonl').exists())

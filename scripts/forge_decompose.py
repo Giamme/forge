@@ -84,7 +84,7 @@ OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_se
                 'fast', 'pre_review_tests', 'pre_review_parallel', 'fail_first', 'qa_threshold', 'qa_test_minutes', 'timeout',
                 'setup_cmd', 'escalate_after', 'retry_per_model', 'max_attempts', 'converge_window',
                 'infra_fallback', 'infra_backoff', forge_legacy.POOLS, 'qa-routing.json', 'jev-selection.json',
-                'profile.json', 'repo.identity', 'planner', 'split_planner', 'auto_split')
+                'profile.json', 'repo.identity', 'planner', 'split_planner', 'auto_split', 'on_decision')
 
 
 class Invalid(Exception):

@@ -291,6 +291,28 @@ forge_pre_review() { # review snapshot, task dir, repo, plan dir: 1 when the aff
   return 0
 }
 
+forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affected tests fail (#263)
+  # run --on-decision accept merges a reviewed attempt with its findings open and nobody reading them,
+  # so first the tests it affects run on the reviewed commit, as plan --pre-review-tests runs them: one
+  # that breaks a test that passes on its base is not accepted. The command and test map come from the
+  # repository, as for a pre-review, never from the attempt's own worktree, so an attempt cannot change
+  # the check that gates it. Writes <task dir>/accept.tests.json, and accept.tests.md when they fail.
+  # Anything but a red check (no .forge/verify-subset, nothing selected, too broad, a broken check)
+  # returns 0, as it does before a review.
+  local cmd="" map="" rc
+  rm -f "$2/accept.tests.json" "$2/accept.tests.md"
+  [ -s "$3/.forge/verify-subset" ] && [ -s "$2/base_ref" ] || return 0
+  cmd="$(cat "$3/.forge/verify-subset")"
+  [ -s "$3/.forge/test-map" ] && map="$3/.forge/test-map"
+  python3 "$SKILL_DIR/scripts/forge-pre-review.py" run --for accept --repo "$3" --base "$(cat "$2/base_ref")" \
+      --reviewed "$4" --command "$cmd" ${map:+--map "$map"} --out "$2/accept.tests.json" \
+      --report "$2/accept.tests.md" --deps-from "$3" --slots-dir "$1/.prereview-slots" \
+      --slots "$(cat "$1/pre_review_parallel" 2>/dev/null || echo 2)" --log "$2/accept.tests.log" > /dev/null 2>&1
+  rc=$?
+  [ "$rc" = 1 ] && [ -s "$2/accept.tests.md" ] && return 1
+  return 0
+}
+
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA
   # Writes <dir>/failfirst.json and the reviewer's section to <dir>/failfirst.txt; never fails
   # the run and never touches the snapshot (forge-fail-first.py exports through its own index).

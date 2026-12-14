@@ -32,6 +32,7 @@ RETRY_HEADINGS = {
     'prereview': "Your previous attempt failed forge's tests before any review",
     'bounce': 'Your previous attempt left blocking review findings unaddressed',
     'message': 'Your previous attempt said it did not finish',
+    'cutoff': 'Your previous attempt hit its output limit before it wrote anything',
     'answer': 'The user answered your question',
 }
 

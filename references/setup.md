@@ -47,7 +47,7 @@ see the same values. Nothing setup saves is hidden: `forge setup show` lists it 
 | `shadow_qa`, `shadow_rate` | a reviewer spec or `off`; the share of tasks it reviews | the default profile's `policy` |
 | `brief`, `brief_model` | `off`, `advisory`, `gated`, `strict`; the model it needs | `decide.json` `features` |
 | `summaries`, `summaries_model` | `off`, `on`; the model it needs | `decide.json` `features` |
-| `retro` | `off`, `on` | `decide.json` `features` |
+| `retro` | `off`, `on`, `deep` | `decide.json` `features` |
 | `storage_compact`, `storage_warn_gb` | `auto`, `off`; gigabytes or `off` | `decide.json` `features` |
 | `memory` | `commit`, `local`, `off`, per repository | that clone's `git config forge.memory` |
 | `ui`, `ui_controls` | `ask`, `always`, `never`; `on` or `off` (read-only) | `setup.json` |
@@ -72,6 +72,11 @@ What the other answers change:
 - `update_check off` stops the daily forge and Ripwire update checks, as `FORGE_UPDATE_CHECK=off` does.
 - `ripwire never` silences the offer a run makes when Ripwire is missing; `forge ripwire install`
   still installs it.
+
+After the answers, setup offers to catalogue the agent skills on this machine (`forge skills scan`, kept in
+`${XDG_CONFIG_HOME:-~/.config}/forge/skills.json`); a later `forge install` offers it only when there is no
+catalogue or it is more than 7 days old. Never under CI or without a terminal, and declining changes nothing:
+`forge skills scan` builds it any time ([skills and agents](../docs/skills-and-agents.md)).
 
 ## Settings a plan copies
 

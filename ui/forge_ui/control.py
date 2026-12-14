@@ -296,6 +296,32 @@ def _text(body, name):
     return value
 
 
+_SKILL_REF = re.compile(r'[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?')
+
+
+def _skill_items(body):
+    """The argv of a task's skill changes: +S forces, =S drops, --block=S blocks (a -S would read as an option).
+    The +S and =S items come first: argparse takes no positional after an option."""
+    tail, named = [], 0
+    for field, form in (('force', '+{}'), ('drop', '={}'), ('block', '--block={}')):
+        items = body.get(field, [])
+        if not isinstance(items, list) or len(items) > 32:
+            raise BadBody(f'{field} must be a list of at most 32 skills')
+        for item in items:
+            if not isinstance(item, str) or not _SKILL_REF.fullmatch(item):
+                raise BadBody(f'{field} holds a value that is not a skill name')
+            tail.append(form.format(item))
+            named += 1
+    clear = body.get('clear', False)
+    if not isinstance(clear, bool):
+        raise BadBody('clear must be true or false')
+    if not named and not clear:
+        raise BadBody('skills needs force, block, drop or clear')
+    if 'role' in body:
+        tail += ['--role', body['role']]
+    return tail + (['--clear'] if clear else [])
+
+
 def validate_body(body):
     """The argv tail (after the plan dir) for a controls body; BadBody for a wrong shape or type.
 
@@ -308,6 +334,9 @@ def validate_body(body):
               'unpin': ({'action', 'task'}, ('task',)),
               'models': ({'action', 'tier', 'dwarf', 'qa'}, ('tier',)),
               'retry': ({'action', 'task', 'dwarf'}, ('task',)),
+              'agent': ({'action', 'task', 'agent', 'role'}, ('task', 'agent')),
+              'agents': ({'action', 'tier', 'dwarf', 'qa'}, ('tier',)),
+              'skills': ({'action', 'task', 'force', 'block', 'drop', 'role', 'clear'}, ('task',)),
               'drain': ({'action'}, ()),
               'resume': ({'action'}, ()),
               'stop': ({'action', 'now'}, ())}
@@ -328,6 +357,19 @@ def validate_body(body):
         for role in ('dwarf', 'qa'):
             if role in body:
                 tail += ['--' + role, _text(body, role)]
+    if action in ('agent', 'skills') and 'role' in body:
+        if body['role'] not in ('dwarf', 'qa'):
+            raise BadBody('role must be dwarf or qa')
+    if action == 'agent' and 'role' in body:
+        tail += ['--role', body['role']]
+    if action == 'agents':
+        if 'dwarf' not in body and 'qa' not in body:
+            raise BadBody('agents needs dwarf, qa or both')
+        for role in ('dwarf', 'qa'):
+            if role in body:
+                tail += ['--' + role, _text(body, role)]
+    if action == 'skills':
+        tail += _skill_items(body)
     if action == 'stop' and 'now' in body:
         if not isinstance(body['now'], bool):
             raise BadBody('now must be true or false')
@@ -2025,7 +2067,21 @@ ROUTES = [
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})/memories'), _project_memories),
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})/triage'), _triage_get),
     ('GET', re.compile(r'/api/specs/check()'), _specs_check),
+    # the Skills, Marketplace and Agents screens (#239): forge_ui/skillsctl.py
+    ('GET', re.compile(r'/api/skills()'), lambda ctx: _skillsctl().catalogue(ctx)),
+    ('POST', re.compile(r'/api/skills/scan()'), lambda ctx: _skillsctl().scan(ctx)),
+    ('GET', re.compile(r'/api/skills/market()'), lambda ctx: _skillsctl().market(ctx)),
+    ('POST', re.compile(r'/api/skills/install()'), lambda ctx: _skillsctl().install(ctx)),
+    ('POST', re.compile(r'/api/skills/update()'), lambda ctx: _skillsctl().update(ctx)),
+    ('POST', re.compile(r'/api/skills/remove()'), lambda ctx: _skillsctl().remove(ctx)),
+    ('GET', re.compile(r'/api/agents()'), lambda ctx: _skillsctl().agents(ctx)),
+    ('POST', re.compile(r'/api/agents()'), lambda ctx: _skillsctl().agent_change(ctx)),
 ]
+
+
+def _skillsctl():
+    from forge_ui import skillsctl
+    return skillsctl
 
 
 def match(method, path):

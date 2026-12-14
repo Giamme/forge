@@ -267,6 +267,10 @@ to say so plainly when the diff is correct.
 the default `P2`, the **least severe level that still blocks**: `P2` means P0–P2 block and only P3
 is tolerated. `none` means P3, so every CONFIRMED finding blocks; `default` removes the setting.
 Solo is the exception: it takes only `P0`–`P3` or `none`, so `default` exits 2 there.
+The value lives in `<plan>/qa_threshold` whichever command wrote it, so a `review --qa-threshold`
+also gates the plan's later task reviews: `review` says so in its closing message, and `run` prints
+`QA threshold in force: Pn, from <plan>/qa_threshold` whenever that file sets a level other than the
+default. `--qa-threshold default` (or `forge control set <plan> qa-threshold default`) resets it.
 A task-specific `tasks/<id>/qa_threshold` file beats the plan-level value, which is how a
 dev-tooling or investigation task gets a looser bar than production code. A reviewer `FAIL` made
 only of CONFIRMED findings that are all labelled and strictly milder than the threshold is
@@ -313,6 +317,46 @@ that merged after it. In `--json` each whole-run finding carries `review`: `name
 `outdated` and `merged_since`. `outdated` is null when the review has no verdict or the
 plan has no accepted integration commit, and `merged_since` is empty unless the review
 is outdated. Every other finding has `review` null.
+
+### Out-of-scope cases in a brief
+
+Some tasks have edges a reviewer can probe without end: an HTTP call's timeouts (an injected
+`fetch` that ignores its abort signal, a body that never ends), a parser's corner cases (nested
+parentheses in a link, a form feed after a table row). Each round finds a new one, so retries do
+not converge. A task's `prompt.md` can say which cases are not the task's, under a heading of its
+own:
+
+```markdown
+## Out of scope
+
+- a `fetch` that ignores the abort signal beyond the race above
+- how code spans are treated inside link text
+```
+
+Any heading level counts, with or without closing `#`s; a heading inside fenced code does not.
+The entries are the section's top-level list items (a nested item or a wrapped line belongs to the
+item above it), or its paragraphs when it has no list. When the brief has any, the task's review
+prompt lists them, numbered, and says they bind: a case an entry covers is not a finding, whatever
+its severity, and the reviewer writes it as a note on a line of its own that names the entry,
+
+```
+FORGE_OUT_OF_SCOPE: 1 a fetch that ignores the abort signal — src/http.ts:40, a fetch that never settles
+```
+
+and does not let it decide the verdict. forge removes these lines before it reads the findings,
+as it does the other `FORGE_` lines, so a note never blocks, never counts as a finding in the
+findings ledger, and is not a finding a retry must fix. The note stays in `qa.last`, and the run
+says how many cases the reviewer set aside.
+A problem no entry covers is a finding as before, and blocks at the threshold as before. The
+reviewer decides what an entry covers, and forge does not check it, so word each entry as a case.
+Task, scripted, solo and group reviews carry the entries (a group's are numbered `<task>.<n>`);
+sweep, adopt and whole-run reviews do not.
+
+`plan` names, under its table, the tasks with no such section whose prompt is about timeouts,
+cancellation, parsing, Markdown, an encoding or an input format. When a task stops because its
+reviews do not converge, its `decision.md` puts "add an out-of-scope entry" first under *clarify
+the brief*, with the last reviews' new findings marked `reach=unusual` as candidates
+(`forge-ledger.py candidates tasks/<id>` prints them).
 
 ## Fixing them in the run: the finding sweep (opt-in)
 

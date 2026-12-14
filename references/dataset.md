@@ -48,6 +48,8 @@ time order: an attempt that PASSed, then a merge that CONFLICTed, then a human `
 | `event` `group_review` | one QA round of a `review=group` group | `group`, `round`, `members`, `reviewer`, `verdict`, `gated`, `implicated`, `ambiguous`, `findings`, `diff_bytes`, `prompt_bytes`. The dispatch itself is a separate `dispatch` with `scope` `group` |
 | `event` `group_merge` | a group merge, conflict, or invalidation | `group`, `status` (`MERGED`, `CONFLICT`, or `INVALIDATED`). `MERGED` also has `commit`, `members` and `integration`. `CONFLICT` has `commit` and `conflicts`. `INVALIDATED` has `reason`. Each member's own `merge` event also carries `group` |
 | `event` `retro_note` | a retro note stored by `forge retro note`, or by `forge retro record` after a dispatch | the note's fields (`type`, `fixable_by`, `summary`, `blocking`, `tried`, `evidence`), forge's context (`role`, `spec`, `alias`, `harness`, `effort`, `tier`, `task`, `attempt`, `run_id`, `version`, `os`, `t`) and `check` (`verified` or `claimed`). Fail-open: the plan's `retro/notes.jsonl` is the record |
+| `event` `retro_sign` | a warning sign retro deep found in the run's own records (#275), one per sign when `forge retro signs --save` runs at the end of the run | `id`, `kind`, `task`, `attempt`, `record`, `detail`. Fail-open: the plan's `retro/signs.json` is the record |
+| `event` `retro_sign_review` | the orchestrator's outcome for one sign, from `forge retro review` | `sign`, `outcome` (`forge`, `user`, `normal` or `unsure`), `kind`, `task`, `attempt`, `t`, and `record` and `quote` when it cites one. Fail-open: `retro/signs.reviewed.jsonl` is the record |
 | `event` `brief_question` | a brief question stored by `forge brief write` | `task`, `qid`, `scope`, `must_answer` (kept only under `gated`), and `parked`: true for a `wave` or `plan` question, which is kept in `brief.parked.json` |
 | `event` `brief_answer` | an answer given with `forge brief answer` | `task`, `qid`, `actor` (`cli`, or `ui` from forge-ui), and `late`: true once the task has started. The answer is also logged in `control.log` as an `answer` change |
 | `jev` | Jev request | site, answers, usage, latency, mode. Blob: the **full request** (state and questions). Its original sha is `jev.jsonl`'s `key`. A per-attempt gate's request state carries `run`, `task` and `attempt` (`dwarf-message`, `retry-addressed`), so its key differs per attempt and per run; `attribution` carries `run` only |
@@ -58,8 +60,9 @@ time order: an attempt that PASSed, then a merge that CONFLICTed, then a human `
 | `outcome` | integrated task, per horizon | written by `forge dataset outcomes`, which the end of every `run` and `integrate` also runs for its repository: how many of the lines a task added survive N days after it landed, and what reverted it |
 
 An attempt that forge sent back without a review keeps the status `FAIL` in the dataset, and
-`sent_back` says what sent it back (`prereview`, `bounce` or `message`). `attempts.tsv` names the
-`bounce` and `message` cases `BOUNCED` and `INCOMPLETE`; those two statuses exist only there. An
+`sent_back` says what sent it back (`prereview`, `bounce`, `message` or `cutoff`). `attempts.tsv` names
+the `bounce`, `message` and `cutoff` cases `BOUNCED`, `INCOMPLETE` and `CUTOFF`; those statuses exist
+only there. An
 attempt that stopped for the user's answer has the status `NEEDS_INPUT` in the dataset.
 
 A dispatch carries `session_id` and `session_continue`. `session_id` comes from the attempt

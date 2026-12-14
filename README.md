@@ -42,11 +42,22 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **Only reviewed work merges.** Every task is reviewed on its own diff. A failed task keeps its
   branch for a retry with the reviewer's findings, and only passing tasks merge.
   → [Reviews](docs/reviews.md)
+- **UI work is checked by eye too.** With a `.forge/screenshots` hook, forge captures a UI task as it
+  merges, and its reviewer sees before/after screenshots next to the mockups the brief names.
+  → [Screenshots](docs/decomposed-runs.md#screenshots-after-merge)
+- **Unattended runs still ship.** When nobody is there to decide, `run --on-decision` splits a stuck
+  task or accepts its reviewed work with the findings as known issues, and a plan can hold the steps
+  only a person can do (a sign-off, a deploy) so the tasks after them wait.
+  → [Decomposed runs](docs/decomposed-runs.md)
 - **You decide what gets spent and what lands.** A decomposed run shows you the task table and
   stops before any dispatch. Solo changes stay uncommitted, decomposed work lands on your branch
   only through `integrate --approved`, and forge never pushes. → [Safety](docs/safety.md)
 - **It learns your repo.** What a run discovers goes into a small `.forge/memory.md`, and every
   later run is given it. → [Project memory](docs/memory.md)
+- **Each role gets the skills you choose.** `forge skills` shows which agent skills every CLI loads,
+  installs more from the [forge-skills](https://github.com/Giamme/forge-skills) marketplace, and named
+  agents (`forge agents`) hand a plan's implementers or reviewers exactly their skill set, on every
+  harness. → [Skills and agents](docs/skills-and-agents.md)
 - **You can watch it live, and steer it.** forge-ui draws every run in 3D, with diffs, findings and
   a model leaderboard. `forge control steer` (or a box in forge-ui) sends a task a message for its
   next attempt, or to a running claude or openclaude implementer right away.
@@ -191,6 +202,7 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 | [Decomposed runs](docs/decomposed-runs.md) | decompose levels and difficulty, routing, waves, capsules, planning, splitting a task into subtasks, resuming, split and combine, `tasks.tsv` |
 | [Reviews, retries and recovery](docs/reviews.md) | verdicts, retries, infrastructure stops, severity thresholds, accepting, whole-run and shadow reviews, guards, verification, fail-first |
 | [Project memory](docs/memory.md) | `.forge/memory.md` and the ledger, what each role is told, whether to commit it, spend |
+| [Skills and agents](docs/skills-and-agents.md) | the skill catalogue, the marketplace, named agents, an agent's skills in a run, a task's own skills |
 | [forge-ui](docs/forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
 | [Run dataset](docs/dataset.md) | every run's inputs and outcomes, kept for training decision models |
 | [Run artifacts](docs/artifacts.md) | the run directory, a plan's files, worktrees and branches |
