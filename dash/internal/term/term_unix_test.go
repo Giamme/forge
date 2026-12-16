@@ -54,6 +54,9 @@ func TestAResizeReachesTheProgram(t *testing.T) {
 	if err := s.Resize(132, 40); err != nil {
 		t.Fatal(err)
 	}
+	if cols, rows, err := s.prog.(*unixProgram).size(); err != nil || cols != 132 || rows != 40 {
+		t.Fatalf("the system has the terminal at %dx%d (%v)", cols, rows, err)
+	}
 	typeIn(t, s, "echo size=$(stty size)\n")
 	p.waitFor("size=40 132")
 	if info := s.Info(); info.Cols != 132 || info.Rows != 40 {
@@ -68,15 +71,18 @@ func TestAResizeReachesTheProgram(t *testing.T) {
 	}
 }
 
-// numbers checks that out holds 1 to last, one a line, in order, and nothing lost between.
+// numbers checks that out holds 1 to last, one a line, in order, and nothing lost between. Carriage
+// returns do not count: macOS's terminal sometimes sends two before a newline when the program had
+// to wait for the page, which shows the same.
 func numbers(t *testing.T, out string, last int) {
 	t.Helper()
+	out = strings.ReplaceAll(out, "\r", "")
 	// The typed line is echoed first, and the prompt may come before the 1.
-	start := strings.Index(out, "1\r\n2\r\n3\r\n")
+	start := strings.Index(out, "1\n2\n3\n")
 	if start < 0 {
 		t.Fatalf("no 1, 2, 3 in %q", tail(out))
 	}
-	lines := strings.Split(out[start:], "\r\n")
+	lines := strings.Split(out[start:], "\n")
 	for i := 1; i <= last; i++ {
 		if i-1 >= len(lines) || lines[i-1] != strconv.Itoa(i) {
 			got := "(end)"

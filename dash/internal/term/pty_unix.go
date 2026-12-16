@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +22,9 @@ type unixProgram struct {
 	cmd    *exec.Cmd
 	master *os.File
 	sid    int
+
+	mu     sync.Mutex
+	closed bool // Hangup has closed master: its descriptor is not to be used
 }
 
 func start(sp spec) (program, error) {
@@ -48,23 +52,31 @@ func (p *unixProgram) Read(b []byte) (int, error) {
 
 func (p *unixProgram) Write(b []byte) (int, error) { return p.master.Write(b) }
 
-// control runs f with the PTY's descriptor, which stays open meanwhile even if Hangup closes it.
-func (p *unixProgram) control(f func(fd int) error) error {
-	raw, err := p.master.SyscallConn()
-	if err != nil {
-		return err
+// open runs f while the PTY is open: Hangup closes it under the same lock, so its descriptor is
+// never used after (or while) it goes.
+func (p *unixProgram) open(f func() error) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return os.ErrClosed
 	}
-	var inner error
-	if err := raw.Control(func(fd uintptr) { inner = f(int(fd)) }); err != nil {
-		return err
-	}
-	return inner
+	return f()
 }
 
 func (p *unixProgram) Resize(cols, rows int) error {
-	return p.control(func(fd int) error {
-		return unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(cols), Row: uint16(rows)})
+	return p.open(func() error {
+		return pty.Setsize(p.master, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	})
+}
+
+// size is the terminal's size as the system has it.
+func (p *unixProgram) size() (cols, rows int, err error) {
+	err = p.open(func() error {
+		var inner error
+		rows, cols, inner = pty.Getsize(p.master)
+		return inner
+	})
+	return cols, rows, err
 }
 
 func (p *unixProgram) Pid() int { return p.sid }
@@ -89,13 +101,23 @@ func (p *unixProgram) Exited() {}
 // Redraw sends SIGWINCH to the terminal's foreground process group (the shell, or what it runs):
 // full-screen programs draw their whole screen again on it.
 func (p *unixProgram) Redraw() {
-	_ = p.control(func(fd int) error {
-		group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	_ = p.open(func() error {
+		group, err := unix.IoctlGetInt(int(p.master.Fd()), unix.TIOCGPGRP)
 		if err == nil && group > 1 {
 			err = unix.Kill(-group, unix.SIGWINCH)
 		}
 		return err
 	})
+}
+
+// closeMaster closes the PTY, which hangs it up for what still has its other end.
+func (p *unixProgram) closeMaster() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.closed = true
+		_ = p.master.Close()
+	}
 }
 
 // Hangup does what closing a terminal window does, for every member of the session and not only
@@ -107,7 +129,7 @@ func (p *unixProgram) Hangup(grace time.Duration) {
 		// No way to list them on this system: the session's first process group, at least.
 		_ = unix.Kill(-p.sid, unix.SIGHUP)
 		_ = unix.Kill(-p.sid, unix.SIGCONT)
-		_ = p.master.Close()
+		p.closeMaster()
 		time.Sleep(min(grace, 500*time.Millisecond))
 		_ = unix.Kill(-p.sid, unix.SIGKILL)
 		return
@@ -116,7 +138,7 @@ func (p *unixProgram) Hangup(grace time.Duration) {
 		_ = unix.Kill(pid, unix.SIGHUP)
 		_ = unix.Kill(pid, unix.SIGCONT)
 	}
-	_ = p.master.Close()
+	p.closeMaster()
 	deadline := time.Now().Add(grace)
 	for len(members) > 0 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
