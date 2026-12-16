@@ -95,6 +95,11 @@ const PAIRS: [string, string][] = [
   ['route-ink', 'route'],
   ['glass-ink', 'glass'],
   ['glass-dim', 'glass'],
+  // A terminal's colours on its glass; ANSI black is mostly a background there.
+  ...['red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+    .flatMap((hue) => [`term-${hue}`, `term-bright-${hue}`])
+    .concat('term-bright-black')
+    .map((text): [string, string] => [text, 'glass']),
   ['add-ink', 'add'],
   ['del-ink', 'del'],
   // A warning banner (components/banner.tsx): its title, text and detail on the amber wash.

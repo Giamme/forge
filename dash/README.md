@@ -51,9 +51,16 @@ forge dash stop              # stop it and everything it started; exit 0 when no
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
   slows the program rather than the page, and nothing is lost. Closing a terminal, or stopping the
   app, ends every process it started (on Unix, every member of the terminal's session; a program
-  that leaves it with `setsid` is its own). Read-only mode opens none.
-- **Settings** (theme, layouts) are kept in `<config home>/forge/dash/prefs.json` and reach every
-  open window.
+  that leaves it with `setsid` is its own). Read-only mode opens none. A program's questions to its
+  terminal (its colours, the cursor's place) get one answer: from the page typed in last, and never
+  again from a page that redraws old output after a reload.
+- **The Terminals panel** (xterm.js) has a tab per terminal and up to four on screen, side by side
+  or in a grid. A tab's × ends the terminal; a pane's − only takes it off the screen. Keys go to the
+  terminal, except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a
+  Mac, Ctrl Shift C, V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click
+  opens a link. Settings has the text size and how many lines each terminal keeps.
+- **Settings** (theme, layouts, terminals) are kept in `<config home>/forge/dash/prefs.json` and reach
+  every open window.
 
 ## The workbench
 

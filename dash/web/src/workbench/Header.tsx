@@ -16,12 +16,26 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAppStatus } from '@/lib/live'
+import { usePref } from '@/lib/prefs'
+import {
+  DEFAULT_FONT_SIZE,
+  DEFAULT_SCROLLBACK,
+  FONT_SIZE_KEY,
+  FONT_SIZES,
+  isFontSize,
+  isScrollback,
+  SCROLLBACK_KEY,
+  SCROLLBACKS,
+} from '@/lib/terminals'
 import { isThemeChoice, useTheme } from '@/theme/theme'
 import { FOUND_BY } from './blockers'
 import { useWorkbench } from './context'
@@ -171,6 +185,8 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <TerminalSettings />
           {forge && (
             <>
               <DropdownMenuSeparator />
@@ -200,5 +216,46 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
+  )
+}
+
+// The terminals' text size and scrollback, for every terminal in every window.
+function TerminalSettings() {
+  const [fontSize, setFontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
+  const [scrollback, setScrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Terminals</DropdownMenuLabel>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          Text size
+          <DropdownMenuShortcut>{fontSize} px</DropdownMenuShortcut>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-36">
+          <DropdownMenuRadioGroup value={fontSize} onValueChange={(value) => isFontSize(value) && setFontSize(value)}>
+            {FONT_SIZES.map((size) => (
+              <DropdownMenuRadioItem key={size} value={size} closeOnClick>
+                {size} px
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          Scrollback
+          <DropdownMenuShortcut>{scrollback.toLocaleString('en')} lines</DropdownMenuShortcut>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-44">
+          <DropdownMenuRadioGroup value={scrollback} onValueChange={(value) => isScrollback(value) && setScrollback(value)}>
+            {SCROLLBACKS.map((lines) => (
+              <DropdownMenuRadioItem key={lines} value={lines} closeOnClick>
+                {lines.toLocaleString('en')} lines
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </DropdownMenuGroup>
   )
 }

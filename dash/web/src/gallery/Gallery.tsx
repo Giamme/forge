@@ -140,6 +140,17 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
           </Button>
           <Button variant="link">Marketplace</Button>
         </Row>
+        <Row>
+          <span className="flex items-center gap-2 rounded-small bg-glass px-2 py-1.5">
+            <span className="mono-meta text-glass-dim">on glass</span>
+            <Button variant="glass" size="sm">
+              Close
+            </Button>
+            <Button variant="glass" size="icon-sm" aria-label="Hide bash">
+              <Icon name="minus" size={13} />
+            </Button>
+          </span>
+        </Row>
       </Section>
 
       <Section title="Toggle group and toggle">

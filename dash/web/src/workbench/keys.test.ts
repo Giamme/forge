@@ -75,6 +75,20 @@ describe('match', () => {
     Object.defineProperty(editor, 'isContentEditable', { value: true })
     expect(press('KeyF', { alt: true, shift: true }, editor)).toBeUndefined()
   })
+
+  it('gives a terminal every key but the app-wide ones', () => {
+    // xterm takes its keys in a textarea inside the terminal's box.
+    const box = document.createElement('div')
+    box.setAttribute('data-terminal', '')
+    const textarea = document.createElement('textarea')
+    box.append(textarea)
+    expect(press('KeyM', { alt: true, shift: true }, textarea)).toEqual({ kind: 'maximize' })
+    expect(press('ArrowLeft', { alt: true, shift: true }, textarea)).toEqual({ kind: 'focus', direction: 'left' })
+    expect(press('Digit2', { alt: true, shift: true }, textarea)).toEqual({ kind: 'layout', index: 1 })
+    expect(press('KeyK', { ctrl: true }, textarea)).toBeUndefined() // readline's kill-line
+    expect(press('KeyK', { meta: true }, textarea)).toBeUndefined()
+    expect(press('KeyC', { ctrl: true }, textarea)).toBeUndefined()
+  })
 })
 
 describe('describe', () => {

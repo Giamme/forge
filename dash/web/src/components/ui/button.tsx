@@ -1,6 +1,6 @@
 // shadcn's Button (Base UI build), as Forge's key cap: a verb in capitals. `default` is the primary key
-// (at most one per panel), `outline` the plain key, `ghost` the quiet icon or text button, and
-// `destructive` a key that removes something. Sizes: `lg` for the one primary key of a panel, `sm` for
+// (at most one per panel), `outline` the plain key, `ghost` the quiet icon or text button, `glass`
+// the quiet button on glass (a terminal), and `destructive` a key that removes something. Sizes: `lg` for the one primary key of a panel, `sm` for
 // keys in rows and panel headers, `icon*` for icon buttons (give them an aria-label).
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -19,6 +19,8 @@ const buttonVariants = cva(
           'border-rule-2 bg-key text-ink shadow-key hover:bg-key-hover disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
         ghost:
           'border-transparent bg-transparent text-muted-foreground hover:bg-key hover:text-ink aria-pressed:bg-key aria-pressed:text-ink-strong disabled:text-muted-foreground disabled:hover:bg-transparent',
+        glass:
+          'border-transparent bg-transparent text-glass-dim hover:bg-glass-off hover:text-glass-ink aria-pressed:bg-glass-off aria-pressed:text-glass-ink disabled:text-glass-off disabled:hover:bg-transparent',
         destructive:
           'border-lamp-red bg-key text-alert-ink shadow-key hover:bg-key-hover disabled:border-rule-2 disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
         link: 'h-auto border-transparent bg-transparent p-0 text-ink-2 underline-offset-2 hover:text-ink-strong hover:underline',

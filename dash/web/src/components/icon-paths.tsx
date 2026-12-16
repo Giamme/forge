@@ -43,6 +43,7 @@ export const PATHS = {
   pulse: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   folder: <path d="M3.5 7a1 1 0 0 1 1-1h4.6l2 2h8.4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />,
   term: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7 10l3 2.5L7 15M12.5 15H17" /></>,
+  split: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M12 5v14" /></>,
   chipset: <><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5" /></>,
   blocks: <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /><path d="M16.5 3.5l3.5 3.5-3.5 3.5L13 7z" /></>,
   book: <><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v14H7.5A2.5 2.5 0 0 0 5 19.5z" /><path d="M5 19.5A2.5 2.5 0 0 0 7.5 21H19v-4" /></>,

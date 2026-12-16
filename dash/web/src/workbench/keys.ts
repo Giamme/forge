@@ -62,8 +62,23 @@ export function chordFor(command: Command): Chord | undefined {
   return KEYMAP.find(([, c]) => sameCommand(c, command))?.[0]
 }
 
+export type Platform = 'mac' | 'windows' | 'other'
+
+export function platform(): Platform {
+  if (typeof navigator === 'undefined') return 'other'
+  const name = navigator.platform || navigator.userAgent
+  if (/Mac|iPhone|iPad/.test(name)) return 'mac'
+  return /Win/.test(name) ? 'windows' : 'other'
+}
+
 function isMac(): boolean {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  return platform() === 'mac'
+}
+
+// isGlobal: the commands the app keeps while a terminal has the keys. Every other key goes to the
+// terminal, Ctrl K too: shells use it (it cuts the line after the cursor).
+export function isGlobal(command: Command): boolean {
+  return command.kind !== 'palette'
 }
 
 const KEY_NAMES: Record<string, string> = {
@@ -88,7 +103,8 @@ export function shortcut(command: Command): string | undefined {
 }
 
 // match is the command a key press means, if any. Typing in a field is never a command, except the
-// palette's Ctrl K.
+// palette's Ctrl K; in a terminal (an element inside [data-terminal]) the global commands are, and
+// nothing else.
 export function match(event: KeyboardEvent): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
   const found = KEYMAP.find(
@@ -97,6 +113,7 @@ export function match(event: KeyboardEvent): Command | undefined {
   )
   if (!found) return undefined
   const target = event.target as HTMLElement | null
+  if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(found[1]) ? found[1] : undefined
   const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
   if (typing && found[1].kind !== 'palette') return undefined
   return found[1]
