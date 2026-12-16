@@ -202,6 +202,16 @@ case "${1:-}" in
     if [ -z "$dash_bin" ] || [ ! -f "$dash_bin" ] || [ ! -x "$dash_bin" ]; then
       if [ -d "$ROOT/dash" ]; then dash_how="build it with \`make -C $ROOT/dash\` (needs Go and Node; see dash/README.md)"
       else dash_how='it builds from a forge checkout (dash/ in the repository); this install has none'; fi
+      case "${1:-}" in
+        -h|--help|help)
+          # Help works without the app, like every command's (tests/test_skill.py asks each one).
+          printf '%s\n' 'usage: forge dash <command> [options]' '' \
+            'The dashboard app: forge'"'"'s runs, terminals and harnesses in one local workbench. It is optional;' \
+            'forge works the same without it. Its commands: open [DIR], status, stop.' '' \
+            "It is not installed${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}: $dash_how."
+          exit 0
+          ;;
+      esac
       printf 'forge dash: the dashboard app is not installed%s: %s\n' "${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}" "$dash_how" >&2
       exit 127
     fi
