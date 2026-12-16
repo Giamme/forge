@@ -145,7 +145,7 @@ func TestATerminalOpensOverTheAPIAndStreams(t *testing.T) {
 	}
 
 	page := f.stream(t, info.ID, "")
-	if page.hello.Session.ID != info.ID || *page.hello.Offset != 0 {
+	if page.hello.Session.ID != info.ID || *page.hello.Offset != 0 || !*page.hello.Answer || *page.hello.Answered != 0 {
 		t.Fatalf("hello %+v", page.hello)
 	}
 	page.input(line)
@@ -173,6 +173,22 @@ func TestATerminalOpensOverTheAPIAndStreams(t *testing.T) {
 	if *resumed.hello.Offset != drawn {
 		t.Fatalf("a page that drew %d resumes at %d", drawn, *resumed.hello.Offset)
 	}
+	// The reloaded page draws the old output without answering what the program asked in it, and
+	// answers from then on; the third page leaves the answers to it until someone types there.
+	if !*again.hello.Answer || *again.hello.Answered <= 0 || *again.hello.Answered > drawn {
+		t.Fatalf("the reloaded page's hello: answer %v, answered %d (drawn %d)", *again.hello.Answer, *again.hello.Answered, drawn)
+	}
+	if *resumed.hello.Answer {
+		t.Fatal("a second page answers too")
+	}
+	_, line2, printed2 := testShell("typed-in-the-third")
+	resumed.input(line2)
+	resumed.until("its turn to answer", func() bool { return resumed.last.Type == "answer" })
+	again.until("the end of its turn", func() bool { return again.last.Type == "answer" })
+	if !*resumed.last.On || *again.last.On {
+		t.Fatalf("answer: third %v, reloaded %v", *resumed.last.On, *again.last.On)
+	}
+	resumed.until(printed2, func() bool { return strings.Contains(resumed.out.String(), printed2) })
 
 	f.json(t, "DELETE", "/app/terminals/"+info.ID, nil, http.StatusOK, nil)
 	again.until("closed", func() bool { return again.last.Type == "closed" })

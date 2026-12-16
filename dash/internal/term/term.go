@@ -303,6 +303,13 @@ type Session struct {
 	changed  chan struct{} // closed and replaced at each change: waiters select on it
 	ring     *ring
 	attached map[*Attachment]struct{}
+	seq      uint64 // attachments so far
+	// A program asks its terminal things (its colours, where the cursor is) and reads the answer as
+	// input. One page answers: the one typed in last, else the one that attached first of those
+	// there. answered is the furthest output a page has drawn: a page that attaches later draws it
+	// again without answering, or the program would read the answers as typing.
+	answerer *Attachment
+	answered int64
 	exited   bool // the program's process is gone and its last output is in the ring
 	code     int
 	ended    time.Time
@@ -547,8 +554,13 @@ func (s *Session) Attach(from int64, hidden bool) (*Attachment, int64) {
 	}
 	missed := offset == s.ring.start && s.ring.start > 0 && from != offset
 	running := !s.exited && !s.closing
-	a := &Attachment{s: s, sent: offset, acked: offset, hidden: hidden}
+	s.seq++
+	a := &Attachment{s: s, seq: s.seq, sent: offset, acked: offset, hidden: hidden, answered: s.answered}
 	s.attached[a] = struct{}{}
+	if s.answerer == nil {
+		s.answerer = a
+	}
+	a.answering = s.answerer == a
 	s.notify()
 	s.mu.Unlock()
 	if missed && running {
@@ -560,13 +572,16 @@ func (s *Session) Attach(from int64, hidden bool) (*Attachment, int64) {
 
 // Attachment is one page showing a session.
 type Attachment struct {
-	s *Session
+	s        *Session
+	seq      uint64
+	answered int64 // the session's answered when the page attached
 	// guarded by s.mu
-	sent     int64 // the offset of the next byte to send
-	acked    int64 // the page has drawn everything before this offset
-	hidden   bool
-	exitSent bool
-	gone     bool
+	sent      int64 // the offset of the next byte to send
+	acked     int64 // the page has drawn everything before this offset
+	hidden    bool
+	answering bool // as the page was last told
+	exitSent  bool
+	gone      bool
 }
 
 // EventKind says what an Event is.
@@ -582,6 +597,9 @@ const (
 	Exit
 	// Closed: the session was closed; nothing follows.
 	Closed
+	// Answer: from the output sent before on, the page answers the program's queries (On), or
+	// leaves them to another page.
+	Answer
 )
 
 // Event is what Next has for the page.
@@ -590,6 +608,7 @@ type Event struct {
 	Offset int64
 	Data   []byte // Output only: a part of the buffer Next was given
 	Code   int    // Exit only
+	On     bool   // Answer only
 }
 
 // Next waits for what the page should get next: output (at most len(buf) bytes, read into buf),
@@ -601,6 +620,11 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 		if a.gone || s.closing {
 			s.mu.Unlock()
 			return Event{Kind: Closed}, nil
+		}
+		if on := s.answerer == a; on != a.answering {
+			a.answering = on
+			s.mu.Unlock()
+			return Event{Kind: Answer, Offset: a.sent, On: on}, nil
 		}
 		if a.sent < s.ring.start {
 			// A hidden page fell behind what the session keeps: it starts again from there.
@@ -641,8 +665,33 @@ func (a *Attachment) Ack(offset int64) {
 	defer s.mu.Unlock()
 	if offset > a.acked && offset <= a.sent {
 		a.acked = offset
+		s.answered = max(s.answered, offset)
 		s.notify()
 	}
+}
+
+// Answered is how far pages had drawn the output when this one attached: they answered the
+// program's queries in it, and this page draws it without answering.
+func (a *Attachment) Answered() int64 { return a.answered }
+
+// Answering says whether the page answers the program's queries, as it was last told (Answer).
+func (a *Attachment) Answering() bool {
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	return a.answering
+}
+
+// Write sends the page's input to the program (Session.Write). The page that types answers the
+// program's queries from now on.
+func (a *Attachment) Write(p []byte) error {
+	s := a.s
+	s.mu.Lock()
+	if !a.gone && s.answerer != a {
+		s.answerer = a
+		s.notify()
+	}
+	s.mu.Unlock()
+	return s.Write(p)
 }
 
 // SetHidden says whether the page shows the session now. A hidden page never holds the program back.
@@ -664,6 +713,15 @@ func (a *Attachment) Detach() {
 	if !gone {
 		a.gone = true
 		delete(s.attached, a)
+		if s.answerer == a {
+			// The page that attached last answers now: it is likely the one in front.
+			s.answerer = nil
+			for other := range s.attached {
+				if s.answerer == nil || other.seq > s.answerer.seq {
+					s.answerer = other
+				}
+			}
+		}
 		s.notify()
 	}
 	s.mu.Unlock()

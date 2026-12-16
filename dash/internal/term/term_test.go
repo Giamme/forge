@@ -63,14 +63,15 @@ func say(word string) (string, string) {
 
 // page reads an attachment as a page would, and keeps what it got.
 type page struct {
-	t      *testing.T
-	a      *Attachment
-	buf    []byte
-	out    bytes.Buffer
-	exit   *int
-	resets []int64
-	closed bool
-	slow   time.Duration // a pause before each ack: a page that draws slowly
+	t       *testing.T
+	a       *Attachment
+	buf     []byte
+	out     bytes.Buffer
+	exit    *int
+	resets  []int64
+	answers []bool // what Answer events said, in order
+	closed  bool
+	slow    time.Duration // a pause before each ack: a page that draws slowly
 }
 
 func attach(t *testing.T, s *Session, from int64) (*page, int64) {
@@ -103,6 +104,8 @@ func (p *page) next(timeout time.Duration) bool {
 		p.exit = &code
 	case Closed:
 		p.closed = true
+	case Answer:
+		p.answers = append(p.answers, event.On)
 	}
 	return true
 }
@@ -400,6 +403,48 @@ func TestInputQueuesForABusyProgramUpToALimit(t *testing.T) {
 	}
 	if !errors.Is(err, ErrInputFull) {
 		t.Fatalf("input past the limit: %v", err)
+	}
+}
+
+func TestOnePageAnswersTheProgramsQueries(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: shell()})
+	first, _ := attach(t, s, -1)
+	if !first.a.Answering() || first.a.Answered() != 0 {
+		t.Fatalf("the first page: answering %v, answered %d", first.a.Answering(), first.a.Answered())
+	}
+	line, printed := say("drawn")
+	typeIn(t, s, line)
+	first.waitFor(printed)
+	drawn := first.a.acked
+
+	// A second page (a reload, another window) draws what the first drew without answering it.
+	second, _ := attach(t, s, 0)
+	if second.a.Answering() || second.a.Answered() != drawn {
+		t.Fatalf("the second page: answering %v, answered %d (the first drew %d)", second.a.Answering(), second.a.Answered(), drawn)
+	}
+
+	// The page typed in answers from then on, and the other is told it no longer does.
+	line, printed = say("typed-in-second")
+	if err := second.a.Write([]byte(line)); err != nil {
+		t.Fatal(err)
+	}
+	second.waitFor(printed)
+	second.until("its answer event", func() bool { return len(second.answers) > 0 })
+	first.until("its answer event", func() bool { return len(first.answers) > 0 })
+	if !slices.Equal(second.answers, []bool{true}) || !slices.Equal(first.answers, []bool{false}) {
+		t.Fatalf("answers: first %v, second %v", first.answers, second.answers)
+	}
+
+	// When it goes, the page that attached last of those left answers.
+	third, _ := attach(t, s, -1)
+	if third.a.Answering() {
+		t.Fatal("a third page answers while the second is there")
+	}
+	second.a.Detach()
+	third.until("its answer event", func() bool { return len(third.answers) > 0 })
+	if !slices.Equal(third.answers, []bool{true}) || first.a.Answering() {
+		t.Fatalf("after the second left: third %v, first answering %v", third.answers, first.a.Answering())
 	}
 }
 

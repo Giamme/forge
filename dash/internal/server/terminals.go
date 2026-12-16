@@ -24,12 +24,17 @@ import (
 // The stream carries the terminal's bytes as they are, in binary messages, and JSON text messages
 // for the rest:
 //
-//	server → page  {"type":"hello","session":{...},"offset":N}  first: the output that follows starts at N;
-//	                                                           a page that asked for another offset clears its screen
+//	server → page  {"type":"hello","session":{...},"offset":N,  first: the output that follows starts at N;
+//	                "answered":A,"answer":true}                a page that asked for another offset clears its screen.
+//	                                                           Other pages drew the output before A and answered the
+//	                                                           program's queries in it; answer says whether this page
+//	                                                           answers the queries after A (one page does)
 //	server → page  binary                                     output, in order, each message after the one before
 //	server → page  {"type":"reset","offset":N}                the page fell behind what the session keeps: clear the
 //	                                                           screen; the output from N follows
 //	server → page  {"type":"exit","code":C}                   the program ended, after the output before
+//	server → page  {"type":"answer","on":true}                from the output before on, this page answers the
+//	                                                           program's queries, or (false) another page does
 //	server → page  {"type":"notice","detail":"..."}           input was dropped: the program is not reading
 //	server → page  {"type":"closed"}                          the session was closed; the socket closes
 //	page → server  binary                                     input, at most term.MaxFrame bytes a message
@@ -109,6 +114,10 @@ type streamMessage struct {
 	Cols    int        `json:"cols,omitempty"`
 	Rows    int        `json:"rows,omitempty"`
 	Hidden  *bool      `json:"hidden,omitempty"`
+	// hello: how far other pages had drawn (and answered) the output, and whether this page answers
+	Answered *int64 `json:"answered,omitempty"`
+	Answer   *bool  `json:"answer,omitempty"`
+	On       *bool  `json:"on,omitempty"` // answer
 }
 
 func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +146,9 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 	attachment, offset := session.Attach(from, hidden)
 	defer attachment.Detach()
 	info := session.Info()
-	if !s.sendJSON(ctx, conn, streamMessage{Type: "hello", Session: &info, Offset: &offset}) {
+	answered, answering := attachment.Answered(), attachment.Answering()
+	hello := streamMessage{Type: "hello", Session: &info, Offset: &offset, Answered: &answered, Answer: &answering}
+	if !s.sendJSON(ctx, conn, hello) {
 		_ = conn.CloseNow()
 		return
 	}
@@ -161,6 +172,9 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 		case term.Exit:
 			code := event.Code
 			sent = s.sendJSON(ctx, conn, streamMessage{Type: "exit", Code: &code})
+		case term.Answer:
+			on := event.On
+			sent = s.sendJSON(ctx, conn, streamMessage{Type: "answer", On: &on})
 		case term.Closed:
 			_ = s.sendJSON(ctx, conn, streamMessage{Type: "closed"})
 			_ = conn.Close(websocket.StatusNormalClosure, "the terminal was closed")
@@ -183,7 +197,7 @@ func (s *Server) readStream(ctx context.Context, cancel context.CancelFunc, conn
 			return
 		}
 		if kind == websocket.MessageBinary {
-			if err := session.Write(data); errors.Is(err, term.ErrInputFull) {
+			if err := attachment.Write(data); errors.Is(err, term.ErrInputFull) {
 				_ = s.sendJSON(ctx, conn, streamMessage{Type: "notice", Detail: err.Error()})
 			}
 			continue
