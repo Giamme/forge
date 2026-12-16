@@ -34,6 +34,7 @@ export class Socket {
   private attempts = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private running = false
+  private hidden = false
 
   constructor(url: string, open: (url: string) => WebSocket = (u) => new WebSocket(u), delays = DELAYS, linger = LINGER) {
     this.url = url
@@ -95,6 +96,23 @@ export class Socket {
     return this.last.get(topic)
   }
 
+  // resubscribe asks the server for topic's last event again, as a page that just subscribed gets it:
+  // a stream topic's reader that missed a change starts again from the snapshot.
+  resubscribe(topic: string) {
+    if (!this.topics.has(topic)) return
+    this.last.delete(topic)
+    this.send({ type: 'unsubscribe', topics: [topic] })
+    this.send({ type: 'subscribe', topics: [topic] })
+  }
+
+  // setHidden tells the server whether the page's tab is hidden: it reads forge's data less often
+  // while every page is.
+  setHidden(hidden: boolean) {
+    if (this.hidden === hidden) return
+    this.hidden = hidden
+    this.send({ type: 'visibility', hidden })
+  }
+
   // onChange is called when the connection's state changes; the function it returns stops that.
   onChange(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -115,6 +133,8 @@ export class Socket {
       if (this.ws !== ws) return
       this.attempts = 0
       this.setState('open')
+      // A new connection starts shown and with no topics: say what this page is and wants.
+      if (this.hidden) this.send({ type: 'visibility', hidden: true })
       const topics = [...this.topics.keys()]
       if (topics.length) this.send({ type: 'subscribe', topics })
     }
@@ -151,7 +171,7 @@ export class Socket {
     this.timer = setTimeout(() => this.connect(), delay)
   }
 
-  private send(message: { type: string; topics: string[] }) {
+  private send(message: { type: 'subscribe' | 'unsubscribe'; topics: string[] } | { type: 'visibility'; hidden: boolean }) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message))
   }
 

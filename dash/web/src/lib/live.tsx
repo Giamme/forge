@@ -1,22 +1,45 @@
-// The page's live connection: one Socket for the whole page, and hooks that read its topics.
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+// The page's live connection: one Socket for the whole page, the store of forge's data on top of it
+// (lib/forgedata.ts), and the hooks panels read them with.
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { AppStatus } from './api'
+import { RunDetail, RunList } from './forge'
+import { ForgeData, NOTHING, type Live, type Mismatch } from './forgedata'
+import type { Shape } from './shape'
 import { Socket, type SocketState } from './socket'
 
 const SocketContext = createContext<Socket | null>(null)
+const DataContext = createContext<ForgeData | null>(null)
 
-export function LiveProvider({ socket, children }: { socket: Socket; children: ReactNode }) {
+export function LiveProvider({ socket, data, children }: { socket: Socket; data?: ForgeData; children: ReactNode }) {
+  const store = useMemo(() => data ?? new ForgeData(socket), [socket, data])
   useEffect(() => {
     socket.start()
     return () => socket.stop()
   }, [socket])
-  return <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>
+  // The app reads forge's data less often while every page's tab is hidden.
+  useEffect(() => {
+    const tell = () => socket.setHidden(document.visibilityState === 'hidden')
+    tell()
+    document.addEventListener('visibilitychange', tell)
+    return () => document.removeEventListener('visibilitychange', tell)
+  }, [socket])
+  return (
+    <SocketContext.Provider value={socket}>
+      <DataContext.Provider value={store}>{children}</DataContext.Provider>
+    </SocketContext.Provider>
+  )
 }
 
 export function useSocket(): Socket {
   const socket = useContext(SocketContext)
   if (!socket) throw new Error('useSocket outside a LiveProvider')
   return socket
+}
+
+export function useForgeData(): ForgeData {
+  const data = useContext(DataContext)
+  if (!data) throw new Error('useForgeData outside a LiveProvider')
+  return data
 }
 
 export function useSocketState(): SocketState {
@@ -36,4 +59,52 @@ export function useTopic<T>(topic: string): T | undefined {
 // useAppStatus is the app, forge and the data server, as the "status" topic tells them.
 export function useAppStatus(): AppStatus | undefined {
   return useTopic<AppStatus>('status')
+}
+
+// useStream is a live topic's answer (lib/forgedata.ts); with no topic, nothing.
+export function useStream<T>(topic: string | null, shape: Shape<T>): Live<T> {
+  const data = useForgeData()
+  const subscribe = useCallback(
+    (changed: () => void) => (topic ? data.watch(topic, shape as Shape<unknown>, changed) : () => {}),
+    [data, topic, shape],
+  )
+  return useSyncExternalStore(subscribe, () => (topic ? data.stream(topic) : NOTHING) as Live<T>)
+}
+
+// The run keys the app follows (internal/live): forge's registry keys.
+const RUN_KEY = /^[A-Za-z0-9_-]{1,64}$/
+const NOT_A_RUN: Live<never> = Object.freeze({ loading: false, error: 'not found' })
+
+// useRuns is forge's run list, live.
+export function useRuns(): Live<RunList> {
+  return useStream('runs', RunList)
+}
+
+// useRun is one run, live; with no key, nothing.
+export function useRun(key: string | null | undefined): Live<RunDetail> {
+  const topic = key && RUN_KEY.test(key) ? `run:${key}` : null
+  const live = useStream(topic, RunDetail)
+  return key && !topic ? NOT_A_RUN : live
+}
+
+// useRead is an answer a panel reads on demand, from the page's cache: read again whenever version
+// changes (see ForgeData.read). The second value reads it again now.
+export function useRead<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => void] {
+  const data = useForgeData()
+  const subscribe = useCallback((changed: () => void) => (path ? data.watchRead(path, changed) : () => {}), [data, path])
+  const live = useSyncExternalStore(subscribe, () => (path ? data.readState(path) : NOTHING) as Live<T>)
+  useEffect(() => {
+    if (path) data.read(path, shape as Shape<unknown>, version)
+  }, [data, path, shape, version])
+  const again = useCallback(() => {
+    if (path) data.read(path, shape as Shape<unknown>, version, true)
+  }, [data, path, shape, version])
+  return [live, again]
+}
+
+// useMismatches lists forge's answers that do not have the shape the app expects.
+export function useMismatches(): readonly Mismatch[] {
+  const data = useForgeData()
+  const subscribe = useCallback((changed: () => void) => data.watchMismatches(changed), [data])
+  return useSyncExternalStore(subscribe, () => data.mismatches())
 }

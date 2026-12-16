@@ -1,8 +1,12 @@
 // The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
-// runs at work. Right: read-only, the layout, forge's version (its folder on hover; Settings has both).
+// runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
+// read-only, the layout, forge's version (its folder on hover; Settings has both).
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { AppStatus, DataServerState } from '@/lib/api'
+import { useForgeData, useMismatches } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
+import { ago, useNow } from '@/lib/time'
 import { useWorkbench } from './context'
 
 const DATA: Record<DataServerState, [LampState, string]> = {
@@ -53,6 +57,8 @@ export function StatusBar({ connection, status, working, workbench = true }: Sta
         </span>
       )}
       {working !== undefined && <span>{working === 1 ? '1 run working' : `${working} runs working`}</span>}
+      {data && <Freshness />}
+      <Mismatches />
       <span className="flex-1" />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
       {workbench && <span>layout: {layout}</span>}
@@ -66,5 +72,42 @@ export function StatusBar({ connection, status, working, workbench = true }: Sta
         </span>
       )}
     </footer>
+  )
+}
+
+// Freshness is when the app last read forge's run list, counted every second.
+function Freshness() {
+  const data = useForgeData()
+  const now = useNow()
+  const at = data.updatedAt('runs')
+  if (at === undefined) return null
+  return <span data-slot="freshness">updated {ago(now - at)}</span>
+}
+
+// Mismatches names the answers from forge that do not have the shape this app expects: a forge newer
+// or older than the app. The panels show what they can; this says why something may be missing.
+function Mismatches() {
+  const found = useMismatches()
+  if (!found.length) return null
+  const lines = found.flatMap((m) => m.problems.map((problem) => `${m.source}: ${problem}`))
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        data-slot="api-mismatch"
+        className="inline-flex items-center gap-1.5 rounded-small text-warn-ink"
+      >
+        <Lamp state="hollow-red" decorative />
+        forge API mismatch
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="block max-w-md font-mono">
+        <p className="mb-1 font-sans text-ink">forge answered in a shape this app does not expect:</p>
+        <ul>
+          {lines.slice(0, 6).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {lines.length > 6 && <li>and {lines.length - 6} more</li>}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
   )
 }

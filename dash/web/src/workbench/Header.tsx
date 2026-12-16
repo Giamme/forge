@@ -7,6 +7,7 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -26,6 +27,7 @@ import { FOUND_BY } from './blockers'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import type { DockSide } from './layouts'
+import { PANELS } from './panels'
 
 const DOCKS: { side: DockSide; icon: IconName }[] = [
   { side: 'left', icon: 'dock-l' },
@@ -123,6 +125,21 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => store.resetLayout()}>Reset this layout</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Panels in this layout</DropdownMenuLabel>
+                  {PANELS.map((def) => (
+                    <DropdownMenuCheckboxItem
+                      key={def.id}
+                      checked={store.hasPanel(def.id)}
+                      onCheckedChange={() => store.togglePanel(def.id)}
+                      closeOnClick
+                    >
+                      <Icon name={def.icon} size={14} className="text-muted-foreground" />
+                      {def.title}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

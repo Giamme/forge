@@ -35,6 +35,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { GalleryGrid } from './GalleryGrid'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -281,6 +282,10 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
             </TableBody>
           </Table>
         </div>
+      </Section>
+
+      <Section title="Data grid, 5,000 rows">
+        <GalleryGrid theme={theme} />
       </Section>
 
       <Section title="Stepper">

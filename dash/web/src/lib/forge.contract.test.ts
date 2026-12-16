@@ -1,0 +1,161 @@
+// @vitest-environment node
+// The contract: the forge-ui of this checkout, on its demo runs, answers in the shapes the panels read
+// (lib/forge.ts). A field forge renames or retypes fails here, not in a panel. Skipped without
+// Python or outside a forge checkout.
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, TaskChecks, TaskDetail } from './forge'
+import { problemsOf, type Shape } from './shape'
+
+const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
+const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_ui.__main__ import main; sys.exit(main(sys.argv[1:]))'
+// forge-ui's rich plan and solo fixtures, and a plan with a task split twice, made with forge's own
+// decomposition module, as forge-ui's decomposition tests make it.
+const FIXTURES = `
+import sys, pathlib
+root, base = sys.argv[1], pathlib.Path(sys.argv[2])
+sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
+import run_fixture, forge_decompose
+print(run_fixture.make_plan(base))
+print(run_fixture.make_solo(base))
+plan = base / 'split-plan'
+(plan / 'tasks').mkdir(parents=True)
+(plan / 'tasks.tsv').write_text('d\\t-\\thigh\\tsrc/,docs/\\tsol\\topus\\tThe whole of D\\nc\\td\\tlow\\tc.txt\\tsol\\topus\\tC\\n')
+for task in 'dc':
+    (plan / 'tasks' / task).mkdir()
+    (plan / 'tasks' / task / 'prompt.md').write_text('Do %s.\\n' % task)
+(plan / 'run_id').write_text('split-plan\\n')
+(plan / 'repo').write_text(str(base / 'repo') + '\\n')
+(plan / 'goal.txt').write_text('Build D and C\\n')
+def child(tid, files, deps=()):
+    return {'id': tid, 'deps': list(deps), 'difficulty': 'low', 'files': files, 'title': 'Part ' + tid, 'prompt': 'Do part %s.' % tid}
+first = dict(child('a', ['src/a/']), split={'reason': 'two steps', 'tasks': [child('one', ['src/a/one.py']), child('two', ['src/a/two.py'], deps=['one'])]})
+forge_decompose.split(plan, 'd', {'reason': 'two halves', 'tasks': [first, child('b', ['docs/'])]}, by='planner')
+forge_decompose.settle(plan, by='planner')
+print(plan)
+`
+
+function python(): string | null {
+  for (const name of ['python3', 'python']) {
+    try {
+      const version = execFileSync(name, ['-c', 'import sys; print(sys.version_info >= (3, 9))'], { encoding: 'utf8' })
+      if (version.trim() === 'True') return name
+    } catch {
+      // not this one
+    }
+  }
+  return null
+}
+
+const PYTHON = existsSync(join(ROOT, 'ui', 'tools', 'demo_runs.py')) ? python() : null
+
+let server: ChildProcess | undefined
+let base = ''
+let tmp = ''
+
+beforeAll(async () => {
+  if (!PYTHON) return
+  tmp = mkdtempSync(join(tmpdir(), 'forge-dash-contract-'))
+  const env = { ...process.env, XDG_CONFIG_HOME: join(tmp, 'config'), FORGE_RUN_REGISTRY: 'on' }
+  const dirs = execFileSync(PYTHON, ['-I', join(ROOT, 'ui', 'tools', 'demo_runs.py'), join(tmp, 'runs'), '--runs', '4'], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean)
+  // forge-ui's own test fixtures add what the demo runs lack: a solo run, and a plan with every file.
+  const fixtures = execFileSync(
+    PYTHON,
+    ['-I', '-c', FIXTURES, ROOT, join(tmp, 'fixtures')],
+    { encoding: 'utf8' },
+  )
+    .split('\n')
+    .filter(Boolean)
+  for (const dir of [...dirs, ...fixtures]) {
+    execFileSync(PYTHON, ['-I', join(ROOT, 'scripts', 'forge_registry.py'), 'register', dir], { env })
+  }
+  const registry = join(tmp, 'config', 'forge', 'runs')
+  server = spawn(PYTHON, ['-I', '-c', BOOTSTRAP, join(ROOT, 'ui'), '--port', '0', '--registry-dir', registry, '--read-only', '--idle-exit', '120'], {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  base = await new Promise<string>((resolve, reject) => {
+    let out = ''
+    const timer = setTimeout(() => reject(new Error(`forge-ui did not start: ${out}`)), 20_000)
+    server!.stdout!.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+      const match = /forge-ui on (http:\/\/127\.0\.0\.1:\d+)\//.exec(out)
+      if (match) {
+        clearTimeout(timer)
+        resolve(match[1])
+      }
+    })
+    server!.on('exit', (code) => reject(new Error(`forge-ui exited (${code}): ${out}`)))
+  })
+}, 60_000)
+
+afterAll(() => {
+  server?.kill()
+  if (tmp) rmSync(tmp, { recursive: true, force: true })
+})
+
+async function get(path: string): Promise<unknown> {
+  const response = await fetch(base + path)
+  expect(response.status, path).toBe(200)
+  return response.json()
+}
+
+// fits checks an answer against its shape and says where it does not fit.
+async function fits<T>(path: string, shape: Shape<T>): Promise<T> {
+  const answer = await get(path)
+  expect(problemsOf(shape, answer), `${path} as ${shape.name}`).toEqual([])
+  return answer as T
+}
+
+const enc = encodeURIComponent
+
+describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
+  it('the run list, every run, task, check and step', async () => {
+    const { runs } = await fits('/api/runs', RunList)
+    expect(runs.length).toBeGreaterThan(3)
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0 }
+    const keys = new Set(runs.map((run: RunSummary) => run.key))
+    const queue = [...keys]
+    while (queue.length) {
+      const key = queue.shift()!
+      const run = await fits(`/api/runs/${key}`, RunDetail)
+      seen[run.kind === 'solo' ? 'solos' : 'plans']++
+      if (run.parent) seen.subPlans++
+      if (run.final_review) seen.finalReviews++
+      for (const review of run.final_reviews) await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
+      for (const task of run.tasks) {
+        seen.tasks++
+        if (task.now) seen.now++
+        await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)
+        await fits(`/api/runs/${key}/tasks/${enc(task.id)}/checks`, TaskChecks)
+        for (const execution of task.executions) {
+          seen.executions++
+          await fits(`/api/runs/${key}/executions/${enc(execution.id)}`, ExecutionDetail)
+        }
+        // A split task's subtasks are a run of their own, never in the list.
+        const sub = task.decomposition?.sub
+        if (sub && !keys.has(sub.key)) {
+          seen.split++
+          keys.add(sub.key)
+          queue.push(sub.key)
+        }
+      }
+    }
+    // The demo runs cover what the panels draw: both kinds, a working task, a split task, reviews.
+    expect(seen.plans).toBeGreaterThan(0)
+    expect(seen.solos).toBeGreaterThan(0)
+    expect(seen.now).toBeGreaterThan(0)
+    expect(seen.split).toBeGreaterThan(0)
+    expect(seen.subPlans).toBeGreaterThan(0)
+    expect(seen.finalReviews).toBeGreaterThan(0)
+    expect(seen.executions).toBeGreaterThan(seen.tasks)
+  }, 120_000)
+})

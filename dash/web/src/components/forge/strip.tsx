@@ -18,13 +18,18 @@ export interface StripProps extends React.ComponentProps<'span'> {
   tasks: LampState[]
   count?: boolean // show "merged/total" beside it
   label?: string
+  wrap?: boolean // blocks go on to a second row where the strip has no room: a run with many tasks
 }
 
-export function Strip({ tasks, count = true, label, className, ...props }: StripProps) {
+export function Strip({ tasks, count = true, label, wrap = false, className, ...props }: StripProps) {
   const done = tasks.filter((t) => t === 'green').length
   return (
-    <span data-slot="strip" className={cn('inline-flex items-center gap-2', className)} {...props}>
-      <span role="img" aria-label={label ?? stripLabel(tasks)} className="inline-flex flex-none gap-0.5">
+    <span data-slot="strip" className={cn('inline-flex items-center gap-2', wrap && 'min-w-0', className)} {...props}>
+      <span
+        role="img"
+        aria-label={label ?? stripLabel(tasks)}
+        className={cn('inline-flex gap-0.5', wrap ? 'min-w-0 flex-wrap gap-y-1' : 'flex-none')}
+      >
         {tasks.map((state, i) => (
           <i key={i} data-state={state} className={cn('box-border block h-[7px] w-[11px] rounded-[1.5px]', BLOCK[state])} />
         ))}

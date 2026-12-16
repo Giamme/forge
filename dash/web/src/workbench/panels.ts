@@ -1,49 +1,116 @@
-// Every panel the app has. The rail lists them (in this order), the layouts place them, and each
-// panel's body is its own component (Workbench.tsx keeps the table).
+// Every panel the app has, each declared once. The rail lists those marked rail (in this order), the
+// layouts menu lists them all, the layouts place them, and the workbench loads a panel's code (its
+// file in src/panels) the first time it opens. Adding a panel is one file there and one entry here.
+import type { ComponentType } from 'react'
 import type { IconName } from '@/components/icons'
-
-export type PanelId =
-  | 'needs-you'
-  | 'start-run'
-  | 'runs'
-  | 'projects'
-  | 'terminals'
-  | 'models'
-  | 'harnesses'
-  | 'skills'
-  | 'agents'
-  | 'worktrees'
-  | 'disk'
 
 // Where a panel goes when the rail opens it and the layout has no place for it: a dock, or the centre.
 export type Home = 'left' | 'right' | 'bottom' | 'center'
 
+export interface PanelProps {
+  def: PanelDef
+}
+
 export interface PanelDef {
-  id: PanelId
+  id: string
   title: string
   icon: IconName
   home: Home
   rail: boolean // listed on the rail
   closable: boolean // a close key in its header (terminals); every panel can be closed from its menu
-  summary: string // what it will show, for its empty state
+  needsRun: boolean // shows the selected run: without one it says how to pick one
+  summary: string // what it shows, for its empty state and the layouts menu
+  load?: () => Promise<{ default: ComponentType<PanelProps> }> // its body; none yet: a placeholder
 }
 
-export const PANELS: PanelDef[] = [
-  { id: 'needs-you', title: 'Needs you', icon: 'inbox', home: 'left', rail: true, closable: false, summary: 'Questions, decisions and plans that wait for you, from every run.' },
-  { id: 'runs', title: 'Runs', icon: 'pulse', home: 'center', rail: true, closable: false, summary: 'Every run forge knows about, newest first, with its tasks at a glance.' },
-  { id: 'projects', title: 'Projects', icon: 'folder', home: 'right', rail: true, closable: false, summary: 'The repositories your runs worked in.' },
-  { id: 'terminals', title: 'Terminals', icon: 'term', home: 'bottom', rail: true, closable: true, summary: 'Shells and harness sessions, inside the app.' },
-  { id: 'models', title: 'Models', icon: 'chipset', home: 'right', rail: true, closable: false, summary: 'The models forge routes to, and how each has done.' },
-  { id: 'harnesses', title: 'Harnesses', icon: 'blocks', home: 'right', rail: true, closable: false, summary: 'The agent CLIs on this machine, their versions and updates.' },
-  { id: 'skills', title: 'Skills', icon: 'book', home: 'right', rail: true, closable: false, summary: 'The skills each harness loads.' },
-  { id: 'agents', title: 'Agents', icon: 'person', home: 'right', rail: true, closable: false, summary: 'The agents each harness can run.' },
-  { id: 'worktrees', title: 'Worktrees', icon: 'branch', home: 'right', rail: true, closable: false, summary: 'The worktrees runs left behind, and what each holds.' },
-  { id: 'disk', title: 'Disk', icon: 'disk', home: 'right', rail: true, closable: false, summary: 'What forge keeps on disk, and what can go.' },
-  { id: 'start-run', title: 'Start a run', icon: 'plus', home: 'center', rail: false, closable: false, summary: 'A goal, a repository and a profile: forge plans it from there.' },
+function panel<const Id extends string>(def: Omit<PanelDef, 'id' | 'closable' | 'needsRun'> & Partial<PanelDef> & { id: Id }) {
+  return { closable: false, needsRun: false, ...def }
+}
+
+export const PANELS = [
+  panel({ id: 'needs-you', title: 'Needs you', icon: 'inbox', home: 'left', rail: true, summary: 'Questions, decisions and plans that wait for you, from every run.' }),
+  panel({
+    id: 'runs',
+    title: 'Runs',
+    icon: 'pulse',
+    home: 'center',
+    rail: true,
+    summary: 'The runs at work first, then the recent ones, each with its tasks at a glance.',
+    load: () => import('@/panels/runs'),
+  }),
+  panel({ id: 'projects', title: 'Projects', icon: 'folder', home: 'right', rail: true, summary: 'The repositories your runs worked in.' }),
+  panel({ id: 'terminals', title: 'Terminals', icon: 'term', home: 'bottom', rail: true, closable: true, summary: 'Shells and harness sessions, inside the app.' }),
+  panel({ id: 'models', title: 'Models', icon: 'chipset', home: 'right', rail: true, summary: 'The models forge routes to, and how each has done.' }),
+  panel({ id: 'harnesses', title: 'Harnesses', icon: 'blocks', home: 'right', rail: true, summary: 'The agent CLIs on this machine, their versions and updates.' }),
+  panel({ id: 'skills', title: 'Skills', icon: 'book', home: 'right', rail: true, summary: 'The skills each harness loads.' }),
+  panel({ id: 'agents', title: 'Agents', icon: 'person', home: 'right', rail: true, summary: 'The agents each harness can run.' }),
+  panel({ id: 'worktrees', title: 'Worktrees', icon: 'branch', home: 'right', rail: true, summary: 'The worktrees runs left behind, and what each holds.' }),
+  panel({ id: 'disk', title: 'Disk', icon: 'disk', home: 'right', rail: true, summary: 'What forge keeps on disk, and what can go.' }),
+  panel({ id: 'start-run', title: 'Start a run', icon: 'plus', home: 'center', rail: false, summary: 'A goal, a repository and a profile: forge plans it from there.' }),
+  panel({
+    id: 'every-run',
+    title: 'Every run',
+    icon: 'map',
+    home: 'center',
+    rail: false,
+    summary: 'Every run forge knows, one block per run, grouped by repository.',
+    load: () => import('@/panels/every-run'),
+  }),
+  panel({
+    id: 'run-filters',
+    title: 'Filters',
+    icon: 'filter',
+    home: 'left',
+    rail: false,
+    summary: 'Which runs Every run brings forward: by state, repository, age, model and review.',
+    load: () => import('@/panels/run-filters'),
+  }),
+  panel({
+    id: 'selected-run',
+    title: 'Selected run',
+    icon: 'target',
+    home: 'right',
+    rail: false,
+    needsRun: true,
+    summary: 'The run you picked: its tasks, attempts, findings and time.',
+    load: () => import('@/panels/selected-run'),
+  }),
+  panel({
+    id: 'run-map',
+    title: 'Run map',
+    icon: 'map',
+    home: 'center',
+    rail: false,
+    needsRun: true,
+    summary: "The selected run's plan, execution and files, as forge-ui draws them.",
+    load: () => import('@/panels/run-map'),
+  }),
+  panel({
+    id: 'tasks',
+    title: 'Tasks',
+    icon: 'list',
+    home: 'center',
+    rail: false,
+    needsRun: true,
+    summary: "The selected run's tasks: where each is, why it waits, and its subtasks.",
+    load: () => import('@/panels/tasks'),
+  }),
+  panel({
+    id: 'inspector',
+    title: 'Inspector',
+    icon: 'inspect',
+    home: 'right',
+    rail: false,
+    needsRun: true,
+    summary: 'The selected task or run: every attempt, model, timing, finding and prompt.',
+    load: () => import('@/panels/inspector'),
+  }),
 ]
+
+export type PanelId = (typeof PANELS)[number]['id']
 
 export const PANEL_BY_ID = Object.fromEntries(PANELS.map((p) => [p.id, p])) as Record<PanelId, PanelDef>
 
 export function isPanelId(value: string): value is PanelId {
-  return value in PANEL_BY_ID
+  return Object.hasOwn(PANEL_BY_ID, value)
 }

@@ -156,6 +156,37 @@ describe('Socket', () => {
   })
 })
 
+describe('Socket, for stream topics and a hidden tab', () => {
+  it('asks for a topic again, so its reader starts from the snapshot', () => {
+    const socket = start()
+    socket.subscribe('run:k1', () => {})
+    last().open()
+    last().deliver({ type: 'event', topic: 'run:k1', data: { seq: 1 } })
+    socket.resubscribe('run:k1')
+    socket.resubscribe('run:other') // not subscribed: nothing to ask
+    expect(socket.lastEvent('run:k1')).toBeUndefined()
+    expect(last().sent).toEqual([
+      { type: 'subscribe', topics: ['run:k1'] },
+      { type: 'unsubscribe', topics: ['run:k1'] },
+      { type: 'subscribe', topics: ['run:k1'] },
+    ])
+  })
+
+  it('says when the tab is hidden or shown, again on a new connection', () => {
+    const socket = start()
+    last().open()
+    socket.setHidden(true)
+    socket.setHidden(true)
+    expect(last().sent).toEqual([{ type: 'visibility', hidden: true }])
+    last().drop()
+    vi.advanceTimersByTime(10)
+    last().open()
+    expect(last().sent).toEqual([{ type: 'visibility', hidden: true }])
+    socket.setHidden(false)
+    expect(last().sent).toEqual([{ type: 'visibility', hidden: true }, { type: 'visibility', hidden: false }])
+  })
+})
+
 describe('appSocketURL', () => {
   it('follows the page: ws for http, wss for https', () => {
     expect(appSocketURL({ protocol: 'http:', host: '127.0.0.1:8766' } as Location)).toBe('ws://127.0.0.1:8766/app/ws')

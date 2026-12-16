@@ -4,9 +4,9 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
-import { LiveProvider, useAppStatus, useSocketState } from '@/lib/live'
+import { working as isWorking, waitingOnYou } from '@/lib/forge'
+import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { PrefsProvider, PrefsStore, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
-import { useRunsWorking } from '@/lib/runs'
 import type { Socket } from '@/lib/socket'
 import { useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
@@ -59,8 +59,12 @@ function LoadedDesk() {
   const [store] = useState(() => new WorkbenchStore(prefs))
   const status = useAppStatus()
   const connection = useSocketState()
-  const working = useRunsWorking(status?.data_server.state)
+  const runs = useRuns()
   const blocker = blockerOf(status)
+  // Counted from the live run list while the data server is up; unknown otherwise.
+  const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
+  const working = list?.filter(isWorking).length
+  const waiting = list?.reduce((sum, run) => sum + waitingOnYou(run), 0)
 
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
@@ -96,7 +100,7 @@ function LoadedDesk() {
             </main>
           ) : (
             <>
-              <Rail />
+              <Rail waiting={waiting} />
               <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
                 <DataBanner status={status} />
                 <div className="min-h-0 flex-1">

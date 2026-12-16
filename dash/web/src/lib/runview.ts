@@ -1,0 +1,45 @@
+// A run as the run panels word it: its title, age and tag.
+import { repoName, repoOf, type RunSummary } from './forge'
+import { runState, runWaitingWord, type RunState } from './status'
+import { ago, span } from './time'
+
+// runTitle is what a run is called: its goal, or its id when it has none.
+export function runTitle(run: Pick<RunSummary, 'goal' | 'run_id' | 'key'>): string {
+  return run.goal?.trim() || run.run_id || run.key
+}
+
+// runAge: how long a working run has worked, or how long ago another last changed.
+export function runAge(run: Pick<RunSummary, 'created' | 'updated'>, working: boolean, now: number): string {
+  if (working && run.created) return span(now / 1000 - run.created)
+  return run.updated ? ago(now - run.updated * 1000) : ''
+}
+
+// The tag a run's row carries: what it waits for, or how it ended.
+export function runTag(run: RunSummary): { text: string; alert: boolean } | null {
+  const waiting = runWaitingWord(run)
+  if (waiting) return { text: waiting, alert: true }
+  const state = runState(run)
+  if (state === 'planned') return { text: 'Plan waiting', alert: false }
+  if (run.final_review) return { text: run.final_review === 'PASS' ? 'Reviewed' : `Review ${run.final_review.toLowerCase()}`, alert: run.final_review !== 'PASS' }
+  return null
+}
+
+export type Scope = 'active' | 'all'
+
+const RANK: Record<RunState, number> = { running: 0, 'needs-you': 1, planned: 2, stopped: 3, failed: 3, finished: 3 }
+const DAY = 86_400_000
+
+// order puts the runs at work first, then those that wait on someone, then the rest, newest first.
+export function orderRuns(runs: RunSummary[], scope: Scope, text: string, now: number): RunSummary[] {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return runs
+    .map((run) => ({ run, state: runState(run) }))
+    .filter(({ run, state }) => scope === 'all' || RANK[state] < 3 || (run.updated ?? 0) * 1000 > now - DAY)
+    .filter(({ run }) => {
+      if (!words.length) return true
+      const hay = `${runTitle(run)} ${repoName(repoOf(run))} ${run.run_id ?? ''} ${run.key}`.toLowerCase()
+      return words.every((word) => hay.includes(word))
+    })
+    .sort((a, b) => RANK[a.state] - RANK[b.state] || (b.run.updated ?? 0) - (a.run.updated ?? 0))
+    .map(({ run }) => run)
+}

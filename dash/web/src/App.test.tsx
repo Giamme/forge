@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
+import { runSummary, whole } from './test/runs'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -22,7 +23,7 @@ const STATUS = {
 }
 
 async function renderApp(prefs: Record<string, unknown> = {}) {
-  const fetch = stubFetch({ '/app/prefs': prefs, '/api/runs': { runs: [{ counts: { RUNNING: 1 } }, { counts: { MERGED: 3 } }] } })
+  const fetch = stubFetch({ '/app/prefs': prefs })
   const socket = fakeSocket()
   const store = new PrefsStore()
   render(<App socket={socket} prefs={store} />)
@@ -49,7 +50,20 @@ describe('App', () => {
     expect(bar).toHaveTextContent('live')
     expect(bar).toHaveTextContent('forge data')
     expect(bar).toHaveTextContent('forge 0.24')
-    await waitFor(() => expect(bar).toHaveTextContent('1 run working'))
+    // The run list comes live on its own topic.
+    expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['runs']) })
+    const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 3, NEEDS_INPUT: 1 } })]
+    act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }) }))
+    expect(bar).toHaveTextContent('1 run working')
+    expect(bar).toHaveTextContent('updated now')
+    expect(screen.getByRole('button', { name: 'Needs you panel, 1 waiting' })).toBeInTheDocument()
+    expect(bar).not.toHaveTextContent('mismatch')
+    // A field forge retyped is named in the status bar; the page goes on.
+    act(() =>
+      ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/runs/0/task_count', value: 'two' }] } }),
+    )
+    expect(bar).toHaveTextContent('forge API mismatch')
+    expect(bar).toHaveTextContent('1 run working')
   })
 
   it('answers the workbench keys', async () => {
@@ -113,6 +127,18 @@ describe('App', () => {
     expect(banner).toHaveTextContent("forge's data server stopped. The data server exited. Trying again in 2 s.")
     act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
     expect(banner).toBeEmptyDOMElement()
+  })
+
+  it('keeps a dock open when its open tab is clicked, and opens another tab of it', async () => {
+    await renderApp()
+    const tab = await screen.findByRole('tab', { name: 'Needs you' })
+    const dock = tab.closest('.dv-groupview-edge')!
+    expect(tab).toHaveClass('dv-active-tab')
+    fireEvent.click(tab)
+    expect(dock).not.toHaveClass('dv-edge-collapsed')
+    const projects = screen.getByRole('tab', { name: 'Projects' })
+    fireEvent.click(projects)
+    expect(projects).toHaveClass('dv-active-tab')
   })
 
   it('goes on with the defaults when the settings cannot be read', async () => {

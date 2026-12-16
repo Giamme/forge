@@ -6,6 +6,7 @@ import type { PrefsStore } from '@/lib/prefs'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
 import type { Command, Direction } from './keys'
 import { PANELS, PANEL_BY_ID, type PanelId } from './panels'
+import { Selection } from './selection'
 
 export const RAIL_PANELS = PANELS.filter((p) => p.rail)
 
@@ -17,6 +18,7 @@ const POSITION: Record<Direction, 'left' | 'right' | 'top' | 'bottom'> = { left:
 export class WorkbenchStore {
   api: DockviewApi | null = null
   layout = 'home'
+  readonly selection: Selection
 
   private readonly prefs: PrefsStore
   private version = 0
@@ -27,6 +29,7 @@ export class WorkbenchStore {
 
   constructor(prefs: PrefsStore) {
     this.prefs = prefs
+    this.selection = new Selection(prefs)
   }
 
   // attach takes the dock once it is ready and lays out the layout the user had on.
@@ -184,6 +187,12 @@ export class WorkbenchStore {
       this.showDock(def.home)
       api.addPanel({ id, component: id, title: def.title, position: { referenceGroup: dock.id } })
     }
+  }
+
+  // openRun picks the run and shows it in the Run layout.
+  openRun(key: string) {
+    this.selection.pickRun(key)
+    this.switchLayout('run')
   }
 
   toggleDock(side: DockSide) {
