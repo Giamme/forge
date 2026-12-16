@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { chordFor, describe as describeChord, KEYMAP, match, sameCommand, type Command } from './keys'
+
+function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}, target?: HTMLElement) {
+  const event = new KeyboardEvent('keydown', {
+    code,
+    altKey: !!mods.alt,
+    shiftKey: !!mods.shift,
+    ctrlKey: !!mods.ctrl,
+    metaKey: !!mods.meta,
+    bubbles: true,
+  })
+  if (target) Object.defineProperty(event, 'target', { value: target })
+  return match(event)
+}
+
+describe('the keymap', () => {
+  it('has one chord per command and one command per chord', () => {
+    const chords = KEYMAP.map(([chord]) => JSON.stringify(chord))
+    expect(new Set(chords).size).toBe(chords.length)
+    const commands = KEYMAP.map(([, command]) => JSON.stringify(command))
+    expect(new Set(commands).size).toBe(commands.length)
+  })
+
+  it('has a key for every docking action', () => {
+    const docking: Command[] = [
+      { kind: 'dock', side: 'left' },
+      { kind: 'dock', side: 'bottom' },
+      { kind: 'dock', side: 'right' },
+      ...(['left', 'right', 'up', 'down'] as const).flatMap((direction): Command[] => [
+        { kind: 'focus', direction },
+        { kind: 'move', direction },
+      ]),
+      { kind: 'maximize' },
+      { kind: 'float' },
+      { kind: 'popout' },
+      { kind: 'close' },
+      { kind: 'next-tab' },
+      { kind: 'previous-tab' },
+    ]
+    for (const command of docking) expect(chordFor(command), JSON.stringify(command)).toBeDefined()
+  })
+
+  it('leaves the browser its own keys', () => {
+    for (const code of ['Digit1', 'KeyW', 'KeyT', 'KeyN', 'Tab']) {
+      expect(press(code, { ctrl: true })).toBeUndefined()
+      expect(press(code, { meta: true })).toBeUndefined()
+    }
+  })
+})
+
+describe('match', () => {
+  it('finds layouts, panels, docks and panel commands by key position', () => {
+    expect(press('Digit1', { alt: true, shift: true })).toEqual({ kind: 'layout', index: 0 })
+    expect(press('Digit0', { ctrl: true, alt: true })).toEqual({ kind: 'panel', index: 9 })
+    expect(press('KeyJ', { alt: true, shift: true })).toEqual({ kind: 'dock', side: 'bottom' })
+    expect(press('ArrowLeft', { alt: true, shift: true })).toEqual({ kind: 'focus', direction: 'left' })
+    expect(press('ArrowUp', { ctrl: true, alt: true, shift: true })).toEqual({ kind: 'move', direction: 'up' })
+    expect(press('KeyM', { alt: true, shift: true })).toEqual({ kind: 'maximize' })
+    expect(press('KeyK', { meta: true })).toEqual({ kind: 'palette' }) // Cmd on a Mac
+  })
+
+  it('wants the exact modifiers', () => {
+    expect(press('KeyM', { alt: true })).toBeUndefined()
+    expect(press('KeyM', { alt: true, shift: true, ctrl: true })).toBeUndefined()
+    expect(press('KeyM')).toBeUndefined()
+  })
+
+  it('leaves typing alone, except the palette key', () => {
+    const field = document.createElement('input')
+    expect(press('KeyM', { alt: true, shift: true }, field)).toBeUndefined()
+    expect(press('KeyK', { ctrl: true }, field)).toEqual({ kind: 'palette' })
+    const editor = document.createElement('div')
+    editor.contentEditable = 'true'
+    Object.defineProperty(editor, 'isContentEditable', { value: true })
+    expect(press('KeyF', { alt: true, shift: true }, editor)).toBeUndefined()
+  })
+})
+
+describe('describe', () => {
+  it('writes a chord as the tooltips show it', () => {
+    expect(describeChord({ code: 'KeyM', alt: true, shift: true }, false)).toBe('Alt Shift M')
+    expect(describeChord({ code: 'Digit3', ctrl: true, alt: true }, false)).toBe('Ctrl Alt 3')
+    expect(describeChord({ code: 'ArrowLeft', ctrl: true, alt: true, shift: true }, false)).toBe('Ctrl Alt Shift ←')
+    expect(describeChord({ code: 'KeyM', alt: true, shift: true }, true)).toBe('⌥⇧M')
+    expect(describeChord({ code: 'KeyK', ctrl: true }, true)).toBe('⌘K')
+  })
+
+  it('names each command the same way the table does', () => {
+    expect(sameCommand({ kind: 'layout', index: 2 }, { kind: 'layout', index: 2 })).toBe(true)
+    expect(sameCommand({ kind: 'layout', index: 2 }, { kind: 'layout', index: 3 })).toBe(false)
+  })
+})

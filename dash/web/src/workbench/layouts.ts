@@ -1,0 +1,106 @@
+// The built-in layouts: what each screen of the boards puts where. A layout is a centre grid of panels
+// and up to three docks (left, right, bottom; dockview's edge groups), each a group of tabs. The user
+// reshapes any of them; the app keeps each layout's last shape in the settings (Workbench.save) and
+// builds it from here only the first time, or after Reset.
+import type { DockviewApi } from 'dockview-react'
+import { PANEL_BY_ID, type PanelId } from './panels'
+
+export type DockSide = 'left' | 'right' | 'bottom'
+
+export const DOCK_SIDES: DockSide[] = ['left', 'bottom', 'right']
+
+export const DOCK_SIZE: Record<DockSide, number> = { left: 320, right: 300, bottom: 210 }
+
+export const DOCK_ID: Record<DockSide, string> = { left: 'dock-left', right: 'dock-right', bottom: 'dock-bottom' }
+
+export interface LayoutDef {
+  id: string
+  name: string
+  docks: Partial<Record<DockSide, PanelId[]>> // the first panel of each dock is its active tab
+  build: (api: DockviewApi) => void // the centre grid
+}
+
+function add(api: DockviewApi, id: PanelId, position?: Parameters<DockviewApi['addPanel']>[0]['position'], extra: object = {}) {
+  return api.addPanel({ id, component: id, title: PANEL_BY_ID[id].title, position, ...extra })
+}
+
+export const LAYOUTS: LayoutDef[] = [
+  {
+    id: 'home',
+    name: 'Home',
+    docks: { left: ['needs-you'], right: ['harnesses', 'projects'], bottom: ['terminals'] },
+    build(api) {
+      add(api, 'start-run')
+      add(api, 'runs', { referencePanel: 'start-run', direction: 'below' })
+      api.getPanel('start-run')?.group.api.setSize({ height: 126 })
+    },
+  },
+  {
+    id: 'run',
+    name: 'Run',
+    docks: { left: ['runs'], right: ['needs-you'], bottom: ['terminals'] },
+    build(api) {
+      add(api, 'start-run')
+    },
+  },
+  {
+    id: 'terminals',
+    name: 'Terminals',
+    docks: { left: ['runs'] },
+    build(api) {
+      add(api, 'terminals')
+    },
+  },
+  {
+    id: 'harnesses',
+    name: 'Harnesses',
+    docks: { right: ['skills', 'agents'] },
+    build(api) {
+      add(api, 'harnesses')
+      add(api, 'models', { referencePanel: 'harnesses', direction: 'below' })
+    },
+  },
+]
+
+export const LAYOUT_BY_ID = Object.fromEntries(LAYOUTS.map((l) => [l.id, l])) as Record<string, LayoutDef>
+
+// ensureDock is the dock on side, made (empty, and shown) when the layout has none.
+export function ensureDock(api: DockviewApi, side: DockSide) {
+  const existing = api.getEdgeGroup(side)
+  if (existing) return existing
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: DOCK_SIZE[side], minimumSize: side === 'bottom' ? 120 : 200 })
+  dock.setHeaderPosition('top')
+  return dock
+}
+
+// topHeaders puts every dock's tabs on top, like a panel's. A dock's tabs face its edge in dockview,
+// and a saved layout does not keep "top" (it is the default it leaves out), so a restored layout needs
+// this too.
+export function topHeaders(api: DockviewApi) {
+  for (const side of DOCK_SIDES) {
+    const dock = api.getEdgeGroup(side)
+    if (dock && dock.getHeaderPosition() !== 'top') dock.setHeaderPosition('top')
+  }
+}
+
+// clearAll empties the workbench: the grid, floating groups and the docks.
+export function clearAll(api: DockviewApi) {
+  api.clear()
+  for (const side of [...DOCK_SIDES, 'top'] as const) {
+    if (api.getEdgeGroup(side)) api.removeEdgeGroup(side)
+  }
+}
+
+// build lays out layout from scratch.
+export function build(api: DockviewApi, layout: LayoutDef) {
+  clearAll(api)
+  layout.build(api)
+  for (const side of DOCK_SIDES) {
+    const panels = layout.docks[side]
+    if (!panels?.length) continue
+    ensureDock(api, side)
+    panels.forEach((id, index) => add(api, id, { referenceGroup: DOCK_ID[side] }, { inactive: index > 0 }))
+  }
+  const first = api.getPanel(layout.docks.left?.[0] ?? '') ?? api.panels.find((p) => p.api.location.type === 'grid')
+  first?.api.setActive()
+}

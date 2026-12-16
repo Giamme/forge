@@ -1,0 +1,126 @@
+// The whole page in jsdom: it waits for the settings, lays out the desk, shows what the app's socket
+// says, and answers the workbench keys.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { App } from './App'
+import { PrefsStore } from './lib/prefs'
+import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const STATUS = {
+  app: 'forge-dash',
+  version: '0.1.0',
+  read_only: false,
+  forge: { state: 'found', version: '0.24', min_version: '0.24' },
+  python: null,
+  min_python: '3.9',
+  data_server: { state: 'up', port: 40000, restarts: 0 },
+}
+
+async function renderApp(prefs: Record<string, unknown> = {}) {
+  const fetch = stubFetch({ '/app/prefs': prefs, '/api/runs': { runs: [{ counts: { RUNNING: 1 } }, { counts: { MERGED: 3 } }] } })
+  const socket = fakeSocket()
+  const store = new PrefsStore()
+  render(<App socket={socket} prefs={store} />)
+  await waitFor(() => expect(document.querySelector('[data-slot=header]')).not.toBeNull())
+  return { fetch, socket }
+}
+
+describe('App', () => {
+  it('lays out the desk once the settings arrive, in the theme they name', async () => {
+    await renderApp({ theme: 'light', 'layout.current': 'terminals' })
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(screen.getByRole('button', { name: 'Terminals layout' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('navigation', { name: 'Panels' })).toBeInTheDocument()
+    expect(screen.getByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+  })
+
+  it('shows the app status from the socket, and the runs at work once forge data is up', async () => {
+    await renderApp()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['status']) })
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    const bar = document.querySelector('[data-slot=status-bar]')!
+    expect(bar).toHaveTextContent('live')
+    expect(bar).toHaveTextContent('forge data')
+    expect(bar).toHaveTextContent('forge 0.24')
+    await waitFor(() => expect(bar).toHaveTextContent('1 run working'))
+  })
+
+  it('answers the workbench keys', async () => {
+    await renderApp()
+    fireEvent.keyDown(window, { code: 'Digit2', altKey: true, shiftKey: true })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(document.documentElement.dataset.keyboard).toBe('on')
+    fireEvent.pointerDown(window)
+    expect(document.documentElement.dataset.keyboard).toBeUndefined()
+  })
+
+  it('puts a page that says what to do in place of the workbench when forge is missing', async () => {
+    await renderApp()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() =>
+      ws.deliver({
+        type: 'event',
+        topic: 'status',
+        data: {
+          ...STATUS,
+          forge: { state: 'missing', min_version: '0.24', searched: ['/opt/forge'] },
+          data_server: { state: 'no-forge', restarts: 0, error: 'forge was not found' },
+        },
+      }),
+    )
+    expect(screen.getByRole('main', { name: 'forge' })).toHaveTextContent('forge was not found')
+    expect(screen.queryByRole('main', { name: 'Workbench' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Panels' })).toBeNull()
+    // No layout to switch to, and none to name.
+    expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New run' })).toBeNull()
+    const bar = document.querySelector('[data-slot=status-bar]')!
+    expect(bar).toHaveTextContent(/^live\s*forge not found$/) // said once, on the right
+    expect(bar).not.toHaveTextContent('layout:')
+  })
+
+  it('names the forge it uses in Settings', async () => {
+    await renderApp()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() =>
+      ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, forge: { ...STATUS.forge, root: '/opt/forge', source: 'path' } } }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const about = await waitFor(() => {
+      const found = document.querySelector('[data-slot=forge-about]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+  })
+
+  it('shows a banner over the workbench while the data server is down', async () => {
+    await renderApp()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    const down = { ...STATUS, data_server: { state: 'down', restarts: 1, retry_in: 2, error: 'the data server exited', since: new Date().toISOString() } }
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: down }))
+    const banner = within(screen.getByRole('main', { name: 'Workbench' })).getByText("forge's data server stopped.").closest('[role=status]')
+    expect(banner).toHaveTextContent("forge's data server stopped. The data server exited. Trying again in 2 s.")
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    expect(banner).toBeEmptyDOMElement()
+  })
+
+  it('goes on with the defaults when the settings cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubFetch({})
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Home layout' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(warn).toHaveBeenCalledWith('The settings did not load:', expect.anything())
+    warn.mockRestore()
+  })
+})

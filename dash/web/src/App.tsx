@@ -1,0 +1,113 @@
+// The page: the live connection and the settings around the desk (header, rail, workbench, status bar),
+// or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
+// page that says what to do takes the rail's and the workbench's place (ForgeStates).
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/toast'
+import { LiveProvider, useAppStatus, useSocketState } from '@/lib/live'
+import { PrefsProvider, PrefsStore, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { useRunsWorking } from '@/lib/runs'
+import type { Socket } from '@/lib/socket'
+import { useTheme } from '@/theme/theme'
+import { blockerOf } from '@/workbench/blockers'
+import { WorkbenchProvider } from '@/workbench/context'
+import { BlockedPage, DataBanner } from '@/workbench/ForgeStates'
+import { Header } from '@/workbench/Header'
+import { match } from '@/workbench/keys'
+import { Rail } from '@/workbench/Rail'
+import { StatusBar } from '@/workbench/StatusBar'
+import { WorkbenchStore } from '@/workbench/store'
+import { Workbench } from '@/workbench/Workbench'
+
+const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
+
+function subscribeHash(changed: () => void) {
+  window.addEventListener('hashchange', changed)
+  return () => window.removeEventListener('hashchange', changed)
+}
+
+export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
+  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
+  return (
+    <LiveProvider socket={socket}>
+      <PrefsProvider store={prefs}>
+        <TooltipProvider>
+          <Toaster>
+            {Gallery && hash === '#/gallery' ? (
+              <Suspense fallback={null}>
+                <Gallery />
+              </Suspense>
+            ) : (
+              <Desk />
+            )}
+          </Toaster>
+        </TooltipProvider>
+      </PrefsProvider>
+    </LiveProvider>
+  )
+}
+
+function Desk() {
+  const loaded = usePrefsLoaded()
+  useTheme() // applies the chosen theme
+  if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
+  return <LoadedDesk />
+}
+
+function LoadedDesk() {
+  const prefs = usePrefsStore()
+  const [store] = useState(() => new WorkbenchStore(prefs))
+  const status = useAppStatus()
+  const connection = useSocketState()
+  const working = useRunsWorking(status?.data_server.state)
+  const blocker = blockerOf(status)
+
+  useEffect(() => {
+    // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
+    // and the active panel's border turns route: it is where the next key goes (dock.css).
+    const root = document.documentElement
+    const onKey = (event: KeyboardEvent) => {
+      const command = match(event)
+      if (!command) return
+      event.preventDefault()
+      root.dataset.keyboard = 'on'
+      store.run(command)
+    }
+    const onPointer = () => delete root.dataset.keyboard
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer, true)
+      delete root.dataset.keyboard
+    }
+  }, [store])
+
+  useEffect(() => () => store.detach(), [store])
+
+  return (
+    <WorkbenchProvider store={store}>
+      <div className="flex h-full min-w-[1024px] flex-col">
+        <Header workbench={!blocker} />
+        <div className="flex min-h-0 flex-1">
+          {blocker && status ? (
+            <main className="min-w-0 flex-1" aria-label="forge">
+              <BlockedPage status={status} blocker={blocker} />
+            </main>
+          ) : (
+            <>
+              <Rail />
+              <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
+                <DataBanner status={status} />
+                <div className="min-h-0 flex-1">
+                  <Workbench />
+                </div>
+              </main>
+            </>
+          )}
+        </div>
+        <StatusBar connection={connection} status={status} working={working} workbench={!blocker} />
+      </div>
+    </WorkbenchProvider>
+  )
+}

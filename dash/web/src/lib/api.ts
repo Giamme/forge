@@ -1,0 +1,69 @@
+// The app's own endpoints (/app/...) and forge's data (/api/..., forge-ui's JSON API through the app).
+// The page is signed in by a cookie the launcher's link set, so requests carry nothing else; writes
+// are JSON, which the server requires.
+
+export class RequestError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // Every write is JSON, a DELETE with no body too: the server refuses any other content type.
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (method !== 'GET') headers['Content-Type'] = 'application/json'
+  const init: RequestInit = { method, headers }
+  if (body !== undefined) init.body = JSON.stringify(body)
+  const response = await fetch(path, init)
+  const text = await response.text()
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    // not JSON: reported below by status
+  }
+  if (!response.ok) {
+    const detail = (data as { detail?: string; error?: string } | null) ?? null
+    throw new RequestError(response.status, detail?.detail || detail?.error || `${method} ${path}: ${response.status}`)
+  }
+  return data as T
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
+}
+
+export type ForgeState = 'found' | 'missing' | 'too-old'
+export type DataServerState = 'starting' | 'up' | 'down' | 'stopped' | 'no-python' | 'no-forge'
+
+// /app/status and the "status" topic (internal/app.Status).
+export interface AppStatus {
+  app: string
+  version: string
+  read_only: boolean
+  forge: {
+    state: ForgeState
+    root?: string
+    version?: string
+    min_version: string
+    source?: string
+    searched?: string[]
+  }
+  python: { command: string[]; version: string } | null
+  min_python: string
+  data_server: {
+    state: DataServerState
+    port?: number
+    pid?: number
+    version?: string
+    build?: string
+    restarts: number
+    error?: string
+    retry_in?: number
+    since: string
+  }
+}

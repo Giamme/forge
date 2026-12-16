@@ -1,0 +1,43 @@
+// shadcn's Tooltip (Base UI build): a control's name and its shortcut, on the raised ground.
+import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
+import { cn } from '@/lib/utils'
+
+function TooltipProvider({ delay = 400, ...props }: TooltipPrimitive.Provider.Props) {
+  return <TooltipPrimitive.Provider delay={delay} {...props} />
+}
+
+function Tooltip(props: TooltipPrimitive.Root.Props) {
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+}
+
+function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+}
+
+function TooltipContent({
+  className,
+  side = 'bottom',
+  sideOffset = 6,
+  align = 'center',
+  children,
+  ...props
+}: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'>) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="isolate z-50">
+        <TooltipPrimitive.Popup
+          data-slot="tooltip-content"
+          className={cn(
+            'flex w-fit max-w-xs items-center gap-2 rounded-small border border-rule-2 bg-module-2 px-2 py-1 text-[12px] text-ink-strong shadow-pop transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </TooltipPrimitive.Popup>
+      </TooltipPrimitive.Positioner>
+    </TooltipPrimitive.Portal>
+  )
+}
+
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
