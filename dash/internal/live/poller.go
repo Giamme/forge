@@ -1,0 +1,341 @@
+package live
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The topics a page can subscribe to for run data.
+const (
+	RunsTopic = "runs"      // GET /api/runs
+	RunPrefix = "run:"      // run:<key>, GET /api/runs/<key>
+	maxBody   = 64 << 20    // the largest answer read from the data server
+	maxBack   = time.Minute // the longest wait after failed requests
+)
+
+var runKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// Hub is what the poller needs of the websocket hub (server.Hub).
+type Hub interface {
+	Subscribed() map[string]int
+	AllHidden() bool
+	PublishStream(topic string, retained, change any)
+	Forget(topic string)
+}
+
+// Message is what a page receives on a run data topic. The first one, and the one a page gets when it
+// subscribes, has Full; later ones have the Ops that follow from it, Seq one higher, or neither when
+// nothing changed (At still says when forge's data was read).
+type Message struct {
+	Seq   int             `json:"seq"`
+	At    int64           `json:"at"` // when the data was read, epoch milliseconds
+	Full  json.RawMessage `json:"full,omitempty"`
+	Ops   []Op            `json:"ops,omitempty"`
+	Error string          `json:"error,omitempty"` // "not found": the run is gone
+}
+
+// StatusError is a data server answer other than 200.
+type StatusError struct {
+	Path string
+	Code int
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s: %d %s", e.Path, e.Code, http.StatusText(e.Code))
+}
+
+// Poller reads forge's data for the topics pages are subscribed to: the run list, and each run a page
+// shows. It reads every Fast while something works and every Slow otherwise (forge-ui's own rhythm), every
+// Hidden while all pages are hidden, and not at all while no page wants data or the data server is down.
+// With nothing working, a run is read again only when the run list says it changed, so the app makes
+// about one request per Slow however many panels are open.
+type Poller struct {
+	Hub    Hub
+	Fetch  func(ctx context.Context, path string) ([]byte, error)
+	Fast   time.Duration
+	Slow   time.Duration
+	Hidden time.Duration
+	Now    func() time.Time
+
+	wake   chan struct{}
+	mu     sync.Mutex
+	topics map[string]*topic
+	// updated is each run's `updated` in the newest run list, so an idle run is read again only when
+	// it changed.
+	updated map[string]float64
+}
+
+type topic struct {
+	value    any // the decoded answer the pages have
+	seq      int
+	next     time.Time
+	failures int
+	updated  float64 // the run list's `updated` for the run when it was read
+	working  bool
+}
+
+// Wake makes the poller look at once: a page subscribed, a tab was shown, or the data server came up.
+func (p *Poller) Wake() {
+	p.init()
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (p *Poller) init() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.wake == nil {
+		p.wake = make(chan struct{}, 1)
+		p.topics = map[string]*topic{}
+		p.updated = map[string]float64{}
+	}
+	if p.Now == nil {
+		p.Now = time.Now
+	}
+}
+
+// Run polls until ctx is done.
+func (p *Poller) Run(ctx context.Context) {
+	p.init()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		case <-p.wake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		}
+		timer.Reset(p.Tick(ctx))
+	}
+}
+
+// Tick reads every topic that is due and publishes what changed. It returns how long to wait before
+// the next one is due.
+func (p *Poller) Tick(ctx context.Context) time.Duration {
+	p.init()
+	now := p.Now()
+	wanted := map[string]bool{}
+	for name := range p.Hub.Subscribed() {
+		if name == RunsTopic || (strings.HasPrefix(name, RunPrefix) && runKey.MatchString(name[len(RunPrefix):])) {
+			wanted[name] = true
+		}
+	}
+	p.mu.Lock()
+	for name := range p.topics {
+		if !wanted[name] {
+			delete(p.topics, name) // nobody looks: a page that comes back gets a fresh read
+			p.Hub.Forget(name)
+		}
+	}
+	for name := range wanted {
+		if p.topics[name] == nil {
+			p.topics[name] = &topic{next: now}
+		}
+	}
+	p.mu.Unlock()
+
+	// The run list first: what it says decides whether an idle run needs reading.
+	if wanted[RunsTopic] {
+		p.poll(ctx, RunsTopic, now)
+	}
+	for name := range wanted {
+		if name != RunsTopic {
+			p.poll(ctx, name, now)
+		}
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	wait := time.Minute // nothing to read: a subscription wakes the poller
+	for _, t := range p.topics {
+		if d := t.next.Sub(p.Now()); d < wait {
+			wait = d
+		}
+	}
+	if wait < 50*time.Millisecond {
+		wait = 50 * time.Millisecond
+	}
+	return wait
+}
+
+func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
+	p.mu.Lock()
+	t := p.topics[name]
+	if t == nil || now.Before(t.next) {
+		p.mu.Unlock()
+		return
+	}
+	key := strings.TrimPrefix(name, RunPrefix)
+	listed, inList := p.updated[key]
+	idle := name != RunsTopic && t.value != nil && !t.working && inList && listed == t.updated && p.listPolled()
+	interval := p.interval(t.working)
+	if idle {
+		// Nothing works and the run list says this run has not changed: no request.
+		t.next = now.Add(interval)
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+
+	path := "/api/runs"
+	if name != RunsTopic {
+		path = "/api/runs/" + key
+	}
+	body, err := p.Fetch(ctx, path)
+	var value any
+	if err == nil {
+		err = json.Unmarshal(body, &value)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	t = p.topics[name]
+	if t == nil {
+		return // the last page left while the request ran
+	}
+	var status *StatusError
+	if errors.As(err, &status) && status.Code == http.StatusNotFound && name != RunsTopic {
+		// The run is gone (deleted, or its folder moved): say so, and look again now and then.
+		t.value, t.working, t.failures = nil, false, 0
+		t.next = now.Add(p.Slow)
+		message := Message{Seq: t.seq, At: p.Now().UnixMilli(), Error: "not found"}
+		p.Hub.PublishStream(name, message, message)
+		return
+	}
+	if err != nil {
+		t.failures++
+		back := p.Slow << min(t.failures, 6)
+		if back > maxBack {
+			back = maxBack
+		}
+		t.next = now.Add(back)
+		return
+	}
+	t.failures = 0
+	at := p.Now().UnixMilli()
+	if name == RunsTopic {
+		t.working = p.noteList(value)
+	} else {
+		t.working = working(value)
+		t.updated = p.updated[key]
+	}
+	t.next = now.Add(p.interval(t.working))
+	switch {
+	case t.value == nil:
+		t.seq = 1
+		t.value = value
+		message := Message{Seq: t.seq, At: at, Full: body}
+		p.Hub.PublishStream(name, message, message)
+	default:
+		ops := Diff(t.value, value)
+		if len(ops) > 0 {
+			t.seq++
+			t.value = value
+		}
+		p.Hub.PublishStream(name, Message{Seq: t.seq, At: at, Full: body}, Message{Seq: t.seq, At: at, Ops: ops})
+	}
+}
+
+// listPolled says whether the run list is being read, so its `updated` values are current. Called
+// with mu held.
+func (p *Poller) listPolled() bool {
+	list := p.topics[RunsTopic]
+	return list != nil && list.value != nil
+}
+
+func (p *Poller) interval(working bool) time.Duration {
+	switch {
+	case p.Hub.AllHidden():
+		return p.Hidden
+	case working:
+		return p.Fast
+	default:
+		return p.Slow
+	}
+}
+
+// noteList keeps each run's `updated` from a run list, and says whether any run works. Called with
+// mu held.
+func (p *Poller) noteList(value any) bool {
+	list, _ := value.(map[string]any)
+	runs, _ := list["runs"].([]any)
+	busy := false
+	updated := map[string]float64{}
+	for _, item := range runs {
+		run, _ := item.(map[string]any)
+		key, _ := run["key"].(string)
+		if key != "" {
+			updated[key], _ = run["updated"].(float64)
+		}
+		if working(run) {
+			busy = true
+		}
+	}
+	p.updated = updated
+	return busy
+}
+
+// working says whether a run answer (a summary or a run) has a task or its verification at work.
+func working(value any) bool {
+	run, _ := value.(map[string]any)
+	counts, _ := run["counts"].(map[string]any)
+	if n, _ := counts["RUNNING"].(float64); n > 0 {
+		return true
+	}
+	status, _ := run["verification_status"].(string)
+	return status == "RUNNING"
+}
+
+// HTTPFetch reads a path from the data server that data reports (its port, and whether it is up).
+func HTTPFetch(data func() (int, bool)) func(ctx context.Context, path string) ([]byte, error) {
+	client := &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConns: 4, IdleConnTimeout: 30 * time.Second}}
+	return func(ctx context.Context, path string) ([]byte, error) {
+		port, up := data()
+		if !up {
+			return nil, errDown
+		}
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port))+path, nil)
+		if err != nil {
+			return nil, err
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			return nil, err
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(body) > maxBody {
+			return nil, fmt.Errorf("%s: the answer is over %d MB", path, maxBody>>20)
+		}
+		if response.StatusCode != http.StatusOK {
+			return nil, &StatusError{Path: path, Code: response.StatusCode}
+		}
+		return body, nil
+	}
+}
+
+var errDown = errors.New("the data server is not running")

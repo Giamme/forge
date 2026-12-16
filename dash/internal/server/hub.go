@@ -18,13 +18,21 @@ import (
 //	server → page  {"type":"hello","data":{...}}                once, on connect
 //	page → server  {"type":"subscribe","topics":["status"]}     the last event of each topic comes back at once
 //	page → server  {"type":"unsubscribe","topics":["status"]}
+//	page → server  {"type":"visibility","hidden":true}          the page's tab was hidden (false: shown)
 //	server → page  {"type":"event","topic":"status","data":{...}}
+//
+// A stream topic (PublishStream) keeps a snapshot for pages that subscribe later and sends the pages
+// already subscribed only the change: the live run data (internal/live) is sent that way.
 //
 // The server pings every PingEvery and drops a page that does not answer, or that reads too slowly to
 // keep up; the page reconnects and subscribes again (web/src/lib/socket.ts).
 type Hub struct {
 	Hello     func() any
 	PingEvery time.Duration
+	// OnSubscribe, when set, is told each topic a page subscribed to, outside the hub's lock.
+	OnSubscribe func(topic string)
+	// OnVisibility, when set, is told that a page's tab was shown or hidden, outside the hub's lock.
+	OnVisibility func()
 
 	mu       sync.Mutex
 	clients  map[*client]struct{}
@@ -38,12 +46,14 @@ type envelope struct {
 	Topic  string          `json:"topic,omitempty"`
 	Topics []string        `json:"topics,omitempty"`
 	Data   json.RawMessage `json:"data,omitempty"`
+	Hidden *bool           `json:"hidden,omitempty"`
 }
 
 type client struct {
 	conn   *websocket.Conn
 	send   chan []byte
 	topics map[string]bool // guarded by the hub's mu
+	hidden bool            // the page's tab is hidden; guarded by the hub's mu
 	cancel context.CancelFunc
 }
 
@@ -69,6 +79,64 @@ func (h *Hub) Publish(topic string, data any) {
 			h.enqueue(c, message)
 		}
 	}
+}
+
+// PublishStream keeps retained as the topic's event for pages that subscribe from now on, and sends
+// change to the pages subscribed already. Both are taken in one step, so a page sees the snapshot or
+// the change that follows the snapshot it has, never a change it cannot apply.
+func (h *Hub) PublishStream(topic string, retained, change any) {
+	snapshot, err := json.Marshal(retained)
+	if err != nil {
+		return
+	}
+	delta, err := json.Marshal(change)
+	if err != nil {
+		return
+	}
+	message, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: delta})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.retained[topic] = snapshot
+	for c := range h.clients {
+		if c.topics[topic] {
+			h.enqueue(c, message)
+		}
+	}
+}
+
+// Forget drops a topic's retained event: the next page to subscribe waits for a fresh one.
+func (h *Hub) Forget(topic string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.retained, topic)
+}
+
+// Subscribed is how many pages are subscribed to each topic that has any.
+func (h *Hub) Subscribed() map[string]int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	counts := map[string]int{}
+	for c := range h.clients {
+		for topic := range c.topics {
+			counts[topic]++
+		}
+	}
+	return counts
+}
+
+// AllHidden says whether every connected page has its tab hidden (false with no page).
+func (h *Hub) AllHidden() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.clients) == 0 {
+		return false
+	}
+	for c := range h.clients {
+		if !c.hidden {
+			return false
+		}
+	}
+	return true
 }
 
 // enqueue never blocks: a page that cannot keep up is dropped, and gets the last event of each topic
@@ -116,8 +184,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		h.mu.Lock()
 		delete(h.clients, c)
+		onVisibility := h.OnVisibility
 		h.mu.Unlock()
 		cancel()
+		if onVisibility != nil {
+			onVisibility() // the pages left may all be hidden now, or there may be none
+		}
 		h.wg.Done()
 	}()
 	go h.write(ctx, c)
@@ -139,14 +211,17 @@ func (h *Hub) read(ctx context.Context, c *client) {
 		if json.Unmarshal(data, &message) != nil {
 			continue
 		}
+		var subscribed []string
+		visibility := false
 		h.mu.Lock()
 		switch message.Type {
 		case "subscribe":
 			for _, topic := range message.Topics {
-				if topic == "" || c.topics[topic] {
+				if topic == "" || len(topic) > maxTopic || c.topics[topic] || len(c.topics) >= maxTopics {
 					continue
 				}
 				c.topics[topic] = true
+				subscribed = append(subscribed, topic)
 				if raw, ok := h.retained[topic]; ok {
 					event, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: raw})
 					h.enqueue(c, event)
@@ -156,10 +231,30 @@ func (h *Hub) read(ctx context.Context, c *client) {
 			for _, topic := range message.Topics {
 				delete(c.topics, topic)
 			}
+		case "visibility":
+			if message.Hidden != nil && c.hidden != *message.Hidden {
+				c.hidden = *message.Hidden
+				visibility = true
+			}
 		}
+		onSubscribe, onVisibility := h.OnSubscribe, h.OnVisibility
 		h.mu.Unlock()
+		if onSubscribe != nil {
+			for _, topic := range subscribed {
+				onSubscribe(topic)
+			}
+		}
+		if visibility && onVisibility != nil {
+			onVisibility()
+		}
 	}
 }
+
+// A page names its topics; these bound what one page can make the hub keep.
+const (
+	maxTopic  = 200
+	maxTopics = 256
+)
 
 func (h *Hub) write(ctx context.Context, c *client) {
 	ping := time.NewTicker(h.PingEvery)

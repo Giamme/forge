@@ -21,6 +21,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/buildinfo"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	"github.com/Giamme/forge/dash/internal/live"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/server"
@@ -72,6 +73,10 @@ func Run(ctx context.Context, cfg Config) error {
 	home, _ := os.UserHomeDir()
 	found := cfg.Find(forgefind.Env{Hint: cfg.Forge, Path: os.Getenv("PATH"), Home: home, GOOS: runtime.GOOS, AppData: os.Getenv("APPDATA")})
 	hub := server.NewHub()
+	// One reader of forge's data for every page: the run list and the runs pages have open.
+	poller := &live.Poller{Hub: hub, Fast: 2 * time.Second, Slow: 5 * time.Second, Hidden: 15 * time.Second}
+	hub.OnSubscribe = func(string) { poller.Wake() }
+	hub.OnVisibility = poller.Wake
 
 	var mu sync.Mutex
 	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnly: cfg.ReadOnly, Forge: found, MinPython: forgefind.MinPython}
@@ -86,9 +91,13 @@ func Run(ctx context.Context, cfg Config) error {
 		snapshot := status
 		mu.Unlock()
 		hub.Publish("status", snapshot)
+		if data.State == dataserver.Up {
+			poller.Wake() // read at once what waited while it was down
+		}
 	}
 
 	supervisor := dataSupervisor(cfg, found, &status, publish)
+	poller.Fetch = live.HTTPFetch(supervisor.Target)
 	status.DataServer = supervisor.Status()
 	hub.Publish("status", status)
 	hub.Hello = func() any {
@@ -130,10 +139,14 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(1)
+	running.Add(2)
 	go func() {
 		defer running.Done()
 		supervisor.Run(ctx)
+	}()
+	go func() {
+		defer running.Done()
+		poller.Run(ctx)
 	}()
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()

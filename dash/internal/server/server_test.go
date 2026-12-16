@@ -383,6 +383,61 @@ func TestTheHubSendsTheLastEventOnSubscribeAndEveryNewOne(t *testing.T) {
 	}
 }
 
+func TestAStreamSendsNewPagesItsSnapshotAndTheOthersTheChange(t *testing.T) {
+	f := newFixture(t, nil)
+	subscribed, hidden := make(chan string, 8), make(chan bool, 8)
+	f.hub.mu.Lock()
+	f.hub.OnSubscribe = func(topic string) { subscribed <- topic }
+	f.hub.OnVisibility = func() { hidden <- f.hub.AllHidden() }
+	f.hub.mu.Unlock()
+	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}}
+	page := func() *websocket.Conn {
+		conn, _, err := dial(t, f, headers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		read(t, conn) // hello
+		send(t, conn, envelope{Type: "subscribe", Topics: []string{"runs"}})
+		if topic := <-subscribed; topic != "runs" {
+			t.Fatalf("subscribed to %q", topic)
+		}
+		return conn
+	}
+	first := page()
+	f.hub.PublishStream("runs", map[string]int{"seq": 1, "full": 1}, map[string]int{"seq": 1, "full": 1})
+	if event := read(t, first); string(event.Data) != `{"full":1,"seq":1}` {
+		t.Fatalf("%s", event.Data)
+	}
+	f.hub.PublishStream("runs", map[string]int{"seq": 2, "full": 2}, map[string]int{"seq": 2, "ops": 1})
+	if event := read(t, first); string(event.Data) != `{"ops":1,"seq":2}` {
+		t.Fatalf("the page that has the snapshot got %s", event.Data)
+	}
+	second := page()
+	if event := read(t, second); string(event.Data) != `{"full":2,"seq":2}` {
+		t.Fatalf("a new page got %s", event.Data)
+	}
+	if n := f.hub.Subscribed()["runs"]; n != 2 {
+		t.Fatalf("%d pages subscribed", n)
+	}
+	yes := true
+	send(t, first, envelope{Type: "visibility", Hidden: &yes})
+	if <-hidden {
+		t.Fatal("all hidden with one page shown")
+	}
+	send(t, second, envelope{Type: "visibility", Hidden: &yes})
+	if !<-hidden {
+		t.Fatal("not all hidden with every page hidden")
+	}
+	f.hub.Forget("runs")
+	f.hub.mu.Lock()
+	_, kept := f.hub.retained["runs"]
+	f.hub.mu.Unlock()
+	if kept {
+		t.Fatal("a forgotten topic kept its snapshot")
+	}
+}
+
 func TestClosingTheHubEndsEveryConnection(t *testing.T) {
 	f := newFixture(t, nil)
 	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
