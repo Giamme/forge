@@ -25,6 +25,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/server"
+	"github.com/Giamme/forge/dash/internal/term"
 	"github.com/Giamme/forge/dash/web"
 )
 
@@ -109,6 +110,16 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 
+	// The terminals live in this process, and end with it.
+	var terminals *term.Manager
+	terminals = term.NewManager(term.Options{
+		ReadOnly: cfg.ReadOnly, Home: home, Version: buildinfo.Version(),
+		OnChange: func(list []term.Info) {
+			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
+		},
+	})
+	hub.Publish("terminals", server.Terminals(terminals))
+
 	listener, err := server.Listen(cfg.Port)
 	if err != nil {
 		return fmt.Errorf("cannot listen on %s: %w", server.Host, err)
@@ -126,11 +137,12 @@ func Run(ctx context.Context, cfg Config) error {
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
 				"pid": os.Getpid(), "read_only": cfg.ReadOnly}
 		},
-		Status:   func() any { return current() },
-		Data:     supervisor.Target,
-		Shutdown: stop,
-		Hub:      hub,
-		Prefs:    settings,
+		Status:    func() any { return current() },
+		Data:      supervisor.Target,
+		Shutdown:  stop,
+		Hub:       hub,
+		Prefs:     settings,
+		Terminals: terminals,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -165,6 +177,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	terminals.CloseAll() // every process the terminals started, before the pages are told the app stops
 	hub.Close()
 	_ = httpServer.Shutdown(shutdown)
 	running.Wait() // the data server is stopped

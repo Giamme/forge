@@ -1,0 +1,155 @@
+//go:build unix
+
+package term
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/proc"
+)
+
+func TestClosingEndsEveryProcessTheSessionStarted(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	p, _ := attach(t, s, -1)
+	// A job in a process group of its own, a job that ignores the hang-up, and a stopped job.
+	typeIn(t, s, "set -m; sleep 1000 & echo job=$!\n")
+	typeIn(t, s, "nohup sleep 1001 >/dev/null 2>&1 & echo nohup=$!\n")
+	typeIn(t, s, "sleep 1002 & echo stopped=$!; kill -STOP $!\n")
+	pids := map[string]int{}
+	pattern := regexp.MustCompile(`(job|nohup|stopped)=(\d+)`)
+	p.until("three pids", func() bool {
+		for _, match := range pattern.FindAllStringSubmatch(p.out.String(), -1) {
+			pids[match[1]], _ = strconv.Atoi(match[2])
+		}
+		return len(pids) == 3
+	})
+	pids["shell"] = s.Info().Pid
+	for name, pid := range pids {
+		if !proc.Alive(pid) {
+			t.Fatalf("%s (%d) is not running before the close", name, pid)
+		}
+	}
+	m.Close(s.ID())
+	m.sweeps.Wait()
+	for name, pid := range pids {
+		if !proc.WaitGone(pid, 5*time.Second) {
+			t.Errorf("%s (%d) outlived its terminal", name, pid)
+		}
+	}
+}
+
+func TestAResizeReachesTheProgram(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Cols: 80, Rows: 24})
+	p, _ := attach(t, s, -1)
+	typeIn(t, s, "echo size=$(stty size)\n")
+	p.waitFor("size=24 80")
+	if err := s.Resize(132, 40); err != nil {
+		t.Fatal(err)
+	}
+	typeIn(t, s, "echo size=$(stty size)\n")
+	p.waitFor("size=40 132")
+	if info := s.Info(); info.Cols != 132 || info.Rows != 40 {
+		t.Fatalf("info after the resize: %dx%d", info.Cols, info.Rows)
+	}
+	// Out of bounds: kept within what a page can show.
+	if err := s.Resize(0, 100000); err != nil {
+		t.Fatal(err)
+	}
+	if info := s.Info(); info.Cols != 80 || info.Rows != 500 {
+		t.Fatalf("info after an odd resize: %dx%d", info.Cols, info.Rows)
+	}
+}
+
+// numbers checks that out holds 1 to last, one a line, in order, and nothing lost between.
+func numbers(t *testing.T, out string, last int) {
+	t.Helper()
+	// The typed line is echoed first, and the prompt may come before the 1.
+	start := strings.Index(out, "1\r\n2\r\n3\r\n")
+	if start < 0 {
+		t.Fatalf("no 1, 2, 3 in %q", tail(out))
+	}
+	lines := strings.Split(out[start:], "\r\n")
+	for i := 1; i <= last; i++ {
+		if i-1 >= len(lines) || lines[i-1] != strconv.Itoa(i) {
+			got := "(end)"
+			if i-1 < len(lines) {
+				got = fmt.Sprintf("%q", lines[i-1])
+			}
+			t.Fatalf("line %d is %s", i, got)
+		}
+	}
+}
+
+func TestFastOutputLosesNothingForAPageThatShowsIt(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	p, _ := attach(t, s, -1)
+	p.slow = 2 * time.Millisecond // a page that draws slowly
+	const last = 150000           // about 1 MB, sixteen times the scrollback
+	typeIn(t, s, fmt.Sprintf("seq 1 %d; echo seq-$((40+2))\n", last))
+	p.waitFor("seq-42")
+	numbers(t, p.out.String(), last)
+	s.mu.Lock()
+	dropped := s.ring.start
+	s.mu.Unlock()
+	if dropped == 0 {
+		t.Fatal("the scrollback dropped nothing: the test did not outgrow it")
+	}
+}
+
+func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	hidden, _ := s.Attach(-1, true)
+	defer hidden.Detach()
+	shown, _ := attach(t, s, -1)
+	typeIn(t, s, "seq 1 100000; echo seq-$((40+2))\n")
+	shown.waitFor("seq-42")
+
+	// The hidden page never read: what it missed is gone, and it starts again from what is kept.
+	back := &page{t: t, a: hidden, buf: make([]byte, MaxFrame)}
+	hidden.SetHidden(false)
+	back.until("a reset", func() bool { return len(back.resets) > 0 })
+	s.mu.Lock()
+	start := s.ring.start
+	s.mu.Unlock()
+	if back.resets[0] <= 0 || back.resets[0] > start {
+		t.Fatalf("reset to %d; the scrollback starts at %d", back.resets[0], start)
+	}
+	back.waitFor("seq-42")
+	if !strings.HasSuffix(strings.TrimRight(back.out.String(), "$ \r\n"), "seq-42") {
+		t.Fatalf("after the reset the page has %q", tail(back.out.String()))
+	}
+}
+
+func TestAPageThatMissedTheStartAsksTheProgramToDrawAgain(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	// A program that prints more than the scrollback keeps, then says when it is asked to draw again.
+	command := []string{"/bin/sh", "-c", `trap 'echo redraw-$((40+2))' WINCH; seq 1 30000; echo ready; while :; do sleep 0.05; done`}
+	s := open(t, m, OpenRequest{Command: command})
+	deadline := time.Now().Add(wait)
+	for {
+		s.mu.Lock()
+		start, end := s.ring.start, s.ring.end
+		s.mu.Unlock()
+		if start > 0 && end > 150000 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program did not print enough (%d bytes)", end)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	p, offset := attach(t, s, -1)
+	if offset == 0 {
+		t.Fatal("the page got everything: nothing was missed")
+	}
+	p.waitFor("redraw-42")
+}

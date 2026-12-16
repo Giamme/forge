@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/prefs"
+	"github.com/Giamme/forge/dash/internal/term"
 )
 
 // Host is the only address the app listens on.
@@ -48,6 +49,8 @@ type Options struct {
 	Shutdown func()             // POST /app/shutdown
 	Hub      *Hub
 	Prefs    *prefs.Store // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
+	// Terminals serves /app/terminals (terminals.go); the app publishes its list on the "terminals" topic.
+	Terminals *term.Manager
 }
 
 // Server routes and guards every request.
@@ -80,6 +83,12 @@ func New(opts Options) *Server {
 		})
 		s.mux.HandleFunc("PUT /app/prefs/{key}", s.setPref)
 		s.mux.HandleFunc("DELETE /app/prefs/{key}", s.setPref)
+	}
+	if opts.Terminals != nil {
+		s.mux.HandleFunc("GET /app/terminals", s.listTerminals)
+		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
+		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
+		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

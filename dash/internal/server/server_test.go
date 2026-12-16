@@ -29,7 +29,7 @@ type fixture struct {
 	data   func() (int, bool)
 }
 
-func newFixture(t *testing.T, files fstest.MapFS) *fixture {
+func newFixture(t *testing.T, files fstest.MapFS, configure ...func(*Options)) *fixture {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -46,12 +46,16 @@ func newFixture(t *testing.T, files fstest.MapFS) *fixture {
 		}
 	}
 	settings, _ := prefs.Open(filepath.Join(t.TempDir(), "prefs.json"))
-	f.server = New(Options{
+	opts := Options{
 		Token: token, Port: f.port, Static: files, Hub: f.hub, Prefs: settings,
 		Health: func() any { return map[string]string{"app": "forge-dash"} },
 		Status: func() any { return map[string]string{"state": "ok"} },
 		Data:   func() (int, bool) { return f.data() },
-	})
+	}
+	for _, change := range configure {
+		change(&opts)
+	}
+	f.server = New(opts)
 	f.http = httptest.NewUnstartedServer(f.server)
 	f.http.Listener.Close()
 	f.http.Listener = listener

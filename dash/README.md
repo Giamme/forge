@@ -44,8 +44,14 @@ forge dash stop              # stop it and everything it started; exit 0 when no
   in Go. Without forge (or with one older than the app supports, or without Python) a page takes the
   workbench's place and gives the commands that fix it; while the data server is down, a banner over
   the workbench says why and when it tries again.
-- **Live updates** come on one websocket, `/app/ws`, on topics (`status`, `prefs`; run data in later
-  slices).
+- **Live updates** come on one websocket, `/app/ws`, on topics: `status`, `prefs`, `terminals`, the
+  run list and each run a page shows.
+- **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
+  keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
+  Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
+  slows the program rather than the page, and nothing is lost. Closing a terminal, or stopping the
+  app, ends every process it started (on Unix, every member of the terminal's session; a program
+  that leaves it with `setsid` is its own). Read-only mode opens none.
 - **Settings** (theme, layouts) are kept in `<config home>/forge/dash/prefs.json` and reach every
   open window.
 
@@ -94,6 +100,7 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
 | `internal/prefs` | the settings file |
+| `internal/term` | the terminals: sessions on a PTY or ConPTY, their scrollback, streams and clean-up |
 | `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
 | `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |
 | `web/src/workbench` | the header, the rail, the docks and their keys |
