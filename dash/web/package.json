@@ -27,7 +27,8 @@
     "dockview-react": "8.11.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.3"
+    "tailwind-merge": "3.7.3",
+    "three": "0.160.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

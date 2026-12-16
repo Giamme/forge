@@ -16,6 +16,11 @@ package the page ships is missing here or carries a licence outside the allowed 
   tokens. https://github.com/keenthemes/reui, MIT.
 - The label face, D-DIN Condensed Bold, is forge-ui's own file (`ui/forge_ui/static/`), under the SIL
   Open Font License 1.1; its notice is in `../ui/THIRD_PARTY_NOTICES.md`.
+- The Run map's 3D stage is forge-ui's own files (`ui/forge_ui/static/`: scene3d.js, iso.js,
+  cloud3d.js, findings3d.js, stagectl.js, runmodel.js, cloudmodel.js, icons.js), bundled as they are.
+  They port archivision (MIT, © 2026 Giamme) and draw in the iso-glow style (MIT, © 2026 April Zhu and
+  Tolga Cohce); those notices are in `../ui/THIRD_PARTY_NOTICES.md`. `web/src/stage/stage.css` follows
+  the stage's rules in forge-ui's `style.css`.
 
 ### shadcn/ui
 
@@ -552,6 +557,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### three 0.160.0 (MIT)
+
+```
+The MIT License
+
+Copyright © 2010-2023 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ## Go modules
