@@ -1,0 +1,150 @@
+"""`forge dash`: the optional dashboard app's command, with and without the app's program.
+
+Without the program, `forge dash` says in one line how to get it and exits 127; every other
+command is unchanged. With one (a stand-in here), it runs it with the forge it belongs to. When a
+built `dash/bin/forge-dash` is around (or FORGE_DASH_TEST_BIN names one), the real app is also
+opened, reused, checked and stopped.
+"""
+import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+FORGE = str(ROOT / 'forge')
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OverflowError, PermissionError):
+        return False
+    return True
+
+
+class DashCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='forge-dash-test-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.env = dict(os.environ, XDG_STATE_HOME=str(self.tmp / 'state'), XDG_DATA_HOME=str(self.tmp / 'data'),
+                        XDG_CONFIG_HOME=str(self.tmp / 'config'), FORGE_DASH_BROWSER='off')
+        self.env.pop('FORGE_DASH_FORGE', None)
+
+    def dash(self, *args, **env):
+        return subprocess.run(['bash', FORGE, 'dash', *args], env=dict(self.env, **env),
+                              capture_output=True, text=True, timeout=60)
+
+    def stand_in(self, exit_code=0):
+        """A forge-dash that prints the forge it was given and its arguments."""
+        path = self.tmp / 'bin' / 'forge-dash'
+        path.parent.mkdir()
+        path.write_text('#!/bin/sh\nprintf "%%s\\n" "$FORGE_DASH_FORGE" "$@"\nexit %d\n' % exit_code)
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        return path
+
+    def test_without_the_program_it_says_how_to_get_it(self):
+        missing = self.tmp / 'nowhere' / 'forge-dash'
+        result = self.dash('open', FORGE_DASH_BIN=str(missing))
+        self.assertEqual(result.returncode, 127, result.stderr)
+        self.assertEqual(result.stdout, '')
+        lines = result.stderr.splitlines()
+        self.assertEqual(len(lines), 1, result.stderr)
+        self.assertIn('the dashboard app is not installed', lines[0])
+        self.assertIn(str(missing), lines[0])
+        self.assertIn('make -C', lines[0])
+
+    def test_other_commands_do_not_need_it(self):
+        result = subprocess.run(['bash', FORGE, '--help'], env=dict(self.env, FORGE_DASH_BIN=str(self.tmp / 'none')),
+                                capture_output=True, text=True, timeout=60)
+        self.assertIn('  dash      the dashboard app', result.stdout + result.stderr)
+
+    def test_with_the_program_it_runs_it_for_this_forge(self):
+        program = self.stand_in(exit_code=3)
+        result = self.dash('open', '--no-browser', str(self.tmp), FORGE_DASH_BIN=str(program))
+        self.assertEqual(result.returncode, 3, result.stderr)  # the program's own exit code
+        forge, *args = result.stdout.splitlines()
+        self.assertEqual(os.path.normcase(os.path.realpath(forge)), os.path.normcase(os.path.realpath(ROOT)))
+        self.assertEqual(args, ['open', '--no-browser', str(self.tmp)])
+
+    def test_a_forge_named_by_the_caller_is_kept(self):
+        program = self.stand_in()
+        result = self.dash('status', FORGE_DASH_BIN=str(program), FORGE_DASH_FORGE='/elsewhere/forge')
+        self.assertEqual(result.stdout.splitlines(), ['/elsewhere/forge', 'status'])
+
+    def test_bare_it_prints_the_program_help(self):
+        program = self.stand_in()
+        result = self.dash(FORGE_DASH_BIN=str(program))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr.splitlines()[1:], ['--help'])
+
+    def test_it_finds_a_downloaded_copy(self):
+        data = self.tmp / 'data' / 'forge' / 'dash'
+        data.mkdir(parents=True)
+        program = self.stand_in()
+        shutil.move(str(program), str(data / 'forge-dash'))
+        if (ROOT / 'dash' / 'bin').exists():
+            self.skipTest("this checkout's own build comes first")
+        result = self.dash('status', FORGE_DASH_BIN='')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[1:], ['status'])
+
+
+def real_program():
+    named = os.environ.get('FORGE_DASH_TEST_BIN')
+    if named:
+        return named
+    built = ROOT / 'dash' / 'bin' / ('forge-dash.exe' if os.name == 'nt' else 'forge-dash')
+    return str(built) if built.is_file() else None
+
+
+@unittest.skipUnless(real_program(), 'no built forge-dash (make -C dash builds one)')
+class DashAppTests(unittest.TestCase):
+    """The real app: open, a second open, status, stop. Its data server needs nothing here: an
+    empty registry is a desk with no runs."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='forge-dash-app-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.env = dict(os.environ, XDG_STATE_HOME=str(self.tmp / 'state'), XDG_CONFIG_HOME=str(self.tmp / 'config'),
+                        XDG_DATA_HOME=str(self.tmp / 'data'), FORGE_DASH_BROWSER='off', FORGE_DASH_PORT='0',
+                        FORGE_DASH_BIN=real_program())
+        self.env.pop('FORGE_DASH_FORGE', None)
+        self.addCleanup(self.dash, 'stop')
+
+    def dash(self, *args):
+        return subprocess.run(['bash', FORGE, 'dash', *args], env=self.env, capture_output=True, text=True, timeout=60)
+
+    def test_open_reuses_and_stop_leaves_nothing(self):
+        first = self.dash('open', '--no-browser')
+        self.assertEqual(first.returncode, 0, first.stderr)
+        link = first.stdout.strip().splitlines()[-1]
+        self.assertRegex(link, r'http://127\.0\.0\.1:\d+/\?token=')
+        second = self.dash('open', '--no-browser')
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout.strip().splitlines()[-1], link)
+
+        status = self.dash('status', '--json')
+        self.assertEqual(status.returncode, 0, status.stderr)
+        info = json.loads(status.stdout)
+        self.assertTrue(info['running'])
+        self.assertEqual(os.path.normcase(os.path.realpath(info['forge'])), os.path.normcase(os.path.realpath(ROOT)))
+
+        stopped = self.dash('stop')
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        deadline = time.monotonic() + 10
+        while alive(info['pid']) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(alive(info['pid']), 'the app is still running after stop')
+        self.assertEqual(self.dash('status').returncode, 1)
+        self.assertEqual(self.dash('stop').returncode, 0)  # nothing running: still 0
+
+
+if __name__ == '__main__':
+    unittest.main()

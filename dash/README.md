@@ -1,0 +1,109 @@
+# forge dash: the dashboard app
+
+An optional desktop-style workbench for forge: runs, terminals and harnesses in panels you can
+dock, float and rearrange. It is one Go program, `forge-dash`, with the page built in. forge works
+the same without it; `forge dash` is the only command that knows about it.
+
+This is milestone U (#294 to #351), built slice by slice. Slice 1, the skeleton, has the program,
+the launcher, the bridge to forge's data, the theme, the parts and the docking workbench; the panels
+say what they will show until their slices land.
+
+## Build and run
+
+Needs Go (the version in `go.mod`) and Node 22 or later.
+
+```
+make -C dash                 # the page (web/dist) and bin/forge-dash, stamped with forge's version
+forge dash open              # start it, or reuse the running one, and open it in the browser
+forge dash status            # exit 0 when it runs, 1 when not; --json for the details
+forge dash stop              # stop it and everything it started; exit 0 when nothing ran
+```
+
+`forge dash` looks for the program in this order: `FORGE_DASH_BIN`, this checkout's
+`dash/bin/forge-dash`, `<data home>/forge/dash/forge-dash` (where a download will go, #299), then
+`PATH`. Without one it prints one line on how to build it and exits 127.
+
+| Setting | Effect |
+|---|---|
+| `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link, open no browser |
+| `--port N`, `FORGE_DASH_PORT` | the preferred port (8766); a taken one falls back to a free one |
+| `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing |
+| `FORGE_DASH_BIN` | the program `forge dash` runs |
+
+## How it works
+
+- **One app per user.** `open` starts the server detached and records its pid, port and build in
+  `<state home>/forge/dash/server.json`, behind a lock; a second `open` reuses it and prints the same
+  link. Its log is `server.log` beside it.
+- **Local only.** The server listens on `127.0.0.1`. The link carries a per-launch token that becomes
+  a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
+  nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it).
+- **forge's data comes from forge.** The app finds forge (the checkout that ran `forge dash`, else
+  the usual places), starts forge-ui's JSON server headless with Python, restarts it if it dies, and
+  passes `/api/...` through to it. Changes go through `forge` commands. Nothing of forge is rewritten
+  in Go. Without forge (or with one older than the app supports, or without Python) a page takes the
+  workbench's place and gives the commands that fix it; while the data server is down, a banner over
+  the workbench says why and when it tries again.
+- **Live updates** come on one websocket, `/app/ws`, on topics (`status`, `prefs`; run data in later
+  slices).
+- **Settings** (theme, layouts) are kept in `<config home>/forge/dash/prefs.json` and reach every
+  open window.
+
+## The workbench
+
+The header holds the layout bank (Home, Run, Terminals, Harnesses), the command field, New run, the
+dock toggles, the layouts menu and the settings. The rail opens and closes any panel in the current
+layout. Panels sit in the centre grid or in the left, right and bottom docks; drag a tab to move it,
+split a group or float it. Each layout keeps its own arrangement.
+
+Every docking action has a key. Alt+Shift is the app's own modifier, so the browser keeps Ctrl+1..8,
+Ctrl+W, Ctrl+T and Ctrl+N. On a Mac, Ctrl is Cmd and Alt is Option.
+
+| Keys | Action |
+|---|---|
+| Alt Shift 1..9 | switch to a layout |
+| Ctrl Alt 1..9, 0 | show or hide a rail panel |
+| Alt Shift L / J / R | show or hide the left, bottom or right dock |
+| Alt Shift ← → ↑ ↓ | focus the next panel that way |
+| Ctrl Alt Shift ← → ↑ ↓ | move the active panel that way |
+| Alt Shift M | maximise or restore the active panel (centre panels) |
+| Alt Shift F | float the active panel, or dock it back |
+| Alt Shift O | open the active panel in its own window |
+| Alt Shift W | close the active panel |
+| Alt Shift PgDn / PgUp | next or previous tab |
+| Alt Shift N | start a run |
+| Ctrl K | the command palette (#309) |
+
+dockview's own keyboard docking, compass and layout history are paid features; the app does not use
+them. A dock holds one group of tabs (split it in the centre instead).
+
+## Development
+
+```
+cd dash/web && npm ci && npm run dev               # Vite on 127.0.0.1:5173
+cd dash && go run . serve --dev http://127.0.0.1:5173   # the app, its page from Vite; open the printed link
+```
+
+In a development build, `#/gallery` shows every part in both themes. `make -C dash check` runs the
+page's type check, lint, tests and licence check, then `go vet` and `go test`.
+
+| Where | What |
+|---|---|
+| `main.go`, `internal/cli` | the commands |
+| `internal/launcher` | one app per user: state, lock, detach, reuse, stop |
+| `internal/server` | the HTTP server, its checks, the page and the websocket hub |
+| `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
+| `internal/prefs` | the settings file |
+| `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
+| `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |
+| `web/src/workbench` | the header, the rail, the docks and their keys |
+
+### shadcn and ReUI
+
+The parts in `web/src/components/ui` come from shadcn/ui's Base UI sources (`components.json`,
+style `base-nova`), restyled with Forge's tokens; the Stepper comes from ReUI. To add one:
+`npx shadcn@latest add <name>` or `npx shadcn@latest add @reui/<name>` from `web/` (both need the
+registries' hosts, ui.shadcn.com and reui.io), then replace its colours with tokens: the tests fail
+on any hex colour, colour function or stock Tailwind colour outside `tokens.json`.
+
+Third-party code and licences: `THIRD_PARTY_NOTICES.md`.

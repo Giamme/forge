@@ -171,6 +171,7 @@ ui:test_control_memories_edit
 ui:test_control_triage
 
 # calls bash from PATH, which on Windows is the WSL stub in System32, not Git Bash
+forge:test_dash
 forge:test_jev.JevActRunnerTests
 forge:test_jev_verify.VerifyAnnouncementTests
 forge:test_plan_gates.WavesTests
