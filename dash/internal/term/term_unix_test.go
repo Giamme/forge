@@ -20,7 +20,8 @@ func TestClosingEndsEveryProcessTheSessionStarted(t *testing.T) {
 	// A job in a process group of its own, a job that ignores the hang-up, and a stopped job.
 	typeIn(t, s, "set -m; sleep 1000 & echo job=$!\n")
 	typeIn(t, s, "nohup sleep 1001 >/dev/null 2>&1 & echo nohup=$!\n")
-	typeIn(t, s, "sleep 1002 & echo stopped=$!; kill -STOP $!\n")
+	typeIn(t, s, "sleep 1002 & echo stopped=$!\n")
+	typeIn(t, s, "kill -STOP $!\n") // on a line of its own: bash on macOS reads "!;" as history
 	pids := map[string]int{}
 	pattern := regexp.MustCompile(`(job|nohup|stopped)=(\d+)`)
 	p.until("three pids", func() bool {
