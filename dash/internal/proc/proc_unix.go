@@ -1,0 +1,62 @@
+//go:build unix
+
+package proc
+
+import (
+	"errors"
+	"os/exec"
+	"syscall"
+)
+
+// Detach makes cmd a session of its own: no terminal, and a Ctrl-C in the shell that ran the
+// launcher never reaches it.
+func Detach(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setsid = true
+}
+
+// Group puts cmd in a process group of its own, so Stop reaches everything it starts.
+func Group(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
+	dieWithParent(cmd.SysProcAttr)
+}
+
+// Alive says whether pid names a running process (one we may not signal still counts).
+func Alive(pid int) bool {
+	if pid < 2 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// Terminate asks pid to exit (SIGTERM).
+func Terminate(pid int) error {
+	if pid < 2 {
+		return syscall.ESRCH
+	}
+	return syscall.Kill(pid, syscall.SIGTERM)
+}
+
+func terminateTree(pid int) {
+	if pid < 2 {
+		return
+	}
+	if syscall.Kill(-pid, syscall.SIGTERM) != nil {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+}
+
+func killTree(pid int) {
+	if pid < 2 {
+		return
+	}
+	if syscall.Kill(-pid, syscall.SIGKILL) != nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}

@@ -1,0 +1,2 @@
+# `make` puts the binary here (`forge dash` finds it).
+bin/
