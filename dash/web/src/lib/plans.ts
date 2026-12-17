@@ -1,0 +1,360 @@
+// New run (E13, boards 1 and 4): the plans the app started with `forge run plan`, and what `forge run show`
+// says of a plan (GET /app/plans, GET /app/plans/<key>). forge plans in the background, so a plan
+// outlives the page: closing the app while the planner works loses nothing, and the plan is still there
+// to approve. Planning, starting and discarding are commands the confirm dialog shows first
+// (run.plan, run.start, run.discard in lib/commands.ts).
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { TranscriptEvent } from './forge'
+import { useFollow, useRead, useTopic } from './live'
+import { usePrefsStore, type PrefsStore } from './prefs'
+import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
+import { eventLines, type Line } from './transcript'
+
+export const PlannedTask = obj('planned task', {
+  id: str,
+  title: str,
+  difficulty: nullable(str),
+  deps: arr(str),
+  files: arr(str),
+  dwarf: nullable(str),
+  qa: nullable(str),
+  wave: nullable(int),
+})
+export type PlannedTask = Infer<typeof PlannedTask>
+
+const CommandLine = obj('command line', { argv: arr(str), line: str })
+
+export const PLAN_STATES = ['planning', 'failed', 'stopped', 'waiting', 'started', 'unknown'] as const
+export type PlanStateName = (typeof PLAN_STATES)[number]
+
+// A plan as `forge run show` tells it (docs/commands.md, forge run), with its key and whether the app
+// started it. unknown: forge could not read it (error says why).
+export const Plan = obj('plan', {
+  key: str,
+  app: bool,
+  plan_dir: str,
+  state: literal(...PLAN_STATES),
+  repo: optional(nullable(str)),
+  goal: optional(nullable(str)),
+  made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
+  error: optional(str),
+  plan: optional(
+    obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
+  ),
+  log: optional(arr(str)), // the end of plan.log
+  planner_events: optional(arr(TranscriptEvent)), // the planner's transcript while it plans
+  run_id: optional(nullable(str)),
+  planner: optional(nullable(str)), // the planner's spec, once planned
+  tasks: optional(arr(PlannedTask)),
+  waves: optional(int),
+  start: optional(CommandLine),
+  run_command: optional(CommandLine),
+  run: optional(
+    nullable(obj('started run', { pid: nullable(int), log: nullable(str), done: nullable(str), exit: nullable(int), alive: bool, at: nullable(num) })),
+  ),
+})
+export type Plan = Infer<typeof Plan>
+
+export const PlanList = obj('plan list', { plans: arr(Plan) })
+export type PlanList = Infer<typeof PlanList>
+
+// The plans the app started: read again whenever the "plans" topic says the list changed, and every
+// few seconds while one of them plans.
+export function usePlans(): { value?: Plan[]; error?: string; loading: boolean } {
+  const changed = useTopic<{ at?: number }>('plans')
+  const [tick, setTick] = useState(0)
+  const [live] = useRead('/app/plans', PlanList, `${changed?.at ?? 0}:${tick}`)
+  const planning = live.value?.plans.some((p) => p.state === 'planning') ?? false
+  useEffect(() => {
+    if (!planning) return
+    const timer = setInterval(() => setTick((n) => n + 1), 5000)
+    return () => clearInterval(timer)
+  }, [planning])
+  return { value: live.value?.plans, error: live.error, loading: live.loading }
+}
+
+// LOG_LINES and PLANNER_EVENTS: how much of the planning one plan's view shows.
+export const LOG_LINES = 40
+export const PLANNER_EVENTS = 60
+
+// FOLLOW is how often a plan is read again while forge plans it; a plan that waits or ran changes
+// rarely, and is read again more slowly.
+const FOLLOW = { planning: 1500, other: 6000 }
+
+// usePlan is one plan, followed: often while it plans (its log and its planner's events as they come),
+// and at once when the app made, started or discarded a plan.
+export function usePlan(key: string | null | undefined) {
+  const path = key ? `/app/plans/${encodeURIComponent(key)}?log=${LOG_LINES}&events=${PLANNER_EVENTS}` : null
+  const changed = useTopic<{ at?: number }>('plans')
+  const [every, setEvery] = useState(FOLLOW.planning)
+  const live = useFollow(path, Plan, every, changed?.at)
+  const state = live.value?.state
+  const want = state === 'planning' || state === undefined ? FOLLOW.planning : FOLLOW.other
+  if (want !== every) setEvery(want) // the pace follows the state the last answer gave
+  return live
+}
+
+// ---- the steps
+
+// stepOf is where a plan stands among New run's steps (Goal, Plan, Approve, Run, …), from 1: no plan yet
+// is the goal.
+export function stepOf(plan: Pick<Plan, 'state'> | null | undefined): number {
+  switch (plan?.state) {
+    case undefined:
+      return 1
+    case 'planning':
+    case 'failed':
+    case 'stopped':
+    case 'unknown':
+      return 2
+    case 'waiting':
+      return 3
+    case 'started':
+      return 4
+  }
+}
+
+// planTitle is a plan's goal, its first line, as a title.
+export function planTitle(plan: Pick<Plan, 'goal' | 'plan_dir'>): string {
+  const goal = (plan.goal ?? '').replace(/^#+\s*/, '').trim()
+  if (goal) return goal
+  const parts = plan.plan_dir.split(/[\\/]+/).filter(Boolean)
+  return parts[parts.length - 1] ?? plan.plan_dir
+}
+
+// plannerOf is the planner's spec: the plan's own once it planned, else the one forge's log says it
+// dispatched ("auto: dispatching the planner (opus:high) for the whole plan"), else null.
+export function plannerOf(plan: Pick<Plan, 'planner' | 'log'>): string | null {
+  if (plan.planner) return plan.planner
+  for (const line of [...(plan.log ?? [])].reverse()) {
+    const found = /dispatching the planner \(([^)\s]+)\)/.exec(line)
+    if (found) return found[1]
+  }
+  return null
+}
+
+// planFailure says why forge ended a plan with no table, from auto's exit code.
+export function planFailure(exit: number | null | undefined): string {
+  switch (exit) {
+    case 2:
+      return 'forge refused the request: the log says what was wrong'
+    case 4:
+      return 'the planner failed, or forge refused its reply'
+    case 8:
+      return 'the planner stopped on an infrastructure failure (quota, sign-in or network); nothing else was called'
+    case 3:
+      return 'the repository is not ready: the log says what is missing'
+  }
+  return exit === null || exit === undefined ? 'it ended without a plan' : `it ended with exit ${exit}`
+}
+
+function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+// plannerLines are the lines the panel prints: the planner's events (forge's lines about the planning
+// when it logged none), then one that says how the planning ended.
+export function plannerLines(plan: Plan): Line[] {
+  const events = plan.planner_events ?? []
+  const lines = events.flatMap((event, index) => eventLines(event, index, 'planner'))
+  if (lines.length === 0 && plan.state !== 'waiting') {
+    for (const [index, text] of (plan.log ?? []).entries()) {
+      if (text.trim()) lines.push({ key: `log:${index}`, label: 'forge', labelTone: 'dim', text, tone: 'dim' })
+    }
+  }
+  const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
+  switch (plan.state) {
+    case 'waiting': {
+      const tasks = plan.tasks?.length ?? 0
+      lines.push(end('done', `${count(tasks, 'task', 'tasks')} in ${count(plan.waves ?? 0, 'wave', 'waves')}, written to ${plan.plan_dir}`, 'strong'))
+      break
+    }
+    case 'failed':
+      lines.push(end('error', `No plan: ${planFailure(plan.plan?.exit)}.`, 'red'))
+      break
+    case 'stopped':
+      lines.push(end('stopped', 'The planning was stopped before it ended.', 'red'))
+      break
+    case 'unknown':
+      lines.push(end('error', `forge could not read the plan: ${plan.error ?? 'no reason given'}.`, 'red'))
+      break
+    case 'started':
+      lines.push(end('done', 'The plan was approved, and its run started: Runs has it.', 'strong'))
+      break
+  }
+  return lines
+}
+
+// specParts is a model spec's alias and effort ("sol:high:codex" → sol, high); a pool shows its first.
+export function specParts(spec: string | null | undefined): { model: string; effort?: string; more: number } | null {
+  if (!spec) return null
+  const pool = spec.split(',').filter(Boolean)
+  const [model, effort] = (pool[0] ?? spec).split(':')
+  return { model: model || spec, effort: effort || undefined, more: Math.max(0, pool.length - 1) }
+}
+
+// dwarvesOf is how many dwarves the run starts at most at once: its first wave, no more than max_parallel.
+export function dwarvesOf(tasks: readonly PlannedTask[], maxParallel: number): number {
+  const first = Math.min(...tasks.map((t) => t.wave ?? 1))
+  const wave = tasks.filter((t) => (t.wave ?? 1) === first).length
+  return Math.max(0, Math.min(wave, maxParallel))
+}
+
+// ---- the goal and the settings, kept while they are written
+
+export const DRAFT_KEY = 'newrun.draft'
+
+export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
+export type Gate = 'auto' | 'always' | 'never'
+
+export interface Draft {
+  goal: string
+  repo: string
+  profile: string // '': the default profile
+  planner: string // '': the profile's planner
+  level: Level
+  gate: Gate
+  parallel: number
+  timeout: number // seconds, each dispatch's limit
+}
+
+// forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+
+const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
+const GATES: readonly string[] = ['auto', 'always', 'never']
+
+export function readDraft(value: unknown): Draft {
+  const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
+  const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
+    const n = v[key]
+    return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
+  }
+  return {
+    goal: text('goal'),
+    repo: text('repo'),
+    profile: text('profile'),
+    planner: text('planner'),
+    level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
+    gate: (GATES.includes(text('gate')) ? text('gate') : 'auto') as Gate,
+    parallel: count('parallel', 1, 64),
+    timeout: count('timeout', 60, 86400),
+  }
+}
+
+// The draft is one for the window, shared by the panels that write it (Start a run, Plan settings) and
+// kept in the settings a moment after each change: it outlives a reload, and the next run starts from
+// the last one's settings.
+class DraftStore {
+  private draft: Draft
+  private readonly prefs: PrefsStore
+  private readonly listeners = new Set<() => void>()
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(prefs: PrefsStore) {
+    this.prefs = prefs
+    this.draft = readDraft(prefs.get(DRAFT_KEY))
+  }
+
+  get = () => this.draft
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  change = (next: Partial<Draft>) => {
+    this.draft = { ...this.draft, ...next }
+    for (const listener of [...this.listeners]) listener()
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
+  }
+}
+
+const drafts = new WeakMap<PrefsStore, DraftStore>()
+
+function draftStore(prefs: PrefsStore): DraftStore {
+  let store = drafts.get(prefs)
+  if (!store) {
+    store = new DraftStore(prefs)
+    drafts.set(prefs, store)
+  }
+  return store
+}
+
+// useDraft is the goal and settings being written, and the function that changes them.
+export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
+  const store = draftStore(usePrefsStore())
+  return [useSyncExternalStore(store.subscribe, store.get), store.change]
+}
+
+// useClearGoal empties the goal once its run started: the settings stay for the next one.
+export function useClearGoal(): () => void {
+  const store = draftStore(usePrefsStore())
+  return () => store.change({ goal: '' })
+}
+
+// draftProblem says what the draft lacks before it can be planned, or null.
+export function draftProblem(draft: Draft): string | null {
+  if (!draft.goal.trim()) return 'Write the goal first.'
+  if (!draft.repo.trim()) return 'Pick the repository to work in.'
+  if (!isAbsolute(draft.repo.trim())) return 'The repository is an absolute path, such as /home/you/src/shop.'
+  return null
+}
+
+function isAbsolute(path: string): boolean {
+  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+}
+
+// planRequest is the run.plan request of a draft: only the settings that differ from the profile's and
+// forge's own, so a FORGE_TIMEOUT or a profile's setting is not overruled by a default the form shows.
+export function planRequest(draft: Draft) {
+  return {
+    kind: 'run.plan' as const,
+    repo: draft.repo.trim(),
+    goal: draft.goal,
+    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.profile ? { profile: draft.profile } : {}),
+    ...(draft.level ? { decompose_level: draft.level } : {}),
+    ...(draft.gate !== 'auto' ? { gate: draft.gate } : {}),
+    ...(draft.parallel !== DEFAULT_DRAFT.parallel ? { max_parallel: draft.parallel } : {}),
+    ...(draft.timeout !== DEFAULT_DRAFT.timeout ? { timeout: draft.timeout } : {}),
+  }
+}
+
+// ---- forge's model profiles, for the settings (GET /app/setup, read once for every panel)
+
+const ProfileRow = obj('profile', { name: str, default: bool, body: optional(unknown) })
+const SetupAnswer = obj('setup', {
+  profiles: obj('profiles', { default: nullable(obj('default profile', { name: nullable(str) })), profiles: arr(ProfileRow) }),
+  setup: optional(obj('setup answers', { answers: optional(obj('answers', { routing: optional(unknown) })) })),
+})
+
+export interface Routing {
+  dwarf?: Record<string, string[]>
+  qa?: Record<string, string[]>
+  planner?: string
+}
+
+export interface ProfileChoice {
+  name: string
+  default: boolean
+  routing?: Routing
+}
+
+// useProfiles are forge's model profiles, and whether forge's own settings route models with no profile
+// (`forge config` routing): without either, the planner's tasks get no dwarf, and forge stops before
+// the table.
+export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed: boolean } {
+  const [live] = useRead('/app/setup', SetupAnswer)
+  const rows = live.value?.profiles.profiles
+  const routing = live.value?.setup?.answers?.routing
+  return {
+    value: rows?.map((row) => ({ name: row.name, default: row.default, routing: (row.body as { routing?: Routing } | undefined)?.routing })),
+    error: live.error,
+    routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
+  }
+}

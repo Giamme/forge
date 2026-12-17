@@ -123,6 +123,10 @@ A decomposed run plans the tasks, rates and routes each one, then **shows you th
 stops** before spending anything. Before an interactive run, forge also asks whether to open
 [forge-ui](docs/forge-ui.md).
 
+No agent session at hand? `forge run plan --repo . --goal-file goal.md --planner opus` plans from a plain
+terminal and stops at the same table, printed as JSON; `forge run start <plan-dir>` runs it.
+→ [forge run](docs/commands.md#forge-run)
+
 → [Every flag, with more examples](docs/commands.md)
 
 ## How it works

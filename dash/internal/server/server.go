@@ -26,6 +26,7 @@ import (
 
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/harness"
+	"github.com/Giamme/forge/dash/internal/plans"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/term"
 )
@@ -62,6 +63,9 @@ type Options struct {
 	Harnesses *harness.Manager
 	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
 	Setup func(context.Context) (any, error)
+	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
+	// topic.
+	Plans *plans.Manager
 }
 
 // Server routes and guards every request.
@@ -128,6 +132,10 @@ func New(opts Options) *Server {
 		if opts.Terminals != nil {
 			s.mux.HandleFunc("POST /app/harnesses/{id}/sessions", s.openHarness)
 		}
+	}
+	if opts.Plans != nil {
+		s.mux.HandleFunc("GET /app/plans", s.listPlans)
+		s.mux.HandleFunc("GET /app/plans/{key}", s.showPlan)
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

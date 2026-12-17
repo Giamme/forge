@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""forge run: plan a run, look at its approval table and start it, with no agent session (#328).
+
+usage: forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--detach] [auto flags...] [-- run flags...]
+       forge run show PLAN_DIR [--log-lines N] [--planner-events N]
+       forge run start PLAN_DIR [run flags...]
+       forge run discard PLAN_DIR
+
+plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>) and plans in it
+         with `forge-parallel.sh auto`, without --approved: the planner is the only model called, and auto
+         stops at the approval table. Every flag but --repo, --goal-file, --plan-dir and --detach goes to
+         auto as it is (--planner, --profile, --decompose-level, --plan, plan flags), and the run flags
+         after `--` are kept for start. The goal comes from FILE, or from stdin with `-`, and is kept
+         verbatim as <plan dir>/request.md. auto's output goes to <plan dir>/plan.log and its exit code to
+         <plan dir>/plan.done. Without --detach, plan copies that output to stderr, waits, prints the
+         plan's state and exits with auto's code. With --detach it starts auto in the background, prints
+         the state (`planning`) at once and exits 0: the planning goes on when the terminal or the program
+         that started it closes.
+show     The plan's state, as below. Works on any plan dir, made here or not.
+start    Starts the run of a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with
+         the run flags plan kept, then the ones given here (of a flag given twice, the later wins). Its
+         output goes to <plan dir>/run-<epoch>.log and its exit code to run-<epoch>.done. The run registers
+         itself as every run does, so forge-ui and the dashboard app list it. Prints the state (`started`)
+         and exits 0 once the run is started.
+discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
+         when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
+
+Each command prints one JSON object on stdout (plan without --detach: once auto has ended):
+  plan_dir, state, repo, goal (the request's first line), made (epoch seconds, when plan made it), and:
+  state "planning"  auto is at work            plan: {pid, log, started}
+        "failed"    auto ended without a plan  plan: {exit, log}, log: [its last lines]
+        "stopped"   auto was stopped before it ended (it wrote no exit code)
+        "waiting"   planned; nothing has run   run_id, planner (its spec), tasks: [{id, title, difficulty,
+                    deps, files, dwarf, qa, wave}], waves, start: {argv, line} (this command's start),
+                    run_command: {argv, line} (what start runs)
+        "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
+                    was run some other way)
+  show also gives log (the last --log-lines lines of plan.log, 40 by default) while planning, failed or
+  stopped, and planner_events (the planner's transcript, its last --planner-events events, 30 by default,
+  read the way forge-ui reads one) in every state but started. A refusal (exit 3) adds error.
+
+Exit codes: 0 ok (plan: the plan waits for approval) | 2 usage, or a path that is not a plan dir |
+  3 refused: the plan is not in the state the command needs (start: it does not wait for approval;
+  discard: it ran) | plan without --detach otherwise exits with auto's code (4 the planner failed or its
+  reply was refused, 8 the planner stopped on an infrastructure failure: see forge-parallel.sh auto).
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+_SCRIPTS = Path(__file__).resolve().parent
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+import forge_proc  # noqa: E402
+
+ROOT = _SCRIPTS.parent
+PARALLEL = _SCRIPTS / 'forge-parallel.sh'
+STATE = 'frontdoor.json'          # what plan and start recorded, in the plan dir
+START_MARK = 'run.start'          # made once, by the first start: a second one is refused
+PLAN_LOG, PLAN_DONE = 'plan.log', 'plan.done'
+READ_CAP = 1 << 20
+LOG_LINES, PLANNER_EVENTS = 40, 30
+# The wrapper a detached command runs in: the command, then its exit code into the done file, atomically.
+WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
+OWN_FLAGS = ('--repo', '--goal-file', '--plan-dir', '--detach')
+
+
+class Usage(Exception):
+    """Exit 2: a bad command line, or a path that is not a plan dir."""
+
+
+class Refused(Exception):
+    """Exit 3: the plan is not in the state the command needs."""
+
+    def __init__(self, text, plan=None):
+        super().__init__(text)
+        self.plan = plan
+
+
+# --- files -------------------------------------------------------------------------------------------
+
+def data_home() -> Path:
+    from forge_dataset import data_home as home
+    return home()
+
+
+def read_text(path, cap=READ_CAP):
+    try:
+        with open(path, 'r', encoding='utf-8', errors='replace') as handle:
+            return handle.read(cap)
+    except OSError:
+        return None
+
+
+def first_line(path):
+    text = read_text(path, 4096)
+    return text.splitlines()[0].strip() if text and text.splitlines() else None
+
+
+def read_state(plan: Path) -> dict | None:
+    text = read_text(plan / STATE)
+    if text is None:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def write_state(plan: Path, state: dict) -> None:
+    tmp = plan / (STATE + '.tmp')
+    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    os.replace(tmp, plan / STATE)
+
+
+def tail(path, lines):
+    if lines <= 0:
+        return []
+    try:
+        size = os.path.getsize(path)
+        with open(path, 'rb') as handle:
+            handle.seek(max(0, size - 256 * 1024))
+            data = handle.read()
+    except OSError:
+        return []
+    return data.decode('utf-8', 'replace').splitlines()[-lines:]
+
+
+def exit_code(done) -> int | None:
+    text = read_text(done, 64)
+    try:
+        return int(text.strip()) if text is not None else None
+    except ValueError:
+        return None
+
+
+def alive(pid) -> bool:
+    # The detached wrapper leads its own process group: the group outlives a wrapper waiting on it.
+    return isinstance(pid, int) and pid > 0 and (forge_proc.group_alive(pid) or forge_proc.pid_alive(pid))
+
+
+def quoted(argv) -> str:
+    return ' '.join(shlex.quote(str(arg)) for arg in argv)
+
+
+# --- the plan's state ----------------------------------------------------------------------------------
+
+def tasks_of(plan: Path) -> list[dict]:
+    waves = {}
+    for line in (read_text(plan / 'waves.tsv') or '').splitlines():
+        cells = line.split('\t')
+        if len(cells) >= 2 and cells[0].strip().isdigit():
+            waves[cells[1].strip()] = int(cells[0])
+    out = []
+    for line in (read_text(plan / 'tasks.tsv') or '').splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        cells = (line.split('\t') + [''] * 7)[:7]
+        ident, deps, difficulty, files, dwarf, qa, title = (cell.strip() for cell in cells)
+        out.append(dict(id=ident, title=title or ident, difficulty=difficulty or None,
+                        deps=[] if deps in ('', '-') else [d for d in deps.split(',') if d],
+                        files=[] if files in ('', '-') else [f for f in files.split(',') if f],
+                        dwarf=dwarf or None, qa=qa or None, wave=waves.get(ident)))
+    return out
+
+
+def ran(plan: Path) -> bool:
+    """Whether the plan was ever run: what `run` writes when it starts, or any task that left PENDING."""
+    if (plan / 'run.flags.json').exists() or (plan / 'results.tsv').exists() or (plan / START_MARK).exists():
+        return True
+    tasks = plan / 'tasks'
+    if tasks.is_dir():
+        for task in tasks.iterdir():
+            if (task / 'merged').exists():
+                return True
+            status = first_line(task / 'status')
+            if status and status != 'PENDING':
+                return True
+    return False
+
+
+def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> dict:
+    """The plan's state (see the module doc)."""
+    state = read_state(plan) or {}
+    has_tasks = (plan / 'tasks.tsv').is_file()
+    if not state and not has_tasks:
+        raise Usage(f'{plan} is not a plan dir: it has no tasks.tsv, and forge run plan did not make it')
+    out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or first_line(plan / 'repo'),
+               goal=first_line(plan / 'goal.txt') or first_line(plan / 'request.md'), made=state.get('made'))
+    planning = state.get('plan') or {}
+    run = state.get('run')
+    if has_tasks and (run or ran(plan)):
+        out['state'] = 'started'
+        if isinstance(run, dict):
+            code = exit_code(run.get('done', ''))
+            out['run'] = dict(pid=run.get('pid'), log=run.get('log'), done=run.get('done'), exit=code,
+                              alive=code is None and alive(run.get('pid')), at=run.get('at'))
+        else:
+            out['run'] = None
+        return out
+    code = exit_code(planning['done']) if planning.get('done') else None
+    if has_tasks and (code in (None, 0)) and not (planning.get('pid') and code is None and alive(planning.get('pid'))):
+        out['state'] = 'waiting'
+        out.update(run_id=first_line(plan / 'run_id'), planner=first_line(plan / 'planner'))
+        out['tasks'] = tasks_of(plan)
+        out['waves'] = len({task['wave'] for task in out['tasks'] if task['wave'] is not None})
+        start = ['forge', 'run', 'start', str(plan)]
+        out['start'] = dict(argv=start, line=quoted(start))
+        command = [str(PARALLEL), 'run', str(plan), *state.get('run_args', [])]
+        out['run_command'] = dict(argv=command, line=quoted(command))
+        out['planner_events'] = planner_transcript(plan, planner_events)
+        return out
+    if not planning:
+        raise Usage(f'{plan} has no plan yet, and forge run plan did not make it')
+    log = planning.get('log') or str(plan / PLAN_LOG)
+    if code is not None:
+        out['state'] = 'failed'
+        out['plan'] = dict(exit=code, log=log)
+    elif alive(planning.get('pid')):
+        out['state'] = 'planning'
+        out['plan'] = dict(pid=planning.get('pid'), log=log, started=planning.get('started'))
+    else:
+        out['state'] = 'stopped'
+        out['plan'] = dict(log=log)
+    out['log'] = tail(log, log_lines)
+    out['planner_events'] = planner_transcript(plan, planner_events)
+    return out
+
+
+def planner_transcript(plan: Path, count: int) -> list:
+    """The planner's last events, read by forge-ui's transcript reader when it is there; else none."""
+    log = plan / 'planner.log'
+    if count <= 0 or not log.is_file():
+        return []
+    reader = ROOT / 'ui' / 'forge_ui' / 'transcripts.py'
+    try:
+        spec = importlib.util.spec_from_file_location('forge_run_transcripts', reader)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        events = module.transcript(log, harness=None, running=True)
+    except Exception:   # noqa: BLE001  -- the transcript is a view: a log it cannot read shows nothing
+        return []
+    if isinstance(events, dict):
+        events = events.get('events') or []
+    return list(events)[-count:] if isinstance(events, list) else []
+
+
+# --- running forge-parallel.sh ---------------------------------------------------------------------------
+
+def detach(argv, plan: Path, log: Path, done: Path) -> int:
+    """Start argv detached (its own session), its output into log and its exit code into done. The pid."""
+    with open(log, 'ab') as out:
+        process = subprocess.Popen(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv)),
+                                   stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
+                                   **forge_proc.popen_group_kwargs(detached=True))
+    return process.pid
+
+
+def follow(argv, plan: Path, log: Path, done: Path) -> int:
+    """Run argv as detach does, copying its output to stderr until it ends. Its exit code."""
+    with open(log, 'ab') as out:
+        process = subprocess.Popen(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv)),
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   cwd=str(plan))
+        state = read_state(plan) or {}
+        state.setdefault('plan', {})['pid'] = process.pid
+        write_state(plan, state)
+        for chunk in iter(lambda: process.stdout.readline(), b''):
+            out.write(chunk)
+            out.flush()
+            with contextlib.suppress(OSError, ValueError):
+                sys.stderr.buffer.write(chunk)
+                sys.stderr.flush()
+        return process.wait()
+
+
+# --- commands ----------------------------------------------------------------------------------------
+
+def split_plan_args(argv):
+    """forge run plan's own flags, auto's flags and the run flags (after `--`)."""
+    own, auto, run = {}, [], []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == '--':
+            run = list(argv[i + 1:])
+            break
+        if arg == '--detach':
+            own['detach'] = True
+            i += 1
+            continue
+        if arg in OWN_FLAGS:
+            if i + 1 >= len(argv):
+                raise Usage(f'{arg} needs a value')
+            own[arg[2:].replace('-', '_')] = argv[i + 1]
+            i += 2
+            continue
+        for flag in OWN_FLAGS[:3]:
+            if arg.startswith(flag + '='):
+                own[flag[2:].replace('-', '_')] = arg.split('=', 1)[1]
+                break
+        else:
+            auto.append(arg)
+        i += 1
+    return own, auto, run
+
+
+def new_plan_dir(repo: Path) -> Path:
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    base = data_home() / 'plans'
+    name = repo.name or 'repo'
+    for n in range(1, 100):
+        path = base / (f'{name}-{stamp}' if n == 1 else f'{name}-{stamp}-{n}')
+        try:
+            path.mkdir(parents=True)
+            return path
+        except FileExistsError:
+            continue
+    raise Usage(f'could not make a new plan dir under {base}')
+
+
+def cmd_plan(argv) -> int:
+    own, auto_args, run_args = split_plan_args(argv)
+    if not own.get('repo'):
+        raise Usage('plan needs --repo DIR')
+    if not own.get('goal_file'):
+        raise Usage('plan needs --goal-file FILE (or - for stdin)')
+    repo = Path(own['repo']).expanduser()
+    if not repo.is_dir():
+        raise Usage(f'--repo {own["repo"]} is not a directory')
+    repo = repo.resolve()
+    if own['goal_file'] == '-':
+        goal = sys.stdin.read()
+    else:
+        try:
+            goal = Path(own['goal_file']).read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError) as error:
+            raise Usage(f'--goal-file {own["goal_file"]} could not be read: {error}') from None
+    if not goal.strip():
+        raise Usage('the goal is empty')
+    if own.get('plan_dir'):
+        plan = Path(own['plan_dir']).expanduser()
+        if plan.exists() and (not plan.is_dir() or any(plan.iterdir())):
+            raise Usage(f'--plan-dir {plan} is not empty: plan makes a new plan dir')
+        plan.mkdir(parents=True, exist_ok=True)
+        plan = plan.resolve()
+    else:
+        plan = new_plan_dir(repo)
+    with contextlib.suppress(ValueError):
+        plan.relative_to(repo)
+        shutil.rmtree(plan, ignore_errors=True)
+        raise Usage(f'the plan dir {plan} is inside the repository: forge would see its own files as changes')
+    (plan / 'request.md').write_text(goal, encoding='utf-8')
+    log, done = plan / PLAN_LOG, plan / PLAN_DONE
+    write_state(plan, dict(v=1, made=int(time.time()), repo=str(repo), run_args=run_args,
+                           plan=dict(log=str(log), done=str(done), started=int(time.time()))))
+    command = [str(PARALLEL), 'auto', str(plan), '--repo', str(repo), '--goal-file', str(plan / 'request.md'),
+               *auto_args, *(['--', *run_args] if run_args else [])]
+    if own.get('detach'):
+        pid = detach(command, plan, log, done)
+        state = read_state(plan) or {}
+        state['plan']['pid'] = pid
+        write_state(plan, state)
+        print_json(describe(plan))
+        return 0
+    code = follow(command, plan, log, done)
+    print_json(describe(plan))
+    return code
+
+
+def plan_dir(value) -> Path:
+    path = Path(value).expanduser()
+    if not path.is_dir():
+        raise Usage(f'{value} is not a directory')
+    return path.resolve()
+
+
+def cmd_show(argv) -> int:
+    parser = argparse.ArgumentParser(prog='forge run show', description='The plan\'s state, as JSON.')
+    parser.add_argument('plan_dir')
+    parser.add_argument('--log-lines', type=int, default=LOG_LINES)
+    parser.add_argument('--planner-events', type=int, default=PLANNER_EVENTS)
+    args = parser.parse_args(argv)
+    print_json(describe(plan_dir(args.plan_dir), max(0, args.log_lines), max(0, args.planner_events)))
+    return 0
+
+
+def cmd_start(argv) -> int:
+    if not argv or argv[0].startswith('-'):
+        raise Usage('start needs a plan dir: forge run start PLAN_DIR [run flags...]')
+    plan, extra = plan_dir(argv[0]), list(argv[1:])
+    now = describe(plan, 0, 0)
+    if now['state'] != 'waiting':
+        raise Refused(f'the plan is {now["state"]}, not waiting for approval: nothing was started', now)
+    try:
+        fd = os.open(plan / START_MARK, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        raise Refused('the plan was started already: nothing was started', describe(plan, 0, 0)) from None
+    stamp = int(time.time())
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+        handle.write(f'{stamp}\n')
+    state = read_state(plan) or dict(v=1)
+    args = [*state.get('run_args', []), *extra]
+    command = [str(PARALLEL), 'run', str(plan), *args]
+    log, done = plan / f'run-{stamp}.log', plan / f'run-{stamp}.done'
+    pid = detach(command, plan, log, done)
+    state['run'] = dict(pid=pid, log=str(log), done=str(done), at=stamp, argv=command)
+    write_state(plan, state)
+    print_json(describe(plan, 0, 0))
+    return 0
+
+
+def cmd_discard(argv) -> int:
+    if len(argv) != 1 or argv[0].startswith('-'):
+        raise Usage('discard needs a plan dir: forge run discard PLAN_DIR')
+    plan = plan_dir(argv[0])
+    state = read_state(plan)
+    if state is None:
+        raise Usage(f'{plan} was not made by forge run plan: forge runs rm removes a run dir')
+    now = describe(plan, 0, 0)
+    if now['state'] == 'started':
+        raise Refused('the plan ran: forge runs rm removes it, with an archive', now)
+    pid = (state.get('plan') or {}).get('pid')
+    if now['state'] == 'planning' and isinstance(pid, int):
+        forge_proc.kill_tree(pid)
+        deadline = time.time() + 5
+        while alive(pid) and time.time() < deadline:
+            time.sleep(0.1)
+        if alive(pid):
+            forge_proc.kill_tree(pid, force=True)
+    if (plan / 'tasks.tsv').is_file():
+        # `plan` registered it and told the dataset: forge runs rm takes all of that back.
+        result = subprocess.run([sys.executable, str(_SCRIPTS / 'forge-runs-rm.py'), str(plan), '--yes', '--no-archive', '--json'],
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        if result.returncode != 0:
+            sys.stderr.write(result.stderr)
+            raise Refused('forge runs rm could not remove the plan: ' + (result.stderr.strip().splitlines() or ['?'])[-1], now)
+    else:
+        shutil.rmtree(plan)
+    print_json(dict(plan_dir=str(plan), state='discarded'))
+    return 0
+
+
+def print_json(value) -> None:
+    sys.stdout.write(json.dumps(value, indent=2, ensure_ascii=False) + '\n')
+    sys.stdout.flush()
+
+
+COMMANDS = dict(plan=cmd_plan, show=cmd_show, start=cmd_start, discard=cmd_discard)
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        print(__doc__.strip(), file=sys.stderr)   # a bare command group: its help on stderr, exit 2 (as forge's)
+        return 2
+    if argv[0] in ('-h', '--help', 'help'):
+        print(__doc__.strip())
+        return 0
+    command, rest = argv[0], argv[1:]
+    if command not in COMMANDS:
+        print(f'forge run: unknown command: {command} (plan, show, start, discard)', file=sys.stderr)
+        return 2
+    if rest[:1] in (['-h'], ['--help']) and command != 'show':
+        print(__doc__.strip())
+        return 0
+    try:
+        return COMMANDS[command](rest)
+    except Usage as error:
+        print(f'forge run {command}: {error}', file=sys.stderr)
+        return 2
+    except Refused as error:
+        print(f'forge run {command}: {error}', file=sys.stderr)
+        out = dict(error.plan or {}, error=str(error))
+        print_json(out)
+        return 3
+
+
+if __name__ == '__main__':
+    sys.exit(main())

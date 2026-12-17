@@ -36,6 +36,7 @@ usage() {
     '  pr        a draft pull-request description for a finished run (--create opens it with gh)' \
     '  ui        forge-ui, the run viewer: open [DIR], status, stop' \
     '  dash      the dashboard app, if installed (dash/): open [DIR], status, stop' \
+    '  run       plan a run and start it with no agent session: plan (to the approval table), show, start, discard' \
     '  runs      this repo'"'"'s recent runs in the terminal: state, verdicts and run dirs; compact, rm, rerun with another model, compare' \
     '  du        what forge takes on disk (run dirs, worktrees, data home) and the command that takes each part back' \
     '  retro     notes on what got in a run'"'"'s way, kept on this machine' \
@@ -51,7 +52,7 @@ usage() {
     '  version   the installed version, and whether a newer release is out' \
     '' \
     'Run `forge <command> --help` for its options.' \
-    'Runs start from your agent harness (/forge "<goal>" --dwarf <model>); see README.md.'
+    'Runs start from your agent harness (/forge "<goal>" --dwarf <model>), or with forge run plan; see README.md.'
 }
 
 # suggest WORD — the listed command WORD most likely meant (a unique prefix or a close
@@ -222,6 +223,10 @@ case "${1:-}" in
     fi
     help_if_bare $# "$dash_bin"
     exec "$dash_bin" "$@"
+    ;;
+  run)
+    shift
+    exec python3 "$ROOT/scripts/forge-run.py" "$@"
     ;;
   runs)
     shift

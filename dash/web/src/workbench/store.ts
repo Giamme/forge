@@ -53,7 +53,7 @@ export class WorkbenchStore {
       }),
     ]
     const current = this.prefs.get(CURRENT)
-    this.load(typeof current === 'string' && this.layouts().some((l) => l.id === current) ? current : 'home')
+    this.load(typeof current === 'string' && LAYOUT_BY_ID[current] ? current : 'home')
     const wanted = this.wanted
     this.wanted = null
     if (wanted) this.openPanel(wanted)
@@ -82,8 +82,14 @@ export class WorkbenchStore {
 
   // ---- what is shown
 
+  // layouts are the layouts of the bank, in its order: a screen a key opens (New run) is not one.
   layouts(): { id: string; name: string }[] {
-    return LAYOUTS.map(({ id, name }) => ({ id, name }))
+    return LAYOUTS.filter((l) => l.bank !== false).map(({ id, name }) => ({ id, name }))
+  }
+
+  // layoutName is the name of a layout, of the bank's or not.
+  layoutName(id: string): string {
+    return LAYOUT_BY_ID[id]?.name ?? id
   }
 
   hasPanel(id: PanelId): boolean {
@@ -208,6 +214,12 @@ export class WorkbenchStore {
     this.switchLayout('run')
   }
 
+  // openPlan shows a plan in New run: one being planned or waiting for approval; null, a new goal.
+  openPlan(key: string | null) {
+    this.selection.pickPlan(key)
+    this.switchLayout('new-run')
+  }
+
   toggleDock(side: DockSide) {
     const api = this.api
     if (!api) return
@@ -280,7 +292,7 @@ export class WorkbenchStore {
       case 'dock':
         return this.toggleDock(command.side)
       case 'new-run':
-        return this.openPanel('start-run')
+        return this.openPlan(null)
       case 'palette':
         return // the command palette is #309
     }

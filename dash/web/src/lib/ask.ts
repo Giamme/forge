@@ -17,6 +17,9 @@ export interface Ask {
   wait?: boolean
   // onDone is told once the command ended with exit 0.
   onDone?: (state: CommandState) => void
+  // closeOnDone: the dialog closes once the command ended with exit 0, for a change whose outcome the
+  // panel shows itself (New run shows the plan forge made); a failure stays, with its output.
+  closeOnDone?: boolean
 }
 
 export type AskFunction = (ask: Ask) => void

@@ -2,6 +2,7 @@
 // review, and the order and words of the run lists.
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
+import { waitsForApproval } from './forge'
 import { filtering, isRunFilter, matches, NO_FILTER, type RunFilter } from './runfilter'
 import { orderRuns, runAge, runTag, runTitle } from './runview'
 
@@ -97,7 +98,19 @@ describe('the run lists', () => {
     expect(runTag(passed)).toEqual({ text: 'Reviewed', alert: false })
     expect(runTag(failed)).toEqual({ text: 'Review fail', alert: true })
     expect(runTag(working)).toBeNull()
+    // A plan nothing ran: one at its approval table needs you, one forge-ui does not mark does not.
+    const planned = { counts: { PENDING: 2 }, task_count: 2 }
+    expect(runTag(runSummary({ ...planned, approval: 'waiting' }))).toEqual({ text: 'Plan waiting', alert: true })
+    expect(runTag(runSummary(planned))).toEqual({ text: 'Plan waiting', alert: false })
     expect(runAge(working, true, NOW)).toBe('1h00m')
     expect(runAge(passed, false, NOW)).toBe('9 d ago')
+  })
+
+  it('counts a plan at its approval table as waiting for you for a week', () => {
+    const now = NOW / 1000
+    expect(waitsForApproval({ approval: 'waiting', updated: now - 6 * 86_400, created: null }, now)).toBe(true)
+    expect(waitsForApproval({ approval: 'waiting', updated: now - 8 * 86_400, created: null }, now)).toBe(false)
+    expect(waitsForApproval({ approval: 'waiting', updated: null, created: null }, now)).toBe(true)
+    expect(waitsForApproval({ updated: now, created: now }, now)).toBe(false)
   })
 })

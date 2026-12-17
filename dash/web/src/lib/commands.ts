@@ -38,6 +38,21 @@ export type CommandRequest =
   | { kind: 'harness.update'; harness: string }
   | { kind: 'harness.install'; harness: string; channel: string }
   | { kind: 'harness.link' }
+  // New run: plan a run in a repository (the goal goes in on stdin), start a plan once approved, or throw
+  // a plan away. plan is a plan's key (lib/plans.ts).
+  | {
+      kind: 'run.plan'
+      repo: string
+      goal: string
+      planner?: string
+      profile?: string
+      decompose_level?: 'low' | 'medium' | 'high'
+      gate?: 'auto' | 'always' | 'never'
+      max_parallel?: number
+      timeout?: number
+    }
+  | { kind: 'run.start'; plan: string; max_parallel?: number; timeout?: number }
+  | { kind: 'run.discard'; plan: string }
 
 // waiting: an update that was confirmed and runs once nothing uses its harness.
 export type CommandStatus = 'prepared' | 'waiting' | 'running' | 'done' | 'failed' | 'timeout' | 'stopped' | 'error'
@@ -55,6 +70,7 @@ export interface CommandState {
   task?: string
   line: string // what runs, quoted for a shell: the dialog's "Will run" (a command of several steps: one line each)
   harness?: string // the agent harness a harness command is about
+  plan?: string // the plan a New run command acts on; run.plan's: the plan it made, once it ended well
   steps?: string[] // a command of several steps: their lines, each run once the one before ended well
   step?: number // the step running now, from 0
   waits_for?: string[] // a waiting update: the sessions and agents it waits for

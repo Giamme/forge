@@ -6,6 +6,7 @@
 // dialog, which shows the forge command. Nothing is typed into the dwarf itself.
 import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { LogRow } from '@/components/forge/log-row'
 import { ModelPlate } from '@/components/forge/plate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,10 +27,7 @@ import {
   transcriptLines,
   STEER_MAX,
   STEER_QUEUE,
-  type Line,
-  type Tone,
 } from '@/lib/transcript'
-import { cn } from '@/lib/utils'
 import { useSelection } from '@/workbench/context'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
@@ -119,23 +117,6 @@ function StepHead({ task, step }: { task: Task; step: Execution }) {
   )
 }
 
-const TONE: Record<Tone, string> = {
-  dim: 'text-glass-dim',
-  ink: 'text-glass-ink',
-  strong: 'font-semibold text-glass-ink',
-  amber: 'text-glass-amber',
-  red: 'text-glass-red',
-}
-
-function Row({ line }: { line: Pick<Line, 'label' | 'labelTone' | 'text' | 'tone'> }) {
-  return (
-    <div className="grid grid-cols-[7ch_minmax(0,1fr)] gap-x-2">
-      <span className={TONE[line.labelTone]}>{line.label}</span>
-      <span className={cn('break-words whitespace-pre-wrap', TONE[line.tone])}>{line.text}</span>
-    </div>
-  )
-}
-
 function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Execution }) {
   const box = useRef<HTMLDivElement>(null)
   const seen = useOnScreen(box)
@@ -180,9 +161,9 @@ function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Exe
         onScroll={scrolled}
         className="min-h-0 flex-1 overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.5] outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
-        {earlier > 0 && <Row line={{ label: '…', labelTone: 'dim', text: `${earlier} earlier events are left out here`, tone: 'dim' }} />}
+        {earlier > 0 && <LogRow line={{ label: '…', labelTone: 'dim', text: `${earlier} earlier events are left out here`, tone: 'dim' }} />}
         {lines.map((line) => (
-          <Row key={line.key} line={line} />
+          <LogRow key={line.key} line={line} />
         ))}
         {empty && <p className="m-0 text-glass-dim">{empty}</p>}
         {running && transcript && <span aria-hidden="true" className="mt-0.5 inline-block h-[14px] w-[7px] bg-glass-ink align-middle" />}

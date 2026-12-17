@@ -16,8 +16,12 @@ export const DOCK_ID: Record<DockSide, string> = { left: 'dock-left', right: 'do
 export interface LayoutDef {
   id: string
   name: string
+  bank?: false // not in the layout bank and its keys: a screen a key opens (New run)
   docks: Partial<Record<DockSide, PanelId[]>> // the first panel of each dock is its active tab
   build: (api: DockviewApi) => void // the centre grid
+  // size sets the grid's sizes once the docks are in: a dock added after the grid takes its room from
+  // every group of the grid alike.
+  size?: (api: DockviewApi) => void
 }
 
 function add(api: DockviewApi, id: PanelId, position?: Parameters<DockviewApi['addPanel']>[0]['position'], extra: object = {}) {
@@ -32,7 +36,9 @@ export const LAYOUTS: LayoutDef[] = [
     build(api) {
       add(api, 'start-run')
       add(api, 'runs', { referencePanel: 'start-run', direction: 'below' })
-      api.getPanel('start-run')?.group.api.setSize({ height: 126 })
+    },
+    size(api) {
+      api.getPanel('start-run')?.group.api.setSize({ height: 164 }) // the goal and its settings row
     },
   },
   {
@@ -52,6 +58,17 @@ export const LAYOUTS: LayoutDef[] = [
     docks: { left: ['runs'] },
     build(api) {
       add(api, 'terminals')
+    },
+  },
+  {
+    // Board 4: the goal and its settings on the left, the plan to approve in the centre, the planner
+    // below. New run opens it, and so does a plan that waits for approval.
+    id: 'new-run',
+    name: 'New run',
+    bank: false,
+    docks: { left: ['plan-settings'], bottom: ['planner'] },
+    build(api) {
+      add(api, 'approval')
     },
   },
   {
@@ -107,6 +124,7 @@ export function build(api: DockviewApi, layout: LayoutDef) {
     ensureDock(api, side)
     panels.forEach((id, index) => add(api, id, { referenceGroup: DOCK_ID[side] }, { inactive: index > 0 }))
   }
+  layout.size?.(api)
   const first = api.getPanel(layout.docks.left?.[0] ?? '') ?? api.panels.find((p) => p.api.location.type === 'grid')
   first?.api.setActive()
 }

@@ -1,7 +1,8 @@
 // Needs you (E1, board 1 left): everything that waits for you, from every run. A task that asks a
-// question, a task forge stopped for your decision, and a step outside forge that waits for you to say
-// it is done. Each row has its action beside it, and each action asks first: the confirm dialog shows
-// the exact forge command before it runs. A row leaves once forge accepted the answer.
+// question, a task forge stopped for your decision, a step outside forge that waits for you to say it
+// is done, and a plan that waits for your approval (changed in the last week). Each row has its action
+// beside it, and each action asks first: the confirm dialog shows the exact forge command before it
+// runs. A row leaves once forge accepted the answer.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
@@ -10,17 +11,19 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
-import type { RunSummary, Task } from '@/lib/forge'
+import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
+import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
 import { span, useNow } from '@/lib/time'
-import { useSelection } from '@/workbench/context'
+import { useCommands, useSelection } from '@/workbench/context'
 
 // The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
 const WAITS = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
 
 export default function NeedsYouPanel() {
   const runs = useRuns()
+  const now = useNow(60_000)
   const list = runs.value?.runs
   if (!list) {
     return (
@@ -30,11 +33,14 @@ export default function NeedsYouPanel() {
     )
   }
   const waiting = list.filter((run) => run.task_statuses.some((t) => WAITS.has(t.status)))
-  if (waiting.length === 0) {
+  const plans = list.filter((run) => waitsForApproval(run, now / 1000))
+  if (waiting.length === 0 && plans.length === 0) {
     return (
       <Empty>
         <EmptyTitle>Nothing waits for you</EmptyTitle>
-        <EmptyDescription>When a task asks a question, stops for your decision or waits for a step outside forge, it shows here.</EmptyDescription>
+        <EmptyDescription>
+          When a task asks a question, stops for your decision or waits for a step outside forge, or a plan waits for your approval, it shows here.
+        </EmptyDescription>
       </Empty>
     )
   }
@@ -43,7 +49,54 @@ export default function NeedsYouPanel() {
       {waiting.map((run) => (
         <RunItems key={run.key} summary={run} />
       ))}
+      {plans.length > 0 && <Approvals runs={plans} />}
     </ul>
+  )
+}
+
+// Plans at their approval table. Review plan opens one in New run, where its table is; a plan the app
+// planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
+function Approvals({ runs }: { runs: RunSummary[] }) {
+  const plans = usePlans()
+  const mine = new Set((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => plan.key))
+  return runs.map((run) => <ApprovalItem key={run.key} run={run} discard={mine.has(run.key)} />)
+}
+
+function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
+  const ask = useAsk()
+  const store = useCommands()
+  const tasks = run.task_count
+  return (
+    <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-plan={run.key}>
+      <Kind status="APPROVAL" since={run.updated} />
+      <div className="text-[15px] leading-5 font-semibold text-ink-strong">Plan ready: {runTitle(run)}</div>
+      <div className="mono-meta text-muted-foreground">
+        {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        <Button size="sm" onClick={() => store.openPlan(run.key)}>
+          Review plan
+        </Button>
+        {discard && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              ask({
+                title: 'Discard this plan?',
+                text: 'forge removes the plan folder. Nothing ran, so nothing else changes.',
+                action: 'Discard',
+                destructive: true,
+                closeOnDone: true,
+                request: { kind: 'run.discard', plan: run.key },
+              })
+            }
+          >
+            Discard
+          </Button>
+        )}
+      </div>
+    </li>
   )
 }
 
@@ -75,7 +128,7 @@ function sentKey(task: Task): string {
   return `${task.id}:${task.status}:${task.attempts_total}`
 }
 
-const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge' }
+const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge', APPROVAL: 'Approval' }
 
 function Kind({ status, since }: { status: string; since?: number | null }) {
   const now = useNow(30_000)

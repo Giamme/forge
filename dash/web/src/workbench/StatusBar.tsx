@@ -28,7 +28,7 @@ export interface StatusBarProps {
 
 export function StatusBar({ connection, status, working, waiting, workbench = true }: StatusBarProps) {
   const store = useWorkbench()
-  const layout = store.layouts().find((l) => l.id === store.layout)?.name ?? store.layout
+  const layout = store.layoutName(store.layout)
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
   const data = status && forge?.state === 'found' ? DATA[status.data_server.state] : undefined

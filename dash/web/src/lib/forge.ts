@@ -68,6 +68,7 @@ const runFields = {
   removed: optional(nullable(obj('removed', { name: str, since: str, note: str }))),
   parent: optional(obj('parent', { key: str, task: str, run_id: nullable(str), path: str })),
   decomposition: optional(Decomposition),
+  approval: optional(literal('waiting')), // a plan nothing ran yet, at its approval table
 }
 
 export const RunSummary = obj('RunSummary', {
@@ -537,6 +538,18 @@ export function working(run: Pick<RunSummary, 'counts' | 'verification_status'>)
 // waitingOnYou: the tasks of a run that wait for a person.
 export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
   return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
+}
+
+// APPROVAL_DAYS: a plan that waits for approval needs you for a week; one left longer was put aside,
+// and Runs still has it.
+export const APPROVAL_DAYS = 7
+
+// waitsForApproval: a plan waits for your approval at its table, and did not change for less than a week.
+// now is in epoch seconds.
+export function waitsForApproval(run: Pick<RunSummary, 'approval' | 'updated' | 'created'>, now: number): boolean {
+  if (run.approval !== 'waiting') return false
+  const at = run.updated ?? run.created
+  return at === null || now - at <= APPROVAL_DAYS * 86_400
 }
 
 // repoOf is the repository a run belongs to, the key runs are grouped by.

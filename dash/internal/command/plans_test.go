@@ -1,0 +1,190 @@
+package command
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakePlans knows the plans a test gives it, and answers made for the plan a run.plan made.
+type fakePlans struct {
+	mu    sync.Mutex
+	dirs  map[string]string
+	made  string
+	ended []string // kind, key and state of each command told
+}
+
+func (f *fakePlans) Dir(_ context.Context, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if dir, ok := f.dirs[key]; ok {
+		return dir, nil
+	}
+	return "", ErrNoRun
+}
+
+func (f *fakePlans) Ended(kind, key string, state State) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended = append(f.ended, kind+" "+key+" "+state.State)
+	if kind == "run.plan" && state.State == Done {
+		return f.made
+	}
+	return key
+}
+
+func (f *fakePlans) told() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.ended...)
+}
+
+func newPlansRunner(t *testing.T, mode string, fake *fakePlans) *harness {
+	return newHarness(t, mode, func(o *Options) { o.Plans = fake })
+}
+
+func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
+	repo := t.TempDir()
+	fake := &fakePlans{dirs: map[string]string{"0a1b2c3d4e5f": "/data/plans/shop-20261217-101500"}}
+	h := newPlansRunner(t, "echo", fake)
+	cases := []struct {
+		request string
+		line    string
+	}{
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"Paginate the search"}`,
+			`forge run plan --repo ` + Quote(repo) + ` --goal-file - --detach`},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","planner":"opus:high","profile":"lite","decompose_level":"medium","gate":"always","max_parallel":2,"timeout":2700}`,
+			`forge run plan --repo ` + Quote(repo) + ` --goal-file - --detach --planner opus:high --profile lite --decompose-level medium --plan always -- --max-parallel 2 --timeout 2700`},
+		{`{"kind":"run.start","plan":"0a1b2c3d4e5f"}`, `forge run start /data/plans/shop-20261217-101500`},
+		{`{"kind":"run.start","plan":"0a1b2c3d4e5f","max_parallel":4,"timeout":600}`,
+			`forge run start /data/plans/shop-20261217-101500 --max-parallel 4 --timeout 600`},
+		{`{"kind":"run.discard","plan":"0a1b2c3d4e5f"}`, `forge run discard /data/plans/shop-20261217-101500`},
+	}
+	for _, c := range cases {
+		state := h.prepare(c.request)
+		if state.Line != c.line {
+			t.Errorf("%s\n got  %s\n want %s", c.request, state.Line, c.line)
+		}
+		if strings.Contains(c.request, `"plan":`) && (state.Run != "0a1b2c3d4e5f" || state.Plan != "0a1b2c3d4e5f") {
+			t.Errorf("%s: run %q plan %q, want the plan's key in both", c.request, state.Run, state.Plan)
+		}
+	}
+	// The goal goes in on stdin, verbatim, and the copy pipes it in.
+	state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"  Line one\nline two  "}`)
+	if state.Input != "  Line one\nline two  " || !strings.HasPrefix(state.Copy, "printf '%s' '  Line one\nline two  ' | forge run plan") {
+		t.Errorf("input %q copy %q", state.Input, state.Copy)
+	}
+}
+
+func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
+	repo := t.TempDir()
+	file := filepath.Join(repo, "README.md")
+	writeFile(t, file, "x")
+	h := newPlansRunner(t, "echo", &fakePlans{dirs: map[string]string{}})
+	cases := []struct{ request, says string }{
+		{`{"kind":"run.plan","goal":"x"}`, "repo must not be empty"},
+		{`{"kind":"run.plan","repo":"src/shop","goal":"x"}`, "repo must be an absolute path"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(file) + `,"goal":"x"}`, "repo is not a folder"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"  \n "}`, "goal must not be empty"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"` + strings.Repeat("a", maxGoal+1) + `"}`, "goal is at most"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","planner":"--yolo"}`, "planner is not an acceptable value"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","profile":"../x"}`, "profile is not a profile's name"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","decompose_level":"max"}`, "decompose_level must be"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","gate":"maybe"}`, "gate must be"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","max_parallel":0}`, "max_parallel must be 1 to 64"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","timeout":30}`, "timeout must be 60 to 86400"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","max_parallel":"2"}`, "max_parallel has the wrong type"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","plan":"0a1b"}`, `unknown field "plan"`},
+		{`{"kind":"run.start"}`, "plan is required"},
+		{`{"kind":"run.start","plan":"../x"}`, "plan is not a plan's key"},
+		{`{"kind":"run.discard","plan":"0a1b","timeout":600}`, `unknown field "timeout"`},
+		{`{"kind":"run.go"}`, "kind must be one of run.discard, run.plan, run.start"},
+	}
+	for _, c := range cases {
+		_, err := h.runner.Prepare(context.Background(), []byte(c.request))
+		var bad *Invalid
+		if !errors.As(err, &bad) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%.80s: %v, want Invalid saying %q", c.request, err, c.says)
+		}
+	}
+	if _, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"run.start","plan":"0a1b2c3d4e5f"}`)); !errors.Is(err, ErrNoRun) {
+		t.Errorf("an unknown plan: %v, want ErrNoRun", err)
+	}
+	none := newHarness(t, "echo")
+	var missing *Unavailable
+	if _, err := none.runner.Prepare(context.Background(), []byte(`{"kind":"run.discard","plan":"0a1b2c3d4e5f"}`)); !errors.As(err, &missing) {
+		t.Errorf("no plans: %v, want Unavailable", err)
+	}
+}
+
+func TestAPlanCommandTellsWhichPlanItMade(t *testing.T) {
+	repo := t.TempDir()
+	fake := &fakePlans{dirs: map[string]string{"0a1b2c3d4e5f": "/data/plans/shop"}, made: "f00dfeedbeef"}
+	h := newPlansRunner(t, "echo", fake)
+	state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"Paginate the search"}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	end := h.finished(state.ID)
+	args, stdin := fakeSaw(t, end)
+	if stdin != "Paginate the search" || strings.Join(args, " ") != "run plan --repo "+repo+" --goal-file - --detach" {
+		t.Errorf("forge got %q on stdin and %q", stdin, args)
+	}
+	if end.State != Done || end.Plan != "f00dfeedbeef" {
+		t.Errorf("end %s, plan %q: want done, and the plan it made", end.State, end.Plan)
+	}
+	published := h.published(Topic(state.ID))
+	if last := published[len(published)-1]; last.Plan != "f00dfeedbeef" {
+		t.Errorf("the published end names plan %q", last.Plan)
+	}
+	if entries := h.log.Recent(); len(entries) == 0 || entries[0].Run != "f00dfeedbeef" {
+		t.Errorf("the command log names %+v, want the plan made", entries)
+	}
+
+	// A start and a discard are told too, with their plan, and lock the plan dir while they run.
+	start := h.prepare(`{"kind":"run.start","plan":"0a1b2c3d4e5f"}`)
+	if _, err := h.runner.Start(start.ID); err != nil {
+		t.Fatal(err)
+	}
+	if end := h.finished(start.ID); end.Plan != "0a1b2c3d4e5f" || end.State != Done {
+		t.Errorf("start ended %s with plan %q", end.State, end.Plan)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(fake.told()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if told := fake.told(); len(told) != 2 || told[0] != "run.plan  done" || told[1] != "run.start 0a1b2c3d4e5f done" {
+		t.Errorf("plans were told %q", told)
+	}
+}
+
+func TestAFailedPlanCommandMadeNoPlan(t *testing.T) {
+	repo := t.TempDir()
+	fake := &fakePlans{made: "f00dfeedbeef"}
+	h := newPlansRunner(t, "fail", fake)
+	state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x"}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	if end := h.finished(state.ID); end.State != Failed || end.Plan != "" {
+		t.Errorf("end %s with plan %q: want failed, and no plan", end.State, end.Plan)
+	}
+}
+
+func quoteJSON(s string) string {
+	out, _ := json.Marshal(s)
+	return string(out)
+}
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

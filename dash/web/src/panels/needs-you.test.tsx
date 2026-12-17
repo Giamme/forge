@@ -153,6 +153,44 @@ describe('Needs you', () => {
     expect(bodies).toEqual([{ kind: 'control.done', run: 'k1', task: 'deploy', evidence: 'https://ci.example/deploy/41' }])
   })
 
+  it('lists a plan that waits for approval this week: Review plan opens it, Discard only for one the app planned', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const pending = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, status: 'PENDING', difficulty: 'low', title: `T${i}`, accepted: false }))
+    const waits = (key: string, over: Parameters<typeof runSummary>[0] = {}) =>
+      runSummary({ key, approval: 'waiting', counts: { PENDING: 6 }, task_count: 6, task_statuses: pending(6), updated: now - 3600, ...over })
+    const bodies: unknown[] = []
+    const h = await renderPanel(<NeedsYouPanel />, {
+      routes: {
+        '/app/plans': { plans: [{ key: 'p1', app: true, plan_dir: '/plans/p1', state: 'waiting', made: now - 3600 }] },
+        'POST /app/commands': (body: { kind: string }) => {
+          bodies.push(body)
+          return prepared(body)
+        },
+      },
+    })
+    const open = vi.spyOn(h.store, 'openPlan')
+    h.send('runs', {
+      runs: [
+        waits('p1', { goal: 'Paginate the product search', repo_root: '/src/catalog-service' }),
+        waits('p2', { goal: 'Planned in a session' }),
+        waits('p3', { goal: 'Put aside', updated: now - 8 * 86_400 }),
+      ],
+    })
+    const row = (key: string) => document.querySelector<HTMLElement>(`[data-plan="${key}"]`)
+    const mine = row('p1')!
+    expect(within(mine).getByText('Approval')).toBeInTheDocument()
+    expect(within(mine).getByText('Plan ready: Paginate the product search')).toBeInTheDocument()
+    expect(within(mine).getByText('6 tasks · catalog-service')).toBeInTheDocument()
+    expect(row('p3')).toBeNull() // waited more than a week
+    await waitFor(() => expect(within(mine).getByRole('button', { name: 'Discard' })).toBeInTheDocument())
+    expect(within(row('p2')!).queryByRole('button', { name: 'Discard' })).toBeNull()
+    await userEvent.click(within(row('p2')!).getByRole('button', { name: 'Review plan' }))
+    expect(open).toHaveBeenCalledWith('p2')
+    await userEvent.click(within(mine).getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByText('Discard this plan?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'run.discard', plan: 'p1' }])
+  })
+
   it('picks the task for the inspector', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [waitingRun] })

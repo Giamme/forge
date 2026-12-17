@@ -128,6 +128,9 @@ type Options struct {
 	Harnesses Harnesses
 	// Idle is how often an update that waits asks whether its harness is still in use (3 s).
 	Idle time.Duration
+	// Plans finds the plans of the New run commands (plans.go) and is told how each ended; nil: the app
+	// starts no run.
+	Plans Plans
 }
 
 // Segment is output from one stream, in order with the others.
@@ -147,6 +150,9 @@ type State struct {
 	Line string `json:"line"`
 	// Harness is the agent harness a harness command is about.
 	Harness string `json:"harness,omitempty"`
+	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
+	// ended well.
+	Plan string `json:"plan,omitempty"`
 	// Steps are the lines of a command of several steps, each run once the one before ended well.
 	Steps []string `json:"steps,omitempty"`
 	// Step is the step running now, from 0.
@@ -204,6 +210,7 @@ type command struct {
 	gate    string // its dry run's key (a dry run), or the dry run it needs (a destructive command)
 	dryRun  bool
 	harness string
+	plan    string // the plan a run.* command acts on, or made
 	steps   []step // a command of several steps (a harness command); nil: argv alone
 	step    int
 	idle    bool     // it waits until nothing uses its harness
@@ -275,6 +282,9 @@ func (r *Runner) ReadOnly() bool { return r.opts.ReadOnly }
 func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	if kind, ok := harnessKind(body); ok {
 		return r.prepareHarness(kind, body)
+	}
+	if kind, ok := runKind(body); ok {
+		return r.prepareRun(ctx, kind, body)
 	}
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
@@ -689,14 +699,27 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	snapshot := c.snapshot(r.opts.ReadOnly)
 	r.mu.Unlock()
 
+	if r.opts.Plans != nil && strings.HasPrefix(c.kind, "run.") {
+		// Before the end goes out: the page learns from it which plan a run.plan made.
+		if key := r.opts.Plans.Ended(c.kind, c.plan, snapshot); key != c.plan {
+			r.mu.Lock()
+			c.plan = key
+			snapshot = c.snapshot(r.opts.ReadOnly)
+			r.mu.Unlock()
+		}
+	}
 	r.opts.Publish(Topic(c.id), snapshot)
 	if r.opts.Log != nil {
 		started := c.started
 		if started.IsZero() {
 			started = c.ended // it never ran: cancelled while it waited
 		}
+		run := c.run.Key
+		if run == "" {
+			run = c.plan // the plan a run.plan made: it becomes a run with this key
+		}
 		r.opts.Log.Add(Entry{
-			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: c.run.Key, Task: c.task, Line: c.line,
+			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
 			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(),
 		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
@@ -803,7 +826,7 @@ func (c *command) snapshot(readOnly bool) State {
 		State: c.state, Exit: c.exit, Dropped: c.dropped, Detail: c.detail, Prepared: c.prepared.UnixMilli(),
 		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: c.gate != "" && !c.dryRun,
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
-		Harness: c.harness, Step: c.step, WaitsFor: c.waits,
+		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits,
 	}
 	for _, s := range c.steps {
 		state.Steps = append(state.Steps, s.line)

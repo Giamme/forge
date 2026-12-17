@@ -210,8 +210,11 @@ describe('keyboard commands', () => {
     store.run({ kind: 'close' })
     expect(api.getPanel('runs')).toBeUndefined()
 
+    // New run opens its own layout with a new goal: the goal's field is where the next key goes.
     store.run({ kind: 'new-run' })
-    expect(api.activePanel?.id).toBe('start-run')
+    expect(store.layout).toBe('new-run')
+    expect(api.activePanel?.id).toBe('plan-settings')
+    expect(['approval', 'planner'].map((id) => where(api, id))).toEqual(['grid', 'bottom'])
   })
 
   it('move the active panel to the next group in a direction', () => {

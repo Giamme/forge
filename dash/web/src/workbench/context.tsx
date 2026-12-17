@@ -33,6 +33,12 @@ export function useSelection(): [Picked, Selection] {
   return [useSyncExternalStore(selection.subscribe, selection.get), selection]
 }
 
+// usePickedPlan is the plan New run shows (null: a new goal), and the selection to change it with.
+export function usePickedPlan(): [string | null, Selection] {
+  const selection = useStore().selection
+  return [useSyncExternalStore(selection.subscribe, selection.getPlan), selection]
+}
+
 // useLayoutId is the current layout's id: a component re-renders when it changes, not on every move.
 export function useLayoutId(): string {
   const store = useStore()

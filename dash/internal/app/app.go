@@ -149,9 +149,12 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	})
 
+	// New run: the plans the app started, which forge plans in the background.
+	planned := planManager(found, stateDir, hub, fetch)
+
 	// Every change the app makes is a command the user saw first.
 	var commandLog *command.Log
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -186,6 +189,7 @@ func Run(ctx context.Context, cfg Config) error {
 		CommandLog: commandLog,
 		Harnesses:  harnesses,
 		Setup:      setupReader(found),
+		Plans:      planned,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -262,7 +266,7 @@ func stateFolder(cfg Config) string {
 
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
-	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses) (*command.Log, *command.Runner) {
+	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -270,7 +274,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
 		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locate: locateRun(fetch),
-		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses,
+		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -353,13 +357,22 @@ func newForgeReader(found forgefind.Result) (forgeReader, bool) {
 
 // read runs `forge ARGS...` and answers what it printed on its standard output, and how it exited.
 func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
+	out, _, err := f.output(ctx, timeout, args...)
+	return out, err
+}
+
+// output runs `forge ARGS...` and answers what it printed on its standard output and its standard
+// error (the newest 4 KB of that), and how it exited.
+func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
 	cmd := exec.Command(f.program[0], append(slices.Clone(f.program[1:]), args...)...)
 	cmd.Env = f.env
 	var out bytes.Buffer
+	errs := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = &out
+	cmd.Stderr = errs
 	proc.Group(cmd)
 	if err := cmd.Start(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	done := make(chan struct{})
 	var err error
@@ -371,13 +384,13 @@ func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...st
 	defer timer.Stop()
 	select {
 	case <-done:
-		return out.String(), err
+		return out.String(), errs.String(), err
 	case <-ctx.Done():
 	case <-timer.C:
 	}
 	proc.Stop(cmd, done, 2*time.Second)
 	<-done
-	return out.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
+	return out.String(), errs.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
 }
 
 // readJSON runs a forge command that prints JSON, and answers it.

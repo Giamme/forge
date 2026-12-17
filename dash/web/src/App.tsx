@@ -6,11 +6,12 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
-import { working as isWorking, waitingOnYou } from '@/lib/forge'
+import { working as isWorking, waitingOnYou, waitsForApproval } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { useNow } from '@/lib/time'
 import { useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -70,8 +71,9 @@ function LoadedDesk() {
   const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
   // Counted from the live run list while the data server is up; unknown otherwise.
   const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
+  const now = useNow(3_600_000) / 1000
   const working = list?.filter(isWorking).length
-  const waiting = list?.reduce((sum, run) => sum + waitingOnYou(run), 0)
+  const waiting = list?.reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now) ? 1 : 0), 0)
 
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so

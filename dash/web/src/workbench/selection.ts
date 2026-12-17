@@ -1,6 +1,7 @@
 // What the user has picked: a run, and a task in it. Panels that show "the selected run" (the
 // registry's needsRun) and the inspector follow it; it is kept in the settings, so a reload comes back
-// to the same run. One selection for the whole app: switching layouts keeps the run in view.
+// to the same run. One selection for the whole app: switching layouts keeps the run in view. Beside it,
+// the plan New run shows (kept too): one being planned or waiting for approval; none is a new goal.
 import type { PrefsStore } from '@/lib/prefs'
 
 export interface Picked {
@@ -9,6 +10,7 @@ export interface Picked {
 }
 
 const KEY = 'selection'
+const PLAN_KEY = 'newrun.plan'
 
 function parse(value: unknown): Picked {
   const v = (value ?? {}) as Partial<Record<keyof Picked, unknown>>
@@ -17,15 +19,28 @@ function parse(value: unknown): Picked {
 
 export class Selection {
   private picked: Picked
+  private plan: string | null
   private readonly prefs: PrefsStore | null
   private listeners = new Set<() => void>()
 
   constructor(prefs: PrefsStore | null = null) {
     this.prefs = prefs
     this.picked = parse(prefs?.get(KEY))
+    const plan = prefs?.get(PLAN_KEY)
+    this.plan = typeof plan === 'string' ? plan : null
   }
 
   get = (): Picked => this.picked
+
+  // getPlan is the plan New run shows, or null for a new goal.
+  getPlan = (): string | null => this.plan
+
+  pickPlan(plan: string | null) {
+    if (plan === this.plan) return
+    this.plan = plan
+    void this.prefs?.set(PLAN_KEY, plan)
+    for (const listener of [...this.listeners]) listener()
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
