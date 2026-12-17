@@ -32,6 +32,8 @@ export const PATHS = {
   'chev-d': <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   refresh: <path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  pause: <path d="M8.5 5.5v13M15.5 5.5v13" />,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   minus: <path d="M5 12h14" />,
   float: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><rect x="10" y="10" width="7.5" height="6" rx="1" /></>,

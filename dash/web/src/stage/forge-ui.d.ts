@@ -15,12 +15,38 @@ declare module '@forge-ui-static/scene3d.js' {
     onBack?: () => void
     cloud?: CloudCallbacks
   }
+  // What the stage draws (scene3d.js st.layers), each on unless set off.
+  export interface StageLayers {
+    cables: boolean
+    beads: boolean
+    lamps: boolean
+    roof: boolean
+    labels: boolean
+    beacons: boolean
+    finish: boolean
+    districts: boolean
+    halos: boolean
+    route: boolean
+  }
+  // How the blocks are sized and coloured, and the marks over the plate (scene3d.js st.overlay).
+  export interface StageOverlay {
+    height: 'none' | 'duration' | 'tokens' | 'attempts'
+    color: 'status' | 'model' | 'duration' | 'tokens'
+    critical: boolean
+    arcs: boolean
+    ghosts: boolean
+  }
   export interface Stage {
     showRun(run: unknown, options?: { mode?: StageMode; sel?: StageSelection | null }): void
     update(run: unknown): void
     setMode(mode: StageMode): void
     select(selection: StageSelection | null, options?: { frame?: boolean }): void
+    // seconds since the epoch: the run as it was then; null: as it is now
     setReplay(at: number | null): void
+    // every review's findings of the run shown (GET /api/runs/<key>/findings): a mark per finding
+    setFindings(findings: unknown): void
+    setLayers(layers: Partial<StageLayers>): void
+    setOverlay(overlay: Partial<StageOverlay>): void
     reframe(duration?: number): void
     dispose(): void
     readonly mode: StageMode

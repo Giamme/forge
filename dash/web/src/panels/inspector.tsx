@@ -27,6 +27,7 @@ import {
 import { diffURL, said } from '@/lib/diff'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { useRunModel } from '@/lib/runmap'
 import { look, taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
@@ -68,7 +69,13 @@ export default function InspectorPanel() {
         )}
       </TabsPanel>
       <TabsPanel value="run">
-        <RunTab run={run} />
+        <RunTab
+          run={run}
+          onOpenTask={(id) => {
+            selection.pickTask(id)
+            setTab('task')
+          }}
+        />
       </TabsPanel>
       <TabsPanel value="prompts">{task ? <PromptsTab run={run} task={task} /> : <Hint>Pick a task to see the prompts its steps were given.</Hint>}</TabsPanel>
     </Tabs>
@@ -466,7 +473,7 @@ function SubtaskTab({ node, onOpen }: { node: DecompositionNode; onOpen: () => v
 
 // ---- Run
 
-function RunTab({ run }: { run: RunDetail }) {
+function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string) => void }) {
   const now = useNow(60_000) / 1000
   const settings = run.settings
   const attempts = run.tasks.reduce((sum, t) => sum + t.attempts_total, 0)
@@ -505,6 +512,7 @@ function RunTab({ run }: { run: RunDetail }) {
           </KeyValue>
         )}
       </Section>
+      <CriticalPath run={run} now={now} onOpenTask={onOpenTask} />
       <Section title="Final review">
         {review ? <FinalReview run={run} name={review.name} outdated={review.outdated} mergedSince={review.merged_since} /> : <span className="mono-meta text-muted-foreground">No final review yet.</span>}
       </Section>
@@ -518,6 +526,35 @@ function RunTab({ run }: { run: RunDetail }) {
         </Section>
       )}
     </div>
+  )
+}
+
+// CriticalPath: the chain of tasks that bounded the run's wall time, each waiting on the one before, as
+// forge-ui's run model finds it (runmodel.js criticalPath); a wait of more than 30 seconds between two
+// is named. Before anything ran it is the heaviest chain by difficulty. A task opens in the Task tab.
+function CriticalPath({ run, now, onOpenTask }: { run: RunDetail; now: number; onOpenTask: (task: string) => void }) {
+  const model = useRunModel().module
+  if (!model || run.tasks.length < 2) return null
+  const path = model.criticalPath(run, { now })
+  if (path.ids.length < 2) return null
+  const waits = new Map(path.waits.map((w) => [w.to, w.seconds]))
+  return (
+    <Section title={path.mode === 'exec' ? 'Critical path' : 'Critical path, as planned'} aside={<span className="mono-meta">{path.ids.length} tasks</span>}>
+      <ol aria-label="The critical path" className="m-0 flex list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0">
+        {path.ids.map((id, i) => (
+          <li key={id} className="flex items-center gap-1.5">
+            {i > 0 && (
+              <span className="mono-meta text-muted-foreground" aria-hidden={!waits.has(id)}>
+                {waits.has(id) ? `→ waited ${model.fmtDur(waits.get(id)!)} →` : '→'}
+              </span>
+            )}
+            <SmallLink onClick={() => onOpenTask(id)} label={`Open ${id} in the Task tab`}>
+              {id}
+            </SmallLink>
+          </li>
+        ))}
+      </ol>
+    </Section>
   )
 }
 

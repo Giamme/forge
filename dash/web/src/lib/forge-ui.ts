@@ -1,5 +1,5 @@
-// forge-ui's pure modules (ui/forge_ui/static), loaded as they are, like the stage: the model leaderboard's
-// counting (modelstats.js), the helpers of the Skills, Agents, Worktrees and Disk screens (skillsview.js,
+// forge-ui's pure modules (ui/forge_ui/static), loaded as they are, like the stage: the run model's
+// replay and critical path (runmodel.js), the model leaderboard's counting (modelstats.js), the helpers of the Skills, Agents, Worktrees and Disk screens (skillsview.js,
 // agentsview.js, worktreesview.js, storageview.js), the files heatmap's matrix (files.js), and the
 // verification view's model and the environment banner's problems (verifyview.js, checksview.js). Their
 // render functions are never called here. Each is a plain script that sets a global, or a CommonJS module when the bundler gives it
@@ -20,7 +20,7 @@ declare global {
   }
 }
 
-export type ForgeUIModule = 'modelstats' | 'skills' | 'agents' | 'worktrees' | 'storage' | 'files' | 'verify' | 'checks'
+export type ForgeUIModule = 'runmodel' | 'modelstats' | 'skills' | 'agents' | 'worktrees' | 'storage' | 'files' | 'verify' | 'checks'
 
 // runModel is forge-ui's run model, which modelstats.js and checksview.js read as they load.
 async function runModel() {
@@ -29,6 +29,10 @@ async function runModel() {
 }
 
 const LOAD: Record<ForgeUIModule, () => Promise<unknown>> = {
+  async runmodel() {
+    await runModel()
+    return window.ForgeRunModel
+  },
   async modelstats() {
     await runModel()
     const stats = await import('@forge-ui-static/modelstats.js')

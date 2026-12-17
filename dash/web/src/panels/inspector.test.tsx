@@ -113,6 +113,20 @@ describe('Inspector', () => {
     expect(screen.getByText('No final review yet.')).toBeInTheDocument()
   })
 
+  it("shows the run's critical path on the Run tab, with the waits in it, and opens a task on it", async () => {
+    const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: null }, 'inspector.tab': 'run' }, routes: ROUTES })
+    const detail = run()
+    // tests started three minutes after token-model merged
+    detail.tasks[1] = { ...detail.tasks[1], executions: [execution({ id: 'tests-dwarf-2', attempt: 2, started: T0 + 600, ended: null, state: 'running', duration_s: null })] }
+    m.send('run:k1', detail)
+    const path = await screen.findByRole('list', { name: 'The critical path' }, { timeout: 3000 })
+    expect(path).toHaveTextContent(/^token-model→ waited 3m.*→tests$/)
+    expect(path.closest('section')).toHaveTextContent('2 tasks')
+    await userEvent.click(within(path).getByRole('button', { name: 'Open tests in the Task tab' }))
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'tests' })
+    expect(m.saved.get('inspector.tab')).toBe('task')
+  })
+
   it('shows the exact prompt of the task and of each step, to copy', async () => {
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })

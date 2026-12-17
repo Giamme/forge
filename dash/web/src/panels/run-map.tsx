@@ -2,18 +2,59 @@
 // files unchanged, with the plan and the execution on wall-clock time; in 2D it is the plan wave by wave,
 // each task a block with its lamp. A block picks its task, as a row of Tasks does, and a task picked
 // anywhere shows on the map; Session opens what its dwarf says. Without WebGL, or when the stage cannot
-// start, the panel draws the plan flat and says why.
-import { useMemo, useState } from 'react'
+// start, the panel draws the plan flat and says why. View sets what the stage draws, as forge-ui's View
+// menu does: its layers, how blocks are sized and coloured, and the marks over the plate (the critical
+// path among them); each review finding stands over its block. Replay plays the run again, on the stage
+// and on the flat plan, as forge-ui replays one.
+import { useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
+import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { RunFindings } from '@/lib/files'
 import { repoName, repoOf, type RunDetail, type Task } from '@/lib/forge'
-import { useRun } from '@/lib/live'
+import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { useReplay, type Replay } from '@/lib/replay'
+import {
+  changed,
+  COLOURS,
+  DEFAULT_LAYERS,
+  DEFAULT_OVERLAY,
+  HEIGHTS,
+  isLayers,
+  isOverlay,
+  isSpeed,
+  LAYERS,
+  LAYERS_KEY,
+  MARKS,
+  OVERLAY_KEY,
+  runAt,
+  SPEED_KEY,
+  SPEEDS,
+  useRunModel,
+  type RunModel,
+  type Speed,
+} from '@/lib/runmap'
 import { runTitle } from '@/lib/runview'
 import { taskLook } from '@/lib/status'
 import { cn } from '@/lib/utils'
-import { webglMissing, type StageMode } from '@/stage/load'
+import { webglMissing, type Stage, type StageLayers, type StageMode, type StageOverlay } from '@/stage/load'
 import { StageView } from '@/stage/StageView'
 import { useSelection } from '@/workbench/context'
 import { SessionKey } from './session-key'
@@ -53,8 +94,17 @@ export default function RunMapPanel() {
   const run = live.value
   const [drawing, setDrawing] = usePref<Drawing>('runmap.drawing', '3d', isDrawing)
   const [mode, setMode] = usePref<StageMode>('runmap.mode', 'plan', isMode)
+  const [layers, setLayers] = usePref<StageLayers>(LAYERS_KEY, DEFAULT_LAYERS, isLayers)
+  const [overlay, setOverlay] = usePref<StageOverlay>(OVERLAY_KEY, DEFAULT_OVERLAY, isOverlay)
+  const [speed, setSpeed] = usePref<Speed>(SPEED_KEY, 60, isSpeed)
   // why the stage cannot draw here: no WebGL, or it failed to start
   const [broken, setBroken] = useState<string | null>(webglMissing)
+  const model = useRunModel().module
+  const stageRef = useRef<Stage | null>(null)
+  const replay = useReplay(run ?? null, model, speed, stageRef)
+  const stage = drawing === '3d' && !broken
+  // the marks over the blocks: every review's findings, read again when the run changes
+  const [findings] = useRead(stage && run ? `/api/runs/${encodeURIComponent(run.key)}/findings` : null, RunFindings, run?.updated)
   if (!run) {
     return (
       <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={live.loading}>
@@ -62,14 +112,14 @@ export default function RunMapPanel() {
       </p>
     )
   }
+  const shown = replay.at !== null && model ? runAt(model, run, replay.at) : run
   const counts = { green: 0, amber: 0, other: 0 }
-  for (const task of run.tasks) {
+  for (const task of shown.tasks) {
     const lamp = taskLook(task).lamp
     if (lamp === 'green' || lamp === 'hollow-green') counts.green++
     else if (lamp === 'amber') counts.amber++
     else counts.other++
   }
-  const stage = drawing === '3d' && !broken
   return (
     <div data-slot="run-map" className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 pt-3 pb-2.5">
@@ -108,9 +158,11 @@ export default function RunMapPanel() {
             </ToggleGroupItem>
             <ToggleGroupItem value="2d">2D</ToggleGroupItem>
           </ToggleGroup>
+          {stage && <ViewMenu layers={layers} overlay={overlay} onLayers={setLayers} onOverlay={setOverlay} />}
           <SessionKey task={run.tasks.some((t) => t.id === picked.task) ? picked.task : null} />
         </div>
       </div>
+      {model && replay.range && <ReplayBar replay={replay} model={model} speed={speed} onSpeed={setSpeed} />}
       {broken && drawing === '3d' && (
         <p role="status" className="m-0 border-t border-rule px-3.5 py-2 text-[13px] text-muted-foreground">
           No 3D map here: {sentence(broken)} The plan is drawn flat.
@@ -125,9 +177,14 @@ export default function RunMapPanel() {
             onPickTask={(task) => selection.pickTask(task)}
             onMode={setMode}
             onFail={setBroken}
+            layers={layers}
+            overlay={overlay}
+            findings={findings.value ?? undefined}
+            replay={replay.at}
+            onStage={(made) => (stageRef.current = made)}
           />
         ) : (
-          <FlatPlan run={run} task={picked.task} onPickTask={(task) => selection.pickTask(task)} />
+          <FlatPlan run={shown} task={picked.task} onPickTask={(task) => selection.pickTask(task)} />
         )}
       </div>
     </div>
@@ -168,6 +225,133 @@ function FlatPlan({ run, task: pickedTask, onPickTask }: { run: RunDetail; task:
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ViewMenu: what the stage draws, as forge-ui's View menu sets it. The key counts what differs from
+// forge-ui's own starting view.
+export function ViewMenu({
+  layers,
+  overlay,
+  onLayers,
+  onOverlay,
+}: {
+  layers: StageLayers
+  overlay: StageOverlay
+  onLayers: (layers: StageLayers) => void
+  onOverlay: (overlay: StageOverlay) => void
+}) {
+  const differs = changed(layers, overlay)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label={differs ? `View: ${differs} changed` : 'View'} />}>
+        View{differs > 0 && <span className="mono-meta text-muted-foreground">· {differs}</span>}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Marks</DropdownMenuLabel>
+          {MARKS.map((mark) => (
+            <DropdownMenuCheckboxItem
+              key={mark.id}
+              checked={overlay[mark.id]}
+              onCheckedChange={(on) => onOverlay({ ...overlay, [mark.id]: on })}
+              title={mark.hint}
+            >
+              {mark.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Height</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={overlay.height} onValueChange={(value) => onOverlay({ ...overlay, height: value as StageOverlay['height'] })}>
+            {HEIGHTS.map((h) => (
+              <DropdownMenuRadioItem key={h.value} value={h.value}>
+                {h.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Colour</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={overlay.color} onValueChange={(value) => onOverlay({ ...overlay, color: value as StageOverlay['color'] })}>
+            {COLOURS.map((c) => (
+              <DropdownMenuRadioItem key={c.value} value={c.value}>
+                {c.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Layers</DropdownMenuLabel>
+          {LAYERS.map((layer) => (
+            <DropdownMenuCheckboxItem
+              key={layer.id}
+              checked={layers[layer.id]}
+              onCheckedChange={(on) => onLayers({ ...layers, [layer.id]: on })}
+              title={layer.hint}
+            >
+              {layer.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+        {differs > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                onLayers(DEFAULT_LAYERS)
+                onOverlay(DEFAULT_OVERLAY)
+              }}
+            >
+              Back to forge-ui's view
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// ReplayBar: the run played again, as forge-ui's replay bar plays it. Replay starts it (from where it was
+// paused, else from the start), the slider jumps to a moment, the speed is replay seconds per second,
+// and Live goes back to the run as it is now.
+function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: RunModel; speed: Speed; onSpeed: (speed: Speed) => void }) {
+  const range = replay.range!
+  const span = Math.max(1, range.end - range.start)
+  const share = replay.at === null ? 1 : Math.min(1, Math.max(0, (replay.at - range.start) / span))
+  const at = replay.at === null ? null : `+${model.fmtDur(replay.at - range.start)} · ${new Date(replay.at * 1000).toLocaleTimeString()}`
+  return (
+    <div data-slot="replay" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule px-3.5 py-2">
+      <Button variant="outline" size="sm" onClick={replay.toggle} aria-label={replay.playing ? 'Pause the replay' : 'Replay the run'}>
+        <Icon name={replay.playing ? 'pause' : 'play'} size={14} />
+        {replay.playing ? 'Pause' : 'Replay'}
+      </Button>
+      <Slider
+        className="min-w-[140px] flex-[1_1_200px]"
+        aria-label="Replay time"
+        min={0}
+        max={1000}
+        value={Math.round(share * 1000)}
+        onValueChange={(value) => replay.scrub((Array.isArray(value) ? value[0] : value) / 1000)}
+        aria-valuetext={at ?? 'live'}
+      />
+      <NativeSelect size="sm" aria-label="Replay speed" value={String(speed)} onChange={(event) => isSpeed(Number(event.target.value)) && onSpeed(Number(event.target.value) as Speed)}>
+        {SPEEDS.map((v) => (
+          <NativeSelectOption key={v} value={String(v)}>
+            ×{v}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <Button variant="ghost" size="sm" onClick={replay.live} disabled={replay.at === null}>
+        Live
+      </Button>
+      <span data-slot="replay-at" className="min-w-[150px] mono-meta text-muted-foreground">
+        {at ?? 'live: the run as it is now'}
+      </span>
     </div>
   )
 }

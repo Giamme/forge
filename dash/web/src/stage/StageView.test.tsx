@@ -1,9 +1,10 @@
 // StageView (E3, #319) with a stand-in for forge-ui's stage: it starts once its panel is on screen, shows
 // the run and keeps it in step, passes picks both ways, keeps the stage's keys in its panel, reads the
-// colours again after a theme change it missed, and releases the stage when it unmounts, also when the
-// stage arrives after that.
+// colours again after a theme change it missed, hands on what to draw, the findings and the replay's
+// time, and releases the stage when it unmounts, also when the stage arrives after that.
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LAYERS, DEFAULT_OVERLAY } from '@/lib/runmap'
 import { runDetail } from '@/test/runs'
 import type { Stage, StageCallbacks } from './load'
 import { createStage, releaseStage } from './load'
@@ -43,6 +44,9 @@ function fakeStage(): Stage {
     setMode: vi.fn(),
     select: vi.fn(),
     setReplay: vi.fn(),
+    setFindings: vi.fn(),
+    setLayers: vi.fn(),
+    setOverlay: vi.fn(),
     reframe: vi.fn(),
     dispose: vi.fn(),
     mode: 'plan',
@@ -134,6 +138,26 @@ describe('StageView', () => {
     expect(stage.showRun).toHaveBeenLastCalledWith(run, { mode: 'plan', sel: { kind: 'final' } })
     act(() => callbacks.onSelect?.(null))
     expect(onPickTask).toHaveBeenLastCalledWith(null)
+  })
+
+  it("hands on what to draw, the run's findings and the replay's time, and the stage itself", async () => {
+    const onStage = vi.fn()
+    const layers = { ...DEFAULT_LAYERS, beacons: false }
+    const overlay = { ...DEFAULT_OVERLAY, critical: true }
+    const view = await started(<StageView {...props} layers={layers} overlay={overlay} onStage={onStage} />)
+    expect(onStage).toHaveBeenLastCalledWith(stage)
+    expect(stage.setLayers).toHaveBeenLastCalledWith(layers)
+    expect(stage.setOverlay).toHaveBeenLastCalledWith(overlay)
+    // what it draws reaches the stage before the run does
+    expect(vi.mocked(stage.setLayers).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(stage.showRun).mock.invocationCallOrder[0])
+    expect(stage.setFindings).not.toHaveBeenCalled()
+    expect(stage.setReplay).toHaveBeenLastCalledWith(null)
+    const findings = { run: run.key, tasks: [] }
+    view.rerender(<StageView {...props} layers={layers} overlay={overlay} onStage={onStage} findings={findings} replay={1765900100} />)
+    expect(stage.setFindings).toHaveBeenLastCalledWith(findings)
+    expect(stage.setReplay).toHaveBeenLastCalledWith(1765900100)
+    view.unmount()
+    expect(onStage).toHaveBeenLastCalledWith(null)
   })
 
   it("passes on the stage's own key for the mode", async () => {

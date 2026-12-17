@@ -4,7 +4,19 @@
 // icons), and window.ForgeTheme tells it the app's theme, as theme.js does in forge-ui's page.
 import type { Stage, StageCallbacks, StageSelection } from '@forge-ui-static/scene3d.js'
 
-export type { Cloud, CloudCallbacks, CloudInsets, CloudLayout, CloudShape, Stage, StageCallbacks, StageMode, StageSelection } from '@forge-ui-static/scene3d.js'
+export type {
+  Cloud,
+  CloudCallbacks,
+  CloudInsets,
+  CloudLayout,
+  CloudShape,
+  Stage,
+  StageCallbacks,
+  StageLayers,
+  StageMode,
+  StageOverlay,
+  StageSelection,
+} from '@forge-ui-static/scene3d.js'
 
 declare global {
   interface Window {
