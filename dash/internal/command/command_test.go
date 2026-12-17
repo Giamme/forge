@@ -153,6 +153,30 @@ func (h *harness) finished(id string) State {
 	return State{}
 }
 
+// logged waits until the commands topic has told a command's end: finish adds it to the log and
+// tells the topic just after the state turns final, so reading them right after finished races.
+func (h *harness) logged(id string) []Entry {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		h.mu.Lock()
+		told := h.topics[RecentTopic]
+		h.mu.Unlock()
+		if len(told) > 0 {
+			if entries, ok := told[len(told)-1].([]Entry); ok {
+				for _, e := range entries {
+					if e.ID == id {
+						return entries
+					}
+				}
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.t.Fatalf("command %s is not told in the log", id)
+	return nil
+}
+
 func (h *harness) published(topic string) []State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -465,16 +489,11 @@ func TestAFailureKeepsItsOutputAndExitCode(t *testing.T) {
 	if !strings.Contains(errText, "nothing to retry") || !strings.Contains(text(done), "checking the plan") {
 		t.Errorf("output %+v", done.Output)
 	}
+	h.logged(state.ID) // the commands topic is told
 	entries := h.log.Recent()
 	if len(entries) != 1 || entries[0].State != Failed || entries[0].Exit == nil || *entries[0].Exit != 3 ||
 		entries[0].Line != state.Line || entries[0].Run != "p1" {
 		t.Errorf("log %+v", entries)
-	}
-	h.mu.Lock()
-	told := len(h.topics[RecentTopic])
-	h.mu.Unlock()
-	if told == 0 {
-		t.Error("the commands topic is told")
 	}
 }
 

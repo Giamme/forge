@@ -143,7 +143,7 @@ func TestAPlanCommandTellsWhichPlanItMade(t *testing.T) {
 	if last := published[len(published)-1]; last.Plan != "f00dfeedbeef" {
 		t.Errorf("the published end names plan %q", last.Plan)
 	}
-	if entries := h.log.Recent(); len(entries) == 0 || entries[0].Run != "f00dfeedbeef" {
+	if entries := h.logged(state.ID); len(entries) == 0 || entries[0].Run != "f00dfeedbeef" {
 		t.Errorf("the command log names %+v, want the plan made", entries)
 	}
 
