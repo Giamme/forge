@@ -80,3 +80,17 @@ func TestABrokenFileIsMovedAsideNotLost(t *testing.T) {
 		t.Fatalf("the broken file changed: %q", data)
 	}
 }
+
+func TestAStringSettingIsReadAsOne(t *testing.T) {
+	s, _ := Open(filepath.Join(t.TempDir(), "prefs.json"))
+	for key, value := range map[string]string{"harnesses.checks": `"off"`, "layout.home": `{"grid":[1]}`, "count": `3`} {
+		if err := s.Set(key, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, want := range map[string]string{"harnesses.checks": "off", "layout.home": "", "count": "", "missing": ""} {
+		if got := s.String(key); got != want {
+			t.Errorf("String(%q) = %q, want %q", key, got, want)
+		}
+	}
+}

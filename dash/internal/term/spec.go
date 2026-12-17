@@ -31,6 +31,7 @@ type spec struct {
 	cols, rows int
 	title      string
 	opener     string
+	harness    string
 }
 
 const (

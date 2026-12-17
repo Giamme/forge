@@ -75,6 +75,11 @@ func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "the request is not a terminal's JSON"})
 		return
 	}
+	s.open(w, req)
+}
+
+// open opens a session the page asked for, and answers with it.
+func (s *Server) open(w http.ResponseWriter, req term.OpenRequest) {
 	req.Opener = "you"
 	info, err := s.opts.Terminals.Open(req)
 	if err != nil {

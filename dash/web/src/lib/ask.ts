@@ -12,6 +12,9 @@ export interface Ask {
   // ended well and the user confirmed again.
   dryRun?: boolean
   destructive?: boolean // the action key is the red one
+  // wait: an update of a harness. While a session or a forge agent uses the harness it waits, and runs
+  // once nothing does (no update starts under a running session); the dialog says what it waits for.
+  wait?: boolean
   // onDone is told once the command ended with exit 0.
   onDone?: (state: CommandState) => void
 }

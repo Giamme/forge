@@ -5,7 +5,9 @@
 // Cancel run nothing; the action key works once. In read-only mode the dialog only offers to copy.
 //
 // Panels ask with useAsk()(…) (lib/ask.ts). A dialog closed while its command runs leaves it running; a notice says
-// how it ended.
+// how it ended. A command of several steps (a harness update: the update, the harness started once,
+// forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
+// and agents using its harness says which, and can stop waiting before it ran.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
@@ -19,7 +21,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import {
+  cancelCommand,
   ended,
+  linesOf,
   outcome,
   prepareCommand,
   runCommand,
@@ -66,7 +70,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
   const state = useCommand(id)
   useEffect(() => {
     if (!state || !ended(state)) return
-    toast.add({ title: `${ask.action}: ${outcome(state)}`, description: state.line, data: { lamp: lampOf(state) } })
+    toast.add({ title: `${ask.action}: ${outcome(state)}`, description: linesOf(state)[0], data: { lamp: lampOf(state) } })
     if (succeeded(state)) ask.onDone?.(state)
     onEnd(id)
   }, [state, ask, id, onEnd])
@@ -90,6 +94,7 @@ function lampOf(state: CommandState): LampState {
       return 'green'
     case 'running':
       return 'amber'
+    case 'waiting':
     case 'timeout':
     case 'stopped':
       return 'hollow-amber'
@@ -115,6 +120,7 @@ function CommandDialog({
   const [real, setReal] = useState<CommandState>()
   const [refusal, setRefusal] = useState<string>()
   const [confirming, setConfirming] = useState<string>()
+  const [cancelling, setCancelling] = useState(false)
 
   // The first command: the dry run, or the change itself.
   useEffect(() => {
@@ -157,7 +163,9 @@ function CommandDialog({
   // The command the action key runs now: the dry run until it ran, then the change.
   const step = ask.dryRun && (!dryState || !ended(dryState)) ? dryState : realState
   const isDryStep = !!step && step === dryState
-  const running = [dryState, realState].find((state) => state?.state === 'running')
+  // What goes on after the dialog closed: a command that runs, or an update that waits to run.
+  const running = [dryState, realState].find((state) => state?.state === 'running' || state?.state === 'waiting')
+  const waiting = realState?.state === 'waiting' ? realState : undefined
   const canRun = !readOnly && step?.state === 'prepared' && confirming !== step.id
 
   const confirm = () => {
@@ -165,10 +173,23 @@ function CommandDialog({
     const id = step.id
     setConfirming(id)
     setRefusal(undefined)
-    runCommand(id).catch((error: unknown) => {
+    runCommand(id, !!ask.wait && !isDryStep).catch((error: unknown) => {
       setRefusal(errorText(error))
       setConfirming(undefined)
     })
+  }
+
+  // stopWaiting cancels an update that waits, before it ran: the topic then says it did not run.
+  const stopWaiting = () => {
+    if (!waiting || cancelling) return
+    setCancelling(true)
+    cancelCommand(waiting.id).then(
+      () => setCancelling(false),
+      (error: unknown) => {
+        setRefusal(errorText(error))
+        setCancelling(false)
+      },
+    )
   }
 
   const onOpenChange = (open: boolean) => {
@@ -197,7 +218,7 @@ function CommandDialog({
             (realState.state === 'prepared' ? (
               <Command state={realState} label={ask.dryRun ? 'Will run, if you confirm again' : 'Will run'} />
             ) : (
-              <Ran state={realState} label={realState.state === 'running' ? 'Running' : 'Ran'} />
+              <Ran state={realState} label={realState.state === 'running' ? 'Running' : realState.state === 'waiting' ? 'Waits to run' : 'Ran'} />
             ))}
           {!dryState && !realState && !refusal && (
             <div className="text-[12px] text-muted-foreground" aria-busy="true">
@@ -221,6 +242,11 @@ function CommandDialog({
               {isDryStep ? 'Dry run' : ask.action}
             </Button>
           )}
+          {waiting && !readOnly && (
+            <Button variant="outline" disabled={cancelling} onClick={stopWaiting}>
+              Stop waiting
+            </Button>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {started ? 'Close' : 'Cancel'}
           </Button>
@@ -240,7 +266,7 @@ function Command({ state, label, copy = false }: { state: CommandState; label: s
         <span className="label-small flex-1 text-[11px] text-muted-foreground">{label}</span>
         {copy && <CopyKey text={state.copy} small />}
       </div>
-      <Line text={state.line} />
+      <Lines state={state} />
       {state.input && (
         <>
           <div className="label-small mt-1 text-[11px] text-muted-foreground">With this on its input</div>
@@ -264,12 +290,37 @@ function Line({ text }: { text: string }) {
   )
 }
 
+// Lines is what a command runs: its line, or one line per step, each with its own prompt. While it runs,
+// the steps done are dim and the one running is marked.
+function Lines({ state }: { state: CommandState }) {
+  const lines = linesOf(state)
+  if (lines.length < 2) return <Line text={state.line} />
+  const at = state.step ?? 0
+  const going = state.state === 'running'
+  return (
+    <ol data-glass="" data-slot="command-line" aria-label="Steps" className="m-0 flex list-none flex-col gap-0.5 rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45]">
+      {lines.map((line, index) => {
+        const now = going && index === at
+        return (
+          <li key={index} aria-current={now ? 'step' : undefined} className={cn('flex gap-2', going && index < at && 'text-glass-dim')}>
+            <span aria-hidden="true" className={now ? 'text-glass-amber' : 'text-glass-dim'}>
+              {now ? '›' : '$'}
+            </span>
+            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{line}</code>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 // Ran is a command that runs or ran: its line, its output as it comes, and how it ended.
 function Ran({ label, state }: { label: string; state: CommandState }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="label-small text-[11px] text-muted-foreground">{label}</div>
-      <Line text={state.line} />
+      <Lines state={state} />
+      {state.state === 'waiting' && <WaitsFor state={state} />}
       <Output state={state} />
       <Outcome state={state} />
     </div>
@@ -287,6 +338,27 @@ function Outcome({ state }: { state: CommandState }) {
   )
 }
 
+// WaitsFor names what an update waits for: the sessions and forge agents using its harness now.
+function WaitsFor({ state }: { state: CommandState }) {
+  const uses = state.waits_for ?? []
+  return (
+    <div role="status" className="flex items-start gap-2 rounded-md border border-warn-rule bg-warn-wash px-3 py-2 text-body text-ink">
+      <Lamp state="hollow-amber" decorative className="mt-[5px]" />
+      <div className="min-w-0 flex-1">
+        <span className="font-semibold text-ink-strong">
+          {uses.length === 1 ? 'Waits for 1 use to end.' : `Waits for ${uses.length} uses to end.`}
+        </span>{' '}
+        It starts by itself once nothing uses {state.harness ?? 'it'}.
+        <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 mono-meta text-ink-2">
+          {uses.map((use) => (
+            <li key={use}>{use}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
 // Output is a command's output on glass, the newest line in view.
 function Output({ state }: { state: CommandState }) {
   const box = useRef<HTMLPreElement>(null)
@@ -295,6 +367,7 @@ function Output({ state }: { state: CommandState }) {
     if (element) element.scrollTop = element.scrollHeight
   }, [state.output])
   if (state.output.length === 0 && state.state !== 'running') return null
+  const steps = (state.steps?.length ?? 0) > 1
   return (
     <pre
       ref={box}
@@ -303,13 +376,23 @@ function Output({ state }: { state: CommandState }) {
       className="m-0 max-h-56 min-h-10 overflow-auto rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45] whitespace-pre-wrap"
     >
       {!!state.dropped && <span className="text-glass-dim">{`… ${state.dropped} bytes before this are not shown\n`}</span>}
-      {state.output.map((segment, index) => (
-        <span key={index} className={segment.stream === 'err' ? 'text-glass-red' : undefined}>
-          {segment.text}
-        </span>
-      ))}
+      {steps && !state.dropped && <StepMark line={state.steps![0]} first />}
+      {state.output.map((segment, index) =>
+        segment.stream === 'step' ? (
+          <StepMark key={index} line={segment.text} first={index === 0 && !steps} />
+        ) : (
+          <span key={index} className={segment.stream === 'err' ? 'text-glass-red' : undefined}>
+            {segment.text}
+          </span>
+        ),
+      )}
     </pre>
   )
+}
+
+// StepMark starts the output of the next step: its line, dim, on a line of its own.
+function StepMark({ line, first = false }: { line: string; first?: boolean }) {
+  return <span data-slot="step-mark" className="text-glass-dim">{`${first ? '' : '\n'}$ ${line}\n`}</span>
 }
 
 function CopyKey({ text, small = false }: { text: string; small?: boolean }) {

@@ -1,0 +1,229 @@
+package harness
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/Giamme/forge/dash/internal/command"
+)
+
+// doctorStep is the step every update ends with when forge was found.
+var doctorStep = command.Step{Argv: []string{"doctor"}, Forge: true, Check: true}
+
+func TestAnUpdateGoesThroughTheChannelItWasInstalledWith(t *testing.T) {
+	unixOnly(t)
+	cat := catalogue(t)
+	home := t.TempDir()
+	onPath := filepath.Join(home, "usr", "bin")
+	program(t, filepath.Join(onPath, "npm"), "10.9.0")
+	program(t, filepath.Join(onPath, "brew"), "Homebrew 4.6.0")
+	codex := program(t, filepath.Join(onPath, "codex"), "codex-cli 0.178.0")
+	openclaude := program(t, filepath.Join(onPath, "openclaude"), "0.30.1")
+	opencode := program(t, filepath.Join(onPath, "opencode"), "2.5.1")
+	nvm := filepath.Join(home, ".nvm", "versions", "node", "v22.11.0")
+	nvmNPM := program(t, filepath.Join(nvm, "bin", "npm"), "10.9.0")
+	brew := filepath.Join(home, "homebrew")
+	program(t, filepath.Join(brew, "bin", "brew"), "Homebrew 4.6.0")
+	elsewhere := program(t, filepath.Join(home, "apps", "codex"), "codex-cli 0.178.0")
+	sys := System{GOOS: runtime.GOOS, Home: home, Path: onPath}
+	p := planner{sys: sys, cat: cat, forge: true}
+	found := func(id, path string, channel Install) Found {
+		entry, _ := cat.Entry(id)
+		return Found{ID: id, Binary: entry.Binary, State: Ready, Path: path, Real: path, Version: "1.0.0", Channel: channel}
+	}
+
+	cases := []struct {
+		name  string
+		found Found
+		want  []command.Step
+	}{
+		{"npm under nvm: that node's npm, with that node first on PATH",
+			found("codex", codex, Install{ID: "npm", Package: "@openai/codex", Prefix: nvm}),
+			[]command.Step{{Argv: []string{nvmNPM, "install", "-g", "@openai/codex@latest"}, Line: nvmNPM + " install -g @openai/codex@latest",
+				Env: []string{"PATH=" + filepath.Join(nvm, "bin") + string(os.PathListSeparator) + onPath}}}},
+		{"npm on PATH, its prefix",
+			found("codex", codex, Install{ID: "npm", Package: "@openai/codex", Prefix: filepath.Join(home, "usr")}),
+			[]command.Step{{Argv: []string{filepath.Join(onPath, "npm"), "install", "-g", "@openai/codex@latest"}, Line: "npm install -g @openai/codex@latest",
+				Env: []string{"PATH=" + onPath + string(os.PathListSeparator) + onPath}}}},
+		{"npm, a package that moved: removed, and the one that replaced it installed",
+			found("openclaude", openclaude, Install{ID: "npm", Package: "@gitlawb/openclaude", MovedTo: "@twigpine/openclaude", Prefix: filepath.Join(home, "gone")}),
+			[]command.Step{
+				{Argv: []string{filepath.Join(onPath, "npm"), "uninstall", "-g", "@gitlawb/openclaude"}, Line: "npm uninstall -g @gitlawb/openclaude"},
+				{Argv: []string{filepath.Join(onPath, "npm"), "install", "-g", "@twigpine/openclaude@latest"}, Line: "npm install -g @twigpine/openclaude@latest"}}},
+		{"a Homebrew cask, by that Homebrew",
+			found("codex", codex, Install{ID: "brew", Prefix: brew, Brew: &Brew{Kind: "cask", Name: "codex"}}),
+			[]command.Step{{Argv: []string{filepath.Join(brew, "bin", "brew"), "upgrade", "--cask", "codex"},
+				Line: filepath.Join(brew, "bin", "brew") + " upgrade --cask codex"}}},
+		{"a tap's formula",
+			found("opencode", opencode, Install{ID: "brew", Prefix: filepath.Join(home, "usr"), Brew: &Brew{Kind: "formula", Name: "anomalyco/tap/opencode-v2"}}),
+			[]command.Step{{Argv: []string{filepath.Join(onPath, "brew"), "upgrade", "anomalyco/tap/opencode-v2"}, Line: "brew upgrade anomalyco/tap/opencode-v2"}}},
+		{"an installer whose harness updates itself",
+			found("codex", codex, Install{ID: "installer"}),
+			[]command.Step{{Argv: []string{codex, "update"}, Line: "codex update"}}},
+		{"one that PATH does not find is named by its path",
+			found("opencode", elsewhere, Install{ID: "installer"}),
+			[]command.Step{{Argv: []string{elsewhere, "upgrade"}, Line: elsewhere + " upgrade"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, manual, err := p.update(tc.found)
+			if err != nil || manual != nil {
+				t.Fatalf("update: %v %+v", err, manual)
+			}
+			shown := tc.found.Binary
+			if tc.found.Path == elsewhere {
+				shown = elsewhere
+			}
+			want := append(append([]command.Step{}, tc.want...),
+				command.Step{Argv: []string{tc.found.Path, "--version"}, Line: shown + " --version"}, doctorStep)
+			if !reflect.DeepEqual(plan.Steps, want) {
+				t.Errorf("steps\n%+v\nwant\n%+v", plan.Steps, want)
+			}
+			if plan.Lock != "harness:"+tc.found.ID || !plan.WaitIdle || plan.Timeout != UpdateTimeout {
+				t.Errorf("plan %+v: an update locks its harness and waits until nothing uses it", plan)
+			}
+		})
+	}
+
+	// Without forge, there is no forge doctor to run after.
+	plan, _, _ := planner{sys: sys, cat: cat}.update(found("codex", codex, Install{ID: "installer"}))
+	if last := plan.Steps[len(plan.Steps)-1]; last.Forge {
+		t.Errorf("without forge the update ends with %+v", last)
+	}
+}
+
+func TestAnUpdateTheAppCannotRunIsShownToDoByHand(t *testing.T) {
+	cat := catalogue(t)
+	p := planner{sys: System{GOOS: "linux", Home: "/home/me"}, cat: cat, forge: true}
+	cases := []struct {
+		name   string
+		found  Found
+		manual Manual
+	}{
+		{"no update command: its installer, run again",
+			Found{ID: "antigravity", Binary: "agy", State: Ready, Path: "/home/me/.local/bin/agy", Channel: Install{ID: "installer"}},
+			Manual{Copy: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+				Note: "Antigravity documents no update command: its installer, run again, installs the newest."}},
+		{"installed with bun",
+			Found{ID: "codex", Binary: "codex", State: Ready, Path: "/home/me/.bun/bin/codex", Channel: Install{ID: "other", Name: "bun"}},
+			Manual{Note: "It was installed bun: update it the same way."}},
+		{"installed a way the app cannot tell",
+			Found{ID: "codex", Binary: "codex", State: Ready, Path: "/home/me/apps/codex", Real: "/home/me/apps/codex", Channel: Install{ID: "other", Name: "another way"}},
+			Manual{Note: "The app cannot tell how it was installed (" + filepath.Join("~", "apps", "codex") + "): update it the way you installed it."}},
+		{"a channel this system does not have",
+			Found{ID: "claude", Binary: "claude", State: Ready, Path: "/usr/bin/claude", Channel: Install{ID: "winget"}},
+			Manual{Note: "Its channel is not known on this system: update it the way you installed it."}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, manual, err := p.update(tc.found)
+			if err != nil || manual == nil || *manual != tc.manual || len(plan.Steps) != 0 {
+				t.Errorf("update: %+v %+v %v, want %+v", plan, manual, err, tc.manual)
+			}
+		})
+	}
+	_, _, err := p.update(Found{ID: "grok", State: Missing})
+	var invalid *command.Invalid
+	if !errors.As(err, &invalid) {
+		t.Errorf("updating a harness that is not installed: %v", err)
+	}
+}
+
+func TestOnWindowsNPMKeepsAnUpdateInTheShimsFolder(t *testing.T) {
+	cat := catalogue(t)
+	shims := filepath.Join(t.TempDir(), "AppData", "Roaming", "npm")
+	p := planner{sys: System{GOOS: "windows", Getenv: environment(nil)}, cat: cat}
+	plan, manual, err := p.update(Found{ID: "codex", Binary: "codex", State: Ready, Path: filepath.Join(shims, "codex.cmd"),
+		Channel: Install{ID: "npm", Package: "@openai/codex", Prefix: shims}})
+	if err != nil || manual != nil {
+		t.Fatal(err, manual)
+	}
+	want := command.Step{Argv: []string{"npm", "install", "-g", "@openai/codex@latest", "--prefix", shims},
+		Line: command.Line([]string{"npm", "install", "-g", "@openai/codex@latest", "--prefix", shims})}
+	if !reflect.DeepEqual(plan.Steps[0], want) {
+		t.Errorf("step %+v, want %+v", plan.Steps[0], want)
+	}
+	if _, manual := p.commandStep(Command{Sh: "curl -fsSL https://example.com/install.sh | sh"}); manual == nil || manual.Note != "Run it in a POSIX shell." {
+		t.Errorf("an sh line on Windows: %+v", manual)
+	}
+}
+
+// TestEachHarnessCanBeInstalledFromTheMarketplace: on macOS and Linux, each harness has an install the
+// app runs; on Windows, at least one to run or copy. Each line is the one the harness's page gives.
+func TestEachHarnessCanBeInstalledFromTheMarketplace(t *testing.T) {
+	cat := catalogue(t)
+	for _, goos := range []string{"darwin", "linux", "windows"} {
+		p := planner{sys: System{GOOS: goos, Getenv: environment(nil)}, cat: cat, forge: true}
+		for _, entry := range cat.Harnesses {
+			update, installs := p.actions(Found{ID: entry.ID, Binary: entry.Binary, State: Missing})
+			if update != nil || len(installs) != len(entry.ChannelsFor(goos)) {
+				t.Errorf("%s on %s: update %+v, %d installs", entry.ID, goos, update, len(installs))
+			}
+			runs := 0
+			for _, install := range installs {
+				if install.Manual == nil && len(install.Lines) == 1 {
+					runs++
+				}
+				if install.Source == "" || install.Name == "" {
+					t.Errorf("%s on %s: %+v has no source or name", entry.ID, goos, install)
+				}
+			}
+			if goos != "windows" && runs == 0 {
+				t.Errorf("%s on %s: no install the app can run", entry.ID, goos)
+			}
+		}
+	}
+
+	p := planner{sys: System{GOOS: "linux", Getenv: environment(nil)}, cat: cat}
+	entry, _ := cat.Entry("codex")
+	for channel, want := range map[string]command.Step{
+		"installer": {Argv: []string{"/bin/sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"}, Line: "curl -fsSL https://chatgpt.com/codex/install.sh | sh"},
+		"npm":       {Argv: []string{"npm", "install", "-g", "@openai/codex"}, Line: "npm install -g @openai/codex"},
+		"brew":      {Argv: []string{"brew", "install", "--cask", "codex"}, Line: "brew install --cask codex"},
+	} {
+		plan, manual, err := p.install(entry, channel)
+		if err != nil || manual != nil || !reflect.DeepEqual(plan.Steps, []command.Step{want}) {
+			t.Errorf("install codex with %s: %+v %+v %v, want %+v", channel, plan.Steps, manual, err, want)
+		}
+		if plan.Lock != "harness:codex" || plan.WaitIdle || plan.Timeout != InstallTimeout {
+			t.Errorf("install codex with %s: %+v", channel, plan)
+		}
+	}
+	if _, _, err := p.install(entry, "winget"); err == nil {
+		t.Error("codex has no winget channel, and on Linux none")
+	}
+
+	windows := planner{sys: System{GOOS: "windows", Getenv: environment(nil)}, cat: cat}
+	antigravity, _ := cat.Entry("antigravity")
+	_, manual, _ := windows.install(antigravity, "installer")
+	if manual == nil || !strings.Contains(manual.Copy, "install.ps1") || !strings.Contains(manual.Note, "leaves files") {
+		t.Errorf("antigravity's Windows installer, which leaves a file where it runs: %+v", manual)
+	}
+	claude, _ := cat.Entry("claude")
+	plan, _, _ := windows.install(claude, "winget")
+	if !reflect.DeepEqual(plan.Steps[0].Argv, []string{"winget", "install", "Anthropic.ClaudeCode"}) {
+		t.Errorf("claude with WinGet: %+v", plan.Steps)
+	}
+}
+
+func TestLinkingForgeIsForgeInstall(t *testing.T) {
+	cat := catalogue(t)
+	p := planner{sys: System{GOOS: "linux"}, cat: cat, forge: true}
+	plan, manual, err := p.link()
+	if err != nil || manual != nil || !reflect.DeepEqual(plan.Steps, []command.Step{{Argv: []string{"install"}, Forge: true}}) ||
+		plan.Lock != "forge-install" || plan.Timeout != LinkTimeout {
+		t.Errorf("link: %+v %+v %v", plan, manual, err)
+	}
+	if lines := p.lines(plan); !reflect.DeepEqual(lines, []string{"forge install"}) {
+		t.Errorf("lines %v", lines)
+	}
+	var unavailable *command.Unavailable
+	if _, _, err := (planner{sys: System{GOOS: "linux"}, cat: cat}).link(); !errors.As(err, &unavailable) {
+		t.Errorf("link without forge: %v", err)
+	}
+}

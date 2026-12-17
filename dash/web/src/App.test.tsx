@@ -23,7 +23,7 @@ const STATUS = {
 }
 
 async function renderApp(prefs: Record<string, unknown> = {}) {
-  const fetch = stubFetch({ '/app/prefs': prefs })
+  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs } })
   const socket = fakeSocket()
   const store = new PrefsStore()
   render(<App socket={socket} prefs={store} />)
@@ -139,6 +139,22 @@ describe('App', () => {
     const projects = screen.getByRole('tab', { name: 'Projects' })
     fireEvent.click(projects)
     expect(projects).toHaveClass('dv-active-tab')
+  })
+
+  it('opens on the setup the first time, and again when Settings asks for it', async () => {
+    const fetch = stubFetch({ '/app/prefs': {} })
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    const setup = await screen.findByRole('main', { name: 'Setup' })
+    expect(screen.queryByRole('main', { name: 'Workbench' })).not.toBeInTheDocument()
+    expect(within(setup).getByRole('heading', { level: 1 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip setup' }))
+    expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'true' }))
+    // Settings shows it again.
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show the setup again' }))
+    expect(await screen.findByRole('main', { name: 'Setup' })).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
   })
 
   it('goes on with the defaults when the settings cannot be read', async () => {

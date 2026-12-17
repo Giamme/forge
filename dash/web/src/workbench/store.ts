@@ -25,6 +25,8 @@ export class WorkbenchStore {
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
+  // A panel asked for before the dock was ready (from the first-launch page): opened once it is.
+  private wanted: PanelId | null = null
   private loading = false
 
   constructor(prefs: PrefsStore) {
@@ -52,6 +54,9 @@ export class WorkbenchStore {
     ]
     const current = this.prefs.get(CURRENT)
     this.load(typeof current === 'string' && this.layouts().some((l) => l.id === current) ? current : 'home')
+    const wanted = this.wanted
+    this.wanted = null
+    if (wanted) this.openPanel(wanted)
   }
 
   detach() {
@@ -97,7 +102,12 @@ export class WorkbenchStore {
   // ---- layouts
 
   switchLayout(id: string) {
-    if (!this.api || id === this.layout) return
+    if (!this.api) {
+      // No dock yet (the first-launch page): the dock opens on this layout.
+      if (LAYOUT_BY_ID[id]) void this.prefs.set(CURRENT, id)
+      return
+    }
+    if (id === this.layout) return
     this.saveNow()
     this.load(id)
   }
@@ -171,7 +181,10 @@ export class WorkbenchStore {
   // no place for it.
   openPanel(id: PanelId) {
     const api = this.api
-    if (!api) return
+    if (!api) {
+      this.wanted = id
+      return
+    }
     const existing = api.getPanel(id)
     if (existing) {
       const location = existing.api.location

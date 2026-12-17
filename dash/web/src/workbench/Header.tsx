@@ -36,6 +36,9 @@ import {
   SCROLLBACK_KEY,
   SCROLLBACKS,
 } from '@/lib/terminals'
+import { isChecks, isUpdates } from '@/lib/harnesses'
+import { SETUP_DONE_KEY } from '@/lib/setup'
+import { useHarnessSettings } from '@/panels/harness-logic'
 import { isThemeChoice, useTheme } from '@/theme/theme'
 import { FOUND_BY } from './blockers'
 import { useWorkbench } from './context'
@@ -187,6 +190,8 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <TerminalSettings />
+          <DropdownMenuSeparator />
+          <HarnessSettings />
           {forge && (
             <>
               <DropdownMenuSeparator />
@@ -216,6 +221,50 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
+  )
+}
+
+// The harnesses' update settings (also the Update settings panel), and the first-launch setup again.
+function HarnessSettings() {
+  const { checks, setChecks, updates, setUpdates } = useHarnessSettings()
+  const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Harnesses</DropdownMenuLabel>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          Look for updates
+          <DropdownMenuShortcut>{checks === 'daily' ? 'daily' : 'off'}</DropdownMenuShortcut>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-52">
+          <DropdownMenuRadioGroup value={checks} onValueChange={(value) => isChecks(value) && setChecks(value)}>
+            <DropdownMenuRadioItem value="daily" closeOnClick>
+              Once a day
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="off" closeOnClick>
+              Only on Check now
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          Install updates
+          <DropdownMenuShortcut>{updates === 'ask' ? 'ask' : 'when idle'}</DropdownMenuShortcut>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-60">
+          <DropdownMenuRadioGroup value={updates} onValueChange={(value) => isUpdates(value) && setUpdates(value)}>
+            <DropdownMenuRadioItem value="ask" closeOnClick>
+              When I say so
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="idle" closeOnClick>
+              When no session uses it
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuItem onClick={() => setSetupDone(false)}>Show the setup again</DropdownMenuItem>
+    </DropdownMenuGroup>
   )
 }
 

@@ -5,9 +5,12 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createElement, useImperativeHandle } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalInfo, TerminalList } from '@/lib/terminals'
+import type { Use } from '@/lib/harnesses'
+import { showTerminal, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { FakeWebSocket } from '@/test/fakes'
+import { report, harnessUse } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import type { PanelDef } from '@/workbench/panels'
 import { VIEW_KEY } from './terminal-parts'
 import TerminalsPanel from './terminals'
@@ -62,8 +65,9 @@ function list(sessions: TerminalInfo[], more: Partial<TerminalList> = {}): Termi
   return { sessions, max: 16, read_only: false, ...more }
 }
 
-// The app: POST /app/terminals opens t<n> (or answers with failure), DELETE closes; every request kept.
-function app(m: PanelHarness, failure?: { status: number; detail: string }) {
+// The app: POST /app/terminals opens t<n> (or answers with failure), POST /app/harnesses/<id>/sessions
+// opens t<n> running that harness, DELETE closes, the usage list answers uses; every request kept.
+function app(m: PanelHarness, { failure, uses = [] }: { failure?: { status: number; detail: string }; uses?: Use[] } = {}) {
   let next = 1
   const requests: { method: string; path: string; body?: unknown }[] = []
   m.fetch.mockImplementation(async (path: string, init?: RequestInit) => {
@@ -75,6 +79,13 @@ function app(m: PanelHarness, failure?: { status: number; detail: string }) {
       const id = `t${next++}`
       return new Response(JSON.stringify(info(id, { title: body?.title ?? `shell ${id}` })), { status: 201 })
     }
+    const harness = /^\/app\/harnesses\/([^/]+)\/sessions$/.exec(path)
+    if (method === 'POST' && harness) {
+      const id = `t${next++}`
+      const title = `${harness[1]} · ${body?.dir ? body.dir.split('/').pop() : 'home'} · ${body?.model ?? 'its default'}`
+      return new Response(JSON.stringify(info(id, { harness: harness[1], title, dir: body?.dir ?? '/home/me' })), { status: 201 })
+    }
+    if (path === '/app/harnesses/usage') return new Response(JSON.stringify({ uses }), { status: 200 })
     return new Response('{}', { status: 200 })
   })
   return requests
@@ -179,7 +190,7 @@ describe('Terminals', () => {
 
   it('says why a terminal did not open', async () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
-    app(m, { status: 429, detail: '16 terminals are open: close one first' })
+    app(m, { failure: { status: 429, detail: '16 terminals are open: close one first' } })
     m.event('terminals', list([info('t1')]))
     await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('16 terminals are open: close one first')
@@ -205,5 +216,114 @@ describe('Terminals', () => {
     expect(panes()).toEqual(['shell t2', 'shell t1'])
     expect(focusedPane()).toBe('shell t1')
     await waitFor(() => expect(JSON.parse(sessionStorage.getItem(VIEW_KEY)!)).toEqual({ panes: ['t2', 't1'], focus: 1 }))
+  })
+})
+
+describe('Terminals: the launcher and the session list', () => {
+  const RUNS = {
+    runs: [
+      runSummary({ key: 'k1', repo: '/src/forge', repo_root: '/src/forge', updated: 1_765_900_900 }),
+      runSummary({ key: 'k2', repo: '/src/catalog', repo_root: '/src/catalog', updated: 1_765_900_100 }),
+    ],
+  }
+  const form = () => screen.getByRole('form', { name: 'Open a terminal' })
+  const select = (name: RegExp) => within(form()).getByRole('combobox', { name })
+  const options = (box: HTMLElement) => within(box).getAllByRole('option').map((option) => option.textContent)
+
+  it('opens a harness in a project folder with a model, at the size of the terminal in front', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />)
+    const requests = app(m)
+    m.event('terminals', list([info('t0')]))
+    m.event('harnesses', report())
+    m.send('runs', RUNS)
+    // The installed harnesses (antigravity is not), then a plain shell, which needs no model.
+    expect(options(select(/^Open/))).toEqual(['codex', 'claude', 'openclaude', 'opencode', 'grok', 'plain shell'])
+    expect(select(/^Open/)).toHaveValue('shell')
+    expect(within(form()).queryByRole('combobox', { name: /^Model/ })).not.toBeInTheDocument()
+    // The folders forge's runs worked in, the most recent first.
+    expect(options(select(/^In/))).toEqual(['home folder', 'forge', 'catalog'])
+    await userEvent.selectOptions(select(/^Open/), 'codex')
+    await userEvent.selectOptions(select(/^In/), '/src/forge')
+    expect(options(select(/^Model/))).toEqual(['its default', 'sol', 'luna'])
+    await userEvent.selectOptions(select(/^Model/), 'sol')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(panes()).toEqual(['codex · forge · sol']))
+    expect(requests.filter((r) => r.method === 'POST')).toEqual([
+      { method: 'POST', path: '/app/harnesses/codex/sessions', body: { dir: '/src/forge', model: 'sol', cols: 120, rows: 32 } },
+    ])
+    // What to open and where is kept for next time; the model is the harness's own each time.
+    expect(m.saved.get('terminal.launch.harness')).toBe('codex')
+    expect(m.saved.get('terminal.launch.dir')).toBe('/src/forge')
+  })
+
+  it('opens a plain shell in the folder chosen last time', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />, { values: { 'terminal.launch.dir': '/src/catalog' } })
+    const requests = app(m)
+    m.event('terminals', list([]))
+    expect(select(/^In/)).toHaveValue('') // no run lists it yet
+    m.send('runs', RUNS)
+    expect(select(/^In/)).toHaveValue('/src/catalog')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(panes()).toEqual(['shell t1']))
+    expect(requests.filter((r) => r.method === 'POST')).toEqual([{ method: 'POST', path: '/app/terminals', body: { dir: '/src/catalog' } }])
+  })
+
+  it("groups forge's agents at work, the terminals opened here and those ended, and shows one on a click", async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />)
+    const agent = harnessUse({ kind: 'agent', harness: 'codex', model: 'sol', title: 'token-model', detail: 'dwarf · payments-api', run: 'k1', task: 'token-model', session: undefined })
+    app(m, { uses: [agent] })
+    const open = vi.spyOn(m.store, 'openPanel')
+    m.event('terminals', list([info('t1', { harness: 'claude', title: 'claude · forge · opus', dir: '/src/forge' }), info('t2'), info('t3', { running: false, exit_code: 1, title: 'tests' })]))
+    const sessions = screen.getByRole('list', { name: 'Sessions' })
+    await within(sessions).findByText('token-model')
+    const groups = within(sessions).getAllByRole('listitem').filter((item) => item.parentElement === sessions)
+    expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual(['At work', 'Opened by you', 'Ended'])
+    expect(within(groups[1]).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      expect.stringMatching(/^claudeopusforge · /),
+      expect.stringMatching(/^shell t2me · /),
+    ])
+    expect(within(groups[2]).getByRole('button')).toHaveTextContent('testsme · exit 1')
+    expect(panes()).toEqual(['tests']) // the newest at first
+    await userEvent.click(within(groups[1]).getByRole('button', { name: /claude/ }))
+    expect(panes()).toEqual(['claude · forge · opus'])
+    expect(within(groups[1]).getByRole('button', { name: /claude/ })).toHaveAttribute('aria-current', 'true')
+    // An agent at work opens in Session.
+    await userEvent.click(within(groups[0]).getByRole('button', { name: /token-model/ }))
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'token-model' })
+    expect(open).toHaveBeenCalledWith('session')
+  })
+
+  it('shows the terminal another panel asks for, once its list has it', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />)
+    m.event('terminals', list([info('t1'), info('t2')]))
+    expect(panes()).toEqual(['shell t2'])
+    act(() => showTerminal('t1'))
+    expect(panes()).toEqual(['shell t1'])
+    act(() => showTerminal('t3')) // not on the list yet
+    expect(panes()).toEqual(['shell t1'])
+    m.event('terminals', list([info('t1'), info('t2'), info('t3')]))
+    expect(panes()).toEqual(['shell t3'])
+    expect(wantedTerminal()).toBeNull()
+  })
+
+  it('shows a terminal asked for before the panel was open', async () => {
+    showTerminal('t2')
+    const m = await renderPanel(<TerminalsPanel def={DEF} />)
+    expect(wantedTerminal()).toBeNull() // the panel took it
+    m.event('terminals', list([info('t1'), info('t2'), info('t3')]))
+    expect(panes()).toEqual(['shell t2'])
+  })
+
+  it('hides the session list on request, and the launcher when the app is read-only', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />)
+    m.event('terminals', list([info('t1')]))
+    const toggle = screen.getByRole('button', { name: 'Session list' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(toggle)
+    expect(screen.queryByRole('list', { name: 'Sessions' })).not.toBeInTheDocument()
+    expect(m.saved.get('terminal.sessionList')).toBe(false)
+    expect(screen.getByRole('form', { name: 'Open a terminal' })).toBeInTheDocument()
+    m.event('terminals', list([info('t1')], { read_only: true }))
+    expect(screen.queryByRole('form', { name: 'Open a terminal' })).not.toBeInTheDocument()
   })
 })

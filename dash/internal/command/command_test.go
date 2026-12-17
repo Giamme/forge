@@ -229,6 +229,7 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 			`forge runs rm /work/runs/solo --dry-run --no-archive --worktrees --branches`},
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
 			`forge handoff note /work/runs/solo 'back after lunch' --actor ui`},
+		{`{"kind":"profile.use","name":"lite"}`, `forge config profile use lite`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -280,6 +281,8 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"control.drain","run":"gone"}`:                                             "does not list",
 		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                              "cannot start with -",
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                 "evidence must not be empty",
+		`{"kind":"profile.use","name":"--none"}`:                                            "not a profile's name",
+		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                   `unknown field "run"`,
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(request))

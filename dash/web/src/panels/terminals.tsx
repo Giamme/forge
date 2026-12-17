@@ -6,14 +6,20 @@
 //
 // Which terminals this window shows, and where, is the window's own (sessionStorage): another window
 // shows what it likes. The font size and scrollback are settings (Settings in the header).
+//
+// The launcher above the panes opens a harness (or a plain shell) in a repository with a model (F4);
+// the session list beside them, in a wide panel, groups forge's agents at work, the terminals opened here
+// and those that ended. Another panel can ask for a terminal to be shown (showTerminal).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { openHarness } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { useNarrow } from '@/lib/size'
 import {
   closeTerminal,
   DEFAULT_FONT_SIZE,
@@ -21,8 +27,11 @@ import {
   FONT_SIZE_KEY,
   isFontSize,
   isScrollback,
+  onShowTerminal,
   openTerminal,
   SCROLLBACK_KEY,
+  terminalShown,
+  wantedTerminal,
   type OpenTerminal,
   type TerminalInfo,
   type TerminalList,
@@ -30,7 +39,8 @@ import {
 import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
 import type { PanelProps } from '@/workbench/panels'
-import { AREAS, gridFor, loadView, MAX_PANES, VIEW_KEY, type View } from './terminal-parts'
+import { Launcher, SessionList } from './terminal-launcher'
+import { AREAS, gridFor, loadView, MAX_PANES, SHELL, VIEW_KEY, type Launch, type View } from './terminal-parts'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
 function lampOf(session: TerminalInfo): { state: LampState; word: string } {
@@ -40,6 +50,10 @@ function lampOf(session: TerminalInfo): { state: LampState; word: string } {
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function isBool(value: unknown): value is boolean {
+  return typeof value === 'boolean'
 }
 
 // useWide says whether the panel's body is wider than tall (by a quarter): panes go side by side.
@@ -71,6 +85,18 @@ export default function TerminalsPanel(_props: PanelProps) {
   const handles = useRef(new Map<string, TerminalHandle>())
   const wantFocus = useRef(false)
   const box = useRef<HTMLDivElement>(null)
+  const [narrow, measure] = useNarrow(760)
+  const [listOn, setListOn] = usePref('terminal.sessionList', true, isBool)
+  // A terminal another panel asked for (showTerminal): shown once the list has it.
+  const [asked, setAsked] = useState<string | null>(wantedTerminal)
+  useEffect(() => {
+    const first = wantedTerminal()
+    if (first) terminalShown(first) // taken: this panel shows it
+    return onShowTerminal((id) => {
+      terminalShown(id)
+      setAsked(id)
+    })
+  }, [])
 
   // A terminal opened here waits on its own list until the app lists it: then the list has it, and
   // from then on only the list says whether it is still there.
@@ -111,16 +137,27 @@ export default function TerminalsPanel(_props: PanelProps) {
     setView(next)
   }
 
-  const show = (id: string) => {
+  // viewFor is the view that shows id: where it is, or in the focused pane.
+  const viewFor = (id: string): View => {
     const at = panes.indexOf(id)
-    if (at >= 0) choose({ panes, focus: at })
-    else if (panes.length === 0) choose({ panes: [id], focus: 0 })
-    else choose({ panes: panes.map((pane, index) => (index === focus ? id : pane)), focus })
+    if (at >= 0) return { panes, focus: at }
+    if (panes.length === 0) return { panes: [id], focus: 0 }
+    return { panes: panes.map((pane, index) => (index === focus ? id : pane)), focus }
+  }
+  const show = (id: string) => choose(viewFor(id))
+  if (asked && known.has(asked)) {
+    setAsked(null)
+    setView(viewFor(asked))
   }
 
-  const open = (beside: boolean, request: OpenTerminal = {}, replacing?: string) => {
+  const open = (
+    beside: boolean,
+    request: OpenTerminal = {},
+    replacing?: string,
+    opener: (size: { cols?: number; rows?: number }) => Promise<TerminalInfo> = (size) => openTerminal({ ...size, ...request }),
+  ) => {
     const size = current ? handles.current.get(current)?.size() : undefined
-    openTerminal({ cols: size?.cols, rows: size?.rows, ...request }).then(
+    opener({ cols: size?.cols, rows: size?.rows }).then(
       (info) => {
         setError(null)
         setPending((all) => [...all, info])
@@ -154,6 +191,12 @@ export default function TerminalsPanel(_props: PanelProps) {
     choose({ panes: panes.filter((_, at) => at !== index), focus: index < focus ? focus - 1 : Math.min(focus, panes.length - 2) })
   }
 
+  // launch opens what the launcher asks for: a harness with its model, or a shell, in its folder.
+  const launch = ({ harness, dir, model }: Launch) => {
+    if (harness === SHELL) return open(false, dir ? { dir } : {})
+    open(false, {}, undefined, (size) => openHarness(harness, { dir: dir || undefined, model: model || undefined, ...size }))
+  }
+
   const toggleSearch = () => {
     if (!current) return
     setSearching(searching === current ? null : current)
@@ -162,8 +205,9 @@ export default function TerminalsPanel(_props: PanelProps) {
   if (!list) return <div data-slot="terminals" className="h-full" aria-busy="true" />
 
   const findKeys = platform() === 'mac' ? '⌘F' : 'Ctrl Shift F'
+  const listShown = listOn && !narrow
   return (
-    <div data-slot="terminals" className="flex h-full min-h-0 flex-col">
+    <div ref={measure} data-slot="terminals" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-1 border-b border-rule px-1.5">
         <div role="tablist" aria-label="Terminals" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {sessions.map((session) => {
@@ -215,98 +259,113 @@ export default function TerminalsPanel(_props: PanelProps) {
             <Icon name="split" size={15} />
           </Button>
         </Tip>
+        {!narrow && (
+          <Tip label={listOn ? 'Hide the session list' : 'Show the session list'}>
+            <Button variant="ghost" size="icon-sm" aria-label="Session list" aria-pressed={listOn} onClick={() => setListOn(!listOn)}>
+              <Icon name="list" size={15} />
+            </Button>
+          </Tip>
+        )}
         <Tip label="Find in the terminal" shortcut={findKeys}>
           <Button variant="ghost" size="icon-sm" aria-label="Find" aria-pressed={!!current && searching === current} disabled={!current} onClick={toggleSearch}>
             <Icon name="search" size={15} />
           </Button>
         </Tip>
       </div>
+      {!readOnly && <Launcher disabled={readOnly} onOpen={launch} />}
       {error && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-1.5 text-body text-alert-ink">
           {error}
         </p>
       )}
-      {sessions.length === 0 ? (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <Empty>
-            <EmptyTitle>No terminal open</EmptyTitle>
-            <EmptyDescription>
-              {readOnly
-                ? 'The app is read-only: it opens no terminal.'
-                : 'A shell in your home folder, inside the app. It keeps running when the page reloads, and ends when you close it or stop the app.'}
-            </EmptyDescription>
-            {!readOnly && (
-              <EmptyContent>
-                <Button onClick={() => open(false)}>New terminal</Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        </div>
-      ) : (
-        <div ref={box} data-slot="terminal-panes" className="grid min-h-0 flex-1 gap-px bg-rule" style={gridFor(panes.length, wide)}>
-          {ordered.map((session) => {
-            const index = panes.indexOf(session.id)
-            const focused = index === focus && index >= 0
-            const lamp = lampOf(session)
-            return (
-              <section
-                key={session.id}
-                aria-label={session.title}
-                data-slot="terminal-pane"
-                data-focused={focused || undefined}
-                hidden={index < 0}
-                className="flex min-h-0 min-w-0 flex-col bg-glass"
-                style={index >= 0 ? { gridArea: AREAS[index] } : undefined}
-                onPointerDown={() => index >= 0 && index !== focus && setView({ panes, focus: index })}
-              >
-                {panes.length > 1 && (
-                  <div
-                    className={cn(
-                      'flex h-7 shrink-0 items-center gap-2 border-b border-glass-off pr-1 pl-2.5',
-                      focused ? 'shadow-[inset_0_2px_0_var(--fd-route)]' : '',
-                    )}
-                  >
-                    <Lamp state={lamp.state} label={lamp.word} />
-                    <span className={cn('truncate text-body', focused ? 'text-glass-ink' : 'text-glass-dim')}>{session.title}</span>
-                    <span className="min-w-0 flex-1 truncate mono-meta text-glass-dim">{session.dir}</span>
-                    <Tip label="Take it off the screen (it keeps running)">
-                      <Button
-                        variant="glass"
-                        size="icon-sm"
-                        aria-label={`Hide ${session.title}`}
-                        onPointerDown={(event) => event.stopPropagation()} // hiding a pane does not focus it first
-                        onClick={() => hidePane(index)}
-                      >
-                        <Icon name="minus" size={13} />
-                      </Button>
-                    </Tip>
+      <div className="flex min-h-0 flex-1">
+        {listShown && (
+          <div className="w-60 flex-none border-r border-rule">
+            <SessionList sessions={sessions} current={current} onShow={show} />
+          </div>
+        )}
+        {sessions.length === 0 ? (
+          <div className="min-h-0 flex-1 overflow-auto">
+            <Empty>
+              <EmptyTitle>No terminal open</EmptyTitle>
+              <EmptyDescription>
+                {readOnly
+                  ? 'The app is read-only: it opens no terminal.'
+                  : 'A shell in your home folder, inside the app. It keeps running when the page reloads, and ends when you close it or stop the app.'}
+              </EmptyDescription>
+              {!readOnly && (
+                <EmptyContent>
+                  <Button onClick={() => open(false)}>New terminal</Button>
+                </EmptyContent>
+              )}
+            </Empty>
+          </div>
+        ) : (
+          <div ref={box} data-slot="terminal-panes" className="grid min-h-0 flex-1 gap-px bg-rule" style={gridFor(panes.length, wide)}>
+            {ordered.map((session) => {
+              const index = panes.indexOf(session.id)
+              const focused = index === focus && index >= 0
+              const lamp = lampOf(session)
+              return (
+                <section
+                  key={session.id}
+                  aria-label={session.title}
+                  data-slot="terminal-pane"
+                  data-focused={focused || undefined}
+                  hidden={index < 0}
+                  className="flex min-h-0 min-w-0 flex-col bg-glass"
+                  style={index >= 0 ? { gridArea: AREAS[index] } : undefined}
+                  onPointerDown={() => index >= 0 && index !== focus && setView({ panes, focus: index })}
+                >
+                  {panes.length > 1 && (
+                    <div
+                      className={cn(
+                        'flex h-7 shrink-0 items-center gap-2 border-b border-glass-off pr-1 pl-2.5',
+                        focused ? 'shadow-[inset_0_2px_0_var(--fd-route)]' : '',
+                      )}
+                    >
+                      <Lamp state={lamp.state} label={lamp.word} />
+                      <span className={cn('truncate text-body', focused ? 'text-glass-ink' : 'text-glass-dim')}>{session.title}</span>
+                      <span className="min-w-0 flex-1 truncate mono-meta text-glass-dim">{session.dir}</span>
+                      <Tip label="Take it off the screen (it keeps running)">
+                        <Button
+                          variant="glass"
+                          size="icon-sm"
+                          aria-label={`Hide ${session.title}`}
+                          onPointerDown={(event) => event.stopPropagation()} // hiding a pane does not focus it first
+                          onClick={() => hidePane(index)}
+                        >
+                          <Icon name="minus" size={13} />
+                        </Button>
+                      </Tip>
+                    </div>
+                  )}
+                  <div className="min-h-0 flex-1">
+                    <TerminalView
+                      ref={(handle) => {
+                        if (handle) handles.current.set(session.id, handle)
+                        else handles.current.delete(session.id)
+                      }}
+                      session={session}
+                      fontSize={fontSize}
+                      scrollback={scrollback}
+                      searching={searching === session.id}
+                      onFocus={() => {
+                        const at = panes.indexOf(session.id)
+                        if (at >= 0 && at !== focus) setView({ panes, focus: at })
+                      }}
+                      onSearch={() => setSearching(session.id)}
+                      onSearchClose={() => setSearching(null)}
+                      onRestart={() => open(false, { command: session.command, dir: session.dir, title: session.title }, session.id)}
+                      onClose={() => end(session.id)}
+                    />
                   </div>
-                )}
-                <div className="min-h-0 flex-1">
-                  <TerminalView
-                    ref={(handle) => {
-                      if (handle) handles.current.set(session.id, handle)
-                      else handles.current.delete(session.id)
-                    }}
-                    session={session}
-                    fontSize={fontSize}
-                    scrollback={scrollback}
-                    searching={searching === session.id}
-                    onFocus={() => {
-                      const at = panes.indexOf(session.id)
-                      if (at >= 0 && at !== focus) setView({ panes, focus: at })
-                    }}
-                    onSearch={() => setSearching(session.id)}
-                    onSearchClose={() => setSearching(null)}
-                    onRestart={() => open(false, { command: session.command, dir: session.dir, title: session.title }, session.id)}
-                    onClose={() => end(session.id)}
-                  />
-                </div>
-              </section>
-            )
-          })}
-        </div>
-      )}
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

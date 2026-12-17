@@ -37,6 +37,7 @@ import (
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
+//	profile.use     name                        forge config profile use NAME   (no run: the models every run uses)
 //
 // Every control command but these ends with `--actor ui`; so does handoff.note. A delete (runs.rm
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
@@ -59,6 +60,7 @@ const (
 
 var (
 	runKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	profile  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	taskID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	skillRef = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
 	decision = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
@@ -98,6 +100,7 @@ type request struct {
 	Archive   *bool    `json:"archive"`
 	Worktrees bool     `json:"worktrees"`
 	Branches  bool     `json:"branches"`
+	Name      string   `json:"name"`
 }
 
 // built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
@@ -349,6 +352,12 @@ var kinds = map[string]kind{
 			return built{}, invalid("text must not hold control characters")
 		}
 		return built{args: append([]string{"handoff", "note", run.Dir, note}, actorUI...)}, nil
+	}},
+	"profile.use": {fields: []string{"name"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
+		if !profile.MatchString(q.Name) {
+			return built{}, invalid("name is not a profile's name")
+		}
+		return built{args: []string{"config", "profile", "use", q.Name}}, nil
 	}},
 }
 

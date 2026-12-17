@@ -59,6 +59,9 @@ type Options struct {
 	// closed, or a page attached or left. It is never called under a lock of this package, and
 	// calls do not overlap.
 	OnChange func([]Info)
+	// Harness names the agent harness a program is, from the path it was found at: a session that
+	// runs one uses it (an update of that harness waits for it to end). Nil: none is named.
+	Harness func(path string) string
 }
 
 // OpenRequest is what a session runs, and where.
@@ -87,6 +90,8 @@ type Info struct {
 	Ended    *time.Time `json:"ended,omitempty"`
 	ExitCode *int       `json:"exit_code,omitempty"`
 	Attached int        `json:"attached"` // pages showing it
+	// Harness is the agent harness the session runs, when its program is one.
+	Harness string `json:"harness,omitempty"`
 }
 
 // program is a process on a pseudo-terminal: pty_unix.go and pty_windows.go.
@@ -155,6 +160,9 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 	spec, err := prepare(req, m.env, m.opts.Home, m.opts.Version)
 	if err != nil {
 		return Info{}, err
+	}
+	if m.opts.Harness != nil {
+		spec.harness = m.opts.Harness(spec.path)
 	}
 
 	m.mu.Lock()
@@ -296,6 +304,7 @@ type Session struct {
 	command []string
 	dir     string
 	opener  string
+	harness string
 	started time.Time
 	prog    program
 
@@ -334,6 +343,7 @@ func newSession(m *Manager, spec spec, prog program, scrollback int) *Session {
 		command:  spec.argv,
 		dir:      spec.dir,
 		opener:   spec.opener,
+		harness:  spec.harness,
 		started:  time.Now(),
 		prog:     prog,
 		changed:  make(chan struct{}),
@@ -491,7 +501,7 @@ func (s *Session) Info() Info {
 	info := Info{
 		ID: s.id, Title: s.title, Command: slices.Clone(s.command), Dir: s.dir, Opener: s.opener,
 		Cols: s.cols, Rows: s.rows, Pid: s.prog.Pid(), Started: s.started, Running: !s.exited,
-		Attached: len(s.attached),
+		Attached: len(s.attached), Harness: s.harness,
 	}
 	if s.exited {
 		code, ended := s.code, s.ended

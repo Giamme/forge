@@ -188,4 +188,68 @@ describe('the confirm dialog', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy command' })))
     expect(writeText).toHaveBeenCalledWith(answer.copy)
   })
+
+  it('shows a harness update step by step, waits for what uses it, and can stop waiting', async () => {
+    const steps = ['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor']
+    const update = command({
+      id: 'u1',
+      kind: 'harness.update',
+      run: undefined,
+      harness: 'codex',
+      line: steps.join('\n'),
+      copy: steps.join(' && '),
+      steps,
+      timeout: 1200,
+    })
+    const waiting = { ...update, state: 'waiting' as const, waits_for: ['the session codex · forge · sol', 'docs · dwarf'] }
+    const h = await open(
+      { title: 'Update codex to 0.180.0?', action: 'Update when idle', wait: true, request: { kind: 'harness.update', harness: 'codex' } },
+      {
+        'POST /app/commands': update,
+        'POST /app/commands/u1/run?when=idle': waiting,
+        'POST /app/commands/u1/cancel': { ...update, state: 'stopped', detail: 'cancelled before it ran', ended: 3 },
+      },
+    )
+    const lines = await screen.findByRole('list', { name: 'Steps' })
+    expect([...lines.querySelectorAll('code')].map((code) => code.textContent)).toEqual(steps)
+    fireEvent.click(screen.getByRole('button', { name: 'Update when idle' }))
+    // An update runs with when=idle: it waits instead of being refused while codex is in use.
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/u1/run?when=idle')).toBe(true))
+    h.event('command:u1', waiting)
+    expect(await screen.findByText('Waits for 2 uses to end.')).toBeInTheDocument()
+    expect(screen.getByText('the session codex · forge · sol')).toBeInTheDocument()
+    expect(screen.getByText('Waiting: it runs once nothing uses it')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop waiting' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/u1/cancel')).toBe(true))
+    h.event('command:u1', { ...update, state: 'stopped', detail: 'cancelled before it ran', ended: 3 })
+    expect(await screen.findByText('Not run')).toBeInTheDocument()
+    expect(screen.getByText('cancelled before it ran')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop waiting' })).toBeNull()
+  })
+
+  it('marks the step running, and where each step starts in the output', async () => {
+    const steps = ['brew upgrade --cask codex', 'codex --version', 'forge doctor']
+    const update = command({ id: 'u2', kind: 'harness.update', harness: 'codex', line: steps.join('\n'), copy: steps.join(' && '), steps })
+    const h = await open(
+      { title: 'Update codex?', action: 'Update', wait: true, request: { kind: 'harness.update', harness: 'codex' } },
+      { 'POST /app/commands': update, 'POST /app/commands/u2/run?when=idle': { ...update, state: 'running', started: 2 } },
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Update' }))
+    h.event('command:u2', {
+      ...update,
+      state: 'running',
+      started: 2,
+      step: 1,
+      output: [
+        { stream: 'out', text: '==> Upgrading codex\n' },
+        { stream: 'step', text: 'codex --version' },
+        { stream: 'out', text: 'codex-cli 0.180.0\n' },
+      ],
+    })
+    expect(await screen.findByText('Running: step 2 of 3')).toBeInTheDocument()
+    const running = screen.getByRole('list', { name: 'Steps' }).querySelector('[aria-current="step"]')
+    expect(running).toHaveTextContent('codex --version')
+    const marks = [...document.querySelectorAll('[data-slot="step-mark"]')].map((mark) => mark.textContent)
+    expect(marks).toEqual(['$ brew upgrade --cask codex\n', '\n$ codex --version\n'])
+  })
 })

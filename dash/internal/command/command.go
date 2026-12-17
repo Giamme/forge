@@ -18,6 +18,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +32,7 @@ import (
 // The states of a command.
 const (
 	Prepared = "prepared" // built and shown; it runs once the user confirms
+	Waiting  = "waiting"  // confirmed, and waits until nothing uses its harness (an update)
 	Running  = "running"
 	Done     = "done"    // exit 0
 	Failed   = "failed"  // another exit code
@@ -65,7 +68,16 @@ var (
 	ErrNoData = errors.New("forge's data cannot be read now, so the run's folder is not known")
 	// ErrDryRunFirst: a delete runs only after its dry run, with the same choices, was shown.
 	ErrDryRunFirst = errors.New("run the dry run first: a delete runs only after its dry run, with the same choices, was shown")
+	// ErrNotWaiting: only a command that waits can be cancelled.
+	ErrNotWaiting = errors.New("this command does not wait: it ran already or has not been confirmed")
 )
+
+// InUse refuses to start an update while something uses its harness: it can wait instead.
+type InUse struct{ Uses []string }
+
+func (e *InUse) Error() string {
+	return "it is in use by " + strings.Join(e.Uses, ", ") + ": update it when they end"
+}
 
 // Invalid is a request of the wrong shape; its text says what is wrong.
 type Invalid struct{ Detail string }
@@ -111,11 +123,16 @@ type Options struct {
 	Throttle time.Duration
 	// Timeouts replaces each kind's own limit, for tests; zero keeps it.
 	Timeouts time.Duration
+	// Harnesses plans the commands that install, update and link agent harnesses (harness.go); nil:
+	// the app offers none.
+	Harnesses Harnesses
+	// Idle is how often an update that waits asks whether its harness is still in use (3 s).
+	Idle time.Duration
 }
 
 // Segment is output from one stream, in order with the others.
 type Segment struct {
-	Stream string `json:"stream"` // "out" or "err"
+	Stream string `json:"stream"` // "out" or "err"; "step" starts the next step of a command, its line as the text
 	Text   string `json:"text"`
 }
 
@@ -126,7 +143,16 @@ type State struct {
 	Run  string `json:"run,omitempty"`  // the run's key
 	Task string `json:"task,omitempty"` // the task it is about, if any
 	// Line is the command as it runs, quoted for a POSIX shell: what the dialog shows under "Will run".
+	// A command of several steps has one line each, in order.
 	Line string `json:"line"`
+	// Harness is the agent harness a harness command is about.
+	Harness string `json:"harness,omitempty"`
+	// Steps are the lines of a command of several steps, each run once the one before ended well.
+	Steps []string `json:"steps,omitempty"`
+	// Step is the step running now, from 0.
+	Step int `json:"step,omitempty"`
+	// WaitsFor are the sessions and agents a waiting update waits for.
+	WaitsFor []string `json:"waits_for,omitempty"`
 	// Input is the text the command reads on its standard input (an answer, a message), if any.
 	Input string `json:"input,omitempty"`
 	// Copy is Line ready to paste in a terminal: with its input piped in when it reads one.
@@ -177,6 +203,13 @@ type command struct {
 	lock    string // the folder it changes, "" when it changes no run
 	gate    string // its dry run's key (a dry run), or the dry run it needs (a destructive command)
 	dryRun  bool
+	harness string
+	steps   []step // a command of several steps (a harness command); nil: argv alone
+	step    int
+	idle    bool     // it waits until nothing uses its harness
+	waits   []string // what it waits for
+	cancel  chan struct{}
+	stood   chan struct{} // closed once the waiter is done: the command ran, or ended without running
 
 	state    string
 	exit     *int
@@ -189,13 +222,23 @@ type command struct {
 	ended    time.Time
 	cmd      *exec.Cmd
 	stopping bool          // the app is stopping it
-	done     chan struct{} // closed once the process is gone
+	done     chan struct{} // closed once the current step's process is gone
+	waited   chan error    // its Wait's answer
 	dirty    chan struct{} // output arrived since the last update
+	locked   bool          // it holds its lock
 }
 
 type segment struct {
 	stream string
 	data   []byte
+}
+
+// step is one program of a command of several.
+type step struct {
+	argv  []string
+	line  string
+	env   []string
+	check bool // its exit code is reported and fails nothing (forge doctor exits 1 when a harness is missing)
 }
 
 // New returns a Runner.
@@ -212,6 +255,9 @@ func New(opts Options) *Runner {
 	if opts.Throttle <= 0 {
 		opts.Throttle = 100 * time.Millisecond
 	}
+	if opts.Idle <= 0 {
+		opts.Idle = 3 * time.Second
+	}
 	if opts.Publish == nil {
 		opts.Publish = func(string, any) {}
 	}
@@ -227,6 +273,9 @@ func (r *Runner) ReadOnly() bool { return r.opts.ReadOnly }
 // Prepare checks a request, builds its command and keeps it for Start. Nothing runs. The answer is the
 // command as the dialog shows it; its topic carries the same.
 func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
+	if kind, ok := harnessKind(body); ok {
+		return r.prepareHarness(kind, body)
+	}
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
 	}
@@ -276,7 +325,11 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	if built.gate != "" {
 		c.gate = run.Dir + "\x00" + built.gate
 	}
+	return r.keep(c)
+}
 
+// keep holds a prepared command for Start, and sends its state.
+func (r *Runner) keep(c *command) (State, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
@@ -307,123 +360,311 @@ func (r *Runner) Get(id string) (State, bool) {
 }
 
 // Start runs a prepared command, once. It returns as soon as the process started; its topic follows it.
-func (r *Runner) Start(id string) (State, error) {
+// An update whose harness is in use is refused (InUse): StartWhenIdle waits instead.
+func (r *Runner) Start(id string) (State, error) { return r.start(id, false) }
+
+// StartWhenIdle is Start for an update that waits: while anything uses its harness, the command waits,
+// and it runs once nothing does. Every other command starts at once, as with Start.
+func (r *Runner) StartWhenIdle(id string) (State, error) { return r.start(id, true) }
+
+func (r *Runner) start(id string, wait bool) (State, error) {
 	r.mu.Lock()
 	c, ok := r.commands[id]
 	if !ok || r.expired(c) {
 		r.mu.Unlock()
 		return State{}, ErrUnknown
 	}
+	if err := r.startable(c); err != nil {
+		state := c.snapshot(r.opts.ReadOnly)
+		r.mu.Unlock()
+		return state, err
+	}
+	idle := c.idle && r.opts.Harnesses != nil
+	r.mu.Unlock()
+	if idle {
+		// Outside the lock: it reads forge's data, which can take a moment.
+		uses, err := r.opts.Harnesses.InUse(context.Background(), c.harness)
+		switch {
+		case err != nil && !wait:
+			return r.snapshotOf(c), fmt.Errorf("cannot tell whether %s is in use, so it does not start: %w", c.harness, err)
+		case len(uses) > 0 && !wait:
+			return r.snapshotOf(c), &InUse{Uses: uses}
+		case err != nil || len(uses) > 0:
+			if err != nil {
+				uses = []string{"forge's data, which cannot be read now"}
+			}
+			return r.waitIdle(c, uses)
+		}
+	}
+	r.mu.Lock()
+	if err := r.startable(c); err != nil { // it may have started while the lock was free
+		state := c.snapshot(r.opts.ReadOnly)
+		r.mu.Unlock()
+		return state, err
+	}
+	r.begin(c, true)
+	r.mu.Unlock()
+	return r.launchFirst(c)
+}
+
+// startable says why a command cannot start now, if it cannot. The caller holds mu.
+func (r *Runner) startable(c *command) error {
 	switch {
 	case r.opts.ReadOnly:
-		r.mu.Unlock()
-		return c.snapshot(true), ErrReadOnly
+		return ErrReadOnly
 	case c.state != Prepared:
-		r.mu.Unlock()
-		return c.snapshot(false), ErrStarted
+		return ErrStarted
 	case r.closed:
-		r.mu.Unlock()
-		return c.snapshot(false), errors.New("the app is stopping")
+		return errors.New("the app is stopping")
 	case c.lock != "" && r.busy[c.lock]:
-		r.mu.Unlock()
-		return c.snapshot(false), ErrBusy
+		return ErrBusy
 	case c.gate != "" && !c.dryRun && !r.dryRanLocked(c.gate):
-		r.mu.Unlock()
-		return c.snapshot(false), ErrDryRunFirst
+		return ErrDryRunFirst
 	}
+	return nil
+}
+
+func (r *Runner) snapshotOf(c *command) State {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return c.snapshot(r.opts.ReadOnly)
+}
+
+// begin marks a command running and takes its lock. The caller holds mu; count adds it to the
+// commands Close waits for (a waiting command was counted when it began to wait).
+func (r *Runner) begin(c *command, count bool) {
 	if c.lock != "" {
 		r.busy[c.lock] = true
+		c.locked = true
 	}
 	c.state = Running
+	c.waits = nil
 	c.started = r.opts.Now()
-	c.done = make(chan struct{})
 	c.dirty = make(chan struct{}, 1)
-	r.running.Add(1)
-	r.mu.Unlock()
+	if count {
+		r.running.Add(1)
+	}
+}
 
-	cmd := exec.Command(c.argv[0], c.argv[1:]...)
+// launchFirst starts a command's first process, and follows it.
+func (r *Runner) launchFirst(c *command) (State, error) {
+	if err := r.launch(c); err != nil {
+		r.finish(c, nil, Error, err.Error())
+		return r.snapshotOf(c), nil
+	}
+	state := r.snapshotOf(c)
+	r.opts.Publish(Topic(c.id), state)
+	go r.follow(c)
+	return state, nil
+}
+
+// launch starts the process of the command's current step: as an argument list, never through a
+// shell, in a process group of its own.
+func (r *Runner) launch(c *command) error {
+	argv, env := c.argv, r.opts.Env
+	if c.steps != nil {
+		argv = c.steps[c.step].argv
+		env = append(append([]string{}, env...), c.steps[c.step].env...) // the last value of a name wins
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = r.opts.Dir
-	cmd.Env = r.opts.Env
+	cmd.Env = env
 	if c.stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.stdin)
 	}
 	cmd.Stdout = &stream{r: r, c: c, name: "out"}
 	cmd.Stderr = &stream{r: r, c: c, name: "err"}
-	// A child that keeps the output open after forge exited does not hold the command up.
+	// A child that keeps the output open after its program exited does not hold the command up.
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	if err := cmd.Start(); err != nil {
-		r.finish(c, nil, Error, "cannot run forge: "+err.Error())
-		state, _ := r.Get(id)
-		return state, nil
+		return fmt.Errorf("cannot run %s: %w", programName(argv[0]), err)
 	}
-	r.mu.Lock()
-	c.cmd = cmd
-	state := c.snapshot(false)
-	stopping := r.closed // Close began while it started, and did not see it
-	c.stopping = stopping
-	r.mu.Unlock()
-	r.opts.Publish(Topic(c.id), state)
-	go r.wait(c, cmd)
-	if stopping {
-		go proc.Stop(cmd, c.done, r.opts.Grace)
-	}
-	return state, nil
-}
-
-// wait follows a started command to its end: it sends its output as it comes, at most once per
-// Throttle, and stops it when its time runs out.
-func (r *Runner) wait(c *command, cmd *exec.Cmd) {
-	waited := make(chan error, 1)
+	done, waited := make(chan struct{}), make(chan error, 1)
 	go func() {
 		waited <- cmd.Wait()
-		close(c.done)
+		close(done)
 	}()
+	r.mu.Lock()
+	c.cmd, c.done, c.waited = cmd, done, waited
+	stopping := r.closed // Close began while it started, and did not see it
+	c.stopping = c.stopping || stopping
+	r.mu.Unlock()
+	if stopping {
+		go proc.Stop(cmd, done, r.opts.Grace)
+	}
+	return nil
+}
+
+// follow follows a started command to its end, step after step: it sends its output as it comes, at
+// most once per Throttle, and stops it when its time runs out. A step that fails ends the command,
+// unless it is a check.
+func (r *Runner) follow(c *command) {
 	timer := time.NewTimer(c.timeout)
 	defer timer.Stop()
 	timedOut := false
-	var last time.Time
 	for {
-		select {
-		case <-c.dirty:
-			if wait := r.opts.Throttle - time.Since(last); wait > 0 {
-				select {
-				case <-time.After(wait):
-				case <-c.done:
+		r.mu.Lock()
+		cmd, done, waited := c.cmd, c.done, c.waited
+		r.mu.Unlock()
+		var last time.Time
+	watch:
+		for {
+			select {
+			case <-c.dirty:
+				if wait := r.opts.Throttle - time.Since(last); wait > 0 {
+					select {
+					case <-time.After(wait):
+					case <-done:
+					}
 				}
+				last = time.Now()
+				r.publish(c)
+				continue
+			case <-timer.C:
+				timedOut = true
+				proc.Stop(cmd, done, r.opts.Grace)
+			case <-done:
 			}
-			last = time.Now()
-			r.publish(c)
-			continue
-		case <-timer.C:
-			timedOut = true
-			proc.Stop(cmd, c.done, r.opts.Grace)
-		case <-c.done:
+			break watch
 		}
-		break
-	}
-	<-c.done
-	<-waited
-	r.mu.Lock()
-	stopped := c.stopping
-	r.mu.Unlock()
-	switch {
-	case timedOut:
-		r.finish(c, nil, Timeout, fmt.Sprintf("it ran longer than %s and was stopped; it may have partly completed: "+
-			"reload to see what changed", c.timeout.Round(time.Second)))
-	case stopped:
-		r.finish(c, nil, Stopped, "the app stopped while it ran; it may have partly completed")
-	default:
+		<-done
+		<-waited
+		r.mu.Lock()
+		stopped := c.stopping
+		r.mu.Unlock()
+		switch {
+		case timedOut:
+			r.finish(c, nil, Timeout, fmt.Sprintf("it ran longer than %s and was stopped; it may have partly completed: "+
+				"reload to see what changed", c.timeout.Round(time.Second)))
+			return
+		case stopped:
+			r.finish(c, nil, Stopped, "the app stopped while it ran; it may have partly completed")
+			return
+		}
 		code := -1
 		if cmd.ProcessState != nil {
 			code = cmd.ProcessState.ExitCode()
 		}
-		state := Done
-		if code != 0 {
-			state = Failed
+		check := c.steps != nil && c.steps[c.step].check
+		if code != 0 && !check {
+			r.finish(c, &code, Failed, "")
+			return
 		}
-		r.finish(c, &code, state, "")
+		if c.steps == nil || c.step+1 == len(c.steps) {
+			zero := 0
+			r.finish(c, &zero, Done, "")
+			return
+		}
+		r.mu.Lock()
+		c.step++
+		line := c.steps[c.step].line
+		c.output = append(c.output, segment{stream: "step", data: []byte(line)})
+		c.size += len(line)
+		r.mu.Unlock()
+		if err := r.launch(c); err != nil {
+			r.finish(c, nil, Error, err.Error())
+			return
+		}
+		r.publish(c)
 	}
+}
+
+// waitIdle makes a confirmed update wait until nothing uses its harness.
+func (r *Runner) waitIdle(c *command, uses []string) (State, error) {
+	r.mu.Lock()
+	if err := r.startable(c); err != nil && !errors.Is(err, ErrBusy) {
+		state := c.snapshot(r.opts.ReadOnly)
+		r.mu.Unlock()
+		return state, err
+	}
+	c.state = Waiting
+	c.waits = uses
+	c.started = time.Time{}
+	cancel, stood := make(chan struct{}), make(chan struct{})
+	c.cancel, c.stood = cancel, stood
+	r.running.Add(1)
+	state := c.snapshot(r.opts.ReadOnly)
+	r.mu.Unlock()
+	r.opts.Publish(Topic(c.id), state)
+	go func() {
+		defer close(stood)
+		r.waiter(c, cancel)
+	}()
+	return state, nil
+}
+
+// waiter asks every Idle whether the harness is still in use, and starts the command once it is not
+// (and no other command holds its lock). Cancel and Close close cancel.
+func (r *Runner) waiter(c *command, cancel <-chan struct{}) {
+	ticker := time.NewTicker(r.opts.Idle)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-cancel:
+			r.mu.Lock()
+			closed := r.closed
+			r.mu.Unlock()
+			detail := "cancelled before it ran"
+			if closed {
+				detail = "the app stopped before it ran"
+			}
+			r.finish(c, nil, Stopped, detail)
+			return
+		case <-ticker.C:
+		}
+		uses, err := r.opts.Harnesses.InUse(context.Background(), c.harness)
+		if err != nil {
+			uses = []string{"forge's data, which cannot be read now"}
+		}
+		r.mu.Lock()
+		if len(uses) == 0 && !(c.lock != "" && r.busy[c.lock]) && !r.closed && c.state == Waiting {
+			c.cancel = nil // too late to cancel
+			r.begin(c, false)
+			r.mu.Unlock()
+			_, _ = r.launchFirst(c)
+			return
+		}
+		if len(uses) == 0 {
+			uses = []string{"another command on " + c.harness}
+		}
+		changed := !slices.Equal(uses, c.waits)
+		c.waits = uses
+		state := c.snapshot(r.opts.ReadOnly)
+		r.mu.Unlock()
+		if changed {
+			r.opts.Publish(Topic(c.id), state)
+		}
+	}
+}
+
+// Cancel stops a command that waits, before it ran, and answers its end.
+func (r *Runner) Cancel(id string) (State, error) {
+	r.mu.Lock()
+	c, ok := r.commands[id]
+	if !ok {
+		r.mu.Unlock()
+		return State{}, ErrUnknown
+	}
+	if c.state != Waiting || c.cancel == nil {
+		state := c.snapshot(r.opts.ReadOnly)
+		r.mu.Unlock()
+		return state, ErrNotWaiting
+	}
+	close(c.cancel)
+	c.cancel = nil
+	stood := c.stood
+	r.mu.Unlock()
+	select {
+	case <-stood:
+	case <-time.After(5 * time.Second):
+	}
+	return r.snapshotOf(c), nil
+}
+
+func programName(path string) string {
+	name := filepath.Base(path)
+	return strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".cmd")
 }
 
 // finish records a command's end: its state, the dry run it stands for, the log and the topics.
@@ -434,8 +675,10 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	c.ended = r.opts.Now()
 	c.cmd = nil
 	c.state = state
-	if c.lock != "" {
+	c.waits = nil
+	if c.locked {
 		delete(r.busy, c.lock)
+		c.locked = false
 	}
 	if c.gate != "" && c.dryRun && c.state == Done {
 		r.dryRuns[c.gate] = c.ended
@@ -448,11 +691,18 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 
 	r.opts.Publish(Topic(c.id), snapshot)
 	if r.opts.Log != nil {
+		started := c.started
+		if started.IsZero() {
+			started = c.ended // it never ran: cancelled while it waited
+		}
 		r.opts.Log.Add(Entry{
-			At: c.started.UnixMilli(), ID: c.id, Kind: c.kind, Run: c.run.Key, Task: c.task, Line: c.line,
-			State: c.state, Exit: exit, Millis: c.ended.Sub(c.started).Milliseconds(),
+			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: c.run.Key, Task: c.task, Line: c.line,
+			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(),
 		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
+	}
+	if c.harness != "" && r.opts.Harnesses != nil {
+		r.opts.Harnesses.Ended(c.kind, c.harness, snapshot)
 	}
 	r.running.Done()
 }
@@ -477,6 +727,10 @@ func (r *Runner) Close() {
 		if c.state == Running && c.cmd != nil {
 			c.stopping = true
 			running = append(running, c)
+		}
+		if c.state == Waiting && c.cancel != nil {
+			close(c.cancel)
+			c.cancel = nil
 		}
 	}
 	r.mu.Unlock()
@@ -549,6 +803,10 @@ func (c *command) snapshot(readOnly bool) State {
 		State: c.state, Exit: c.exit, Dropped: c.dropped, Detail: c.detail, Prepared: c.prepared.UnixMilli(),
 		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: c.gate != "" && !c.dryRun,
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
+		Harness: c.harness, Step: c.step, WaitsFor: c.waits,
+	}
+	for _, s := range c.steps {
+		state.Steps = append(state.Steps, s.line)
 	}
 	if !c.started.IsZero() {
 		state.Started = c.started.UnixMilli()

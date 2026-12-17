@@ -4,9 +4,13 @@
 
 export class RequestError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly code?: string // the answer's "error": "in use", "busy", "read-only"...
+  readonly body?: unknown // the whole answer, for what a refusal names (an update's "uses")
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message)
     this.status = status
+    this.code = code
+    this.body = body
   }
 }
 
@@ -26,7 +30,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!response.ok) {
     const detail = (data as { detail?: string; error?: string } | null) ?? null
-    throw new RequestError(response.status, detail?.detail || detail?.error || `${method} ${path}: ${response.status}`)
+    throw new RequestError(response.status, detail?.detail || detail?.error || `${method} ${path}: ${response.status}`, detail?.error, data)
   }
   return data as T
 }

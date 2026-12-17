@@ -9,6 +9,7 @@ type Values = Record<string, unknown>
 
 export class PrefsStore {
   loaded = false // the app's settings have arrived (or could not be read: then the defaults stand)
+  failed = false // they could not be read
   private values: Values = {}
   private listeners = new Set<() => void>()
   private readonly save: (key: string, value: unknown) => Promise<unknown>
@@ -43,6 +44,7 @@ export class PrefsStore {
   giveUp() {
     if (this.loaded) return
     this.loaded = true
+    this.failed = true
     this.notify()
   }
 

@@ -125,6 +125,10 @@ class DashAppTests(unittest.TestCase):
                         XDG_DATA_HOME=str(self.tmp / 'data'), FORGE_DASH_BROWSER='off', FORGE_DASH_PORT='0',
                         FORGE_DASH_BIN=real_program())
         self.env.pop('FORGE_DASH_FORGE', None)
+        # No update checks from a test: they would ask npm and GitHub about the harnesses found here.
+        settings = self.tmp / 'config' / 'forge' / 'dash'
+        settings.mkdir(parents=True)
+        (settings / 'prefs.json').write_text(json.dumps({'harnesses.checks': 'off'}), encoding='utf-8')
         self.addCleanup(self.dash, 'stop')
 
     def dash(self, *args):

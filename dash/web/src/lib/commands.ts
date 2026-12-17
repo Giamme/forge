@@ -33,11 +33,17 @@ export type CommandRequest =
   | { kind: 'control.done'; run: string; task: string; evidence: string }
   | { kind: 'runs.rm'; run: string; dry_run?: boolean; archive?: boolean; worktrees?: boolean; branches?: boolean }
   | { kind: 'handoff.note'; run: string; text: string }
+  // No run: the models every run uses, and the agent harnesses on this machine.
+  | { kind: 'profile.use'; name: string }
+  | { kind: 'harness.update'; harness: string }
+  | { kind: 'harness.install'; harness: string; channel: string }
+  | { kind: 'harness.link' }
 
-export type CommandStatus = 'prepared' | 'running' | 'done' | 'failed' | 'timeout' | 'stopped' | 'error'
+// waiting: an update that was confirmed and runs once nothing uses its harness.
+export type CommandStatus = 'prepared' | 'waiting' | 'running' | 'done' | 'failed' | 'timeout' | 'stopped' | 'error'
 
 export interface OutputSegment {
-  stream: 'out' | 'err'
+  stream: 'out' | 'err' | 'step' // step: the next step of a command of several starts; its line is the text
   text: string
 }
 
@@ -47,7 +53,11 @@ export interface CommandState {
   kind: string
   run?: string
   task?: string
-  line: string // what runs, quoted for a shell: the dialog's "Will run"
+  line: string // what runs, quoted for a shell: the dialog's "Will run" (a command of several steps: one line each)
+  harness?: string // the agent harness a harness command is about
+  steps?: string[] // a command of several steps: their lines, each run once the one before ended well
+  step?: number // the step running now, from 0
+  waits_for?: string[] // a waiting update: the sessions and agents it waits for
   input?: string // what it reads on its standard input (an answer, a message)
   copy: string // line ready to paste in a terminal, with its input piped in
   state: CommandStatus
@@ -81,12 +91,24 @@ export function prepareCommand(request: CommandRequest): Promise<CommandState> {
   return api.post<CommandState>('/app/commands', request)
 }
 
-export function runCommand(id: string): Promise<CommandState> {
-  return api.post<CommandState>(`/app/commands/${encodeURIComponent(id)}/run`, {})
+// runCommand runs a prepared command. whenIdle: an update of a harness something uses waits until
+// nothing does (state waiting) instead of being refused with 409 "in use".
+export function runCommand(id: string, whenIdle = false): Promise<CommandState> {
+  return api.post<CommandState>(`/app/commands/${encodeURIComponent(id)}/run${whenIdle ? '?when=idle' : ''}`, {})
+}
+
+// cancelCommand stops a waiting update before it ran; the answer is its end (stopped).
+export function cancelCommand(id: string): Promise<CommandState> {
+  return api.post<CommandState>(`/app/commands/${encodeURIComponent(id)}/cancel`, {})
 }
 
 export function ended(state: CommandState | undefined): boolean {
-  return !!state && state.state !== 'prepared' && state.state !== 'running'
+  return !!state && state.state !== 'prepared' && state.state !== 'running' && state.state !== 'waiting'
+}
+
+// lines are what a command runs, one per step.
+export function linesOf(state: CommandState): string[] {
+  return state.steps?.length ? state.steps : [state.line]
 }
 
 export function succeeded(state: CommandState | undefined): boolean {
@@ -114,11 +136,13 @@ export function outcome(state: CommandState): string {
     case 'timeout':
       return 'Stopped: it ran too long'
     case 'stopped':
-      return 'Stopped: the app stopped'
+      return state.started ? 'Stopped: the app stopped' : 'Not run'
     case 'error':
       return 'Did not start'
     case 'running':
-      return 'Running'
+      return state.steps && state.steps.length > 1 ? `Running: step ${(state.step ?? 0) + 1} of ${state.steps.length}` : 'Running'
+    case 'waiting':
+      return 'Waiting: it runs once nothing uses it'
   }
   return 'Not run yet'
 }

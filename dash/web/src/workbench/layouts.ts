@@ -57,10 +57,13 @@ export const LAYOUTS: LayoutDef[] = [
   {
     id: 'harnesses',
     name: 'Harnesses',
-    docks: { right: ['skills', 'agents'] },
+    docks: { right: ['harness', 'skills', 'agents'] },
     build(api) {
       add(api, 'harnesses')
-      add(api, 'models', { referencePanel: 'harnesses', direction: 'below' })
+      add(api, 'marketplace', { referencePanel: 'harnesses', direction: 'within' }, { inactive: true })
+      add(api, 'harness-use', { referencePanel: 'harnesses', direction: 'below' })
+      add(api, 'harness-history', { referencePanel: 'harness-use', direction: 'right' })
+      add(api, 'harness-settings', { referencePanel: 'harness-history', direction: 'within' }, { inactive: true })
     },
   },
 ]

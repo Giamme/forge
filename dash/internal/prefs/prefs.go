@@ -73,6 +73,18 @@ func (s *Store) All() map[string]json.RawMessage {
 	return out
 }
 
+// String is a setting that holds a JSON string; "" when it is not set or not a string.
+func (s *Store) String(key string) string {
+	s.mu.Lock()
+	raw, ok := s.values[key]
+	s.mu.Unlock()
+	var value string
+	if !ok || json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
 // Set stores value, which must be JSON, under key.
 func (s *Store) Set(key string, value []byte) error {
 	if !keyPattern.MatchString(key) {

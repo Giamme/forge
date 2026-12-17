@@ -1,13 +1,15 @@
 // The page: the live connection and the settings around the desk (header, rail, workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
-// page that says what to do takes the rail's and the workbench's place (ForgeStates).
+// page that says what to do takes the rail's and the workbench's place (ForgeStates). The first time
+// the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
 import { working as isWorking, waitingOnYou } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
-import { PrefsProvider, PrefsStore, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
@@ -16,6 +18,7 @@ import { BlockedPage, DataBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { match } from '@/workbench/keys'
 import { Rail } from '@/workbench/Rail'
+import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
 import { Workbench } from '@/workbench/Workbench'
@@ -64,6 +67,7 @@ function LoadedDesk() {
   const connection = useSocketState()
   const runs = useRuns()
   const blocker = blockerOf(status)
+  const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
   // Counted from the live run list while the data server is up; unknown otherwise.
   const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
   const working = list?.filter(isWorking).length
@@ -91,6 +95,15 @@ function LoadedDesk() {
   }, [store])
 
   useEffect(() => () => store.detach(), [store])
+
+  // Not when the settings could not be read: the setup would come back on every load.
+  if (!setupDone && !blocker && !prefs.failed) {
+    return (
+      <WorkbenchProvider store={store}>
+        <SetupPage />
+      </WorkbenchProvider>
+    )
+  }
 
   return (
     <WorkbenchProvider store={store}>

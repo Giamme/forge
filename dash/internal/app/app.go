@@ -3,6 +3,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,9 +27,11 @@ import (
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/live"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
+	"github.com/Giamme/forge/dash/internal/proc"
 	"github.com/Giamme/forge/dash/internal/server"
 	"github.com/Giamme/forge/dash/internal/term"
 	"github.com/Giamme/forge/dash/web"
@@ -114,18 +119,39 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 
+	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
+	catalogue, err := harness.LoadCatalogue()
+	if err != nil {
+		return err
+	}
+
 	// The terminals live in this process, and end with it.
 	var terminals *term.Manager
 	terminals = term.NewManager(term.Options{
-		ReadOnly: cfg.ReadOnly, Home: home, Version: buildinfo.Version(),
+		ReadOnly: cfg.ReadOnly, Home: home, Version: buildinfo.Version(), Harness: catalogue.HarnessOf,
 		OnChange: func(list []term.Info) {
 			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
 		},
 	})
 	hub.Publish("terminals", server.Terminals(terminals))
 
-	// Every change the app makes is a forge command the user saw first.
-	commandLog, commands := commandRunner(cfg, found, home, hub, fetch)
+	// The agent harnesses on this machine, and their updates. Installing, updating and linking one are
+	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
+	stateDir := stateFolder(cfg)
+	var commands *command.Runner
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, func(id string) error {
+		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
+		state, err := commands.Prepare(ctx, body)
+		if err != nil {
+			return err
+		}
+		_, err = commands.StartWhenIdle(state.ID)
+		return err
+	})
+
+	// Every change the app makes is a command the user saw first.
+	var commandLog *command.Log
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -145,14 +171,21 @@ func Run(ctx context.Context, cfg Config) error {
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
 				"pid": os.Getpid(), "read_only": cfg.ReadOnly}
 		},
-		Status:     func() any { return current() },
-		Data:       supervisor.Target,
-		Shutdown:   stop,
-		Hub:        hub,
-		Prefs:      settings,
+		Status:   func() any { return current() },
+		Data:     supervisor.Target,
+		Shutdown: stop,
+		Hub:      hub,
+		Prefs:    settings,
+		OnPref: func(key string) {
+			if strings.HasPrefix(key, "harnesses.") {
+				harnesses.SettingsChanged()
+			}
+		},
 		Terminals:  terminals,
 		Commands:   commands,
 		CommandLog: commandLog,
+		Harnesses:  harnesses,
+		Setup:      setupReader(found),
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -161,10 +194,14 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(2)
+	running.Add(3)
 	go func() {
 		defer running.Done()
 		supervisor.Run(ctx)
+	}()
+	go func() {
+		defer running.Done()
+		harnesses.Run(ctx) // looks at the machine at once, then checks for updates as the settings say
 	}()
 	go func() {
 		defer running.Done()
@@ -214,13 +251,18 @@ func openPrefs(path string, logger *log.Logger) (*prefs.Store, error) {
 	return store, nil
 }
 
-// commandRunner is the runner of the app's forge commands, and its log in the state folder.
-func commandRunner(cfg Config, found forgefind.Result, home string, hub *server.Hub,
-	fetch func(context.Context, string) ([]byte, error)) (*command.Log, *command.Runner) {
-	stateDir := cfg.StateDir
-	if stateDir == "" {
-		stateDir, _ = paths.StateDir()
+// stateFolder is where the app keeps what it remembers: the flag's folder, else the user's.
+func stateFolder(cfg Config) string {
+	if cfg.StateDir != "" {
+		return cfg.StateDir
 	}
+	dir, _ := paths.StateDir()
+	return dir
+}
+
+// commandRunner is the runner of the app's commands, and its log in the state folder.
+func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
+	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -228,7 +270,7 @@ func commandRunner(cfg Config, found forgefind.Result, home string, hub *server.
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
 		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locate: locateRun(fetch),
-		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog,
+		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses,
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -239,6 +281,155 @@ func commandRunner(cfg Config, found forgefind.Result, home string, hub *server.
 		opts.Unavailable = "forge was not found"
 	}
 	return commandLog, command.New(opts)
+}
+
+// harnessManager is the app's view of the agent harnesses: discovery, which agrees with forge doctor;
+// update checks through each one's own channel; the plans of the commands that change them.
+func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
+	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
+	autoUpdate func(string) error) *harness.Manager {
+	var doctor func(context.Context) (string, error)
+	if reader, ok := newForgeReader(found); ok {
+		doctor = func(ctx context.Context) (string, error) { return reader.read(ctx, ReadTimeout, "doctor") }
+	}
+	return harness.NewManager(harness.Options{
+		Catalogue:  catalogue,
+		System:     harness.HostSystem(found.Root, doctor),
+		Checker:    harness.NewChecker("forge-dash/" + buildinfo.Version()),
+		StateDir:   stateDir,
+		Publish:    hub.Publish,
+		Setting:    settings.String,
+		Sessions:   func() []harness.Use { return harnessSessions(terminals.List()) },
+		Fetch:      fetch,
+		Forge:      found.State == forgefind.Found,
+		ReadOnly:   cfg.ReadOnly,
+		AutoUpdate: autoUpdate,
+	})
+}
+
+// setupReader reads forge's setup for the first launch, or says why it cannot.
+func setupReader(found forgefind.Result) func(context.Context) (any, error) {
+	reader, ok := newForgeReader(found)
+	if !ok {
+		why := "forge was not found"
+		if found.State == forgefind.TooOld {
+			why = fmt.Sprintf("forge %s is older than %s, the oldest this app supports", found.Version, found.MinVersion)
+		}
+		return func(context.Context) (any, error) { return nil, errors.New(why) }
+	}
+	return reader.setup
+}
+
+// harnessSessions are the terminal sessions running a harness now: an update of it waits for them.
+func harnessSessions(list []term.Info) []harness.Use {
+	uses := []harness.Use{}
+	for _, info := range list {
+		if info.Harness == "" || !info.Running {
+			continue
+		}
+		uses = append(uses, harness.Use{Harness: info.Harness, Kind: "session", Title: info.Title, Detail: info.Dir,
+			Since: info.Started.UnixMilli(), Session: info.ID})
+	}
+	return uses
+}
+
+// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show).
+const ReadTimeout = 30 * time.Second
+
+// forgeReader runs forge commands that only read and change nothing, so they need no confirm: forge
+// doctor's harness table, forge setup show. Every change is a command of the runner instead.
+type forgeReader struct {
+	program []string
+	env     []string
+}
+
+func newForgeReader(found forgefind.Result) (forgeReader, bool) {
+	if found.State != forgefind.Found {
+		return forgeReader{}, false
+	}
+	program, _ := command.Program(found.Root, runtime.GOOS, exec.LookPath, os.Getenv)
+	return forgeReader{program: program, env: dataserver.ForgeEnv(os.Environ())}, true
+}
+
+// read runs `forge ARGS...` and answers what it printed on its standard output, and how it exited.
+func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
+	cmd := exec.Command(f.program[0], append(slices.Clone(f.program[1:]), args...)...)
+	cmd.Env = f.env
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	proc.Group(cmd)
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan struct{})
+	var err error
+	go func() {
+		err = cmd.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return out.String(), err
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	proc.Stop(cmd, done, 2*time.Second)
+	<-done
+	return out.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
+}
+
+// readJSON runs a forge command that prints JSON, and answers it.
+func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
+	out, err := f.read(ctx, ReadTimeout, args...)
+	if !json.Valid([]byte(out)) {
+		if err == nil {
+			err = errors.New("its answer is not JSON")
+		}
+		return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
+	}
+	return json.RawMessage(out), nil
+}
+
+// setup is what the first launch shows of forge's setup: its answers (forge setup show --json) and the
+// model profiles a run can use, each with its routing (forge config profile list and show --json).
+func (f forgeReader) setup(ctx context.Context) (any, error) {
+	show, err := f.readJSON(ctx, "setup", "show", "--json")
+	if err != nil {
+		return nil, err
+	}
+	list, err := f.readJSON(ctx, "config", "profile", "list", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var profiles struct {
+		Default  json.RawMessage              `json:"default"`
+		Profiles []map[string]json.RawMessage `json:"profiles"`
+	}
+	if err := json.Unmarshal(list, &profiles); err != nil {
+		return nil, fmt.Errorf("forge config profile list: %w", err)
+	}
+	var wg sync.WaitGroup
+	for _, profile := range profiles.Profiles {
+		var name string
+		if json.Unmarshal(profile["name"], &name) != nil || name == "" {
+			continue
+		}
+		wg.Add(1)
+		go func(profile map[string]json.RawMessage) {
+			defer wg.Done()
+			shown, err := f.readJSON(ctx, "config", "profile", "show", name, "--json")
+			var body struct {
+				Body json.RawMessage `json:"body"`
+			}
+			if err == nil && json.Unmarshal(shown, &body) == nil && body.Body != nil {
+				profile["body"] = body.Body
+			}
+		}(profile)
+	}
+	wg.Wait()
+	return map[string]any{"setup": show, "profiles": profiles}, nil
 }
 
 // locateRun finds a run's folder in forge's run list, as forge-ui reads it.

@@ -160,3 +160,22 @@ func TestAPageThatMissedTheStartAsksTheProgramToDrawAgain(t *testing.T) {
 	}
 	p.waitFor("redraw-42")
 }
+
+func TestASessionThatRunsAHarnessSaysWhichOne(t *testing.T) {
+	var asked []string
+	m := newTestManager(t, Options{Harness: func(path string) string {
+		asked = append(asked, path)
+		if strings.HasSuffix(path, "/sh") {
+			return "codex"
+		}
+		return ""
+	}})
+	s := open(t, m, OpenRequest{Command: []string{"sh", "-c", "sleep 30"}})
+	if info := s.Info(); info.Harness != "codex" || len(asked) != 1 || !strings.HasPrefix(asked[0], "/") {
+		t.Errorf("info %+v, asked about %v (the path PATH found)", info, asked)
+	}
+	other := open(t, m, OpenRequest{Command: []string{"/bin/sleep", "30"}})
+	if info := other.Info(); info.Harness != "" {
+		t.Errorf("a program that is no harness: %+v", info)
+	}
+}

@@ -7,6 +7,7 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/term"
 )
@@ -49,12 +51,17 @@ type Options struct {
 	Data     func() (int, bool) // the data server's port, and whether it is up, for /api/
 	Shutdown func()             // POST /app/shutdown
 	Hub      *Hub
-	Prefs    *prefs.Store // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
+	Prefs    *prefs.Store     // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
+	OnPref   func(key string) // told each setting the page changed, once it is saved
 	// Terminals serves /app/terminals (terminals.go); the app publishes its list on the "terminals" topic.
 	Terminals *term.Manager
 	// Commands serves /app/commands (commands.go): every change the app makes. CommandLog is its log.
 	Commands   *command.Runner
 	CommandLog *command.Log
+	// Harnesses serves /app/harnesses (harnesses.go): the agent harnesses on this machine.
+	Harnesses *harness.Manager
+	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
+	Setup func(context.Context) (any, error)
 }
 
 // Server routes and guards every request.
@@ -97,8 +104,30 @@ func New(opts Options) *Server {
 	if opts.Commands != nil {
 		s.mux.HandleFunc("POST /app/commands", s.prepareCommand)
 		s.mux.HandleFunc("POST /app/commands/{id}/run", s.runCommand)
+		s.mux.HandleFunc("POST /app/commands/{id}/cancel", s.cancelCommand)
 		s.mux.HandleFunc("GET /app/commands/{id}", s.getCommand)
 		s.mux.HandleFunc("GET /app/commands", s.listCommands)
+	}
+	if opts.Setup != nil {
+		s.mux.HandleFunc("GET /app/setup", func(w http.ResponseWriter, r *http.Request) {
+			setup, err := opts.Setup(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable", "detail": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, setup)
+		})
+	}
+	if opts.Harnesses != nil {
+		s.mux.HandleFunc("GET /app/harnesses", s.harnessReport)
+		s.mux.HandleFunc("POST /app/harnesses/scan", s.scanHarnesses)
+		s.mux.HandleFunc("POST /app/harnesses/check", s.checkHarnesses)
+		s.mux.HandleFunc("GET /app/harnesses/catalogue", s.harnessCatalogue)
+		s.mux.HandleFunc("GET /app/harnesses/usage", s.harnessUsage)
+		s.mux.HandleFunc("GET /app/harnesses/history", s.harnessHistory)
+		if opts.Terminals != nil {
+			s.mux.HandleFunc("POST /app/harnesses/{id}/sessions", s.openHarness)
+		}
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
@@ -288,6 +317,9 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request) {
 	all := s.opts.Prefs.All()
 	if s.opts.Hub != nil {
 		s.opts.Hub.Publish("prefs", all)
+	}
+	if s.opts.OnPref != nil {
+		s.opts.OnPref(key)
 	}
 	writeJSON(w, http.StatusOK, all)
 }

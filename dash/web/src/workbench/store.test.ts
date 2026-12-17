@@ -216,11 +216,11 @@ describe('keyboard commands', () => {
 
   it('move the active panel to the next group in a direction', () => {
     const { store, api } = mount({ 'layout.current': 'harnesses' })
-    api.getPanel('models')!.api.setActive()
+    api.getPanel('harness-use')!.api.setActive()
     store.run({ kind: 'move', direction: 'up' })
     // jsdom lays nothing out, so dockview finds no group above: the panel splits its own group
     // instead when it shares one, and stays put when it is alone.
-    expect(api.getPanel('models')).toBeDefined()
+    expect(api.getPanel('harness-use')).toBeDefined()
   })
 
   it('do nothing without a dock', () => {

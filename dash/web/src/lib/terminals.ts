@@ -13,6 +13,7 @@ export interface TerminalInfo {
   title: string
   command: string[]
   dir: string
+  harness?: string // the agent harness it runs, when it runs one (codex, claude...)
   opener: string // "you": opened from a page
   cols: number
   rows: number
@@ -45,6 +46,31 @@ export function openTerminal(request: OpenTerminal = {}): Promise<TerminalInfo> 
 
 export function closeTerminal(id: string): Promise<unknown> {
   return api.delete(`/app/terminals/${encodeURIComponent(id)}`)
+}
+
+// showTerminal asks the Terminals panel to show a terminal in its focused pane: another panel opened
+// it, or lists it. The panel takes the request once it is open and the terminal is on its list.
+const SHOW = 'forge:show-terminal'
+let wanted: string | null = null
+
+export function showTerminal(id: string) {
+  wanted = id
+  window.dispatchEvent(new CustomEvent(SHOW, { detail: id }))
+}
+
+// wantedTerminal is the terminal last asked for and not shown yet.
+export function wantedTerminal(): string | null {
+  return wanted
+}
+
+export function terminalShown(id: string) {
+  if (wanted === id) wanted = null
+}
+
+export function onShowTerminal(listener: (id: string) => void): () => void {
+  const handle = (event: Event) => listener((event as CustomEvent<string>).detail)
+  window.addEventListener(SHOW, handle)
+  return () => window.removeEventListener(SHOW, handle)
 }
 
 // The most input one message carries (term.MaxFrame).
