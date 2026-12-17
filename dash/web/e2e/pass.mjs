@@ -98,7 +98,8 @@ writeFileSync(
 )
 
 // --- Open the app as `forge dash open` does. On Linux the launcher gives a stand-in browser the page
-// it writes, and the pass opens that page: the way a person's browser gets there. ---
+// it writes, and the pass opens that page: the way a person's browser gets there. `--tab` keeps the
+// launcher from opening a window of a Chrome it finds (the window has tests of its own). ---
 let target
 const open = ['open']
 if (linux) {
@@ -106,6 +107,7 @@ if (linux) {
   writeFileSync(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" > '${join(box, 'browser.txt')}'\n`)
   chmodSync(recorder, 0o700)
   env.BROWSER = recorder
+  open.push('--tab')
 } else {
   open.push('--no-browser')
 }
