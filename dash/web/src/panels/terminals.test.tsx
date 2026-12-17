@@ -91,7 +91,16 @@ function app(m: PanelHarness, { failure, uses = [] }: { failure?: { status: numb
   return requests
 }
 
-const tabs = () => within(screen.getByRole('tablist', { name: 'Terminals' })).queryAllByRole('tab')
+// Each terminal's key: the first button of its item (the second closes it).
+const tabs = () =>
+  within(screen.getByRole('list', { name: 'Terminals' }))
+    .queryAllByRole('listitem')
+    .map((item) => within(item).getAllByRole('button')[0])
+const tab = (name: RegExp) => {
+  const found = tabs().find((key) => name.test(key.textContent ?? ''))
+  if (!found) throw new Error(`no terminal key matches ${name}`)
+  return found
+}
 const panes = () => [...document.querySelectorAll<HTMLElement>('[data-slot="terminal-pane"]:not([hidden])')].map((pane) => pane.getAttribute('aria-label'))
 const focusedPane = () => document.querySelector('[data-slot="terminal-pane"][data-focused]')?.getAttribute('aria-label')
 
@@ -129,7 +138,7 @@ describe('Terminals', () => {
     await waitFor(() => expect(tabs()).toHaveLength(2))
     expect(requests.filter((r) => r.method === 'POST').at(-1)?.body).toEqual({ cols: 120, rows: 32 })
     expect(panes()).toEqual(['shell t2'])
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true'])
+    expect(tabs().map((key) => key.getAttribute('aria-current'))).toEqual([null, 'true'])
   })
 
   it('splits up to four, side by side, and hides one without ending it', async () => {
@@ -158,9 +167,9 @@ describe('Terminals', () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     m.event('terminals', list([info('t1'), info('t2'), info('t3')]))
     expect(panes()).toEqual(['shell t3']) // the newest, at first
-    await userEvent.click(screen.getByRole('tab', { name: /shell t1/ }))
+    await userEvent.click(tab(/shell t1/))
     expect(panes()).toEqual(['shell t1'])
-    expect(screen.getByRole('tab', { name: /shell t1/ })).toHaveAttribute('aria-selected', 'true')
+    expect(tab(/shell t1/)).toHaveAttribute('aria-current', 'true')
     await waitFor(() => expect(views.focused.at(-1)).toBe('t1'))
   })
 
@@ -179,8 +188,8 @@ describe('Terminals', () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     const requests = app(m)
     m.event('terminals', list([info('t9', { running: false, exit_code: 2, title: 'tests', command: ['make', 'test'], dir: '/src' })]))
-    expect(screen.getByRole('tab', { name: /tests/ })).toHaveTextContent('exit 2')
-    expect(screen.getByRole('tab', { name: /tests/ })).toContainHTML('ended with exit 2')
+    expect(tab(/tests/)).toHaveTextContent('exit 2')
+    expect(tab(/tests/)).toContainHTML('ended with exit 2')
     act(() => views.props.get('t9')!.onRestart())
     await waitFor(() => expect(panes()).toEqual(['tests']))
     expect(requests.find((r) => r.method === 'POST')?.body).toEqual({ cols: 120, rows: 32, command: ['make', 'test'], dir: '/src', title: 'tests' })

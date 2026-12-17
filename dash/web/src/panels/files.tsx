@@ -101,7 +101,7 @@ function RunFiles({ run }: { run: RunDetail }) {
                   type="button"
                   onClick={() => open(row.path)}
                   title={`Open the diff at ${row.path}`}
-                  className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 border-0 border-b border-rule bg-transparent px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2"
+                  className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 border-0 border-b border-rule bg-transparent px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
                 >
                   <span className="min-w-0 flex-[1_1_160px] font-mono text-[12.5px] [overflow-wrap:anywhere] text-ink">{row.path}</span>
                   <span role="img" aria-label={`${unit}: ${step} of 4`} className="inline-flex flex-none gap-0.5">

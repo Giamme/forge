@@ -26,6 +26,8 @@ import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
   FONT_SIZE_KEY,
+  SCREEN_READER_KEY,
+  isScreenReader,
   isFontSize,
   isScrollback,
   onShowTerminal,
@@ -79,6 +81,7 @@ export default function TerminalsPanel(_props: PanelProps) {
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const [fontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
   const [scrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  const [screenReader] = usePref(SCREEN_READER_KEY, false, isScreenReader)
   const [textSize] = usePref(TEXT_SIZE_KEY, 'normal', isTextSize)
   const [view, setView] = useState<View>(loadView)
   const [pending, setPending] = useState<TerminalInfo[]>([]) // opened here, not on the list yet
@@ -211,13 +214,15 @@ export default function TerminalsPanel(_props: PanelProps) {
   return (
     <div ref={measure} data-slot="terminals" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-1 border-b border-rule px-1.5">
-        <div role="tablist" aria-label="Terminals" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        {/* A list of buttons, not a tablist: each terminal has a close key beside it, which a tablist
+            may not hold, and a tab selects no panel of its own here. */}
+        <ul aria-label="Terminals" className="m-0 flex min-w-0 flex-1 list-none items-center gap-0.5 overflow-x-auto p-0">
           {sessions.map((session) => {
             const lamp = lampOf(session)
             const selected = session.id === current
             const shown = panes.includes(session.id)
             return (
-              <div
+              <li
                 key={session.id}
                 data-slot="terminal-tab"
                 data-shown={shown || undefined}
@@ -228,8 +233,7 @@ export default function TerminalsPanel(_props: PanelProps) {
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
+                  aria-current={selected ? 'true' : undefined}
                   title={`${session.title} · ${session.dir}`}
                   className="flex h-full cursor-pointer items-center gap-1.5 rounded-small pr-1 pl-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
                   onClick={() => show(session.id)}
@@ -242,15 +246,15 @@ export default function TerminalsPanel(_props: PanelProps) {
                   type="button"
                   aria-label={`Close ${session.title}`}
                   title="Close: ends the terminal and what runs in it"
-                  className="mr-0.5 grid size-5 cursor-pointer place-items-center rounded-small text-muted-foreground outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
+                  className="mr-0.5 grid size-6 cursor-pointer place-items-center rounded-small text-muted-foreground outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
                   onClick={() => end(session.id)}
                 >
                   <Icon name="close" size={12} />
                 </button>
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
         <Tip label={readOnly ? 'Read-only: no terminal opens' : 'New terminal'}>
           <Button variant="ghost" size="icon-sm" aria-label="New terminal" disabled={readOnly} onClick={() => open(false)}>
             <Icon name="plus" size={15} />
@@ -352,6 +356,7 @@ export default function TerminalsPanel(_props: PanelProps) {
                       fontSize={fontSize}
                       zoom={ZOOM[textSize]}
                       scrollback={scrollback}
+                      screenReader={screenReader}
                       searching={searching === session.id}
                       onFocus={() => {
                         const at = panes.indexOf(session.id)

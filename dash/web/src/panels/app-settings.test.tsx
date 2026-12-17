@@ -67,6 +67,7 @@ describe('the app settings', () => {
       'terminal.shell',
       'terminal.fontSize',
       'terminal.scrollback',
+      'terminal.screenReader',
       'notifications.needs-you',
       'notifications.task-failed',
       'notifications.system',
@@ -119,6 +120,14 @@ describe('the app settings', () => {
     expect(within(shell).getAllByRole('option').map((o) => o.textContent)).toEqual(['zsh (your own shell)', 'fish · /usr/bin/fish'])
     fireEvent.change(shell, { target: { value: '/usr/bin/fish' } })
     await waitFor(() => expect(h.saved.get('terminal.shell')).toBe('/usr/bin/fish'))
+  })
+
+  it('lets a screen reader read the terminals', async () => {
+    const h = await renderSettings()
+    const box = screen.getByRole('checkbox', { name: 'Read what a terminal prints to a screen reader' })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    await waitFor(() => expect(h.saved.get('terminal.screenReader')).toBe(true))
   })
 
   it('says when the shell it names is gone', async () => {

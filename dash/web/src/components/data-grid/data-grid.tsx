@@ -145,7 +145,7 @@ export function DataGrid<T extends object>({
           aria-activedescendant={index >= 0 ? rowDomId(rows[index].id) : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
-          className="w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-none"
+          className="w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
           style={{ minWidth: table.getTotalSize() }}
         >
           <colgroup>
@@ -359,7 +359,7 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
               <button
                 type="button"
                 aria-label={`${title} column`}
-                className="inline-flex size-5 flex-none items-center justify-center rounded-small text-muted-foreground opacity-60 hover:opacity-100 data-popup-open:opacity-100"
+                className="inline-flex size-6 flex-none items-center justify-center rounded-small text-muted-foreground opacity-60 hover:opacity-100 data-popup-open:opacity-100"
               />
             }
           >

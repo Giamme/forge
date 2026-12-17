@@ -77,11 +77,28 @@ function load() {
   return stageModule
 }
 
+const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/
+
 // createStage starts forge-ui's stage in host. The caller releases it (releaseStage).
 export async function createStage(host: HTMLElement, callbacks: StageCallbacks): Promise<Stage> {
   followTheme()
   const { createStage: create } = await load()
-  return create(host, callbacks)
+  // The stage asks the system about reduced motion once, as it starts (scene3d.js, before its first
+  // await), and its camera, beads and fades follow the answer. The app's own "Less motion"
+  // (html[data-motion=less], Settings) answers that question too, whatever the system says; a stage
+  // already drawn keeps its answer until its panel opens again.
+  if (document.documentElement.dataset.motion !== 'less') return create(host, callbacks)
+  const system = window.matchMedia
+  window.matchMedia = (query: string) => {
+    const list = system.call(window, query)
+    if (!REDUCED_MOTION.test(query)) return list
+    return Object.create(list, { matches: { value: true } }) as MediaQueryList
+  }
+  try {
+    return create(host, callbacks)
+  } finally {
+    window.matchMedia = system
+  }
 }
 
 // releaseStage disposes the stage, then lets go of its WebGL context at once: three.js frees what it

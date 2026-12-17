@@ -229,7 +229,7 @@ function LayoutRow({ store, layout, index }: { store: WorkbenchStore; layout: La
       aria-current={on ? 'true' : undefined}
       onClick={() => store.switchLayout(layout.id)}
       className={cn(
-        'flex min-h-[30px] cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-left text-[13px] text-ink-strong outline-none hover:bg-key-hover focus-visible:bg-key-hover',
+        'flex min-h-[30px] cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-left text-[13px] text-ink-strong outline-none hover:bg-key-hover focus-visible:bg-key-hover focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
         on && 'bg-key',
       )}
     >

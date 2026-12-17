@@ -153,7 +153,7 @@ describe('forge configuration', () => {
     expect(within(grid()).getAllByRole('row').some((r) => r.getAttribute('data-row')?.startsWith('repo.'))).toBe(false)
     const profiles = screen.getByRole('region', { name: /Profiles/ })
     expect(within(profiles).getByText('Profiles · none is the default')).toBeInTheDocument()
-    fireEvent.click(within(profiles).getByRole('button', { name: 'Use balanced by default' }))
+    fireEvent.click(within(profiles).getByRole('button', { name: 'Make default: balanced' }))
     expect(await screen.findByText('Use balanced by default?')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', name: 'balanced' }]))
   })

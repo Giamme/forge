@@ -69,7 +69,7 @@ describe('the command palette', () => {
     expect(screen.getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'true')
 
     // the header's field opens it too, and Ctrl K closes it again
-    fireEvent.click(screen.getByRole('button', { name: 'Search or run a command' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Search or run a command/ }))
     const again = await screen.findByRole('dialog', { name: 'Search or run a command' })
     fireEvent.keyDown(within(again).getByRole('combobox'), { code: 'KeyK', key: 'k', ctrlKey: true })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())

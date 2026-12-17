@@ -336,7 +336,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
                 aria-current={i === spot.file || undefined}
                 onClick={() => goFile(i)}
                 className={cn(
-                  'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2',
+                  'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
                   i === spot.file && 'bg-module-2 shadow-[inset_2px_0_0_var(--color-ink-strong)]',
                 )}
               >
@@ -362,7 +362,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
         aria-label={label}
         tabIndex={0}
         onScroll={onScroll}
-        className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--color-rule-2)]"
+        className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-offset-[-2px]"
       >
         {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
         {detail.truncated && <p className="m-0 px-3 py-1 mono-meta text-warn-ink">forge-ui cut this diff short: it reads at most 8 MiB and 300 files.</p>}

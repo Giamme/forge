@@ -99,7 +99,14 @@ export default function FinishLinePanel() {
 
 function PartKey({ part, open, onClick, children }: { part: Part; open: Part | null; onClick: (part: Part) => void; children: ReactNode }) {
   return (
-    <Button size="sm" variant="outline" aria-pressed={open === part} aria-controls={`finish-${part}`} onClick={() => onClick(part)}>
+    // aria-controls only names a part that is on the page: a closed part is not rendered.
+    <Button
+      size="sm"
+      variant="outline"
+      aria-expanded={open === part}
+      aria-controls={open === part ? `finish-${part}` : undefined}
+      onClick={() => onClick(part)}
+    >
       {children}
     </Button>
   )

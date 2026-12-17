@@ -13,6 +13,7 @@ import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
   FONT_SIZE_KEY,
+  SCREEN_READER_KEY,
   FONT_SIZES,
   isFontSize,
   isScrollback,
@@ -191,6 +192,7 @@ function Terminals() {
   const [shell, setShell] = usePref(SHELL_KEY, '', isText)
   const [fontSize, setFontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
   const [scrollback, setScrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  const [screenReader, setScreenReader] = usePref(SCREEN_READER_KEY, false, isBool)
   const [shells, setShells] = useState<Shell[] | null>(null)
   useEffect(() => {
     let live = true
@@ -254,6 +256,18 @@ function Terminals() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
+      </Row>
+      <Row label="Screen readers" id="set-screen-reader" setting={SCREEN_READER_KEY}>
+        <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+          <input
+            type="checkbox"
+            aria-describedby="set-screen-reader"
+            className="m-0 accent-route"
+            checked={screenReader}
+            onChange={(event) => setScreenReader(event.target.checked)}
+          />
+          Read what a terminal prints to a screen reader
+        </label>
       </Row>
       <Note>The shell is for a terminal opened with nothing to run; a terminal already open keeps its own.</Note>
     </Section>

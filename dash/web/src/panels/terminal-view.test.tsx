@@ -163,12 +163,20 @@ describe('a terminal view', () => {
   it('draws what the app sends, acknowledges it, and sends typing back', () => {
     const { wire, term } = view()
     expect(wire.url).toMatch(/\/app\/terminals\/t1\/stream\?from=0$/)
-    expect(term.options).toMatchObject({ fontSize: 13, scrollback: 5000 })
+    expect(term.options).toMatchObject({ fontSize: 13, scrollback: 5000, screenReaderMode: false })
     wire.receive(new TextEncoder().encode('$ ').buffer)
     expect(term.written).toEqual(['$ '])
     expect(wire.sent).toContainEqual({ type: 'ack', offset: 2 })
     act(() => term.data.forEach((handler) => handler('ls\r')))
     expect(wire.sent).toContain('ls\r')
+  })
+
+  it('turns the screen reader mode on and off as the setting says', () => {
+    const { term, rerender, onFocus, onSearch, onSearchClose, onRestart, onClose } = view({ screenReader: true })
+    expect(term.options.screenReaderMode).toBe(true)
+    const handlers = { onFocus, onSearch, onSearchClose, onRestart, onClose }
+    rerender(<TerminalView session={SESSION} fontSize={13} scrollback={5000} searching={false} screenReader={false} {...handlers} />)
+    expect(term.options.screenReaderMode).toBe(false)
   })
 
   it("answers the program's questions only when the app says this page does", () => {

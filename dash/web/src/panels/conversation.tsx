@@ -356,7 +356,7 @@ function Conversation({
         aria-busy={!transcript || undefined}
         tabIndex={0}
         onScroll={scrolled}
-        className="min-h-0 flex-1 overflow-auto outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--color-rule-2)]"
+        className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]"
       >
         {model && (
           <ol aria-label="Events" className="m-0 list-none p-0">
@@ -395,7 +395,7 @@ function Meta({ transcript, events }: { transcript: Transcript; events: number }
       {words.map((word) => (
         <span key={word}>{word}</span>
       ))}
-      {transcript.session && <span className="text-muted-foreground/80">session {transcript.session}</span>}
+      {transcript.session && <span className="text-muted-foreground">session {transcript.session}</span>}
     </p>
   )
 }
@@ -508,12 +508,12 @@ function Output({ text, title = 'Output', open }: { text: string | undefined; ti
 function Fold({ summary, peek, open, children }: { summary: ReactNode; peek?: string; open?: boolean; children: ReactNode }) {
   return (
     <details open={open || undefined} className="group mt-0.5">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] text-muted-foreground outline-none select-none hover:text-ink-strong focus-visible:text-ink-strong [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] text-muted-foreground select-none hover:text-ink-strong focus-visible:text-ink-strong [&::-webkit-details-marker]:hidden">
         <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
           ›
         </span>
         <span className="flex-none">{summary}</span>
-        {peek && <span className="min-w-0 truncate text-muted-foreground/80">{peek}</span>}
+        {peek && <span className="min-w-0 truncate text-muted-foreground">{peek}</span>}
       </summary>
       {children}
     </details>

@@ -38,6 +38,7 @@ export interface TerminalViewProps {
   // zoom is the page's zoom (the app's text size), which the terminal undoes: it has its own text size.
   zoom?: number
   scrollback: number
+  screenReader?: boolean // a screen reader reads what the terminal prints (Settings › Terminals)
   searching: boolean
   onFocus(): void
   onSearch(): void // the find keys: the panel opens the search
@@ -52,6 +53,7 @@ export function TerminalView({
   fontSize,
   zoom = 1,
   scrollback,
+  screenReader = false,
   searching,
   onFocus,
   onSearch,
@@ -69,7 +71,7 @@ export function TerminalView({
 
   const focused = useEffectEvent(onFocus)
   const find = useEffectEvent(onSearch)
-  const initial = useEffectEvent(() => ({ fontSize, scrollback }))
+  const initial = useEffectEvent(() => ({ fontSize, scrollback, screenReaderMode: screenReader }))
 
   useEffect(() => {
     const element = host.current!
@@ -201,8 +203,9 @@ export function TerminalView({
     if (!current) return
     current.term.options.fontSize = fontSize
     current.term.options.scrollback = scrollback
+    current.term.options.screenReaderMode = screenReader
     if ((host.current?.clientWidth ?? 0) > 0) current.fit.fit()
-  }, [fontSize, scrollback])
+  }, [fontSize, scrollback, screenReader])
 
   useEffect(() => {
     if (!notice) return
@@ -296,7 +299,7 @@ function SearchBar({ results, onFind, onClose }: { results: { index: number; cou
         aria-label="Find in the terminal"
         value={text}
         placeholder="Find"
-        className={cn('h-6 min-w-0 flex-1 rounded-small border border-glass-off bg-transparent px-1.5 font-mono text-[12px] text-glass-ink outline-none', 'focus-visible:border-glass-dim')}
+        className={cn('h-6 min-w-0 flex-1 rounded-small border border-glass-off bg-transparent px-1.5 font-mono text-[12px] text-glass-ink outline-offset-0', 'focus-visible:border-glass-dim')}
         onChange={(event) => {
           setText(event.target.value)
           if (event.target.value) onFind(event.target.value, false)

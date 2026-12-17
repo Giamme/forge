@@ -166,7 +166,7 @@ function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: nu
         type="button"
         data-note={note.id}
         onClick={() => onPick(note)}
-        className="flex w-full cursor-pointer items-start gap-2 border-0 bg-transparent px-3 py-2 text-left outline-none hover:bg-key focus-visible:bg-key"
+        className="flex w-full cursor-pointer items-start gap-2 border-0 bg-transparent px-3 py-2 text-left outline-none hover:bg-key focus-visible:bg-key focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
         <Lamp state={lampOf(note)} decorative className="mt-1" />
         <span className="min-w-0 flex-1">

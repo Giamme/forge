@@ -186,7 +186,7 @@ function LaneRow({ row, lane, open, onOpen }: { row: LaneView; lane: Verificatio
       aria-expanded={open}
       onClick={() => onOpen(!open)}
       className={cn(
-        'flex w-full cursor-pointer flex-col gap-0.5 border-0 bg-transparent px-3 py-2 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2',
+        'flex w-full cursor-pointer flex-col gap-0.5 border-0 bg-transparent px-3 py-2 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
         open && 'bg-module-2',
       )}
     >

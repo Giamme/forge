@@ -89,7 +89,7 @@ export default function EveryRunPanel() {
             tabIndex={0}
             aria-activedescendant={keys.active}
             onKeyDown={keys.onKeyDown}
-            className="flex flex-wrap content-start gap-2 outline-none"
+            className="flex flex-wrap content-start gap-2 outline-offset-[-2px]"
           >
             {districts.map((district) => (
               <section

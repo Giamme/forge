@@ -225,7 +225,7 @@ function Profiles({ show, onChanged }: { show: ConfigShow; onChanged: () => void
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Use ${p.name} by default`}
+                aria-label={`Make default: ${p.name}`}
                 onClick={() =>
                   ask({
                     title: `Use ${p.name} by default?`,

@@ -91,10 +91,9 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           <Tip label="Search or run a command" shortcut={shortcut({ kind: 'palette' })}>
             <button
               type="button"
-              aria-label="Search or run a command"
               aria-haspopup="dialog"
               onClick={() => store.setPalette(true)}
-              className="mx-auto flex h-key min-w-0 flex-[1_1_180px] max-w-[340px] cursor-pointer items-center gap-2 rounded-key border border-rule-2 bg-field px-2.5 text-muted-foreground outline-none box-border hover:text-ink focus-visible:border-route"
+              className="mx-auto flex h-key min-w-0 flex-[1_1_180px] max-w-[340px] cursor-pointer items-center gap-2 rounded-key border border-rule-2 bg-field px-2.5 text-muted-foreground outline-offset-0 box-border hover:text-ink focus-visible:border-route"
             >
               <Icon name="search" size={14} />
               <span className="flex-1 truncate text-left">Search or run a command</span>

@@ -82,7 +82,7 @@ export function RunListbox({
       tabIndex={0}
       aria-activedescendant={keys.active}
       onKeyDown={keys.onKeyDown}
-      className="m-0 list-none p-0 outline-none"
+      className="m-0 list-none p-0 outline-offset-[-2px]"
     >
       {runs.map((run) => (
         <RunRow key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} now={now} onPick={onPick} onOpen={onOpen} />

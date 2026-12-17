@@ -6,7 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const fieldVariants = cva(
-  'box-border min-w-0 rounded-key border border-rule-2 bg-field text-ink caret-lamp-amber outline-none placeholder:text-muted-foreground focus-visible:border-route aria-invalid:border-lamp-red disabled:cursor-not-allowed disabled:text-muted-foreground',
+  'box-border min-w-0 rounded-key border border-rule-2 bg-field text-ink caret-lamp-amber outline-offset-0 placeholder:text-muted-foreground focus-visible:border-route aria-invalid:border-lamp-red disabled:cursor-not-allowed disabled:text-muted-foreground',
   {
     variants: {
       size: {

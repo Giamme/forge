@@ -349,10 +349,13 @@ export class TerminalStream {
   }
 }
 
-// The terminal settings (Settings in the header): the font size in pixels, and how many lines a
-// terminal keeps above its screen.
+// The terminal settings (Settings in the header): the font size in pixels, how many lines a terminal
+// keeps above its screen, and whether a screen reader is told what it prints (xterm.js's screen
+// reader mode, off by default: it keeps a copy of the screen in the page for the reader).
 export const FONT_SIZE_KEY = 'terminal.fontSize'
 export const SCROLLBACK_KEY = 'terminal.scrollback'
+export const SCREEN_READER_KEY = 'terminal.screenReader'
+export const isScreenReader = (value: unknown): value is boolean => typeof value === 'boolean'
 export const FONT_SIZES = [11, 12, 13, 14, 16] as const
 export const SCROLLBACKS = [1000, 5000, 10000, 50000] as const
 export const DEFAULT_FONT_SIZE = 12 // the component library's terminal: mono 12px

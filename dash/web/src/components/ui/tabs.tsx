@@ -26,7 +26,7 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
 }
 
 function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props) {
-  return <TabsPrimitive.Panel data-slot="tabs-panel" className={cn('min-h-0 flex-1 overflow-auto outline-none', className)} {...props} />
+  return <TabsPrimitive.Panel data-slot="tabs-panel" className={cn('min-h-0 flex-1 overflow-auto outline-offset-[-2px]', className)} {...props} />
 }
 
 export { Tabs, TabsList, TabsPanel, TabsTab }
