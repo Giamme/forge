@@ -98,7 +98,7 @@ func commandError(w http.ResponseWriter, err error) {
 		status, word = http.StatusBadRequest, "invalid"
 	case errors.As(err, &missing):
 		status, word = http.StatusServiceUnavailable, "unavailable"
-	case errors.Is(err, command.ErrNoRun):
+	case errors.Is(err, command.ErrNoRun), errors.Is(err, command.ErrNoProject):
 		status, word = http.StatusNotFound, "not found"
 	case errors.Is(err, command.ErrUnknown):
 		status, word = http.StatusNotFound, "unknown"

@@ -53,6 +53,44 @@ export type CommandRequest =
     }
   | { kind: 'run.start'; plan: string; max_parallel?: number; timeout?: number }
   | { kind: 'run.discard'; plan: string }
+  // The library and housekeeping (internal/command/library.go). project is forge-ui's 8-hex project id:
+  // the server finds its folders in forge's data.
+  | LibraryRequest
+
+export type LibraryRequest =
+  | { kind: 'findings.fix'; project: string; fps: string[]; commit?: string; reason?: string }
+  | { kind: 'findings.dismiss'; project: string; fps: string[]; reason: string }
+  | { kind: 'findings.reopen'; project: string; fps: string[] }
+  | { kind: 'findings.to-file'; project: string; fps: string[]; title?: string }
+  | { kind: 'triage.start'; project: string; spec: string; max_findings?: number }
+  | { kind: 'triage.apply'; project: string; triage: string; proposal: string; hash: string }
+  | { kind: 'triage.reject'; project: string; triage: string; proposal: string; reason?: string }
+  | { kind: 'memory.add'; project: string; checkout?: string; category: 'verify' | 'trap' | 'finding'; text: string; paths?: string[] }
+  | { kind: 'memory.edit'; project: string; checkout?: string; key: string; text: string }
+  | { kind: 'memory.forget'; project: string; checkout?: string; keys: string[]; dry_run?: boolean }
+  | { kind: 'skills.install'; name: string; harnesses?: string[]; force?: boolean; dry_run?: boolean }
+  | { kind: 'skills.update'; names?: string[]; force?: boolean }
+  | { kind: 'skills.remove'; name: string; harnesses?: string[]; force?: boolean }
+  | { kind: 'skills.scan' }
+  | ({ kind: 'agents.create' | 'agents.edit' } & AgentFields)
+  | { kind: 'agents.remove'; project?: string; name: string; level: 'user' | 'repo' }
+  | { kind: 'agents.check'; project?: string; names?: string[] }
+  | { kind: 'worktrees.rm'; paths: string[]; branches?: boolean; dry_run?: boolean }
+  | { kind: 'disk.compact'; project?: string; all?: boolean; dry_run?: boolean }
+  | { kind: 'config.set'; project?: string; key: string; value: string }
+  | { kind: 'config.unset'; project?: string; key: string }
+
+export interface AgentFields {
+  project?: string // a repository's agent: the project whose repository keeps it
+  name: string
+  level: 'user' | 'repo'
+  description?: string
+  skills?: string[]
+  mode?: 'isolated' | 'additive'
+  fallback?: 'refuse' | 'additive'
+  roles?: ('dwarf' | 'qa')[]
+  instructions?: string
+}
 
 // waiting: an update that was confirmed and runs once nothing uses its harness.
 export type CommandStatus = 'prepared' | 'waiting' | 'running' | 'done' | 'failed' | 'timeout' | 'stopped' | 'error'
@@ -140,6 +178,34 @@ export function lastLines(state: CommandState, n = 6): string[] {
     .map((line) => line.trimEnd())
     .filter((line) => line.trim() !== '')
   return lines.slice(-n)
+}
+
+// outputJSON is what a command printed on its standard output as JSON (forge's --json), one value per
+// step: undefined for a step whose output is not JSON (it failed early, or printed text).
+export function outputJSON(state: CommandState | undefined): unknown[] {
+  if (!state) return []
+  const steps: string[] = ['']
+  for (const segment of state.output) {
+    if (segment.stream === 'step') steps.push('')
+    else if (segment.stream === 'out') steps[steps.length - 1] += segment.text
+  }
+  if (steps.length > 1 && steps[0] === '' && (state.steps?.length ?? 0) < steps.length) steps.shift()
+  return steps.map((text) => {
+    const trimmed = text.trim()
+    if (!trimmed) return undefined
+    try {
+      return JSON.parse(trimmed) as unknown
+    } catch {
+      // forge printed a line before its JSON: the last line that parses
+      const last = trimmed.split('\n').reverse().find((line) => line.trim().startsWith('{'))
+      if (!last) return undefined
+      try {
+        return JSON.parse(last) as unknown
+      } catch {
+        return undefined
+      }
+    }
+  })
 }
 
 // outcome is one line on how a command ended.

@@ -63,6 +63,9 @@ type Options struct {
 	Harnesses *harness.Manager
 	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
 	Setup func(context.Context) (any, error)
+	// Config serves GET /app/config[?project=ID]: what `forge config show --json` prints, for the user
+	// or for a project's repository. An error is answered as the command runner's are (commandError).
+	Config func(ctx context.Context, project string) (any, error)
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
@@ -120,6 +123,16 @@ func New(opts Options) *Server {
 				return
 			}
 			writeJSON(w, http.StatusOK, setup)
+		})
+	}
+	if opts.Config != nil {
+		s.mux.HandleFunc("GET /app/config", func(w http.ResponseWriter, r *http.Request) {
+			config, err := opts.Config(r.Context(), r.URL.Query().Get("project"))
+			if err != nil {
+				commandError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, config)
 		})
 	}
 	if opts.Harnesses != nil {

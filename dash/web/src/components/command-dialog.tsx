@@ -214,12 +214,16 @@ function CommandDialog({
 
           {readOnly && ask.dryRun && dryState && <Command state={dryState} label="First the dry run" copy />}
           {readOnly && ask.dryRun && realState && <Command state={realState} label="Then the change" copy />}
-          {!readOnly && dryState && (dryState.state === 'prepared' ? <Command state={dryState} label="Will run" /> : <Ran state={dryState} label="The dry run" />)}
+          {!readOnly && dryState && (dryState.state === 'prepared' ? <Command state={dryState} label="Will run" /> : <Ran state={dryState} label="The dry run" summary={ask.summary} />)}
           {(!readOnly || !ask.dryRun) && realState &&
             (realState.state === 'prepared' ? (
               <Command state={realState} label={ask.dryRun ? 'Will run, if you confirm again' : 'Will run'} />
             ) : (
-              <Ran state={realState} label={realState.state === 'running' ? 'Running' : realState.state === 'waiting' ? 'Waits to run' : 'Ran'} />
+              <Ran
+                state={realState}
+                label={realState.state === 'running' ? 'Running' : realState.state === 'waiting' ? 'Waits to run' : 'Ran'}
+                summary={ask.summary}
+              />
             ))}
           {!dryState && !realState && !refusal && (
             <div className="text-[12px] text-muted-foreground" aria-busy="true">
@@ -316,13 +320,26 @@ function Lines({ state }: { state: CommandState }) {
 }
 
 // Ran is a command that runs or ran: its line, its output as it comes, and how it ended.
-function Ran({ label, state }: { label: string; state: CommandState }) {
+function Ran({ label, state, summary }: { label: string; state: CommandState; summary?: Ask['summary'] }) {
+  const said = summary && ended(state) ? summary(state) : null
   return (
     <div className="flex flex-col gap-1">
       <div className="label-small text-[11px] text-muted-foreground">{label}</div>
       <Lines state={state} />
       {state.state === 'waiting' && <WaitsFor state={state} />}
-      <Output state={state} />
+      {said ? (
+        <>
+          <div data-slot="command-summary" className="rounded-md border border-rule bg-field px-3 py-2 text-body text-ink">
+            {said}
+          </div>
+          <details className="text-[12px] text-muted-foreground">
+            <summary className="cursor-pointer select-none">What forge printed</summary>
+            <Output state={state} />
+          </details>
+        </>
+      ) : (
+        <Output state={state} />
+      )}
       <Outcome state={state} />
     </div>
   )

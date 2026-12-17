@@ -11,7 +11,7 @@ export interface RunFilter {
   hiddenStates: RunState[] // states left out: a state forge adds later is shown
   hiddenRepos: string[] // repository names left out
   kind: Kind
-  model: string | null // a model spec the run used
+  model: string | null // a model the run used: a spec ("sonnet:high"), or an alias for every effort ("sonnet")
   age: Age // started within
   review: Review // the final review's verdict
 }
@@ -56,7 +56,7 @@ export function matches(run: RunSummary, filter: RunFilter, now: number): boolea
   if (filter.hiddenStates.includes(runState(run))) return false
   if (filter.hiddenRepos.includes(repoName(repoOf(run)))) return false
   if (filter.kind !== 'any' && run.kind !== filter.kind) return false
-  if (filter.model !== null && !run.models.includes(filter.model)) return false
+  if (filter.model !== null && !run.models.some((spec) => usesModel(spec, filter.model as string))) return false
   if (filter.age !== 'all') {
     const since = filter.age === 'today' ? startOfDay(now) : now - AGES[filter.age] * 86_400_000
     if (!run.created || run.created * 1000 < since) return false
@@ -66,6 +66,11 @@ export function matches(run: RunSummary, filter: RunFilter, now: number): boolea
     if (filter.review === 'none' ? verdict !== null : verdict?.toUpperCase() !== filter.review.toUpperCase()) return false
   }
   return true
+}
+
+// usesModel says whether spec is model: the same spec, or any effort of an alias.
+export function usesModel(spec: string, model: string): boolean {
+  return spec === model || (!model.includes(':') && spec.split(':')[0] === model)
 }
 
 export function filterKey(layout: string): string {

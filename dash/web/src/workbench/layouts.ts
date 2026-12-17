@@ -72,9 +72,55 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
+    // Board 14: the projects on the left, the picked one's findings in the centre, its memory and the
+    // triage of its findings on the right.
+    id: 'projects',
+    name: 'Projects',
+    bank: false,
+    docks: { left: ['projects'], right: ['memories', 'triage'] },
+    build(api) {
+      add(api, 'findings')
+    },
+  },
+  {
+    // Board 15: implementers above reviewers, the picked model on the right.
+    id: 'models',
+    name: 'Models',
+    bank: false,
+    docks: { right: ['model'] },
+    build(api) {
+      add(api, 'models')
+      add(api, 'reviewers', { referencePanel: 'models', direction: 'below' })
+    },
+    size(api) {
+      api.getPanel('reviewers')?.group.api.setSize({ height: 240 })
+    },
+  },
+  {
+    // Board 16: the installed skills above the marketplace, the install of the picked one on the right.
+    id: 'skills',
+    name: 'Skills',
+    bank: false,
+    docks: { right: ['skill-install'] },
+    build(api) {
+      add(api, 'skills')
+      add(api, 'skill-market', { referencePanel: 'skills', direction: 'below' })
+    },
+  },
+  {
+    // Board 17: the agents on the left, the editor in the centre, the check on the right.
+    id: 'agents',
+    name: 'Agents',
+    bank: false,
+    docks: { left: ['agents'], right: ['agent-check'] },
+    build(api) {
+      add(api, 'agent-editor')
+    },
+  },
+  {
     id: 'harnesses',
     name: 'Harnesses',
-    docks: { right: ['harness', 'skills', 'agents'] },
+    docks: { right: ['harness'] },
     build(api) {
       add(api, 'harnesses')
       add(api, 'marketplace', { referencePanel: 'harnesses', direction: 'within' }, { inactive: true })

@@ -119,11 +119,11 @@ describe('docks', () => {
 
   it('opens a rail panel in its home dock, and closes it again', () => {
     const { store, api } = mount()
-    store.togglePanel('models')
-    expect(where(api, 'models')).toBe('right')
-    expect(api.getPanel('models')?.api.isActive).toBe(true)
-    store.togglePanel('models')
-    expect(api.getPanel('models')).toBeUndefined()
+    store.togglePanel('disk')
+    expect(where(api, 'disk')).toBe('right')
+    expect(api.getPanel('disk')?.api.isActive).toBe(true)
+    store.togglePanel('disk')
+    expect(api.getPanel('disk')).toBeUndefined()
   })
 
   it('shows a hidden dock when one of its panels is asked for', () => {
@@ -195,9 +195,9 @@ describe('keyboard commands', () => {
     store.run({ kind: 'dock', side: 'bottom' })
     expect(store.dockVisible('bottom')).toBe(true)
 
-    const skills = RAIL_PANELS.findIndex((p) => p.id === 'skills')
-    store.run({ kind: 'panel', index: skills })
-    expect(where(api, 'skills')).toBe('right')
+    const disk = RAIL_PANELS.findIndex((p) => p.id === 'disk')
+    store.run({ kind: 'panel', index: disk })
+    expect(where(api, 'disk')).toBe('right')
 
     api.getPanel('runs')!.api.setActive()
     store.run({ kind: 'maximize' })

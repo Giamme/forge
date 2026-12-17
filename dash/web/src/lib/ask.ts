@@ -20,6 +20,9 @@ export interface Ask {
   // closeOnDone: the dialog closes once the command ended with exit 0, for a change whose outcome the
   // panel shows itself (New run shows the plan forge made); a failure stays, with its output.
   closeOnDone?: boolean
+  // summary says in words what an ended command printed (a dry run's "3 worktrees would be removed"),
+  // above its raw output, which then folds away.
+  summary?: (state: CommandState) => ReactNode
 }
 
 export type AskFunction = (ask: Ask) => void

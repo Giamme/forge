@@ -128,6 +128,9 @@ export default function RunFiltersPanel() {
               className="h-[28px] rounded-key border border-rule-2 bg-field px-2 font-mono text-[12px] text-ink"
             >
               <option value="">any model</option>
+              {filter.model !== null && !counts.models.includes(filter.model) && (
+                <option value={filter.model}>{filter.model.includes(':') ? filter.model : `${filter.model}, any effort`}</option>
+              )}
               {counts.models.map((model) => (
                 <option key={model} value={model}>
                   {model}

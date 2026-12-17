@@ -189,6 +189,7 @@ func Run(ctx context.Context, cfg Config) error {
 		CommandLog: commandLog,
 		Harnesses:  harnesses,
 		Setup:      setupReader(found),
+		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
 	})
 	httpServer := &http.Server{
@@ -275,6 +276,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	opts := command.Options{
 		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
+		Library: forgeLibrary{fetch: fetch},
 	}
 	switch found.State {
 	case forgefind.Found:

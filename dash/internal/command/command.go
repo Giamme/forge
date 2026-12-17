@@ -131,6 +131,9 @@ type Options struct {
 	// Plans finds the plans of the New run commands (plans.go) and is told how each ended; nil: the app
 	// starts no run.
 	Plans Plans
+	// Library finds the projects and worktrees the library commands act on (library.go); nil: forge's
+	// data cannot be read, and those commands are refused.
+	Library Library
 }
 
 // Segment is output from one stream, in order with the others.
@@ -285,6 +288,9 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	}
 	if kind, ok := runKind(body); ok {
 		return r.prepareRun(ctx, kind, body)
+	}
+	if kind, ok := libraryKind(body); ok {
+		return r.prepareLibrary(ctx, kind, body)
 	}
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
