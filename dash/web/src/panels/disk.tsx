@@ -64,7 +64,7 @@ export default function DiskPanel() {
           <span className="text-[18px] font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
           <span className="text-glass-dim">on disk</span>
         </div>
-        <span className="min-w-0 flex-1 mono-meta text-muted-foreground" role="status">
+        <span className="min-w-[110px] flex-[1_1_110px] mono-meta text-muted-foreground" role="status">
           {measuring ? <Measuring progress={answer.progress} again={!!data} /> : data ? `measured ${ago(now - data.computed * 1000)}` : null}
         </span>
         <Button variant="outline" size="sm" disabled={measuring || asking} onClick={() => void again()}>
