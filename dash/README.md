@@ -4,9 +4,8 @@ An optional desktop-style workbench for forge: runs, terminals and harnesses in 
 dock, float and rearrange. It is one Go program, `forge-dash`, with the page built in. forge works
 the same without it; `forge dash` is the only command that knows about it.
 
-This is milestone U (#294 to #351), built slice by slice. Slice 1, the skeleton, has the program,
-the launcher, the bridge to forge's data, the theme, the parts and the docking workbench; the panels
-say what they will show until their slices land.
+How to install and use it is in [docs/dashboard.md](../docs/dashboard.md). This page is for working
+on it: how it is built, how it works, and its tests. It was milestone U (#294 to #351).
 
 ## Build and run
 
@@ -14,18 +13,21 @@ Needs Go (the version in `go.mod`) and Node 22 or later.
 
 ```
 make -C dash                 # the page (web/dist) and bin/forge-dash, stamped with forge's version
-forge dash open              # start it, or reuse the running one, and open it in the browser
+forge dash open              # start it, or reuse the running one, and open it in a window of its own
 forge dash status            # exit 0 when it runs, 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
 ```
 
 `forge dash` looks for the program in this order: `FORGE_DASH_BIN`, this checkout's
-`dash/bin/forge-dash`, `<data home>/forge/dash/forge-dash` (where a download will go, #299), then
-`PATH`. Without one it prints one line on how to build it and exits 127.
+`dash/bin/forge-dash`, `<data home>/forge/dash/forge-dash` (where `forge dash install` puts the
+release's), then `PATH`. Without one it offers the download on a terminal, and otherwise says how to
+get it and exits 127.
 
 | Setting | Effect |
 |---|---|
+| `--tab`, `FORGE_DASH_BROWSER=tab` | a tab of the default browser, not a window of its own |
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link, open no browser |
+| `FORGE_DASH_CHROME` | the Chromium-family browser for the window (else Chrome, Edge, Brave or Chromium) |
 | `--port N`, `FORGE_DASH_PORT` | the preferred port (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing |
 | `FORGE_DASH_BIN` | the program `forge dash` runs |
@@ -35,6 +37,13 @@ forge dash stop              # stop it and everything it started; exit 0 when no
 - **One app per user.** `open` starts the server detached and records its pid, port and build in
   `<state home>/forge/dash/server.json`, behind a lock; a second `open` reuses it and prints the same
   link. Its log is `server.log` beside it.
+- **A window of its own** (`internal/browser`). `open` gives a Chromium-family browser `--app` and a
+  profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
+  address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the
+  browser gets `open.html`, a page only this user can read that sends it on to the link, never the
+  token on a command line. A snap browser (Ubuntu) reads no hidden folder of the home folder, so its
+  page and profile go in `~/snap/<name>/common/forge-dash`. In the window, a link to another site
+  goes to `POST /app/open-url`, which opens it in the default browser, where the user is signed in.
 - **Local only.** The server listens on `127.0.0.1`. The link carries a per-launch token that becomes
   a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
   nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
@@ -123,6 +132,7 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 |---|---|
 | `main.go`, `internal/cli` | the commands |
 | `internal/launcher` | one app per user: state, lock, detach, reuse, stop |
+| `internal/browser` | the app's window (a Chromium-family browser's `--app`), a tab, and outside links |
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
 | `internal/prefs` | the settings file |

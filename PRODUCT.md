@@ -22,7 +22,7 @@ launched the run they are looking at. forge-ui serves four jobs, all confirmed a
 
 ## Product Purpose
 
-forge-ui is the opt-in, read-only local viewer for forge runs. forge plans a coding goal into tasks,
+forge-ui is the opt-in local viewer for forge runs. forge plans a coding goal into tasks,
 dispatches each task to an implementer model (a dwarf) in its own git worktree, has a reviewer model
 (qa) read the real diff, retries failures with the reviewer's findings and merges only what passes.
 forge-ui makes all of that visible: every run on one plate, each run's tasks in their planned waves
@@ -46,7 +46,10 @@ measures models on the user's own runs, not on public benchmarks.
 
 ## Capabilities and Constraints
 
-- Read-only: forge-ui never changes a run, a repository or forge's state.
+- Changes only through commands: forge-ui and the dashboard app never write a run, a repository or
+  forge's state themselves. A change is the command a terminal would run (forge's own, or a harness's
+  installer), made only when the user asks for it, with a dry run first where it destroys; the app
+  shows that command before it runs. `--read-only` turns every change off.
 - Plain JavaScript and CSS served as static files: no bundler and no build step. three.js 0.160 loads
   from a CDN through an import map; without it the 2D views take over.
 - A strict Content Security Policy: no inline scripts or styles, no `innerHTML`; a test enforces it.
@@ -78,7 +81,9 @@ measures models on the user's own runs, not on public benchmarks.
 1. Evidence over claims: show what the reviewer actually read and said, where it said it.
 2. State at a glance, detail on demand: the plate answers "where is this run", the inspector answers
    "why".
-3. Never act on the user's behalf: forge-ui reads and shows, it never changes runs.
+3. Act only when asked, and only as the user could: a change to a run, a project or a harness happens
+   only when the user asks for it, as a command they could type themselves (forge's own, or a
+   harness's installer), which the dashboard app shows before it runs; read-only mode changes nothing.
 4. Every visual has a meaning: colour, height, light and motion encode run state, never decoration.
 5. Works for one run and for a hundred: views stay legible from a two-task solo run to a full cloud.
 
