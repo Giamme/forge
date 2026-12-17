@@ -36,6 +36,16 @@ describe('layouts', () => {
     expect(api.getPanel('needs-you')?.api.isActive).toBe(true)
   })
 
+  it('lays out the Review screen of board 11: the finish line above the diff, verification and files on the right', () => {
+    const m = mount()
+    expect(m.store.screens().map((screen) => screen.id)).toContain('review')
+    m.store.switchLayout('review')
+    expect(arrangement(m)).toBe('conversation@grid diff@grid files@right finish-line@grid run-map@grid tasks@grid verification@right')
+    expect(m.api.getPanel('finish-line')?.group).toBe(m.api.getPanel('tasks')?.group)
+    expect(m.api.getPanel('diff')?.group).toBe(m.api.getPanel('conversation')?.group)
+    expect(m.api.getPanel('diff')?.api.isVisible).toBe(true)
+  })
+
   it('opens the layout the user had on', () => {
     const { store, api } = mount({ 'layout.current': 'terminals' })
     expect(store.layout).toBe('terminals')

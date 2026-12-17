@@ -1,8 +1,9 @@
 // What the user has picked: a run, and a task in it. Panels that show "the selected run" (the
 // registry's needsRun) and the inspector follow it; it is kept in the settings, so a reload comes back
 // to the same run. One selection for the whole app: switching layouts keeps the run in view. Beside it,
-// the plan New run shows (kept too): one being planned or waiting for approval; none is a new goal; and
-// the diff the Diff panel shows (kept too), with the place in it another panel asked for.
+// the plan New run shows (kept too): one being planned or waiting for approval; none is a new goal; the
+// diff the Diff panel shows (kept too), with the place in it another panel asked for; and the step
+// whose conversation the Conversation panel shows, when another panel opened it there.
 import type { PrefsStore } from '@/lib/prefs'
 
 export interface Picked {
@@ -21,14 +22,36 @@ export interface DiffPick {
   seq: number
 }
 
+// ConvoPick is the step the Conversation panel shows when the user or another panel picked one: an
+// execution of run (a task's dwarf or reviewer, or a final review's reviewer when task is null), and an
+// event of its transcript to go to. It holds while its task stays picked; picking another task or run
+// forgets it, and the panel shows that task's step at work again. seq grows with each pick, so an event
+// picked twice is gone to twice; the panel forgets the event once there.
+export interface ConvoPick {
+  run: string
+  task: string | null
+  execution: string
+  event: number | null
+  seq: number
+}
+
 const KEY = 'selection'
 const PLAN_KEY = 'newrun.plan'
 const DIFF_KEY = 'diff'
+const CONVO_KEY = 'conversation'
 
 function parseDiff(value: unknown): DiffPick | null {
   const v = (value ?? {}) as Partial<Record<keyof DiffPick, unknown>>
   if (typeof v.run !== 'string' || typeof v.url !== 'string') return null
   return { run: v.run, url: v.url, file: null, finding: null, seq: 0 }
+}
+
+function parseConvo(value: unknown, picked: Picked): ConvoPick | null {
+  const v = (value ?? {}) as Partial<Record<keyof ConvoPick, unknown>>
+  if (typeof v.run !== 'string' || typeof v.execution !== 'string') return null
+  const task = typeof v.task === 'string' ? v.task : null
+  if (v.run !== picked.run || task !== picked.task) return null
+  return { run: v.run, task, execution: v.execution, event: null, seq: 0 }
 }
 
 function parse(value: unknown): Picked {
@@ -40,6 +63,7 @@ export class Selection {
   private picked: Picked
   private plan: string | null
   private diff: DiffPick | null
+  private convo: ConvoPick | null
   private readonly prefs: PrefsStore | null
   private listeners = new Set<() => void>()
 
@@ -49,6 +73,7 @@ export class Selection {
     const plan = prefs?.get(PLAN_KEY)
     this.plan = typeof plan === 'string' ? plan : null
     this.diff = parseDiff(prefs?.get(DIFF_KEY))
+    this.convo = parseConvo(prefs?.get(CONVO_KEY), this.picked)
   }
 
   get = (): Picked => this.picked
@@ -80,6 +105,24 @@ export class Selection {
     this.notify()
   }
 
+  // getConvo is the step the Conversation panel shows, or null: the picked task's step at work.
+  getConvo = (): ConvoPick | null => this.convo
+
+  // pickConvo shows execution (of run, in task) in the Conversation panel, at one of its events if
+  // given. Pick the task first: picking another task forgets this.
+  pickConvo(pick: { run: string; task: string | null; execution: string; event?: number | null }) {
+    this.convo = { run: pick.run, task: pick.task, execution: pick.execution, event: pick.event ?? null, seq: (this.convo?.seq ?? 0) + 1 }
+    void this.prefs?.set(CONVO_KEY, { run: pick.run, task: pick.task, execution: pick.execution })
+    this.notify()
+  }
+
+  // reachedConvo says the Conversation panel went to the event of pick seq: it is not gone to again.
+  reachedConvo(seq: number) {
+    if (!this.convo || this.convo.seq !== seq || this.convo.event === null) return
+    this.convo = { ...this.convo, event: null }
+    this.notify()
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => {
@@ -102,6 +145,10 @@ export class Selection {
   private set(picked: Picked) {
     this.picked = picked
     void this.prefs?.set(KEY, picked)
+    if (this.convo && (this.convo.run !== picked.run || this.convo.task !== picked.task)) {
+      this.convo = null
+      void this.prefs?.set(CONVO_KEY, null)
+    }
     this.notify()
   }
 

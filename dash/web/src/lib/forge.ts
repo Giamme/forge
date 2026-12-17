@@ -625,6 +625,8 @@ export function repoName(path: string | null): string {
 
 // What the agent of one dwarf or qa execution said and did (GET …/executions/<id>/transcript), read from
 // its log: while it runs, up to its last whole line. Each event has its kind and that kind's keys.
+const TranscriptTokens = obj('tokens', { input: optional(nullable(num)), cached: optional(nullable(num)), output: optional(nullable(num)) })
+
 export const TranscriptEvent = obj('transcript event', {
   kind: str, // prompt, steer, message, reasoning, command, edit, tool, result, error, text, gap
   text: optional(str),
@@ -632,14 +634,19 @@ export const TranscriptEvent = obj('transcript event', {
   output: optional(str),
   exit: optional(nullable(int)),
   files: optional(arr(str)),
+  change: optional(arr(nullable(str))), // what an edit did to its files: add, update, delete
+  patch: optional(str), // an edit as -/+ lines
   tool: optional(str),
+  target: optional(str), // what a tool call is about: a file, a pattern, a url
   input: optional(str),
   count: optional(int),
   stream: optional(str),
-  error: optional(bool),
+  error: optional(nullable(bool)),
   running: optional(bool),
   same: optional(bool),
+  tokens: optional(nullable(TranscriptTokens)),
   t: optional(nullable(num)),
+  ended: optional(nullable(num)),
 })
 export type TranscriptEvent = Infer<typeof TranscriptEvent>
 
@@ -651,6 +658,11 @@ export const Transcript = obj('ExecutionTranscript', {
   spec: nullable(str),
   harness: nullable(str),
   source: str, // log, session, or none (no log yet)
+  format: optional(nullable(str)), // text: the harness left plain text, not a stream of events
+  session: optional(nullable(str)),
+  repo: optional(nullable(str)), // the worktree it ran in: an edit's paths are named from it
+  tokens: optional(nullable(TranscriptTokens)),
+  cost: optional(nullable(num)),
   events: arr(TranscriptEvent),
   truncated: bool,
   warnings: arr(str),

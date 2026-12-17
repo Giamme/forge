@@ -3,7 +3,7 @@
 // banner's rule (checksview.js: a problem more than one task met), both loaded as they are; and the
 // answers the panel reads: a log's tail, a log's lines from one line on, the run's environment problems.
 import { useForgeUI, type Loaded } from './forge-ui'
-import { arr, bool, int, type Infer, nullable, num, obj, str } from './shape'
+import { arr, bool, int, type Infer, nullable, num, obj, optional, str } from './shape'
 
 // VerificationLog: the last 64 KB of a verification log, numbered from tail_first_line when known.
 export const VerificationLog = obj('VerificationLog', {
@@ -31,6 +31,7 @@ const Hit = obj('environment hit', {
   attempt: nullable(int),
   role: str,
   execution: nullable(str),
+  index: optional(nullable(int)), // the event of its conversation that said it
   command: nullable(str),
   line: nullable(str),
 })

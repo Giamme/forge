@@ -5,13 +5,14 @@
 import type { RunDetail } from '@/lib/forge'
 import { useRead } from '@/lib/live'
 import { RunEnvironment, useChecksView } from '@/lib/verification'
-import { useSelection } from '@/workbench/context'
+import { useOpenConversation, useSelection } from '@/workbench/context'
 
 const ROLE: Record<string, string> = { dwarf: 'dwarf', qa: 'reviewer' }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updated' | 'tasks'> }) {
   const [, selection] = useSelection()
+  const openConversation = useOpenConversation(run.key)
   const checks = useChecksView()
   // Read again when the run changes, and while a task runs at most every fifteen seconds, as forge-ui does.
   const running = run.tasks.some((t) => t.status === 'RUNNING')
@@ -53,6 +54,15 @@ export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updat
                       <span className="font-mono text-ink-2">{(hit.command ?? '').split('\n')[0]}</span>
                     </span>
                     {hit.line && <span className="font-mono text-[12px] [overflow-wrap:anywhere] text-ink-2">{hit.line}</span>}
+                    {hit.execution && typeof hit.index === 'number' && (
+                      <button
+                        type="button"
+                        onClick={() => hit.execution && openConversation(hit.task, hit.execution, hit.index ?? null)}
+                        className="w-fit cursor-pointer border-0 bg-transparent p-0 label-small text-[11px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                      >
+                        Open it in the conversation
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

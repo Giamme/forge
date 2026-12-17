@@ -428,6 +428,16 @@ export const PANELS = [
     summary: "How the selected run's verification went: the failing tests first, each lane's state and output, and the reruns.",
     load: () => import('@/panels/verification'),
   }),
+  panel({
+    id: 'conversation',
+    title: 'Conversation',
+    icon: 'chat',
+    home: 'bottom',
+    rail: false,
+    needsRun: true,
+    summary: "What the picked task's dwarf or reviewer said and did, event by event: filter it, search it, go from error to error.",
+    load: () => import('@/panels/conversation'),
+  }),
 ]
 
 export type PanelId = (typeof PANELS)[number]['id']

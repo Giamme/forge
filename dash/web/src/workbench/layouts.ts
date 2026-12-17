@@ -44,7 +44,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     id: 'run',
     name: 'Run',
-    docks: { left: ['runs'], right: ['inspector', 'task-controls', 'change-log', 'needs-you'], bottom: ['terminals', 'session'] },
+    docks: { left: ['runs'], right: ['inspector', 'task-controls', 'change-log', 'needs-you'], bottom: ['terminals', 'session', 'conversation'] },
     build(api) {
       add(api, 'tasks')
       add(api, 'run-map', { referencePanel: 'tasks', direction: 'within' }, { inactive: true })
@@ -69,6 +69,24 @@ export const LAYOUTS: LayoutDef[] = [
     docks: { left: ['plan-settings'], bottom: ['planner'] },
     build(api) {
       add(api, 'approval')
+    },
+  },
+  {
+    // Board 11: a run to review: its finish line (the run map and the tasks behind it) above its diff
+    // and its conversations, its verification and the files it touched on the right.
+    id: 'review',
+    name: 'Review',
+    bank: false,
+    docks: { right: ['verification', 'files'] },
+    build(api) {
+      add(api, 'finish-line')
+      add(api, 'run-map', { referencePanel: 'finish-line', direction: 'within' }, { inactive: true })
+      add(api, 'tasks', { referencePanel: 'finish-line', direction: 'within' }, { inactive: true })
+      add(api, 'diff', { referencePanel: 'finish-line', direction: 'below' })
+      add(api, 'conversation', { referencePanel: 'diff', direction: 'within' }, { inactive: true })
+    },
+    size(api) {
+      api.getPanel('finish-line')?.group.api.setSize({ height: 190 })
     },
   },
   {

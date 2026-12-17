@@ -30,7 +30,7 @@ import { look, taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
@@ -128,6 +128,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   const state = taskLook(task)
   const time = taskTime(task, now)
   const detail = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}`, TaskDetail, task)[0]
+  const openConversation = useOpenConversation(run.key)
   const attempts = [...new Set([...task.trail.map((t) => t.attempt), ...task.executions.map((e) => e.attempt ?? 0)])]
     .filter((n) => n > 0)
     .sort((a, b) => a - b)
@@ -153,7 +154,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Attempts">
         {attempts.length === 0 && <span className="mono-meta text-muted-foreground">No attempt yet.</span>}
         {attempts.map((n) => (
-          <Attempt key={n} task={task} n={n} now={now} />
+          <Attempt key={n} task={task} n={n} now={now} onConversation={(execution) => openConversation(task.id, execution)} />
         ))}
       </Section>
       <Section title="Findings">
@@ -196,7 +197,7 @@ const VERDICT: Record<string, string> = { PASS: 'Review passed', FAIL: 'Review f
 
 // Attempt is one try at the task: its verdict, and each step it took (the dwarf, the reviewer, shadow
 // reviews), with the model, the phases, the tokens and what came of it.
-function Attempt({ task, n, now }: { task: Task; n: number; now: number }) {
+function Attempt({ task, n, now, onConversation }: { task: Task; n: number; now: number; onConversation: (execution: string) => void }) {
   const trail = task.trail.find((t) => t.attempt === n)
   const steps = task.executions.filter((e) => (e.attempt ?? 0) === n)
   const shadows = task.shadow.filter((s) => s.attempt === n)
@@ -218,7 +219,7 @@ function Attempt({ task, n, now }: { task: Task; n: number; now: number }) {
         <div className={cn('label-small', verdict && verdict !== 'PASS' ? 'text-alert-ink' : running ? 'text-warn-ink' : 'text-ink-2')}>{words}</div>
         {trail && <FindingCounts findings={trail.findings} />}
         {steps.map((step) => (
-          <Step key={step.id} step={step} now={now} />
+          <Step key={step.id} step={step} now={now} onConversation={step.role === 'dwarf' || step.role === 'qa' ? () => onConversation(step.id) : undefined} />
         ))}
         {shadows.map((shadow) => (
           <div key={`${shadow.attempt}-${shadow.k}`} className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
@@ -236,7 +237,21 @@ function Attempt({ task, n, now }: { task: Task; n: number; now: number }) {
 
 const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'QA', solo: 'Solo', verify: 'Verify' }
 
-function Step({ step, now }: { step: Execution; now: number }) {
+// A link in the inspector's small print: a step's conversation, a check's place in it.
+function SmallLink({ children, label, onClick }: { children: ReactNode; label?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="cursor-pointer border-0 bg-transparent p-0 label-small text-[11px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+    >
+      {children}
+    </button>
+  )
+}
+
+function Step({ step, now, onConversation }: { step: Execution; now: number; onConversation?: () => void }) {
   const model = step.model
   const phases = step.phases ? Object.entries(step.phases) : []
   const time = step.duration_s ?? (step.started && step.state === 'running' ? now - step.started : null)
@@ -250,6 +265,13 @@ function Step({ step, now }: { step: Execution; now: number }) {
         {step.verdict && <span className={cn('label-small', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{step.verdict}</span>}
         <span className="mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
       </div>
+      {onConversation && (
+        <span>
+          <SmallLink onClick={onConversation} label={`Conversation of attempt ${step.attempt ?? '?'}'s ${step.role === 'qa' ? 'reviewer' : 'dwarf'}`}>
+            Conversation
+          </SmallLink>
+        </span>
+      )}
       {(model?.model || model?.clamped) && (
         <div className="mono-meta text-muted-foreground">
           {model?.model}
@@ -360,6 +382,7 @@ function Findings({ run, task, detail, error, loading }: { run: string; task: st
 
 function Checks({ run, task }: { run: RunDetail; task: Task }) {
   const [checks] = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}/checks`, TaskChecks, task)
+  const openConversation = useOpenConversation(run.key)
   const value = checks.value
   if (!value) return <span className="mono-meta text-muted-foreground">{checks.error ? `Could not read them: ${checks.error}.` : 'Reading.'}</span>
   if (!value.attempts.length) return <span className="mono-meta text-muted-foreground">No checks ran yet.</span>
@@ -377,7 +400,14 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
                   className="mt-[4px]"
                 />
                 <span className="flex min-w-0 flex-col">
-                  <span className="mono-value break-all text-ink">{check.command}</span>
+                  <button
+                    type="button"
+                    onClick={() => openConversation(task.id, execution.execution, check.index)}
+                    aria-label={`${check.command}: open it in the conversation`}
+                    className="cursor-pointer border-0 bg-transparent p-0 text-left mono-value break-all text-ink hover:text-ink-strong hover:underline hover:underline-offset-2"
+                  >
+                    {check.command}
+                  </button>
                   <span className="mono-meta text-muted-foreground">
                     {[
                       ROLE[execution.role] ?? execution.role,
@@ -493,6 +523,7 @@ function RunTab({ run }: { run: RunDetail }) {
 function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; name: string; outdated: boolean | null; mergedSince: string[] }) {
   const [detail] = useRead(`/api/runs/${run.key}/final-reviews/${enc(name)}`, FinalReviewDetail, run.final_review)
   const open = useOpenDiff(run.key)
+  const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <span className="mono-meta text-muted-foreground">{detail.error ? `Could not read it: ${detail.error}.` : 'Reading.'}</span>
   const state = review.verdict ? look(review.verdict) : look(review.state === 'running' ? 'RUNNING' : null)
@@ -504,6 +535,11 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}
+        {review.execution && (
+          <SmallLink onClick={() => review.execution && openConversation(null, review.execution)} label="Conversation of the final reviewer">
+            Conversation
+          </SmallLink>
+        )}
       </div>
       {outdated && (
         <span className="label-small text-warn-ink">

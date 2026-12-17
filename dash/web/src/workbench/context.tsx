@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import type { DiffPick, Picked, Selection } from './selection'
+import type { ConvoPick, DiffPick, Picked, Selection } from './selection'
 import type { WorkbenchStore } from './store'
 
 const WorkbenchContext = createContext<WorkbenchStore | null>(null)
@@ -43,6 +43,24 @@ export function usePickedPlan(): [string | null, Selection] {
 export function useDiffPick(): [DiffPick | null, Selection] {
   const selection = useStore().selection
   return [useSyncExternalStore(selection.subscribe, selection.getDiff), selection]
+}
+
+// useConvoPick is the step the Conversation panel shows when one was picked (null: the picked task's
+// step at work), and the selection to change it with.
+export function useConvoPick(): [ConvoPick | null, Selection] {
+  const selection = useStore().selection
+  return [useSyncExternalStore(selection.subscribe, selection.getConvo), selection]
+}
+
+// useOpenConversation opens the Conversation panel at a step of run: a task's dwarf or reviewer (the task
+// is picked too), or a final review's reviewer (task null), at one of its events if given.
+export function useOpenConversation(run: string) {
+  const store = useStore()
+  return (task: string | null, execution: string, event: number | null = null) => {
+    store.selection.pickTask(task, run)
+    store.selection.pickConvo({ run, task, execution, event })
+    store.openPanel('conversation')
+  }
 }
 
 // useLayoutId is the current layout's id: a component re-renders when it changes, not on every move.
