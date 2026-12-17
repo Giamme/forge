@@ -71,7 +71,7 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 			}
 			fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		},
-		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// The name the window goes by on Linux (WM_CLASS, Wayland's app_id); WebKitGTK keeps the page's
 		// storage under it too: ~/.local/share/forge-dash.
 		Linux: application.LinuxOptions{ProgramName: "forge-dash"},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -13,6 +14,12 @@ type smokeReport struct {
 	Seconds float64 `json:"seconds"`
 	// Page: the page found the window: its header drags it and, but on macOS, carries its buttons.
 	Page bool `json:"page"`
+	// Start: the window's size and state before the maximise check.
+	Start struct {
+		Width     int  `json:"width"`
+		Height    int  `json:"height"`
+		Maximised bool `json:"maximised"`
+	} `json:"start"`
 	// Maximise and Restore: the page's maximise button (on macOS a double click on the header)
 	// maximised the window, and restored it.
 	Maximise bool `json:"maximise"`
@@ -33,7 +40,7 @@ const (
 // smoke checks the window the way a person would use it, through the page, writes the report and
 // closes the window.
 func (d *desktop) smoke() {
-	report := smokeReport{OS: d.goos, Seconds: time.Since(d.start).Round(10 * time.Millisecond).Seconds()}
+	report := smokeReport{OS: d.goos, Seconds: math.Round(time.Since(d.start).Seconds()*100) / 100}
 	defer func() {
 		if err := writeJSON(d.o.smokeFile, report); err != nil {
 			fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
@@ -50,10 +57,16 @@ func (d *desktop) smoke() {
 		report.Error = "the page did not answer"
 		return
 	}
+	// The button (or on macOS the double click) toggles: a window that opens as large as the screen
+	// (a small one, as a CI machine's may be) counts as maximised from the start.
+	before := d.win.IsMaximised()
+	report.Start.Width, report.Start.Height = d.win.Size()
+	report.Start.Maximised = before
 	d.win.ExecJS(maximiseScript(d.goos))
-	report.Maximise = waitFor(d.win.IsMaximised)
+	report.Maximise = waitFor(func() bool { return d.win.IsMaximised() != before })
+	time.Sleep(time.Second) // the system's animation ends: macOS takes a second zoom only after it
 	d.win.ExecJS(maximiseScript(d.goos))
-	report.Restore = waitFor(func() bool { return !d.win.IsMaximised() })
+	report.Restore = waitFor(func() bool { return d.win.IsMaximised() == before })
 	if d.goos != "darwin" {
 		d.win.ExecJS(minimiseScript)
 		minimised := waitFor(d.win.IsMinimised)
