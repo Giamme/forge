@@ -20,7 +20,7 @@ import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
-import { KEYMAP, shortcut, words, type Command } from './keys'
+import { available, KEYMAP, shortcut, words, type Command } from './keys'
 import { PANELS } from './panels'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
@@ -262,7 +262,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     }
   }
   for (const [, command] of KEYMAP) {
-    if (command.kind === 'layout' || command.kind === 'panel' || command.kind === 'palette') continue
+    if (command.kind === 'layout' || command.kind === 'panel' || command.kind === 'palette' || !available(command)) continue
     items.push({
       id: `key:${JSON.stringify(command)}`,
       group: 'Commands',

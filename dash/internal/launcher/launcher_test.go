@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 		fakeServe()
 		return
 	}
+	if mode := os.Getenv("FORGE_DASH_FAKE_WINDOW"); mode != "" {
+		os.Exit(fakeWindow(mode))
+	}
 	os.Exit(m.Run())
 }
 

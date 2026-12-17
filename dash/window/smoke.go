@@ -1,0 +1,76 @@
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+// smokeReport is the smoke run's result: CI opens the window on each system through `forge dash open`
+// and checks it (.github/workflows/dash.yml).
+type smokeReport struct {
+	OS string `json:"os"`
+	// Seconds from the window's start to the page's word that it found the window.
+	Seconds float64 `json:"seconds"`
+	// Page: the page found the window: its header drags it and, but on macOS, carries its buttons.
+	Page bool `json:"page"`
+	// Maximise and Restore: the page's maximise button (on macOS a double click on the header)
+	// maximised the window, and restored it.
+	Maximise bool `json:"maximise"`
+	Restore  bool `json:"restore"`
+	// Minimise: the page's minimise button minimised it (not on macOS, where the buttons are the
+	// system's).
+	Minimise *bool  `json:"minimise,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+// smokeWait is how long each step may take; smokeHold, how long the window stays open after the run
+// (for a screenshot).
+const (
+	smokeWait = 10 * time.Second
+	smokeHold = 8 * time.Second
+)
+
+// smoke checks the window the way a person would use it, through the page, writes the report and
+// closes the window.
+func (d *desktop) smoke() {
+	report := smokeReport{OS: d.goos, Seconds: time.Since(d.start).Round(10 * time.Millisecond).Seconds()}
+	defer func() {
+		if err := writeJSON(d.o.smokeFile, report); err != nil {
+			fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
+		}
+		d.win.Focus()
+		time.Sleep(smokeHold)
+		d.app.Quit()
+	}()
+	time.Sleep(time.Second) // the page settles: its first layout, the window's state
+	d.win.ExecJS(pageCheckScript(d.goos))
+	select {
+	case report.Page = <-d.pageCheck:
+	case <-time.After(smokeWait):
+		report.Error = "the page did not answer"
+		return
+	}
+	d.win.ExecJS(maximiseScript(d.goos))
+	report.Maximise = waitFor(d.win.IsMaximised)
+	d.win.ExecJS(maximiseScript(d.goos))
+	report.Restore = waitFor(func() bool { return !d.win.IsMaximised() })
+	if d.goos != "darwin" {
+		d.win.ExecJS(minimiseScript)
+		minimised := waitFor(d.win.IsMinimised)
+		report.Minimise = &minimised
+		d.win.UnMinimise()
+		waitFor(func() bool { return !d.win.IsMinimised() })
+	}
+}
+
+// waitFor is whether done turns true within smokeWait.
+func waitFor(done func() bool) bool {
+	deadline := time.Now().Add(smokeWait)
+	for !done() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return true
+}

@@ -30,8 +30,6 @@ func recorder(t *testing.T) (program string, read func() []string) {
 	}
 }
 
-const link = "http://127.0.0.1:8766/?token=secret-token-value#/runs/0123456789ab"
-
 // The app opens in a window of its own: a browser's --app window, on a profile of the app's own. A
 // command line can be read by every user of the machine: the browser gets a page that only this user
 // can read, never the link with the token.

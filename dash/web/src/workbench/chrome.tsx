@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useWorkbench } from './context'
-import { shortcut } from './keys'
+import { available, shortcut } from './keys'
 import { isPanelId, PANEL_BY_ID } from './panels'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
@@ -83,7 +83,7 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
               {location === 'floating' ? 'Dock in the centre' : 'Float'}
               <DropdownMenuShortcut>{shortcut({ kind: 'float' })}</DropdownMenuShortcut>
             </DropdownMenuItem>
-            {location !== 'popout' && (
+            {location !== 'popout' && available({ kind: 'popout' }) && (
               <DropdownMenuItem disabled={locked} onClick={() => void store.popout(activePanel)}>
                 Open in its own window
                 <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>

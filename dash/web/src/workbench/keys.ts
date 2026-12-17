@@ -2,6 +2,7 @@
 // show them. Keys are matched by their position (KeyboardEvent.code), so they are the same on every
 // keyboard layout and Option on a Mac does not change them. Alt+Shift is the app's own modifier: the
 // browser keeps Ctrl+1..8, Ctrl+W, Ctrl+T and Ctrl+N for itself.
+import { inDesktop } from '@/lib/desktop'
 
 export interface Chord {
   code: string // KeyboardEvent.code
@@ -151,6 +152,12 @@ export function describe(chord: Chord, mac = isMac()): string {
   const key = KEY_NAMES[chord.code] ?? chord.code.replace(/^Key|^Digit/, '')
   if (mac) return `${chord.ctrl ? '⌘' : ''}${chord.alt ? '⌥' : ''}${chord.shift ? '⇧' : ''}${key}`
   return [chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' ')
+}
+
+// available says whether command works where the page is: a panel opens in a window of its own only
+// in a browser (the desktop window opens no second window: lib/desktop.ts).
+export function available(command: Command): boolean {
+  return command.kind !== 'popout' || !inDesktop()
 }
 
 export function shortcut(command: Command): string | undefined {

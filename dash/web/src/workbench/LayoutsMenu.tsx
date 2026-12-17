@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
@@ -53,14 +54,7 @@ export function LayoutsMenu() {
 
   const exportLayout = () => {
     const out = store.exportLayout()
-    if (!out) return
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([out.text], { type: 'application/json' }))
-    link.download = fileName(out.name)
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(link.href), 0)
+    if (out) saveText(fileName(out.name), out.text)
   }
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {

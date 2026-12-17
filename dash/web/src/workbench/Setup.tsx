@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { HarnessLamp } from '@/panels/harness-parts'
 import { linkAsk } from '@/panels/harness-logic'
 import { useCommands } from './context'
+import { WindowControls } from './WindowControls'
 
 const STEPS = ['Harnesses', 'Models', 'Projects'] as const
 
@@ -39,7 +40,7 @@ export function SetupPage() {
   }
   return (
     <div data-slot="setup" className="flex h-full min-w-[1024px] flex-col bg-desk">
-      <header className="flex min-h-header flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-rule px-3.5 box-border">
+      <header data-window-drag className="relative flex min-h-header flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-rule px-3.5 box-border">
         <Plate size="brand">Forge</Plate>
         <span className="label-small text-muted-foreground">Setup</span>
         <span className="flex-1" />
@@ -62,6 +63,7 @@ export function SetupPage() {
             </li>
           ))}
         </ol>
+        <WindowControls />
       </header>
       <main className="flex min-h-0 flex-1 justify-center overflow-auto px-6 pt-10 pb-7" aria-label="Setup">
         <div className="flex w-full max-w-[980px] min-w-0 flex-col gap-[18px]">

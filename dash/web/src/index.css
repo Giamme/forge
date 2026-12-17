@@ -95,6 +95,52 @@
   }
 }
 
+/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
+   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
+   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
+   window the cursor says the window resizes from there, whatever is under it. */
+:root[data-desktop] [data-window-drag] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-desktop='linux'] [data-window-drag],
+:root[data-desktop='windows'] [data-window-drag] {
+  padding-right: calc(46px * 3 + 10px);
+}
+
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
+  padding-left: 84px;
+}
+
+:root[data-window-edge='n'],
+:root[data-window-edge='n'] *,
+:root[data-window-edge='s'],
+:root[data-window-edge='s'] * {
+  cursor: ns-resize !important;
+}
+
+:root[data-window-edge='e'],
+:root[data-window-edge='e'] *,
+:root[data-window-edge='w'],
+:root[data-window-edge='w'] * {
+  cursor: ew-resize !important;
+}
+
+:root[data-window-edge='ne'],
+:root[data-window-edge='ne'] *,
+:root[data-window-edge='sw'],
+:root[data-window-edge='sw'] * {
+  cursor: nesw-resize !important;
+}
+
+:root[data-window-edge='nw'],
+:root[data-window-edge='nw'] *,
+:root[data-window-edge='se'],
+:root[data-window-edge='se'] * {
+  cursor: nwse-resize !important;
+}
+
 /* A running lamp breathes; only a lamp that is running moves on the page. */
 @keyframes fd-pulse {
   0%,

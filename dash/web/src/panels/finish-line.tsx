@@ -24,6 +24,7 @@ import { minutesOf } from '@/lib/controls'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
+import { saveDownload } from '@/lib/save'
 import { clock, span, useNow } from '@/lib/time'
 import { useSelection } from '@/workbench/context'
 import { Note } from './controls-parts'
@@ -339,7 +340,14 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
           {texts && <p className="m-0 text-[12px] text-warn-ink">Share this file only with people who may read this repository’s code.</p>}
         </AlertDialogBody>
         <AlertDialogFooter>
-          <Button nativeButton={false} render={<a href={href} download />} onClick={() => setTimeout(() => onOpenChange(false), 300)}>
+          <Button
+            nativeButton={false}
+            render={<a href={href} download />}
+            onClick={(event) => {
+              if (saveDownload(href)) event.preventDefault()
+              setTimeout(() => onOpenChange(false), 300)
+            }}
+          >
             Export
           </Button>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

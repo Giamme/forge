@@ -244,6 +244,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Layouts:    saved,
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
+		Downloads:  paths.DownloadsDir,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,

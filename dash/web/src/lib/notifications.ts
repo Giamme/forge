@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { LAMP_STATES } from '@/components/forge/states'
 import { api } from './api'
+import { desktop } from './desktop'
 import { useTopic } from './live'
 import { arr, bool, int, obj, optional, problemsOf, str, type Infer } from './shape'
 
@@ -96,14 +97,21 @@ export function since(at: number, now: number): string {
 // What the browser lets the page do with system notifications.
 export type SystemPermission = 'unsupported' | NotificationPermission
 
+// systemSupported: the page can show system notifications here. The desktop window's webview shows
+// them on Windows only: WebKit on Linux is refused them by the window, and macOS's has none.
+function systemSupported(): boolean {
+  const os = desktop()?.os
+  return typeof Notification === 'function' && os !== 'linux' && os !== 'darwin'
+}
+
 export function systemPermission(): SystemPermission {
-  return typeof Notification === 'function' ? Notification.permission : 'unsupported'
+  return systemSupported() ? Notification.permission : 'unsupported'
 }
 
 // askForSystem asks the browser, from the user's own click: the browser asks the user once, and
 // answers from then on what they said.
 export async function askForSystem(): Promise<SystemPermission> {
-  if (typeof Notification !== 'function') return 'unsupported'
+  if (!systemSupported()) return 'unsupported'
   if (Notification.permission !== 'default') return Notification.permission
   try {
     return await Notification.requestPermission()

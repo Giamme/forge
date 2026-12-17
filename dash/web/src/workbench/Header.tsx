@@ -1,5 +1,7 @@
 // The desk header (board 1): brand, the layout bank, the command field, New run, the dock toggles and
-// the Layouts menu, notifications and settings. It wraps below 1180px and holds at 1024px.
+// the Layouts menu, notifications and settings. It wraps below 1180px and holds at 1024px. In the app's
+// desktop window it is the window's title bar too (lib/desktop.ts): it drags the window, and carries
+// the window's buttons where the system draws none (WindowControls).
 import { Icon, type IconName } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Plate } from '@/components/forge/plate'
@@ -45,6 +47,7 @@ import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import type { DockSide } from './layouts'
 import { LayoutsMenu } from './LayoutsMenu'
+import { WindowControls } from './WindowControls'
 
 const DOCKS: { side: DockSide; icon: IconName }[] = [
   { side: 'left', icon: 'dock-l' },
@@ -63,7 +66,8 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
   return (
     <header
       data-slot="header"
-      className="flex min-h-header flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-rule bg-desk px-2.5 py-1.5 box-border"
+      data-window-drag
+      className="relative flex min-h-header flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-rule bg-desk px-2.5 py-1.5 box-border"
     >
       <Plate size="brand">Forge</Plate>
       {!workbench && <span className="flex-1" />}
@@ -185,6 +189,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <WindowControls />
     </header>
   )
 }

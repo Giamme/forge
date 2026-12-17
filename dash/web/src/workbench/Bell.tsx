@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { inDesktop } from '@/lib/desktop'
 import { useSocket } from '@/lib/live'
 import {
   askForSystem,
@@ -26,6 +27,7 @@ import {
   type Note,
   type SystemPermission,
 } from '@/lib/notifications'
+import { inAppWindow } from '@/lib/outside'
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -151,8 +153,16 @@ export function SystemNotifications() {
       {permission === 'denied' && (
         <p className="m-0 text-[12px] text-muted-foreground">The browser blocks them for this page: its site settings can allow them.</p>
       )}
-      {permission === 'unsupported' && <p className="m-0 text-[12px] text-muted-foreground">This browser has no system notifications.</p>}
-      {systemOn && <p className="m-0 text-[12px] text-muted-foreground">While this tab is hidden. Nothing leaves this computer.</p>}
+      {permission === 'unsupported' && (
+        <p className="m-0 text-[12px] text-muted-foreground">
+          {inDesktop() ? 'The app’s window shows no system notifications here: the bell keeps them.' : 'This browser has no system notifications.'}
+        </p>
+      )}
+      {systemOn && (
+        <p className="m-0 text-[12px] text-muted-foreground">
+          {inAppWindow() ? 'While the app’s window is not in front.' : 'While this tab is hidden.'} Nothing leaves this computer.
+        </p>
+      )}
     </div>
   )
 }

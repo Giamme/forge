@@ -3,7 +3,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
-import { IN_PALETTE, KEY_GROUPS, KEYMAP, shortcut, words, type Command } from './keys'
+import { available, IN_PALETTE, KEY_GROUPS, KEYMAP, shortcut, words, type Command } from './keys'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
 
 export function KeysSheet() {
@@ -46,7 +46,7 @@ function rowsOf(store: WorkbenchStore, kinds: Command['kind'][]): Row[] {
       })
       continue
     }
-    for (const [, command] of KEYMAP) if (command.kind === kind) rows.push({ what: words(command), keys: shortcut(command) ?? '' })
+    for (const [, command] of KEYMAP) if (command.kind === kind && available(command)) rows.push({ what: words(command), keys: shortcut(command) ?? '' })
   }
   return rows
 }

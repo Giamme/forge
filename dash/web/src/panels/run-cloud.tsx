@@ -16,6 +16,7 @@ import { useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { filtering, matches } from '@/lib/runfilter'
 import { runTitle } from '@/lib/runview'
+import { saveText } from '@/lib/save'
 import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { CloudView, POSITIONS } from '@/stage/CloudView'
@@ -74,15 +75,7 @@ export default function RunCloudPanel() {
     })
   }
   const exportPositions = () => {
-    if (!cloud) return
-    const blob = new Blob([JSON.stringify(cloud.exportPositions(), null, 2)], { type: 'application/json' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'forge-cloud-positions.json'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(link.href), 2000)
+    if (cloud) saveText('forge-cloud-positions.json', JSON.stringify(cloud.exportPositions(), null, 2))
   }
   const importPositions = async (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0]

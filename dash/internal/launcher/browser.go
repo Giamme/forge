@@ -36,12 +36,35 @@ func browserSetting() string {
 	return strings.ToLower(strings.TrimSpace(os.Getenv("FORGE_DASH_BROWSER")))
 }
 
-// show opens link: in a window of its own, with no tabs and no address bar, when a Chromium-family
-// browser is found (browser.FindChromium), else, or with --tab, in a tab of the default browser.
+// DesktopWanted says whether `open` tries the app's own window, forge-dash-window, before a browser's:
+// not with --tab, nor with FORGE_DASH_BROWSER=tab or =chrome.
+func DesktopWanted(tab bool) bool {
+	if TabWanted(tab) {
+		return false
+	}
+	return browserSetting() != "chrome"
+}
+
+// show opens link: in the app's own window (forge-dash-window, beside this program) when there is one,
+// else in a window of a Chromium-family browser with no tabs and no address bar
+// (browser.FindChromium), else, or with --tab, in a tab of the default browser.
 func (o *Options) show(link string) {
 	machine := browser.This(runtime.GOOS)
 	if o.Machine != nil {
 		machine = *o.Machine
+	}
+	if DesktopWanted(o.Tab) {
+		program, err := machine.FindWindow(o.Self)
+		switch {
+		case err != nil:
+			o.say("%v: opening a Chrome window instead", err)
+		case program != "":
+			err := machine.Desktop(program, o.StateDir, link)
+			if err == nil {
+				return
+			}
+			o.say("the app's window did not open (%v): opening a Chrome window instead", err)
+		}
 	}
 	if !o.Tab {
 		found, err := machine.FindChromium()

@@ -6,7 +6,7 @@ import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
 import { showSection, type SectionId } from '@/lib/settings'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
-import type { Command, Direction } from './keys'
+import { available, type Command, type Direction } from './keys'
 import { PANELS, PANEL_BY_ID, type PanelId } from './panels'
 import {
   cleanName,
@@ -701,9 +701,10 @@ export class WorkbenchStore {
     api.addFloatingGroup(panel, { width: 480, height: 360, position: { top: 80, left: 120 } })
   }
 
-  // popout moves the panel into a window of its own (popout.html); it comes back when that closes.
+  // popout moves the panel into a window of its own (popout.html); it comes back when that closes. Not
+  // in the desktop window, which opens no second window (keys.available).
   async popout(panel: IDockviewPanel) {
-    if (!this.api || this.locked() || panel.api.location.type === 'popout') return
+    if (!this.api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
     await this.api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
   }
 

@@ -88,6 +88,9 @@ type Options struct {
 	// in the user's default browser (browser.Machine.OpenURL), since the window's browser profile is
 	// the app's own, with none of the user's sign-ins. It changes nothing, so read-only mode allows it.
 	OpenURL func(address string) error
+	// Downloads is the user's Downloads folder: POST /app/save-file (save.go) saves there a file the app
+	// hands the user in its desktop window, whose webview has no downloads of its own to speak of.
+	Downloads func() (string, error)
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -118,6 +121,9 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("POST /app/shutdown", s.shutdown)
 	if opts.OpenURL != nil {
 		s.mux.HandleFunc("POST /app/open-url", s.openURL)
+	}
+	if opts.Downloads != nil {
+		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
 	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)
