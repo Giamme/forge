@@ -40,12 +40,20 @@ from the first release after 0.24; with an older forge, build it. When `forge da
 program, it offers the download on a terminal; after a forge update it offers the program that
 matches.
 
-From a git checkout you can build it instead, with Go (the version in `dash/go.mod`) and Node 22 or
-later:
+From a git checkout you can build it instead:
 
 ```sh
-make -C dash          # the page, then dash/bin/forge-dash
+forge dash build      # the page, dash/bin/forge-dash and its window, dash/bin/forge-dash-window
 ```
+
+The build needs Go 1.21 or later (it fetches the Go that `dash/go.mod` names by itself) and Node 22 or
+later with npm. `forge dash build` looks for them, says what is missing, and offers to download it:
+the newest Go from go.dev and the newest long-term-support Node from nodejs.org, each checked against
+the SHA-256 its publisher gives, into `<data home>/forge/toolchains`. Nothing on your `PATH` changes;
+forge uses them only for this build. On Linux it also offers to install the window's GTK 4 and
+WebKitGTK 6.0 with your package manager (`sudo apt-get install libgtk-4-1 libwebkitgtk-6.0-4` on
+Debian and Ubuntu). It asks first; `--yes` skips the question, and `--check` only says what is there.
+With Go and Node already installed, `make -C dash` does the same build.
 
 `forge dash` runs the first program it finds: `FORGE_DASH_BIN`, the checkout's `dash/bin/forge-dash`,
 the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge dash stop` and delete
@@ -341,7 +349,8 @@ waits.
 
 | Symptom | What to do |
 |---|---|
-| `forge dash` says there is no program | `forge dash install`, or `make -C dash` in a checkout |
+| `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
+| `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |

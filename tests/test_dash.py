@@ -61,7 +61,7 @@ class DashCommandTests(unittest.TestCase):
         self.assertEqual(len(lines), 1, result.stderr)
         self.assertIn('the dashboard app is not installed', lines[0])
         self.assertIn(str(missing), lines[0])
-        self.assertIn('make -C', lines[0])
+        self.assertIn('forge dash build', lines[0])
 
     def test_its_help_does_not_need_it(self):
         for flag in ('--help', '-h', 'help'):
@@ -70,7 +70,7 @@ class DashCommandTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue(result.stdout.startswith('usage: forge dash '), result.stdout)
                 self.assertIn('It is not installed', result.stdout)
-                self.assertIn('make -C', result.stdout)
+                self.assertIn('forge dash build', result.stdout)
 
     def test_other_commands_do_not_need_it(self):
         result = subprocess.run(['bash', FORGE, '--help'], env=dict(self.env, FORGE_DASH_BIN=str(self.tmp / 'none')),

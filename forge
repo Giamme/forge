@@ -193,6 +193,11 @@ case "${1:-}" in
       shift
       exec python3 "$ROOT/scripts/forge-dash-install.py" install "$@"
     fi
+    if [ "${1:-}" = build ]; then
+      # Build it from this checkout, after getting what the build needs (it asks first).
+      shift
+      exec python3 "$ROOT/scripts/forge-dash-build.py" "$@"
+    fi
     dash_bin=''
     dash_data="${XDG_DATA_HOME:-}"
     case "$dash_data" in /*) ;; *) dash_data="${HOME:-}/.local/share" ;; esac
@@ -205,14 +210,14 @@ case "${1:-}" in
     }
     if [ -n "${FORGE_DASH_BIN:-}" ]; then dash_bin="$FORGE_DASH_BIN"; else dash_find; fi
     if [ -z "$dash_bin" ] || [ ! -f "$dash_bin" ] || [ ! -x "$dash_bin" ]; then
-      if [ -d "$ROOT/dash" ]; then dash_how="build it with \`make -C $ROOT/dash\` (needs Go and Node; see dash/README.md), or \`forge dash install\` downloads it from forge's release"
+      if [ -d "$ROOT/dash" ]; then dash_how="\`forge dash build\` builds it from this checkout (it offers what the build needs, Go and Node), or \`forge dash install\` downloads it from forge's release"
       else dash_how="\`forge dash install\` downloads it from forge's release (about 15 MB; it asks first)"; fi
       case "${1:-}" in
         -h|--help|help)
           # Help works without the app, like every command's (tests/test_skill.py asks each one).
           printf '%s\n' 'usage: forge dash <command> [options]' '' \
             'The dashboard app: forge'"'"'s runs, terminals and harnesses in one local workbench. It is optional;' \
-            'forge works the same without it. Its commands: open [DIR], status, stop; install fetches it.' '' \
+            'forge works the same without it. Its commands: open [DIR], status, stop; install fetches it, build builds it.' '' \
             "It is not installed${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}: $dash_how."
           exit 0
           ;;

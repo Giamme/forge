@@ -27,17 +27,19 @@ The dashboard app: forge's runs, terminals and harnesses in one local workbench.
 forge works the same without it.
 
 commands:
-  open [DIR]   start the app, or reuse the running one, print its link and open it in a window of
-               its own (a browser's, with no tabs and no address bar); DIR (a run dir) opens that run
+  open [DIR]   start the app, or reuse the running one, print its link and open it in its desktop
+               window (else a Chrome window, else a tab); DIR (a run dir) opens that run
   status       whether the app is running: exit 0 when it is, 1 when not
   stop         stop the app and everything it started (exit 0 when nothing was running)
   install      download this app from forge's release, checked by its SHA-256 (forge runs it; it asks
                first, --yes does not)
+  build        build this app from forge's checkout, after offering what the build needs (Go, Node)
+               and, on Linux, what the window needs (GTK 4, WebKitGTK 6.0) (forge runs it; it asks first)
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
-                FORGE_DASH_BROWSER=tab); the window needs Chrome, Edge, Brave or Chromium, or the one
-                FORGE_DASH_CHROME names
+                FORGE_DASH_BROWSER=tab; FORGE_DASH_BROWSER=chrome skips the desktop window); the Chrome
+                window needs Chrome, Edge, Brave or Chromium, or the one FORGE_DASH_CHROME names
   --no-browser  print the link without opening a browser (also FORGE_DASH_BROWSER=off)
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)

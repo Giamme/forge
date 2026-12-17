@@ -9,9 +9,12 @@ on it: how it is built, how it works, and its tests. It was milestone U (#294 to
 
 ## Build and run
 
-Needs Go (the version in `go.mod`) and Node 22 or later.
+Needs Go 1.21 or later (it fetches the one `go.mod` names) and Node 22 or later. `forge dash build`
+(`scripts/forge-dash-build.py`) offers both when they are missing, into `<data home>/forge/toolchains`,
+and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` builds.
 
 ```
+forge dash build             # what the build needs (asks first), then the same build as make -C dash
 make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
 forge dash status            # exit 0 when it runs, 1 when not; --json for the details
