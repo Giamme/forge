@@ -3,11 +3,22 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { CommandRequest, CommandState } from './commands'
 
+// AskChoice is a choice the dialog offers before anything runs: a box that changes the request, such as
+// whether removing worktrees also deletes their merged branches. Once the first command ran it is fixed,
+// so the change runs with the choice its dry run had.
+export interface AskChoice {
+  label: string
+  hint?: string
+  checked?: boolean // ticked to begin with
+  apply: (request: CommandRequest, on: boolean) => CommandRequest
+}
+
 export interface Ask {
   title: string // the question: "Block reviews from P1 instead of P2?"
   text?: ReactNode // what will happen, in a sentence
   action: string // the key that runs it: "Apply", "Stop now", "Delete"
   request: CommandRequest
+  choice?: AskChoice
   // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
   // ended well and the user confirmed again.
   dryRun?: boolean

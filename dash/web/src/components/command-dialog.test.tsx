@@ -252,4 +252,47 @@ describe('the confirm dialog', () => {
     const marks = [...document.querySelectorAll('[data-slot="step-mark"]')].map((mark) => mark.textContent)
     expect(marks).toEqual(['$ brew upgrade --cask codex\n', '\n$ codex --version\n'])
   })
+
+  it('offers a choice that changes the command until its dry run ran', async () => {
+    const rm = (branches: boolean, dry: boolean) =>
+      command({
+        id: `${branches ? 'b' : 'n'}${dry ? 'd' : 'r'}`,
+        kind: 'worktrees.rm',
+        line: `forge worktrees rm /w/a${branches ? ' --branches' : ''}${dry ? ' --dry-run' : ''} --json --actor ui`,
+        copy: 'x',
+        dry_run: dry,
+      })
+    const prepared: unknown[] = []
+    const h = await open(
+      {
+        title: 'Remove 1 worktree?',
+        action: 'Remove',
+        destructive: true,
+        dryRun: true,
+        request: { kind: 'worktrees.rm', paths: ['/w/a'] },
+        choice: { label: 'Also delete merged branches', apply: (request, on) => ({ ...request, branches: on }) },
+      },
+      {
+        'POST /app/commands': (body: { branches?: boolean; dry_run?: boolean }) => {
+          prepared.push(body)
+          return rm(!!body.branches, !!body.dry_run)
+        },
+        'POST /app/commands/bd/run': { ...rm(true, true), state: 'running' },
+      },
+    )
+    expect(await screen.findByText('forge worktrees rm /w/a --dry-run --json --actor ui')).toBeInTheDocument()
+    const box = screen.getByRole('checkbox', { name: 'Also delete merged branches' })
+    fireEvent.click(box)
+    expect(await screen.findByText('forge worktrees rm /w/a --branches --dry-run --json --actor ui')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/bd/run']))
+    expect(box).toBeDisabled() // the change runs with the choice its dry run had
+    h.event('command:bd', { ...rm(true, true), state: 'done', exit: 0, output: [] })
+    expect(await screen.findByText('forge worktrees rm /w/a --branches --json --actor ui')).toBeInTheDocument()
+    expect(prepared).toEqual([
+      { kind: 'worktrees.rm', paths: ['/w/a'], branches: false, dry_run: true },
+      { kind: 'worktrees.rm', paths: ['/w/a'], branches: true, dry_run: true },
+      { kind: 'worktrees.rm', paths: ['/w/a'], branches: true },
+    ])
+  })
 })

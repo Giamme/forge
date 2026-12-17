@@ -8,7 +8,7 @@
 // how it ended. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
   AlertDialog,
@@ -121,19 +121,21 @@ function CommandDialog({
   const [refusal, setRefusal] = useState<string>()
   const [confirming, setConfirming] = useState<string>()
   const [cancelling, setCancelling] = useState(false)
+  const [chosen, setChosen] = useState(ask.choice?.checked ?? false)
+  const request = useMemo(() => (ask.choice ? ask.choice.apply(ask.request, chosen) : ask.request), [ask, chosen])
 
-  // The first command: the dry run, or the change itself.
+  // The first command: the dry run, or the change itself. A choice changed before it ran prepares it again.
   useEffect(() => {
     let current = true
-    const request = ask.dryRun ? { ...ask.request, dry_run: true } : ask.request
-    prepareCommand(request as CommandRequest).then(
+    const first = ask.dryRun ? { ...request, dry_run: true } : request
+    prepareCommand(first as CommandRequest).then(
       (state) => current && (ask.dryRun ? setDry(state) : setReal(state)),
       (error: unknown) => current && setRefusal(errorText(error)),
     )
     return () => {
       current = false
     }
-  }, [ask])
+  }, [ask, request])
 
   const dryState = newest(dry, useCommand(dry?.id))
   const realState = newest(real, useCommand(real?.id))
@@ -143,14 +145,14 @@ function CommandDialog({
   useEffect(() => {
     if (!wantReal) return
     let current = true
-    prepareCommand(ask.request).then(
+    prepareCommand(request).then(
       (state) => current && setReal(state),
       (error: unknown) => current && setRefusal(errorText(error)),
     )
     return () => {
       current = false
     }
-  }, [wantReal, ask])
+  }, [wantReal, request])
 
   const told = useRef<string | null>(null)
   useEffect(() => {
@@ -200,6 +202,15 @@ function CommandDialog({
   }
 
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
+  // choose changes the choice while nothing ran or was asked to run: the commands are prepared again with it.
+  const fixed = started || confirming !== undefined
+  const choose = (on: boolean) => {
+    if (fixed || on === chosen) return
+    setChosen(on)
+    setDry(undefined)
+    setReal(undefined)
+    setRefusal(undefined)
+  }
   const toneLabel = readOnly ? 'Read-only: copy the command' : ask.dryRun ? 'Dry run first' : 'Asks first'
 
   return (
@@ -211,6 +222,21 @@ function CommandDialog({
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
           {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {ask.choice && (
+            <label className="flex items-start gap-2 text-[13px] text-ink">
+              <input
+                type="checkbox"
+                checked={chosen}
+                disabled={fixed}
+                onChange={(event) => choose(event.target.checked)}
+                className="mt-0.5 accent-[var(--fd-route)]"
+              />
+              <span>
+                {ask.choice.label}
+                {ask.choice.hint && <span className="block mono-meta text-muted-foreground">{ask.choice.hint}</span>}
+              </span>
+            </label>
+          )}
 
           {readOnly && ask.dryRun && dryState && <Command state={dryState} label="First the dry run" copy />}
           {readOnly && ask.dryRun && realState && <Command state={realState} label="Then the change" copy />}

@@ -1,8 +1,9 @@
 // forge-ui's pure modules (ui/forge_ui/static), loaded as they are, like the stage: the model leaderboard's
-// counting (modelstats.js), and the Skills and Agents screens' helpers (skillsview.js, agentsview.js:
-// their render functions are never called here). Each is a plain script that sets a global, or a
-// CommonJS module when the bundler gives it a module object; either way the app takes it from there, so
-// the app words and counts what forge-ui does, from one copy of the code.
+// counting (modelstats.js), and the helpers of the Skills, Agents, Worktrees and Disk screens
+// (skillsview.js, agentsview.js, worktreesview.js, storageview.js: their render functions are never
+// called here). Each is a plain script that sets a global, or a CommonJS module when the bundler gives it
+// a module object; either way the app takes it from there, so the app words and counts what forge-ui
+// does, from one copy of the code.
 import { useSyncExternalStore } from 'react'
 
 declare global {
@@ -10,10 +11,12 @@ declare global {
     ForgeModelStats?: unknown
     ForgeSkills?: unknown
     ForgeAgents?: unknown
+    ForgeWorktrees?: unknown
+    ForgeStorage?: unknown
   }
 }
 
-export type ForgeUIModule = 'modelstats' | 'skills' | 'agents'
+export type ForgeUIModule = 'modelstats' | 'skills' | 'agents' | 'worktrees' | 'storage'
 
 const LOAD: Record<ForgeUIModule, () => Promise<unknown>> = {
   async modelstats() {
@@ -34,6 +37,16 @@ const LOAD: Record<ForgeUIModule, () => Promise<unknown>> = {
     window.ForgeAgents ??= agents.default
     return window.ForgeAgents
   },
+  async worktrees() {
+    const worktrees = await import('@forge-ui-static/worktreesview.js')
+    window.ForgeWorktrees ??= worktrees.default
+    return window.ForgeWorktrees
+  },
+  async storage() {
+    const storage = await import('@forge-ui-static/storageview.js')
+    window.ForgeStorage ??= storage.default
+    return window.ForgeStorage
+  },
 }
 
 export interface Loaded<T> {
@@ -42,9 +55,18 @@ export interface Loaded<T> {
 }
 
 const NOTHING: Loaded<never> = { module: null, failure: null }
-const loaded: Record<ForgeUIModule, Loaded<unknown>> = { modelstats: NOTHING, skills: NOTHING, agents: NOTHING }
+const MODULES = Object.keys(LOAD) as ForgeUIModule[]
+
+// each is one value per module.
+function each<T>(make: (name: ForgeUIModule) => T): Record<ForgeUIModule, T> {
+  const out = {} as Record<ForgeUIModule, T>
+  for (const name of MODULES) out[name] = make(name)
+  return out
+}
+
+const loaded = each<Loaded<unknown>>(() => NOTHING)
 const loading: Partial<Record<ForgeUIModule, Promise<void>>> = {}
-const listeners: Record<ForgeUIModule, Set<() => void>> = { modelstats: new Set(), skills: new Set(), agents: new Set() }
+const listeners = each(() => new Set<() => void>())
 
 function load(name: ForgeUIModule) {
   loading[name] ??= (async () => {
@@ -69,11 +91,7 @@ function subscriber(name: ForgeUIModule) {
 }
 
 // One subscribe per module, made once: useSyncExternalStore resubscribes when it changes.
-const SUBSCRIBE: Record<ForgeUIModule, (listener: () => void) => () => void> = {
-  modelstats: subscriber('modelstats'),
-  skills: subscriber('skills'),
-  agents: subscriber('agents'),
-}
+const SUBSCRIBE = each(subscriber)
 
 // useForgeUI is one of forge-ui's modules, once it has loaded.
 export function useForgeUI<T>(name: ForgeUIModule): Loaded<T> {

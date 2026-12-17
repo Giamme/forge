@@ -27,3 +27,11 @@ const merge = extendTailwindMerge<'forge-type'>({
 export function cn(...inputs: ClassValue[]) {
   return merge(clsx(inputs))
 }
+
+// shellWord is one word of a shell command line, quoted as Python's shlex.quote (and so forge) quotes it:
+// as it is when it holds only safe characters, else in single quotes.
+export function shellWord(word: string): string {
+  if (!word) return "''"
+  if (/^[\w@%+=:,./-]+$/.test(word)) return word
+  return `'${word.replace(/'/g, `'"'"'`)}'`
+}

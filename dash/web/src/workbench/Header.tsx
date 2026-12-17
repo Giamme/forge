@@ -140,6 +140,15 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Screens</DropdownMenuLabel>
+                  {store.screens().map((screen) => (
+                    <DropdownMenuItem key={screen.id} onClick={() => store.switchLayout(screen.id)}>
+                      <Lamp state={screen.id === store.layout ? 'route' : 'off'} decorative />
+                      {screen.id === store.layout ? <b className="font-semibold">{screen.name}</b> : screen.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => store.resetLayout()}>Reset this layout</DropdownMenuItem>
                 <DropdownMenuSeparator />

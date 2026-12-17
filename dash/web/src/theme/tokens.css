@@ -87,6 +87,12 @@
   --fd-del-ink: #ff9f97;
   --fd-drop-zone: #333a34;
   --fd-scrim: rgba(0, 0, 0, 0.55);
+  --fd-chart-1: #338ced;
+  --fd-chart-2: #e76624;
+  --fd-chart-3: #00a888;
+  --fd-chart-4: #d28e05;
+  --fd-chart-5: #e24d8b;
+  --fd-chart-6: #0aac23;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
@@ -163,6 +169,12 @@
     --fd-del-ink: #9c2920;
     --fd-drop-zone: #d5dcd2;
     --fd-scrim: rgba(17, 26, 20, 0.35);
+    --fd-chart-1: #257de0;
+    --fd-chart-2: #f47230;
+    --fd-chart-3: #00b894;
+    --fd-chart-4: #f2a600;
+    --fd-chart-5: #ee7fac;
+    --fd-chart-6: #008a17;
   }
 }
 [data-theme="light"] {
@@ -239,6 +251,12 @@
   --fd-del-ink: #9c2920;
   --fd-drop-zone: #d5dcd2;
   --fd-scrim: rgba(17, 26, 20, 0.35);
+  --fd-chart-1: #257de0;
+  --fd-chart-2: #f47230;
+  --fd-chart-3: #00b894;
+  --fd-chart-4: #f2a600;
+  --fd-chart-5: #ee7fac;
+  --fd-chart-6: #008a17;
 }
 
 :root {
@@ -380,6 +398,12 @@
   --color-del-ink: var(--fd-del-ink);
   --color-drop-zone: var(--fd-drop-zone);
   --color-scrim: var(--fd-scrim);
+  --color-chart-1: var(--fd-chart-1);
+  --color-chart-2: var(--fd-chart-2);
+  --color-chart-3: var(--fd-chart-3);
+  --color-chart-4: var(--fd-chart-4);
+  --color-chart-5: var(--fd-chart-5);
+  --color-chart-6: var(--fd-chart-6);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

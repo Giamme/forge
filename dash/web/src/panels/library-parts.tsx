@@ -1,7 +1,8 @@
 // What the library and housekeeping panels share (board 14 to 18, 20): a panel's bar, a line that
 // says why there is nothing to show, a model as its plate, a bank of counted choices, a panel's foot.
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
@@ -62,5 +63,28 @@ export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: st
     <label htmlFor={htmlFor} className="label-small text-[11px] text-muted-foreground">
       {children}
     </label>
+  )
+}
+
+// Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
+// command itself is its accessible name and its tip.
+export function Copy({ command, children = 'Copy command', title }: { command: string; children?: ReactNode; title?: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command)
+    } catch {
+      return // no clipboard here (not a secure context, or refused)
+    }
+    setCopied(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied(false), 1600)
+  }
+  return (
+    <Button variant="ghost" size="sm" onClick={copy} aria-label={`Copy: ${command}`} title={title ? `${title}: ${command}` : command}>
+      {copied ? 'Copied' : children}
+    </Button>
   )
 }

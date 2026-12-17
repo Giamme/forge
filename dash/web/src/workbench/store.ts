@@ -87,6 +87,12 @@ export class WorkbenchStore {
     return LAYOUTS.filter((l) => l.bank !== false).map(({ id, name }) => ({ id, name }))
   }
 
+  // screens are the layouts outside the bank that the layouts menu opens (board 14 to 18 and 20): New
+  // run is not one, its own key opens it with a plan.
+  screens(): { id: string; name: string }[] {
+    return LAYOUTS.filter((l) => l.bank === false && l.id !== 'new-run').map(({ id, name }) => ({ id, name }))
+  }
+
   // layoutName is the name of a layout, of the bank's or not.
   layoutName(id: string): string {
     return LAYOUT_BY_ID[id]?.name ?? id

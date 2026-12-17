@@ -118,6 +118,16 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
+    // Board 18: the worktrees in the centre, the disk on the right.
+    id: 'housekeeping',
+    name: 'Housekeeping',
+    bank: false,
+    docks: { right: ['disk'] },
+    build(api) {
+      add(api, 'worktrees')
+    },
+  },
+  {
     id: 'harnesses',
     name: 'Harnesses',
     docks: { right: ['harness'] },
