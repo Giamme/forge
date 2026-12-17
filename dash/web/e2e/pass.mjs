@@ -80,7 +80,12 @@ step('making three demo runs')
 const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
   .split(/\r?\n/)
   .filter(Boolean)
-for (const dir of runDirs) run(python, ['-I', join(root, 'scripts', 'forge_registry.py'), 'register', dir], { env })
+// Registered as forge registers a run: a file of run folders, one a line, in <config home>/forge/runs
+// (scripts/forge_registry.py). Written here and not through `forge_registry.py register`, which files
+// a run under the repository its `repo` file names: the demo runs name /home/dev/code/…, which Windows
+// does not count as an absolute path, so it would register none there.
+mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
+writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end pass's demo runs\n${runDirs.join('\n')}\n`)
 
 // The app's settings: no update checks (they would ask npm and GitHub), no first-launch setup, and a
 // shell whose output the pass knows.
@@ -239,7 +244,10 @@ try {
   await page.waitForSelector('[data-slot=header]')
   if ((await page.textContent('body')).includes('Open the dashboard with the link')) throw new Error('the app refused the page')
   const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
-  if (runs.length !== runDirs.length) fail(`the app lists ${runs.length} runs, ${runDirs.length} were registered`)
+  if (runs.length !== runDirs.length) {
+    const data = await page.evaluate(async () => (await (await fetch('/app/status')).json()).data_server)
+    fail(`the app lists ${runs.length} runs, ${runDirs.length} were registered; its data server: ${JSON.stringify(data)}`)
+  }
   const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
