@@ -155,9 +155,22 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / 'forge-dash').exists())
 
     def test_a_release_that_is_not_there_says_so(self):
+        # 0.24 and older carry no app: the person is told to build it
         with self.assertRaises(INSTALL.Refused) as caught:
             INSTALL.install('0.0', ('linux', 'amd64'))
-        self.assertIn('cannot read the checksums of forge 0.0', str(caught.exception))
+        self.assertIn('the forge 0.0 release carries no dashboard app', str(caught.exception))
+        self.assertIn('make -C dash', str(caught.exception))
+        missing = INSTALL.urllib.error.HTTPError('https://example.invalid', 404, 'Not Found', None, None)
+        offline = INSTALL.urllib.error.URLError('no route to host')
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': 'https://example.invalid/releases'}):
+            with mock.patch.object(INSTALL.urllib.request, 'urlopen', side_effect=missing):
+                with self.assertRaises(INSTALL.Refused) as caught:
+                    INSTALL.install('0.24', ('linux', 'amd64'))
+            self.assertIn('the forge 0.24 release carries no dashboard app', str(caught.exception))
+            with mock.patch.object(INSTALL.urllib.request, 'urlopen', side_effect=offline):
+                with self.assertRaises(INSTALL.Refused) as caught:
+                    INSTALL.install('0.24', ('linux', 'amd64'))
+            self.assertIn('cannot read the checksums of forge 0.24 (no route to host)', str(caught.exception))
 
     def test_only_https_or_a_folder(self):
         with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': 'http://127.0.0.1:9/releases'}), \

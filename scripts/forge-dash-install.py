@@ -130,6 +130,10 @@ def expected_digest(place: str, version: str, name: str) -> str:
     except Refused:
         raise
     except Exception as error:  # noqa: BLE001 - no release, offline, a proxy's refusal: said in words
+        if getattr(error, 'code', None) == 404 or isinstance(error, FileNotFoundError):
+            # a release from before the app: 0.24 and older carry none
+            raise Refused('the forge %s release carries no dashboard app: build it in a checkout of forge with '
+                          '`make -C dash`, or update forge' % version) from None
         raise Refused('cannot read the checksums of forge %s (%s)' % (version, _short(error))) from None
     if len(text) > MAX_CHECKSUMS:
         raise Refused('the checksums file of forge %s is too large to be one' % version)
