@@ -8,7 +8,11 @@
 # in both themes, with axe). Linux: the page is the same everywhere.
 # End to end: the same pass on macOS and Windows, in one theme: what differs there is the launcher,
 # the terminals, Python and forge under Git Bash, not the page.
-# Go: go vet and go test on Linux, macOS and Windows; the race detector on Linux.
+# The app's own window (dash/window): built and opened through `forge dash open` on each system, with
+# its smoke run (dash/window/smoke.sh), after the end-to-end pass; the screenshot and the window's log
+# are kept as the run's artifacts.
+# Go: go vet and go test on Linux, macOS and Windows, of the app and of its window; the race detector on
+# Linux.
 # Dependencies: govulncheck with the newest Go (the standard library ships in the binary) and npm audit
 # of the packages the page ships (dash/SECURITY-REVIEW.md).
 
@@ -65,6 +69,22 @@ jobs:
       - name: End-to-end pass
         working-directory: dash/web
         run: npm run e2e
+      - name: What the app's window needs (GTK 4, WebKitGTK 6.0) and a desktop to show it on
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick
+      - name: The app's window
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; dash/window/smoke.sh "$RUNNER_TEMP/window"'
+      - name: Keep the window's screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-linux
+          path: |
+            ${{ runner.temp }}/window/window.png
+            ${{ runner.temp }}/window/smoke.json
+            ${{ runner.temp }}/window/state/forge/dash/window.log
+          if-no-files-found: ignore
 
   e2e:
     name: End to end (${{ matrix.os }})
@@ -105,6 +125,18 @@ jobs:
         env:
           FORGE_DASH_E2E_THEMES: dark
         run: npm run e2e
+      - name: The app's window
+        run: dash/window/smoke.sh "$RUNNER_TEMP/window"
+      - name: Keep the window's screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/window/window.png
+            ${{ runner.temp }}/window/smoke.json
+            ${{ runner.temp }}/window/state/forge/dash/window.log
+          if-no-files-found: ignore
 
   go:
     name: Go (${{ matrix.os }})
@@ -123,10 +155,18 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/go.mod
-          cache-dependency-path: dash/go.sum
+          cache-dependency-path: |
+            dash/go.sum
+            dash/window/go.sum
       - run: go vet ./...
       - name: go test
         run: go test ${{ runner.os == 'Linux' && '-race' || '' }} ./...
+      - name: The window's go vet and go test
+        working-directory: dash/window
+        env:
+          CGO_ENABLED: '0'
+          TAGS: ${{ runner.os == 'Windows' && 'production' || 'purego production' }}
+        run: go vet -tags "$TAGS" . && go test -tags "$TAGS" .
 
   audit:
     name: Dependencies (govulncheck, npm audit)
@@ -141,6 +181,9 @@ jobs:
       - name: govulncheck
         working-directory: dash
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: govulncheck of the window
+        working-directory: dash/window
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags purego,production .
       - name: npm audit of what the page ships
         working-directory: dash/web
         run: npm audit --omit=dev --audit-level=moderate

@@ -46,8 +46,9 @@ own browser tab get the token, or get the app to act without it?
   and in `open.html`, the page the browser opens (below). Both files are 0600.
   Tests: `TestStateRoundTripIsPrivateToTheUser`, `TestTheEnvironmentDropsAnotherTerminalsVariables`
   and `TestChildEnvKeepsOnlyForgesCLISettings`.
-- The token never appears on a command line. `forge dash open` gives the browser a page in the state
-  folder (0600) that sends it on to the link, and never the link itself. Tests:
+- The token never appears on a command line. `forge dash open` hands the desktop window the link on
+  its standard input, and gives a browser a page in the state folder (0600) that sends it on to the
+  link, never the link itself. Tests: `TestOpenShowsTheAppInItsOwnWindow`,
   `TestTheBrowserGetsAPrivatePageNotTheLink`, and
   `test_the_token_stays_out_of_logs_and_process_lists_and_the_data_server_wants_its_own` in
   `tests/test_dash.py`, which reads `ps` while the app runs.
@@ -121,6 +122,31 @@ own browser tab get the token, or get the app to act without it?
 - Every file the app writes in its state and settings folders is 0600, and those folders are created
   0700.
 
+### The desktop window
+
+`forge-dash-window` (`window/`, Wails 3 on the system's web view) shows the app's own page and nothing
+else of its own:
+
+- It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
+  Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
+- The page reaches the window only through Wails' bridge, and only with Wails' own window messages
+  (move, resize) and four bare events: minimise, maximise, close, and "back to the app". The window
+  binds no Go method for the page to call, serves no page of its own (its asset server answers 404),
+  and takes no event with data. A page of another site that gets into the window (a link the page's
+  own handling missed) is sent back to the app's address; outside links go to the user's browser
+  through `POST /app/open-url` as they do from the Chrome window.
+- Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
+  that turns WebKitGTK's off is used only in this review's container, which runs as root.
+- It grants the page no microphone, camera or location. System notifications only where the web view
+  can show them.
+- `POST /app/save-file` (exports, as the web view does not download): a name and text from the page,
+  or an `/api/` address of the data server, whose answer the app fetches with its own token. The file
+  goes in the user's Downloads folder only, under a name stripped of folders and of characters the
+  system refuses, never over a file that is there (`O_EXCL`, a number added), and readable by the
+  user only (0600). It is allowed in read-only mode, as a browser's download would be. Tests:
+  `server/save_test.go`.
+- Its log, `window.log` in the state folder, is 0600 and carries no token.
+
 ### Dependencies
 
 - `npm audit`, on 2026-12-17: no known vulnerability in the 305 packages of `dash/web`, development
@@ -132,6 +158,8 @@ own browser tab get the token, or get the app to act without it?
 - The release binaries (#299) are built with the newest Go, not the minimum in `go.mod`.
 - 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
   neither ships in the page.
+- The desktop window links Wails 3.1.0, purego, go-ole, godbus and `golang.org/x/sys`; CI runs
+  `govulncheck` on it too.
 
 ### The downloaded program
 

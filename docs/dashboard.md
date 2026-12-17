@@ -21,8 +21,10 @@ before it runs, and run only once you confirm. Read-only mode turns every change
 ## Install
 
 You need forge 0.24 or later, with Python 3.9 or later as forge itself needs, on macOS, Linux or
-Windows. The app opens in a window of its own with Google Chrome, Microsoft Edge, Brave or Chromium,
-and in a browser tab with any other browser.
+Windows. The app opens in a desktop window of its own, with no title bar of the system's; on Linux that
+window needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and
+Ubuntu). Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and
+with none of those in a browser tab.
 
 ```sh
 forge dash install    # download the program for this machine from forge's GitHub release
@@ -66,26 +68,42 @@ token.
 | Option | Effect |
 |---|---|
 | `--tab`, `FORGE_DASH_BROWSER=tab` | open it in a tab of your default browser, not in a window of its own |
+| `FORGE_DASH_BROWSER=chrome` | open it in a Chrome window (see below), not in the app's desktop window |
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link and open nothing (also, by itself, on Linux with no display) |
 | `--port N`, `FORGE_DASH_PORT` | the port to try first (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
-| `FORGE_DASH_CHROME` | the browser for the window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
+| `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
+| `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 
 Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
 app's state folder or its start failed (the message names `server.log`).
 
 ### The window
 
-The window is a browser's app window: no tabs and no address bar. The app looks for Chrome, then Edge, Brave and Chromium, where each installs on your system (on
-Linux, on `PATH`), and opens the window on a browser profile of its own, in its state folder: it
-remembers the window's size and place, and it has none of your sign-ins, bookmarks or extensions. So
-a link to another site, such as a harness's documentation, opens in your usual browser instead. With
-none of those browsers, or with `--tab`, the app opens in a tab of your default browser, and `open`
-says so.
+`open` shows the app in a desktop window of its own, `forge-dash-window`, which `forge dash install`
+puts beside the app. It is the system's own web view (WebKitGTK on Linux, WebKit on macOS, WebView2 on
+Windows) with no title bar of the system's: the app's header is the title bar. Drag the window by it,
+double-click it to maximise the window (on macOS, what your system's setting for a double click says),
+and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
+close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
+in the state folder. A link to another site, such as a harness's documentation, opens in your usual
+browser.
 
-The window still has the thin title bar your system draws for every window. A desktop window of the
-app's own, with no title bar at all, is a separate question
-([#351](https://github.com/Giamme/forge/issues/351)).
+What a browser does that this window does not:
+
+- **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
+  the command is left out there. A panel can still float inside the window.
+- **System notifications**: only on Windows. On macOS and Linux the bell keeps them.
+- **Downloads**: an export (a layout, a run's report) is saved in your Downloads folder, and the app
+  says where.
+
+If the desktop window cannot open (on Linux without GTK 4 and WebKitGTK 6.0, or with no display),
+`open` says why and opens a Chrome window instead: a browser's app window, with no tabs and no address
+bar but with the thin title bar your system draws. The app looks for Chrome, then Edge, Brave and
+Chromium, where each installs on your system (on Linux, on `PATH`), and opens the window on a browser
+profile of its own, in its state folder: it remembers the window's size and place, and it has none of
+your sign-ins, bookmarks or extensions. With none of those browsers, or with `--tab`, the app opens in a
+tab of your default browser, and `open` says so. `FORGE_DASH_BROWSER=chrome` skips the desktop window.
 
 On Ubuntu, a browser installed as a snap (Chromium, and Firefox as the default browser) cannot read
 the hidden folders of your home folder, so the app puts the page that opens it, and the window's
@@ -246,8 +264,8 @@ account and sends no telemetry. What leaves your machine:
 - **What you ask for**: a harness update or install downloads through its own installer, the skill
   marketplace reads its index from GitHub (kept for an hour) and a skill's files when you install
   one, and `forge dash install` downloads the program from GitHub.
-- **The window's browser** keeps its own habits (its updates, Safe Browsing); the app's profile signs
-  in to nothing.
+- **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
+  profile signs in to nothing. The desktop window loads only the app.
 
 forge itself, and the harnesses your runs call, reach the network as they always do.
 
@@ -255,7 +273,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 
 | Where | What |
 |---|---|
-| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your layouts) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
@@ -326,6 +344,7 @@ waits.
 | `forge dash` says there is no program | `forge dash install`, or `make -C dash` in a checkout |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
+| It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
 | Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
 

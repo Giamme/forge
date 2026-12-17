@@ -12,7 +12,7 @@ on it: how it is built, how it works, and its tests. It was milestone U (#294 to
 Needs Go (the version in `go.mod`) and Node 22 or later.
 
 ```
-make -C dash                 # the page (web/dist) and bin/forge-dash, stamped with forge's version
+make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
 forge dash status            # exit 0 when it runs, 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
@@ -27,7 +27,9 @@ get it and exits 127.
 |---|---|
 | `--tab`, `FORGE_DASH_BROWSER=tab` | a tab of the default browser, not a window of its own |
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link, open no browser |
-| `FORGE_DASH_CHROME` | the Chromium-family browser for the window (else Chrome, Edge, Brave or Chromium) |
+| `FORGE_DASH_BROWSER=chrome` | a Chrome window, not the desktop window |
+| `FORGE_DASH_CHROME` | the Chromium-family browser for the Chrome window (else Chrome, Edge, Brave or Chromium) |
+| `FORGE_DASH_WINDOW` | the desktop window's program (else `forge-dash-window` beside `forge-dash`) |
 | `--port N`, `FORGE_DASH_PORT` | the preferred port (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing |
 | `FORGE_DASH_BIN` | the program `forge dash` runs |
@@ -37,7 +39,21 @@ get it and exits 127.
 - **One app per user.** `open` starts the server detached and records its pid, port and build in
   `<state home>/forge/dash/server.json`, behind a lock; a second `open` reuses it and prints the same
   link. Its log is `server.log` beside it.
-- **A window of its own** (`internal/browser`). `open` gives a Chromium-family browser `--app` and a
+- **A desktop window** (`window/`, `internal/browser/desktop.go`, `web/src/lib/desktop.ts`).
+  `forge-dash-window` is a Go module of its own: a frameless [Wails 3](https://v3.wails.io) window on
+  the system's web view, built without cgo (`-tags purego` on Linux and macOS) so one machine builds it
+  for every system, as it does `forge-dash`. `open` starts it first, hands it the link on standard
+  input (never a command line) and waits up to 20 s for its `--ready-file`, which it writes once the
+  page has found the window's bridge (`window._wails.invoke`); a window that fails, or says nothing,
+  gives way to the Chrome window, and `open` prints the window's last words from `window.log`. The page
+  is the title bar: `[data-window-drag]` drags the window (`wails:drag`, on the first move with the
+  button held), its edges resize it (`wails:resize:<edge>`), and `WindowControls` sends the buttons as
+  bare events (`forge:window:minimise` and the rest); the window tells the page it is maximised through
+  `window.__forgeWindowState`. A page of another site that gets into the window is sent back to the
+  app. What the web view lacks, the app does: exports go through `POST /app/save-file` to Downloads,
+  and outside links through `POST /app/open-url`. `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
+  its title bar and buttons, write the result and close (`window/smoke.sh`, in CI).
+- **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the
   browser gets `open.html`, a page only this user can read that sends it on to the link, never the
@@ -117,6 +133,8 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 |---|---|---|
 | The page: type check, lint, unit tests (Vitest in jsdom), licences | `cd dash/web && npm run check` | Page and binary, Linux |
 | The Go code | `cd dash && go vet ./... && go test -race ./...` | Go, on Linux, macOS and Windows |
+| The desktop window's Go code | `cd dash/window && CGO_ENABLED=0 go test -tags purego,production .` (Windows: `-tags production`) | Go, on Linux, macOS and Windows |
+| The desktop window, opened by `forge dash open`, its title bar and buttons tried by its smoke run, a screenshot kept | `make -C dash && dash/window/smoke.sh OUT` (Linux: under a display) | after the end-to-end pass, on each system |
 | `forge dash` with the built binary: open, reuse, status, stop, where the token goes | `make -C dash && cd tests && python3 -m unittest test_dash` | Page and binary, Linux |
 | End to end: the binary, forge-ui's demo runs and a real Chrome. It opens a run, a confirm dialog and a terminal, then shows every panel in both themes: a panel that fails to draw, a page error, a critical or serious axe finding, a focus stop with no ring, or an animation that keeps going with less motion fails it | `make -C dash && cd dash/web && npm run e2e` | Linux in both themes; macOS and Windows in one |
 | forge-ui, the data server | `cd ui && python3 -m unittest discover -s tests` | `test.yml` |
@@ -132,7 +150,8 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 |---|---|
 | `main.go`, `internal/cli` | the commands |
 | `internal/launcher` | one app per user: state, lock, detach, reuse, stop |
-| `internal/browser` | the app's window (a Chromium-family browser's `--app`), a tab, and outside links |
+| `window/` | the desktop window, `forge-dash-window`: a Go module of its own (Wails 3) |
+| `internal/browser` | starting the desktop window, the Chrome window (a Chromium-family browser's `--app`), a tab, and outside links |
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
 | `internal/prefs` | the settings file |
