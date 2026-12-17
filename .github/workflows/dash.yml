@@ -37,7 +37,7 @@ jobs:
   page:
     name: Page and binary (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -70,9 +70,10 @@ jobs:
         working-directory: dash/web
         run: npm run e2e
       - name: What the app's window needs (GTK 4, WebKitGTK 6.0) and a desktop to show it on
+        timeout-minutes: 8
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick
+          sudo apt-get update -q -o Acquire::Retries=3
+          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick
       - name: The app's window
         run: xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; dash/window/smoke.sh "$RUNNER_TEMP/window"'
       - name: Keep the window's screenshot and log
