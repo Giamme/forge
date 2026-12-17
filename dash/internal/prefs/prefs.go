@@ -90,6 +90,17 @@ func (s *Store) String(key string) string {
 	return value
 }
 
+// Bool is a setting that holds a JSON true or false, and whether it is set to one.
+func (s *Store) Bool(key string) (value, ok bool) {
+	s.mu.Lock()
+	raw, set := s.values[key]
+	s.mu.Unlock()
+	if !set || json.Unmarshal(raw, &value) != nil {
+		return false, false
+	}
+	return value, true
+}
+
 // Set stores value, which must be JSON, under key.
 func (s *Store) Set(key string, value []byte) error {
 	if !keyPattern.MatchString(key) {

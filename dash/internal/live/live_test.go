@@ -213,6 +213,24 @@ func TestTheRunListArrivesWholeThenAsChanges(t *testing.T) {
 	}
 }
 
+func TestTheNotificationsSeeEachRunListThatChanged(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	var seen []string
+	p.OnList = func(body []byte) { seen = append(seen, string(body)) }
+	ctx := context.Background()
+	p.Tick(ctx)
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx) // the same list
+	data.answers["/api/runs"] = workingList
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if len(seen) != 2 || seen[0] != idleList || seen[1] != workingList {
+		t.Fatalf("%q", seen)
+	}
+}
+
 func TestAnIdleRunIsReadAgainOnlyWhenTheListSaysItChanged(t *testing.T) {
 	hub := &fakeHub{subs: map[string]int{RunsTopic: 1, "run:k1": 1}}
 	data := &fakeData{answers: map[string]string{"/api/runs": idleList, "/api/runs/k1": `{"key":"k1","counts":{"MERGED":2},"tasks":[]}`}}

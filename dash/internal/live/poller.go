@@ -66,6 +66,9 @@ type Poller struct {
 	Slow   time.Duration
 	Hidden time.Duration
 	Now    func() time.Time
+	// OnList, when set, gets each run list that differs from the one before (the notifications look at
+	// it). It must not wait: it is called while the poller holds its lock.
+	OnList func(body []byte)
 
 	wake   chan struct{}
 	mu     sync.Mutex
@@ -239,6 +242,12 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 		t.updated = p.updated[key]
 	}
 	t.next = now.Add(p.interval(t.working))
+	seq := t.seq
+	defer func() {
+		if name == RunsTopic && p.OnList != nil && t.seq != seq {
+			p.OnList(body)
+		}
+	}()
 	switch {
 	case t.value == nil:
 		t.seq = 1

@@ -1,0 +1,113 @@
+// The notifications (C6, #310; board 21): what needs the user or ended, as the app noticed it in forge's
+// run list (internal/notify), told once. The "notifications" topic carries the list; a change also names
+// the notes worth telling at once (fresh), which a page that subscribes later never gets, so a reload
+// tells nothing twice. System notifications are the user's choice: off until they say yes, and only
+// once the browser allows them.
+import { useMemo } from 'react'
+import type { LampState } from '@/components/forge/states'
+import { LAMP_STATES } from '@/components/forge/states'
+import { api } from './api'
+import { useTopic } from './live'
+import { arr, bool, int, obj, optional, problemsOf, str, type Infer } from './shape'
+
+export const TOPIC = 'notifications'
+
+export const Note = obj('notification', {
+  id: str,
+  kind: str,
+  title: str,
+  meta: optional(str),
+  lamp: str,
+  at: int, // epoch milliseconds
+  run: optional(str),
+  task: optional(str),
+  harness: optional(str),
+  read: bool,
+  waiting: optional(bool), // a needs-you note whose task still waits
+})
+export type Note = Infer<typeof Note>
+
+export const NoteList = obj('notifications', {
+  notes: arr(Note),
+  unread: int,
+  kinds: arr(obj('kind', { id: str, on: bool })),
+  fresh: optional(arr(str)),
+})
+export type NoteList = Infer<typeof NoteList>
+
+// The kinds, as Settings words its switches (internal/notify Kinds keeps their order and defaults).
+export const KIND_LABELS: Record<string, string> = {
+  'needs-you': 'A task asks a question, needs a decision or waits on a person',
+  'run-ended': 'A run finishes, ends with failures or stops',
+  review: 'A final review passes or fails',
+  verification: 'Verification fails',
+  'plan-ready': 'A plan is ready for your approval',
+  'task-failed': 'A task fails (forge often retries it by itself)',
+  'harness-update': 'A harness update is ready',
+  'data-down': 'The data server stops',
+}
+
+// The setting of one kind's switch, read by the app (notifications.<kind>).
+export function kindKey(kind: string): string {
+  return `notifications.${kind}`
+}
+
+// SYSTEM_KEY: the user asked for system notifications too (false until they do).
+export const SYSTEM_KEY = 'notifications.system'
+
+export function isNoteList(value: unknown): value is NoteList {
+  return problemsOf(NoteList, value).length === 0
+}
+
+// useNotifications is the list as the topic last carried it; undefined until it came, or when it is
+// not a list this page reads.
+export function useNotifications(): NoteList | undefined {
+  const event = useTopic<unknown>(TOPIC)
+  return useMemo(() => (isNoteList(event) ? event : undefined), [event])
+}
+
+export function markRead(ids: string[] | 'all'): Promise<NoteList> {
+  return api.post<NoteList>('/app/notifications/read', ids === 'all' ? { all: true } : { ids })
+}
+
+export function clearNotes(): Promise<NoteList> {
+  return api.post<NoteList>('/app/notifications/clear', {})
+}
+
+// lampOf is a note's lamp; a word this page does not know is unlit.
+export function lampOf(note: Pick<Note, 'lamp'>): LampState {
+  return (LAMP_STATES as string[]).includes(note.lamp) ? (note.lamp as LampState) : 'off'
+}
+
+// waitsOnYou: a needs-you note whose task still waits.
+export function waitsOnYou(note: Pick<Note, 'kind' | 'waiting'>): boolean {
+  return note.kind === 'needs-you' && note.waiting === true
+}
+
+// since is how long ago, as the bell's rows say it: now, 12m, 3h, 2d.
+export function since(at: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - at) / 1000))
+  if (seconds < 60) return 'now'
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`
+  return `${Math.floor(seconds / 86400)}d`
+}
+
+// What the browser lets the page do with system notifications.
+export type SystemPermission = 'unsupported' | NotificationPermission
+
+export function systemPermission(): SystemPermission {
+  return typeof Notification === 'function' ? Notification.permission : 'unsupported'
+}
+
+// askForSystem asks the browser, from the user's own click: the browser asks the user once, and
+// answers from then on what they said.
+export async function askForSystem(): Promise<SystemPermission> {
+  if (typeof Notification !== 'function') return 'unsupported'
+  if (Notification.permission !== 'default') return Notification.permission
+  try {
+    return await Notification.requestPermission()
+  } catch {
+    return Notification.permission
+  }
+}

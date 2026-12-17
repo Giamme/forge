@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
 import { renderPanel, type PanelHarness } from '@/test/panel'
@@ -71,6 +72,31 @@ describe('the confirm dialog', () => {
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     expect(runs(h)).toHaveLength(1)
+  })
+
+  it('says in a toast how a command ended when its dialog was closed while it ran', async () => {
+    const onDone = vi.fn()
+    const h = await renderPanel(
+      <Toaster>
+        <Asker ask={{ ...threshold, onDone }} />
+      </Toaster>,
+      { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']))
+    h.event('command:c1', command({ state: 'running', started: 2 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    // Generous waits: the dialog's closing and the toast's arrival each take a few renders, slow when
+    // the whole suite runs at once.
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 })
+    expect(document.querySelector('[data-slot=toast]')).toBeNull() // nothing to say yet
+
+    h.event('command:c1', command({ state: 'failed', exit: 2, started: 2, ended: 3 }))
+    expect(await screen.findByText('Apply: Failed: exit 2', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByText('forge control set /runs/p1 qa-threshold P1 --actor ui')).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled() // a failure changes nothing the panel shows
   })
 
   it('runs nothing on Cancel or Escape', async () => {

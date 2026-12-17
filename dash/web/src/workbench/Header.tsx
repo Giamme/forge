@@ -39,6 +39,7 @@ import { isChecks, isUpdates } from '@/lib/harnesses'
 import { SETUP_DONE_KEY } from '@/lib/setup'
 import { useHarnessSettings } from '@/panels/harness-logic'
 import { isThemeChoice, useTheme } from '@/theme/theme'
+import { Bell } from './Bell'
 import { FOUND_BY } from './blockers'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
@@ -125,11 +126,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           </div>
         </>
       )}
-      <Tip label="Notifications (not built yet)">
-        <Button variant="ghost" size="icon" aria-label="Notifications" aria-disabled="true" className="text-ink-2">
-          <Icon name="bell" size={16} />
-        </Button>
-      </Tip>
+      <Bell />
       <DropdownMenu>
         <Tip label="Settings">
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Settings" className="text-ink-2" />}>

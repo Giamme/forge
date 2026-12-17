@@ -137,3 +137,27 @@ func TestOnlyRunningHarnessSessionsUseAHarness(t *testing.T) {
 		t.Errorf("uses %+v", uses)
 	}
 }
+
+func TestTheUpdatesToldAreTheReadyOnesTheUserDidNotSkip(t *testing.T) {
+	report := harness.Report{
+		Scan: harness.Scan{Harnesses: []harness.Found{
+			{ID: "codex", Version: "0.164.2", Channel: harness.Install{Name: "npm under nvm"}},
+			{ID: "claude", Version: "2.3.0"},
+			{ID: "gemini", Version: "1.0.0"},
+		}},
+		Newest: map[string]harness.Newest{
+			"codex":  {Version: "0.165.0", State: harness.UpdateReady},
+			"claude": {Version: "2.4.0", State: harness.UpdateReady},
+			"gemini": {Version: "1.0.0", State: harness.Current},
+		},
+	}
+	got := readyUpdates(report, func(key string) string {
+		if key == harness.SkipSetting+"claude" {
+			return "2.4.0"
+		}
+		return ""
+	})
+	if len(got) != 1 || got[0].Harness != "codex" || got[0].Version != "0.165.0" || got[0].Installed != "0.164.2" || got[0].Channel != "npm under nvm" {
+		t.Fatalf("%+v", got)
+	}
+}

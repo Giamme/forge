@@ -27,6 +27,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
+	"github.com/Giamme/forge/dash/internal/notify"
 	"github.com/Giamme/forge/dash/internal/plans"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/term"
@@ -73,6 +74,9 @@ type Options struct {
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
+	// Notes serves /app/notifications (notifications.go): the bell's list; changes go out on the
+	// "notifications" topic.
+	Notes *notify.Center
 }
 
 // Server routes and guards every request.
@@ -158,6 +162,11 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/layouts", s.listLayouts)
 		s.mux.HandleFunc("PUT /app/layouts/{id}", s.putLayout)
 		s.mux.HandleFunc("DELETE /app/layouts/{id}", s.deleteLayout)
+	}
+	if opts.Notes != nil {
+		s.mux.HandleFunc("GET /app/notifications", s.listNotifications)
+		s.mux.HandleFunc("POST /app/notifications/read", s.readNotifications)
+		s.mux.HandleFunc("POST /app/notifications/clear", s.clearNotifications)
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

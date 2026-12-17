@@ -94,3 +94,18 @@ func TestAStringSettingIsReadAsOne(t *testing.T) {
 		}
 	}
 }
+
+func TestABooleanSettingIsReadAsOne(t *testing.T) {
+	s, _ := Open(filepath.Join(t.TempDir(), "prefs.json"))
+	for key, value := range map[string]string{"notifications.review": `false`, "notifications.task-failed": `true`, "count": `1`} {
+		if err := s.Set(key, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, want := range map[string][2]bool{"notifications.review": {false, true}, "notifications.task-failed": {true, true},
+		"count": {false, false}, "missing": {false, false}} {
+		if value, ok := s.Bool(key); value != want[0] || ok != want[1] {
+			t.Errorf("Bool(%q) = %v %v, want %v", key, value, ok, want)
+		}
+	}
+}

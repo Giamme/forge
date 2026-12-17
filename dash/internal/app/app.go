@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/buildinfo"
@@ -30,6 +31,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/live"
+	"github.com/Giamme/forge/dash/internal/notify"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/proc"
@@ -88,6 +90,9 @@ func Run(ctx context.Context, cfg Config) error {
 	hub.OnSubscribe = func(string) { poller.Wake() }
 	hub.OnVisibility = poller.Wake
 
+	// The notifications: opened once the settings are, and told of the data server's state from the start.
+	var notes atomic.Pointer[notify.Center]
+
 	var mu sync.Mutex
 	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnly: cfg.ReadOnly, Forge: found, MinPython: forgefind.MinPython}
 	current := func() Status {
@@ -101,6 +106,9 @@ func Run(ctx context.Context, cfg Config) error {
 		snapshot := status
 		mu.Unlock()
 		hub.Publish("status", snapshot)
+		if center := notes.Load(); center != nil {
+			center.DataServer(data.State, data.Error)
+		}
 		if data.State == dataserver.Up {
 			poller.Wake() // read at once what waited while it was down
 		}
@@ -141,11 +149,17 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 	hub.Publish("terminals", server.Terminals(terminals))
 
+	// What needs the user or ended, told once: kept in the state folder, so a restart tells nothing twice.
+	stateDir := stateFolder(cfg)
+	center := openNotes(stateDir, hub, settings, fetch, logger)
+	notes.Store(center)
+	center.DataServer(supervisor.Status().State, "")
+	poller.OnList = center.Runs
+
 	// The agent harnesses on this machine, and their updates. Installing, updating and linking one are
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
-	stateDir := stateFolder(cfg)
 	var commands *command.Runner
-	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, func(id string) error {
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, center, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
 		if err != nil {
@@ -189,6 +203,9 @@ func Run(ctx context.Context, cfg Config) error {
 			if strings.HasPrefix(key, "harnesses.") {
 				harnesses.SettingsChanged()
 			}
+			if strings.HasPrefix(key, notify.SettingPrefix) {
+				center.Publish() // the switches the list carries
+			}
 		},
 		Terminals:  terminals,
 		Commands:   commands,
@@ -198,6 +215,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
 		Layouts:    saved,
+		Notes:      center,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -206,7 +224,11 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(3)
+	running.Add(4)
+	go func() {
+		defer running.Done()
+		center.Run(ctx) // looks at each run list the poller reads
+	}()
 	go func() {
 		defer running.Done()
 		supervisor.Run(ctx)
@@ -296,21 +318,59 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	return commandLog, command.New(opts)
 }
 
+// openNotes opens the notifications, in the state folder (in memory alone without one), and sends the
+// list a first time so that a page has it at once.
+func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch func(context.Context, string) ([]byte, error),
+	logger *log.Logger) *notify.Center {
+	path := ""
+	if stateDir != "" {
+		path = filepath.Join(stateDir, "notifications.json")
+	}
+	center, note := notify.Open(notify.Options{
+		Path: path, Fetch: fetch, Setting: settings.Bool, DownAfter: 15 * time.Second,
+		Publish: func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
+	})
+	if note != "" {
+		logger.Print(note)
+	}
+	center.Publish()
+	return center
+}
+
+// readyUpdates are the harness updates a report says are ready, but for a version the user skipped.
+func readyUpdates(report harness.Report, setting func(string) string) []notify.Update {
+	var ready []notify.Update
+	for _, f := range report.Harnesses {
+		newest, ok := report.Newest[f.ID]
+		if !ok || newest.State != harness.UpdateReady || setting(harness.SkipSetting+f.ID) == newest.Version {
+			continue
+		}
+		ready = append(ready, notify.Update{Harness: f.ID, Version: newest.Version, Installed: f.Version, Channel: f.Channel.Name})
+	}
+	return ready
+}
+
 // harnessManager is the app's view of the agent harnesses: discovery, which agrees with forge doctor;
-// update checks through each one's own channel; the plans of the commands that change them.
+// update checks through each one's own channel; the plans of the commands that change them. Each
+// report also tells the notifications which updates are ready.
 func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
 	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
-	autoUpdate func(string) error) *harness.Manager {
+	center *notify.Center, autoUpdate func(string) error) *harness.Manager {
 	var doctor func(context.Context) (string, error)
 	if reader, ok := newForgeReader(found); ok {
 		doctor = func(ctx context.Context) (string, error) { return reader.read(ctx, ReadTimeout, "doctor") }
 	}
 	return harness.NewManager(harness.Options{
-		Catalogue:  catalogue,
-		System:     harness.HostSystem(found.Root, doctor),
-		Checker:    harness.NewChecker("forge-dash/" + buildinfo.Version()),
-		StateDir:   stateDir,
-		Publish:    hub.Publish,
+		Catalogue: catalogue,
+		System:    harness.HostSystem(found.Root, doctor),
+		Checker:   harness.NewChecker("forge-dash/" + buildinfo.Version()),
+		StateDir:  stateDir,
+		Publish: func(topic string, value any) {
+			hub.Publish(topic, value)
+			if report, ok := value.(harness.Report); ok {
+				center.Updates(readyUpdates(report, settings.String))
+			}
+		},
 		Setting:    settings.String,
 		Sessions:   func() []harness.Use { return harnessSessions(terminals.List()) },
 		Fetch:      fetch,
