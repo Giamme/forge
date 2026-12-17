@@ -43,7 +43,7 @@ get it and exits 127.
   `forge-dash-window` is a Go module of its own: a frameless [Wails 3](https://v3.wails.io) window on
   the system's web view, built without cgo (`-tags purego` on Linux and macOS) so one machine builds it
   for every system, as it does `forge-dash`. `open` starts it first, hands it the link on standard
-  input (never a command line) and waits up to 20 s for its `--ready-file`, which it writes once the
+  input (never a command line) and waits up to 45 s for its `--ready-file`, which it writes once the
   page has found the window's bridge (`window._wails.invoke`); a window that fails, or says nothing,
   gives way to the Chrome window, and `open` prints the window's last words from `window.log`. The page
   is the title bar: `[data-window-drag]` drags the window (`wails:drag`, on the first move with the

@@ -22,8 +22,8 @@ const WindowVariable = "FORGE_DASH_WINDOW"
 const WindowLog = "window.log"
 
 // DesktopWait is how long `forge dash open` waits for the app's window to say its page is up (tests
-// wait less).
-var DesktopWait = 20 * time.Second
+// wait less). WebView2's first start on a fresh Windows took 20 s in CI.
+var DesktopWait = 45 * time.Second
 
 // maxWindowLog is the size past which the window's log starts again.
 const maxWindowLog = 1 << 20
