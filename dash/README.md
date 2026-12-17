@@ -102,6 +102,23 @@ cd dash && go run . serve --dev http://127.0.0.1:5173   # the app, its page from
 In a development build, `#/gallery` shows every part in both themes. `make -C dash check` runs the
 page's type check, lint, tests and licence check, then `go vet` and `go test`.
 
+### Tests
+
+| Kind | Run it | In CI (`.github/workflows/dash.yml`) |
+|---|---|---|
+| The page: type check, lint, unit tests (Vitest in jsdom), licences | `cd dash/web && npm run check` | Page and binary, Linux |
+| The Go code | `cd dash && go vet ./... && go test -race ./...` | Go, on Linux, macOS and Windows |
+| `forge dash` with the built binary: open, reuse, status, stop, where the token goes | `make -C dash && cd tests && python3 -m unittest test_dash` | Page and binary, Linux |
+| End to end: the binary, forge-ui's demo runs and a real Chrome. It opens a run, a confirm dialog and a terminal, then shows every panel in both themes: a panel that fails to draw, a page error, a critical or serious axe finding, a focus stop with no ring, or an animation that keeps going with less motion fails it | `make -C dash && cd dash/web && npm run e2e` | Linux in both themes; macOS and Windows in one |
+| forge-ui, the data server | `cd ui && python3 -m unittest discover -s tests` | `test.yml` |
+| Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
+
+The end-to-end pass needs Google Chrome (or `FORGE_DASH_E2E_CHROME=/path/to/chrome`) and Python 3; it
+keeps its HOME, XDG folders and runs in one temporary folder, and keeps that folder, with a screenshot,
+when it fails. `FORGE_DASH_E2E_LAYOUTS=run,terminals` and `FORGE_DASH_E2E_THEMES=dark` make it shorter
+(`e2e/pass.mjs` lists its other settings). The manual checks no machine can make, a pass with
+VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
 | Where | What |
 |---|---|
 | `main.go`, `internal/cli` | the commands |

@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url'
 const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD'])
 
 const TOOL_EXCEPTIONS = {
-  // Tailwind's CSS engine, run unmodified at build time.
-  'MPL-2.0': [/^lightningcss(-.*)?$/],
+  // Tailwind's CSS engine, run unmodified at build time, and the accessibility checker the
+  // end-to-end pass puts in the page under test.
+  'MPL-2.0': [/^lightningcss(-.*)?$/, /^axe-core$/],
   // Browser support data that the build reads.
   'CC-BY-4.0': [/^caniuse-lite$/],
   // A permissive licence, used by these file-matching helpers of the tools.

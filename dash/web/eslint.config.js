@@ -40,6 +40,18 @@ export default defineConfig([
     },
   },
   {
+    // The end-to-end pass: Node, with functions that run in the page.
+    files: ['e2e/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: { ...globals.node, ...globals.browser },
+    },
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
     files: ['public/**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: {

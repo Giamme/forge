@@ -1,0 +1,383 @@
+// The end-to-end pass (#347, #312): the real forge-dash binary, forge-ui's demo runs and a real Chrome.
+// It opens a run, a confirm dialog and a terminal through the page, then visits every layout in both
+// themes: a panel that fails to draw, an error on the page, or a critical or serious axe finding fails
+// the pass.
+//
+//   npm run e2e                     after `make -C dash` (the binary with the page in it)
+//
+// FORGE_DASH_E2E_BIN names another binary, FORGE_DASH_E2E_CHROME another Chrome (by default the
+// installed Google Chrome, through Playwright's `chrome` channel), PYTHON another Python,
+// FORGE_DASH_E2E_LAYOUTS the layouts to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
+// default), comma-separated. The pass keeps everything it makes in one temporary folder: its HOME, its
+// XDG folders and its demo runs.
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import axe from 'axe-core'
+import { chromium } from 'playwright-core'
+
+const windows = process.platform === 'win32'
+const linux = process.platform === 'linux'
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
+const python = process.env.PYTHON || (windows ? 'python' : 'python3')
+// The layouts of the bank and the screens: every panel the app has is in one of them.
+const LAYOUTS = (process.env.FORGE_DASH_E2E_LAYOUTS || 'home,run,terminals,harnesses,review,projects,models,skills,agents,housekeeping,settings,new-run')
+  .split(',')
+  .filter(Boolean)
+// The panels that no layout holds: the palette opens them.
+const OUTSIDE = ['Every run', 'Cloud', 'Filters', 'Selected run']
+const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const started = Date.now()
+const failures = []
+
+function step(text) {
+  console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+}
+
+function fail(text) {
+  failures.push(text)
+  console.error(`  FAIL ${text}`)
+}
+
+function run(program, args, options = {}) {
+  const result = spawnSync(program, args, { encoding: 'utf8', timeout: 120_000, ...options })
+  if (result.error) throw new Error(`${program} ${args.join(' ')}: ${result.error.message}`)
+  if (result.status !== 0) {
+    throw new Error(`${program} ${args.join(' ')} exited ${result.status}:\n${result.stdout}\n${result.stderr}`)
+  }
+  return result.stdout
+}
+
+if (!existsSync(bin)) {
+  console.error(`No forge-dash at ${bin}: build it with \`make -C dash\`, or name one in FORGE_DASH_E2E_BIN.`)
+  process.exit(2)
+}
+
+// --- A machine of its own: HOME, the XDG folders, three demo runs in forge's run registry. ---
+const box = realpathSync(mkdtempSync(join(tmpdir(), 'forge-dash-e2e-')))
+const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache', 'runs'].map((name) => [name, join(box, name)]))
+for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true })
+const env = {
+  ...process.env,
+  HOME: dirs.home,
+  USERPROFILE: windows ? dirs.home : process.env.USERPROFILE,
+  XDG_CONFIG_HOME: dirs.config,
+  XDG_STATE_HOME: dirs.state,
+  XDG_DATA_HOME: dirs.data,
+  XDG_CACHE_HOME: dirs.cache,
+  FORGE_RUN_REGISTRY: 'on',
+  FORGE_DASH_FORGE: root,
+  FORGE_DASH_PORT: '0',
+}
+for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
+if (env.USERPROFILE === undefined) delete env.USERPROFILE
+
+step('making three demo runs')
+const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
+  .split(/\r?\n/)
+  .filter(Boolean)
+for (const dir of runDirs) run(python, ['-I', join(root, 'scripts', 'forge_registry.py'), 'register', dir], { env })
+
+// The app's settings: no update checks (they would ask npm and GitHub), no first-launch setup, and a
+// shell whose output the pass knows.
+const shell = windows ? process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe' : '/bin/sh'
+const typed = windows ? { line: 'echo e2e-%OS%', output: 'e2e-Windows_NT' } : { line: 'echo e2e-$((40+2))', output: 'e2e-42' }
+mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
+writeFileSync(
+  join(dirs.config, 'forge', 'dash', 'prefs.json'),
+  JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true, 'terminal.shell': shell }),
+)
+
+// --- Open the app as `forge dash open` does. On Linux the launcher gives a stand-in browser the page
+// it writes, and the pass opens that page: the way a person's browser gets there. ---
+let target
+const open = ['open']
+if (linux) {
+  const recorder = join(box, 'browser.sh')
+  writeFileSync(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" > '${join(box, 'browser.txt')}'\n`)
+  chmodSync(recorder, 0o700)
+  env.BROWSER = recorder
+} else {
+  open.push('--no-browser')
+}
+step(`starting ${bin}`)
+const printed = run(bin, open, { env, cwd: root })
+const link = printed.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0]
+if (!link) throw new Error(`forge-dash open printed no link:\n${printed}`)
+if (linux) {
+  for (let i = 0; i < 50 && !existsSync(join(box, 'browser.txt')); i++) await new Promise((r) => setTimeout(r, 100))
+  target = readFileSync(join(box, 'browser.txt'), 'utf8').trim()
+  if (!target.startsWith('file://')) fail(`the launcher gave the browser ${target}, not its page`)
+} else {
+  target = link
+}
+
+const browser = await chromium.launch({
+  ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
+  // WebGL with no GPU, for forge-ui's 3D stage.
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+})
+// Wide enough that no dock hides a tab behind its overflow menu.
+const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+page.setDefaultTimeout(30_000)
+const pageErrors = []
+page.on('pageerror', (error) => pageErrors.push(`page error: ${String(error).slice(0, 300)}`))
+page.on('console', (message) => {
+  if (message.type() !== 'error') return
+  const where = message.location()?.url ?? ''
+  // forge-ui answers 404 for a project with no triage yet, and the page says so in words.
+  if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
+  pageErrors.push(`console error: ${message.text().slice(0, 300)} ${where}`)
+})
+
+async function put(key, value) {
+  const status = await page.evaluate(
+    async ([k, v]) => (await fetch(`/app/prefs/${k}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })).status,
+    [key, value],
+  )
+  if (status !== 200) throw new Error(`PUT /app/prefs/${key}: ${status}`)
+}
+
+const brokenSeen = new Set()
+
+// brokenPanels fails the pass for each panel that shows its error instead of itself, once per place.
+async function brokenPanels(where, place = where) {
+  const broken = await page.$$eval('[data-slot=panel-error]', (nodes) => nodes.map((node) => node.textContent.slice(0, 200)))
+  for (const text of broken) {
+    if (brokenSeen.has(`${place}|${text}`)) continue
+    brokenSeen.add(`${place}|${text}`)
+    fail(`${where}: a panel failed to draw: ${text}`)
+  }
+}
+
+const reported = new Set()
+
+async function axeCheck(where) {
+  await page.evaluate(axe.source)
+  const violations = await page.evaluate(
+    async (tags) =>
+      (await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })).violations
+        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        .map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => `${n.target.join(' ')}: ${n.html.slice(0, 160)}`) })),
+    AXE_TAGS,
+  )
+  for (const v of violations) {
+    // A finding in the header or a dock shows on every tab: it is told once, where it was first seen.
+    const key = `${v.id} ${v.nodes.join('|')}`
+    if (reported.has(key)) continue
+    reported.add(key)
+    fail(`${where}: axe ${v.impact} ${v.id} (${v.help})\n      ${v.nodes.join('\n      ')}`)
+  }
+}
+
+const unringed = new Set()
+let focusStops = 0
+
+// focusRings walks the panel with Tab, from its tab, and fails for each stop that shows no focus ring
+// (an outline, or a ring's box shadow): a keyboard user must see where the focus is. It stops where the
+// focus leaves the panel's group or enters a terminal, which keeps Tab for the shell.
+async function focusRings(where) {
+  const started = await page.evaluate(() => {
+    document.querySelectorAll('[data-e2e-group]').forEach((node) => node.removeAttribute('data-e2e-group'))
+    const tab = document.querySelector('.dv-groupview.dv-active-group .dv-tab.dv-active-tab')
+    const group = tab?.closest('.dv-groupview')
+    if (!tab || !group) return false
+    group.setAttribute('data-e2e-group', '')
+    tab.focus()
+    return true
+  })
+  if (!started) return
+  const seen = new Set()
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const node = document.activeElement
+      if (!node || node === document.body || !node.closest('[data-e2e-group]') || node.closest('.xterm')) return null
+      const style = getComputedStyle(node)
+      const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
+      const ring = style.boxShadow !== 'none' && style.boxShadow !== ''
+      const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
+      const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
+      return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: outline || ring }
+    })
+    if (!stop || seen.has(stop.name)) break
+    seen.add(stop.name)
+    focusStops++
+    if (stop.visible || unringed.has(stop.name)) continue
+    unringed.add(stop.name)
+    fail(`${where}: no focus ring on ${stop.name}`)
+  }
+}
+
+// everyTab shows each panel of the layout in turn: a group draws only its active panel.
+async function everyTab(where, { focus = false } = {}) {
+  const tabs = page.locator('.dv-tab')
+  const count = await tabs.count()
+  let shown = 0
+  for (let i = 0; i < count; i++) {
+    const tab = tabs.nth(i)
+    if (!(await tab.isVisible())) continue
+    const name = (await tab.textContent()).trim()
+    await tab.click()
+    await page.waitForTimeout(400)
+    await brokenPanels(`${where}, ${name}`, where)
+    await axeCheck(`${where}, ${name}`)
+    if (focus) await focusRings(`${where}, ${name}`)
+    shown++
+  }
+  return shown
+}
+
+try {
+  // --- The page opens, with the demo runs. ---
+  step(`opening ${linux ? 'the launcher’s page' : 'the link'}`)
+  await page.goto(target)
+  await page.waitForSelector('[data-slot=header]')
+  if ((await page.textContent('body')).includes('Open the dashboard with the link')) throw new Error('the app refused the page')
+  const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
+  if (runs.length !== runDirs.length) fail(`the app lists ${runs.length} runs, ${runDirs.length} were registered`)
+  const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
+  const firstLine = (picked.goal ?? '').split('\n')[0].trim()
+  await page.getByText(firstLine, { exact: false }).first().waitFor()
+
+  // --- Open a run from the Runs panel: a click picks a run, a double click (or Enter) opens it. ---
+  step(`opening the run “${firstLine.slice(0, 60)}”`)
+  await page.getByRole('option', { name: firstLine.slice(0, 40) }).first().dblclick()
+  await page.locator('.dv-tab', { hasText: 'Finish line' }).first().waitFor()
+  const detail = await page.evaluate(async (key) => (await (await fetch(`/api/runs/${key}`)).json()), picked.key)
+  const task = detail.tasks?.[0]?.id
+  if (task) await page.getByText(task, { exact: true }).first().waitFor()
+  await brokenPanels('the Run layout')
+
+  // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
+  step('opening a confirm dialog')
+  await page.locator('.dv-tab', { hasText: 'Finish line' }).first().click()
+  await page.getByRole('button', { name: 'Handoff', exact: true }).click()
+  await page.getByPlaceholder('What the next session should know').fill('A note from the end-to-end pass')
+  const addNote = page.getByRole('button', { name: 'Add note' })
+  await addNote.click()
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
+  await dialog.waitFor()
+  const said = await dialog.textContent()
+  if (!said.includes('Leave this note for the next session?') || !said.includes('handoff note')) fail(`the dialog says: ${said.slice(0, 300)}`)
+  await axeCheck('the confirm dialog')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  const focused = await page.evaluate(() => document.activeElement?.textContent?.trim())
+  if (focused !== 'Add note') fail(`after the dialog closed, focus is on “${focused}”, not on Add note`)
+
+  // --- Moving between panel groups with the keyboard: Alt Shift and an arrow. ---
+  step('moving between panel groups with the keyboard')
+  const marked = await page.evaluate(() => {
+    const tab = document.querySelector('.dv-groupview .dv-tab.dv-active-tab')
+    tab?.closest('.dv-groupview')?.setAttribute('data-e2e-from', '')
+    tab?.focus()
+    return !!tab
+  })
+  await page.keyboard.press('Alt+Shift+ArrowRight')
+  const moved = await page.evaluate(() => {
+    const node = document.activeElement
+    return !!node?.matches('.dv-tab') && !node.closest('[data-e2e-from]')
+  })
+  if (!marked || !moved) fail('Alt Shift → did not put the focus on the next group’s tab')
+
+  // --- A terminal: open it, type, read the answer. ---
+  step('opening a terminal')
+  await page.getByRole('button', { name: 'Terminals layout' }).click()
+  await page.getByRole('form', { name: 'Open a terminal' }).getByRole('button', { name: 'Open' }).click()
+  const screen = page.locator('.xterm').first()
+  await screen.waitFor()
+  await screen.click()
+  await page.waitForTimeout(500) // the shell's prompt
+  await page.keyboard.type(typed.line)
+  await page.keyboard.press('Enter')
+  try {
+    await page.waitForFunction(
+      (want) => [...document.querySelectorAll('.xterm-rows > div')].some((row) => row.textContent.trim() === want),
+      typed.output,
+      { timeout: 20_000 },
+    )
+  } catch {
+    const rows = await page.$$eval('.xterm-rows > div', (nodes) => nodes.map((n) => n.textContent).filter((t) => t.trim()))
+    fail(`the terminal did not answer ${typed.output}:\n      ${rows.join('\n      ')}`)
+  }
+  await brokenPanels('the Terminals layout')
+
+  // --- Every panel of every layout, in both themes; then the panels no layout holds. ---
+  await put('selection', { run: picked.key, task: task ?? null })
+  for (const theme of THEMES) {
+    await put('theme', theme)
+    for (const layout of LAYOUTS) {
+      await put('layout.current', layout)
+      await page.reload()
+      await page.waitForSelector('[data-slot=header]')
+      await page.waitForTimeout(1500) // the panels' first reads
+      // The focus rings are the same in both themes: the first theme walks them.
+      const shown = await everyTab(`${layout} (${theme})`, { focus: theme === THEMES[0] })
+      step(`${layout}, ${theme}: ${shown} panels`)
+    }
+    // The panels no layout holds, opened from the command palette as a person would.
+    await put('layout.current', 'home')
+    await page.reload()
+    await page.waitForSelector('[data-slot=header]')
+    for (const title of OUTSIDE) {
+      await page.getByRole('button', { name: /^Search or run a command/ }).click()
+      await page.getByRole('combobox', { name: 'Search or run a command' }).fill(`the ${title} panel`)
+      await page.waitForTimeout(300)
+      await page.keyboard.press('Enter')
+      await page.locator('.dv-tab', { hasText: title }).first().waitFor()
+    }
+    await page.waitForTimeout(1500)
+    const shown = await everyTab(`Home with ${OUTSIDE.join(', ')} (${theme})`, { focus: theme === THEMES[0] })
+    step(`home with the panels no layout holds, ${theme}: ${shown} panels`)
+  }
+  // --- Less motion: no animation keeps going, whether the system asks for it or the app's setting. ---
+  const looping = () =>
+    page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity).length)
+  const showRun = async () => {
+    await page.reload()
+    await page.waitForSelector('[data-slot=header]')
+    await page.waitForTimeout(1500)
+  }
+  await put('layout.current', 'run')
+  await showRun()
+  const moving = await looping()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await showRun()
+  const reduced = await looping()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await put('app.motion', 'less')
+  await showRun()
+  const less = await looping()
+  await put('app.motion', 'system')
+  step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
+  if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
+  step(`${focusStops} focus stops walked with Tab`)
+  for (const error of pageErrors) fail(error)
+} catch (error) {
+  fail(`the pass stopped: ${error.stack ?? error}`)
+  try {
+    await page.screenshot({ path: join(box, 'failure.png') })
+    console.error(`  a screenshot: ${join(box, 'failure.png')}`)
+  } catch {
+    // no page to take
+  }
+} finally {
+  await browser.close()
+  spawnSync(bin, ['stop'], { env, cwd: root, timeout: 30_000 })
+}
+
+step(failures.length ? `${failures.length} failure(s)` : 'passed')
+if (failures.length) {
+  console.error(`\nThe pass failed; its folder is kept: ${box}`)
+  process.exit(1)
+}
+try {
+  rmSync(box, { recursive: true, force: true })
+} catch {
+  // Windows can hold a file of a process that just ended: the folder is temporary
+}
