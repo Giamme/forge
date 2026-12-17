@@ -3,9 +3,19 @@ package command
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+// onDisk is a text with the fake library's paths as this system writes absolute ones: /work/x, and
+// C:/work/x on Windows, where a path with no drive is not absolute.
+func onDisk(text string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ReplaceAll(text, "/work/", "C:/work/")
+	}
+	return text
+}
 
 // fakeLibrary is forge's data as the library commands see it: three projects and some worktrees.
 type fakeLibrary struct{}
@@ -13,24 +23,24 @@ type fakeLibrary struct{}
 func (fakeLibrary) Project(_ context.Context, id string) (Project, error) {
 	switch id {
 	case "1a2b3c4d":
-		return Project{ID: id, Root: "/work/repos/payments api", Checkouts: []string{"/work/repos/payments api", "/work/wt/pay-hotfix"}}, nil
+		return Project{ID: id, Root: onDisk("/work/repos/payments api"), Checkouts: []string{onDisk("/work/repos/payments api"), onDisk("/work/wt/pay-hotfix")}}, nil
 	case "deadbeef": // its root is gone; a linked worktree is still there
-		return Project{ID: id, Root: "/work/repos/gone", RootGone: true, Checkouts: []string{"/work/wt/gone-2"}}, nil
+		return Project{ID: id, Root: onDisk("/work/repos/gone"), RootGone: true, Checkouts: []string{onDisk("/work/wt/gone-2")}}, nil
 	case "00000000": // nothing of it is on disk
-		return Project{ID: id, Root: "/work/repos/old", RootGone: true}, nil
+		return Project{ID: id, Root: onDisk("/work/repos/old"), RootGone: true}, nil
 	}
 	return Project{}, ErrNoProject
 }
 
 func (fakeLibrary) Worktrees(context.Context) ([]Worktree, error) {
 	return []Worktree{
-		{Path: "/work/repos/payments api/.forge-worktrees/52e6/tests", Status: "in_use"},
-		{Path: "/work/repos/payments api/.forge-worktrees/9d42/exporter", Status: "finished"},
-		{Path: "/work/repos/payments api/.forge-worktrees/9d42/docs", Status: "finished"},
-		{Path: "/work/repos/payments api/.forge-worktrees/77b0/retry", Status: "failed"},
-		{Path: "/work/repos/payments api/.forge-worktrees/3c1a/ledger", Status: "dirty"},
-		{Path: "/work/leftover", Status: "unknown", Leftover: true},
-		{Path: "/work/unknown", Status: "unknown"},
+		{Path: onDisk("/work/repos/payments api/.forge-worktrees/52e6/tests"), Status: "in_use"},
+		{Path: onDisk("/work/repos/payments api/.forge-worktrees/9d42/exporter"), Status: "finished"},
+		{Path: onDisk("/work/repos/payments api/.forge-worktrees/9d42/docs"), Status: "finished"},
+		{Path: onDisk("/work/repos/payments api/.forge-worktrees/77b0/retry"), Status: "failed"},
+		{Path: onDisk("/work/repos/payments api/.forge-worktrees/3c1a/ledger"), Status: "dirty"},
+		{Path: onDisk("/work/leftover"), Status: "unknown", Leftover: true},
+		{Path: onDisk("/work/unknown"), Status: "unknown"},
 	}, nil
 }
 
@@ -93,9 +103,9 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"config.unset","project":"1a2b3c4d","key":"repo.setup"}`, `forge config unset repo.setup --repo ` + root + ` --json`},
 	}
 	for _, c := range cases {
-		state := h.prepare(c.request)
-		if state.Line != c.line {
-			t.Errorf("%s\n got  %s\n want %s", c.request, state.Line, c.line)
+		state := h.prepare(onDisk(c.request))
+		if want := onDisk(c.line); state.Line != want {
+			t.Errorf("%s\n got  %s\n want %s", c.request, state.Line, want)
 		}
 		if state.State != Prepared || state.ID == "" || state.Timeout <= 0 {
 			t.Errorf("%s: state %+v", c.request, state)
@@ -168,13 +178,13 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"config.unset","key":"decide.gate.drift"}`:                                                       "set its mode to off",
 	}
 	for request, want := range cases {
-		_, err := h.runner.Prepare(context.Background(), []byte(request))
+		_, err := h.runner.Prepare(context.Background(), []byte(onDisk(request)))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want an error saying %q", request, err, want)
 		}
 	}
 	none := newHarness(t, "echo")
-	if _, err := none.runner.Prepare(context.Background(), []byte(`{"kind":"worktrees.rm","paths":["/work/leftover"],"dry_run":true}`)); !errors.Is(err, ErrNoData) {
+	if _, err := none.runner.Prepare(context.Background(), []byte(onDisk(`{"kind":"worktrees.rm","paths":["/work/leftover"],"dry_run":true}`))); !errors.Is(err, ErrNoData) {
 		t.Errorf("with no forge data, a worktree is not removed: %v", err)
 	}
 	if _, err := none.runner.Prepare(context.Background(), []byte(`{"kind":"findings.reopen","project":"1a2b3c4d","fps":["0123456789ab"]}`)); !errors.Is(err, ErrNoData) {
@@ -198,6 +208,7 @@ func TestARemovalOrAnInstallRunsOnlyAfterItsDryRun(t *testing.T) {
 			`{"kind":"disk.compact","project":"1a2b3c4d"}`},
 	}
 	for _, c := range cases {
+		c.dry, c.other, c.real = onDisk(c.dry), onDisk(c.other), onDisk(c.real)
 		h := newLibraryRunner(t, "echo")
 		if _, err := h.runner.Prepare(context.Background(), []byte(c.real)); !errors.Is(err, ErrDryRunFirst) {
 			t.Fatalf("%s with no dry run: %v", c.real, err)
@@ -243,7 +254,7 @@ func TestAMemoryCommandRunsInEachCheckout(t *testing.T) {
 		t.Fatalf("%+v", done)
 	}
 	out := text(done)
-	for _, checkout := range []string{"/work/repos/payments api", "/work/wt/pay-hotfix"} {
+	for _, checkout := range []string{onDisk("/work/repos/payments api"), onDisk("/work/wt/pay-hotfix")} {
 		if !strings.Contains(out, `["memory","add","`+checkout+`","--category","verify","--text","run pytest -q","--actor","ui","--json"]`) {
 			t.Errorf("forge was not asked to add the learning in %s: %s", checkout, out)
 		}
