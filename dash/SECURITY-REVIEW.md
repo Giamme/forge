@@ -81,8 +81,9 @@ own browser tab get the token, or get the app to act without it?
 - The only shell lines are the harness installers that pipe a vendor's script to `sh`, as each vendor
   documents. They come from the catalogue compiled into the binary, never from a request or the
   network. The dialog shows the line, and nothing runs before the user confirms it.
-- On Windows, forge runs through Git Bash, whose runtime expands wildcards in arguments
-  (finding 4).
+- On Windows, forge runs through Git Bash, whose runtime reads its own command line and expands
+  what it finds outside double quotes: wildcards, braces, a leading `~`, and an argument that starts
+  with `@`, which it replaces with the words of that file (finding 4).
 
 ### Who may open a terminal, and read-only mode
 
@@ -129,6 +130,28 @@ own browser tab get the token, or get the app to act without it?
   standard library. The same job runs `npm audit` on the packages the page ships (the
   `Dependencies` job in `.github/workflows/dash.yml`).
 - The release binaries (#299) are built with the newest Go, not the minimum in `go.mod`.
+- 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
+  neither ships in the page.
+
+### The downloaded program
+
+`forge dash install`, and `forge dash open` when there is no program, fetch the app from the GitHub
+release of the installed forge (`scripts/forge-dash-install.py`, #299):
+
+- Nothing is fetched without a yes: a question on a terminal, or `--yes`. Off a terminal, `open` asks
+  nothing and fetches nothing. The question names the file, the release and the folder.
+- Only `https://`, or a local folder named by `FORGE_DASH_RELEASES` (a release candidate, the tests).
+- The program's SHA-256 is checked against the release's `forge-dash-sha256.txt` before it is put in
+  place; a mismatch, a short or oversized download, or a release without that file installs nothing and
+  leaves no partial file. The new program replaces the old one in one rename.
+- The checksums come from the same release as the program, so they catch a damaged or swapped
+  download, not a release that was itself replaced: that needs signing, which #299 leaves out.
+- The programs are built by the release workflow from the tag, in one job (`make -C dash release`),
+  with no cgo.
+
+Tests: `tests/test_dash_install.py` (each machine's build, a wrong checksum on a fresh machine and over
+an installed program, no checksum line, no release, `http://` refused, `open` asking on a terminal and
+fetching nothing off one, the offer after a forge update).
 
 ## Findings
 
@@ -137,7 +160,7 @@ own browser tab get the token, or get the app to act without it?
 | 1 | `forge dash open` gives the browser a local page that sends it on to the link. Chrome withholds a `SameSite=Strict` cookie on the redirect of a navigation that a local file started, so the app showed its "open the dashboard with the link" refusal instead of the page. Found by opening that page in headless Chrome. | High (the usual way to open the app failed) | **Fixed.** The cookie is `SameSite=Lax`. That adds only top-level `GET` navigations from other sites, which the checks above refuse for `/app/` and `/api/`, and which read nothing back. | `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`. The end-to-end pass (#347) opens the app through that page in a real browser. |
 | 2 | The data server took writes unless the app was read-only, though the app never uses them: its changes go through forge commands. Anything that could reach its port could try them. | High | **Fixed.** The app always starts it with `--read-only`. | `TestTheRealForgeUIListsRegisteredRuns` (a write is 405) |
 | 3 | The data server answered reads without a token, as forge-ui does. While the app ran, another user of the machine could read every run's prompts, diffs and transcripts from its port. | Medium | **Fixed.** forge-ui takes a token from `FORGE_UI_TOKEN`, in the environment and never on a command line, and then answers only `/api/health` without it. The app makes a token for each start and sends it with each read. | forge-ui: `test_a_given_token_guards_the_reads_too`, `test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment`, `test_a_malformed_token_is_exit_2`. App: `TestTheAPIGoesToTheDataServer`, `TestHTTPFetchReadsTheDataServer`, `TestTheRealForgeUIListsRegisteredRuns`, `tests/test_dash.py` |
-| 4 | On Windows, forge runs through Git Bash. Its MSYS2 runtime expands `*`, `?` and `[...]` in any argument that Go passes without quotes (one with no space), so a value such as `fix*` could reach forge as the names of files. This is no second command, but it is not the argument the dialog showed. | Low | **Fixed.** forge's commands and reads run with `MSYS=noglob`, keeping the user's other `MSYS` options. | `TestProgramEnvTurnsGitBashGlobbingOffOnWindowsOnly`, and `TestGitBashGetsWildcardsAsTheyWereSent` with the real Git Bash on Windows CI |
+| 4 | On Windows, forge runs through Git Bash, whose MSYS2 runtime reads its command line by its own rules. Go quotes only an argument with a space or a quote, so a bare `fix*` or `{a,b}` reached forge as file names or two words, and `@notes` as the words of the file `notes`: an extra flag could come from a file in the folder. The first fix, `MSYS=noglob`, was worse: it also turns off `\"` inside quotes, so a note with a double quote split into several arguments, which Windows CI showed. | Medium (an argument could become several, including a flag) | **Fixed.** The app writes Git Bash's command line itself (`proc.MSYSCommandLine`): each argument in double quotes, with MSYS2's escapes, and nothing expanded. `noglob` is taken out of `MSYS` for forge, so those rules hold. forge's commands, reads and Git Bash terminals all start this way. | `TestMSYSCommandLineReadsBackExactly` (a model of MSYS2's parser, written from its source, against hard cases and 20,000 random ones), `TestProgramEnvKeepsGitBashsOwnParsingOnWindowsOnly`, and `TestGitBashGetsEachArgumentAsItWasSent` with the real Git Bash on Windows CI |
 | 5 | Browsers send a cookie to every port of a host, so the app's cookie also goes to any other server on `127.0.0.1` that the user opens in the same browser. A server run by another user of the machine would get the token. | Low (it needs another user, their server and the user's visit) | **Filed:** #355, with two designs | |
 | 6 | No `govulncheck` in CI, and CI builds with the oldest Go that `go.mod` allows. | Low | **Fixed** for CI (the `Dependencies` job). The release workflow builds with the newest Go (#299). | The CI job itself |
 

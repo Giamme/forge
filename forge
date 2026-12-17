@@ -35,7 +35,7 @@ usage() {
     '  memory    a repository'"'"'s project memory: show, learnings --json (each learning and its state), prune, forget' \
     '  pr        a draft pull-request description for a finished run (--create opens it with gh)' \
     '  ui        forge-ui, the run viewer: open [DIR], status, stop' \
-    '  dash      the dashboard app, if installed (dash/): open [DIR], status, stop' \
+    '  dash      the dashboard app: open [DIR], status, stop; install fetches it (asks first)' \
     '  run       plan a run and start it with no agent session: plan (to the approval table), show, start, discard' \
     '  runs      this repo'"'"'s recent runs in the terminal: state, verdicts and run dirs; compact, rm, rerun with another model, compare' \
     '  du        what forge takes on disk (run dirs, worktrees, data home) and the command that takes each part back' \
@@ -185,37 +185,52 @@ case "${1:-}" in
     ;;
   dash)
     shift
-    # The dashboard app is optional: a Go binary built from dash/ (or, later, downloaded). The one
-    # FORGE_DASH_BIN names, else this checkout's build, else the copy in forge's data home, else PATH.
-    # It is told which forge it belongs to, so it never runs another one's.
+    # The dashboard app is optional: a Go program, built from dash/ or downloaded from forge's release
+    # (`forge dash install`, scripts/forge-dash-install.py). The one FORGE_DASH_BIN names, else this
+    # checkout's build, else the copy in forge's data home, else PATH. It is told which forge it belongs
+    # to, so it never runs another one's.
+    if [ "${1:-}" = install ]; then
+      shift
+      exec python3 "$ROOT/scripts/forge-dash-install.py" install "$@"
+    fi
     dash_bin=''
-    if [ -n "${FORGE_DASH_BIN:-}" ]; then
-      dash_bin="$FORGE_DASH_BIN"
-    else
-      dash_data="${XDG_DATA_HOME:-}"
-      case "$dash_data" in /*) ;; *) dash_data="${HOME:-}/.local/share" ;; esac
+    dash_data="${XDG_DATA_HOME:-}"
+    case "$dash_data" in /*) ;; *) dash_data="${HOME:-}/.local/share" ;; esac
+    dash_find() {
       for dash_try in "$ROOT/dash/bin/forge-dash" "$ROOT/dash/bin/forge-dash.exe" \
         "$dash_data/forge/dash/forge-dash" "$dash_data/forge/dash/forge-dash.exe"; do
-        if [ -f "$dash_try" ] && [ -x "$dash_try" ]; then dash_bin="$dash_try"; break; fi
+        if [ -f "$dash_try" ] && [ -x "$dash_try" ]; then dash_bin="$dash_try"; return; fi
       done
-      [ -n "$dash_bin" ] || dash_bin="$(command -v forge-dash 2>/dev/null || true)"
-    fi
+      dash_bin="$(command -v forge-dash 2>/dev/null || true)"
+    }
+    if [ -n "${FORGE_DASH_BIN:-}" ]; then dash_bin="$FORGE_DASH_BIN"; else dash_find; fi
     if [ -z "$dash_bin" ] || [ ! -f "$dash_bin" ] || [ ! -x "$dash_bin" ]; then
-      if [ -d "$ROOT/dash" ]; then dash_how="build it with \`make -C $ROOT/dash\` (needs Go and Node; see dash/README.md)"
-      else dash_how='it builds from a forge checkout (dash/ in the repository); this install has none'; fi
+      if [ -d "$ROOT/dash" ]; then dash_how="build it with \`make -C $ROOT/dash\` (needs Go and Node; see dash/README.md), or \`forge dash install\` downloads it from forge's release"
+      else dash_how="\`forge dash install\` downloads it from forge's release (about 15 MB; it asks first)"; fi
       case "${1:-}" in
         -h|--help|help)
           # Help works without the app, like every command's (tests/test_skill.py asks each one).
           printf '%s\n' 'usage: forge dash <command> [options]' '' \
             'The dashboard app: forge'"'"'s runs, terminals and harnesses in one local workbench. It is optional;' \
-            'forge works the same without it. Its commands: open [DIR], status, stop.' '' \
+            'forge works the same without it. Its commands: open [DIR], status, stop; install fetches it.' '' \
             "It is not installed${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}: $dash_how."
           exit 0
           ;;
       esac
-      printf 'forge dash: the dashboard app is not installed%s: %s\n' "${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}" "$dash_how" >&2
-      exit 127
+      # On a terminal, `forge dash open` offers to download the program for this forge (it asks first;
+      # off a terminal it asks nothing and downloads nothing).
+      if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ] && python3 "$ROOT/scripts/forge-dash-install.py" offer; then
+        dash_find
+      fi
+      if [ -z "$dash_bin" ] || [ ! -f "$dash_bin" ] || [ ! -x "$dash_bin" ]; then
+        printf 'forge dash: the dashboard app is not installed%s: %s\n' "${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}" "$dash_how" >&2
+        exit 127
+      fi
     fi
+    # A program downloaded for an older forge: `open` offers the matching one (it asks first).
+    case "$dash_bin" in
+      "$dash_data/forge/dash/"*) if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ]; then python3 "$ROOT/scripts/forge-dash-install.py" check || true; fi ;;
+    esac
     if [ -z "${FORGE_DASH_FORGE:-}" ]; then
       FORGE_DASH_FORGE="$ROOT"
       if command -v cygpath >/dev/null 2>&1; then FORGE_DASH_FORGE="$(cygpath -w "$ROOT")"; fi
