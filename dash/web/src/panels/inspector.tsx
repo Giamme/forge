@@ -23,13 +23,14 @@ import {
   type RunDetail,
   type Task,
 } from '@/lib/forge'
+import { diffURL, said } from '@/lib/diff'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { look, taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useSelection } from '@/workbench/context'
+import { useCommands, useSelection } from '@/workbench/context'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
@@ -156,7 +157,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         ))}
       </Section>
       <Section title="Findings">
-        <Findings detail={detail.value} error={detail.error} loading={detail.loading} />
+        <Findings run={run.key} task={task.id} detail={detail.value} error={detail.error} loading={detail.loading} />
       </Section>
       <Section title="Checks">
         <Checks run={run} task={task} />
@@ -280,7 +281,9 @@ function Step({ step, now }: { step: Execution; now: number }) {
 
 const SEVERITY_INDEX: Record<string, 0 | 1 | 2 | 3> = { P0: 0, P1: 1, P2: 2, P3: 3 }
 
-function FindingList({ findings }: { findings: Finding[] }) {
+// FindingList lists a review's findings; with onOpen each opens the diff that review read at it (its
+// location is the link).
+function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (index: number) => void }) {
   if (!findings.length) return <span className="mono-meta text-muted-foreground">No findings.</span>
   return (
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -288,10 +291,24 @@ function FindingList({ findings }: { findings: Finding[] }) {
         <li key={i} className="flex items-start gap-2">
           {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
           <span className="flex min-w-0 flex-col">
-            <span className="text-[13px] text-ink-strong">{finding.summary}</span>
+            <span className="text-[13px] text-ink-strong">{said(finding)}</span>
             <span className="mono-meta text-muted-foreground">
               {finding.status.toLowerCase()}
-              {finding.location ? ` · ${finding.location}${finding.line ? `:${finding.line}` : ''}` : ''}
+              {onOpen ? (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={() => onOpen(i)}
+                    aria-label={`Open ${finding.location ?? 'this finding'} in the diff`}
+                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] break-all text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                  >
+                    {finding.location ?? 'in the diff'}
+                  </button>
+                </>
+              ) : (
+                finding.location && ` · ${finding.location}`
+              )}
             </span>
           </span>
         </li>
@@ -300,7 +317,18 @@ function FindingList({ findings }: { findings: Finding[] }) {
   )
 }
 
-function Findings({ detail, error, loading }: { detail?: TaskDetail; error?: string; loading: boolean }) {
+// useOpenDiff shows a diff of the run in the Diff panel, at one of its findings.
+function useOpenDiff(run: string) {
+  const commands = useCommands()
+  const [, selection] = useSelection()
+  return (url: string, finding: string) => {
+    selection.pickDiff({ run, url, finding })
+    commands.openPanel('diff')
+  }
+}
+
+function Findings({ run, task, detail, error, loading }: { run: string; task: string; detail?: TaskDetail; error?: string; loading: boolean }) {
+  const open = useOpenDiff(run)
   if (!detail) return <span className="mono-meta text-muted-foreground">{error ? `Could not read them: ${error}.` : loading ? 'Reading.' : ''}</span>
   if (!detail.reviews.length) return <span className="mono-meta text-muted-foreground">No review yet.</span>
   return (
@@ -314,7 +342,16 @@ function Findings({ detail, error, loading }: { detail?: TaskDetail; error?: str
             {review.verdict && <span className={cn('label-small', review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{review.verdict}</span>}
             {review.tests && <span className="mono-meta text-muted-foreground">tests {review.tests.status.replace(/_/g, ' ')}</span>}
           </div>
-          {review.findings ? <FindingList findings={review.findings} /> : <span className="mono-meta text-muted-foreground">Not done.</span>}
+          {review.findings ? (
+            <FindingList
+              findings={review.findings}
+              onOpen={(index) =>
+                open(review.execution ? diffURL.execution(run, review.execution) : diffURL.task(run, task), `${review.execution ?? review.kind}:${index}`)
+              }
+            />
+          ) : (
+            <span className="mono-meta text-muted-foreground">Not done.</span>
+          )}
         </div>
       ))}
     </div>
@@ -455,6 +492,7 @@ function RunTab({ run }: { run: RunDetail }) {
 
 function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; name: string; outdated: boolean | null; mergedSince: string[] }) {
   const [detail] = useRead(`/api/runs/${run.key}/final-reviews/${enc(name)}`, FinalReviewDetail, run.final_review)
+  const open = useOpenDiff(run.key)
   const review = detail.value
   if (!review) return <span className="mono-meta text-muted-foreground">{detail.error ? `Could not read it: ${detail.error}.` : 'Reading.'}</span>
   const state = review.verdict ? look(review.verdict) : look(review.state === 'running' ? 'RUNNING' : null)
@@ -472,7 +510,9 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
           Outdated{mergedSince.length ? `: ${mergedSince.join(', ')} merged since` : ''}
         </span>
       )}
-      {review.findings ? <FindingList findings={review.findings} /> : null}
+      {review.findings ? (
+        <FindingList findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
+      ) : null}
     </div>
   )
 }

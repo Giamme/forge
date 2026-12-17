@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import type { Picked, Selection } from './selection'
+import type { DiffPick, Picked, Selection } from './selection'
 import type { WorkbenchStore } from './store'
 
 const WorkbenchContext = createContext<WorkbenchStore | null>(null)
@@ -37,6 +37,12 @@ export function useSelection(): [Picked, Selection] {
 export function usePickedPlan(): [string | null, Selection] {
   const selection = useStore().selection
   return [useSyncExternalStore(selection.subscribe, selection.getPlan), selection]
+}
+
+// useDiffPick is the diff the Diff panel shows (null: its default), and the selection to change it with.
+export function useDiffPick(): [DiffPick | null, Selection] {
+  const selection = useStore().selection
+  return [useSyncExternalStore(selection.subscribe, selection.getDiff), selection]
 }
 
 // useLayoutId is the current layout's id: a component re-renders when it changes, not on every move.

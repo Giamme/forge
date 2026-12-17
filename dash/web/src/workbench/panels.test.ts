@@ -76,6 +76,7 @@ describe('the panel registry', () => {
       'change-log',
       'session',
       'inspector',
+      'diff',
     ])
     for (const panel of written) {
       const module = await panel.load!()

@@ -129,8 +129,8 @@ export function finding(over: Partial<Finding> = {}): Finding {
   return {
     severity: 'P1',
     status: 'CONFIRMED',
-    location: 'auth/tokens.py',
-    line: 42,
+    location: 'auth/tokens.py:42', // the file and line the finding names
+    line: 3, // the finding's line in the reviewer's reply
     summary: 'Tokens never expire',
     facts: null,
     text: 'The expiry column is written but never read.',

@@ -398,6 +398,16 @@ export const PANELS = [
     summary: 'The selected task or run: every attempt, model, timing, finding and prompt.',
     load: () => import('@/panels/inspector'),
   }),
+  panel({
+    id: 'diff',
+    title: 'Diff',
+    icon: 'split',
+    home: 'center',
+    rail: false,
+    needsRun: true,
+    summary: "The selected run's changes, the final result's or a task's, with each review finding under the line it names.",
+    load: () => import('@/panels/diff'),
+  }),
 ]
 
 export type PanelId = (typeof PANELS)[number]['id']

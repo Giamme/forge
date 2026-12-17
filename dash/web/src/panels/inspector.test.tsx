@@ -89,7 +89,7 @@ describe('Inspector', () => {
   it("lists every review's findings, and each attempt's checks against the commands its criteria name", async () => {
     await inspect()
     expect(await screen.findByText('Tokens never expire')).toBeInTheDocument()
-    expect(screen.getByText('confirmed · auth/tokens.py:42')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open auth/tokens.py:42 in the diff' }).parentElement).toHaveTextContent('confirmed · auth/tokens.py:42')
     expect(screen.getByText('No findings.')).toBeInTheDocument() // the passing review
     expect(screen.getByText('tests passed')).toBeInTheDocument()
     expect(await screen.findByText('pytest -q')).toBeInTheDocument()

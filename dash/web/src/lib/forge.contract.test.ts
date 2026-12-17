@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
+import { DiffDetail } from './diff'
 import { problemsOf, type Shape } from './shape'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
@@ -121,7 +122,13 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
   it('the run list, every run, task, check and step', async () => {
     const { runs } = await fits('/api/runs', RunList)
     expect(runs.length).toBeGreaterThan(3)
-    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0 }
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0 }
+    // The Diff panel's answers: a task's diff, the diff a review read, a final review's combined diff.
+    const diff = async (path: string) => {
+      const answer = await fits(path, DiffDetail)
+      if (answer.available) seen.diffs++
+      seen.pinned += answer.findings.filter((f) => f.pin && f.pin.index !== null).length
+    }
     const keys = new Set(runs.map((run: RunSummary) => run.key))
     const queue = [...keys]
     while (queue.length) {
@@ -136,15 +143,20 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
         expect(Object.keys(controls.tasks).sort()).toEqual(run.tasks.map((t) => t.id).sort())
         seen.controls++
       }
-      for (const review of run.final_reviews) await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
+      for (const review of run.final_reviews) {
+        await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
+        await diff(`/api/runs/${key}/final-reviews/${enc(review.name)}/diff`)
+      }
       for (const task of run.tasks) {
         seen.tasks++
         if (task.now) seen.now++
         await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)
         await fits(`/api/runs/${key}/tasks/${enc(task.id)}/checks`, TaskChecks)
+        await diff(`/api/runs/${key}/tasks/${enc(task.id)}/diff`)
         for (const execution of task.executions) {
           seen.executions++
           await fits(`/api/runs/${key}/executions/${enc(execution.id)}`, ExecutionDetail)
+          if (execution.role === 'qa') await diff(`/api/runs/${key}/executions/${enc(execution.id)}/diff`)
           // What a dwarf or a reviewer said and did: the Session panel's view.
           if (execution.role === 'dwarf' || execution.role === 'qa') {
             const transcript = await fits(`/api/runs/${key}/executions/${enc(execution.id)}/transcript`, Transcript)
@@ -169,6 +181,8 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.finalReviews).toBeGreaterThan(0)
     expect(seen.controls).toBeGreaterThan(0)
     expect(seen.transcripts).toBeGreaterThan(0)
+    expect(seen.diffs).toBeGreaterThan(0)
+    expect(seen.pinned).toBeGreaterThan(0)
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
 
