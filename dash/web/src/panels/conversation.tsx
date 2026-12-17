@@ -9,6 +9,7 @@
 // open. Nothing is typed into the agent here: the Session panel's steer line does that.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -493,9 +494,9 @@ function Tag({ children, bad }: { children: ReactNode; bad?: boolean }) {
 function Output({ text, title = 'Output', open }: { text: string | undefined; title?: string; open?: boolean }) {
   if (!text) return null
   const pre = (
-    <pre data-glass="" className="m-0 mt-1 max-h-[420px] overflow-auto rounded-small px-2.5 py-1.5 font-mono text-[12px] leading-[1.45] break-words whitespace-pre-wrap">
+    <ScrollPre label={title} data-glass="" className="m-0 mt-1 max-h-[420px] overflow-auto rounded-small px-2.5 py-1.5 font-mono text-[12px] leading-[1.45] break-words whitespace-pre-wrap">
       {text}
-    </pre>
+    </ScrollPre>
   )
   if (!folds(text)) return pre
   return (
@@ -522,13 +523,13 @@ function Fold({ summary, peek, open, children }: { summary: ReactNode; peek?: st
 
 function Patch({ patch }: { patch: string }) {
   const pre = (
-    <pre className="m-0 mt-1 max-h-[420px] overflow-auto rounded-small bg-field py-1 font-mono text-[12px] leading-[1.45]">
+    <ScrollPre label="The change" className="m-0 mt-1 max-h-[420px] overflow-auto rounded-small bg-field py-1 font-mono text-[12px] leading-[1.45]">
       {patch.split('\n').map((line, i) => (
         <span key={i} className={cn('block px-2.5 whitespace-pre-wrap', line.startsWith('+') ? 'bg-add text-add-ink' : line.startsWith('-') ? 'bg-del text-del-ink' : 'text-ink-2')}>
           {line || ' '}
         </span>
       ))}
-    </pre>
+    </ScrollPre>
   )
   if (lineCount(patch) <= 14) return pre
   return <Fold summary={`Patch · ${lineCount(patch).toLocaleString('en-US')} lines`}>{pre}</Fold>

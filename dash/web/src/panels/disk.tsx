@@ -11,6 +11,7 @@ import { useAsk } from '@/lib/ask'
 import { outputJSON, type CommandState } from '@/lib/commands'
 import { PART_CLASS, useStorage, useStorageView, type DiskPart, type StorageData, type StorageView } from '@/lib/housekeeping'
 import { useProjects, type ProjectRow } from '@/lib/projects'
+import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Say } from './library-parts'
@@ -109,10 +110,11 @@ function Report({
   const canGo = new Map<string, number>()
   for (const run of data.runs) if (run.repo) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
   const runs = [...data.runs].sort((a, b) => b.total - a.total).slice(0, 8)
+  const scrollFocus = useScrollFocus<HTMLDivElement>()
   const home = view.homeParts(data.data_home)
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollFocus} role="region" aria-label="Disk use" className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]">
         <p className="m-0 px-3 pb-2 mono-meta text-muted-foreground">
           {sum.text}
           {!data.complete && ' · measuring stopped at its time limit: some sizes are lower bounds'}

@@ -18,6 +18,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import {
@@ -301,9 +302,9 @@ function Command({ state, label, copy = false }: { state: CommandState; label: s
       {state.input && (
         <>
           <div className="label-small mt-1 text-[11px] text-muted-foreground">With this on its input</div>
-          <pre className="m-0 max-h-32 overflow-auto rounded-md border border-rule bg-field px-3 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink-strong">
+          <ScrollPre label="Its input" className="m-0 max-h-32 overflow-auto rounded-md border border-rule bg-field px-3 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink-strong">
             {state.input}
-          </pre>
+          </ScrollPre>
         </>
       )}
     </div>
@@ -413,10 +414,10 @@ function Output({ state }: { state: CommandState }) {
   if (state.output.length === 0 && state.state !== 'running') return null
   const steps = (state.steps?.length ?? 0) > 1
   return (
-    <pre
-      ref={box}
+    <ScrollPre
+      boxRef={box}
       data-glass=""
-      aria-label="Output"
+      label="Output"
       className="m-0 max-h-56 min-h-10 overflow-auto rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45] whitespace-pre-wrap"
     >
       {!!state.dropped && <span className="text-glass-dim">{`… ${state.dropped} bytes before this are not shown\n`}</span>}
@@ -430,7 +431,7 @@ function Output({ state }: { state: CommandState }) {
           </span>
         ),
       )}
-    </pre>
+    </ScrollPre>
   )
 }
 

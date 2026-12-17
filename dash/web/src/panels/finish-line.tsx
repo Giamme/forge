@@ -16,6 +16,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAsk } from '@/lib/ask'
@@ -192,9 +193,9 @@ function RetroPart({ run }: { run: RunDetail }) {
     <PartSection id="retro" title="Retro">
       <div className="mono-meta text-muted-foreground">{counts.join(' · ')}</div>
       {retro.text ? (
-        <pre className="m-0 max-h-[360px] overflow-auto rounded-small border border-rule bg-module-2 p-2.5 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink">
+        <ScrollPre label="The retro's report" className="m-0 max-h-[360px] overflow-auto rounded-small border border-rule bg-module-2 p-2.5 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink">
           {retro.text}
-        </pre>
+        </ScrollPre>
       ) : (
         <p className="m-0 text-[13px] text-ink-2">No report yet: forge writes retro.md when the run ends.</p>
       )}

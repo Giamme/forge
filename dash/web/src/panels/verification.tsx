@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import type { RunDetail, VerificationLane } from '@/lib/forge'
 import { useFollow, useRead, useRun } from '@/lib/live'
@@ -169,7 +170,9 @@ function FailingTestRow({ lane, entry, open, onOpen }: { lane: string; entry: Fa
         {entry.excerpt && (
           <details>
             <summary className="cursor-pointer mono-meta text-muted-foreground">What it printed</summary>
-            <pre className="m-0 mt-1 max-h-48 overflow-auto rounded-small bg-field p-2 font-mono text-[12px] whitespace-pre-wrap text-ink-2">{entry.excerpt}</pre>
+            <ScrollPre label="What it printed" className="m-0 mt-1 max-h-48 overflow-auto rounded-small bg-field p-2 font-mono text-[12px] whitespace-pre-wrap text-ink-2">
+              {entry.excerpt}
+            </ScrollPre>
           </details>
         )}
       </div>

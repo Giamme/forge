@@ -9,6 +9,7 @@ import { ModelPlate } from '@/components/forge/plate'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
@@ -614,7 +615,9 @@ function PromptText({ text }: { text: string }) {
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      <pre className="m-0 max-h-[420px] overflow-auto rounded-small bg-field px-2.5 py-2 font-mono text-[12px] leading-[1.5] whitespace-pre-wrap text-ink">{text}</pre>
+      <ScrollPre label="The prompt" className="m-0 max-h-[420px] overflow-auto rounded-small bg-field px-2.5 py-2 font-mono text-[12px] leading-[1.5] whitespace-pre-wrap text-ink">
+        {text}
+      </ScrollPre>
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Spec } from '@/components/forge/spec'
 import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
+import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Stepper, StepperItem } from '@/components/ui/stepper'
@@ -15,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAsk } from '@/lib/ask'
 import { repoName } from '@/lib/forge'
 import { dwarvesOf, planFailure, planTitle, stepOf, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
+import { useScrollFocus } from '@/lib/scroll-focus'
 import { duration, span, useNow } from '@/lib/time'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
@@ -113,9 +115,9 @@ function Steps({ plan }: { plan: Plan }) {
 function Log({ lines, label }: { lines: readonly string[] | undefined; label: string }) {
   if (!lines?.length) return null
   return (
-    <pre aria-label={label} className="m-0 max-h-[320px] min-h-0 overflow-auto rounded-small border border-rule bg-field px-3 py-2 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink-2">
+    <ScrollPre label={label} className="m-0 max-h-[320px] min-h-0 overflow-auto rounded-small border border-rule bg-field px-3 py-2 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink-2">
       {lines.join('\n')}
-    </pre>
+    </ScrollPre>
   )
 }
 
@@ -195,6 +197,7 @@ function Waiting({ plan }: { plan: Plan }) {
   const clearGoal = useClearGoal()
   const tasks = plan.tasks ?? []
   const dwarves = dwarvesOf(tasks, maxParallel(plan))
+  const scrollFocus = useScrollFocus<HTMLDivElement>()
   const approve = () =>
     ask({
       title: `Approve and run ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}?`,
@@ -206,7 +209,7 @@ function Waiting({ plan }: { plan: Plan }) {
     })
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollFocus} role="region" aria-label="The plan" className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]">
         <Table aria-label="The plan's tasks" className="min-w-[640px]">
           <TableHeader>
             <TableRow>
