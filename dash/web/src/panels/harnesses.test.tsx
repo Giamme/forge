@@ -62,6 +62,8 @@ describe('Harnesses', () => {
     expect(within(dialog).getByText(/1 session uses it now: the update waits for it to end/)).toBeInTheDocument()
     await waitFor(() => expect(posted(m, '/app/commands')).toEqual([{ kind: 'harness.update', harness: 'codex' }]))
     expect(within(dialog).getByRole('button', { name: 'Update when idle' })).toBeInTheDocument()
+    // This harness shows the one being updated, during the update and after it.
+    expect(m.saved.get('harness.picked')).toBe('codex')
   })
 
   it('links forge with forge install, and shows a missing harness in This harness', async () => {
@@ -70,6 +72,7 @@ describe('Harnesses', () => {
     m.event('harnesses', report())
     fireEvent.click(within(row('openclaude')).getByRole('button', { name: 'Link forge openclaude' }))
     await waitFor(() => expect(posted(m, '/app/commands')).toEqual([{ kind: 'harness.link' }]))
+    expect(m.saved.get('harness.picked')).toBe('openclaude')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' }))
     expect(m.saved.get('harness.picked')).toBe('antigravity')

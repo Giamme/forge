@@ -615,13 +615,27 @@ func tilde(path, home string) string {
 	if home == "" {
 		return path
 	}
-	if path == home {
-		return "~"
+	if short, ok := underHome(path, home); ok {
+		return short
 	}
-	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
-		return "~" + string(filepath.Separator) + rel
+	// A home reached through a link (on macOS, /var is /private/var): a path read through links, such
+	// as a link's target, is under the home's own path.
+	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
+		if short, ok := underHome(path, real); ok {
+			return short
+		}
 	}
 	return path
+}
+
+func underHome(path, home string) (string, bool) {
+	if path == home {
+		return "~", true
+	}
+	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+		return "~" + string(filepath.Separator) + rel, true
+	}
+	return "", false
 }
 
 // readRegistry is forge's model registry, by harness: each alias once, in the file's order.

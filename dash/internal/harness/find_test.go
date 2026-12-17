@@ -534,3 +534,23 @@ func TestHostSystemLooksInTheSharedFolders(t *testing.T) {
 		t.Error("unexpected defaults")
 	}
 }
+
+// A home reached through a link (macOS's temporary folders are under /var, which is /private/var):
+// a link's target, read through the link, is still shown under ~.
+func TestTildeFollowsAHomeReachedThroughALink(t *testing.T) {
+	unixOnly(t)
+	base := t.TempDir()
+	real := filepath.Join(base, "private", "home")
+	must(t, os.MkdirAll(filepath.Join(real, "old", "forge"), 0o755))
+	home := link(t, real, filepath.Join(base, "home"))
+	for path, want := range map[string]string{
+		home:                                    "~",
+		filepath.Join(home, ".codex"):           filepath.Join("~", ".codex"),
+		filepath.Join(real, "old", "forge"):     filepath.Join("~", "old", "forge"),
+		filepath.Join(base, "elsewhere", "bin"): filepath.Join(base, "elsewhere", "bin"),
+	} {
+		if got := tilde(path, home); got != want {
+			t.Errorf("tilde(%q) = %q, want %q", path, got, want)
+		}
+	}
+}

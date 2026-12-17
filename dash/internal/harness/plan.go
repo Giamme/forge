@@ -187,35 +187,34 @@ func (t tool) step(args ...string) command.Step {
 }
 
 // npm is the npm of a global prefix: the one beside the node that installed the package, with that
-// node first on PATH, so an update lands where the package is ("same npm and node"). With no prefix,
-// or none there, it is npm on PATH.
+// node first on PATH, so an update lands where the package is ("same npm and node"). A prefix with no
+// npm of its own (npm's prefix setting, or --prefix when it was installed) gets npm on PATH told that
+// prefix, so the update lands there too and not in npm's default one. With no prefix, npm on PATH.
 func (p planner) npm(prefix string) tool {
 	onPath := lookPath("npm", p.sys)
+	if onPath == "" {
+		onPath = "npm"
+	}
 	if p.sys.GOOS == "windows" {
 		t := tool{path: onPath, shown: "npm"}
-		if t.path == "" {
-			t.path = "npm"
-		}
 		if prefix != "" {
 			// npm's Windows shims sit in the prefix itself; --prefix keeps the update there.
 			t.after = []string{"--prefix", prefix}
 		}
 		return t
 	}
-	if prefix != "" {
-		own := filepath.Join(prefix, "bin", "npm")
-		if isFile(own) {
-			t := tool{path: own, shown: "npm", env: []string{"PATH=" + filepath.Join(prefix, "bin") + string(os.PathListSeparator) + p.sys.Path}}
-			if onPath == "" || !sameFile(onPath, own) {
-				t.shown = own
-			}
-			return t
-		}
+	if prefix == "" {
+		return tool{path: onPath, shown: "npm"}
 	}
-	if onPath == "" {
-		onPath = "npm"
+	own := filepath.Join(prefix, "bin", "npm")
+	if !isFile(own) {
+		return tool{path: onPath, shown: "npm", after: []string{"--prefix", prefix}}
 	}
-	return tool{path: onPath, shown: "npm"}
+	t := tool{path: own, shown: "npm", env: []string{"PATH=" + filepath.Join(prefix, "bin") + string(os.PathListSeparator) + p.sys.Path}}
+	if onPath == "npm" || !sameFile(onPath, own) {
+		t.shown = own
+	}
+	return t
 }
 
 // brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.

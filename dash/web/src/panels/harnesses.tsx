@@ -85,10 +85,26 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
     const newest = newestOf(report, f.id, skipped[f.id])
     const update = report.update[f.id]
     if (newest?.state === 'ready') {
-      if (update?.lines?.length && !update.manual && !report.read_only) return { label: 'Update', act: () => ask(updateAsk(f, newest, usesOf(f.id))), primary: true }
+      // A key on a row also picks it: This harness follows what is being changed, during and after.
+      if (update?.lines?.length && !update.manual && !report.read_only)
+        return {
+          label: 'Update',
+          act: () => {
+            pick(f.id)
+            ask(updateAsk(f, newest, usesOf(f.id)))
+          },
+          primary: true,
+        }
       return { label: 'Update', act: () => show(f.id) }
     }
-    if (skillNeedsLink(f.skill) && report.link && !report.read_only) return { label: 'Link forge', act: () => ask(linkAsk()) }
+    if (skillNeedsLink(f.skill) && report.link && !report.read_only)
+      return {
+        label: 'Link forge',
+        act: () => {
+          pick(f.id)
+          ask(linkAsk())
+        },
+      }
     if (f.state === 'off-path' || !f.version) return { label: 'Why', act: () => show(f.id) }
     return null
   }
