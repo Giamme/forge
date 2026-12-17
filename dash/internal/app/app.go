@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/buildinfo"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
@@ -242,6 +243,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Plans:      planned,
 		Layouts:    saved,
 		Notes:      center,
+		OpenURL:    browser.This(runtime.GOOS).OpenURL,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,

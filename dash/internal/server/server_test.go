@@ -17,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/prefs"
 )
@@ -564,5 +565,40 @@ func TestPrefsAreSavedAndSentToOtherWindows(t *testing.T) {
 	}
 	if !strings.Contains(string(read(t, conn).Data), "{}") {
 		t.Fatal("the delete was not sent")
+	}
+}
+
+// A link to another site, clicked in the app's own window, opens in the user's default browser: an
+// http or https address only, read-only mode too, and only from the page (the token, its origin).
+func TestALinkToAnotherSiteOpensInTheUsersBrowser(t *testing.T) {
+	var opened []string
+	f := newFixture(t, nil, func(o *Options) {
+		o.ReadOnly = true
+		o.OpenURL = func(address string) error {
+			if _, err := browser.Outside(address); err != nil {
+				return err
+			}
+			opened = append(opened, address)
+			return nil
+		}
+	})
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	if response := f.do(t, "POST", "/app/open-url", headers, `{"url": "https://github.com/Giamme/forge/pull/354"}`); response.StatusCode != http.StatusOK {
+		t.Fatalf("an address of another site: %d", response.StatusCode)
+	}
+	for _, body := range []string{`{"url": "file:///etc/passwd"}`, `{"url": "javascript:alert(1)"}`, `{"url": 7}`, `not json`} {
+		if response := f.do(t, "POST", "/app/open-url", headers, body); response.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", body, response.StatusCode)
+		}
+	}
+	if response := f.do(t, "POST", "/app/open-url", map[string]string{"Content-Type": "application/json"}, `{"url": "https://example.com/"}`); response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without the token: %d", response.StatusCode)
+	}
+	cross := map[string]string{TokenHeader: token, "Content-Type": "application/json", "Origin": "https://evil.example"}
+	if response := f.do(t, "POST", "/app/open-url", cross, `{"url": "https://example.com/"}`); response.StatusCode != http.StatusForbidden {
+		t.Errorf("from another page: %d", response.StatusCode)
+	}
+	if len(opened) != 1 || opened[0] != "https://github.com/Giamme/forge/pull/354" {
+		t.Fatalf("opened %q", opened)
 	}
 }

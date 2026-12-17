@@ -27,12 +27,17 @@ The dashboard app: forge's runs, terminals and harnesses in one local workbench.
 forge works the same without it.
 
 commands:
-  open [DIR]   start the app, or reuse the running one, print its link and open it in the browser;
-               DIR (a run dir) opens that run
+  open [DIR]   start the app, or reuse the running one, print its link and open it in a window of
+               its own (a browser's, with no tabs and no address bar); DIR (a run dir) opens that run
   status       whether the app is running: exit 0 when it is, 1 when not
   stop         stop the app and everything it started (exit 0 when nothing was running)
+  install      download this app from forge's release, checked by its SHA-256 (forge runs it; it asks
+               first, --yes does not)
 
 options of open:
+  --tab         open it in a tab of the default browser, not in a window of its own (also
+                FORGE_DASH_BROWSER=tab); the window needs Chrome, Edge, Brave or Chromium, or the one
+                FORGE_DASH_CHROME names
   --no-browser  print the link without opening a browser (also FORGE_DASH_BROWSER=off)
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
@@ -163,7 +168,7 @@ func forgeHint() string {
 }
 
 func open(args []string, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "read-only": true})
+	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -180,6 +185,7 @@ func open(args []string, stdout, stderr io.Writer) int {
 	}
 	o.ReadOnly = flags["read-only"] == "true" || envOn("FORGE_DASH_READONLY")
 	o.Browser = launcher.BrowserWanted(flags["no-browser"] == "true")
+	o.Tab = launcher.TabWanted(flags["tab"] == "true")
 	if len(positional) == 1 {
 		o.Dir = positional[0]
 		if python, err := forgefind.FindPython(runtime.GOOS); err == nil {

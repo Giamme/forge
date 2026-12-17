@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import type { Found, Manual } from '@/lib/harnesses'
+import { followOutside } from '@/lib/outside'
 import { cn } from '@/lib/utils'
 import { harnessLamp } from './harness-logic'
 
@@ -83,10 +84,18 @@ export function Steps({ items }: { items: ReactNode[] }) {
   )
 }
 
-// Source links a claim to the page it was read from.
+// Source links a claim to the page it was read from (in the app's own window, it opens in the user's
+// browser: followOutside).
 export function Source({ href, children, className }: { href: string; children?: ReactNode; className?: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={cn('text-ink-2 underline decoration-dotted underline-offset-2 hover:text-ink-strong hover:decoration-solid', className)}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={followOutside}
+      onAuxClick={followOutside}
+      className={cn('text-ink-2 underline decoration-dotted underline-offset-2 hover:text-ink-strong hover:decoration-solid', className)}
+    >
       {children ?? 'source'}
     </a>
   )

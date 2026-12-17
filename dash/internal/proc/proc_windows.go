@@ -22,6 +22,15 @@ func Detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr.HideWindow = true
 }
 
+// DetachWindowed is Detach for a program that shows a window, such as a browser. Windows shows a
+// program's first window the way its starter asked, so it is not asked for a hidden one.
+func DetachWindowed(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS
+}
+
 // MSYSQuoting gives cmd the command line an MSYS2 program reads back exactly (MSYSCommandLine) when its
 // program is one (MSYSProgram): Git Bash, which runs forge. Other programs keep Go's own quoting.
 func MSYSQuoting(cmd *exec.Cmd) {

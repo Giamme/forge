@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/proc"
 )
 
@@ -50,7 +51,11 @@ type Options struct {
 	Python   []string
 	Dir      string // open: a run dir to open in the app; may be empty
 	Browser  bool   // open: open a browser
+	Tab      bool   // open: in a tab of the default browser, not a window of its own
 	JSON     bool   // status: print JSON
+
+	// Machine is the computer the browser opens on: browser.This when nil (tests stand in for it).
+	Machine *browser.Machine
 
 	Env    []string // the environment for the server; os.Environ() when nil
 	Stdout io.Writer
@@ -155,9 +160,7 @@ func Open(o Options) int {
 	link := Link(state, key)
 	fmt.Fprintf(o.Stdout, "forge dash: %s\n", link)
 	if o.Browser {
-		if err := OpenBrowser(o.StateDir, link); err != nil {
-			o.say("could not open a browser (%v): use the link above", err)
-		}
+		o.show(link)
 	}
 	return ExitOK
 }

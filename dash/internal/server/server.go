@@ -9,6 +9,7 @@ package server
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/harness"
@@ -82,6 +84,10 @@ type Options struct {
 	// Notes serves /app/notifications (notifications.go): the bell's list; changes go out on the
 	// "notifications" topic.
 	Notes *notify.Center
+	// OpenURL serves POST /app/open-url: a link to another site, clicked in the app's own window, opens
+	// in the user's default browser (browser.Machine.OpenURL), since the window's browser profile is
+	// the app's own, with none of the user's sign-ins. It changes nothing, so read-only mode allows it.
+	OpenURL func(address string) error
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -110,6 +116,9 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /app/health", s.json(opts.Health))
 	s.mux.HandleFunc("GET /app/status", s.json(opts.Status))
 	s.mux.HandleFunc("POST /app/shutdown", s.shutdown)
+	if opts.OpenURL != nil {
+		s.mux.HandleFunc("POST /app/open-url", s.openURL)
+	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)
 	}
@@ -394,6 +403,27 @@ func (s *Server) shutdown(w http.ResponseWriter, r *http.Request) {
 	if s.opts.Shutdown != nil {
 		go s.opts.Shutdown() // after the answer is on its way
 	}
+}
+
+// openURL opens {"url": address} in the user's default browser: only an http or https address of
+// another site (browser.Outside).
+func (s *Server) openURL(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, browser.MaxAddress+256)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {\"url\": address}"})
+		return
+	}
+	if err := s.opts.OpenURL(body.URL); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, browser.ErrAddress) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]string{"error": "not opened", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"opened": true})
 }
 
 // api passes /api/ reads to the data server. The app reads forge's data only through it; changes go

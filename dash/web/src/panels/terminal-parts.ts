@@ -4,6 +4,7 @@ import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme } from '@xterm/xterm'
 import type { CSSProperties } from 'react'
 import { repoOf } from '@/lib/forge'
+import { openOutside } from '@/lib/outside'
 import type { Bytes } from '@/lib/terminals'
 import { match, platform, type Platform } from '@/workbench/keys'
 
@@ -33,11 +34,12 @@ export function monoFont(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--fd-font-mono').trim() || 'monospace'
 }
 
-// A link opens with Ctrl or Cmd held, in a new tab that cannot reach back into the app.
+// A link opens with Ctrl or Cmd held, in a new tab that cannot reach back into the app, or from the
+// app's own window in the user's browser (openOutside).
 export function openLink(event: MouseEvent, uri: string) {
   if (!(event.ctrlKey || event.metaKey)) return
   if (!/^https?:\/\//i.test(uri)) return
-  window.open(uri, '_blank', 'noopener,noreferrer')
+  openOutside(uri)
 }
 
 // keyAction is what the view does itself with a key, before the terminal sees it.

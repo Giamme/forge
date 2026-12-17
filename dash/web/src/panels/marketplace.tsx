@@ -9,6 +9,7 @@ import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFER_ROWS, useCatalogue, useHarnesses, type CatalogueEntry, type Found, type Offer } from '@/lib/harnesses'
+import { followOutside } from '@/lib/outside'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
@@ -136,6 +137,8 @@ function OfferCell({ offer }: { offer: Offer }) {
       href={offer.source}
       target="_blank"
       rel="noreferrer"
+      onClick={followOutside}
+      onAuxClick={followOutside}
       title={`Source: ${offer.source}`}
       className={cn('flex items-center gap-[7px] underline-offset-2 hover:underline', shown.lamp === 'off' ? 'text-muted-foreground' : 'text-ink-strong')}
     >

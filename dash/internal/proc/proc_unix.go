@@ -17,6 +17,11 @@ func Detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr.Setsid = true
 }
 
+// DetachWindowed is Detach for a program that shows a window, such as a browser.
+func DetachWindowed(cmd *exec.Cmd) {
+	Detach(cmd)
+}
+
 // MSYSQuoting is for Windows, where Git Bash reads its command line by MSYS2's rules.
 func MSYSQuoting(*exec.Cmd) {}
 
