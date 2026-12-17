@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
+import { FilesAnswer, RunFindings } from './files'
 import { problemsOf, type Shape } from './shape'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
@@ -143,6 +144,9 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
         expect(Object.keys(controls.tasks).sort()).toEqual(run.tasks.map((t) => t.id).sort())
         seen.controls++
       }
+      // The Files panel's answers: who touched which file, and every review's findings.
+      await fits(`/api/runs/${key}/files`, FilesAnswer)
+      await fits(`/api/runs/${key}/findings`, RunFindings)
       for (const review of run.final_reviews) {
         await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
         await diff(`/api/runs/${key}/final-reviews/${enc(review.name)}/diff`)

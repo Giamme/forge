@@ -31,10 +31,13 @@ declare module '@forge-ui-static/scene3d.js' {
 declare module '@forge-ui-static/runmodel.js'
 declare module '@forge-ui-static/cloudmodel.js'
 declare module '@forge-ui-static/icons.js'
-// forge-ui's pure modules the library panels use (src/lib/forge-ui.ts loads them; src/lib/models.ts,
-// skills.ts, agents.ts and housekeeping.ts type what they call).
+// forge-ui's pure modules the library and review panels use (src/lib/forge-ui.ts loads them; src/lib/models.ts,
+// skills.ts, agents.ts, housekeeping.ts, files.ts and verification.ts type what they call).
 declare module '@forge-ui-static/modelstats.js'
 declare module '@forge-ui-static/skillsview.js'
 declare module '@forge-ui-static/agentsview.js'
 declare module '@forge-ui-static/worktreesview.js'
 declare module '@forge-ui-static/storageview.js'
+declare module '@forge-ui-static/files.js'
+declare module '@forge-ui-static/verifyview.js'
+declare module '@forge-ui-static/checksview.js'

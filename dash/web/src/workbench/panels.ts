@@ -408,6 +408,16 @@ export const PANELS = [
     summary: "The selected run's changes, the final result's or a task's, with each review finding under the line it names.",
     load: () => import('@/panels/diff'),
   }),
+  panel({
+    id: 'files',
+    title: 'Files',
+    icon: 'folder',
+    home: 'right',
+    rail: false,
+    needsRun: true,
+    summary: 'The files the selected run touched: by how many tasks, in how many tries, and the findings that name them.',
+    load: () => import('@/panels/files'),
+  }),
 ]
 
 export type PanelId = (typeof PANELS)[number]['id']

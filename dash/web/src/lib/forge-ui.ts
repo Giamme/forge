@@ -1,7 +1,8 @@
 // forge-ui's pure modules (ui/forge_ui/static), loaded as they are, like the stage: the model leaderboard's
-// counting (modelstats.js), and the helpers of the Skills, Agents, Worktrees and Disk screens
-// (skillsview.js, agentsview.js, worktreesview.js, storageview.js: their render functions are never
-// called here). Each is a plain script that sets a global, or a CommonJS module when the bundler gives it
+// counting (modelstats.js), the helpers of the Skills, Agents, Worktrees and Disk screens (skillsview.js,
+// agentsview.js, worktreesview.js, storageview.js), the files heatmap's matrix (files.js), and the
+// verification view's model and the environment banner's problems (verifyview.js, checksview.js). Their
+// render functions are never called here. Each is a plain script that sets a global, or a CommonJS module when the bundler gives it
 // a module object; either way the app takes it from there, so the app words and counts what forge-ui
 // does, from one copy of the code.
 import { useSyncExternalStore } from 'react'
@@ -13,16 +14,23 @@ declare global {
     ForgeAgents?: unknown
     ForgeWorktrees?: unknown
     ForgeStorage?: unknown
+    ForgeFiles?: unknown
+    ForgeVerify?: unknown
+    ForgeChecks?: unknown
   }
 }
 
-export type ForgeUIModule = 'modelstats' | 'skills' | 'agents' | 'worktrees' | 'storage'
+export type ForgeUIModule = 'modelstats' | 'skills' | 'agents' | 'worktrees' | 'storage' | 'files' | 'verify' | 'checks'
+
+// runModel is forge-ui's run model, which modelstats.js and checksview.js read as they load.
+async function runModel() {
+  const model = await import('@forge-ui-static/runmodel.js')
+  window.ForgeRunModel ??= model.default
+}
 
 const LOAD: Record<ForgeUIModule, () => Promise<unknown>> = {
   async modelstats() {
-    // modelstats.js reads the run model as it loads, so that comes first.
-    const runModel = await import('@forge-ui-static/runmodel.js')
-    window.ForgeRunModel ??= runModel.default
+    await runModel()
     const stats = await import('@forge-ui-static/modelstats.js')
     window.ForgeModelStats ??= stats.default
     return window.ForgeModelStats
@@ -46,6 +54,22 @@ const LOAD: Record<ForgeUIModule, () => Promise<unknown>> = {
     const storage = await import('@forge-ui-static/storageview.js')
     window.ForgeStorage ??= storage.default
     return window.ForgeStorage
+  },
+  async files() {
+    const files = await import('@forge-ui-static/files.js')
+    window.ForgeFiles ??= files.default
+    return window.ForgeFiles
+  },
+  async verify() {
+    const verify = await import('@forge-ui-static/verifyview.js')
+    window.ForgeVerify ??= verify.default
+    return window.ForgeVerify
+  },
+  async checks() {
+    await runModel()
+    const checks = await import('@forge-ui-static/checksview.js')
+    window.ForgeChecks ??= checks.default
+    return window.ForgeChecks
   },
 }
 
