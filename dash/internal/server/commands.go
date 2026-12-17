@@ -41,7 +41,7 @@ func (s *Server) prepareCommand(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) runCommand(w http.ResponseWriter, r *http.Request) {
 	// The server, not only the page, refuses every run in read-only mode.
-	if s.opts.ReadOnly {
+	if s.readOnly() {
 		commandError(w, command.ErrReadOnly)
 		return
 	}

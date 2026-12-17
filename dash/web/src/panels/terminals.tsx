@@ -19,6 +19,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/
 import { openHarness } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { isTextSize, TEXT_SIZE_KEY, ZOOM } from '@/theme/theme'
 import { useNarrow } from '@/lib/size'
 import {
   closeTerminal,
@@ -78,6 +79,7 @@ export default function TerminalsPanel(_props: PanelProps) {
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const [fontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
   const [scrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  const [textSize] = usePref(TEXT_SIZE_KEY, 'normal', isTextSize)
   const [view, setView] = useState<View>(loadView)
   const [pending, setPending] = useState<TerminalInfo[]>([]) // opened here, not on the list yet
   const [searching, setSearching] = useState<string | null>(null)
@@ -348,6 +350,7 @@ export default function TerminalsPanel(_props: PanelProps) {
                       }}
                       session={session}
                       fontSize={fontSize}
+                      zoom={ZOOM[textSize]}
                       scrollback={scrollback}
                       searching={searching === session.id}
                       onFocus={() => {

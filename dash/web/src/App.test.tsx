@@ -10,6 +10,8 @@ import { runSummary, whole } from './test/runs'
 afterEach(() => {
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
+  document.documentElement.style.removeProperty('--fd-zoom')
+  delete document.documentElement.dataset.motion
 })
 
 const STATUS = {
@@ -155,6 +157,38 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Show the setup again' }))
     expect(await screen.findByRole('main', { name: 'Setup' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
+  })
+
+  it('applies the text size and the motion the settings name', async () => {
+    await renderApp({ 'app.text-size': 'large', 'app.motion': 'less' })
+    expect(document.documentElement.style.getPropertyValue('--fd-zoom')).toBe('1.125')
+    expect(document.documentElement.dataset.motion).toBe('less')
+  })
+
+  it('opens the Settings screen from Settings', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All settings' }))
+    expect(await screen.findByRole('tab', { name: 'The app' })).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Permissions' })).toBeInTheDocument()
+  })
+
+  it('says it is read only over the workbench, with a key to the setting', async () => {
+    await renderApp()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, read_only: true } }))
+    const banner = document.querySelector('[data-slot=read-only-banner]')!
+    expect(banner).toHaveTextContent('Read only. The app shows each command to copy and runs nothing.')
+    fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByRole('region', { name: 'Permissions' })).toBeInTheDocument()
+    // Started read-only, the banner has no key: the setting cannot undo the flag.
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, read_only: true, read_only_flag: true } }))
+    expect(document.querySelector('[data-slot=read-only-banner]')).toHaveTextContent('Started with --read-only')
+    expect(within(document.querySelector('[data-slot=read-only-banner]') as HTMLElement).queryByRole('button')).toBeNull()
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    expect(document.querySelector('[data-slot=read-only-banner]')).toBeNull()
   })
 
   it('goes on with the defaults when the settings cannot be read', async () => {

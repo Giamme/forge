@@ -35,6 +35,8 @@ export interface TerminalViewProps {
   ref?: Ref<TerminalHandle>
   session: TerminalInfo
   fontSize: number
+  // zoom is the page's zoom (the app's text size), which the terminal undoes: it has its own text size.
+  zoom?: number
   scrollback: number
   searching: boolean
   onFocus(): void
@@ -44,7 +46,19 @@ export interface TerminalViewProps {
   onClose(): void
 }
 
-export function TerminalView({ ref, session, fontSize, scrollback, searching, onFocus, onSearch, onSearchClose, onRestart, onClose }: TerminalViewProps) {
+export function TerminalView({
+  ref,
+  session,
+  fontSize,
+  zoom = 1,
+  scrollback,
+  searching,
+  onFocus,
+  onSearch,
+  onSearchClose,
+  onRestart,
+  onClose,
+}: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null)
   const parts = useRef<{ term: Terminal; fit: FitAddon; search: SearchAddon; stream: TerminalStream } | null>(null)
   const [exit, setExit] = useState<number | null>(null)
@@ -238,7 +252,7 @@ export function TerminalView({ ref, session, fontSize, scrollback, searching, on
       )}
       {/* The padding is outside the terminal's box: xterm's fit takes the box's whole height. */}
       <div className="min-h-0 flex-1 py-1.5 pr-1 pl-2.5">
-        <div ref={host} data-terminal="" className="h-full w-full overflow-hidden" />
+        <div ref={host} data-terminal="" className="h-full w-full overflow-hidden" style={zoom === 1 ? undefined : { zoom: 1 / zoom }} />
       </div>
       {connection !== 'open' && !ended && !gone && (
         <span data-slot="terminal-connection" className="absolute top-2 right-3 mono-meta text-glass-dim">

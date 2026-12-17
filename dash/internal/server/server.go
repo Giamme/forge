@@ -41,9 +41,11 @@ const TokenHeader = "X-Forge-Dash-Token"
 
 // Options configure a Server.
 type Options struct {
-	Token       string // required on every request
-	Port        int    // the port it listens on: names the cookie, so two apps never share one
-	ReadOnly    bool
+	Token    string // required on every request
+	Port     int    // the port it listens on: names the cookie, so two apps never share one
+	ReadOnly bool   // the launch flag
+	// Locked, when set, is the read-only setting, which the user can change while the app runs.
+	Locked      func() bool
 	Static      fs.FS    // the built page; may be empty (a binary built without the front end)
 	Dev         *url.URL // when set, the page comes from this Vite dev server instead of Static
 	LogRequests bool
@@ -79,6 +81,11 @@ type Options struct {
 	Notes *notify.Center
 }
 
+// readOnly says whether the app changes nothing now: the launch flag, or the setting.
+func (s *Server) readOnly() bool {
+	return s.opts.ReadOnly || (s.opts.Locked != nil && s.opts.Locked())
+}
+
 // Server routes and guards every request.
 type Server struct {
 	opts   Options
@@ -112,6 +119,7 @@ func New(opts Options) *Server {
 	}
 	if opts.Terminals != nil {
 		s.mux.HandleFunc("GET /app/terminals", s.listTerminals)
+		s.mux.HandleFunc("GET /app/terminals/shells", s.listShells)
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)

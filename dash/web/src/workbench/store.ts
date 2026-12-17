@@ -4,6 +4,7 @@
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
+import { showSection, type SectionId } from '@/lib/settings'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
 import type { Command, Direction } from './keys'
 import { PANELS, PANEL_BY_ID, type PanelId } from './panels'
@@ -528,6 +529,13 @@ export class WorkbenchStore {
   openRun(key: string) {
     this.selection.pickRun(key)
     this.switchLayout(this.layoutFor(key))
+  }
+
+  // openSettings shows the Settings screen, at a section of the app's settings.
+  openSettings(section: SectionId = 'appearance') {
+    this.switchLayout('settings')
+    this.openPanel('app-settings')
+    showSection(section)
   }
 
   // openPlan shows a plan in New run: one being planned or waiting for approval; null, a new goal.

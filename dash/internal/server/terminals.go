@@ -45,6 +45,9 @@ import (
 // The server sends at most term.Window bytes beyond the page's last ack: a page that draws slowly
 // is never flooded, and while it shows the session the program waits for it.
 
+// ErrTerminalReadOnly is the notice a page gets when what is typed goes nowhere.
+var ErrTerminalReadOnly = errors.New("the app is read-only: what you type is not sent")
+
 // TerminalList is what GET /app/terminals answers and the "terminals" topic carries.
 type TerminalList struct {
 	Sessions []term.Info `json:"sessions"`
@@ -61,8 +64,13 @@ func (s *Server) listTerminals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, Terminals(s.opts.Terminals))
 }
 
+// listShells answers the shells a terminal can run, the user's own first, for the shell setting.
+func (s *Server) listShells(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"shells": s.opts.Terminals.Shells()})
+}
+
 func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request) {
-	if s.opts.ReadOnly || s.opts.Terminals.ReadOnly() {
+	if s.readOnly() || s.opts.Terminals.ReadOnly() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": term.ErrReadOnly.Error()})
 		return
 	}
@@ -196,12 +204,23 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readStream(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, attachment *term.Attachment) {
 	defer cancel()
 	session := attachment.Session()
+	refused := false // the page was told its input goes nowhere
 	for {
 		kind, data, err := conn.Read(ctx)
 		if err != nil {
 			return
 		}
 		if kind == websocket.MessageBinary {
+			// A session open before read-only mode was turned on keeps running, and shows its output, but
+			// takes no input while it is on.
+			if s.readOnly() || s.opts.Terminals.ReadOnly() {
+				if !refused {
+					refused = true
+					_ = s.sendJSON(ctx, conn, streamMessage{Type: "notice", Detail: ErrTerminalReadOnly.Error()})
+				}
+				continue
+			}
+			refused = false
 			if err := attachment.Write(data); errors.Is(err, term.ErrInputFull) {
 				_ = s.sendJSON(ctx, conn, streamMessage{Type: "notice", Detail: err.Error()})
 			}

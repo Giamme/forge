@@ -106,6 +106,9 @@ type Options struct {
 	Dir     string   // the folder commands run in
 	// ReadOnly refuses every run; a command can still be prepared, to be copied.
 	ReadOnly bool
+	// Locked, when set, refuses every run too while it says so: the read-only setting, which the
+	// user can change while the app runs (ReadOnly is the launch flag, which stays).
+	Locked func() bool
 	// Unavailable, when set, says why no command can be prepared (forge was not found).
 	Unavailable string
 	// Locate finds a run's folder from its key, through forge's own data. ErrNoRun when forge does not
@@ -277,8 +280,12 @@ func New(opts Options) *Runner {
 	return &Runner{opts: opts, commands: map[string]*command{}, busy: map[string]bool{}, dryRuns: map[string]time.Time{}}
 }
 
-// ReadOnly says whether every run is refused.
-func (r *Runner) ReadOnly() bool { return r.opts.ReadOnly }
+// ReadOnly says whether every run is refused now.
+func (r *Runner) ReadOnly() bool { return r.readOnly() }
+
+func (r *Runner) readOnly() bool {
+	return r.opts.ReadOnly || (r.opts.Locked != nil && r.opts.Locked())
+}
 
 // Prepare checks a request, builds its command and keeps it for Start. Nothing runs. The answer is the
 // command as the dialog shows it; its topic carries the same.
@@ -353,13 +360,13 @@ func (r *Runner) keep(c *command) (State, error) {
 	}
 	r.sweep()
 	// A read-only app runs nothing, so it shows a delete beside its dry run, both to copy.
-	if c.gate != "" && !c.dryRun && !r.opts.ReadOnly && !r.dryRanLocked(c.gate) {
+	if c.gate != "" && !c.dryRun && !r.readOnly() && !r.dryRanLocked(c.gate) {
 		return State{}, ErrDryRunFirst
 	}
 	c.id = newID()
 	c.prepared = r.opts.Now()
 	r.commands[c.id] = c
-	state := c.snapshot(r.opts.ReadOnly)
+	state := c.snapshot(r.readOnly())
 	r.opts.Publish(Topic(c.id), state)
 	return state, nil
 }
@@ -372,7 +379,7 @@ func (r *Runner) Get(id string) (State, bool) {
 	if !ok {
 		return State{}, false
 	}
-	return c.snapshot(r.opts.ReadOnly), true
+	return c.snapshot(r.readOnly()), true
 }
 
 // Start runs a prepared command, once. It returns as soon as the process started; its topic follows it.
@@ -391,7 +398,7 @@ func (r *Runner) start(id string, wait bool) (State, error) {
 		return State{}, ErrUnknown
 	}
 	if err := r.startable(c); err != nil {
-		state := c.snapshot(r.opts.ReadOnly)
+		state := c.snapshot(r.readOnly())
 		r.mu.Unlock()
 		return state, err
 	}
@@ -414,7 +421,7 @@ func (r *Runner) start(id string, wait bool) (State, error) {
 	}
 	r.mu.Lock()
 	if err := r.startable(c); err != nil { // it may have started while the lock was free
-		state := c.snapshot(r.opts.ReadOnly)
+		state := c.snapshot(r.readOnly())
 		r.mu.Unlock()
 		return state, err
 	}
@@ -426,7 +433,7 @@ func (r *Runner) start(id string, wait bool) (State, error) {
 // startable says why a command cannot start now, if it cannot. The caller holds mu.
 func (r *Runner) startable(c *command) error {
 	switch {
-	case r.opts.ReadOnly:
+	case r.readOnly():
 		return ErrReadOnly
 	case c.state != Prepared:
 		return ErrStarted
@@ -443,7 +450,7 @@ func (r *Runner) startable(c *command) error {
 func (r *Runner) snapshotOf(c *command) State {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return c.snapshot(r.opts.ReadOnly)
+	return c.snapshot(r.readOnly())
 }
 
 // begin marks a command running and takes its lock. The caller holds mu; count adds it to the
@@ -590,7 +597,7 @@ func (r *Runner) follow(c *command) {
 func (r *Runner) waitIdle(c *command, uses []string) (State, error) {
 	r.mu.Lock()
 	if err := r.startable(c); err != nil && !errors.Is(err, ErrBusy) {
-		state := c.snapshot(r.opts.ReadOnly)
+		state := c.snapshot(r.readOnly())
 		r.mu.Unlock()
 		return state, err
 	}
@@ -600,7 +607,7 @@ func (r *Runner) waitIdle(c *command, uses []string) (State, error) {
 	cancel, stood := make(chan struct{}), make(chan struct{})
 	c.cancel, c.stood = cancel, stood
 	r.running.Add(1)
-	state := c.snapshot(r.opts.ReadOnly)
+	state := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 	r.opts.Publish(Topic(c.id), state)
 	go func() {
@@ -646,7 +653,7 @@ func (r *Runner) waiter(c *command, cancel <-chan struct{}) {
 		}
 		changed := !slices.Equal(uses, c.waits)
 		c.waits = uses
-		state := c.snapshot(r.opts.ReadOnly)
+		state := c.snapshot(r.readOnly())
 		r.mu.Unlock()
 		if changed {
 			r.opts.Publish(Topic(c.id), state)
@@ -663,7 +670,7 @@ func (r *Runner) Cancel(id string) (State, error) {
 		return State{}, ErrUnknown
 	}
 	if c.state != Waiting || c.cancel == nil {
-		state := c.snapshot(r.opts.ReadOnly)
+		state := c.snapshot(r.readOnly())
 		r.mu.Unlock()
 		return state, ErrNotWaiting
 	}
@@ -702,7 +709,7 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	if c.gate != "" && !c.dryRun && c.state != Error {
 		delete(r.dryRuns, c.gate) // the next delete of this run is shown its own dry run
 	}
-	snapshot := c.snapshot(r.opts.ReadOnly)
+	snapshot := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 
 	if r.opts.Plans != nil && strings.HasPrefix(c.kind, "run.") {
@@ -710,7 +717,7 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		if key := r.opts.Plans.Ended(c.kind, c.plan, snapshot); key != c.plan {
 			r.mu.Lock()
 			c.plan = key
-			snapshot = c.snapshot(r.opts.ReadOnly)
+			snapshot = c.snapshot(r.readOnly())
 			r.mu.Unlock()
 		}
 	}
@@ -742,7 +749,7 @@ func (r *Runner) publish(c *command) {
 		r.mu.Unlock()
 		return
 	}
-	state := c.snapshot(r.opts.ReadOnly)
+	state := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 	r.opts.Publish(Topic(c.id), state)
 }

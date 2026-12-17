@@ -1,0 +1,193 @@
+// The Settings screen (board 20): the app's own settings, each with the key it is kept under; read only
+// turned on and off, never past the launch flag; the shells found; a switch per kind of notification;
+// and the nav, which brings a section into view and opens forge's settings.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onShowSection } from '@/lib/settings'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import AppSettingsPanel from './app-settings'
+import SettingsPanel from './settings'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const STATUS = {
+  app: 'forge-dash',
+  version: '0.1.0',
+  read_only: false,
+  read_only_flag: false,
+  settings: '~/.config/forge/dash/prefs.json',
+  state: '~/.local/state/forge/dash',
+  forge: { state: 'found', version: '0.24', min_version: '0.24' },
+  python: null,
+  min_python: '3.9',
+  data_server: { state: 'up', port: 40000, restarts: 0 },
+}
+
+const SHELLS = {
+  shells: [
+    { path: '/bin/zsh', name: 'zsh', command: ['/bin/zsh'], default: true },
+    { path: '/usr/bin/fish', name: 'fish', command: ['/usr/bin/fish'] },
+  ],
+}
+
+const NOTES = {
+  notes: [],
+  unread: 0,
+  kinds: [
+    { id: 'needs-you', on: true },
+    { id: 'task-failed', on: false },
+  ],
+}
+
+async function renderSettings(values: Record<string, unknown> = {}, status: Record<string, unknown> = {}) {
+  const h = await renderPanel(<AppSettingsPanel />, { values, routes: { '/app/terminals/shells': SHELLS } })
+  h.event('status', { ...STATUS, ...status })
+  h.event('notifications', NOTES)
+  await screen.findByRole('option', { name: 'fish · /usr/bin/fish' })
+  return h
+}
+
+describe('the app settings', () => {
+  it('says where each setting is kept', async () => {
+    await renderSettings()
+    expect(screen.getByText('~/.config/forge/dash/prefs.json')).toBeInTheDocument()
+    for (const key of [
+      'theme',
+      'app.text-size',
+      'app.motion',
+      'app.read-only',
+      'harnesses.checks',
+      'harnesses.updates',
+      'terminal.shell',
+      'terminal.fontSize',
+      'terminal.scrollback',
+      'notifications.needs-you',
+      'notifications.task-failed',
+      'notifications.system',
+      'layouts.perProject',
+      'layouts.locked',
+    ]) {
+      expect(screen.getByText(key)).toBeInTheDocument()
+    }
+    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Layouts', 'Keyboard']) {
+      expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
+    }
+  })
+
+  it('changes the text size and the motion', async () => {
+    const h = await renderSettings()
+    const size = within(screen.getByRole('region', { name: 'Appearance' }))
+    expect(size.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(size.getByRole('button', { name: 'Large' }))
+    await waitFor(() => expect(h.saved.get('app.text-size')).toBe('large'))
+    fireEvent.click(size.getByRole('button', { name: 'Less' }))
+    await waitFor(() => expect(h.saved.get('app.motion')).toBe('less'))
+  })
+
+  it('turns read only on and off', async () => {
+    const h = await renderSettings()
+    const permissions = within(screen.getByRole('region', { name: 'Permissions' }))
+    expect(permissions.getByRole('button', { name: 'Ask first' })).toHaveAttribute('aria-pressed', 'true')
+    expect(permissions.getByText(/That cannot be turned off/)).toBeInTheDocument()
+    fireEvent.click(permissions.getByRole('button', { name: 'Read only' }))
+    await waitFor(() => expect(h.saved.get('app.read-only')).toBe(true))
+    expect(permissions.getByText(/shows each command to copy and runs nothing/)).toBeInTheDocument()
+    fireEvent.click(permissions.getByRole('button', { name: 'Ask first' }))
+    await waitFor(() => expect(h.saved.get('app.read-only')).toBe(false))
+  })
+
+  it('cannot undo the launch flag', async () => {
+    await renderSettings({}, { read_only: true, read_only_flag: true })
+    const permissions = within(screen.getByRole('region', { name: 'Permissions' }))
+    expect(permissions.getByRole('button', { name: 'Read only' })).toHaveAttribute('aria-pressed', 'true')
+    expect(permissions.getByRole('button', { name: 'Ask first' })).toBeDisabled()
+    expect(permissions.getByText(/started with --read-only/)).toBeInTheDocument()
+    // Read only, an update cannot be set to install by itself.
+    expect(within(screen.getByRole('region', { name: 'Harness updates' })).getByRole('button', { name: 'When no session uses the harness' })).toBeDisabled()
+  })
+
+  it('picks the shell from the ones found, the own one first', async () => {
+    const h = await renderSettings()
+    const shell = screen.getByRole('combobox', { name: 'Shell' })
+    expect(shell).toHaveValue('')
+    expect(within(shell).getAllByRole('option').map((o) => o.textContent)).toEqual(['zsh (your own shell)', 'fish · /usr/bin/fish'])
+    fireEvent.change(shell, { target: { value: '/usr/bin/fish' } })
+    await waitFor(() => expect(h.saved.get('terminal.shell')).toBe('/usr/bin/fish'))
+  })
+
+  it('says when the shell it names is gone', async () => {
+    await renderSettings({ 'terminal.shell': '/opt/gone/nu' })
+    expect(screen.getByRole('combobox', { name: 'Shell' })).toHaveValue('/opt/gone/nu')
+    expect(screen.getByText('Not found: a new terminal runs your own shell.')).toBeInTheDocument()
+  })
+
+  it('has a switch for each kind of notification, as the app says it is', async () => {
+    const h = await renderSettings()
+    const failed = screen.getByRole('checkbox', { name: 'A task fails (forge often retries it by itself)' })
+    expect(failed).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'A task asks a question, needs a decision or waits on a person' })).toBeChecked()
+    fireEvent.click(failed)
+    await waitFor(() => expect(h.saved.get('notifications.task-failed')).toBe(true))
+  })
+
+  it('locks the layout and keeps one per project through the workbench', async () => {
+    const h = await renderSettings()
+    const locked = vi.spyOn(h.store, 'setLocked')
+    const perProject = vi.spyOn(h.store, 'setPerProject')
+    fireEvent.click(screen.getByRole('checkbox', { name: /Lock the panels where they are/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /One layout per project/ }))
+    expect(locked).toHaveBeenCalledWith(true)
+    expect(perProject).toHaveBeenCalledWith(true)
+  })
+
+  it('brings a section the nav asks for into view', async () => {
+    await renderSettings()
+    const scrolled = vi.fn()
+    const section = document.getElementById('settings-terminals')!
+    section.scrollIntoView = scrolled
+    const shown = vi.fn()
+    const stop = onShowSection(shown)
+    act(() => {
+      window.dispatchEvent(new CustomEvent('forge:show-settings', { detail: 'terminals' }))
+    })
+    stop()
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' })
+    expect(within(section).getByRole('heading', { name: 'Terminals' })).toHaveFocus()
+  })
+})
+
+describe('the settings nav', () => {
+  it("opens a section of the app's settings, and forge's", async () => {
+    const h = await renderPanel(<SettingsPanel />)
+    h.event('status', STATUS)
+    const nav = screen.getByRole('navigation', { name: 'Settings' })
+    expect(within(nav).getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'true')
+    const open = vi.spyOn(h.store, 'openSettings').mockImplementation(() => {})
+    const panel = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const layout = vi.spyOn(h.store, 'switchLayout').mockImplementation(() => {})
+    fireEvent.click(within(nav).getByRole('button', { name: 'Terminals' }))
+    expect(open).toHaveBeenCalledWith('terminals')
+    fireEvent.click(within(nav).getByRole('button', { name: 'forge configuration' }))
+    expect(panel).toHaveBeenCalledWith('forge-config')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Models and registry' }))
+    expect(layout).toHaveBeenCalledWith('models')
+    fireEvent.click(within(nav).getByRole('button', { name: 'The first-launch setup' }))
+    await waitFor(() => expect(h.saved.get('setup.done')).toBe(false))
+    expect(nav).toHaveTextContent('app 0.1.0 · forge 0.24')
+  })
+
+  it('marks the section asked for', async () => {
+    await renderPanel(<SettingsPanel />)
+    act(() => {
+      window.dispatchEvent(new CustomEvent('forge:show-settings', { detail: 'notifications' }))
+    })
+    expect(screen.getByRole('button', { name: 'Notifications' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: 'Appearance' })).not.toHaveAttribute('aria-current')
+  })
+})

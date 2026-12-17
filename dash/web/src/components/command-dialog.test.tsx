@@ -82,14 +82,15 @@ describe('the confirm dialog', () => {
       </Toaster>,
       { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
     )
+    // Generous waits: the dialog's opening and closing and the toast's arrival each take a few renders,
+    // slow when the whole suite runs at once.
+    const slow = { timeout: 3000 }
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
-    await screen.findByRole('alertdialog')
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']))
+    await screen.findByRole('alertdialog', undefined, slow)
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }, slow))
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']), slow)
     h.event('command:c1', command({ state: 'running', started: 2 }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
-    // Generous waits: the dialog's closing and the toast's arrival each take a few renders, slow when
-    // the whole suite runs at once.
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }, slow))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 })
     expect(document.querySelector('[data-slot=toast]')).toBeNull() // nothing to say yet
 

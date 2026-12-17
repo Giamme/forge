@@ -146,6 +146,17 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
+    // Board 20: the sections on the left, the app's settings in the centre, forge's configuration on the
+    // right.
+    id: 'settings',
+    name: 'Settings',
+    bank: false,
+    docks: { left: ['settings'], right: ['forge-config'] },
+    build(api) {
+      add(api, 'app-settings')
+    },
+  },
+  {
     id: 'harnesses',
     name: 'Harnesses',
     docks: { right: ['harness'] },

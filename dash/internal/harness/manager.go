@@ -42,7 +42,9 @@ type Options struct {
 	Fetch    func(ctx context.Context, path string) ([]byte, error)
 	Forge    bool // forge was found: forge doctor and forge install can run
 	ReadOnly bool
-	Now      func() time.Time
+	// Locked, when set, is the read-only setting, which can change while the app runs.
+	Locked func() bool
+	Now    func() time.Time
 	// CheckEvery is how old the last update check may get before the next one (a day); Tick how often
 	// that is looked at (30 minutes).
 	CheckEvery time.Duration
@@ -278,10 +280,15 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 	m.autoUpdate()
 }
 
+// readOnly says whether the app changes nothing now: the launch flag, or the setting.
+func (m *Manager) readOnly() bool {
+	return m.opts.ReadOnly || (m.opts.Locked != nil && m.opts.Locked())
+}
+
 // autoUpdate starts the updates that are ready, when the setting says to update once nothing uses a
 // harness. Each newest version is tried once.
 func (m *Manager) autoUpdate() {
-	if m.opts.AutoUpdate == nil || m.opts.ReadOnly || m.updatesSetting() != "idle" {
+	if m.opts.AutoUpdate == nil || m.readOnly() || m.updatesSetting() != "idle" {
 		return
 	}
 	report := m.Report()
@@ -330,7 +337,7 @@ func (m *Manager) Report() Report {
 	r := Report{
 		Scan: m.scan, Scanning: m.scanning, Checking: m.checking, Checks: m.checksSetting(), Updates: m.updatesSetting(),
 		LastCheck: m.lastCheck, Newest: map[string]Newest{}, Update: map[string]*Action{}, Install: map[string][]Action{},
-		Platform: m.opts.System.GOOS, ReadOnly: m.opts.ReadOnly, Forge: m.opts.Forge,
+		Platform: m.opts.System.GOOS, ReadOnly: m.readOnly(), Forge: m.opts.Forge,
 	}
 	if r.Harnesses == nil {
 		r.Harnesses = []Found{}

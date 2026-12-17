@@ -65,7 +65,7 @@ func (s *Server) harnessHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
-	if s.opts.ReadOnly || s.opts.Terminals.ReadOnly() {
+	if s.readOnly() || s.opts.Terminals.ReadOnly() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": term.ErrReadOnly.Error()})
 		return
 	}

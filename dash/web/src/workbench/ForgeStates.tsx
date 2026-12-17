@@ -6,8 +6,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
+import { Button } from '@/components/ui/button'
 import type { AppStatus } from '@/lib/api'
 import { FOUND_BY, sentence, type Blocker } from './blockers'
+import { useWorkbench } from './context'
 
 const REOPEN = 'forge dash stop && forge dash open'
 
@@ -150,6 +152,33 @@ export function DataBanner({ status }: { status?: AppStatus }) {
   return (
     <div role="status" data-slot="data-banner" className={banner ? 'px-1.5 pt-1.5' : undefined}>
       {banner}
+    </div>
+  )
+}
+
+// ReadOnlyBanner (board 21): while the app is read-only, every panel's action is a command to copy. Read
+// only by the setting, the banner's key opens Permissions; by the launch flag, it has no key.
+export function ReadOnlyBanner({ status }: { status?: AppStatus }) {
+  const store = useWorkbench()
+  if (!status?.read_only) return null
+  const flag = status.read_only_flag ?? false
+  return (
+    <div data-slot="read-only-banner" className="px-1.5 pt-1.5">
+      <Banner
+        lamp={<Lamp state="off" decorative />}
+        title="Read only."
+        action={
+          flag ? undefined : (
+            <Button size="sm" variant="outline" onClick={() => store.openSettings('permissions')}>
+              Settings
+            </Button>
+          )
+        }
+      >
+        <span className="text-ink-2">
+          {flag ? 'Started with --read-only: the app shows each command to copy and runs nothing.' : 'The app shows each command to copy and runs nothing.'}
+        </span>
+      </Banner>
     </div>
   )
 }

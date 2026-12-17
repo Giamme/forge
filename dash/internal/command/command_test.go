@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -362,6 +363,27 @@ func TestReadOnlyPreparesButNeverRuns(t *testing.T) {
 	}
 	if _, err := h.runner.Start(del.ID); !errors.Is(err, ErrReadOnly) {
 		t.Errorf("Start: %v, want ErrReadOnly", err)
+	}
+}
+
+func TestTheReadOnlySettingIsReadAtEachRun(t *testing.T) {
+	var locked atomic.Bool
+	locked.Store(true)
+	h := newHarness(t, "echo", func(o *Options) { o.Locked = locked.Load })
+	state := h.prepare(`{"kind":"control.drain","run":"p1"}`)
+	if !state.ReadOnly || !h.runner.ReadOnly() {
+		t.Fatalf("with the setting on, the command is to copy: %+v", state)
+	}
+	if _, err := h.runner.Start(state.ID); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("Start with the setting on: %v, want ErrReadOnly", err)
+	}
+	// Turned off, the command already prepared runs.
+	locked.Store(false)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatalf("Start with the setting off: %v", err)
+	}
+	if done := h.finished(state.ID); done.State != Done {
+		t.Fatalf("the command ended %+v", done)
 	}
 }
 

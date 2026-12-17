@@ -50,8 +50,6 @@ export function Bell() {
   const [show, setShow] = useState<Show>('all')
   // What was unread when the list opened keeps its look while it stays open: opening reads them.
   const [unseen, setUnseen] = useState<Set<string>>(() => new Set())
-  const [system, setSystem] = usePref(SYSTEM_KEY, false, isBool)
-  const [permission, setPermission] = useState<SystemPermission>(systemPermission)
   const unread = list?.unread ?? 0
   const notes = list?.notes ?? []
   const needsYou = notes.filter(waitsOnYou)
@@ -64,7 +62,6 @@ export function Bell() {
   const onOpenChange = (next: boolean) => {
     setOpen(next)
     if (next) {
-      setPermission(systemPermission())
       setUnseen(new Set(notes.filter((note) => !note.read).map((note) => note.id)))
       if (unread > 0) readAll()
     } else if (notes.some((note) => !note.read)) {
@@ -75,17 +72,7 @@ export function Bell() {
     setOpen(false)
     openNote(store, note)
   }
-  const choose = async (on: boolean) => {
-    if (!on) {
-      setSystem(false)
-      return
-    }
-    const answer = await askForSystem()
-    setPermission(answer)
-    setSystem(answer === 'granted')
-  }
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
-  const systemOn = system && permission === 'granted'
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -126,25 +113,47 @@ export function Bell() {
             </li>
           )}
         </ul>
-        <div className="flex flex-col gap-1 border-t border-rule-2 bg-panel-head px-3 py-2">
-          <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
-            <input
-              type="checkbox"
-              className="m-0 accent-route"
-              checked={systemOn}
-              disabled={permission === 'unsupported' || permission === 'denied'}
-              onChange={(event) => void choose(event.target.checked)}
-            />
-            Also as system notifications
-          </label>
-          {permission === 'denied' && (
-            <p className="m-0 text-[12px] text-muted-foreground">The browser blocks them for this page: its site settings can allow them.</p>
-          )}
-          {permission === 'unsupported' && <p className="m-0 text-[12px] text-muted-foreground">This browser has no system notifications.</p>}
-          {systemOn && <p className="m-0 text-[12px] text-muted-foreground">While this tab is hidden. Nothing leaves this computer.</p>}
+        <div className="border-t border-rule-2 bg-panel-head px-3 py-2">
+          <SystemNotifications />
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+// SystemNotifications is the switch for system notifications (also in Settings): on only once the
+// browser allows them. The browser's answer is read each time the switch is shown.
+export function SystemNotifications() {
+  const [system, setSystem] = usePref(SYSTEM_KEY, false, isBool)
+  const [permission, setPermission] = useState<SystemPermission>(systemPermission)
+  const choose = async (on: boolean) => {
+    if (!on) {
+      setSystem(false)
+      return
+    }
+    const answer = await askForSystem()
+    setPermission(answer)
+    setSystem(answer === 'granted')
+  }
+  const systemOn = system && permission === 'granted'
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+        <input
+          type="checkbox"
+          className="m-0 accent-route"
+          checked={systemOn}
+          disabled={permission === 'unsupported' || permission === 'denied'}
+          onChange={(event) => void choose(event.target.checked)}
+        />
+        Also as system notifications
+      </label>
+      {permission === 'denied' && (
+        <p className="m-0 text-[12px] text-muted-foreground">The browser blocks them for this page: its site settings can allow them.</p>
+      )}
+      {permission === 'unsupported' && <p className="m-0 text-[12px] text-muted-foreground">This browser has no system notifications.</p>}
+      {systemOn && <p className="m-0 text-[12px] text-muted-foreground">While this tab is hidden. Nothing leaves this computer.</p>}
+    </div>
   )
 }
 

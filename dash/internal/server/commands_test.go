@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/term"
 )
 
 // commandFixture is a server with a command runner whose "forge" prints the words it was given.
@@ -93,6 +94,61 @@ func TestReadOnlyRefusesARunSentStraightToTheServer(t *testing.T) {
 	if state.State != command.Prepared {
 		t.Errorf("state %s", state.State)
 	}
+}
+
+// The read-only setting reaches the command runner, the terminals and the server while the app runs:
+// on, every change is refused; off again, a command runs.
+func TestTheReadOnlySettingRefusesEveryChangeWhileItIsOn(t *testing.T) {
+	program := []string{"/bin/sh", "-c", `echo ran "$@"`, "forge"}
+	if runtime.GOOS == "windows" {
+		program = []string{"cmd.exe", "/d", "/c", "echo", "ran"}
+	}
+	log := command.OpenLog(filepath.Join(t.TempDir(), "commands.jsonl"))
+	var f *fixture
+	f = newFixture(t, nil, func(opts *Options) {
+		settings := opts.Prefs
+		locked := func() bool {
+			on, _ := settings.Bool("app.read-only")
+			return on
+		}
+		opts.Locked = locked
+		opts.CommandLog = log
+		opts.Commands = command.New(command.Options{
+			Program: program, Shown: "forge", Dir: t.TempDir(), Locked: locked, Log: log,
+			Locate: func(_ context.Context, key string) (command.Run, error) {
+				return command.Run{Key: key, Dir: "/runs/p1", Kind: "plan"}, nil
+			},
+			Publish: func(topic string, data any) { f.hub.Publish(topic, data) },
+			Forget:  func(topic string) { f.hub.Forget(topic) },
+		})
+		t.Cleanup(opts.Commands.Close)
+		opts.Terminals = term.NewManager(term.Options{Locked: locked, Grace: 500 * time.Millisecond})
+		t.Cleanup(opts.Terminals.CloseAll)
+	})
+	f.json(t, "PUT", "/app/prefs/app.read-only", true, 200, nil)
+	var prepared command.State
+	f.json(t, "POST", "/app/commands", map[string]any{"kind": "control.drain", "run": "k1"}, 200, &prepared)
+	if !prepared.ReadOnly || prepared.Copy == "" {
+		t.Fatalf("with the setting on, a command is shown to copy: %+v", prepared)
+	}
+	f.json(t, "POST", "/app/commands/"+prepared.ID+"/run", map[string]any{}, 403, nil)
+	f.json(t, "POST", "/app/terminals", map[string]any{}, 403, nil)
+	var list TerminalList
+	f.json(t, "GET", "/app/terminals", nil, 200, &list)
+	if !list.ReadOnly {
+		t.Fatalf("the terminals do not say read-only: %+v", list)
+	}
+	if len(log.Recent()) != 0 {
+		t.Fatal("nothing ran")
+	}
+
+	f.json(t, "PUT", "/app/prefs/app.read-only", false, 200, nil)
+	var again command.State
+	f.json(t, "POST", "/app/commands", map[string]any{"kind": "control.drain", "run": "k1"}, 200, &again)
+	if again.ReadOnly {
+		t.Fatalf("with the setting off, the command can run: %+v", again)
+	}
+	f.json(t, "POST", "/app/commands/"+again.ID+"/run", map[string]any{}, 202, nil)
 }
 
 func TestACommandRequestIsChecked(t *testing.T) {

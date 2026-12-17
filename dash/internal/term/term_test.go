@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -295,6 +296,23 @@ func TestReadOnlyOpensNothing(t *testing.T) {
 	if _, err := m.Open(OpenRequest{}); !errors.Is(err, ErrReadOnly) {
 		t.Fatalf("open in read-only mode: %v", err)
 	}
+}
+
+func TestTheReadOnlySettingRefusesSessionsWhileItIsOn(t *testing.T) {
+	var locked atomic.Bool
+	locked.Store(true)
+	m := newTestManager(t, Options{Locked: locked.Load})
+	if !m.ReadOnly() {
+		t.Fatal("the setting is on, and the manager is not read-only")
+	}
+	if _, err := m.Open(OpenRequest{Command: shell()}); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("open while the setting is on: %v", err)
+	}
+	locked.Store(false)
+	if m.ReadOnly() {
+		t.Fatal("the setting is off, and the manager is still read-only")
+	}
+	open(t, m, OpenRequest{Command: shell()})
 }
 
 func TestTheCapCountsSessionsAndAnEndedOneMakesRoom(t *testing.T) {

@@ -44,8 +44,11 @@ const (
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-func prepare(req OpenRequest, base []string, home, version string) (spec, error) {
+func prepare(req OpenRequest, base []string, home, version, shell string) (spec, error) {
 	argv := req.Command
+	if len(argv) == 0 && shell != "" {
+		argv = shellCommand(shell)
+	}
 	if len(argv) == 0 {
 		argv = defaultShell(base)
 	}
@@ -154,6 +157,120 @@ func defaultShell(env []string) []string {
 		return []string{shell, "-l"}
 	}
 	return []string{shell}
+}
+
+// Shell is a shell a session can run, for the shell setting.
+type Shell struct {
+	Path    string   `json:"path"` // what the setting holds
+	Name    string   `json:"name"`
+	Command []string `json:"command"` // how a session starts it
+	// Default marks the user's own shell: the one a session runs while the setting names none.
+	Default bool `json:"default,omitempty"`
+}
+
+// knownShells are looked for on PATH, beside /etc/shells on Unix.
+var knownShells = map[string][]string{
+	"windows": {"pwsh.exe", "powershell.exe", "cmd.exe", "bash.exe", "nu.exe"},
+	"unix":    {"bash", "zsh", "fish", "nu", "pwsh", "sh"},
+}
+
+// Shells lists the shells found on this machine, the user's own first. env is the environment
+// sessions start from.
+func Shells(env []string) []Shell {
+	own := defaultShell(env)
+	shells := []Shell{{Path: own[0], Name: programName(own[0]), Command: own, Default: true}}
+	seen := map[string]bool{sameFile(own[0]): true}
+	add := func(path string) {
+		if path == "" || seen[sameFile(path)] {
+			return
+		}
+		argv := shellCommand(path)
+		if argv == nil {
+			return
+		}
+		seen[sameFile(path)] = true
+		shells = append(shells, Shell{Path: path, Name: programName(path), Command: argv})
+	}
+	names := knownShells["unix"]
+	if runtime.GOOS == "windows" {
+		names = knownShells["windows"]
+		if comspec := lookupEnv(env, "ComSpec", true); comspec != "" {
+			add(comspec)
+		}
+	} else {
+		for _, path := range etcShells("/etc/shells") {
+			add(path)
+		}
+	}
+	for _, name := range names {
+		if path, err := exec.LookPath(name); err == nil {
+			if abs, err := filepath.Abs(path); err == nil {
+				add(abs)
+			}
+		}
+	}
+	return shells
+}
+
+// shellCommand is how a session starts the shell at path, or nil when there is none there. On macOS
+// it is a login shell, as Terminal starts one; PowerShell starts without its banner.
+func shellCommand(path string) []string {
+	if !filepath.IsAbs(path) {
+		return nil
+	}
+	if runtime.GOOS == "windows" {
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		switch strings.ToLower(programName(path)) {
+		case "pwsh", "powershell":
+			return []string{path, "-NoLogo"}
+		}
+		return []string{path}
+	}
+	if !executable(path) {
+		return nil
+	}
+	if runtime.GOOS == "darwin" {
+		return []string{path, "-l"}
+	}
+	return []string{path}
+}
+
+// interactive are the shells /etc/shells may list that a person types in: it can list other
+// programs too (tmux, screen, git-shell, rbash), which are not offered.
+var interactive = map[string]bool{
+	"bash": true, "zsh": true, "fish": true, "nu": true, "pwsh": true, "sh": true, "dash": true,
+	"ksh": true, "mksh": true, "oksh": true, "tcsh": true, "csh": true, "elvish": true, "xonsh": true,
+	"yash": true, "osh": true, "ysh": true,
+}
+
+// etcShells reads the shells a Unix system lists as valid login shells, skipping comments, anything
+// that is not an absolute path, and programs that are not interactive shells.
+func etcShells(file string) []string {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || !filepath.IsAbs(line) || !interactive[filepath.Base(line)] {
+			continue
+		}
+		paths = append(paths, line)
+	}
+	return paths
+}
+
+// sameFile names a file by where its links lead, so a shell found twice (/bin/bash and
+// /usr/bin/bash on a merged /usr) is listed once.
+func sameFile(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
 }
 
 func executable(path string) bool {

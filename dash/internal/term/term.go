@@ -48,7 +48,13 @@ var (
 
 // Options configure a Manager.
 type Options struct {
-	ReadOnly   bool          // open nothing
+	ReadOnly bool // open nothing: the launch flag
+	// Locked, when set, is the read-only setting, which can change while the app runs: while it
+	// says so, nothing opens either.
+	Locked func() bool
+	// Shell, when set, is the shell setting: the path of the shell a session runs when its request
+	// names no command (one of Shells). Empty, or a shell that is gone: the user's own shell.
+	Shell      func() string
 	Max        int           // 0 is DefaultMax
 	Scrollback int           // bytes; 0 is DefaultScrollback
 	Grace      time.Duration // 0 is DefaultGrace
@@ -146,18 +152,27 @@ func NewManager(opts Options) *Manager {
 	return &Manager{opts: opts, env: env, sessions: map[string]*Session{}}
 }
 
-// ReadOnly says whether the manager refuses every session.
-func (m *Manager) ReadOnly() bool { return m.opts.ReadOnly }
+// ReadOnly says whether the manager refuses every session now.
+func (m *Manager) ReadOnly() bool {
+	return m.opts.ReadOnly || (m.opts.Locked != nil && m.opts.Locked())
+}
+
+// Shells lists the shells a session can run, the user's own first (Shells).
+func (m *Manager) Shells() []Shell { return Shells(m.env) }
 
 // Max is how many sessions may be open at once.
 func (m *Manager) Max() int { return m.opts.Max }
 
 // Open starts a session.
 func (m *Manager) Open(req OpenRequest) (Info, error) {
-	if m.opts.ReadOnly {
+	if m.ReadOnly() {
 		return Info{}, ErrReadOnly
 	}
-	spec, err := prepare(req, m.env, m.opts.Home, m.opts.Version)
+	shell := ""
+	if m.opts.Shell != nil {
+		shell = m.opts.Shell()
+	}
+	spec, err := prepare(req, m.env, m.opts.Home, m.opts.Version, shell)
 	if err != nil {
 		return Info{}, err
 	}

@@ -49,7 +49,10 @@ export type DataServerState = 'starting' | 'up' | 'down' | 'stopped' | 'no-pytho
 export interface AppStatus {
   app: string
   version: string
-  read_only: boolean
+  read_only: boolean // the app changes nothing now: started read-only, or the setting is on
+  read_only_flag?: boolean // started with --read-only, which the setting cannot undo
+  settings?: string // the settings file, ~ for the home folder
+  state?: string // the folder of what the app remembers (notifications, the command log)
   forge: {
     state: ForgeState
     root?: string

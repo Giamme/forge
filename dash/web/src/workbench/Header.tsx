@@ -134,6 +134,12 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           </DropdownMenuTrigger>
         </Tip>
         <DropdownMenuContent align="end" className="w-72">
+          {workbench && (
+            <>
+              <DropdownMenuItem onClick={() => store.openSettings()}>All settings</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuLabel>Theme</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={theme} onValueChange={(value) => isThemeChoice(value) && setTheme(value)}>

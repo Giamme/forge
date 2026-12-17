@@ -40,6 +40,21 @@ export interface OpenTerminal {
   rows?: number
 }
 
+// The shell a terminal runs when it is opened with no command (term.Shells): the setting holds its
+// path; none, or a shell that is gone, is the user's own.
+export const SHELL_KEY = 'terminal.shell'
+
+export interface Shell {
+  path: string
+  name: string
+  command: string[]
+  default?: boolean // the user's own shell
+}
+
+export function listShells(): Promise<{ shells: Shell[] }> {
+  return api.get<{ shells: Shell[] }>('/app/terminals/shells')
+}
+
 export function openTerminal(request: OpenTerminal = {}): Promise<TerminalInfo> {
   return api.post<TerminalInfo>('/app/terminals', request)
 }

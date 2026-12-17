@@ -61,9 +61,16 @@ type Config struct {
 
 // Status is what /app/status answers and the "status" topic carries.
 type Status struct {
-	App        string            `json:"app"`
-	Version    string            `json:"version"`
-	ReadOnly   bool              `json:"read_only"`
+	App     string `json:"app"`
+	Version string `json:"version"`
+	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
+	// setting cannot undo), or the read-only setting is on.
+	ReadOnly     bool `json:"read_only"`
+	ReadOnlyFlag bool `json:"read_only_flag"`
+	// Settings is the settings file, and State the folder of what the app remembers: ~ for the home
+	// folder. The Settings screen says where each setting is kept.
+	Settings   string            `json:"settings"`
+	State      string            `json:"state"`
 	Forge      forgefind.Result  `json:"forge"`
 	Python     *forgefind.Python `json:"python"`
 	MinPython  string            `json:"min_python"`
@@ -93,17 +100,32 @@ func Run(ctx context.Context, cfg Config) error {
 	// The notifications: opened once the settings are, and told of the data server's state from the start.
 	var notes atomic.Pointer[notify.Center]
 
+	settings, err := openPrefs(cfg.PrefsPath, logger)
+	if err != nil {
+		return err
+	}
+	// The read-only setting: every part that changes something reads it at each change, beside the flag.
+	locked := lockedBy(settings)
+	stateDir := stateFolder(cfg)
+
 	var mu sync.Mutex
-	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnly: cfg.ReadOnly, Forge: found, MinPython: forgefind.MinPython}
+	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnlyFlag: cfg.ReadOnly, Forge: found,
+		MinPython: forgefind.MinPython, Settings: tilde(settings.Path(), home), State: tilde(stateDir, home)}
+	// snapshot is the status as it is now; the caller holds mu.
+	snapshot := func() Status {
+		now := status
+		now.ReadOnly = cfg.ReadOnly || locked()
+		return now
+	}
 	current := func() Status {
 		mu.Lock()
 		defer mu.Unlock()
-		return status
+		return snapshot()
 	}
 	publish := func(data dataserver.Status) {
 		mu.Lock()
 		status.DataServer = data
-		snapshot := status
+		snapshot := snapshot()
 		mu.Unlock()
 		hub.Publish("status", snapshot)
 		if center := notes.Load(); center != nil {
@@ -118,15 +140,11 @@ func Run(ctx context.Context, cfg Config) error {
 	fetch := live.HTTPFetch(supervisor.Target)
 	poller.Fetch = fetch
 	status.DataServer = supervisor.Status()
-	hub.Publish("status", status)
+	hub.Publish("status", current())
 	hub.Hello = func() any {
 		return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID()}
 	}
 
-	settings, err := openPrefs(cfg.PrefsPath, logger)
-	if err != nil {
-		return err
-	}
 	// The user's own layouts, beside the settings.
 	saved, note := layouts.Open(filepath.Join(filepath.Dir(settings.Path()), "layouts.json"))
 	if note != "" {
@@ -142,7 +160,8 @@ func Run(ctx context.Context, cfg Config) error {
 	// The terminals live in this process, and end with it.
 	var terminals *term.Manager
 	terminals = term.NewManager(term.Options{
-		ReadOnly: cfg.ReadOnly, Home: home, Version: buildinfo.Version(), Harness: catalogue.HarnessOf,
+		ReadOnly: cfg.ReadOnly, Locked: locked, Home: home, Version: buildinfo.Version(), Harness: catalogue.HarnessOf,
+		Shell: func() string { return settings.String(ShellSetting) },
 		OnChange: func(list []term.Info) {
 			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
 		},
@@ -150,7 +169,6 @@ func Run(ctx context.Context, cfg Config) error {
 	hub.Publish("terminals", server.Terminals(terminals))
 
 	// What needs the user or ended, told once: kept in the state folder, so a restart tells nothing twice.
-	stateDir := stateFolder(cfg)
 	center := openNotes(stateDir, hub, settings, fetch, logger)
 	notes.Store(center)
 	center.DataServer(supervisor.Status().State, "")
@@ -174,7 +192,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 	// Every change the app makes is a command the user saw first.
 	var commandLog *command.Log
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -186,6 +204,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Token:       cfg.Token,
 		Port:        port,
 		ReadOnly:    cfg.ReadOnly,
+		Locked:      locked,
 		Static:      web.Files(),
 		Dev:         cfg.Dev,
 		LogRequests: cfg.LogRequests,
@@ -200,6 +219,12 @@ func Run(ctx context.Context, cfg Config) error {
 		Hub:      hub,
 		Prefs:    settings,
 		OnPref: func(key string) {
+			if key == ReadOnlySetting {
+				// Every page shows the mode it is in now: the status, the terminals, the harnesses.
+				hub.Publish("status", current())
+				hub.Publish("terminals", server.Terminals(terminals))
+				harnesses.SettingsChanged()
+			}
 			if strings.HasPrefix(key, "harnesses.") {
 				harnesses.SettingsChanged()
 			}
@@ -246,7 +271,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 	address := "http://" + server.Host + ":" + strconv.Itoa(port) + "/"
 	// The launcher waits for this line; it never carries the token.
-	fmt.Fprintf(cfg.Stdout, "forge-dash on %s (forge %s, %s)\n", address, describeForge(found), modeName(cfg.ReadOnly))
+	fmt.Fprintf(cfg.Stdout, "forge-dash on %s (forge %s, %s)\n", address, describeForge(found), modeName(cfg.ReadOnly, locked()))
 	if cfg.PrintLink {
 		fmt.Fprintf(cfg.Stdout, "open %s?token=%s\n", address, cfg.Token)
 	}
@@ -296,14 +321,15 @@ func stateFolder(cfg Config) string {
 
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
-	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans) (*command.Log, *command.Runner) {
+	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
+	locked func() bool) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locate: locateRun(fetch),
+		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch},
 	}
@@ -376,6 +402,7 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		Fetch:      fetch,
 		Forge:      found.State == forgefind.Found,
 		ReadOnly:   cfg.ReadOnly,
+		Locked:     lockedBy(settings),
 		AutoUpdate: autoUpdate,
 	})
 }
@@ -583,9 +610,41 @@ func describeForge(found forgefind.Result) string {
 	return "not found"
 }
 
-func modeName(readOnly bool) string {
-	if readOnly {
+func modeName(flag, setting bool) string {
+	switch {
+	case flag:
 		return "read-only"
+	case setting:
+		return "read-only by the setting"
 	}
 	return "read-write"
+}
+
+// ReadOnlySetting makes the app read-only while it is on: the launch flag, but one the user can turn
+// off again. ShellSetting is the shell a terminal runs (term.Options.Shell).
+const (
+	ReadOnlySetting = "app.read-only"
+	ShellSetting    = "terminal.shell"
+)
+
+// lockedBy is the read-only setting, read at each change the app makes.
+func lockedBy(settings *prefs.Store) func() bool {
+	return func() bool {
+		on, _ := settings.Bool(ReadOnlySetting)
+		return on
+	}
+}
+
+// tilde writes path with ~ for the home folder, as the Settings screen shows it.
+func tilde(path, home string) string {
+	if home == "" || path == "" {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+		return "~" + string(filepath.Separator) + rest
+	}
+	return path
 }

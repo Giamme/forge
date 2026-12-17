@@ -72,6 +72,27 @@
       transition-duration: 0.01ms !important;
     }
   }
+
+  /* The text size (Settings): the desk and each popup zoom by it, each once. The positioners that place a
+     popup by its key are left out, so the popup still lands by its key (theme.ts). */
+  #root,
+  [data-slot='popover-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='tooltip-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='toast-viewport'] {
+    zoom: var(--fd-zoom, 1);
+  }
+
+  /* Less motion, chosen in Settings whatever the system says. */
+  [data-motion='less'] *,
+  [data-motion='less'] ::before,
+  [data-motion='less'] ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* A running lamp breathes; only a lamp that is running moves on the page. */

@@ -1,6 +1,6 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
+import { lazy, useEffect, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
@@ -36,8 +36,52 @@ function keepDocksOpen(event: MouseEvent<HTMLDivElement>) {
   if (dock && !dock.classList.contains('dv-edge-collapsed')) event.preventDefault()
 }
 
+// At a text size other than Normal the desk is zoomed (theme.ts), and dockview moves a dock's edge by
+// the pointer's pixels, which are not the desk's: the edge would run ahead of the pointer, or lag behind
+// it. While an edge is dragged, its moves go to dockview in the desk's pixels instead.
+const SCALED = Symbol('scaled')
+
+function useEdgesFollowThePointer() {
+  useEffect(() => {
+    let drag: { x: number; y: number; zoom: number } | null = null
+    const down = (event: PointerEvent) => {
+      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || 1
+      const sash = event.target instanceof Element && event.target.closest('.dv-sash')
+      drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
+    }
+    const move = (event: PointerEvent) => {
+      if (!drag || (event as PointerEvent & { [SCALED]?: true })[SCALED]) return
+      event.stopImmediatePropagation()
+      const scaled = new PointerEvent('pointermove', {
+        clientX: drag.x + (event.clientX - drag.x) / drag.zoom,
+        clientY: drag.y + (event.clientY - drag.y) / drag.zoom,
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        buttons: event.buttons,
+        bubbles: true,
+      })
+      Object.assign(scaled, { [SCALED]: true })
+      document.dispatchEvent(scaled)
+    }
+    const up = () => {
+      drag = null
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
+}
+
 export function Workbench() {
   const store = useWorkbench()
+  useEdgesFollowThePointer()
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
   // the store saves the layout while it can still be read and never uses a disposed dock.
   useLayoutEffect(() => () => store.detach(), [store])

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -252,5 +253,58 @@ func TestReadOnlyOpensNoTerminal(t *testing.T) {
 	f.json(t, "GET", "/app/terminals", nil, http.StatusOK, &list)
 	if !list.ReadOnly || len(list.Sessions) != 0 || list.Sessions == nil {
 		t.Fatalf("list %+v", list)
+	}
+}
+
+// A terminal open before the read-only setting was turned on keeps showing its output, but what is
+// typed goes nowhere while the setting is on, and the page is told once.
+func TestTheReadOnlySettingStopsTheInputOfAnOpenTerminal(t *testing.T) {
+	var locked atomic.Bool
+	manager := term.NewManager(term.Options{Locked: locked.Load, Env: append(os.Environ(), "PS1=$ ", "ENV="), Grace: 500 * time.Millisecond})
+	t.Cleanup(manager.CloseAll)
+	f := newFixture(t, nil, func(opts *Options) {
+		opts.Terminals = manager
+		opts.Locked = locked.Load
+	})
+	command, line, printed := testShell("before")
+	var info term.Info
+	f.json(t, "POST", "/app/terminals", map[string]any{"command": command}, http.StatusCreated, &info)
+	s := f.stream(t, info.ID, "")
+	s.input(line)
+	s.until("the output before", func() bool { return strings.Contains(s.out.String(), printed) })
+
+	locked.Store(true)
+	_, line, printed = testShell("while-locked")
+	s.input(line)
+	s.until("the notice", func() bool { return s.last.Type == "notice" })
+	s.input(" ") // harmless, whether it comes before the setting is turned off or after
+	if s.last.Detail != ErrTerminalReadOnly.Error() {
+		t.Fatalf("the notice says %q", s.last.Detail)
+	}
+	s.last = streamMessage{}
+	locked.Store(false)
+	_, line, after := testShell("after")
+	s.input(line)
+	notices := 0
+	s.until("the output after", func() bool {
+		if s.last.Type == "notice" {
+			notices++
+			s.last = streamMessage{}
+		}
+		return strings.Contains(s.out.String(), after)
+	})
+	if strings.Contains(s.out.String(), printed) || notices > 0 {
+		t.Fatalf("the input typed while read-only reached the program, or was told twice (%d): %q", notices, s.out.String())
+	}
+}
+
+func TestTheShellsAreListedForTheSetting(t *testing.T) {
+	f, _ := terminalFixture(t, false)
+	var list struct {
+		Shells []term.Shell `json:"shells"`
+	}
+	f.json(t, "GET", "/app/terminals/shells", nil, http.StatusOK, &list)
+	if len(list.Shells) == 0 || !list.Shells[0].Default || list.Shells[0].Path == "" || len(list.Shells[0].Command) == 0 {
+		t.Fatalf("listed %+v", list.Shells)
 	}
 }

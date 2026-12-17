@@ -4,7 +4,10 @@ package term
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -177,5 +180,52 @@ func TestASessionThatRunsAHarnessSaysWhichOne(t *testing.T) {
 	other := open(t, m, OpenRequest{Command: []string{"/bin/sleep", "30"}})
 	if info := other.Info(); info.Harness != "" {
 		t.Errorf("a program that is no harness: %+v", info)
+	}
+}
+
+func TestTheShellSettingPicksTheShellASessionRuns(t *testing.T) {
+	choice := "/bin/sh"
+	m := newTestManager(t, Options{Shell: func() string { return choice }})
+	if got, want := open(t, m, OpenRequest{}).Info().Command, shellCommand("/bin/sh"); !slices.Equal(got, want) {
+		t.Fatalf("the session runs %q, want %q", got, want)
+	}
+	// A shell that is gone gives way to the user's own.
+	choice = "/no/such/shell"
+	if got, want := open(t, m, OpenRequest{}).Info().Command, defaultShell(m.env); !slices.Equal(got, want) {
+		t.Fatalf("with a shell that is gone the session runs %q, want %q", got, want)
+	}
+	// A request's own command wins over the setting.
+	choice = "/bin/sh"
+	if got := open(t, m, OpenRequest{Command: []string{"/bin/sh", "-c", "exit 0"}}).Info().Command; len(got) != 3 {
+		t.Fatalf("the request's command became %q", got)
+	}
+}
+
+func TestShellsListTheUsersOwnFirstAndEachShellOnce(t *testing.T) {
+	shells := Shells([]string{"SHELL=/bin/sh"})
+	if len(shells) == 0 || shells[0].Path != "/bin/sh" || !shells[0].Default {
+		t.Fatalf("the user's own shell is not first: %+v", shells)
+	}
+	seen := map[string]bool{}
+	for i, shell := range shells {
+		real := sameFile(shell.Path)
+		if seen[real] || (i > 0 && shell.Default) || len(shell.Command) == 0 || shell.Command[0] != shell.Path {
+			t.Fatalf("shell %d is listed twice, marked the default, or starts something else: %+v", i, shells)
+		}
+		seen[real] = true
+	}
+}
+
+func TestOnlyInteractiveShellsAreReadFromEtcShells(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "shells")
+	text := "# /etc/shells: valid login shells\n/bin/sh\n/usr/bin/tmux\n/usr/bin/git-shell\n/bin/rbash\nzsh\n\n  /usr/local/bin/fish  \n"
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := etcShells(file), []string{"/bin/sh", "/usr/local/bin/fish"}; !slices.Equal(got, want) {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	if got := etcShells(filepath.Join(t.TempDir(), "none")); got != nil {
+		t.Fatalf("a missing file gave %q", got)
 	}
 }

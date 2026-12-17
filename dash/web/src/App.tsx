@@ -14,10 +14,10 @@ import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useSocket } from '@/lib/live'
-import { useTheme } from '@/theme/theme'
+import { useAppearance, useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
-import { BlockedPage, DataBanner } from '@/workbench/ForgeStates'
+import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
@@ -61,6 +61,7 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
 function Desk() {
   const loaded = usePrefsLoaded()
   useTheme() // applies the chosen theme
+  useAppearance() // and the text size and motion
   if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
   return <LoadedDesk />
 }
@@ -134,7 +135,10 @@ function LoadedDesk() {
               <Rail waiting={waiting} />
               <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
                 <DataBanner status={status} />
-                <div className="min-h-0 flex-1">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
+                <ReadOnlyBanner status={status} />
+                {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
+                    than Normal, and a section brought into view must not move the docks. */}
+                <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
               </main>
             </>
           )}

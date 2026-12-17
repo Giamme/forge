@@ -9,12 +9,16 @@ import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of 
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 FORGE = str(ROOT / 'forge')
@@ -157,6 +161,41 @@ class DashAppTests(unittest.TestCase):
         self.assertFalse(alive(info['pid']), 'the app is still running after stop')
         self.assertEqual(self.dash('status').returncode, 1)
         self.assertEqual(self.dash('stop').returncode, 0)  # nothing running: still 0
+
+    def test_the_read_only_setting_reaches_every_change(self):
+        opened = self.dash('open', '--no-browser')
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        link = urllib.parse.urlsplit(re.search(r'http://\S+', opened.stdout).group(0))
+        base = '%s://%s' % (link.scheme, link.netloc)
+        token = urllib.parse.parse_qs(link.query)['token'][0]
+
+        def call(method, path, body=None):
+            data = None if body is None else json.dumps(body).encode()
+            request = urllib.request.Request(base + path, data=data, method=method, headers={
+                'X-Forge-Dash-Token': token, 'Content-Type': 'application/json'})
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    return response.status, json.loads(response.read() or b'null')
+            except urllib.error.HTTPError as error:
+                return error.code, None
+
+        status, info = call('GET', '/app/status')
+        self.assertEqual(status, 200)
+        self.assertFalse(info['read_only'])
+        self.assertFalse(info['read_only_flag'])
+        self.assertTrue(info['settings'].endswith('prefs.json'), info['settings'])
+
+        self.assertEqual(call('PUT', '/app/prefs/app.read-only', True)[0], 200)
+        status, info = call('GET', '/app/status')
+        self.assertTrue(info['read_only'])
+        self.assertFalse(info['read_only_flag'])
+        self.assertEqual(call('POST', '/app/terminals', {})[0], 403)
+        status, terminals = call('GET', '/app/terminals')
+        self.assertTrue(terminals['read_only'])
+
+        self.assertEqual(call('PUT', '/app/prefs/app.read-only', False)[0], 200)
+        status, info = call('GET', '/app/status')
+        self.assertFalse(info['read_only'])
 
 
 if __name__ == '__main__':

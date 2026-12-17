@@ -64,6 +64,8 @@ describe('the panel registry', () => {
       'skill-install',
       'agent-editor',
       'agent-check',
+      'settings',
+      'app-settings',
       'forge-config',
       'every-run',
       'run-cloud',
