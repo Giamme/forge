@@ -128,6 +128,14 @@
 .forge-stage .stage-legend[hidden] { display: none; }
 .forge-stage .stage-legend-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .forge-stage .stage-legend-head .icon-btn { width: 28px; min-width: 28px; min-height: 28px; }
+/* A stage too short for the bank of view keys (a strip of map, as in the Review screen's top group) hides
+   the bank and the legend rather than let them hang past its edges, over the panel below: the clip would
+   hide most of them anyway. Its keys still answer the keyboard, and the View menu holds its layers. The
+   bank is 326px tall with the gap above and below it. */
+.forge-stage { container-type: size; }
+@container (max-height: 346px) {
+  .forge-stage .stage-ctl, .forge-stage .stage-legend { display: none; }
+}
 .forge-stage .lg-sec + .lg-sec { margin-top: 10px; }
 .forge-stage .lg-title { margin: 0 0 6px; font-size: 10px; }
 .forge-stage .lg-row { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: var(--t-sm); }
