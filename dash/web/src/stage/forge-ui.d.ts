@@ -13,6 +13,7 @@ declare module '@forge-ui-static/scene3d.js' {
     onMode?: (mode: StageMode) => void
     onOpenRun?: (key: string) => void
     onBack?: () => void
+    cloud?: CloudCallbacks
   }
   export interface Stage {
     showRun(run: unknown, options?: { mode?: StageMode; sel?: StageSelection | null }): void
@@ -23,6 +24,62 @@ declare module '@forge-ui-static/scene3d.js' {
     reframe(duration?: number): void
     dispose(): void
     readonly mode: StageMode
+    // the run cloud (cloud3d.js), on the same engine
+    showCloud(runs: unknown[], options?: CloudOptions): CloudCounts
+    readonly cloud: Cloud | null
+  }
+
+  // The run cloud: every run in 3D, by project, in one of five layouts (cloudmodel.js LAYOUTS).
+  export type CloudLayout = 'helix' | 'sphere' | 'galaxy' | 'timeline' | 'constellation'
+  export type CloudShape = 'blocks' | 'orbs'
+  export interface CloudCallbacks {
+    onSelect?: (key: string | null) => void
+    onFocus?: (project: string | null) => void
+    onOpenRun?: (key: string) => void
+    onMoved?: (key: string) => void
+    onLayout?: (layout: CloudLayout) => void
+    onShape?: (shape: CloudShape) => void
+  }
+  // pixels the page's overlays cover on each side, kept clear when the cloud frames its runs
+  export interface CloudInsets {
+    l: number
+    r: number
+    t: number
+    b: number
+  }
+  export interface CloudOptions {
+    layout?: CloudLayout
+    shape?: CloudShape
+    sel?: string | null
+    focus?: string | null
+    inset?: CloudInsets | null
+  }
+  export interface CloudCounts {
+    visible: number
+    total: number
+    projects: number
+    layout: CloudLayout
+    shape: CloudShape
+  }
+  export interface Cloud {
+    update(runs: unknown[], options?: { frame?: boolean }): CloudCounts
+    setLayout(layout: CloudLayout): void
+    setShape(shape: CloudShape): void
+    select(key: string | null): void
+    focusProject(project: string | null): void
+    focusRun(key: string): void
+    resetView(): void
+    setInsets(inset: CloudInsets | null): void
+    pinnedCount(): number
+    isPinned(key: string): boolean
+    // puts moved runs back (every one of the layout, or one run) and returns what undoes it
+    resetPositions(scope?: 'layout' | 'run', key?: string | null): () => void
+    exportPositions(): unknown
+    importPositions(file: unknown): { ok: boolean; count?: number; unknown?: number; errors: string[] }
+    counts(): CloudCounts
+    readonly layout: CloudLayout
+    readonly shape: CloudShape
+    readonly focus: string | null
   }
   export function createStage(host: HTMLElement, callbacks?: StageCallbacks): Promise<Stage>
 }

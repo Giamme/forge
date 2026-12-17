@@ -68,6 +68,9 @@ export default function EveryRunPanel() {
         <Button variant="ghost" size="sm" onClick={() => commands.openPanel('run-filters')}>
           Filters
         </Button>
+        <Button variant="ghost" size="sm" onClick={() => commands.openPanel('run-cloud')}>
+          Cloud
+        </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto border-t border-rule bg-desk p-3">
         {runs.loading ? (

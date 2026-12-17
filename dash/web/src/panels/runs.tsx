@@ -51,6 +51,9 @@ export default function RunsPanel() {
         <Button variant="ghost" size="sm" onClick={() => commands.openPanel('every-run')}>
           Every run
         </Button>
+        <Button variant="ghost" size="sm" onClick={() => commands.openPanel('run-cloud')}>
+          Cloud
+        </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {runs.loading ? (

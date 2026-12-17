@@ -66,6 +66,7 @@ describe('the panel registry', () => {
       'agent-check',
       'forge-config',
       'every-run',
+      'run-cloud',
       'run-filters',
       'selected-run',
       'run-map',

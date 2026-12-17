@@ -300,6 +300,15 @@ export const PANELS = [
     load: () => import('@/panels/every-run'),
   }),
   panel({
+    id: 'run-cloud',
+    title: 'Cloud',
+    icon: 'blocks',
+    home: 'center',
+    rail: false,
+    summary: 'Every run floating in 3D, by project, in five layouts: the runs Every run’s filters keep, each one where you drag it.',
+    load: () => import('@/panels/run-cloud'),
+  }),
+  panel({
     id: 'run-filters',
     title: 'Filters',
     icon: 'filter',

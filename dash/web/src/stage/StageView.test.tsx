@@ -37,7 +37,18 @@ const onScreen = (w: number) =>
   })
 
 function fakeStage(): Stage {
-  return { showRun: vi.fn(), update: vi.fn(), setMode: vi.fn(), select: vi.fn(), setReplay: vi.fn(), reframe: vi.fn(), dispose: vi.fn(), mode: 'plan' }
+  return {
+    showRun: vi.fn(),
+    update: vi.fn(),
+    setMode: vi.fn(),
+    select: vi.fn(),
+    setReplay: vi.fn(),
+    reframe: vi.fn(),
+    dispose: vi.fn(),
+    mode: 'plan',
+    showCloud: vi.fn(),
+    cloud: null,
+  }
 }
 
 let callbacks: StageCallbacks = {}
