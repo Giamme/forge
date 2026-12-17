@@ -2,6 +2,7 @@
 // restoring an arrangement.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
+import { exportText, type SavedLayout } from './saved-layouts'
 import { RAIL_PANELS } from './store'
 
 let mounted: Mounted | undefined
@@ -11,10 +12,26 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mount(values: Record<string, unknown> = {}) {
-  mounted = mountWorkbench(values)
+function mount(values: Record<string, unknown> = {}, layouts: SavedLayout[] = []) {
+  mounted = mountWorkbench(values, layouts)
   return mounted
 }
+
+// restart unmounts the workbench and mounts it again on what the app kept: the settings and the layouts.
+function restart(m: Mounted): Mounted {
+  m.unmount() // saves the arrangement, as closing the page does
+  mounted = undefined
+  return mount(Object.fromEntries(m.saved), [...m.layouts.values()])
+}
+
+// firstLeaf is the first group of a grid, as dockview writes it.
+function firstLeaf(node: unknown): { views: string[] } {
+  const n = node as { type: string; data: unknown }
+  return n.type === 'leaf' ? (n.data as { views: string[] }) : firstLeaf((n.data as unknown[])[0])
+}
+
+// settled lets the dock's own events for a change arrive (they come in a microtask).
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 const arrangement = (m: Mounted) =>
   m.api.panels
@@ -241,5 +258,172 @@ describe('keyboard commands', () => {
     store.detach()
     expect(() => store.run({ kind: 'layout', index: 1 })).not.toThrow()
     expect(store.layout).toBe('home')
+  })
+})
+
+describe('the user\'s layouts', () => {
+  it('saves the arrangement as a new layout with its own key, which survives a restart', async () => {
+    const m = mount({ 'layout.current': 'run' })
+    m.store.moveToDock(m.api.getPanel('runs')!, 'bottom')
+    const before = arrangement(m)
+    const id = await m.store.saveAsNew('Review desk')
+    expect(id).toMatch(/^u-[a-z0-9]{10}$/)
+    expect(m.store.layout).toBe(id)
+    expect(m.layouts.get(id)).toMatchObject({ name: 'Review desk', panels: 1 })
+    expect(m.store.layouts().map((l) => l.name)).toEqual(['Home', 'Run', 'Terminals', 'Harnesses', 'Review desk'])
+    m.store.run({ kind: 'layout', index: 0 })
+    expect(m.store.layout).toBe('home')
+    m.store.run({ kind: 'layout', index: 4 }) // Alt+Shift+5
+    expect(m.store.layout).toBe(id)
+    expect(arrangement(m)).toBe(before)
+
+    const again = restart(m)
+    expect(again.store.layout).toBe(id)
+    expect(again.store.layoutName(id)).toBe('Review desk')
+    expect(arrangement(again)).toBe(before)
+  })
+
+  it('marks a layout changed, saves it, and resets it to what was saved', async () => {
+    const m = mount({ 'layout.current': 'terminals' })
+    const id = await m.store.saveAsNew('Night watch')
+    await settled()
+    expect(m.store.isChanged()).toBe(false)
+    const saved = arrangement(m)
+
+    m.store.togglePanel('diff')
+    await settled()
+    expect(m.store.isChanged()).toBe(true)
+    expect(m.store.isChanged('terminals')).toBe(false)
+    m.store.resetLayout()
+    await settled()
+    expect(arrangement(m)).toBe(saved)
+    expect(m.store.isChanged()).toBe(false)
+
+    m.store.togglePanel('diff')
+    await settled()
+    await m.store.saveLayout()
+    expect(m.store.isChanged()).toBe(false)
+    expect(Object.keys((m.layouts.get(id)!.arrangement as { panels: object }).panels)).toContain('diff')
+
+    // A restart opens the saved layout as the user left it.
+    const again = restart(m)
+    expect(again.store.layout).toBe(id)
+    expect(where(again.api, 'diff')).toBe('grid')
+  })
+
+  it('does not count a tab picked or a panel maximised as a change', async () => {
+    const m = mount({ 'layout.current': 'run' })
+    await m.store.saveAsNew('Mine')
+    await settled()
+    m.api.getPanel('run-map')!.api.setActive()
+    m.store.toggleMaximize(m.api.getPanel('run-map')!)
+    await settled()
+    m.store.toggleMaximize(m.api.getPanel('run-map')!)
+    await settled()
+    expect(m.store.isChanged()).toBe(false)
+  })
+
+  it('renames and deletes one, and Home takes the place of the deleted one', async () => {
+    const m = mount()
+    const id = await m.store.saveAsNew('Mine')
+    expect(m.store.nameProblem('home')).toBe('Another layout has that name.')
+    expect(m.store.nameProblem('MINE')).toBe('Another layout has that name.')
+    expect(m.store.nameProblem('mine', id)).toBeNull()
+    expect(m.store.nameProblem('   ')).toBe('Give the layout a name.')
+    await m.store.renameLayout(id, 'Ours')
+    expect(m.store.layoutName(id)).toBe('Ours')
+    expect(m.layouts.get(id)!.name).toBe('Ours')
+
+    await m.store.deleteLayout(id)
+    expect(m.store.layout).toBe('home')
+    expect(m.layouts.has(id)).toBe(false)
+    expect(m.saved.has(`layout.${id}`)).toBe(false)
+    expect(m.store.layouts().map((l) => l.id)).toEqual(['home', 'run', 'terminals', 'harnesses'])
+  })
+
+  it('imports a layout, leaving out the panel the app does not have, and says which', async () => {
+    const m = mount()
+    await m.store.saveAsNew('Desk')
+    const json = m.store.arrangement()!
+    m.store.switchLayout('home')
+    // A panel from a later app, in a group of its own and beside a known one.
+    firstLeaf(json.grid.root).views.push('from-the-future')
+    json.panels['from-the-future'] = { id: 'from-the-future', contentComponent: 'from-the-future', title: 'Future' }
+    const { name, skipped } = await m.store.importLayout(exportText('Desk', json))
+    expect(name).toBe('Desk 2')
+    expect(skipped).toEqual(['from-the-future'])
+    expect(m.store.layoutName(m.store.layout)).toBe('Desk 2')
+    expect(m.api.getPanel('from-the-future')).toBeUndefined()
+    expect(where(m.api, 'start-run')).toBe('grid')
+    await expect(m.store.importLayout('{"forge_dash_layout": 1}')).rejects.toThrow('This file holds no arrangement of panels.')
+  })
+
+  it('migrates a saved layout made with older panel names as it loads', () => {
+    const m = mount()
+    const json = m.store.arrangement()!
+    const panels = json.panels
+    // the same arrangement, saved by an app whose names were one version older: no rename yet, so the
+    // names stay and nothing is skipped
+    const layout: SavedLayout = { id: 'u-older1', name: 'Older', panels: 1, arrangement: json, saved: 1 }
+    m.unmount()
+    mounted = undefined
+    const again = mount({ 'layout.current': 'u-older1' }, [layout])
+    expect(again.store.layout).toBe('u-older1')
+    expect(Object.keys(again.store.arrangement()!.panels).sort()).toEqual(Object.keys(panels).sort())
+  })
+
+  it('opens Home when the layout that was on is gone', () => {
+    const m = mount({ 'layout.current': 'u-gone12' })
+    expect(m.store.layout).toBe('home')
+  })
+
+  it('locks the panels in place: no dragging, and no moving by key or menu', () => {
+    const m = mount()
+    const options = vi.spyOn(m.api, 'updateOptions')
+    m.store.setLocked(true)
+    expect(options).toHaveBeenLastCalledWith({ disableDnd: true, locked: true })
+    expect(m.saved.get('layouts.locked')).toBe(true)
+    m.api.getPanel('runs')!.api.setActive()
+    m.store.run({ kind: 'float' })
+    m.store.moveToDock(m.api.getPanel('runs')!, 'left')
+    expect(where(m.api, 'runs')).toBe('grid')
+    m.store.setLocked(false)
+    expect(options).toHaveBeenLastCalledWith({ disableDnd: false, locked: false })
+    m.store.run({ kind: 'float' })
+    expect(where(m.api, 'runs')).toBe('floating')
+
+    // Another window locks them: this one follows.
+    m.prefs.replace({ ...Object.fromEntries(m.saved), 'layouts.locked': true })
+    expect(options).toHaveBeenLastCalledWith({ disableDnd: true, locked: true })
+    // A restart keeps them as they were left.
+    m.store.setLocked(true)
+    const again = restart(m)
+    expect(again.store.locked()).toBe(true)
+    again.store.run({ kind: 'float' })
+    expect(where(again.api, 'runs')).toBe('floating') // it was floated before the lock, and stays
+  })
+
+  it('opens a run in the layout last used for its project, with One layout per project on', async () => {
+    const m = mount()
+    m.store.setRuns([
+      { key: 'a1', repo: 'shop', repo_root: '/src/shop' },
+      { key: 'a2', repo: 'shop', repo_root: '/src/shop' },
+      { key: 'b1', repo: 'api', repo_root: '/src/api' },
+    ])
+    m.store.openRun('a1')
+    expect(m.store.layout).toBe('run')
+    const id = await m.store.saveAsNew('Shop desk') // made while a shop run is picked: not remembered yet
+    m.store.setPerProject(true) // remembers the layout on for the picked run's project
+    expect(m.saved.get('layouts.byProject')).toEqual({ '/src/shop': id })
+    m.store.openRun('b1')
+    expect(m.store.layout).toBe('run') // nothing remembered for api
+    m.store.openRun('a2')
+    expect(m.store.layout).toBe(id)
+    m.store.switchLayout('home') // Home shows no run: not remembered
+    m.store.openRun('a1')
+    expect(m.store.layout).toBe(id)
+    m.store.setPerProject(false)
+    m.store.openRun('a2')
+    expect(m.store.layout).toBe('run')
   })
 })

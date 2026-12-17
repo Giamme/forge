@@ -19,6 +19,18 @@ describe('PrefsStore', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
+  it('forgets a setting given undefined, through a DELETE', async () => {
+    const fetch = stubFetch({ 'DELETE /app/prefs/layout.u-abc123': {} })
+    const store = new PrefsStore()
+    store.replace({ 'layout.u-abc123': { grid: {} }, theme: 'dark' })
+    await store.set('layout.u-abc123', undefined)
+    expect(store.get('layout.u-abc123')).toBeUndefined()
+    expect(fetch).toHaveBeenCalledWith('/app/prefs/layout.u-abc123', expect.objectContaining({ method: 'DELETE' }))
+    fetch.mockClear()
+    await store.set('never-set', undefined) // nothing to forget: nothing sent
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('keeps a change that could not be saved, and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const store = new PrefsStore(() => Promise.reject(new Error('offline')))

@@ -26,6 +26,7 @@ import (
 
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/harness"
+	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/plans"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/term"
@@ -69,6 +70,9 @@ type Options struct {
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
+	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
+	// on the "layouts" topic.
+	Layouts *layouts.Store
 }
 
 // Server routes and guards every request.
@@ -149,6 +153,11 @@ func New(opts Options) *Server {
 	if opts.Plans != nil {
 		s.mux.HandleFunc("GET /app/plans", s.listPlans)
 		s.mux.HandleFunc("GET /app/plans/{key}", s.showPlan)
+	}
+	if opts.Layouts != nil {
+		s.mux.HandleFunc("GET /app/layouts", s.listLayouts)
+		s.mux.HandleFunc("PUT /app/layouts/{id}", s.putLayout)
+		s.mux.HandleFunc("DELETE /app/layouts/{id}", s.deleteLayout)
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

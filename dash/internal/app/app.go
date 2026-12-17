@@ -28,6 +28,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/harness"
+	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/live"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
@@ -118,6 +119,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	// The user's own layouts, beside the settings.
+	saved, note := layouts.Open(filepath.Join(filepath.Dir(settings.Path()), "layouts.json"))
+	if note != "" {
+		logger.Print(note)
+	}
 
 	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
@@ -191,6 +197,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Setup:      setupReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
+		Layouts:    saved,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,

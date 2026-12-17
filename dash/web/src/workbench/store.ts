@@ -1,17 +1,51 @@
 // The workbench's state and commands: which layout is on, which panels and docks it shows, and every
 // docking action, for the header, the rail, the panel menus and the keyboard alike. React reads it
 // through useWorkbench (context.tsx); dockview holds the layout itself.
-import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, SerializedDockview } from 'dockview-react'
+import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
+import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
 import type { Command, Direction } from './keys'
 import { PANELS, PANEL_BY_ID, type PanelId } from './panels'
+import {
+  cleanName,
+  exportText,
+  isUserLayout,
+  LayoutsStore,
+  migrate,
+  newLayoutId,
+  PANELS_VERSION,
+  readLayoutFile,
+  skippedWords,
+  uniqueName,
+} from './saved-layouts'
 import { Selection } from './selection'
 
 export const RAIL_PANELS = PANELS.filter((p) => p.rail)
 
 const CURRENT = 'layout.current'
-const saved = (layout: string) => `layout.${layout}`
+const working = (layout: string) => `layout.${layout}` // the layout's shape as the user left it
+const CHANGED = 'layouts.changed' // the layouts whose shape is not the one saved (or built in) any more
+const LOCKED = 'layouts.locked'
+const PER_PROJECT = 'layouts.perProject'
+const BY_PROJECT = 'layouts.byProject' // project → the layout its runs open in
+// The layouts One layout per project remembers: those that show a run, the user's own among them.
+const RUN_LAYOUTS = new Set(['run', 'review'])
+// A working copy carries the version of the panel names it was made with, as a saved layout does.
+const VERSION_KEY = 'forge_panels'
+
+export interface LayoutEntry {
+  id: string
+  name: string
+  user?: true // one of the user's own
+}
+
+// The run fields One layout per project needs: its project is its repository.
+export interface RunProject {
+  key: string
+  repo: string | null
+  repo_root?: string | null
+}
 
 const POSITION: Record<Direction, 'left' | 'right' | 'top' | 'bottom'> = { left: 'left', right: 'right', up: 'top', down: 'bottom' }
 
@@ -19,6 +53,7 @@ export class WorkbenchStore {
   api: DockviewApi | null = null
   layout = 'home'
   readonly selection: Selection
+  readonly saved: LayoutsStore // the user's own layouts
 
   private readonly prefs: PrefsStore
   private version = 0
@@ -28,10 +63,25 @@ export class WorkbenchStore {
   // A panel asked for before the dock was ready (from the first-launch page): opened once it is.
   private wanted: PanelId | null = null
   private loading = false
+  // settling: the dock's own events for a layout just laid out (they come a moment later) are not the
+  // user's changes; quiet: nor is maximising a panel.
+  private settling = false
+  private quiet = false
+  private lockApplied: boolean | null = null
+  private projects = new Map<string, string>()
 
-  constructor(prefs: PrefsStore) {
+  constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore()) {
     this.prefs = prefs
     this.selection = new Selection(prefs)
+    this.saved = saved
+    saved.subscribe(() => this.savedChanged())
+    // Another window can lock the panels: this one follows.
+    prefs.subscribe(() => {
+      if (this.api && this.lockApplied !== this.locked()) {
+        this.applyLock()
+        this.changed()
+      }
+    })
   }
 
   // attach takes the dock once it is ready and lays out the layout the user had on.
@@ -40,20 +90,27 @@ export class WorkbenchStore {
     this.api = api
     const changed = () => this.changed()
     this.disposables = [
-      api.onDidLayoutChange(() => {
+      api.onDidLayoutChange((event: LayoutChangeEvent) => {
+        if (event.reasons.has('structure') || event.reasons.has('geometry')) this.markChanged()
         changed()
         this.scheduleSave()
       }),
       api.onDidActivePanelChange(changed),
       api.onDidActiveGroupChange(changed),
-      api.onDidMaximizedGroupChange(changed),
+      api.onDidMaximizedGroupChange(() => {
+        this.quiet = true
+        queueMicrotask(() => (this.quiet = false))
+        changed()
+      }),
       api.onDidRemovePanel(() => {
         this.hideEmptyDocks()
         changed()
       }),
     ]
+    this.lockApplied = null
+    this.applyLock()
     const current = this.prefs.get(CURRENT)
-    this.load(typeof current === 'string' && LAYOUT_BY_ID[current] ? current : 'home')
+    this.load(typeof current === 'string' && this.known(current) ? current : 'home')
     const wanted = this.wanted
     this.wanted = null
     if (wanted) this.openPanel(wanted)
@@ -82,9 +139,13 @@ export class WorkbenchStore {
 
   // ---- what is shown
 
-  // layouts are the layouts of the bank, in its order: a screen a key opens (New run) is not one.
-  layouts(): { id: string; name: string }[] {
-    return LAYOUTS.filter((l) => l.bank !== false).map(({ id, name }) => ({ id, name }))
+  // layouts are the layouts of the bank, in its order: the built-in ones, then the user's own. A screen
+  // (New run, Review...) is not one.
+  layouts(): LayoutEntry[] {
+    return [
+      ...LAYOUTS.filter((l) => l.bank !== false).map(({ id, name }) => ({ id, name })),
+      ...this.saved.list().map(({ id, name }): LayoutEntry => ({ id, name, user: true })),
+    ]
   }
 
   // screens are the layouts outside the bank that the layouts menu opens (board 14 to 18 and 20): New
@@ -95,7 +156,12 @@ export class WorkbenchStore {
 
   // layoutName is the name of a layout, of the bank's or not.
   layoutName(id: string): string {
-    return LAYOUT_BY_ID[id]?.name ?? id
+    return LAYOUT_BY_ID[id]?.name ?? this.saved.get(id)?.name ?? id
+  }
+
+  // known: a built-in layout, or one of the user's that the app keeps.
+  known(id: string): boolean {
+    return !!LAYOUT_BY_ID[id] || !!this.saved.get(id)
   }
 
   hasPanel(id: PanelId): boolean {
@@ -114,54 +180,286 @@ export class WorkbenchStore {
   // ---- layouts
 
   switchLayout(id: string) {
+    if (!this.known(id)) return
     if (!this.api) {
       // No dock yet (the first-launch page): the dock opens on this layout.
-      if (LAYOUT_BY_ID[id]) void this.prefs.set(CURRENT, id)
+      void this.prefs.set(CURRENT, id)
       return
     }
     if (id === this.layout) return
     this.saveNow()
     this.load(id)
+    this.remember(id)
   }
 
-  // resetLayout builds the current layout from its definition again.
+  // resetLayout brings the current layout back to what it was: a built-in one to its definition, one of
+  // the user's to its saved shape.
   resetLayout() {
     if (!this.api) return
-    this.loading = true
-    try {
-      build(this.api, LAYOUT_BY_ID[this.layout] ?? LAYOUTS[0])
-    } finally {
-      this.loading = false
+    const own = this.saved.get(this.layout)
+    if (own) {
+      this.restore(this.layout, false)
+    } else {
+      this.loading = true
+      try {
+        build(this.api, LAYOUT_BY_ID[this.layout] ?? LAYOUTS[0])
+      } finally {
+        this.loading = false
+      }
+      this.settle()
     }
+    this.clearChanged(this.layout)
     this.saveNow()
     this.changed()
   }
 
   private load(id: string) {
+    if (!this.api) return
+    this.restore(id, true)
+    void this.prefs.set(CURRENT, this.layout)
+    this.changed()
+  }
+
+  // restore lays out layout id: from the shape the user left it in (when fromWorking), else from the
+  // shape saved (one of the user's), else from its definition. A panel the app does not have any more
+  // is left out, and the user told so.
+  private restore(id: string, fromWorking: boolean) {
     const api = this.api
     if (!api) return
     this.loading = true
+    let skipped: string[] = []
     try {
-      const json = this.prefs.get(saved(id)) as SerializedDockview | undefined
+      const sources: [unknown, number][] = []
+      const shape = this.prefs.get(working(id))
+      if (fromWorking && shape && typeof shape === 'object') sources.push([shape, versionOf(shape)])
+      const own = this.saved.get(id)
+      if (own) sources.push([own.arrangement, own.panels])
       let restored = false
-      if (json && typeof json === 'object' && 'grid' in json) {
+      for (const [json, version] of sources) {
+        const migrated = migrate(json, version)
+        if (!migrated) {
+          console.warn(`The ${this.layoutName(id)} layout did not load as it was kept: it is not an arrangement of panels.`)
+          continue
+        }
         try {
           clearAll(api)
-          api.fromJSON(json)
+          delete (migrated.arrangement as unknown as Record<string, unknown>)[VERSION_KEY]
+          api.fromJSON(migrated.arrangement)
           topHeaders(api)
+          dropEmptyGroups(api)
+          skipped = migrated.skipped
           restored = true
+          break
         } catch (error) {
-          console.warn(`The saved ${id} layout did not load; it starts again from its default.`, error)
+          console.warn(`The ${this.layoutName(id)} layout did not load as it was kept.`, error)
         }
       }
-      if (!restored) build(api, LAYOUT_BY_ID[id] ?? LAYOUTS[0])
+      if (!restored) {
+        if (!LAYOUT_BY_ID[id]) id = 'home' // one of the user's that will not load: Home instead
+        build(api, LAYOUT_BY_ID[id] ?? LAYOUTS[0])
+      }
     } finally {
       this.loading = false
     }
     this.layout = id
-    void this.prefs.set(CURRENT, id)
     this.hideEmptyDocks()
+    this.settle()
+    if (skipped.length) toast.add({ title: `The ${this.layoutName(id)} layout lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
+  }
+
+  // settle lets the dock's events for what was just laid out pass, before changes count as the user's.
+  private settle() {
+    this.settling = true
+    queueMicrotask(() => (this.settling = false))
+  }
+
+  // arrangement is the dock's shape now, without the panels popped out into windows of their own: the
+  // browser would not reopen those without a click.
+  arrangement(): SerializedDockview | null {
+    if (!this.api) return null
+    const json = this.api.toJSON()
+    delete json.popoutGroups
+    return json
+  }
+
+  // ---- the user's own layouts
+
+  // changedLayouts are the layouts whose shape is not the saved (or built-in) one any more.
+  private changedLayouts(): string[] {
+    const value = this.prefs.get(CHANGED)
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  isChanged(id = this.layout): boolean {
+    return this.changedLayouts().includes(id)
+  }
+
+  private markChanged() {
+    if (this.settling || this.quiet || this.loading || !this.api) return
+    const list = this.changedLayouts()
+    if (list.includes(this.layout)) return
+    void this.prefs.set(CHANGED, [...list, this.layout])
     this.changed()
+  }
+
+  private clearChanged(id: string) {
+    const list = this.changedLayouts()
+    if (list.includes(id)) void this.prefs.set(CHANGED, list.filter((other) => other !== id))
+  }
+
+  // names are every layout's name, the screens' too: a layout of the user's takes none of them.
+  names(except?: string): string[] {
+    return [...LAYOUTS.map((l) => l.name), ...this.saved.list().filter((l) => l.id !== except).map((l) => l.name)]
+  }
+
+  // nameProblem says what is wrong with name for a layout of the user's (except: the one renamed).
+  nameProblem(name: string, except?: string): string | null {
+    const clean = cleanName(name)
+    if (!clean) return 'Give the layout a name.'
+    if (this.names(except).some((other) => other.toLowerCase() === clean.toLowerCase())) return 'Another layout has that name.'
+    return null
+  }
+
+  // saveLayout keeps the current shape of the current layout, one of the user's, as its saved shape.
+  async saveLayout(): Promise<void> {
+    const own = this.saved.get(this.layout)
+    const arrangement = this.arrangement()
+    if (!own || !arrangement) return
+    await this.saved.put(own.id, own.name, arrangement)
+    this.saveNow()
+    this.clearChanged(own.id)
+    this.changed()
+  }
+
+  // saveAsNew makes a layout of the user's from the current shape, and puts it on. The layout it came
+  // from keeps its shape.
+  async saveAsNew(name: string): Promise<string> {
+    const arrangement = this.arrangement()
+    if (!arrangement) throw new Error('The workbench is not ready.')
+    const id = newLayoutId()
+    await this.saved.put(id, cleanName(name), arrangement)
+    this.saveNow()
+    void this.prefs.set(working(id), { ...arrangement, [VERSION_KEY]: PANELS_VERSION })
+    this.layout = id
+    void this.prefs.set(CURRENT, id)
+    this.remember(id)
+    this.changed()
+    return id
+  }
+
+  async renameLayout(id: string, name: string): Promise<void> {
+    const own = this.saved.get(id)
+    if (!own) return
+    await this.saved.put(id, cleanName(name), own.arrangement as SerializedDockview, own.panels)
+    this.changed()
+  }
+
+  // deleteLayout forgets one of the user's layouts; when it is on, Home takes its place.
+  async deleteLayout(id: string): Promise<void> {
+    if (!this.saved.get(id)) return
+    await this.saved.remove(id)
+    this.forget(id)
+  }
+
+  private forget(id: string) {
+    void this.prefs.set(working(id), undefined)
+    this.clearChanged(id)
+    const map = this.byProject()
+    const kept = Object.fromEntries(Object.entries(map).filter(([, layout]) => layout !== id))
+    if (Object.keys(kept).length !== Object.keys(map).length) void this.prefs.set(BY_PROJECT, kept)
+  }
+
+  // savedChanged follows the user's layouts: one deleted in another window, while on here, gives way
+  // to Home.
+  private savedChanged() {
+    if (this.api && isUserLayout(this.layout) && this.saved.loaded && !this.saved.get(this.layout)) {
+      this.forget(this.layout)
+      this.load('home')
+      return
+    }
+    this.changed()
+  }
+
+  // exportLayout is the current layout as a file to keep or share.
+  exportLayout(): { name: string; text: string } | null {
+    const arrangement = this.arrangement()
+    if (!arrangement) return null
+    const name = this.layoutName(this.layout)
+    return { name, text: exportText(name, arrangement) }
+  }
+
+  // importLayout makes a layout of the user's from an exported file and puts it on. It says which panels
+  // it left out: those this app does not have.
+  async importLayout(text: string): Promise<{ name: string; skipped: string[] }> {
+    const file = readLayoutFile(text)
+    if (typeof file === 'string') throw new Error(file)
+    const name = uniqueName(file.name, this.names())
+    const id = newLayoutId()
+    await this.saved.put(id, name, file.arrangement)
+    this.switchLayout(id)
+    return { name, skipped: file.skipped }
+  }
+
+  // ---- lock
+
+  locked(): boolean {
+    return this.prefs.get(LOCKED) === true
+  }
+
+  // setLocked keeps every panel where it is: no dragging, no resizing, no moving by key or menu.
+  setLocked(on: boolean) {
+    void this.prefs.set(LOCKED, on)
+    this.applyLock()
+    this.changed()
+  }
+
+  private applyLock() {
+    const on = this.locked()
+    this.lockApplied = on
+    this.api?.updateOptions({ disableDnd: on, locked: on })
+  }
+
+  // ---- one layout per project
+
+  perProject(): boolean {
+    return this.prefs.get(PER_PROJECT) === true
+  }
+
+  setPerProject(on: boolean) {
+    void this.prefs.set(PER_PROJECT, on)
+    if (on) this.remember(this.layout)
+    this.changed()
+  }
+
+  // setRuns tells the store each run's project, from the run list.
+  setRuns(runs: readonly RunProject[]) {
+    this.projects = new Map(runs.map((run) => [run.key, run.repo_root ?? run.repo ?? '']))
+  }
+
+  private projectOf(run: string | null): string | null {
+    return (run && this.projects.get(run)) || null
+  }
+
+  private byProject(): Record<string, string> {
+    const value = this.prefs.get(BY_PROJECT)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value).filter(([, id]) => typeof id === 'string')) as Record<string, string>
+  }
+
+  // layoutFor is the layout a run opens in: its project's, with One layout per project on.
+  layoutFor(run: string): string {
+    const project = this.perProject() ? this.projectOf(run) : null
+    const remembered = project ? this.byProject()[project] : undefined
+    return remembered && this.known(remembered) ? remembered : 'run'
+  }
+
+  // remember keeps layout id as the picked run's project's, when it shows a run.
+  private remember(id: string) {
+    if (!this.perProject() || !(RUN_LAYOUTS.has(id) || isUserLayout(id))) return
+    const project = this.projectOf(this.selection.get().run)
+    if (!project) return
+    const map = this.byProject()
+    if (map[project] !== id) void this.prefs.set(BY_PROJECT, { ...map, [project]: id })
   }
 
   private scheduleSave() {
@@ -170,15 +468,13 @@ export class WorkbenchStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 400)
   }
 
-  // saveNow keeps the current layout's shape in the settings. A panel popped out into its own window
-  // is not kept there: the browser would not reopen the window without a click.
+  // saveNow keeps the current layout's shape in the settings, with the version of the panel names.
   saveNow() {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
     if (!this.api || this.loading) return
-    const json = this.api.toJSON()
-    delete json.popoutGroups
-    void this.prefs.set(saved(this.layout), json)
+    const json = this.arrangement()
+    if (json) void this.prefs.set(working(this.layout), { ...json, [VERSION_KEY]: PANELS_VERSION })
   }
 
   // ---- panels and docks
@@ -214,10 +510,11 @@ export class WorkbenchStore {
     }
   }
 
-  // openRun picks the run and shows it in the Run layout.
+  // openRun picks the run and shows it in the Run layout, or in its project's layout (One layout per
+  // project).
   openRun(key: string) {
     this.selection.pickRun(key)
-    this.switchLayout('run')
+    this.switchLayout(this.layoutFor(key))
   }
 
   // openPlan shows a plan in New run: one being planned or waiting for approval; null, a new goal.
@@ -237,6 +534,7 @@ export class WorkbenchStore {
     } else {
       this.showDock(side)
     }
+    this.markChanged()
     this.changed()
     this.scheduleSave()
   }
@@ -313,6 +611,7 @@ export class WorkbenchStore {
         return
       }
       case 'move': {
+        if (this.locked()) return
         const next = api.adjacentGroupInDirection(panel.group, command.direction)
         if (next) panel.api.moveTo({ group: next as DockviewGroupPanel, position: 'center' })
         else if (panel.group.panels.length > 1 && panel.api.location.type === 'grid') {
@@ -359,7 +658,7 @@ export class WorkbenchStore {
   // toggleFloat floats the panel over the workbench, or puts a floating one back in the centre.
   toggleFloat(panel: IDockviewPanel) {
     const api = this.api
-    if (!api) return
+    if (!api || this.locked()) return
     if (panel.api.location.type === 'floating') {
       panel.api.moveTo({ group: this.centreGroup(), position: 'center' })
       return
@@ -369,13 +668,13 @@ export class WorkbenchStore {
 
   // popout moves the panel into a window of its own (popout.html); it comes back when that closes.
   async popout(panel: IDockviewPanel) {
-    if (!this.api || panel.api.location.type === 'popout') return
+    if (!this.api || this.locked() || panel.api.location.type === 'popout') return
     await this.api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
   }
 
   moveToDock(panel: IDockviewPanel, side: DockSide | 'center') {
     const api = this.api
-    if (!api) return
+    if (!api || this.locked()) return
     if (side === 'center') {
       panel.api.moveTo({ group: this.centreGroup(), position: 'center' })
       return
@@ -384,5 +683,22 @@ export class WorkbenchStore {
     this.showDock(side)
     const group = api.getGroup(dock.id) as DockviewGroupPanel | undefined
     if (group) panel.api.moveTo({ group, position: 'center' })
+  }
+}
+
+// versionOf is the version of the panel names a working copy was made with (1 before they said).
+function versionOf(shape: object): number {
+  const version = (shape as Record<string, unknown>)[VERSION_KEY]
+  return typeof version === 'number' && Number.isInteger(version) && version >= 1 ? version : 1
+}
+
+// dropEmptyGroups removes the groups a migration emptied: an empty group in the centre (when it is not
+// the last one) or floating. An empty dock is hidden by the store.
+function dropEmptyGroups(api: DockviewApi) {
+  for (const group of [...api.groups]) {
+    if (group.panels.length) continue
+    const type = group.api.location.type
+    const otherGrid = api.groups.some((other) => other !== group && other.api.location.type === 'grid')
+    if (type === 'floating' || (type === 'grid' && otherGrid)) api.removeGroup(group)
   }
 }

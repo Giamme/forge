@@ -14,7 +14,11 @@ export class PrefsStore {
   private listeners = new Set<() => void>()
   private readonly save: (key: string, value: unknown) => Promise<unknown>
 
-  constructor(save: (key: string, value: unknown) => Promise<unknown> = (key, value) => api.put(`/app/prefs/${key}`, value)) {
+  // save keeps a value in the app; undefined forgets the setting.
+  constructor(
+    save: (key: string, value: unknown) => Promise<unknown> = (key, value) =>
+      value === undefined ? api.delete(`/app/prefs/${key}`) : api.put(`/app/prefs/${key}`, value),
+  ) {
     this.save = save
   }
 
@@ -23,9 +27,12 @@ export class PrefsStore {
   }
 
   // set applies value here at once and saves it; a failed save is reported, and the value stays for
-  // this window.
+  // this window. undefined forgets the setting.
   set(key: string, value: unknown): Promise<void> {
-    this.values = { ...this.values, [key]: value }
+    if (value === undefined && !(key in this.values)) return Promise.resolve()
+    const next = { ...this.values, [key]: value }
+    if (value === undefined) delete next[key]
+    this.values = next
     this.notify()
     return this.save(key, value).then(
       () => undefined,

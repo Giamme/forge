@@ -38,6 +38,11 @@ type Store struct {
 	values map[string]json.RawMessage
 }
 
+// Path is the settings file's path: other files of the user's settings sit beside it.
+func (s *Store) Path() string {
+	return s.path
+}
+
 // Open reads the settings at path. A missing file is no settings; a file that is not a JSON object is
 // moved aside to <path>.broken-<time> (the returned note says so) and the settings start empty.
 func Open(path string) (*Store, string) {

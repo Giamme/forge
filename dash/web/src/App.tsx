@@ -12,6 +12,8 @@ import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } fro
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
+import { api } from '@/lib/api'
+import { useSocket } from '@/lib/live'
 import { useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -98,6 +100,11 @@ function LoadedDesk() {
 
   useEffect(() => () => store.detach(), [store])
 
+  const layoutsLoaded = useFeedLayouts(store)
+  useEffect(() => {
+    if (list) store.setRuns(list)
+  }, [store, list])
+
   // Not when the settings could not be read: the setup would come back on every load.
   if (!setupDone && !blocker && !prefs.failed) {
     return (
@@ -121,9 +128,7 @@ function LoadedDesk() {
               <Rail waiting={waiting} />
               <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
                 <DataBanner status={status} />
-                <div className="min-h-0 flex-1">
-                  <Workbench />
-                </div>
+                <div className="min-h-0 flex-1">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
               </main>
             </>
           )}
@@ -132,4 +137,27 @@ function LoadedDesk() {
       </div>
     </WorkbenchProvider>
   )
+}
+
+// useFeedLayouts keeps the user's own layouts in step with the app's (/app/layouts and the "layouts"
+// topic); the workbench waits for them, so a layout of the user's that was on opens again.
+function useFeedLayouts(store: WorkbenchStore): boolean {
+  const socket = useSocket()
+  const saved = store.saved
+  useEffect(() => {
+    let live = true
+    api.get<unknown>('/app/layouts').then(
+      (body) => live && saved.replace(body),
+      (error: unknown) => {
+        console.warn('Your layouts did not load:', error)
+        if (live) saved.giveUp()
+      },
+    )
+    const stop = socket.subscribe('layouts', (body) => saved.replace(body))
+    return () => {
+      live = false
+      stop()
+    }
+  }, [socket, saved])
+  return useSyncExternalStore(saved.subscribe, () => saved.loaded)
 }

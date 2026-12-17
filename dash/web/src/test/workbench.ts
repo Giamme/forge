@@ -2,6 +2,7 @@
 // what the component tests of the workbench drive.
 import { createDockview, type DockviewApi } from 'dockview-react'
 import { PrefsStore } from '@/lib/prefs'
+import { LayoutsStore, type SavedLayout } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
 
 export interface Mounted {
@@ -9,13 +10,33 @@ export interface Mounted {
   store: WorkbenchStore
   prefs: PrefsStore
   saved: Map<string, unknown>
+  layouts: Map<string, SavedLayout> // the user's layouts as the app keeps them
   unmount(): void
 }
 
-export function mountWorkbench(values: Record<string, unknown> = {}): Mounted {
+// memoryLayouts is a layouts store whose app is a map: what a PUT saves, a DELETE removes.
+export function memoryLayouts(initial: SavedLayout[] = []): { store: LayoutsStore; kept: Map<string, SavedLayout> } {
+  const kept = new Map(initial.map((layout) => [layout.id, layout]))
+  const store = new LayoutsStore({
+    put: async (id, body) => {
+      const layout = { id, ...body, saved: 1797500000 }
+      kept.set(id, layout)
+      return layout
+    },
+    remove: async (id) => {
+      if (!kept.delete(id)) throw new Error('no layout has that id')
+      return {}
+    },
+  })
+  store.replace({ layouts: initial, read_only: false })
+  return { store, kept }
+}
+
+export function mountWorkbench(values: Record<string, unknown> = {}, layouts: SavedLayout[] = []): Mounted {
   const saved = new Map<string, unknown>()
   const prefs = new PrefsStore(async (key, value) => {
-    saved.set(key, value)
+    if (value === undefined) saved.delete(key)
+    else saved.set(key, value)
   })
   prefs.replace(values)
   const element = document.createElement('div')
@@ -24,13 +45,15 @@ export function mountWorkbench(values: Record<string, unknown> = {}): Mounted {
     createComponent: () => ({ element: document.createElement('div'), init: () => {} }),
   })
   api.layout(1396, 830)
-  const store = new WorkbenchStore(prefs)
+  const own = memoryLayouts(layouts)
+  const store = new WorkbenchStore(prefs, own.store)
   store.attach(api)
   return {
     api,
     store,
     prefs,
     saved,
+    layouts: own.kept,
     unmount() {
       store.detach()
       api.dispose()

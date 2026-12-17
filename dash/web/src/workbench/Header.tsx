@@ -7,7 +7,6 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -44,7 +43,7 @@ import { FOUND_BY } from './blockers'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import type { DockSide } from './layouts'
-import { PANELS } from './panels'
+import { LayoutsMenu } from './LayoutsMenu'
 
 const DOCKS: { side: DockSide; icon: IconName }[] = [
   { side: 'left', icon: 'dock-l' },
@@ -58,7 +57,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
   const store = useWorkbench()
   const [theme, setTheme] = useTheme()
   const status = useAppStatus()
-  const layouts = store.layouts()
+  const layouts = store.layouts().slice(0, 9) // the bank's keys: the rest are in Layouts and panels
   const forge = status?.forge
   return (
     <header
@@ -80,9 +79,9 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
             >
               {layouts.map((layout, index) => (
                 <Tip key={layout.id} label={`${layout.name} layout`} shortcut={shortcut({ kind: 'layout', index })}>
-                  <ToggleGroupItem value={layout.id} aria-label={`${layout.name} layout`}>
+                  <ToggleGroupItem value={layout.id} aria-label={`${layout.name} layout`} className="max-w-[160px]">
                     {layout.id === store.layout && <Lamp state="route" decorative />}
-                    {layout.name}
+                    <span className="truncate">{layout.name}</span>
                   </ToggleGroupItem>
                 </Tip>
               ))}
@@ -121,53 +120,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
                 </Tip>
               ))}
             </div>
-            <DropdownMenu>
-              <Tip label="Layouts and panels">
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon" aria-label="Layouts and panels" className="border-rule-2" />}
-                >
-                  <Icon name="layout" size={15} />
-                </DropdownMenuTrigger>
-              </Tip>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Built in</DropdownMenuLabel>
-                  {layouts.map((layout, index) => (
-                    <DropdownMenuItem key={layout.id} onClick={() => store.switchLayout(layout.id)}>
-                      <Lamp state={layout.id === store.layout ? 'route' : 'off'} decorative />
-                      {layout.id === store.layout ? <b className="font-semibold">{layout.name}</b> : layout.name}
-                      <DropdownMenuShortcut>{shortcut({ kind: 'layout', index })}</DropdownMenuShortcut>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Screens</DropdownMenuLabel>
-                  {store.screens().map((screen) => (
-                    <DropdownMenuItem key={screen.id} onClick={() => store.switchLayout(screen.id)}>
-                      <Lamp state={screen.id === store.layout ? 'route' : 'off'} decorative />
-                      {screen.id === store.layout ? <b className="font-semibold">{screen.name}</b> : screen.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => store.resetLayout()}>Reset this layout</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Panels in this layout</DropdownMenuLabel>
-                  {PANELS.map((def) => (
-                    <DropdownMenuCheckboxItem
-                      key={def.id}
-                      checked={store.hasPanel(def.id)}
-                      onCheckedChange={() => store.togglePanel(def.id)}
-                      closeOnClick
-                    >
-                      <Icon name={def.icon} size={14} className="text-muted-foreground" />
-                      {def.title}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <LayoutsMenu />
           </div>
         </>
       )}

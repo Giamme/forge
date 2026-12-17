@@ -54,6 +54,7 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
   const def = isPanelId(activePanel.id) ? PANEL_BY_ID[activePanel.id] : undefined
   const location = api.location.type
   const maximized = activePanel.api.isMaximized()
+  const locked = store.locked()
   return (
     <div data-slot="panel-actions" className="flex h-full items-center gap-0.5 pr-1.5">
       {def?.closable && (
@@ -78,12 +79,12 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
                 <DropdownMenuShortcut>{shortcut({ kind: 'maximize' })}</DropdownMenuShortcut>
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => store.toggleFloat(activePanel)}>
+            <DropdownMenuItem disabled={locked} onClick={() => store.toggleFloat(activePanel)}>
               {location === 'floating' ? 'Dock in the centre' : 'Float'}
               <DropdownMenuShortcut>{shortcut({ kind: 'float' })}</DropdownMenuShortcut>
             </DropdownMenuItem>
             {location !== 'popout' && (
-              <DropdownMenuItem onClick={() => void store.popout(activePanel)}>
+              <DropdownMenuItem disabled={locked} onClick={() => void store.popout(activePanel)}>
                 Open in its own window
                 <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>
               </DropdownMenuItem>
@@ -91,9 +92,9 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Move to</DropdownMenuLabel>
+            <DropdownMenuLabel>{locked ? 'Move to (the panels are locked)' : 'Move to'}</DropdownMenuLabel>
             {(['left', 'right', 'bottom', 'center'] as const).map((side) => (
-              <DropdownMenuItem key={side} onClick={() => store.moveToDock(activePanel, side)}>
+              <DropdownMenuItem key={side} disabled={locked} onClick={() => store.moveToDock(activePanel, side)}>
                 {side === 'center' ? 'The centre' : `The ${side} dock`}
               </DropdownMenuItem>
             ))}
