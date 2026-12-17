@@ -1,0 +1,162 @@
+# Security review of the dashboard app
+
+The review that issue #348 asks for, done on 2026-12-17 on the `dashboard` branch (PR #354), before
+the app's first release. It covers `dash/` and the parts of forge-ui that the app runs as its data
+server. Each check below says what was looked at and which tests hold it. Each finding is either
+fixed, with a test, or filed as an issue.
+
+## What is at stake
+
+The app is a local web server that runs commands and opens terminals for the user. Anyone holding its
+token can open a terminal and run any program as that user. So the token is worth as much as the
+user's own shell, and the review asks one question throughout: can anything other than the user's
+own browser tab get the token, or get the app to act without it?
+
+## Threat model
+
+| Who | What they can do | Out of scope |
+|---|---|---|
+| **Pages in the user's browser**: another site, or a page served by another local server | Send requests to `127.0.0.1` with the user's cookies (CSRF), make their own domain resolve to `127.0.0.1` (DNS rebinding), open websockets, frame the app, open it in a window | Reading the app's answers, unless a check below fails |
+| **Other users of the machine** | Connect to any loopback port, and read every process's command line (`ps`, `/proc/*/cmdline`) | The user's files (0600 in 0700 folders) and a process's environment |
+| **Other programs of the same user** | Everything the user can do, including reading the app's state folder | Not a boundary: they are the user. The app still never hands its token to the programs it starts. |
+| **Other machines** | Nothing: the app and its data server listen on `127.0.0.1` only | |
+
+## Checks
+
+### Loopback only
+
+- The app binds `127.0.0.1` (`server.Listen`). If the port it prefers is taken, it falls back to a free
+  one. A probe catches a `0.0.0.0` or `[::]` listener that macOS would let share the port.
+  Test: `TestListenFallsBackToAFreePortAndStaysOnLoopback`.
+- The data server (forge-ui) binds `127.0.0.1` and has no host option (forge-ui's
+  `test_there_is_no_host_option`).
+
+### The token on every request and websocket
+
+- Every request passes `checks` (`internal/server/server.go`) before any route, including static
+  files, `/api/`, `/app/ws` and each terminal's stream. The token comes from the cookie or from
+  `X-Forge-Dash-Token`, and is compared in constant time. Tests: `TestNoRequestWithoutTheTokenIsServed`,
+  `TestTheTokenIsAcceptedFromTheCookieOrTheHeader` and `TestTheWebsocketNeedsTheTokenAndThePagesOrigin`.
+- The link's `?token=` becomes a cookie: `HttpOnly`, `SameSite=Lax` (finding 1), `Path=/`, and named after
+  the port so that two apps don't replace each other's cookie. A redirect then takes the token out of
+  the address bar and the history. Answers carry `Referrer-Policy: no-referrer`. Test:
+  `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`.
+- The token is new at every start (32 random bytes). It reaches the server process in an environment
+  variable, which the server unsets at once. It is stored only in the state folder: in `server.json`,
+  and in `open.html`, the page the browser opens (below). Both files are 0600.
+  Tests: `TestStateRoundTripIsPrivateToTheUser`, `TestTheEnvironmentDropsAnotherTerminalsVariables`
+  and `TestChildEnvKeepsOnlyForgesCLISettings`.
+- The token never appears on a command line. `forge dash open` gives the browser a page in the state
+  folder (0600) that sends it on to the link, and never the link itself. Tests:
+  `TestTheBrowserGetsAPrivatePageNotTheLink`, and
+  `test_the_token_stays_out_of_logs_and_process_lists_and_the_data_server_wants_its_own` in
+  `tests/test_dash.py`, which reads `ps` while the app runs.
+
+### `Origin`, `Host` and requests from other pages
+
+- `Host` must be `127.0.0.1` or `localhost`, on any port, which stops DNS rebinding. Test:
+  `TestOnlyLocalHostNamesAreServed`.
+- An `Origin` header, when sent, must be the app's own. Fetch metadata (`Sec-Fetch-Site`) must be
+  `same-origin` or `none`. The one exception is a plain navigation to a page, which is never allowed
+  for `/app/` or `/api/`. The websocket library checks the origin a second time. Test:
+  `TestRequestsFromOtherPagesAreRefused`.
+- Anything but `GET` and `HEAD` must be `application/json`, which no HTML form and no "simple" request
+  can send. The app sends no CORS headers, so a preflight from another origin fails. Test:
+  `TestWritesMustBeJSON`.
+- Every answer carries a Content-Security-Policy (this origin only, no inline script), `X-Frame-Options:
+  DENY` with `frame-ancestors 'none'`, `nosniff`, COOP and CORP `same-origin`, and `no-store`. Test:
+  `TestEveryAnswerCarriesThePolicyHeaders`. `npm run build` fails if the page would load anything
+  from another host.
+
+### The allowed commands, and no argument becoming a second command
+
+- The page cannot name a program. It sends a command *kind* from a fixed list (`internal/command`:
+  `kinds.go`, `library.go`, `plans.go`, `harness.go`). The runner builds the argument list and runs
+  it without a shell, and the dialog shows that same list, quoted, before anything runs. Unknown
+  fields are refused. Every value is checked for type, length, pattern or membership in a list, and
+  a value that starts with `-` is refused or sent as `--name=value`. Free text (answers, steer
+  messages, goals) goes on stdin. A delete runs only after its own dry run, with the same choices.
+  Tests: `TestACommandRequestIsChecked`, `TestACommandIsShownThenRunOnConfirm` and the `internal/command`
+  tests for each kind.
+- The only shell lines are the harness installers that pipe a vendor's script to `sh`, as each vendor
+  documents. They come from the catalogue compiled into the binary, never from a request or the
+  network. The dialog shows the line, and nothing runs before the user confirms it.
+- On Windows, forge runs through Git Bash, whose runtime expands wildcards in arguments
+  (finding 4).
+
+### Who may open a terminal, and read-only mode
+
+- A terminal runs any program the page asks for, so any token holder can open one. That is the
+  feature, and it is why the token is guarded as above.
+- Read-only mode opens no terminal and no harness session, and refuses every command. That holds for
+  the `--read-only` flag and for the `app.read-only` setting, which is read again at each request.
+  While the setting is on, an open terminal keeps running but takes no input. Tests:
+  `TestReadOnlyOpensNoTerminal`, `TestReadOnlyRefusesARunSentStraightToTheServer`,
+  `TestTheReadOnlySettingRefusesEveryChangeWhileItIsOn`,
+  `TestTheReadOnlySettingStopsTheInputOfAnOpenTerminal`, `TestTheReadOnlySettingRefusesSessionsWhileItIsOn`
+  and `test_the_read_only_setting_reaches_every_change`.
+- The flag is the boundary. A token holder can turn the setting off again, because the setting is a
+  guard against mistakes, not against the token.
+
+### The data server is reached only through the app
+
+- The page reads forge's data only through `/api/`. The app passes `GET` and `HEAD` there to the data
+  server, and refuses every other method (405). It drops the cookie, its own token, `Origin` and
+  `Referer`, and adds the data server's token. Test: `TestTheAPIGoesToTheDataServer`.
+- The data server now takes no write from anyone (finding 2), and answers nothing but `/api/health`
+  without its token (finding 3). Tests: `TestTheRealForgeUIListsRegisteredRuns`,
+  `test_a_given_token_guards_the_reads_too` and the `tests/test_dash.py` test above.
+
+### Nothing secret in logs
+
+- The request log (`--log-requests`, off by default) has the method, the path, the status and the
+  time. It never has the query, the cookie or the header. Test: `TestTheRequestLogHoldsNoToken`.
+- `server.log` holds what the server prints. Its start line never carries the token. The link is
+  printed only by `serve` started by hand, which makes its own token. The `tests/test_dash.py` test
+  above reads it.
+- The command log (`commands.jsonl`) holds each command's kind, run, task, line, state, exit code and
+  time. A line can hold what the user typed into an argument (a reason, a handoff note). It is the
+  user's own text, in a 0600 file.
+- Every file the app writes in its state and settings folders is 0600, and those folders are created
+  0700.
+
+### Dependencies
+
+- `npm audit`, on 2026-12-17: no known vulnerability in the 305 packages of `dash/web`, development
+  tools included.
+- `govulncheck` could not run where this review was written, because its database host was not
+  reachable. CI now runs it on every change to `dash/`, with the newest Go, since the binary ships Go's
+  standard library. The same job runs `npm audit` on the packages the page ships (the
+  `Dependencies` job in `.github/workflows/dash.yml`).
+- The release binaries (#299) are built with the newest Go, not the minimum in `go.mod`.
+
+## Findings
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 1 | `forge dash open` gives the browser a local page that sends it on to the link. Chrome withholds a `SameSite=Strict` cookie on the redirect of a navigation that a local file started, so the app showed its "open the dashboard with the link" refusal instead of the page. Found by opening that page in headless Chrome. | High (the usual way to open the app failed) | **Fixed.** The cookie is `SameSite=Lax`. That adds only top-level `GET` navigations from other sites, which the checks above refuse for `/app/` and `/api/`, and which read nothing back. | `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`. The end-to-end pass (#347) opens the app through that page in a real browser. |
+| 2 | The data server took writes unless the app was read-only, though the app never uses them: its changes go through forge commands. Anything that could reach its port could try them. | High | **Fixed.** The app always starts it with `--read-only`. | `TestTheRealForgeUIListsRegisteredRuns` (a write is 405) |
+| 3 | The data server answered reads without a token, as forge-ui does. While the app ran, another user of the machine could read every run's prompts, diffs and transcripts from its port. | Medium | **Fixed.** forge-ui takes a token from `FORGE_UI_TOKEN`, in the environment and never on a command line, and then answers only `/api/health` without it. The app makes a token for each start and sends it with each read. | forge-ui: `test_a_given_token_guards_the_reads_too`, `test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment`, `test_a_malformed_token_is_exit_2`. App: `TestTheAPIGoesToTheDataServer`, `TestHTTPFetchReadsTheDataServer`, `TestTheRealForgeUIListsRegisteredRuns`, `tests/test_dash.py` |
+| 4 | On Windows, forge runs through Git Bash. Its MSYS2 runtime expands `*`, `?` and `[...]` in any argument that Go passes without quotes (one with no space), so a value such as `fix*` could reach forge as the names of files. This is no second command, but it is not the argument the dialog showed. | Low | **Fixed.** forge's commands and reads run with `MSYS=noglob`, keeping the user's other `MSYS` options. | `TestProgramEnvTurnsGitBashGlobbingOffOnWindowsOnly`, and `TestGitBashGetsWildcardsAsTheyWereSent` with the real Git Bash on Windows CI |
+| 5 | Browsers send a cookie to every port of a host, so the app's cookie also goes to any other server on `127.0.0.1` that the user opens in the same browser. A server run by another user of the machine would get the token. | Low (it needs another user, their server and the user's visit) | **Filed:** #355, with two designs | |
+| 6 | No `govulncheck` in CI, and CI builds with the oldest Go that `go.mod` allows. | Low | **Fixed** for CI (the `Dependencies` job). The release workflow builds with the newest Go (#299). | The CI job itself |
+
+## Accepted, by design
+
+- A token holder can do what the user can do: open a terminal, install a harness, delete a run. The
+  token is guarded so that no one else holds it.
+- Harness installers pipe a vendor's script to a shell, as the vendor documents. The line is shown
+  before it runs, and comes only from the compiled catalogue.
+- The development mode (`serve --dev URL`) allows inline scripts, which the Vite dev server injects,
+  and proxies the page from that URL. It is for working on the app, and the launcher never uses it.
+- `POST /app/shutdown` stops the app for any token holder.
+
+## Running the checks again
+
+```
+cd dash && go test -race ./...                       # the Go tests named above
+cd dash/web && npm run check && npm audit            # the page's tests, licences and audit
+cd ui && python3 -m unittest tests.test_server       # forge-ui's token tests
+cd tests && python3 -m unittest test_dash            # the app's binary: logs, ps, the data server
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...  # in dash/, where vuln.go.dev is reachable
+```

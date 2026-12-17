@@ -330,7 +330,7 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New(Config{Python: []string{python}, Root: root, Registry: filepath.Join(config, "forge", "runs"), ReadOnly: true, Env: env,
+	s := New(Config{Python: []string{python}, Root: root, Registry: filepath.Join(config, "forge", "runs"), Env: env,
 		HealthEvery: 200 * time.Millisecond, StartWait: 20 * time.Second}, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -344,7 +344,21 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 	if build, _ := BuildID(root); st.Build != build {
 		t.Fatalf("forge-ui reports build %s, the checkout is %s", st.Build, build)
 	}
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/runs", st.Port))
+	// Without the app's token forge-ui answers nothing but its health: another user of the machine can
+	// reach a loopback port. And it takes no write from anyone: the app changes runs through forge.
+	address := fmt.Sprintf("http://127.0.0.1:%d", st.Port)
+	if refused, err := http.Get(address + "/api/runs"); err != nil || refused.StatusCode != http.StatusForbidden {
+		t.Fatalf("a read without the token: %v %v", refused.StatusCode, err)
+	}
+	write, _ := http.NewRequest(http.MethodPost, address+"/api/runs/0123456789ab/control/drain", strings.NewReader("{}"))
+	write.Header.Set(TokenHeader, s.Token())
+	write.Header.Set("Content-Type", "application/json")
+	if refused, err := http.DefaultClient.Do(write); err != nil || refused.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("a write with the token: %v %v", refused.StatusCode, err)
+	}
+	read, _ := http.NewRequest(http.MethodGet, address+"/api/runs", nil)
+	read.Header.Set(TokenHeader, s.Token())
+	resp, err := http.DefaultClient.Do(read)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -455,6 +455,10 @@ when one is sent, as JSON of at most 64 KiB, or it is refused before any CLI run
 CORS headers. One write per run at a time (`409 busy`). `--read-only` or `FORGE_UI_READONLY=1`
 turns all of it off: no token is issued, every change is a 405, and the controls say the page cannot change the run. The summaries switches and the answer boxes are not shown either.
 `forge ui open` never reuses a server running in the other mode.
+A program that starts the server for its own use can give it a token in `FORGE_UI_TOKEN` (32 to 256
+letters, digits, `-` or `_`, never on the command line): the server takes that token as its own and
+then answers nothing but `/api/health` without it in `X-Forge-UI-Token`, reads included, so it serves
+its API and not its page. The dashboard app starts its data server this way, and read-only.
 
 ## Layout of the code
 

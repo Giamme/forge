@@ -17,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/prefs"
 )
 
@@ -151,7 +152,7 @@ func TestTheLinksTokenBecomesACookieAndLeavesTheAddress(t *testing.T) {
 	}
 	cookies := response.Cookies()
 	if len(cookies) != 1 || cookies[0].Name != CookieName(f.port) || cookies[0].Value != token ||
-		!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Path != "/" {
+		!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].Path != "/" {
 		t.Fatalf("cookie %+v", cookies)
 	}
 	if bad := f.do(t, "GET", "/?token=nope", nil, ""); bad.StatusCode != http.StatusUnauthorized || len(bad.Cookies()) != 0 {
@@ -272,7 +273,8 @@ func TestABinaryWithoutTheFrontEndSaysHowToBuildIt(t *testing.T) {
 }
 
 func TestTheAPIGoesToTheDataServer(t *testing.T) {
-	f := newFixture(t, nil)
+	const dataToken = "the-data-servers-own-token-0123456789abcdef"
+	f := newFixture(t, nil, func(o *Options) { o.DataToken = dataToken })
 	auth := map[string]string{TokenHeader: token}
 	if response := f.do(t, "GET", "/api/runs", auth, ""); response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("with the data server down: %d, want 503", response.StatusCode)
@@ -287,7 +289,8 @@ func TestTheAPIGoesToTheDataServer(t *testing.T) {
 	defer data.Close()
 	dataPort, _ := strconv.Atoi(strings.TrimPrefix(data.URL, "http://127.0.0.1:"))
 	f.data = func() (int, bool) { return dataPort, true }
-	response := f.do(t, "GET", "/api/runs?x=1", map[string]string{"Cookie": f.cookie()}, "")
+	// The page's own guess at the data server's token is dropped: the app sends its own.
+	response := f.do(t, "GET", "/api/runs?x=1", map[string]string{"Cookie": f.cookie(), dataserver.TokenHeader: "guess"}, "")
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != 200 || string(body) != `{"runs": []}` {
 		t.Fatalf("%d %q", response.StatusCode, body)
@@ -295,6 +298,9 @@ func TestTheAPIGoesToTheDataServer(t *testing.T) {
 	if seen.URL.Path != "/api/runs" || seen.URL.RawQuery != "x=1" || seen.Header.Get("Cookie") != "" ||
 		seen.Header.Get(TokenHeader) != "" || !strings.HasPrefix(seen.Host, "127.0.0.1:") {
 		t.Fatalf("the data server got %s %s?%s host %s cookie %q", seen.Method, seen.URL.Path, seen.URL.RawQuery, seen.Host, seen.Header.Get("Cookie"))
+	}
+	if sent := seen.Header.Values(dataserver.TokenHeader); len(sent) != 1 || sent[0] != dataToken {
+		t.Fatalf("the data server got the token %q, want the app's", sent)
 	}
 	if csp := response.Header.Get("Content-Security-Policy"); strings.Contains(csp, "default-src 'none'") {
 		t.Fatalf("the data server's CSP replaced the app's: %q", csp)

@@ -144,8 +144,8 @@ class ServerTestCase(TempCase):
         self.catalog = reader.Catalog(roots=[FIXTURES], registry=False)
         self.server = self.start(self.catalog)
 
-    def start(self, catalog, quiet=True, static_dir=None):
-        server = make_server(catalog, port=0, static_dir=static_dir or self.static, quiet=quiet)
+    def start(self, catalog, quiet=True, static_dir=None, token=None):
+        server = make_server(catalog, port=0, static_dir=static_dir or self.static, quiet=quiet, token=token)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         thread.start()
         self.addCleanup(self.stop, server, thread)
@@ -371,6 +371,27 @@ class RoutesTests(ServerTestCase):
                 status, _, body = self.request(method, path, headers={'Host': host})
                 self.assertEqual((status, json.loads(body)), (403, {'error': 'forbidden'}), (host, path))
 
+    def test_a_given_token_guards_the_reads_too(self):
+        # The dashboard app starts forge-ui with FORGE_UI_TOKEN: another user of the machine can reach a
+        # loopback port, so nothing but /api/health answers without the token.
+        token = 't' * 43
+        server = self.start(self.catalog, token=token)
+        self.assertEqual(server.token, token)
+        for path in ['/api/runs', '/', '/app.js', '/api/runs/0123456789ab']:
+            for headers in [{}, {'X-Forge-UI-Token': 'x' * 43}, {'X-Forge-UI-Token': token + 'x'}]:
+                status, _, body = self.request('GET', path, server=server, headers=headers)
+                self.assertEqual((status, json.loads(body)), (403, {'error': 'forbidden'}), (path, headers))
+        status, _, body = self.request('HEAD', '/api/runs', server=server)
+        self.assertEqual((status, body), (403, b''))
+        status, _, body = self.request('GET', '/api/runs', server=server, headers={'X-Forge-UI-Token': token})
+        self.assertEqual(status, 200)
+        self.assertIn('runs', json.loads(body))
+        status, _, body = self.request('GET', '/api/health', server=server)
+        self.assertEqual((status, json.loads(body)['app']), (200, 'forge-ui'))
+        # Started without one, as `forge ui open` starts it, the reads stay open to its own page.
+        status, _, _ = self.request('GET', '/api/runs')
+        self.assertEqual(status, 200)
+
     def test_http10_request_without_host_is_served(self):
         with socket.create_connection(('127.0.0.1', self.server.server_address[1]), timeout=10) as sock:
             sock.sendall(b'GET /api/runs HTTP/1.0\r\n\r\n')
@@ -461,6 +482,22 @@ class MainTests(TempCase):
         self.assertEqual((code, out), (2, ''))
         self.assertIn(str(port), err)
         self.assertIn('--port', err)
+
+    def test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment(self):
+        token = 'k' * 40
+        with patch.dict(os.environ, {'FORGE_UI_TOKEN': token}), self.serve_once_then_ctrl_c(), \
+                patch('forge_ui.__main__.make_server', wraps=make_server) as made:
+            code, _, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+            self.assertNotIn('FORGE_UI_TOKEN', os.environ)  # nothing the server starts inherits it
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(made.call_args.kwargs['token'], token)
+
+    def test_a_malformed_token_is_exit_2(self):
+        for bad in ['short', 'has space' + 'x' * 40, '\u00e9' * 40]:
+            with patch.dict(os.environ, {'FORGE_UI_TOKEN': bad}):
+                code, out, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+            self.assertEqual((code, out), (2, ''), bad)
+            self.assertIn('FORGE_UI_TOKEN', err)
 
     def test_starts_prints_the_url_and_exits_0_on_ctrl_c(self):
         with self.serve_once_then_ctrl_c():

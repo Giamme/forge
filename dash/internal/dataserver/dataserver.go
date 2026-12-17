@@ -9,7 +9,9 @@ package dataserver
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -44,8 +46,11 @@ type Config struct {
 	Python   []string // the interpreter, e.g. ["/usr/bin/python3"]
 	Root     string   // the forge checkout or package
 	Registry string   // forge's run registry, so the app lists the runs `forge ui open` lists
-	ReadOnly bool     // pass --read-only: the server answers no write
 	Env      []string // the environment to start from; FORGE_* names are filtered (see ForgeEnv)
+	// Token goes to forge-ui in FORGE_UI_TOKEN, never on its command line, which every user of the
+	// machine can read. forge-ui then answers nothing but /api/health without it (TokenHeader), reads
+	// included. New makes one when it is empty.
+	Token string
 
 	// IdleExit makes the server exit by itself after that many seconds without a request. The health
 	// check asks every HealthEvery, so this only fires when the app died without stopping it.
@@ -114,9 +119,17 @@ type Supervisor struct {
 	status Status
 }
 
+// TokenHeader carries the data server's token on every request the app sends it.
+const TokenHeader = "X-Forge-UI-Token"
+
 // New returns a supervisor; Run starts it. onChange, when not nil, is called with every new status.
 func New(cfg Config, onChange func(Status)) *Supervisor {
 	cfg.defaults()
+	if cfg.Token == "" {
+		buf := make([]byte, 32)
+		_, _ = rand.Read(buf) // never fails (Go 1.24)
+		cfg.Token = base64.RawURLEncoding.EncodeToString(buf)
+	}
 	s := &Supervisor{cfg: cfg, onChange: onChange}
 	s.status = Status{State: Starting, Since: now()}
 	return s
@@ -134,6 +147,11 @@ func (s *Supervisor) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.status
+}
+
+// Token is what every request to the data server carries in TokenHeader; empty when there is none.
+func (s *Supervisor) Token() string {
+	return s.cfg.Token
 }
 
 // Target is the port the data server answers on, when it is up.
@@ -245,22 +263,20 @@ var listening = regexp.MustCompile(`^forge-ui on http://127\.0\.0\.1:(\d+)/`)
 // first argument is the folder that holds forge_ui.
 const bootstrap = "import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_ui.__main__ import main; sys.exit(main(sys.argv[1:]))"
 
-// Command is the argv that starts the data server.
+// Command is the argv that starts the data server. It is always --read-only: the app's changes go
+// through forge commands, never through the data server's write routes, so none answers, whoever asks.
 func (c Config) Command() []string {
 	argv := append([]string{}, c.Python...)
-	argv = append(argv, "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
-		"--port", "0", "--quiet", "--registry-dir", c.Registry, "--idle-exit", strconv.Itoa(c.IdleExit))
-	if c.ReadOnly {
-		argv = append(argv, "--read-only")
-	}
-	return argv
+	return append(argv, "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
+		"--port", "0", "--quiet", "--registry-dir", c.Registry, "--idle-exit", strconv.Itoa(c.IdleExit),
+		"--read-only")
 }
 
 func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	argv := s.cfg.Command()
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = filepath.Join(s.cfg.Root, "ui")
-	cmd.Env = ForgeEnv(s.cfg.Env)
+	cmd.Env = append(ForgeEnv(s.cfg.Env), "FORGE_UI_TOKEN="+s.cfg.Token)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

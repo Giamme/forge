@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/notify"
@@ -51,13 +52,15 @@ type Options struct {
 	LogRequests bool
 	Logger      *log.Logger
 
-	Health   func() any         // GET /app/health
-	Status   func() any         // GET /app/status
-	Data     func() (int, bool) // the data server's port, and whether it is up, for /api/
-	Shutdown func()             // POST /app/shutdown
-	Hub      *Hub
-	Prefs    *prefs.Store     // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
-	OnPref   func(key string) // told each setting the page changed, once it is saved
+	Health func() any         // GET /app/health
+	Status func() any         // GET /app/status
+	Data   func() (int, bool) // the data server's port, and whether it is up, for /api/
+	// DataToken goes with every request passed to the data server (dataserver.TokenHeader).
+	DataToken string
+	Shutdown  func() // POST /app/shutdown
+	Hub       *Hub
+	Prefs     *prefs.Store     // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
+	OnPref    func(key string) // told each setting the page changed, once it is saved
 	// Terminals serves /app/terminals (terminals.go); the app publishes its list on the "terminals" topic.
 	Terminals *term.Manager
 	// Commands serves /app/commands (commands.go): every change the app makes. CommandLog is its log.
@@ -273,6 +276,11 @@ func (s *Server) equal(sent string) bool {
 
 // exchange turns ?token= into the cookie and sends the browser on to the same address without it, so
 // the token leaves the address bar and the history.
+//
+// The cookie is SameSite=Lax, not Strict: `forge dash open` gives the browser a file that sends it on to
+// the link, and a browser withholds a Strict cookie on the redirect of a navigation a file started, so
+// the page would be refused. Lax adds only top-level GET navigations from other sites, which checks
+// refuses for /app/ and /api/ and which read nothing back for a page.
 func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 	if !s.equal(r.URL.Query().Get("token")) {
 		refuse(w, r, http.StatusUnauthorized, "This link is not valid any more: run `forge dash open` for a new one.")
@@ -283,7 +291,7 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 		Value:    s.opts.Token,
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 	})
 	query := r.URL.Query()
 	query.Del("token")
@@ -413,6 +421,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			out.Out.Header.Del(TokenHeader)
 			out.Out.Header.Del("Origin")
 			out.Out.Header.Del("Referer")
+			out.Out.Header.Del(dataserver.TokenHeader) // the page never has it: only the app sends it
+			if s.opts.DataToken != "" {
+				out.Out.Header.Set(dataserver.TokenHeader, s.opts.DataToken)
+			}
 		},
 		Transport: dataTransport,
 		ModifyResponse: func(response *http.Response) error {

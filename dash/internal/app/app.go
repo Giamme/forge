@@ -137,7 +137,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	supervisor := dataSupervisor(cfg, found, &status, publish)
-	fetch := live.HTTPFetch(supervisor.Target)
+	fetch := live.HTTPFetch(supervisor.Target, supervisor.Token())
 	poller.Fetch = fetch
 	status.DataServer = supervisor.Status()
 	hub.Publish("status", current())
@@ -213,11 +213,12 @@ func Run(ctx context.Context, cfg Config) error {
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
 				"pid": os.Getpid(), "read_only": cfg.ReadOnly}
 		},
-		Status:   func() any { return current() },
-		Data:     supervisor.Target,
-		Shutdown: stop,
-		Hub:      hub,
-		Prefs:    settings,
+		Status:    func() any { return current() },
+		Data:      supervisor.Target,
+		DataToken: supervisor.Token(),
+		Shutdown:  stop,
+		Hub:       hub,
+		Prefs:     settings,
 		OnPref: func(key string) {
 			if key == ReadOnlySetting {
 				// Every page shows the mode it is in now: the status, the terminals, the harnesses.
@@ -329,7 +330,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
+		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch},
 	}
@@ -448,7 +449,7 @@ func newForgeReader(found forgefind.Result) (forgeReader, bool) {
 		return forgeReader{}, false
 	}
 	program, _ := command.Program(found.Root, runtime.GOOS, exec.LookPath, os.Getenv)
-	return forgeReader{program: program, env: dataserver.ForgeEnv(os.Environ())}, true
+	return forgeReader{program: program, env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS)}, true
 }
 
 // read runs `forge ARGS...` and answers what it printed on its standard output, and how it exited.
@@ -595,7 +596,6 @@ func dataSupervisor(cfg Config, found forgefind.Result, status *Status, publish 
 		Python:   python.Command,
 		Root:     found.Root,
 		Registry: registry,
-		ReadOnly: cfg.ReadOnly,
 		Env:      os.Environ(),
 	}, publish)
 }

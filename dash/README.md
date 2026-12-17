@@ -37,7 +37,9 @@ forge dash stop              # stop it and everything it started; exit 0 when no
   link. Its log is `server.log` beside it.
 - **Local only.** The server listens on `127.0.0.1`. The link carries a per-launch token that becomes
   a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
-  nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it).
+  nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
+  data server takes no write and answers only the app, with a token of its own. See
+  [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 - **forge's data comes from forge.** The app finds forge (the checkout that ran `forge dash`, else
   the usual places), starts forge-ui's JSON server headless with Python, restarts it if it dies, and
   passes `/api/...` through to it. Changes go through `forge` commands. Nothing of forge is rewritten

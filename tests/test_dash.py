@@ -162,6 +162,43 @@ class DashAppTests(unittest.TestCase):
         self.assertEqual(self.dash('status').returncode, 1)
         self.assertEqual(self.dash('stop').returncode, 0)  # nothing running: still 0
 
+    def test_the_token_stays_out_of_logs_and_process_lists_and_the_data_server_wants_its_own(self):
+        opened = self.dash('open', '--no-browser')
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        link = urllib.parse.urlsplit(re.search(r'http://\S+', opened.stdout).group(0))
+        token = urllib.parse.parse_qs(link.query)['token'][0]
+        log = (self.tmp / 'state' / 'forge' / 'dash' / 'server.log').read_text(encoding='utf-8', errors='replace')
+        self.assertIn('forge-dash on http://127.0.0.1:', log)
+        self.assertNotIn(token, log)
+        if shutil.which('ps'):
+            listed = subprocess.run(['ps', '-eo', 'args'], capture_output=True, text=True).stdout
+            self.assertNotIn(token, listed, 'a process shows the token in its arguments')
+
+        base = '%s://%s' % (link.scheme, link.netloc)
+        status = {}
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            request = urllib.request.Request(base + '/app/status', headers={'X-Forge-Dash-Token': token})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                status = json.loads(response.read())
+            if status['data_server']['state'] in ('up', 'down', 'no-forge', 'no-python'):
+                break
+            time.sleep(0.2)
+        if status['data_server']['state'] != 'up':
+            self.skipTest('the data server is not up here: %s' % status['data_server'])
+        data = 'http://127.0.0.1:%d' % status['data_server']['port']
+        # Another user of the machine can reach a loopback port: forge-ui answers it nothing but its health.
+        for path in ('/api/runs', '/'):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(data + path, timeout=10)
+            self.assertEqual(refused.exception.code, 403, path)
+        with urllib.request.urlopen(data + '/api/health', timeout=10) as response:
+            self.assertFalse(json.loads(response.read())['controls'])  # and it takes no write at all
+        # The page still reads through the app.
+        request = urllib.request.Request(base + '/api/runs', headers={'X-Forge-Dash-Token': token})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            self.assertIn('runs', json.loads(response.read()))
+
     def test_the_read_only_setting_reaches_every_change(self):
         opened = self.dash('open', '--no-browser')
         self.assertEqual(opened.returncode, 0, opened.stderr)

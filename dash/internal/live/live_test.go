@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/dataserver"
 )
 
 func decode(t *testing.T, text string) any {
@@ -295,6 +297,10 @@ func TestFailuresBackOffAndNamesAreChecked(t *testing.T) {
 
 func TestHTTPFetchReadsTheDataServer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(dataserver.TokenHeader) != "data-token" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		if r.URL.Path == "/api/runs" {
 			_, _ = w.Write([]byte(`{"runs":[]}`))
 			return
@@ -305,7 +311,7 @@ func TestHTTPFetchReadsTheDataServer(t *testing.T) {
 	address, _ := url.Parse(server.URL)
 	port, _ := strconv.Atoi(address.Port())
 	up := true
-	fetch := HTTPFetch(func() (int, bool) { return port, up })
+	fetch := HTTPFetch(func() (int, bool) { return port, up }, "data-token")
 	if body, err := fetch(context.Background(), "/api/runs"); err != nil || string(body) != `{"runs":[]}` {
 		t.Fatalf("%s %v", body, err)
 	}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/dataserver"
 )
 
 // The topics a page can subscribe to for run data.
@@ -314,8 +316,9 @@ func working(value any) bool {
 	return status == "RUNNING"
 }
 
-// HTTPFetch reads a path from the data server that data reports (its port, and whether it is up).
-func HTTPFetch(data func() (int, bool)) func(ctx context.Context, path string) ([]byte, error) {
+// HTTPFetch reads a path from the data server that data reports (its port, and whether it is up), with
+// the data server's token.
+func HTTPFetch(data func() (int, bool), token string) func(ctx context.Context, path string) ([]byte, error) {
 	client := &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConns: 4, IdleConnTimeout: 30 * time.Second}}
 	return func(ctx context.Context, path string) ([]byte, error) {
 		port, up := data()
@@ -327,6 +330,9 @@ func HTTPFetch(data func() (int, bool)) func(ctx context.Context, path string) (
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port))+path, nil)
 		if err != nil {
 			return nil, err
+		}
+		if token != "" {
+			request.Header.Set(dataserver.TokenHeader, token)
 		}
 		response, err := client.Do(request)
 		if err != nil {
