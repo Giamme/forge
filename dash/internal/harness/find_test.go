@@ -539,7 +539,8 @@ func TestHostSystemLooksInTheSharedFolders(t *testing.T) {
 // a link's target, read through the link, is still shown under ~.
 func TestTildeFollowsAHomeReachedThroughALink(t *testing.T) {
 	unixOnly(t)
-	base := t.TempDir()
+	base, err := filepath.EvalSymlinks(t.TempDir()) // on macOS, the temporary folder is itself under a link
+	must(t, err)
 	real := filepath.Join(base, "private", "home")
 	must(t, os.MkdirAll(filepath.Join(real, "old", "forge"), 0o755))
 	home := link(t, real, filepath.Join(base, "home"))
