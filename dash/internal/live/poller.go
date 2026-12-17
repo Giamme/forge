@@ -311,7 +311,7 @@ func HTTPFetch(data func() (int, bool)) func(ctx context.Context, path string) (
 	return func(ctx context.Context, path string) ([]byte, error) {
 		port, up := data()
 		if !up {
-			return nil, errDown
+			return nil, ErrDown
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
@@ -338,4 +338,5 @@ func HTTPFetch(data func() (int, bool)) func(ctx context.Context, path string) (
 	}
 }
 
-var errDown = errors.New("the data server is not running")
+// ErrDown is what HTTPFetch answers while the data server is not running.
+var ErrDown = errors.New("the data server is not running")

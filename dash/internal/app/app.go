@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/buildinfo"
+	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/live"
@@ -98,7 +101,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	supervisor := dataSupervisor(cfg, found, &status, publish)
-	poller.Fetch = live.HTTPFetch(supervisor.Target)
+	fetch := live.HTTPFetch(supervisor.Target)
+	poller.Fetch = fetch
 	status.DataServer = supervisor.Status()
 	hub.Publish("status", status)
 	hub.Hello = func() any {
@@ -120,6 +124,10 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 	hub.Publish("terminals", server.Terminals(terminals))
 
+	// Every change the app makes is a forge command the user saw first.
+	commandLog, commands := commandRunner(cfg, found, home, hub, fetch)
+	hub.Publish(command.RecentTopic, commandLog.Recent())
+
 	listener, err := server.Listen(cfg.Port)
 	if err != nil {
 		return fmt.Errorf("cannot listen on %s: %w", server.Host, err)
@@ -137,12 +145,14 @@ func Run(ctx context.Context, cfg Config) error {
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
 				"pid": os.Getpid(), "read_only": cfg.ReadOnly}
 		},
-		Status:    func() any { return current() },
-		Data:      supervisor.Target,
-		Shutdown:  stop,
-		Hub:       hub,
-		Prefs:     settings,
-		Terminals: terminals,
+		Status:     func() any { return current() },
+		Data:       supervisor.Target,
+		Shutdown:   stop,
+		Hub:        hub,
+		Prefs:      settings,
+		Terminals:  terminals,
+		Commands:   commands,
+		CommandLog: commandLog,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -178,6 +188,7 @@ func Run(ctx context.Context, cfg Config) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	terminals.CloseAll() // every process the terminals started, before the pages are told the app stops
+	commands.Close()     // and the commands still running
 	hub.Close()
 	_ = httpServer.Shutdown(shutdown)
 	running.Wait() // the data server is stopped
@@ -201,6 +212,66 @@ func openPrefs(path string, logger *log.Logger) (*prefs.Store, error) {
 		logger.Print(note)
 	}
 	return store, nil
+}
+
+// commandRunner is the runner of the app's forge commands, and its log in the state folder.
+func commandRunner(cfg Config, found forgefind.Result, home string, hub *server.Hub,
+	fetch func(context.Context, string) ([]byte, error)) (*command.Log, *command.Runner) {
+	stateDir := cfg.StateDir
+	if stateDir == "" {
+		stateDir, _ = paths.StateDir()
+	}
+	logPath := ""
+	if stateDir != "" {
+		logPath = filepath.Join(stateDir, "commands.jsonl")
+	}
+	commandLog := command.OpenLog(logPath)
+	opts := command.Options{
+		Env: dataserver.ForgeEnv(os.Environ()), Dir: home, ReadOnly: cfg.ReadOnly, Locate: locateRun(fetch),
+		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog,
+	}
+	switch found.State {
+	case forgefind.Found:
+		opts.Program, opts.Shown = command.Program(found.Root, runtime.GOOS, exec.LookPath, os.Getenv)
+	case forgefind.TooOld:
+		opts.Unavailable = fmt.Sprintf("forge %s is older than %s, the oldest this app supports", found.Version, found.MinVersion)
+	default:
+		opts.Unavailable = "forge was not found"
+	}
+	return commandLog, command.New(opts)
+}
+
+// locateRun finds a run's folder in forge's run list, as forge-ui reads it.
+func locateRun(fetch func(context.Context, string) ([]byte, error)) func(context.Context, string) (command.Run, error) {
+	return func(ctx context.Context, key string) (command.Run, error) {
+		body, err := fetch(ctx, "/api/runs")
+		if errors.Is(err, live.ErrDown) {
+			return command.Run{}, command.ErrNoData
+		}
+		if err != nil {
+			return command.Run{}, fmt.Errorf("cannot read forge's run list: %w", err)
+		}
+		var list struct {
+			Runs []struct {
+				Key  string `json:"key"`
+				Path string `json:"path"`
+				Kind string `json:"kind"`
+			} `json:"runs"`
+		}
+		if err := json.Unmarshal(body, &list); err != nil {
+			return command.Run{}, fmt.Errorf("cannot read forge's run list: %w", err)
+		}
+		for _, run := range list.Runs {
+			if run.Key != key {
+				continue
+			}
+			if !filepath.IsAbs(run.Path) {
+				return command.Run{}, fmt.Errorf("forge lists run %s without its folder", key)
+			}
+			return command.Run{Key: run.Key, Dir: run.Path, Kind: run.Kind}, nil
+		}
+		return command.Run{}, command.ErrNoRun
+	}
 }
 
 // dataSupervisor is the data server for the forge found, or a supervisor that says why there is none.

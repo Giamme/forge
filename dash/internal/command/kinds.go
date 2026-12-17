@@ -1,0 +1,506 @@
+package command
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// The requests the page can send: {"kind": "...", "run": "<key>", ...the kind's fields}. Each kind is
+// one forge command, built as forge-ui's write routes build it (ui/forge_ui/control.py) with the actor
+// `ui`, so control.log and the dataset record that the change came from the app. Only shapes and types
+// are checked here: whether a key exists, a value is in range or a spec runs is forge's to say, and the
+// dialog shows what it said.
+//
+//	control.set     key, value, task?           forge control set PLAN KEY VALUE [--task ID]
+//	control.drain                               forge control drain PLAN
+//	control.resume                              forge control resume PLAN
+//	control.stop    now?                        forge control stop PLAN [--now]
+//	control.models  tier, dwarf?, qa?           forge control models PLAN TIER [--dwarf SPECS] [--qa SPECS]
+//	control.agents  tier, dwarf?, qa?           forge control agents PLAN TIER [--dwarf NAME] [--qa NAME]
+//	control.agent   task, agent, role?          forge control agent PLAN ID NAME [--role R]
+//	control.skills  task, force?, drop?,        forge control skills PLAN ID +S =S --block=S [--role R] [--clear]
+//	                block?, role?, clear?
+//	control.pin     task, spec                  forge control pin PLAN ID SPEC
+//	control.unpin   task                        forge control unpin PLAN ID
+//	control.retry   task, dwarf?                forge control retry PLAN ID [--dwarf SPEC]
+//	control.answer  task, text                  forge control retry PLAN ID --answer-file -   (the text on stdin)
+//	control.decide  task, reason, choice|dwarf  forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
+//	control.accept  task, reason                forge control accept PLAN ID --reason=TEXT --approved
+//	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
+//	control.done    task, evidence              forge control done PLAN ID --evidence=TEXT   (an external step)
+//	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
+//	                worktrees?, branches?
+//	handoff.note    text                        forge handoff note RUN_DIR TEXT
+//
+// Every control command but these ends with `--actor ui`; so does handoff.note. A delete (runs.rm
+// without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
+
+const (
+	controlTimeout = 2 * time.Minute  // forge-ui allows 60 s; a pin's model check alone can take that long
+	deleteTimeout  = 15 * time.Minute // forge-ui's DELETE_TIMEOUT_S: worktrees, branches and the archive
+	noteTimeout    = time.Minute
+)
+
+// The limits forge-ui and forge put on the values (control.py, forge-control.py, forge-handoff.py).
+const (
+	maxField   = 256  // an argv value: a key, a value, a spec, a name
+	maxMessage = 8000 // an answer, a steer message (ANSWER_MAX, STEER_MAX)
+	maxReason  = 2000 // why a decision or an accept was made
+	maxNote    = 2000 // a handoff note (NOTE_MAX)
+	maxProof   = 4000 // an external step's evidence (forge_external.EVIDENCE_MAX)
+	maxSkills  = 32
+)
+
+var (
+	runKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	taskID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	skillRef = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
+	decision = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
+	spaces   = regexp.MustCompile(`\s+`)
+)
+
+var (
+	plan    = []string{"plan"}
+	anyRun  = []string{"plan", "solo"}
+	roles   = []string{"dwarf", "qa"}
+	actorUI = []string{"--actor", "ui"}
+)
+
+// request is a request's fields. Each kind reads only its own; parse refuses any other.
+type request struct {
+	Kind      string   `json:"kind"`
+	Run       string   `json:"run"`
+	Task      string   `json:"task"`
+	Key       string   `json:"key"`
+	Value     string   `json:"value"`
+	Tier      string   `json:"tier"`
+	Dwarf     *string  `json:"dwarf"`
+	QA        *string  `json:"qa"`
+	Agent     string   `json:"agent"`
+	Role      *string  `json:"role"`
+	Spec      string   `json:"spec"`
+	Force     []string `json:"force"`
+	Drop      []string `json:"drop"`
+	Block     []string `json:"block"`
+	Clear     bool     `json:"clear"`
+	Text      string   `json:"text"`
+	Choice    *string  `json:"choice"`
+	Reason    string   `json:"reason"`
+	Evidence  string   `json:"evidence"`
+	Now       bool     `json:"now"`
+	DryRun    bool     `json:"dry_run"`
+	Archive   *bool    `json:"archive"`
+	Worktrees bool     `json:"worktrees"`
+	Branches  bool     `json:"branches"`
+}
+
+// built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
+type built struct {
+	args   []string
+	input  string
+	gate   string // the choices a delete and its dry run share
+	dryRun bool
+}
+
+type kind struct {
+	fields  []string // the fields it takes besides kind and run
+	runs    []string // the kinds of run it acts on; none: it takes no run
+	timeout time.Duration
+	build   func(q *request, run Run) (built, error)
+}
+
+var kinds = map[string]kind{
+	"control.set": {fields: []string{"key", "value", "task"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		key, err := field("key", q.Key)
+		if err != nil {
+			return built{}, err
+		}
+		value, err := field("value", q.Value)
+		if err != nil {
+			return built{}, err
+		}
+		args := []string{"control", "set", run.Dir, key, value}
+		if q.Task != "" {
+			if args, err = withTask(args, q.Task); err != nil {
+				return built{}, err
+			}
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	"control.drain":  {runs: plan, build: plain("drain")},
+	"control.resume": {runs: plan, build: plain("resume")},
+	"control.stop": {fields: []string{"now"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		args := []string{"control", "stop", run.Dir}
+		if q.Now {
+			args = append(args, "--now")
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	"control.models": {fields: []string{"tier", "dwarf", "qa"}, runs: plan, build: perTier("models")},
+	"control.agents": {fields: []string{"tier", "dwarf", "qa"}, runs: plan, build: perTier("agents")},
+	"control.agent": {fields: []string{"task", "agent", "role"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		agent, err := field("agent", q.Agent)
+		if err != nil {
+			return built{}, err
+		}
+		args := []string{"control", "agent", run.Dir, task, agent}
+		if q.Role != nil {
+			if !contains(roles, *q.Role) {
+				return built{}, invalid("role must be dwarf or qa")
+			}
+			args = append(args, "--role", *q.Role)
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	"control.skills": {fields: []string{"task", "force", "drop", "block", "role", "clear"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		// +S and =S first: the CLI takes no positional after an option. A block is --block=S, as a -S
+		// would read as an option.
+		args := []string{"control", "skills", run.Dir, task}
+		named := 0
+		for _, list := range []struct {
+			name  string
+			items []string
+			form  string
+		}{{"force", q.Force, "+%s"}, {"drop", q.Drop, "=%s"}, {"block", q.Block, "--block=%s"}} {
+			if len(list.items) > maxSkills {
+				return built{}, invalid("%s must be a list of at most %d skills", list.name, maxSkills)
+			}
+			for _, item := range list.items {
+				if !skillRef.MatchString(item) {
+					return built{}, invalid("%s holds a value that is not a skill name", list.name)
+				}
+				args = append(args, fmt.Sprintf(list.form, item))
+				named++
+			}
+		}
+		if named == 0 && !q.Clear {
+			return built{}, invalid("skills needs force, block, drop or clear")
+		}
+		if q.Role != nil {
+			if !contains(roles, *q.Role) {
+				return built{}, invalid("role must be dwarf or qa")
+			}
+			args = append(args, "--role", *q.Role)
+		}
+		if q.Clear {
+			args = append(args, "--clear")
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	"control.pin": {fields: []string{"task", "spec"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		spec, err := field("spec", q.Spec)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append([]string{"control", "pin", run.Dir, task, spec}, actorUI...)}, nil
+	}},
+	"control.unpin": {fields: []string{"task"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append([]string{"control", "unpin", run.Dir, task}, actorUI...)}, nil
+	}},
+	"control.retry": {fields: []string{"task", "dwarf"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		args := []string{"control", "retry", run.Dir, task}
+		if q.Dwarf != nil {
+			spec, err := field("dwarf", *q.Dwarf)
+			if err != nil {
+				return built{}, err
+			}
+			args = append(args, "--dwarf", spec)
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	"control.answer": {fields: []string{"task", "text"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		text, err := message(q.Text)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, actorUI...), input: text}, nil
+	}},
+	"control.decide": {fields: []string{"task", "choice", "dwarf", "reason"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		args := []string{"control", "retry", run.Dir, task}
+		switch {
+		case q.Choice != nil && q.Dwarf != nil:
+			return built{}, invalid("a decision is a choice or another dwarf, not both")
+		case q.Choice != nil:
+			if !decision.MatchString(*q.Choice) {
+				return built{}, invalid("choice must be retry=N (1 to 20) or threshold=P0 to P3")
+			}
+			args = append(args, "--decide", *q.Choice)
+		case q.Dwarf != nil:
+			spec, err := field("dwarf", *q.Dwarf)
+			if err != nil {
+				return built{}, err
+			}
+			args = append(args, "--dwarf", spec)
+		default:
+			return built{}, invalid("a decision needs a choice or a dwarf")
+		}
+		reason, err := reasonOf(q.Reason)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append(append(args, "--reason="+reason, "--approved"), actorUI...)}, nil
+	}},
+	"control.accept": {fields: []string{"task", "reason"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		reason, err := reasonOf(q.Reason)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append([]string{"control", "accept", run.Dir, task, "--reason=" + reason, "--approved"}, actorUI...)}, nil
+	}},
+	"control.steer": {fields: []string{"task", "text", "now"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		text, err := message(q.Text)
+		if err != nil {
+			return built{}, err
+		}
+		args := []string{"control", "steer", run.Dir, task, "--file", "-"}
+		if q.Now {
+			args = append(args, "--now")
+		}
+		return built{args: append(args, actorUI...), input: text}, nil
+	}},
+	"control.done": {fields: []string{"task", "evidence"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		task, err := taskOf(q)
+		if err != nil {
+			return built{}, err
+		}
+		evidence := strings.TrimSpace(spaces.ReplaceAllString(q.Evidence, " "))
+		switch {
+		case evidence == "":
+			return built{}, invalid("evidence must not be empty: a URL, a path or what was decided")
+		case utf8.RuneCountInString(evidence) > maxProof:
+			return built{}, invalid("evidence is at most %d characters", maxProof)
+		case !printable(evidence):
+			return built{}, invalid("evidence must not hold control characters")
+		}
+		return built{args: append([]string{"control", "done", run.Dir, task, "--evidence=" + evidence}, actorUI...)}, nil
+	}},
+	"runs.rm": {fields: []string{"dry_run", "archive", "worktrees", "branches"}, runs: anyRun, timeout: deleteTimeout,
+		build: func(q *request, run Run) (built, error) {
+			args := []string{"runs", "rm", run.Dir}
+			if q.DryRun {
+				args = append(args, "--dry-run")
+			} else {
+				args = append(args, "--yes") // there is no terminal to type the run's id in
+			}
+			var choices []string
+			if q.Archive != nil && !*q.Archive {
+				choices = append(choices, "--no-archive")
+			}
+			if q.Worktrees {
+				choices = append(choices, "--worktrees")
+			}
+			if q.Branches {
+				choices = append(choices, "--branches")
+			}
+			return built{args: append(args, choices...), gate: "rm " + strings.Join(choices, " "), dryRun: q.DryRun}, nil
+		}},
+	"handoff.note": {fields: []string{"text"}, runs: anyRun, timeout: noteTimeout, build: func(q *request, run Run) (built, error) {
+		note := strings.TrimSpace(spaces.ReplaceAllString(q.Text, " "))
+		switch {
+		case note == "":
+			return built{}, invalid("text must not be empty")
+		case utf8.RuneCountInString(note) > maxNote:
+			return built{}, invalid("a note is at most %d characters", maxNote)
+		case strings.HasPrefix(note, "-"):
+			return built{}, invalid("a note cannot start with -: forge would read it as an option")
+		case !printable(note):
+			return built{}, invalid("text must not hold control characters")
+		}
+		return built{args: append([]string{"handoff", "note", run.Dir, note}, actorUI...)}, nil
+	}},
+}
+
+// Kinds lists the kinds a request can name, for documentation and tests.
+func Kinds() []string {
+	names := make([]string, 0, len(kinds))
+	for name := range kinds {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// parse reads a request: a JSON object whose kind is known and whose other fields are that kind's.
+func parse(body []byte) (request, kind, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
+		return request{}, kind{}, invalid("the request must be a JSON object")
+	}
+	var name string
+	if err := json.Unmarshal(fields["kind"], &name); err != nil || name == "" {
+		return request{}, kind{}, invalid("kind must be one of %s", strings.Join(Kinds(), ", "))
+	}
+	spec, ok := kinds[name]
+	if !ok {
+		return request{}, kind{}, invalid("kind must be one of %s", strings.Join(Kinds(), ", "))
+	}
+	if spec.timeout == 0 {
+		spec.timeout = controlTimeout
+	}
+	allowed := append([]string{"kind"}, spec.fields...)
+	if len(spec.runs) > 0 {
+		allowed = append(allowed, "run")
+	}
+	var extra []string
+	for key := range fields {
+		if !contains(allowed, key) {
+			extra = append(extra, key)
+		}
+	}
+	if len(extra) > 0 {
+		sort.Strings(extra)
+		return request{}, kind{}, invalid("unknown field %q for %s", extra[0], name)
+	}
+	var q request
+	if err := json.Unmarshal(body, &q); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			return request{}, kind{}, invalid("%s has the wrong type", typeErr.Field)
+		}
+		return request{}, kind{}, invalid("the request is not valid JSON")
+	}
+	return q, spec, nil
+}
+
+func plain(action string) func(*request, Run) (built, error) {
+	return func(_ *request, run Run) (built, error) {
+		return built{args: append([]string{"control", action, run.Dir}, actorUI...)}, nil
+	}
+}
+
+// perTier builds `control models` and `control agents`: a tier and a value for one role or both.
+func perTier(action string) func(*request, Run) (built, error) {
+	return func(q *request, run Run) (built, error) {
+		tier, err := field("tier", q.Tier)
+		if err != nil {
+			return built{}, err
+		}
+		if q.Dwarf == nil && q.QA == nil {
+			return built{}, invalid("%s needs dwarf, qa or both", action)
+		}
+		args := []string{"control", action, run.Dir, tier}
+		for _, role := range []struct {
+			name  string
+			value *string
+		}{{"dwarf", q.Dwarf}, {"qa", q.QA}} {
+			if role.value == nil {
+				continue
+			}
+			value, err := field(role.name, *role.value)
+			if err != nil {
+				return built{}, err
+			}
+			args = append(args, "--"+role.name, value)
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}
+}
+
+func withTask(args []string, task string) ([]string, error) {
+	if !taskID.MatchString(task) {
+		return nil, invalid("task is not a task's id")
+	}
+	return append(args, "--task", task), nil
+}
+
+func taskOf(q *request) (string, error) {
+	if q.Task == "" {
+		return "", invalid("task is required for %s", q.Kind)
+	}
+	if !taskID.MatchString(q.Task) {
+		return "", invalid("task is not a task's id")
+	}
+	return q.Task, nil
+}
+
+// field is an argv value as forge-ui accepts one (control.py _text): not empty, at most 256
+// characters, no control character, and not starting with - (the CLI would read it as an option).
+func field(name, value string) (string, error) {
+	switch {
+	case value == "":
+		return "", invalid("%s must not be empty", name)
+	case utf8.RuneCountInString(value) > maxField || strings.HasPrefix(value, "-") || !printable(value):
+		return "", invalid("%s is not an acceptable value", name)
+	}
+	return value, nil
+}
+
+// message is an answer or a steer message (control.py _task_text): trimmed, 1 to 8,000 characters,
+// no NUL.
+func message(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	switch {
+	case strings.ContainsRune(text, 0):
+		return "", invalid("text must not contain a NUL")
+	case text == "" || utf8.RuneCountInString(text) > maxMessage:
+		return "", invalid("text must be 1 to %d characters", maxMessage)
+	}
+	return text, nil
+}
+
+// reasonOf is why a decision was made, on one line as forge records it.
+func reasonOf(text string) (string, error) {
+	reason := strings.TrimSpace(spaces.ReplaceAllString(text, " "))
+	switch {
+	case reason == "":
+		return "", invalid("reason must not be empty: forge records it with the task")
+	case utf8.RuneCountInString(reason) > maxReason:
+		return "", invalid("reason is at most %d characters", maxReason)
+	case !printable(reason):
+		return "", invalid("reason must not hold control characters")
+	}
+	return reason, nil
+}
+
+// printable: no control character (C0 and DEL), as control.py's _no_control_chars. A lone surrogate
+// cannot reach Go: JSON decoding turns it into U+FFFD.
+func printable(value string) bool {
+	for _, r := range value {
+		if r < 32 || r == 127 {
+			return false
+		}
+	}
+	return true
+}

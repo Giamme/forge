@@ -45,7 +45,7 @@ type Config struct {
 	Root     string   // the forge checkout or package
 	Registry string   // forge's run registry, so the app lists the runs `forge ui open` lists
 	ReadOnly bool     // pass --read-only: the server answers no write
-	Env      []string // the environment to start from; FORGE_* names are filtered (see childEnv)
+	Env      []string // the environment to start from; FORGE_* names are filtered (see ForgeEnv)
 
 	// IdleExit makes the server exit by itself after that many seconds without a request. The health
 	// check asks every HealthEvery, so this only fires when the app died without stopping it.
@@ -260,7 +260,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	argv := s.cfg.Command()
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = filepath.Join(s.cfg.Root, "ui")
-	cmd.Env = childEnv(s.cfg.Env)
+	cmd.Env = ForgeEnv(s.cfg.Env)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -410,7 +410,9 @@ func BuildID(root string) (string, error) {
 // data server behaves the same whatever shell started the app.
 var CLIEnvNames = []string{"FORGE_REGISTRY", "FORGE_DATA_HOME", "FORGE_DATASET"}
 
-func childEnv(env []string) []string {
+// ForgeEnv is env without the FORGE_* variables forge's commands must not see: the environment of the
+// data server and of every forge command the app runs.
+func ForgeEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")

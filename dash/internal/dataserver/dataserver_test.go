@@ -260,7 +260,7 @@ func TestFailedSupervisorsStayFailed(t *testing.T) {
 }
 
 func TestChildEnvKeepsOnlyForgesCLISettings(t *testing.T) {
-	got := childEnv([]string{"PATH=/bin", "FORGE_DASH_TOKEN=secret", "FORGE_UI_READONLY=1", "FORGE_REGISTRY=/r.tsv",
+	got := ForgeEnv([]string{"PATH=/bin", "FORGE_DASH_TOKEN=secret", "FORGE_UI_READONLY=1", "FORGE_REGISTRY=/r.tsv",
 		"FORGE_DATA_HOME=/d", "FORGE_DATASET=off", "XDG_CONFIG_HOME=/c", "forge_lower=1"})
 	want := "PATH=/bin FORGE_REGISTRY=/r.tsv FORGE_DATA_HOME=/d FORGE_DATASET=off XDG_CONFIG_HOME=/c"
 	if strings.Join(got, " ") != want {

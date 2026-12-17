@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/term"
 )
@@ -51,6 +52,9 @@ type Options struct {
 	Prefs    *prefs.Store // GET /app/prefs, PUT and DELETE /app/prefs/{key}; changes go out on the "prefs" topic
 	// Terminals serves /app/terminals (terminals.go); the app publishes its list on the "terminals" topic.
 	Terminals *term.Manager
+	// Commands serves /app/commands (commands.go): every change the app makes. CommandLog is its log.
+	Commands   *command.Runner
+	CommandLog *command.Log
 }
 
 // Server routes and guards every request.
@@ -89,6 +93,12 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
+	}
+	if opts.Commands != nil {
+		s.mux.HandleFunc("POST /app/commands", s.prepareCommand)
+		s.mux.HandleFunc("POST /app/commands/{id}/run", s.runCommand)
+		s.mux.HandleFunc("GET /app/commands/{id}", s.getCommand)
+		s.mux.HandleFunc("GET /app/commands", s.listCommands)
 	}
 	s.mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
@@ -327,9 +337,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		},
 		Transport: dataTransport,
 		ModifyResponse: func(response *http.Response) error {
-			// forge-ui's own policy headers are for its page; this app sends its own.
-			for _, name := range []string{"Content-Security-Policy", "Cache-Control"} {
-				response.Header.Del(name)
+			// forge-ui's own policy headers are for its page; this app sends its own. A download (a run's
+			// export, one HTML file) keeps forge-ui's sandbox too: with the app's, both apply.
+			response.Header.Del("Cache-Control")
+			if !strings.HasPrefix(strings.ToLower(response.Header.Get("Content-Disposition")), "attachment") {
+				response.Header.Del("Content-Security-Policy")
 			}
 			return nil
 		},

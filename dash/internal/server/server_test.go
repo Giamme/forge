@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -297,6 +298,19 @@ func TestTheAPIGoesToTheDataServer(t *testing.T) {
 	}
 	if csp := response.Header.Get("Content-Security-Policy"); strings.Contains(csp, "default-src 'none'") {
 		t.Fatalf("the data server's CSP replaced the app's: %q", csp)
+	}
+	// A download keeps the data server's sandbox, beside the app's own policy.
+	data.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Content-Disposition", `attachment; filename="forge-run-1.html"`)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte("<!doctype html>"))
+	})
+	export := f.do(t, "GET", "/api/runs/abc/export?texts=0&paths=0", map[string]string{"Cookie": f.cookie()}, "")
+	policies := export.Header.Values("Content-Security-Policy")
+	if export.StatusCode != 200 || !slices.Contains(policies, "default-src 'none'; sandbox") || len(policies) < 2 ||
+		!strings.HasPrefix(export.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("an export: %d, policies %q, disposition %q", export.StatusCode, policies, export.Header.Get("Content-Disposition"))
 	}
 	post := f.do(t, "POST", "/api/runs/abc/control", map[string]string{TokenHeader: token, "Content-Type": "application/json"}, "{}")
 	if post.StatusCode != http.StatusMethodNotAllowed {
