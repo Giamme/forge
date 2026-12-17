@@ -176,6 +176,9 @@ release of the installed forge (`scripts/forge-dash-install.py`, #299):
   download, not a release that was itself replaced: that needs signing, which #299 leaves out.
 - The programs are built by the release workflow from the tag, in one job (`make -C dash release`),
   with no cgo.
+- The app's window, `forge-dash-window`, comes the same way, checked against the same file, and goes
+  beside the program. A window that is missing from the release or fails its check is not installed,
+  and the app opens in a Chrome window; the program is not touched by it.
 
 Tests: `tests/test_dash_install.py` (each machine's build, a wrong checksum on a fresh machine and over
 an installed program, no checksum line, no release, `http://` refused, `open` asking on a terminal and

@@ -88,6 +88,11 @@ class ReleaseTests(unittest.TestCase):
         workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
         self.assertIn('make -C dash release', workflow)
         self.assertIn('dash/release/forge-dash-*', workflow)
+        # the app's window, beside each program, under the name install_window asks for
+        self.assertIn('window=forge-dash-window-$$os-$$arch', makefile)
+        self.assertIn('forge-dash-window-*', makefile)
+        for build in BUILDS:
+            self.assertEqual(INSTALL.window_asset(*build), name_of(*build).replace('forge-dash-', 'forge-dash-window-', 1))
 
     def test_the_npm_package_carries_no_app(self):
         files = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['files']
@@ -125,6 +130,39 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(record['sha256'], hashlib.sha256(self.programs[name_of(system, arch)]).hexdigest())
                 self.assertEqual(INSTALL.installed_version(), '9.9')
                 self.assertEqual(self.leftovers(), [])
+
+    def test_the_window_goes_beside_the_program(self):
+        windows = {INSTALL.window_asset(*build): ('window for %s %s\n' % build).encode() for build in BUILDS}
+        release(self.tmp / 'with-window', '9.9', {**self.programs, **windows})
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'with-window')}):
+            for system, arch in BUILDS:
+                with self.subTest(system=system, arch=arch):
+                    INSTALL.install('9.9', (system, arch))
+                    self.assertIsNone(INSTALL.install_window('9.9', (system, arch)))
+                    window = self.home / ('forge-dash-window.exe' if system == 'windows' else 'forge-dash-window')
+                    self.assertEqual(window.read_bytes(), windows[INSTALL.window_asset(system, arch)])
+                    if os.name != 'nt':
+                        self.assertTrue(os.access(window, os.X_OK))
+                    self.assertEqual(self.leftovers(), [])
+
+    def test_a_release_without_the_window_says_the_app_opens_in_chrome(self):
+        INSTALL.install('9.9', ('linux', 'amd64'))
+        note = INSTALL.install_window('9.9', ('linux', 'amd64'))
+        self.assertIn('carries no window of its own', note)
+        self.assertFalse((self.home / 'forge-dash-window').exists())
+
+    def test_a_window_with_a_wrong_checksum_is_not_installed_and_the_app_stays(self):
+        name = INSTALL.window_asset('linux', 'amd64')
+        place = release(self.tmp / 'bad-window', '9.9', {**self.programs, name: b'window\n'})
+        (place / name).write_bytes(b'tampered\n')
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'bad-window')}):
+            target = INSTALL.install('9.9', ('linux', 'amd64'))
+            note = INSTALL.install_window('9.9', ('linux', 'amd64'))
+        self.assertIn('does not match its checksum', note)
+        self.assertIn('Chrome window', note)
+        self.assertTrue(target.exists())
+        self.assertFalse((self.home / 'forge-dash-window').exists())
+        self.assertEqual(self.leftovers(), [])
 
     def test_a_wrong_checksum_installs_nothing_and_keeps_the_program_there_was(self):
         INSTALL.install('9.9', ('linux', 'amd64'))

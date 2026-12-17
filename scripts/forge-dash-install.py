@@ -5,7 +5,9 @@ The app is optional and forge's npm package carries no binary. `forge dash insta
 for this machine from the release that matches forge's VERSION, checks its SHA-256 against the
 release's checksums file, and puts it in forge's data home, beside a note of its version:
 <XDG_DATA_HOME, or ~/.local/share>/forge/dash/forge-dash (forge-dash.exe on Windows), where
-`forge dash` looks for it. A wrong checksum installs nothing.
+`forge dash` looks for it. A wrong checksum installs nothing. The app's own window,
+forge-dash-window, comes the same way and goes beside it; a release without it (or a window that
+does not install) leaves the app opening in a Chrome window, and says so.
 
 Nothing is downloaded unless an answer says so, as with `forge setup`:
 
@@ -88,6 +90,11 @@ def asset(system: str, arch: str) -> str:
     return 'forge-dash-%s-%s%s' % (system, arch, '.exe' if system == 'windows' else '')
 
 
+def window_asset(system: str, arch: str) -> str:
+    """The release file of the app's window for a machine: forge-dash-window-<system>-<processor>."""
+    return 'forge-dash-window-' + asset(system, arch)[len('forge-dash-'):]
+
+
 def data_dir() -> Path:
     """<XDG_DATA_HOME, or ~/.local/share>/forge/dash: where the app's Go code and `forge dash` look too
     (dash/internal/paths). A relative XDG_DATA_HOME is ignored, as the XDG spec says."""
@@ -99,6 +106,12 @@ def data_dir() -> Path:
 def program_path(system: str | None = None) -> Path:
     windows = (system or machine()[0]) == 'windows'
     return data_dir() / ('forge-dash.exe' if windows else 'forge-dash')
+
+
+def window_path(system: str | None = None) -> Path:
+    """Beside the program, where `forge dash open` looks for the app's window."""
+    windows = (system or machine()[0]) == 'windows'
+    return data_dir() / ('forge-dash-window.exe' if windows else 'forge-dash-window')
 
 
 def source() -> str:
@@ -157,6 +170,32 @@ def install(version: str | None = None, system_arch: tuple[str, str] | None = No
     place = source()
     want = expected_digest(place, version, name)
     target = program_path(system)
+    _fetch(place, version, name, want, target)
+    record = {'version': version, 'file': name, 'sha256': want, 'from': where(version)}
+    (target.parent / RECORD).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+    return target
+
+
+def install_window(version: str | None = None, system_arch: tuple[str, str] | None = None) -> str | None:
+    """Fetch the app's window for this forge and this machine, check it and put it beside the program, as
+    install() does the program. Returns None when it is in place, else why not, in words: the app works
+    without it (in a Chrome window). A release that carries no window says so."""
+    version = version or forge_version()
+    system, arch = system_arch or machine()
+    name = window_asset(system, arch)
+    place = source()
+    try:
+        want = expected_digest(place, version, name)
+        _fetch(place, version, name, want, window_path(system))
+    except Refused as error:
+        if 'has no checksum for' in str(error):
+            return 'the forge %s release carries no window of its own for the app: it opens in a Chrome window' % version
+        return '%s; the app opens in a Chrome window' % error
+    return None
+
+
+def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None:
+    """Download name of a release into target, checked against want; nothing is left behind on a refusal."""
     target.parent.mkdir(parents=True, exist_ok=True)
     handle, partial = tempfile.mkstemp(prefix='.forge-dash-', suffix='.download', dir=target.parent)
     try:
@@ -192,9 +231,6 @@ def install(version: str | None = None, system_arch: tuple[str, str] | None = No
     finally:
         if os.path.exists(partial):
             os.remove(partial)
-    record = {'version': version, 'file': name, 'sha256': want, 'from': where(version)}
-    (target.parent / RECORD).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
-    return target
 
 
 def installed_version() -> str | None:
@@ -250,7 +286,7 @@ def run_install(yes: bool) -> int:
             print('forge dash install: not on a terminal, so nothing is asked: add --yes to download %s'
                   % describe(version), file=sys.stderr)
             return 2
-        if not ask('Download %s (%s, about 15 MB) from %s into %s?'
+        if not ask('Download %s (%s and its window, about 25 MB) from %s into %s?'
                    % (describe(version), name, where(version), _tilde(target.parent)), default=False):
             print('Nothing was downloaded.', file=sys.stderr)
             return 1
@@ -264,6 +300,9 @@ def _do_install(version: str) -> int:
         print('forge dash install: %s' % error, file=sys.stderr)
         return 1
     print('Installed %s in %s.' % (describe(version), _tilde(target)), file=sys.stderr)
+    note = install_window(version)
+    if note:
+        print('forge dash install: %s' % note, file=sys.stderr)
     return 0
 
 
@@ -277,7 +316,8 @@ def run_offer() -> int:
     except Refused as error:
         print('forge dash: %s' % error, file=sys.stderr)
         return 1
-    question = ('The dashboard app is not installed. Download %s (%s, about 15 MB) from %s into %s?'
+    question = ('The dashboard app is not installed. Download %s (%s and its window, about 25 MB) '
+                'from %s into %s?'
                 % (describe(version), name, where(version), _tilde(program_path().parent)))
     if not ask(question, default=False):
         return 1
