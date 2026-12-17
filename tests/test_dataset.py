@@ -2110,6 +2110,8 @@ class IndependenceTests(unittest.TestCase):
                    'forge-control.py', 'forge-runs-rm.py',
                    # forge du: only locates the data home, to size it
                    'forge-du.py',
+                   # forge run: only locates the data home, for a plan's default folder
+                   'forge-run.py',
                    # forge handoff: resume records a reset task's INTERRUPTED through capture.point
                    'forge-handoff.py', 'store.py'}
         for path in (ROOT / 'scripts').rglob('*'):

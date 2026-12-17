@@ -90,8 +90,8 @@ class Refused(Exception):
 # --- files -------------------------------------------------------------------------------------------
 
 def data_home() -> Path:
-    from forge_dataset import data_home as home
-    return home()
+    from forge_dataset import data_home
+    return data_home()
 
 
 def read_text(path, cap=READ_CAP):
