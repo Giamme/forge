@@ -22,7 +22,7 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { KEYMAP, shortcut, words, type Command } from './keys'
 import { PANELS } from './panels'
-import { search, type PaletteItem, type PaletteSection } from './palette'
+import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
 
 const MOST_RUNS = 300 // runs searched, newest first

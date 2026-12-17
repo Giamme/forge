@@ -1,7 +1,7 @@
 // The palette's search: every word typed must match, a name that starts with the query comes first, and
 // each group shows a few results while total counts them all.
 import { describe, expect, it } from 'vitest'
-import { rank, search, SHOWN, type PaletteItem } from './palette'
+import { rank, search, SHOWN, type PaletteItem } from './palette-search'
 
 const item = (group: PaletteItem['group'], title: string, meta?: string, words?: string): PaletteItem => ({
   id: `${group}:${title}`,
