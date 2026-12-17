@@ -22,6 +22,18 @@ func Detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr.HideWindow = true
 }
 
+// MSYSQuoting gives cmd the command line an MSYS2 program reads back exactly (MSYSCommandLine) when its
+// program is one (MSYSProgram): Git Bash, which runs forge. Other programs keep Go's own quoting.
+func MSYSQuoting(cmd *exec.Cmd) {
+	if len(cmd.Args) == 0 || !MSYSProgram(cmd.Path) {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CmdLine = MSYSCommandLine(cmd.Args)
+}
+
 // Group starts cmd in a process group of its own, with no window.
 func Group(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {

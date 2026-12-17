@@ -468,6 +468,7 @@ func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...
 	cmd.Stdout = &out
 	cmd.Stderr = errs
 	proc.Group(cmd)
+	proc.MSYSQuoting(cmd)
 	if err := cmd.Start(); err != nil {
 		return "", "", err
 	}

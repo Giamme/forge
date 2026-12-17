@@ -47,25 +47,37 @@ func Program(root, goos string, look func(file string) (string, error), getenv f
 	return []string{script}, shown
 }
 
-// ProgramEnv is env for the program Program returns. On Windows that is Git Bash, whose MSYS2 runtime
-// expands *, ? and [...] in each argument a Windows program passes it without quotes (Go quotes only an
-// argument with a space or a quote), so a value such as `fix*` would reach forge as the names of files
-// in the folder it runs in. MSYS=noglob turns that off; other MSYS options the variable holds are kept.
+// ProgramEnv is env for the program Program returns. On Windows that is Git Bash, which reads its
+// command line by MSYS2's rules: the runner writes it in MSYS2's own quoting (proc.MSYSCommandLine),
+// which needs those rules as they are by default. With noglob in MSYS they change (a quote can no
+// longer be escaped), so noglob is taken out; the other MSYS options are kept.
 func ProgramEnv(env []string, goos string) []string {
 	if goos != "windows" {
 		return env
 	}
-	out := make([]string, 0, len(env)+1)
-	options := ""
+	out := make([]string, 0, len(env))
+	options, named := "", false
 	for _, entry := range env {
 		name, value, _ := strings.Cut(entry, "=")
 		if strings.EqualFold(name, "MSYS") {
-			options = value // the last one wins, as the process would see it
+			options, named = value, true // the last one wins, as the process would see it
 			continue
 		}
 		out = append(out, entry)
 	}
-	return append(out, "MSYS="+strings.TrimSpace(options+" noglob"))
+	if !named {
+		return out
+	}
+	var kept []string
+	for _, option := range strings.Fields(options) {
+		if !strings.EqualFold(option, "noglob") {
+			kept = append(kept, option)
+		}
+	}
+	if len(kept) == 0 {
+		return out
+	}
+	return append(out, "MSYS="+strings.Join(kept, " "))
 }
 
 func samePath(a, b string) bool {

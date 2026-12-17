@@ -6,6 +6,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/Giamme/forge/dash/internal/proc"
 	"golang.org/x/sys/windows"
 )
 
@@ -79,7 +80,11 @@ func spawn(console windows.Handle, sp spec) (windows.Handle, int, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	commandLine, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(sp.argv))
+	line := windows.ComposeCommandLine(sp.argv)
+	if proc.MSYSProgram(sp.path) {
+		line = proc.MSYSCommandLine(sp.argv) // Git Bash reads its command line by MSYS2's rules
+	}
+	commandLine, err := windows.UTF16PtrFromString(line)
 	if err != nil {
 		return 0, 0, err
 	}

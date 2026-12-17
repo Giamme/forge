@@ -500,6 +500,7 @@ func (r *Runner) launch(c *command) error {
 	// A child that keeps the output open after its program exited does not hold the command up.
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
+	proc.MSYSQuoting(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("cannot run %s: %w", programName(argv[0]), err)
 	}

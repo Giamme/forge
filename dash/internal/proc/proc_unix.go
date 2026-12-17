@@ -17,6 +17,9 @@ func Detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr.Setsid = true
 }
 
+// MSYSQuoting is for Windows, where Git Bash reads its command line by MSYS2's rules.
+func MSYSQuoting(*exec.Cmd) {}
+
 // Group puts cmd in a process group of its own, so Stop reaches everything it starts.
 func Group(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
