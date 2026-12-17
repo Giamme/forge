@@ -1,7 +1,8 @@
 // The Tasks panel (board 10, top): the selected run's tasks in the data grid. Each row has the task's
 // lamp, id and title (or its summary, when the run has them), its status, where it is now and why it
 // waits, its wave, its models, its tries, its findings and its time. A split task opens into its
-// subtasks, through every level. Picking a row drives the inspector; Enter opens it.
+// subtasks, through every level. Picking a row drives the inspector; Enter opens it. Session opens what
+// the picked task's dwarf says, with its steer line.
 import { useCallback, useMemo, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
@@ -20,6 +21,7 @@ import { nowRank, nowText, taskTime } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
+import { SessionKey } from './session-key'
 
 // A row: a task of the run, or a subtask of a split task (its node in the decomposition tree).
 export interface TaskRow {
@@ -245,6 +247,7 @@ export default function TasksPanel() {
             </ToggleGroup>
           </>
         )}
+        <SessionKey task={tasks?.some((t) => t.id === picked.task) ? picked.task : null} />
         <Toggle size="sm" pressed={filters} onPressedChange={setFilters} aria-label="Filter row">
           Filter
         </Toggle>

@@ -1,0 +1,28 @@
+// How a panel asks for a change: useAsk()(…) opens the confirm dialog (components/command-dialog.tsx),
+// which shows the exact forge command and runs it only once the user confirmed.
+import { createContext, useContext, type ReactNode } from 'react'
+import type { CommandRequest, CommandState } from './commands'
+
+export interface Ask {
+  title: string // the question: "Block reviews from P1 instead of P2?"
+  text?: ReactNode // what will happen, in a sentence
+  action: string // the key that runs it: "Apply", "Stop now", "Delete"
+  request: CommandRequest
+  // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
+  // ended well and the user confirmed again.
+  dryRun?: boolean
+  destructive?: boolean // the action key is the red one
+  // onDone is told once the command ended with exit 0.
+  onDone?: (state: CommandState) => void
+}
+
+export type AskFunction = (ask: Ask) => void
+
+export const AskContext = createContext<AskFunction | null>(null)
+
+// useAsk is how a panel asks for a change.
+export function useAsk(): AskFunction {
+  const ask = useContext(AskContext)
+  if (!ask) throw new Error('useAsk outside a CommandDialogProvider')
+  return ask
+}

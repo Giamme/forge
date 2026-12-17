@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, TaskChecks, TaskDetail } from './forge'
+import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { problemsOf, type Shape } from './shape'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
@@ -121,7 +121,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
   it('the run list, every run, task, check and step', async () => {
     const { runs } = await fits('/api/runs', RunList)
     expect(runs.length).toBeGreaterThan(3)
-    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0 }
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0 }
     const keys = new Set(runs.map((run: RunSummary) => run.key))
     const queue = [...keys]
     while (queue.length) {
@@ -130,6 +130,12 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       seen[run.kind === 'solo' ? 'solos' : 'plans']++
       if (run.parent) seen.subPlans++
       if (run.final_review) seen.finalReviews++
+      // A plan's controls are forge control show's answer, through forge-ui.
+      if (run.kind === 'plan' && !run.removed) {
+        const controls = await fits(`/api/runs/${key}/controls`, Controls)
+        expect(Object.keys(controls.tasks).sort()).toEqual(run.tasks.map((t) => t.id).sort())
+        seen.controls++
+      }
       for (const review of run.final_reviews) await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
       for (const task of run.tasks) {
         seen.tasks++
@@ -139,6 +145,11 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
         for (const execution of task.executions) {
           seen.executions++
           await fits(`/api/runs/${key}/executions/${enc(execution.id)}`, ExecutionDetail)
+          // What a dwarf or a reviewer said and did: the Session panel's view.
+          if (execution.role === 'dwarf' || execution.role === 'qa') {
+            const transcript = await fits(`/api/runs/${key}/executions/${enc(execution.id)}/transcript`, Transcript)
+            if (transcript.events.length) seen.transcripts++
+          }
         }
         // A split task's subtasks are a run of their own, never in the list.
         const sub = task.decomposition?.sub
@@ -156,6 +167,15 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.split).toBeGreaterThan(0)
     expect(seen.subPlans).toBeGreaterThan(0)
     expect(seen.finalReviews).toBeGreaterThan(0)
+    expect(seen.controls).toBeGreaterThan(0)
+    expect(seen.transcripts).toBeGreaterThan(0)
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
+
+  it("the agents and skills the controls' pickers offer", async () => {
+    const { runs } = await fits('/api/runs', RunList)
+    const plan = runs.find((run: RunSummary) => run.kind === 'plan')!
+    await fits(`/api/agents?run=${plan.key}`, AgentList)
+    await fits('/api/skills', SkillNames)
+  }, 60_000)
 })

@@ -113,6 +113,16 @@ describe('Tasks', () => {
     expect(openPanel).toHaveBeenCalledWith('inspector')
   })
 
+  it("opens the picked task's session", async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const openPanel = vi.spyOn(m.store, 'openPanel')
+    m.send('run:k1', threeTasks())
+    expect(screen.getByRole('button', { name: 'Session' })).toBeDisabled()
+    await userEvent.click(within(row('tests')!).getByText('tests'))
+    await userEvent.click(screen.getByRole('button', { name: 'Session' }))
+    expect(openPanel).toHaveBeenCalledWith('session')
+  })
+
   it('keeps the selection, the scroll and the rows that did not change across a live update', async () => {
     const m = await renderPanel(<TasksPanel />, { values: { selection: { run: 'k1', task: 'docs' } } })
     m.send('run:k1', threeTasks())

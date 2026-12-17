@@ -22,10 +22,11 @@ export interface StatusBarProps {
   connection: SocketState
   status?: AppStatus
   working?: number // runs at work; undefined while unknown
+  waiting?: number // tasks that wait for you; undefined while unknown
   workbench?: boolean // false while a page says why there is no workbench: no layout to name
 }
 
-export function StatusBar({ connection, status, working, workbench = true }: StatusBarProps) {
+export function StatusBar({ connection, status, working, waiting, workbench = true }: StatusBarProps) {
   const store = useWorkbench()
   const layout = store.layouts().find((l) => l.id === store.layout)?.name ?? store.layout
   const forge = status?.forge
@@ -57,6 +58,16 @@ export function StatusBar({ connection, status, working, workbench = true }: Sta
         </span>
       )}
       {working !== undefined && <span>{working === 1 ? '1 run working' : `${working} runs working`}</span>}
+      {!!waiting && (
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline"
+          onClick={() => store.openPanel('needs-you')}
+        >
+          <Lamp state="hollow-red" decorative />
+          {waiting === 1 ? '1 needs you' : `${waiting} need you`}
+        </button>
+      )}
       {data && <Freshness />}
       <Mismatches />
       <span className="flex-1" />

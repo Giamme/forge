@@ -200,6 +200,10 @@ const DecompositionNode = obj('subtask', {
 })
 export type DecompositionNode = Infer<typeof DecompositionNode>
 
+// A message for a task's implementer (forge control steer, #134): waiting for its next attempt, or on its
+// way to the running one (mode live, #252).
+const SteerMessage = obj('steer message', { actor: nullable(str), at: nullable(num), chars: int, text: optional(nullable(str)) })
+
 export const Task = obj('Task', {
   id: str,
   title: str,
@@ -233,6 +237,9 @@ export const Task = obj('Task', {
   attempt_cap: nullable(int),
   needs_input: nullable(str),
   decision: nullable(obj('decision', { reasons: arr(str), text: nullable(str) })),
+  steer_waiting: optional(arr(SteerMessage)),
+  steer_sending: optional(arr(SteerMessage)),
+  steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
   decomposition: optional(
     obj('task decomposition', {
@@ -265,14 +272,38 @@ export const FinalReviewSummary = obj('FinalReviewSummary', {
 })
 export type FinalReviewSummary = Infer<typeof FinalReviewSummary>
 
+// A run's retro (retro mode): its report and the counts of its notes, by who can fix each.
+const Retro = obj('retro', {
+  text: nullable(str),
+  notes: int,
+  user: int,
+  forge: int,
+  unsure: int,
+  verified: int,
+  claimed: int,
+  blocking: int,
+})
+
+// Who drives a run (forge handoff, #146) and the notes sessions left for the next one, newest first.
+const Handoff = obj('handoff', {
+  driver: nullable(obj('driver', { harness: str, session: nullable(str), since: num, last_seen: num, stale: bool })),
+  notes: arr(obj('handoff note', { at: nullable(num), actor: nullable(str), text: str })),
+  notes_total: int,
+})
+export type Handoff = Infer<typeof Handoff>
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
+  retro: optional(nullable(Retro)),
+  handoff: optional(nullable(Handoff)),
   settings: obj('settings', {
     explore: nullable(num),
     timeout: nullable(int),
     max_parallel: nullable(int),
     qa_threshold: nullable(str),
+    escalate_after: optional(nullable(int)),
+    verify_retries: optional(nullable(int)),
     final_qa: nullable(str),
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
   }),
@@ -399,6 +430,103 @@ export const TaskChecks = obj('TaskChecks', {
 })
 export type TaskChecks = Infer<typeof TaskChecks>
 
+// Controls: a plan's live controls, its tasks' overrides and its change log, as `forge control show
+// --json` prints them (GET /api/runs/<key>/controls). Values are null where nothing was set.
+const ControlChange = obj('control change', {
+  at: nullable(num),
+  actor: nullable(str),
+  action: nullable(str),
+  task: optional(nullable(str)),
+  key: optional(nullable(str)),
+  value: optional(unknown),
+  previous: optional(unknown),
+  outcome: optional(nullable(str)), // the scheduler's answer to a queued request: applied or refused
+  reason: optional(unknown),
+})
+export type ControlChange = Infer<typeof ControlChange>
+
+const ControlTask = obj('control task', {
+  status: str,
+  difficulty: nullable(str),
+  dwarf: nullable(str),
+  qa: nullable(str),
+  qa_threshold: nullable(str),
+  retry_budget: nullable(int),
+  retries_used: int,
+  pin: nullable(str),
+  escalation_stop: bool,
+  escalation_next: nullable(str),
+})
+export type ControlTask = Infer<typeof ControlTask>
+
+const Tier = obj('tier', {
+  tasks: int,
+  pending: int,
+  dwarf: arr(str),
+  qa: arr(str),
+  agents: obj('tier agents', { dwarf: arr(str), qa: arr(str) }),
+})
+export type Tier = Infer<typeof Tier>
+
+// A task's agent for one role, where it comes from (task, a tier, role, or null: none named) and the
+// skills it forces and blocks (scripts/forge_skillset.py plan_view).
+const AgentRole = obj('agent role', { agent: nullable(str), from: nullable(str), forced: arr(str), blocked: arr(str) })
+
+const AgentsView = obj('agents view', {
+  roles: rec(rec(nullable(str))), // role -> tier or "any" -> agent name ("-": none)
+  agents: rec(obj('frozen agent', { mode: str, skills: arr(str) })),
+  tasks: rec(obj('task agents', { dwarf: AgentRole, qa: AgentRole, skills: arr(str) })),
+})
+export type AgentsView = Infer<typeof AgentsView>
+
+export const Controls = obj('Controls', {
+  plan: str,
+  run_id: str,
+  live: bool,
+  removed: nullable(str),
+  run: obj('run controls', {
+    qa_threshold: nullable(str),
+    qa_threshold_source: nullable(str),
+    timeout: nullable(int),
+    escalate_after: nullable(int),
+    escalate_effort: str,
+    verify_retries: nullable(int),
+    retry_budget: nullable(int),
+    infra_budget: nullable(int),
+    max_parallel: nullable(int),
+    drained: bool,
+    stopping: nullable(str),
+    pre_review_tests: str,
+  }),
+  tasks: rec(ControlTask),
+  log: arr(ControlChange),
+  tiers: rec(Tier),
+  models: rec(str), // spec -> "model on harness", for every spec the answer names
+  registry: optional(rec(arr(arr(str)))), // alias -> [[harness, model], ...], the first its default
+  agents: optional(nullable(AgentsView)), // null for a plan that names no agent or skill
+})
+export type Controls = Infer<typeof Controls>
+
+// The agents GET /api/agents?run=KEY lists for a run's pickers (`forge agents list --json --check`).
+export const AgentList = obj('agent list', {
+  agents: arr(
+    obj('agent', {
+      name: str,
+      mode: optional(str),
+      roles: optional(arr(str)),
+      level: optional(nullable(str)),
+      error: optional(nullable(str)),
+      check: optional(obj('agent check', { errors: arr(str) })),
+    }),
+  ),
+})
+export type AgentList = Infer<typeof AgentList>
+
+// The skills forge knows on this machine (GET /api/skills, `forge skills list --json`): here only
+// their names, for a picker's suggestions.
+export const SkillNames = obj('skill catalogue', { skills: arr(obj('skill', { name: str })) })
+export type SkillNames = Infer<typeof SkillNames>
+
 // ---- the status vocabulary
 
 // working: a run is at work while a task or its verification runs.
@@ -422,3 +550,37 @@ export function repoName(path: string | null): string {
   const parts = path.split(/[\\/]+/).filter(Boolean)
   return parts[parts.length - 1] ?? path
 }
+
+// What the agent of one dwarf or qa execution said and did (GET …/executions/<id>/transcript), read from
+// its log: while it runs, up to its last whole line. Each event has its kind and that kind's keys.
+export const TranscriptEvent = obj('transcript event', {
+  kind: str, // prompt, steer, message, reasoning, command, edit, tool, result, error, text, gap
+  text: optional(str),
+  command: optional(str),
+  output: optional(str),
+  exit: optional(nullable(int)),
+  files: optional(arr(str)),
+  tool: optional(str),
+  input: optional(str),
+  count: optional(int),
+  stream: optional(str),
+  error: optional(bool),
+  running: optional(bool),
+  same: optional(bool),
+  t: optional(nullable(num)),
+})
+export type TranscriptEvent = Infer<typeof TranscriptEvent>
+
+export const Transcript = obj('ExecutionTranscript', {
+  execution: str,
+  role: str,
+  state: str,
+  attempt: nullable(int),
+  spec: nullable(str),
+  harness: nullable(str),
+  source: str, // log, session, or none (no log yet)
+  events: arr(TranscriptEvent),
+  truncated: bool,
+  warnings: arr(str),
+})
+export type Transcript = Infer<typeof Transcript>

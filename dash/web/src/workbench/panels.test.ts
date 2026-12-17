@@ -35,7 +35,22 @@ describe('the panel registry', () => {
 
   it("loads each written panel's body from its own file", async () => {
     const written = PANELS.filter((p) => p.load)
-    expect(written.map((p) => p.id)).toEqual(['runs', 'terminals', 'every-run', 'run-filters', 'selected-run', 'run-map', 'tasks', 'inspector'])
+    expect(written.map((p) => p.id)).toEqual([
+      'needs-you',
+      'runs',
+      'terminals',
+      'every-run',
+      'run-filters',
+      'selected-run',
+      'run-map',
+      'tasks',
+      'finish-line',
+      'controls',
+      'task-controls',
+      'change-log',
+      'session',
+      'inspector',
+    ])
     for (const panel of written) {
       const module = await panel.load!()
       expect(typeof module.default, panel.id).toBe('function')

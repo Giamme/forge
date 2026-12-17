@@ -43,3 +43,15 @@ export function orderRuns(runs: RunSummary[], scope: Scope, text: string, now: n
     .sort((a, b) => RANK[a.state] - RANK[b.state] || (b.run.updated ?? 0) - (a.run.updated ?? 0))
     .map(({ run }) => run)
 }
+
+// questionOf splits forge's needs_input text ("The implementer asked:", then the end of the dwarf's last
+// message) into a line to read first and the rest.
+export function questionOf(text: string | null): { title: string; body: string } {
+  const lines = (text ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  if (lines[0] && /^the implementer asked:?$/i.test(lines[0])) lines.shift()
+  const [title = 'The task asks a question', ...rest] = lines
+  return { title, body: rest.join(' ') }
+}

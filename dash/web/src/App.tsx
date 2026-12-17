@@ -2,6 +2,7 @@
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the rail's and the workbench's place (ForgeStates).
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
 import { working as isWorking, waitingOnYou } from '@/lib/forge'
@@ -33,13 +34,15 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
       <PrefsProvider store={prefs}>
         <TooltipProvider>
           <Toaster>
-            {Gallery && hash === '#/gallery' ? (
-              <Suspense fallback={null}>
-                <Gallery />
-              </Suspense>
-            ) : (
-              <Desk />
-            )}
+            <CommandDialogProvider>
+              {Gallery && hash === '#/gallery' ? (
+                <Suspense fallback={null}>
+                  <Gallery />
+                </Suspense>
+              ) : (
+                <Desk />
+              )}
+            </CommandDialogProvider>
           </Toaster>
         </TooltipProvider>
       </PrefsProvider>
@@ -110,7 +113,7 @@ function LoadedDesk() {
             </>
           )}
         </div>
-        <StatusBar connection={connection} status={status} working={working} workbench={!blocker} />
+        <StatusBar connection={connection} status={status} working={working} waiting={waiting} workbench={!blocker} />
       </div>
     </WorkbenchProvider>
   )

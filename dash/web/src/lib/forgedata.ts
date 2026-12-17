@@ -61,6 +61,7 @@ interface Read {
   version: unknown // what the answer in live was read for
   reading: unknown // what is being read now
   ticket: number // the newest request: older answers are dropped
+  pending?: Promise<void> // the request for reading, until it ends
   listeners: Set<() => void>
   used: number
 }
@@ -204,13 +205,15 @@ export class ForgeData {
   // read makes sure the answer for path is the one read for version, or on its way. A panel passes as
   // version what the answer depends on: the task's summary in its live run, say, which keeps its
   // identity until that task changes. Without a version an answer is read once; force reads it again.
-  read(path: string, shape: Shape<unknown>, version: unknown = undefined, force = false) {
+  // What it returns settles once that read ended, well or not (at once when there is nothing to read).
+  read(path: string, shape: Shape<unknown>, version: unknown = undefined, force = false): Promise<void> {
     const read = this.entry(path)
     read.shape = shape
-    if (!force && (read.reading === version || (read.reading === NONE && read.version === version))) return
+    if (!force && read.reading === version) return read.pending ?? Promise.resolve()
+    if (!force && read.reading === NONE && read.version === version) return Promise.resolve()
     read.reading = version
     const ticket = ++read.ticket
-    this.get(path).then(
+    read.pending = this.get(path).then(
       (answer) => {
         if (read.ticket !== ticket || this.reads.get(path) !== read) return
         read.reading = NONE
@@ -235,6 +238,7 @@ export class ForgeData {
         this.tell(read.listeners)
       },
     )
+    return read.pending
   }
 
   private entry(path: string): Read {

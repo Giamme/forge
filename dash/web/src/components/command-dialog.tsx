@@ -1,0 +1,334 @@
+// The confirm dialog (D3): every change the app makes asks here first. It says in one sentence what
+// will happen, shows under "Will run" the exact command the server prepared (internal/command), runs
+// it on confirm and shows its output as it comes, then how it ended. A change that removes something
+// runs its dry run first, shows what that reported, and asks again before the real command. Escape and
+// Cancel run nothing; the action key works once. In read-only mode the dialog only offers to copy.
+//
+// Panels ask with useAsk()(…) (lib/ask.ts). A dialog closed while its command runs leaves it running; a notice says
+// how it ended.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Lamp, type LampState } from '@/components/forge/lamp'
+import {
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
+import {
+  ended,
+  outcome,
+  prepareCommand,
+  runCommand,
+  succeeded,
+  useCommand,
+  type CommandRequest,
+  type CommandState,
+} from '@/lib/commands'
+import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
+import { useAppStatus } from '@/lib/live'
+import { cn } from '@/lib/utils'
+
+interface Watched {
+  id: string
+  ask: Ask
+}
+
+export function CommandDialogProvider({ children }: { children: ReactNode }) {
+  const status = useAppStatus()
+  const readOnly = status?.read_only ?? false
+  const [open, setOpen] = useState<{ key: number; ask: Ask } | null>(null)
+  const [watched, setWatched] = useState<Watched[]>([])
+  const count = useRef(0)
+  const ask = useCallback<AskFunction>((next) => {
+    count.current += 1
+    setOpen({ key: count.current, ask: next })
+  }, [])
+  const close = useCallback(() => setOpen(null), [])
+  const watch = useCallback((id: string, asked: Ask) => setWatched((list) => [...list, { id, ask: asked }]), [])
+  const unwatch = useCallback((id: string) => setWatched((list) => list.filter((item) => item.id !== id)), [])
+  return (
+    <AskContext.Provider value={ask}>
+      {children}
+      {open && <CommandDialog key={open.key} ask={open.ask} readOnly={readOnly} onClose={close} onLeave={watch} />}
+      {watched.map((item) => (
+        <Watcher key={item.id} id={item.id} ask={item.ask} onEnd={unwatch} />
+      ))}
+    </AskContext.Provider>
+  )
+}
+
+// Watcher follows a command whose dialog was closed while it ran, and says how it ended.
+function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string) => void }) {
+  const state = useCommand(id)
+  useEffect(() => {
+    if (!state || !ended(state)) return
+    toast.add({ title: `${ask.action}: ${outcome(state)}`, description: state.line, data: { lamp: lampOf(state) } })
+    if (succeeded(state)) ask.onDone?.(state)
+    onEnd(id)
+  }, [state, ask, id, onEnd])
+  return null
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+// newest is a command's state: the topic's, which follows it, or what an answer said before that.
+function newest(answer: CommandState | undefined, topic: CommandState | undefined): CommandState | undefined {
+  if (!answer) return undefined
+  if (topic && topic.id === answer.id) return topic
+  return answer
+}
+
+function lampOf(state: CommandState): LampState {
+  switch (state.state) {
+    case 'done':
+      return 'green'
+    case 'running':
+      return 'amber'
+    case 'timeout':
+    case 'stopped':
+      return 'hollow-amber'
+    case 'failed':
+    case 'error':
+      return 'red'
+  }
+  return 'off'
+}
+
+function CommandDialog({
+  ask,
+  readOnly,
+  onClose,
+  onLeave,
+}: {
+  ask: Ask
+  readOnly: boolean
+  onClose: () => void
+  onLeave: (id: string, ask: Ask) => void
+}) {
+  const [dry, setDry] = useState<CommandState>()
+  const [real, setReal] = useState<CommandState>()
+  const [refusal, setRefusal] = useState<string>()
+  const [confirming, setConfirming] = useState<string>()
+
+  // The first command: the dry run, or the change itself.
+  useEffect(() => {
+    let current = true
+    const request = ask.dryRun ? { ...ask.request, dry_run: true } : ask.request
+    prepareCommand(request as CommandRequest).then(
+      (state) => current && (ask.dryRun ? setDry(state) : setReal(state)),
+      (error: unknown) => current && setRefusal(errorText(error)),
+    )
+    return () => {
+      current = false
+    }
+  }, [ask])
+
+  const dryState = newest(dry, useCommand(dry?.id))
+  const realState = newest(real, useCommand(real?.id))
+
+  // After a dry run that ended well, the change it previewed (in read-only mode at once, to be copied).
+  const wantReal = !!ask.dryRun && !!dry && !real && (readOnly || succeeded(dryState))
+  useEffect(() => {
+    if (!wantReal) return
+    let current = true
+    prepareCommand(ask.request).then(
+      (state) => current && setReal(state),
+      (error: unknown) => current && setRefusal(errorText(error)),
+    )
+    return () => {
+      current = false
+    }
+  }, [wantReal, ask])
+
+  const told = useRef<string | null>(null)
+  useEffect(() => {
+    if (realState && succeeded(realState) && told.current !== realState.id) {
+      told.current = realState.id
+      ask.onDone?.(realState)
+    }
+  }, [realState, ask])
+
+  // The command the action key runs now: the dry run until it ran, then the change.
+  const step = ask.dryRun && (!dryState || !ended(dryState)) ? dryState : realState
+  const isDryStep = !!step && step === dryState
+  const running = [dryState, realState].find((state) => state?.state === 'running')
+  const canRun = !readOnly && step?.state === 'prepared' && confirming !== step.id
+
+  const confirm = () => {
+    if (!step || !canRun) return
+    const id = step.id
+    setConfirming(id)
+    setRefusal(undefined)
+    runCommand(id).catch((error: unknown) => {
+      setRefusal(errorText(error))
+      setConfirming(undefined)
+    })
+  }
+
+  const onOpenChange = (open: boolean) => {
+    if (open) return
+    if (running) onLeave(running.id, ask) // it goes on; a notice will say how it ended
+    onClose()
+  }
+
+  const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
+  const toneLabel = readOnly ? 'Read-only: copy the command' : ask.dryRun ? 'Dry run first' : 'Asks first'
+
+  return (
+    <AlertDialog open onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogBody>
+          <div>
+            <div className={cn('label-small text-[11px]', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
+            <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
+          </div>
+          {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+
+          {readOnly && ask.dryRun && dryState && <Command state={dryState} label="First the dry run" copy />}
+          {readOnly && ask.dryRun && realState && <Command state={realState} label="Then the change" copy />}
+          {!readOnly && dryState && (dryState.state === 'prepared' ? <Command state={dryState} label="Will run" /> : <Ran state={dryState} label="The dry run" />)}
+          {(!readOnly || !ask.dryRun) && realState &&
+            (realState.state === 'prepared' ? (
+              <Command state={realState} label={ask.dryRun ? 'Will run, if you confirm again' : 'Will run'} />
+            ) : (
+              <Ran state={realState} label={realState.state === 'running' ? 'Running' : 'Ran'} />
+            ))}
+          {!dryState && !realState && !refusal && (
+            <div className="text-[12px] text-muted-foreground" aria-busy="true">
+              Preparing the command…
+            </div>
+          )}
+          {refusal && (
+            <p role="alert" className="m-0 text-[13px] text-alert-ink">
+              {refusal}
+            </p>
+          )}
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          {!readOnly && (!step || step.state === 'prepared') && (
+            <Button
+              variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
+              disabled={!canRun}
+              onClick={confirm}
+              data-slot="command-dialog-action"
+            >
+              {isDryStep ? 'Dry run' : ask.action}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {started ? 'Close' : 'Cancel'}
+          </Button>
+          <span className="flex-1" />
+          {step && !(readOnly && ask.dryRun) && <CopyKey text={step.copy} />}
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+// Command is a command as it will run: the exact line on glass, and what it reads on its input.
+function Command({ state, label, copy = false }: { state: CommandState; label: string; copy?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <span className="label-small flex-1 text-[11px] text-muted-foreground">{label}</span>
+        {copy && <CopyKey text={state.copy} small />}
+      </div>
+      <Line text={state.line} />
+      {state.input && (
+        <>
+          <div className="label-small mt-1 text-[11px] text-muted-foreground">With this on its input</div>
+          <pre className="m-0 max-h-32 overflow-auto rounded-md border border-rule bg-field px-3 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink-strong">
+            {state.input}
+          </pre>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Line({ text }: { text: string }) {
+  return (
+    <div data-glass="" data-slot="command-line" className="flex gap-2 rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45]">
+      <span aria-hidden="true" className="text-glass-dim">
+        $
+      </span>
+      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{text}</code>
+    </div>
+  )
+}
+
+// Ran is a command that runs or ran: its line, its output as it comes, and how it ended.
+function Ran({ label, state }: { label: string; state: CommandState }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="label-small text-[11px] text-muted-foreground">{label}</div>
+      <Line text={state.line} />
+      <Output state={state} />
+      <Outcome state={state} />
+    </div>
+  )
+}
+
+function Outcome({ state }: { state: CommandState }) {
+  const failed = state.state === 'failed' || state.state === 'error'
+  return (
+    <div role={failed ? 'alert' : 'status'} className="flex items-center gap-2 text-[13px]">
+      <Lamp state={lampOf(state)} decorative />
+      <span className={cn(failed ? 'text-alert-ink' : 'text-ink-strong')}>{outcome(state)}</span>
+      {state.detail && <span className="text-[12px] text-ink-2">{state.detail}</span>}
+    </div>
+  )
+}
+
+// Output is a command's output on glass, the newest line in view.
+function Output({ state }: { state: CommandState }) {
+  const box = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (element) element.scrollTop = element.scrollHeight
+  }, [state.output])
+  if (state.output.length === 0 && state.state !== 'running') return null
+  return (
+    <pre
+      ref={box}
+      data-glass=""
+      aria-label="Output"
+      className="m-0 max-h-56 min-h-10 overflow-auto rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45] whitespace-pre-wrap"
+    >
+      {!!state.dropped && <span className="text-glass-dim">{`… ${state.dropped} bytes before this are not shown\n`}</span>}
+      {state.output.map((segment, index) => (
+        <span key={index} className={segment.stream === 'err' ? 'text-glass-red' : undefined}>
+          {segment.text}
+        </span>
+      ))}
+    </pre>
+  )
+}
+
+function CopyKey({ text, small = false }: { text: string; small?: boolean }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      return // no clipboard here: the line stays selectable above
+    }
+    setCopied(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied(false), 1600)
+  }
+  return (
+    <Button variant="outline" size={small ? 'sm' : 'default'} onClick={copy}>
+      {copied ? 'Copied' : 'Copy command'}
+    </Button>
+  )
+}

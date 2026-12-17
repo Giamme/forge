@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { executionDetail, runDetail, runSummary, task, taskChecks, taskDetail } from '@/test/runs'
-import { ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, waitingOnYou, working } from './forge'
+import { controlsAnswer, executionDetail, runDetail, runSummary, task, taskChecks, taskDetail } from '@/test/runs'
+import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, waitingOnYou, working } from './forge'
 import { arr, int, literal, nullable, num, obj, optional, problemsOf, rec, str, union } from './shape'
 
 describe('shapes', () => {
@@ -70,5 +70,6 @@ describe('the test fixtures', () => {
     expect(problemsOf(TaskDetail, taskDetail())).toEqual([])
     expect(problemsOf(TaskChecks, taskChecks())).toEqual([])
     expect(problemsOf(ExecutionDetail, executionDetail())).toEqual([])
+    expect(problemsOf(Controls, controlsAnswer())).toEqual([])
   })
 })

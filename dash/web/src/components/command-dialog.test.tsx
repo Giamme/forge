@@ -1,0 +1,191 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { useAsk, type Ask } from '@/lib/ask'
+import type { CommandState } from '@/lib/commands'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+
+function command(over: Partial<CommandState> = {}): CommandState {
+  return {
+    id: 'c1',
+    kind: 'control.set',
+    run: 'k1',
+    line: 'forge control set /runs/p1 qa-threshold P1 --actor ui',
+    copy: 'forge control set /runs/p1 qa-threshold P1 --actor ui',
+    state: 'prepared',
+    output: [],
+    prepared: 1,
+    timeout: 120,
+    ...over,
+  }
+}
+
+function Asker({ ask }: { ask: Ask }) {
+  const open = useAsk()
+  return (
+    <button type="button" onClick={() => open(ask)}>
+      Change
+    </button>
+  )
+}
+
+const threshold: Ask = {
+  title: 'Block reviews from P1 instead of P2?',
+  text: 'P2 and P3 findings will no longer fail a review.',
+  action: 'Apply',
+  request: { kind: 'control.set', run: 'k1', key: 'qa-threshold', value: 'P1' },
+}
+
+function runs(h: PanelHarness): string[] {
+  return h.fetch.mock.calls
+    .filter(([path, init]) => init?.method === 'POST' && /^\/app\/commands\/[^/]+\/run$/.test(String(path)))
+    .map(([path]) => String(path))
+}
+
+async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown): Promise<PanelHarness> {
+  const h = await renderPanel(<Asker ask={ask} />, { routes })
+  if (status) h.event('status', status)
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+  await screen.findByRole('alertdialog')
+  return h
+}
+
+describe('the confirm dialog', () => {
+  it('shows the exact command, runs it once on confirm and follows its output', async () => {
+    const onDone = vi.fn()
+    const h = await open({ ...threshold, onDone }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
+    })
+    expect(await screen.findByText('forge control set /runs/p1 qa-threshold P1 --actor ui')).toBeInTheDocument()
+    expect(screen.getByText('Asks first')).toBeInTheDocument()
+    expect(screen.getByText('P2 and P3 findings will no longer fail a review.')).toBeInTheDocument()
+    const apply = screen.getByRole('button', { name: 'Apply' })
+    fireEvent.click(apply)
+    fireEvent.click(apply) // a dialog cannot be confirmed twice
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']))
+    h.event('command:c1', command({ state: 'running', started: 2, output: [{ stream: 'out', text: 'set qa-threshold = P1' }] }))
+    expect(await screen.findByText('set qa-threshold = P1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3, output: [{ stream: 'out', text: 'set qa-threshold = P1 (was P2)' }] }))
+    expect(await screen.findByText('Done')).toBeInTheDocument()
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    expect(runs(h)).toHaveLength(1)
+  })
+
+  it('runs nothing on Cancel or Escape', async () => {
+    const h = await open(threshold, { 'POST /app/commands': command() })
+    await screen.findByText(threshold.request.kind === 'control.set' ? /qa-threshold P1/ : /x/)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await screen.findByText(/qa-threshold P1/)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(runs(h)).toEqual([])
+  })
+
+  it('runs a dry run first, shows its report, then asks again before the change', async () => {
+    const dry = command({ id: 'd1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --dry-run --worktrees', copy: 'x', dry_run: true })
+    const real = command({ id: 'r1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --yes --worktrees', copy: 'y', destructive: true })
+    const prepared: unknown[] = []
+    const h = await open(
+      {
+        title: 'Delete this run?',
+        action: 'Delete',
+        destructive: true,
+        dryRun: true,
+        request: { kind: 'runs.rm', run: 'k1', worktrees: true },
+      },
+      {
+        'POST /app/commands': (body: { dry_run?: boolean }) => {
+          prepared.push(body)
+          return body.dry_run ? dry : real
+        },
+        'POST /app/commands/d1/run': { ...dry, state: 'running' },
+        'POST /app/commands/r1/run': { ...real, state: 'running' },
+      },
+    )
+    expect(await screen.findByText('forge runs rm /runs/p1 --dry-run --worktrees')).toBeInTheDocument()
+    expect(screen.getByText('Dry run first')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run']))
+    h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [{ stream: 'out', text: '  worktree  /w/a  task-a (clean)\nforge runs rm: dry run, nothing was changed\n' }] })
+    expect(await screen.findByText(/worktree \/w\/a/)).toBeInTheDocument()
+    expect(screen.getByText("Dry run done: nothing was changed")).toBeInTheDocument()
+    expect(await screen.findByText('forge runs rm /runs/p1 --yes --worktrees')).toBeInTheDocument()
+    expect(prepared).toEqual([
+      { kind: 'runs.rm', run: 'k1', worktrees: true, dry_run: true },
+      { kind: 'runs.rm', run: 'k1', worktrees: true },
+    ])
+    const remove = screen.getByRole('button', { name: 'Delete' })
+    expect(remove).toHaveClass('text-alert-ink')
+    fireEvent.click(remove)
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run', '/app/commands/r1/run']))
+  })
+
+  it('keeps a failure open with its last lines and exit code', async () => {
+    const h = await open(threshold, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running' }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(runs(h)).toHaveLength(1))
+    h.event('command:c1', command({
+      state: 'failed',
+      exit: 3,
+      output: [
+        { stream: 'out', text: 'checking\n' },
+        { stream: 'err', text: 'forge control: qa-threshold: P9 is not a level\n' },
+      ],
+    }))
+    expect(await screen.findByText('Failed: exit 3')).toBeInTheDocument()
+    expect(screen.getByText(/P9 is not a level/)).toHaveClass('text-glass-red')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('says why the server refused, and lets the user try again', async () => {
+    let busy = true
+    const h = await open(threshold, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': () =>
+        busy ? new Response('{"error":"busy","detail":"another command is changing this run"}', { status: 409 }) : command({ state: 'running' }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    expect(await screen.findByText('another command is changing this run')).toBeInTheDocument()
+    busy = false
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(runs(h)).toHaveLength(2))
+  })
+
+  it('only offers to copy in read-only mode', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    await open(threshold, { 'POST /app/commands': command({ read_only: true }) }, { read_only: true, data_server: { state: 'up' } })
+    await screen.findByText(/qa-threshold P1/)
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    expect(screen.getByText('Read-only: copy the command')).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy command' })))
+    expect(writeText).toHaveBeenCalledWith('forge control set /runs/p1 qa-threshold P1 --actor ui')
+  })
+
+  it('shows what a command reads on its input, and copies it piped in', async () => {
+    const answer = command({
+      kind: 'control.answer',
+      line: 'forge control retry /runs/p1 t1 --answer-file - --actor ui',
+      input: 'the value date',
+      copy: "printf '%s' 'the value date' | forge control retry /runs/p1 t1 --answer-file - --actor ui",
+    })
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    await open({ title: 'Send this answer?', action: 'Send', request: { kind: 'control.answer', run: 'k1', task: 't1', text: 'the value date' } }, {
+      'POST /app/commands': answer,
+    })
+    expect(await screen.findByText('With this on its input')).toBeInTheDocument()
+    expect(screen.getByText('the value date')).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy command' })))
+    expect(writeText).toHaveBeenCalledWith(answer.copy)
+  })
+})

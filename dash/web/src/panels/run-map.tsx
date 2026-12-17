@@ -1,8 +1,8 @@
 // The Run map (board 5, centre): the selected run's plan. In 3D it is forge-ui's own stage (#319), its
 // files unchanged, with the plan and the execution on wall-clock time; in 2D it is the plan wave by wave,
 // each task a block with its lamp. A block picks its task, as a row of Tasks does, and a task picked
-// anywhere shows on the map. Without WebGL, or when the stage cannot start, the panel draws the plan flat
-// and says why.
+// anywhere shows on the map; Session opens what its dwarf says. Without WebGL, or when the stage cannot
+// start, the panel draws the plan flat and says why.
 import { useMemo, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { webglMissing, type StageMode } from '@/stage/load'
 import { StageView } from '@/stage/StageView'
 import { useSelection } from '@/workbench/context'
+import { SessionKey } from './session-key'
 
 type Drawing = '3d' | '2d'
 
@@ -107,6 +108,7 @@ export default function RunMapPanel() {
             </ToggleGroupItem>
             <ToggleGroupItem value="2d">2D</ToggleGroupItem>
           </ToggleGroup>
+          <SessionKey task={run.tasks.some((t) => t.id === picked.task) ? picked.task : null} />
         </div>
       </div>
       {broken && drawing === '3d' && (

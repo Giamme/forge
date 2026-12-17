@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { Execution, ExecutionDetail, Finding, RunDetail, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -213,4 +213,65 @@ export function executionDetail(over: Partial<ExecutionDetail> = {}): ExecutionD
 // stream is a stream message as the app sends it (internal/live).
 export function whole(value: unknown, seq = 1, at = Date.now()) {
   return { seq, at, full: value }
+}
+
+export function controlTask(over: Partial<ControlTask> = {}): ControlTask {
+  return {
+    status: 'PENDING',
+    difficulty: 'low',
+    dwarf: 'haiku:medium',
+    qa: 'luna:medium',
+    qa_threshold: null,
+    retry_budget: null,
+    retries_used: 0,
+    pin: null,
+    escalation_stop: false,
+    escalation_next: null,
+    ...over,
+  }
+}
+
+// controlsAnswer is `forge control show --json` for runDetail()'s plan, live, with a task not started.
+export function controlsAnswer(over: Partial<Controls> = {}): Controls {
+  return {
+    plan: '/home/me/.forge/runs/k1',
+    run_id: '20261216-101744-52e6',
+    live: true,
+    removed: null,
+    run: {
+      qa_threshold: 'P2',
+      qa_threshold_source: 'set',
+      timeout: 2700,
+      escalate_after: 3,
+      escalate_effort: 'off',
+      verify_retries: 1,
+      retry_budget: 3,
+      infra_budget: null,
+      max_parallel: 4,
+      drained: false,
+      stopping: null,
+      pre_review_tests: 'off',
+    },
+    tasks: {
+      'token-model': controlTask({ status: 'MERGED', dwarf: 'sonnet:high', qa: 'sol:high' }),
+      tests: controlTask({ status: 'RUNNING', difficulty: 'medium', dwarf: 'sonnet:high', qa: 'sol:high', retries_used: 1, escalation_next: 'sol:xhigh' }),
+      docs: controlTask(),
+    },
+    log: [],
+    tiers: {
+      low: { tasks: 2, pending: 1, dwarf: ['haiku:medium'], qa: ['luna:medium'], agents: { dwarf: ['none'], qa: ['none'] } },
+      medium: { tasks: 1, pending: 0, dwarf: [], qa: [], agents: { dwarf: [], qa: [] } },
+      high: { tasks: 0, pending: 0, dwarf: [], qa: [], agents: { dwarf: [], qa: [] } },
+    },
+    models: {
+      'sonnet:high': 'claude-sonnet-5-5 on claude',
+      'sol:high': 'gpt-6.2-sol on codex',
+      'sol:xhigh': 'gpt-6.2-sol on codex',
+      'haiku:medium': 'claude-haiku-5-5 on claude',
+      'luna:medium': 'gpt-6-luna on codex',
+    },
+    registry: { opus: [['claude', 'claude-opus-5-5']], sol: [['codex', 'gpt-6.2-sol']], haiku: [['claude', 'claude-haiku-5-5']] },
+    agents: null,
+    ...over,
+  }
 }

@@ -192,6 +192,25 @@ describe('ForgeData reads', () => {
     expect(data.mismatches()).toEqual([{ source: '/api/runs/k1/tasks/zz', problems: ['id: expected a string, got number'] }])
   })
 
+  it('tells when a read ended, well or not, to everyone who asked for it', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const ended = vi.fn()
+    const path = '/api/runs/k1/executions/e1/transcript'
+    const first = data.read(path, Detail, 1).then(ended)
+    const same = data.read(path, Detail, 1).then(ended)
+    expect(pending).toHaveLength(1)
+    await Promise.resolve()
+    expect(ended).not.toHaveBeenCalled()
+    pending[0].reject(new Error('forge-ui is down'))
+    await Promise.all([first, same])
+    expect(ended).toHaveBeenCalledTimes(2)
+    expect(data.readState(path).error).toBe('forge-ui is down')
+    // Read for that version already: nothing to wait for.
+    await data.read(path, Detail, 1)
+    expect(pending).toHaveLength(1)
+  })
+
   it('drops the oldest answers nobody watches past those it keeps', async () => {
     const { pending, get } = answers()
     const data = store({ get, keep: 2 })

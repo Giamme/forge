@@ -38,10 +38,12 @@ export const LAYOUTS: LayoutDef[] = [
   {
     id: 'run',
     name: 'Run',
-    docks: { left: ['runs'], right: ['inspector', 'needs-you'], bottom: ['terminals'] },
+    docks: { left: ['runs'], right: ['inspector', 'task-controls', 'change-log', 'needs-you'], bottom: ['terminals', 'session'] },
     build(api) {
       add(api, 'tasks')
       add(api, 'run-map', { referencePanel: 'tasks', direction: 'within' }, { inactive: true })
+      add(api, 'controls', { referencePanel: 'tasks', direction: 'within' }, { inactive: true })
+      add(api, 'finish-line', { referencePanel: 'tasks', direction: 'within' }, { inactive: true })
     },
   },
   {

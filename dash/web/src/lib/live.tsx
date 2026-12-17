@@ -102,6 +102,35 @@ export function useRead<T>(path: string | null, shape: Shape<T>, version?: unkno
   return [live, again]
 }
 
+// useFollow is an answer that keeps changing, such as a log being written: while every is set it is read
+// again every ms after the last answer came (never two requests at once, however slow forge is);
+// otherwise it is read once for version, as useRead reads.
+export function useFollow<T>(path: string | null, shape: Shape<T>, every: number | null, version?: unknown): Live<T> {
+  const data = useForgeData()
+  const subscribe = useCallback((changed: () => void) => (path ? data.watchRead(path, changed) : () => {}), [data, path])
+  const live = useSyncExternalStore(subscribe, () => (path ? data.readState(path) : NOTHING) as Live<T>)
+  useEffect(() => {
+    if (!path) return
+    if (every === null) {
+      void data.read(path, shape as Shape<unknown>, version)
+      return
+    }
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const next = () => {
+      if (!stopped) timer = setTimeout(step, every)
+    }
+    // Each read asks for a version no read had, so it goes to forge.
+    const step = () => void data.read(path, shape as Shape<unknown>, {}).then(next, next)
+    step()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [data, path, shape, every, version])
+  return live
+}
+
 // useMismatches lists forge's answers that do not have the shape the app expects.
 export function useMismatches(): readonly Mismatch[] {
   const data = useForgeData()

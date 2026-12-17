@@ -35,6 +35,16 @@ describe('Run map', () => {
     expect(document.querySelector('canvas')).toBeNull()
   })
 
+  it("opens the picked task's session", async () => {
+    const m = await renderPanel(<RunMapPanel />, { values: PICKED })
+    const openPanel = vi.spyOn(m.store, 'openPanel')
+    m.send('run:k1', runDetail())
+    expect(screen.getByRole('button', { name: 'Session' })).toBeDisabled()
+    await userEvent.click(block('tests')!)
+    await userEvent.click(screen.getByRole('button', { name: 'Session' }))
+    expect(openPanel).toHaveBeenCalledWith('session')
+  })
+
   it('picks a task from its block and shows the task picked elsewhere', async () => {
     const m = await renderPanel(<RunMapPanel />, { values: PICKED })
     m.send('run:k1', runDetail())
