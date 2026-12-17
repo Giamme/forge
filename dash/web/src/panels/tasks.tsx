@@ -21,6 +21,7 @@ import { nowRank, nowText, taskTime } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
+import { EnvironmentBanner } from './environment-banner'
 import { SessionKey } from './session-key'
 
 // A row: a task of the run, or a subtask of a split task (its node in the decomposition tree).
@@ -253,6 +254,7 @@ export default function TasksPanel() {
         </Toggle>
         <GridColumnsMenu table={table} id="tasks" />
       </div>
+      {run && <EnvironmentBanner run={run} />}
       <div className="min-h-0 flex-1">
         {!run ? (
           <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={live.loading}>

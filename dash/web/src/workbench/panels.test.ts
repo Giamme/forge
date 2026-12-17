@@ -78,6 +78,7 @@ describe('the panel registry', () => {
       'inspector',
       'diff',
       'files',
+      'verification',
     ])
     for (const panel of written) {
       const module = await panel.load!()

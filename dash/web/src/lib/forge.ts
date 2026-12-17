@@ -293,6 +293,67 @@ const Handoff = obj('handoff', {
 })
 export type Handoff = Infer<typeof Handoff>
 
+// A failing test of a verification lane's report: new, or known to fail before this run; log_line is
+// the line of the lane's log that first names it.
+export const FailingTest = obj('failing test', {
+  name: str,
+  suite: nullable(str),
+  file: nullable(str),
+  message: nullable(str),
+  excerpt: nullable(str),
+  known: bool,
+  log_line: nullable(int),
+})
+
+// One lane of a lanes verification (scripts/forge-verify.py writes them, forge-ui serves them).
+export const VerificationLane = obj('verification lane', {
+  name: str,
+  command: nullable(str),
+  group: nullable(str),
+  first: bool,
+  retries: nullable(int),
+  state: literal('waiting', 'running', 'pass', 'fail', 'flaky', 'known', 'skipped', 'interrupted'),
+  exit: nullable(int),
+  started: nullable(num),
+  ended: nullable(num),
+  duration_s: nullable(num),
+  idle_s: nullable(num),
+  runs: arr(obj('lane run', { k: int, kind: str, started: nullable(num), ended: nullable(num), exit: nullable(int), log: nullable(str) })),
+  step: nullable(obj('lane step', { name: str, started: nullable(num) })),
+  last_line: nullable(str),
+  last_output_at: nullable(num),
+  log: nullable(str),
+  tests: nullable(obj('lane tests', { pass: int, fail: int, skip: int, error: int, failing: arr(FailingTest), truncated: bool })),
+})
+export type VerificationLane = Infer<typeof VerificationLane>
+
+// A run's verification: its status and command, and (from a newer forge-ui) the single command's log
+// tail and runs, what runs now, and in lanes mode every lane and every failing test.
+const Verification = obj('verification', {
+  status: nullable(str),
+  command: nullable(str),
+  state: nullable(str),
+  mode: nullable(str),
+  log_tail: optional(nullable(str)),
+  runs: optional(arr(obj('verification run', { n: int, kind: str, exit: nullable(int), duration_s: nullable(num), log: nullable(str), lane: nullable(str) }))),
+  live: optional(
+    nullable(
+      obj('live verification', {
+        started: nullable(num),
+        step: nullable(obj('live step', { name: str, started: nullable(num) })),
+        last_line: nullable(str),
+        last_output_at: nullable(num),
+        idle_s: nullable(num),
+        log: nullable(str),
+      }),
+    ),
+  ),
+  mutated: optional(bool),
+  lanes: optional(nullable(arr(VerificationLane))),
+  failing: optional(arr(obj('failing test of a lane', { ...FailingTest.fields, lane: str }))),
+})
+export type Verification = Infer<typeof Verification>
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
@@ -308,9 +369,7 @@ export const RunDetail = obj('RunDetail', {
     final_qa: nullable(str),
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
   }),
-  verification: nullable(
-    obj('verification', { status: nullable(str), command: nullable(str), state: nullable(str), mode: nullable(str) }),
-  ),
+  verification: nullable(Verification),
   waves: arr(arr(str)),
   tasks: arr(Task),
   timeline: obj('timeline', { started: nullable(num), ended: nullable(num), runs: arr(Execution), verifications: arr(Execution) }),

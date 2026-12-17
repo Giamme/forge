@@ -418,6 +418,16 @@ export const PANELS = [
     summary: 'The files the selected run touched: by how many tasks, in how many tries, and the findings that name them.',
     load: () => import('@/panels/files'),
   }),
+  panel({
+    id: 'verification',
+    title: 'Verification',
+    icon: 'check',
+    home: 'right',
+    rail: false,
+    needsRun: true,
+    summary: "How the selected run's verification went: the failing tests first, each lane's state and output, and the reruns.",
+    load: () => import('@/panels/verification'),
+  }),
 ]
 
 export type PanelId = (typeof PANELS)[number]['id']
