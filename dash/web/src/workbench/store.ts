@@ -69,6 +69,9 @@ export class WorkbenchStore {
   private quiet = false
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
+  // The command palette and the keys sheet (#309).
+  paletteOpen = false
+  keysOpen = false
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore()) {
     this.prefs = prefs
@@ -510,6 +513,16 @@ export class WorkbenchStore {
     }
   }
 
+  // openPanelBeside shows a centre panel next to the active one (a dock's panel opens in its dock).
+  openPanelBeside(id: PanelId) {
+    const api = this.api
+    const active = api?.activePanel
+    if (!api || api.getPanel(id) || PANEL_BY_ID[id].home !== 'center' || !active || active.api.location.type !== 'grid') {
+      return this.openPanel(id)
+    }
+    api.addPanel({ id, component: id, title: PANEL_BY_ID[id].title, position: { referencePanel: active.id, direction: 'right' } })
+  }
+
   // openRun picks the run and shows it in the Run layout, or in its project's layout (One layout per
   // project).
   openRun(key: string) {
@@ -578,7 +591,23 @@ export class WorkbenchStore {
 
   // ---- commands
 
+  setPalette(open: boolean) {
+    if (this.paletteOpen === open) return
+    this.paletteOpen = open
+    if (open) this.keysOpen = false
+    this.changed()
+  }
+
+  setKeys(open: boolean) {
+    if (this.keysOpen === open) return
+    this.keysOpen = open
+    if (open) this.paletteOpen = false
+    this.changed()
+  }
+
   run(command: Command) {
+    if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
+    if (command.kind === 'keys') return this.setKeys(true)
     const api = this.api
     if (!api) return
     const panel = api.activePanel
@@ -597,8 +626,6 @@ export class WorkbenchStore {
         return this.toggleDock(command.side)
       case 'new-run':
         return this.openPlan(null)
-      case 'palette':
-        return // the command palette is #309
     }
     if (!panel) return
     switch (command.kind) {

@@ -87,12 +87,13 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
               ))}
             </ToggleGroup>
           </div>
-          <Tip label="Search or run a command (not built yet)" shortcut={shortcut({ kind: 'palette' })}>
+          <Tip label="Search or run a command" shortcut={shortcut({ kind: 'palette' })}>
             <button
               type="button"
-              aria-disabled="true"
               aria-label="Search or run a command"
-              className="mx-auto flex h-key min-w-0 flex-[1_1_180px] max-w-[340px] cursor-default items-center gap-2 rounded-key border border-rule-2 bg-field px-2.5 text-muted-foreground box-border"
+              aria-haspopup="dialog"
+              onClick={() => store.setPalette(true)}
+              className="mx-auto flex h-key min-w-0 flex-[1_1_180px] max-w-[340px] cursor-pointer items-center gap-2 rounded-key border border-rule-2 bg-field px-2.5 text-muted-foreground outline-none box-border hover:text-ink focus-visible:border-route"
             >
               <Icon name="search" size={14} />
               <span className="flex-1 truncate text-left">Search or run a command</span>

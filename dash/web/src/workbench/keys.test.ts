@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, KEYMAP, match, sameCommand, type Command } from './keys'
+import { chordFor, describe as describeChord, KEY_GROUPS, KEYMAP, match, sameCommand, words, type Command } from './keys'
 
-function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}, target?: HTMLElement) {
+function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement) {
   const event = new KeyboardEvent('keydown', {
     code,
+    key: mods.key ?? '',
     altKey: !!mods.alt,
     shiftKey: !!mods.shift,
     ctrlKey: !!mods.ctrl,
@@ -88,6 +89,30 @@ describe('match', () => {
     expect(press('KeyK', { ctrl: true }, textarea)).toBeUndefined() // readline's kill-line
     expect(press('KeyK', { meta: true }, textarea)).toBeUndefined()
     expect(press('KeyC', { ctrl: true }, textarea)).toBeUndefined()
+  })
+})
+
+describe('the keys sheet key', () => {
+  it('is ?, wherever the layout puts it, and never while typing or in a terminal', () => {
+    expect(press('Slash', { shift: true, key: '?' })).toEqual({ kind: 'keys' })
+    expect(press('Minus', { shift: true, key: '?' })).toEqual({ kind: 'keys' }) // an AZERTY keyboard
+    expect(press('Slash', { key: '/' })).toBeUndefined()
+    expect(press('Slash', { shift: true, ctrl: true, key: '?' })).toBeUndefined()
+    expect(press('Slash', { shift: true, key: '?' }, document.createElement('input'))).toBeUndefined()
+    const box = document.createElement('div')
+    box.setAttribute('data-terminal', '')
+    const textarea = document.createElement('textarea')
+    box.append(textarea)
+    expect(press('Slash', { shift: true, key: '?' }, textarea)).toBeUndefined()
+    expect(describeChord(chordFor({ kind: 'keys' })!)).toBe('?')
+  })
+})
+
+describe('the keyboard map', () => {
+  it('names every command, and shows every kind in a group', () => {
+    for (const [, command] of KEYMAP) expect(words(command), JSON.stringify(command)).toMatch(/^[A-Z]/)
+    const grouped = new Set(KEY_GROUPS.flatMap((g) => g.kinds))
+    for (const [, command] of KEYMAP) expect(grouped.has(command.kind), command.kind).toBe(true)
   })
 })
 

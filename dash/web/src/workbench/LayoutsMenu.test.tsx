@@ -1,7 +1,7 @@
 // Layouts and panels (board 3) in the whole page: a layout saved as new survives a restart of the page
 // and comes back on, and an imported layout that names a panel the app does not have loads the rest
 // and says which was skipped.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
 import { PrefsStore } from '@/lib/prefs'
@@ -9,6 +9,7 @@ import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import type { SavedLayout } from './saved-layouts'
 
 afterEach(() => {
+  cleanup() // before the fetch goes: the page saves its layout as it closes
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })

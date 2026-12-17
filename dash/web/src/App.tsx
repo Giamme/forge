@@ -20,6 +20,8 @@ import { WorkbenchProvider } from '@/workbench/context'
 import { BlockedPage, DataBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { match } from '@/workbench/keys'
+import { KeysSheet } from '@/workbench/KeysSheet'
+import { Palette } from '@/workbench/Palette'
 import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
@@ -84,6 +86,10 @@ function LoadedDesk() {
     const onKey = (event: KeyboardEvent) => {
       const command = match(event)
       if (!command) return
+      // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
+      // the palette).
+      const inDialog = event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')
+      if (inDialog && command.kind !== 'palette') return
       event.preventDefault()
       root.dataset.keyboard = 'on'
       store.run(command)
@@ -135,6 +141,8 @@ function LoadedDesk() {
         </div>
         <StatusBar connection={connection} status={status} working={working} waiting={waiting} workbench={!blocker} />
       </div>
+      <Palette />
+      <KeysSheet />
     </WorkbenchProvider>
   )
 }
