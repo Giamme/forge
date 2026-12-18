@@ -5,6 +5,7 @@ import { ModelPlate } from '@/components/forge/plate'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
+import { copyText } from '@/lib/clipboard'
 
 export function Bar({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule px-2.5 py-1.5', className)}>{children}</div>
@@ -74,7 +75,7 @@ export function Copy({ command, children = 'Copy command', title }: { command: s
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(command)
+      await copyText(command)
     } catch {
       return // no clipboard here (not a secure context, or refused)
     }

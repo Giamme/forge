@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { copyText } from '@/lib/clipboard'
 
 export function CommandLine({ command, className }: { command: string; className?: string }) {
   const [copied, setCopied] = useState(false)
@@ -10,7 +11,7 @@ export function CommandLine({ command, className }: { command: string; className
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(command)
+      await copyText(command)
     } catch {
       return // no clipboard here (the page is not a secure context, or it was refused): the text stays selectable
     }

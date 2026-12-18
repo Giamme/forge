@@ -145,6 +145,11 @@ else of its own:
   system refuses, never over a file that is there (`O_EXCL`, a number added), and readable by the
   user only (0600). It is allowed in read-only mode, as a browser's download would be. Tests:
   `server/save_test.go`.
+- `POST /app/clipboard` (copy, as the web view may refuse the page's clipboard): text from the page,
+  at most 1 MiB, written to the system clipboard through the system's own tool (`pbcopy`, PowerShell's
+  `Set-Clipboard`, `wl-copy`, `xclip` or `xsel`) on its standard input, never in its arguments. It
+  only writes: no route reads the clipboard. Allowed in read-only mode. Tests:
+  `server/clipboard_test.go`, `clipboard/clipboard_test.go`.
 - Its log, `window.log` in the state folder, is 0600 and carries no token.
 
 ### Dependencies

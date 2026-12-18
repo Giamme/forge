@@ -21,6 +21,7 @@ import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/termi
 import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
 import { binaryBytes, holdAnswers, keyAction, monoFont, openLink, readTheme, searchDecorations } from './terminal-parts'
+import { copyText } from '@/lib/clipboard'
 
 export interface TerminalHandle {
   focus(): void
@@ -113,7 +114,7 @@ export function TerminalView({
 
     const copy = () => {
       const text = term.getSelection()
-      if (text) void navigator.clipboard?.writeText(text)
+      if (text) void copyText(text).catch(() => undefined)
     }
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown') return true
@@ -220,7 +221,7 @@ export function TerminalView({
       size: () => ({ cols: parts.current?.term.cols ?? 80, rows: parts.current?.term.rows ?? 24 }),
       copy: () => {
         const text = parts.current?.term.getSelection()
-        if (text) void navigator.clipboard?.writeText(text)
+        if (text) void copyText(text).catch(() => undefined)
       },
       paste: () => {
         void navigator.clipboard?.readText().then((text) => parts.current?.term.paste(text))

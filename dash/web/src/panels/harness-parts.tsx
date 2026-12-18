@@ -7,6 +7,7 @@ import type { Found, Manual } from '@/lib/harnesses'
 import { followOutside } from '@/lib/outside'
 import { cn } from '@/lib/utils'
 import { harnessLamp } from './harness-logic'
+import { copyText } from '@/lib/clipboard'
 
 export function HarnessLamp({ found }: { found: Found }) {
   const lamp = harnessLamp(found)
@@ -55,7 +56,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
     } catch {
       return // no clipboard here: the line stays selectable
     }

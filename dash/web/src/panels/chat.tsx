@@ -20,6 +20,7 @@ import { eventLines } from '@/lib/transcript'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { Composer, ModelChip, RepoChip } from './chat-parts'
 import { Note } from './controls-parts'
+import { copyText } from '@/lib/clipboard'
 
 export default function ChatPanel() {
   const [key] = useChatPick()
@@ -342,7 +343,7 @@ function GoalCard({ message, chat, latest }: { message: ChatMessage; chat: Chat;
         </Button>
         <span className="flex-1" />
         {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
-        <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(message.text)} aria-label="Copy the goal">
+        <Button size="sm" variant="ghost" onClick={() => void copyText(message.text).catch(() => undefined)} aria-label="Copy the goal">
           <Icon name="copy" size={12} />
         </Button>
       </div>

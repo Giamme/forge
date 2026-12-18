@@ -95,6 +95,9 @@ type Options struct {
 	// Downloads is the user's Downloads folder: POST /app/save-file (save.go) saves there a file the app
 	// hands the user in its desktop window, whose webview has no downloads of its own to speak of.
 	Downloads func() (string, error)
+	// Clipboard puts text on the system clipboard (clipboard.go): POST /app/clipboard, for a page whose
+	// webview refuses the browser's clipboard. It changes nothing forge keeps, so read-only mode allows it.
+	Clipboard func(text string) error
 	// ThemesDir is the themes folder beside the settings: GET /app/themes/files lists the theme files in
 	// it (themes.Schema.List), which Settings, Themes offers to add. Reading changes nothing.
 	ThemesDir string
@@ -131,6 +134,9 @@ func New(opts Options) *Server {
 	}
 	if opts.Downloads != nil {
 		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
+	}
+	if opts.Clipboard != nil {
+		s.mux.HandleFunc("POST /app/clipboard", s.copyText)
 	}
 	if opts.ThemesDir != "" {
 		s.mux.HandleFunc("GET /app/themes/files", s.themeFiles)

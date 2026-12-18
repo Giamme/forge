@@ -26,6 +26,7 @@ import (
 
 	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/buildinfo"
+	"github.com/Giamme/forge/dash/internal/clipboard"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/forgefind"
@@ -250,6 +251,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
 		Downloads:  paths.DownloadsDir,
+		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
 	})
 	httpServer := &http.Server{
@@ -679,4 +681,13 @@ func tilde(path, home string) string {
 		return "~" + string(filepath.Separator) + rest
 	}
 	return path
+}
+
+// copyToClipboard puts text on the system clipboard with the system's own tool.
+func copyToClipboard(text string) error {
+	argv, err := clipboard.Command(runtime.GOOS, os.Getenv, exec.LookPath)
+	if err != nil {
+		return err
+	}
+	return clipboard.Run(argv, text)
 }

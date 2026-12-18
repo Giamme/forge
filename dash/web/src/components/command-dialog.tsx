@@ -36,6 +36,7 @@ import {
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { useAppStatus } from '@/lib/live'
 import { cn } from '@/lib/utils'
+import { copyText } from '@/lib/clipboard'
 
 interface Watched {
   id: string
@@ -446,7 +447,7 @@ function CopyKey({ text, small = false }: { text: string; small?: boolean }) {
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
     } catch {
       return // no clipboard here: the line stays selectable above
     }

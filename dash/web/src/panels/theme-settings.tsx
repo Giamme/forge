@@ -34,6 +34,7 @@ import {
   type ThemeDef,
 } from '@/theme/palettes'
 import { applyTheme, useTheme } from '@/theme/theme'
+import { copyText } from '@/lib/clipboard'
 
 // The editor's groups of colours, in the order a person looks for them; a token no group names lands in
 // Other, so a new token is never out of reach.
@@ -397,12 +398,15 @@ function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => void; onClos
   const [answer, setAnswer] = useState('')
   const [copied, setCopied] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [shown, setShown] = useState<string | null>(null) // the prompt, to copy by hand when nothing could
   const copy = async () => {
+    const prompt = themePrompt(description)
     try {
-      await navigator.clipboard.writeText(themePrompt(description))
+      await copyText(prompt)
       setCopied(true)
+      setShown(null)
     } catch {
-      setProblem('The clipboard refused the prompt.')
+      setShown(prompt)
     }
   }
   const use = () => {
@@ -437,6 +441,12 @@ function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => void; onClos
           <code className="font-mono">forge dash theme add</code> itself (the forge-theme skill does).
         </span>
       </div>
+      {shown !== null && (
+        <label className="flex flex-col gap-1">
+          <span className="text-[12px] text-warn-ink">This window could not reach the clipboard. Here is the prompt: select it and copy it yourself.</span>
+          <Textarea readOnly value={shown} rows={4} onFocus={(e) => e.currentTarget.select()} className="font-mono text-[12px]" aria-label="The prompt" />
+        </label>
+      )}
       <label className="flex flex-col gap-1">
         <span className="text-row text-ink-strong">3. Paste its answer</span>
         <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} placeholder='{ "forge_dash_theme": 2, "name": … }' className="font-mono text-[12px]" />

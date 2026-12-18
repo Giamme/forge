@@ -34,6 +34,7 @@ import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
+import { copyText } from '@/lib/clipboard'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
@@ -664,7 +665,7 @@ function StepPromptText({ run, step }: { run: RunDetail; step: Execution }) {
 function PromptText({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
-    void navigator.clipboard?.writeText(text).then(
+    void copyText(text).then(
       () => {
         setCopied(true)
         setTimeout(() => setCopied(false), 1600)
