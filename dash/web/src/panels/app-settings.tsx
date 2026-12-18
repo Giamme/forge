@@ -24,6 +24,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { ago, useNow } from '@/lib/time'
+import { ThemeSettings } from './theme-settings'
 import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { SystemNotifications } from '@/workbench/Bell'
 import { useWorkbench } from '@/workbench/context'
@@ -54,6 +55,7 @@ export default function AppSettingsPanel() {
         beside it. Point at a setting to see its key.
       </p>
       <Appearance />
+      <Themes />
       <Permissions readOnlyFlag={status?.read_only_flag ?? false} />
       <HarnessUpdates readOnly={status?.read_only ?? false} />
       <Terminals />
@@ -107,7 +109,7 @@ function Appearance() {
   const [motion, setMotion] = usePref<Motion>(MOTION_KEY, 'system', isMotion)
   return (
     <Section id="appearance">
-      <Row label="Theme" id="set-theme" setting="theme">
+      <Row label="Light or dark" id="set-theme" setting="theme">
         <ToggleGroup aria-labelledby="set-theme" value={[theme]} onValueChange={(value) => isThemeChoice(value[0]) && setTheme(value[0])}>
           <ToggleGroupItem value="system">System</ToggleGroupItem>
           <ToggleGroupItem value="light">Light</ToggleGroupItem>
@@ -136,6 +138,15 @@ function Appearance() {
           <ToggleGroupItem value="less">Less</ToggleGroupItem>
         </ToggleGroup>
       </Row>
+    </Section>
+  )
+}
+
+// Themes: the picker and the editor (theme-settings.tsx).
+function Themes() {
+  return (
+    <Section id="themes">
+      <ThemeSettings />
     </Section>
   )
 }

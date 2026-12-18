@@ -62,7 +62,7 @@ function followTheme() {
   watching = true
   new MutationObserver(() => window.dispatchEvent(new Event('forge-theme'))).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme'],
+    attributeFilter: ['data-theme', 'data-palette-rev'],
   })
 }
 

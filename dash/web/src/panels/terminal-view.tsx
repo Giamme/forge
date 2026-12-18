@@ -174,7 +174,7 @@ export function TerminalView({
       term.options.theme = readTheme()
     }
     const themes = new MutationObserver(retheme)
-    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette-rev'] })
     const scheme = window.matchMedia?.('(prefers-color-scheme: light)')
     scheme?.addEventListener('change', retheme)
 

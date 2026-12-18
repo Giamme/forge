@@ -257,10 +257,30 @@ cannot.
 
 ## Settings
 
-Settings has: Appearance (light, dark or the system's theme, interface size from 75% to 125%, 90% by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Permissions
+Settings has: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
+by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
 (read-only), Harness updates (daily checks or none; when to update), Terminals, Notifications,
 Layouts, Keyboard (every key), the first-launch setup, and forge's configuration. The app keeps its
 settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
+
+### Themes
+
+The app comes with three themes, each in light and dark: **Forge** (green-black steel with a cream
+accent), **Slate** (cool blue-grey with a blue accent) and **Ember** (warm charcoal and sand with an
+orange accent). Pick one in Settings: Themes, or from the command palette ("Use the Slate theme").
+Light or dark stays its own choice, so every theme follows it.
+
+To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app
+shows each change as you make it:
+
+- every colour, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
+  finding severities, the diff, charts, the terminal and the 3D map;
+- the fonts (display, text and code), the corners, the gutter between panels and the shadows.
+
+Values you leave alone follow the theme you started from. The editor warns when a text colour falls
+under 4.5:1 against its ground. **Export** saves a theme as a `.forge-theme.json` file, and
+**Import** reads one back, so a theme can be shared. Your themes are kept with the other settings
+(`themes.custom`).
 
 ## Privacy
 
@@ -335,6 +355,7 @@ in, except the parts the last column names.
 | Notifications | the bell, toasts and system notifications | ✓ |
 | Settings through forge config | Settings: forge configuration | ✓ |
 | Light, dark and system theme | Settings: Appearance | ✓ |
+| New: themes, and your own | Settings: Themes | ✓ |
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
 | New: a run started with no agent session | Start a run and New run | ✓ |
 | New: terminals inside the app | Terminals | ✓ |

@@ -7,6 +7,8 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { render } from '../../scripts/tokens.mjs'
+import { lowPairs } from './contrast'
+import { BUILT_IN, colours } from './palettes'
 import tokens from './tokens.json'
 
 const WEB = fileURLToPath(new URL('../..', import.meta.url))
@@ -67,52 +69,13 @@ describe('colours come from the tokens', () => {
   })
 })
 
-// WCAG 2 contrast: (L1 + 0.05) / (L2 + 0.05) over relative luminance.
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-const COLOURS = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value])) as Record<string, { dark: string; light: string }>
-
-// Where each kind of text sits.
-const GROUNDS = ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field']
-const PAIRS: [string, string][] = [
-  ...['ink-strong', 'ink', 'ink-2', 'muted'].flatMap((text) => GROUNDS.map((ground): [string, string] => [text, ground])),
-  ...['alert-ink', 'warn-ink'].flatMap((text) =>
-    ['desk', 'module', 'module-2', 'panel-head', 'key', 'field'].map((ground): [string, string] => [text, ground]),
-  ),
-  ...['sev-p0', 'sev-p1', 'sev-p2', 'sev-p3'].flatMap((text) => ['module', 'module-2', 'key'].map((ground): [string, string] => [text, ground])),
-  ['plate-ink', 'plate'],
-  ['route-ink', 'route'],
-  ['glass-ink', 'glass'],
-  ['glass-dim', 'glass'],
-  // A terminal's colours on its glass; ANSI black is mostly a background there.
-  ...['red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
-    .flatMap((hue) => [`term-${hue}`, `term-bright-${hue}`])
-    .concat('term-bright-black')
-    .map((text): [string, string] => [text, 'glass']),
-  ['add-ink', 'add'],
-  ['del-ink', 'del'],
-  // A warning banner (components/banner.tsx): its title, text and detail on the amber wash.
-  ...['warn-ink', 'ink-strong', 'ink', 'ink-2'].map((text): [string, string] => [text, 'warn-wash']),
-]
-
 describe('contrast', () => {
-  for (const theme of ['dark', 'light'] as const) {
-    it(`body text and labels meet WCAG AA (4.5:1) in the ${theme} theme`, () => {
-      const low = PAIRS.map(([text, ground]) => ({ text, ground, ratio: contrast(COLOURS[text][theme], COLOURS[ground][theme]) }))
-        .filter(({ ratio }) => ratio < 4.5)
-        .map(({ text, ground, ratio }) => `${text} on ${ground}: ${ratio.toFixed(2)}`)
-      expect(low).toEqual([])
-    })
+  for (const theme of BUILT_IN) {
+    for (const mode of ['dark', 'light'] as const) {
+      it(`body text and labels meet WCAG AA (4.5:1) in ${theme.name}, ${mode}`, () => {
+        const low = lowPairs(colours(theme, mode)).map(({ text, ground, ratio }) => `${text} on ${ground}: ${ratio.toFixed(2)}`)
+        expect(low).toEqual([])
+      })
+    }
   }
 })

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { onShowSection } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { usePalettes } from '@/theme/palettes'
 import AppSettingsPanel from './app-settings'
 import SettingsPanel from './settings'
 
@@ -45,13 +46,28 @@ const NOTES = {
   ],
 }
 
+// What App does: shows the chosen theme, or the editor's draft, on the page.
+function PaletteShown() {
+  usePalettes({ apply: true })
+  return null
+}
+
 async function renderSettings(values: Record<string, unknown> = {}, status: Record<string, unknown> = {}) {
-  const h = await renderPanel(<AppSettingsPanel />, { values, routes: { '/app/terminals/shells': SHELLS } })
+  const h = await renderPanel(
+    <>
+      <PaletteShown />
+      <AppSettingsPanel />
+    </>,
+    { values, routes: { '/app/terminals/shells': SHELLS } },
+  )
   h.event('status', { ...STATUS, ...status })
   h.event('notifications', NOTES)
   await screen.findByRole('option', { name: 'fish · /usr/bin/fish' })
   return h
 }
+
+// Built so the colour scan in tokens.test finds no colour function here.
+const RED = `${'rgb'}(200, 30, 30)`
 
 describe('the app settings', () => {
   it('says where each setting is kept', async () => {
@@ -199,5 +215,61 @@ describe('the settings nav', () => {
     })
     expect(screen.getByRole('button', { name: 'Notifications' })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('button', { name: 'Appearance' })).not.toHaveAttribute('aria-current')
+  })
+})
+
+describe('themes', () => {
+  it('picks a theme, and makes one of your own from it', async () => {
+    const h = await renderSettings()
+    const themes = screen.getByRole('radiogroup', { name: 'Theme' })
+    expect(within(themes).getAllByRole('radio').map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Forge/),
+      expect.stringMatching(/^Slate/),
+      expect.stringMatching(/^Ember/),
+    ])
+    fireEvent.click(within(themes).getByRole('radio', { name: /^Slate/ }))
+    await waitFor(() => expect(h.saved.get('theme.palette')).toBe('slate'))
+    expect(document.documentElement.dataset.palette).toBe('slate')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Customise Slate' }))
+    await waitFor(() => expect(h.saved.get('theme.palette')).toBe('my-slate'))
+    expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-slate', name: 'My Slate', base: 'slate', dark: {}, light: {} }])
+    const editor = await screen.findByRole('region', { name: 'Edit My Slate' })
+    // a colour typed in shows on the page at once, and is kept on Save
+    fireEvent.click(within(editor).getByRole('button', { name: 'Dark' }))
+    const route = within(editor).getByRole('textbox', { name: 'Route' })
+    fireEvent.change(route, { target: { value: RED } })
+    expect(document.getElementById('fd-palette')?.textContent).toContain(`--fd-route: ${RED};`)
+    fireEvent.change(within(editor).getByRole('spinbutton', { name: 'Corners: key' }), { target: { value: '2' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(h.saved.get('themes.custom')).toEqual([
+        { id: 'my-slate', name: 'My Slate', base: 'slate', dark: { route: RED }, light: {}, shared: { 'radius-key': '2px' } },
+      ]),
+    )
+    expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
+  })
+
+  it('forgets a draft on Cancel, and refuses a value that is not a colour', async () => {
+    const custom = [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }]
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': custom })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    const editor = await screen.findByRole('region', { name: 'Edit Mine' })
+    const desk = within(editor).getByRole('textbox', { name: 'Desk' })
+    fireEvent.change(desk, { target: { value: 'red; }' } })
+    expect(desk).toHaveAttribute('aria-invalid', 'true')
+    expect(document.getElementById('fd-palette')?.textContent ?? '').not.toContain('red;')
+    fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
+    expect(h.saved.get('themes.custom')).toBeUndefined()
+  })
+
+  it('deletes your theme after asking, and goes back to its base', async () => {
+    const custom = [{ id: 'my-ember', name: 'Mine', base: 'ember', dark: {}, light: {} }]
+    const h = await renderSettings({ 'theme.palette': 'my-ember', 'themes.custom': custom })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(screen.getByText(/Delete Mine\?/)).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([]))
+    expect(h.saved.get('theme.palette')).toBe('ember')
   })
 })

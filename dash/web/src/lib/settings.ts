@@ -11,6 +11,7 @@ export const READ_ONLY_KEY = 'app.read-only'
 
 export const SECTIONS = [
   { id: 'appearance', title: 'Appearance' },
+  { id: 'themes', title: 'Themes' },
   { id: 'permissions', title: 'Permissions' },
   { id: 'harness-updates', title: 'Harness updates' },
   { id: 'terminals', title: 'Terminals' },

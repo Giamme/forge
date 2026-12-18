@@ -14,6 +14,7 @@ import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useSocket } from '@/lib/live'
+import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -60,7 +61,8 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
 
 function Desk() {
   const loaded = usePrefsLoaded()
-  useTheme() // applies the chosen theme
+  useTheme() // applies light or dark
+  usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
   return <LoadedDesk />

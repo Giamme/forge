@@ -18,6 +18,7 @@ import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
 import { cn } from '@/lib/utils'
+import { usePalettes } from '@/theme/palettes'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
@@ -155,6 +156,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const prefs = usePrefsStore()
   const ask = useAsk()
   const [, setTheme] = useTheme()
+  const palettes = usePalettes()
   const { controls, again } = useControls(picked.run)
   const live = controls.value
 
@@ -294,9 +296,19 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       icon: 'layout',
       act: () => store.setPerProject(!store.perProject()),
     },
-    { id: 'theme:dark', group: 'Commands', title: 'Use the dark theme', icon: 'moon', words: 'appearance', act: () => setTheme('dark') },
-    { id: 'theme:light', group: 'Commands', title: 'Use the light theme', icon: 'sun', words: 'appearance', act: () => setTheme('light') },
-    { id: 'theme:system', group: 'Commands', title: "Use the system's theme", icon: 'monitor', words: 'appearance', act: () => setTheme('system') },
+    { id: 'theme:dark', group: 'Commands', title: 'Go dark', icon: 'moon', words: 'appearance theme dark mode', act: () => setTheme('dark') },
+    { id: 'theme:light', group: 'Commands', title: 'Go light', icon: 'sun', words: 'appearance theme light mode', act: () => setTheme('light') },
+    { id: 'theme:system', group: 'Commands', title: 'Light or dark as the system is', icon: 'monitor', words: 'appearance theme mode', act: () => setTheme('system') },
+    ...palettes.all
+      .filter((theme) => theme.id !== palettes.id)
+      .map((theme) => ({
+        id: `palette:${theme.id}`,
+        group: 'Commands' as const,
+        title: `Use the ${theme.name} theme`,
+        icon: 'sliders' as const,
+        words: `appearance colours palette ${theme.about ?? ''}`,
+        act: () => palettes.setId(theme.id),
+      })),
   )
 
   // Runs, newest first.
