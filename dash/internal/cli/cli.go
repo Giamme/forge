@@ -35,6 +35,11 @@ commands:
                first, --yes does not)
   build        build this app from forge's checkout, after offering what the build needs (Go, Node)
                and, on Linux, what the window needs (GTK 4, WebKitGTK 6.0) (forge runs it; it asks first)
+  theme schema       print every value a theme may set: what it is for, its default, its bounds
+  theme check FILE…  check theme files as the app's Import does: problems (exit 5) and contrast warnings
+  theme add FILE     check a theme file and copy it into the themes folder, where Settings, Themes
+                     offers it
+  theme dir          print the themes folder
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
@@ -45,8 +50,10 @@ options of open:
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
 options of status:
   --json        print the answer as JSON
+options of theme check:
+  --json        print the results as JSON
 
-Exit codes: 0 done, 1 not running (status), 2 usage, 3 DIR is not a run, 4 the app's state or start failed.
+Exit codes: 0 done, 1 not running (status), 2 usage, 3 DIR is not a run, 4 the app's state or start failed,\n5 a theme file has problems (theme check, theme add).
 `
 
 // Main runs the command line and returns the exit code.
@@ -70,6 +77,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return stop(args[1:], stdout, stderr)
 	case "serve":
 		return serve(args[1:], stdout, stderr)
+	case "theme":
+		return theme(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "forge dash: unknown command: %s\n\n%s", args[0], usage)
 	return launcher.ExitUsage

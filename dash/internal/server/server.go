@@ -91,6 +91,9 @@ type Options struct {
 	// Downloads is the user's Downloads folder: POST /app/save-file (save.go) saves there a file the app
 	// hands the user in its desktop window, whose webview has no downloads of its own to speak of.
 	Downloads func() (string, error)
+	// ThemesDir is the themes folder beside the settings: GET /app/themes/files lists the theme files in
+	// it (themes.Schema.List), which Settings, Themes offers to add. Reading changes nothing.
+	ThemesDir string
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -124,6 +127,9 @@ func New(opts Options) *Server {
 	}
 	if opts.Downloads != nil {
 		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
+	}
+	if opts.ThemesDir != "" {
+		s.mux.HandleFunc("GET /app/themes/files", s.themeFiles)
 	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)

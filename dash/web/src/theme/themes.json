@@ -10,7 +10,7 @@
   {
    "id": "slate",
    "name": "Slate",
-   "about": "Cool blue-grey with a blue accent.",
+   "about": "Cool blue-grey, rounder and flatter, details in the body face, filled tabs.",
    "dark": {
     "desk": "#0b1018",
     "stage-bg": "#0c1119",
@@ -83,12 +83,27 @@
     "plate": "#1d2d4c",
     "route-ink": "#f6f9fc",
     "plate-ink": "#f1f6fc"
+   },
+   "shared": {
+    "radius-plate": "4px",
+    "radius-small": "6px",
+    "radius-key": "8px",
+    "radius-panel": "12px",
+    "gutter": "8px",
+    "size-panel-head": "34px",
+    "size-row": "38px",
+    "text-item-weight": "600",
+    "text-screen-weight": "700",
+    "label-small-weight": "600",
+    "mono-meta-face": "sans",
+    "emphasis-panels": "flat",
+    "emphasis-active-tab": "filled"
    }
   },
   {
    "id": "ember",
    "name": "Ember",
-   "about": "Warm charcoal and sand with an orange accent.",
+   "about": "Warm charcoal and sand, square corners, strong frames, capital labels, glowing lamps, roomier rows.",
    "dark": {
     "desk": "#160e09",
     "stage-bg": "#170f0a",
@@ -161,6 +176,31 @@
     "plate": "#3e281b",
     "route-ink": "#fbf8f4",
     "plate-ink": "#faf4ee"
+   },
+   "shared": {
+    "radius-plate": "2px",
+    "radius-small": "2px",
+    "radius-key": "3px",
+    "radius-panel": "4px",
+    "gutter": "4px",
+    "space-1": "4.5px",
+    "size-row": "40px",
+    "size-key": "32px",
+    "size-key-large": "40px",
+    "text-screen-size": "22px",
+    "text-screen-weight": "700",
+    "text-panel-size": "17px",
+    "text-panel-weight": "700",
+    "label-small-case": "uppercase",
+    "label-small-tracking": "0.06em",
+    "label-small-size": "11px",
+    "label-small-weight": "600",
+    "label-plate-weight": "600",
+    "mono-readout-size": "15px",
+    "emphasis-panels": "strong",
+    "emphasis-active-tab": "bold",
+    "emphasis-primary-key": "outlined",
+    "emphasis-lamps": "glow"
    }
   }
  ]

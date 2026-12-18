@@ -38,6 +38,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/proc"
 	"github.com/Giamme/forge/dash/internal/server"
 	"github.com/Giamme/forge/dash/internal/term"
+	"github.com/Giamme/forge/dash/internal/themes"
 	"github.com/Giamme/forge/dash/web"
 )
 
@@ -245,6 +246,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
 		Downloads:  paths.DownloadsDir,
+		ThemesDir:  themes.Dir(settings.Path()),
 	})
 	httpServer := &http.Server{
 		Handler:           srv,

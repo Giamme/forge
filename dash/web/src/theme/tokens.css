@@ -288,6 +288,84 @@
   --fd-size-key-small: 27px;
   --fd-size-row: 36px;
   --fd-size-lamp: 9px;
+  --fd-text-screen-size: 20px;
+  --fd-text-screen-line: 1.2;
+  --fd-text-screen-weight: 600;
+  --fd-text-screen-tracking: normal;
+  --fd-text-panel-size: 16px;
+  --fd-text-panel-line: 1.3;
+  --fd-text-panel-weight: 600;
+  --fd-text-panel-tracking: normal;
+  --fd-text-item-size: 14px;
+  --fd-text-item-line: 1.35;
+  --fd-text-item-weight: 500;
+  --fd-text-item-tracking: normal;
+  --fd-text-row-size: 13px;
+  --fd-text-row-line: 1.35;
+  --fd-text-row-weight: 500;
+  --fd-text-row-tracking: normal;
+  --fd-text-body-size: 13px;
+  --fd-text-body-line: 1.45;
+  --fd-text-body-weight: 400;
+  --fd-text-body-tracking: normal;
+  --fd-label-brand-size: 14px;
+  --fd-label-brand-line: 1.25;
+  --fd-label-brand-weight: 700;
+  --fd-label-brand-tracking: 0.07em;
+  --fd-label-brand-face: var(--fd-font-display);
+  --fd-label-brand-case: uppercase;
+  --fd-label-key-size: 13px;
+  --fd-label-key-line: 1;
+  --fd-label-key-weight: 500;
+  --fd-label-key-tracking: normal;
+  --fd-label-key-face: var(--fd-font-sans);
+  --fd-label-key-case: none;
+  --fd-label-plate-size: 12px;
+  --fd-label-plate-line: 1.25;
+  --fd-label-plate-weight: 500;
+  --fd-label-plate-tracking: normal;
+  --fd-label-plate-face: var(--fd-font-sans);
+  --fd-label-plate-case: none;
+  --fd-label-small-size: 12px;
+  --fd-label-small-line: 1.25;
+  --fd-label-small-weight: 500;
+  --fd-label-small-tracking: normal;
+  --fd-label-small-face: var(--fd-font-sans);
+  --fd-label-small-case: none;
+  --fd-label-caps-size: 11px;
+  --fd-label-caps-line: 1.25;
+  --fd-label-caps-weight: 700;
+  --fd-label-caps-tracking: 0.07em;
+  --fd-label-caps-face: var(--fd-font-display);
+  --fd-label-caps-case: uppercase;
+  --fd-mono-readout-size: 14px;
+  --fd-mono-readout-line: 1.3;
+  --fd-mono-readout-weight: 600;
+  --fd-mono-readout-tracking: normal;
+  --fd-mono-readout-face: var(--fd-font-mono);
+  --fd-mono-readout-case: none;
+  --fd-mono-value-size: 13px;
+  --fd-mono-value-line: 1.5;
+  --fd-mono-value-weight: 400;
+  --fd-mono-value-tracking: normal;
+  --fd-mono-value-face: var(--fd-font-mono);
+  --fd-mono-value-case: none;
+  --fd-mono-meta-size: 12px;
+  --fd-mono-meta-line: 1.5;
+  --fd-mono-meta-weight: 400;
+  --fd-mono-meta-tracking: normal;
+  --fd-mono-meta-face: var(--fd-font-mono);
+  --fd-mono-meta-case: none;
+  --fd-primary-fill: var(--fd-route);
+  --fd-primary-line: var(--fd-route);
+  --fd-primary-text: var(--fd-route-ink);
+  --fd-tab-mark: 2px;
+  --fd-tab-active-fill: transparent;
+  --fd-tab-active-weight: 500;
+  --fd-panel-line: var(--fd-rule);
+  --fd-panel-line-active: var(--fd-rule-2);
+  --fd-panel-head-fill: var(--fd-panel-head);
+  --fd-lamp-glow: none;
 }
 
 /* shadcn's theme variables, as the component library's README maps them. */
@@ -456,76 +534,93 @@
   --spacing-key-small: var(--fd-size-key-small);
   --spacing-row: var(--fd-size-row);
   --spacing-lamp: var(--fd-size-lamp);
-  --text-screen: 20px;
-  --text-screen--line-height: 1.2;
-  --text-screen--font-weight: 600;
-  --text-panel: 16px;
-  --text-panel--line-height: 1.3;
-  --text-panel--font-weight: 600;
-  --text-item: 14px;
-  --text-item--line-height: 1.35;
-  --text-item--font-weight: 500;
-  --text-row: 13px;
-  --text-row--line-height: 1.35;
-  --text-row--font-weight: 500;
-  --text-body: 13px;
-  --text-body--line-height: 1.45;
-  --text-body--font-weight: 400;
+  --text-screen: var(--fd-text-screen-size);
+  --text-screen--line-height: var(--fd-text-screen-line);
+  --text-screen--font-weight: var(--fd-text-screen-weight);
+  --text-screen--letter-spacing: var(--fd-text-screen-tracking);
+  --text-panel: var(--fd-text-panel-size);
+  --text-panel--line-height: var(--fd-text-panel-line);
+  --text-panel--font-weight: var(--fd-text-panel-weight);
+  --text-panel--letter-spacing: var(--fd-text-panel-tracking);
+  --text-item: var(--fd-text-item-size);
+  --text-item--line-height: var(--fd-text-item-line);
+  --text-item--font-weight: var(--fd-text-item-weight);
+  --text-item--letter-spacing: var(--fd-text-item-tracking);
+  --text-row: var(--fd-text-row-size);
+  --text-row--line-height: var(--fd-text-row-line);
+  --text-row--font-weight: var(--fd-text-row-weight);
+  --text-row--letter-spacing: var(--fd-text-row-tracking);
+  --text-body: var(--fd-text-body-size);
+  --text-body--line-height: var(--fd-text-body-line);
+  --text-body--font-weight: var(--fd-text-body-weight);
+  --text-body--letter-spacing: var(--fd-text-body-tracking);
 }
 
 /* The label and mono styles set their face too: label-small, mono-meta and so on. */
 @utility label-brand {
-  font-family: var(--fd-font-display);
-  font-size: 14px;
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-family: var(--fd-label-brand-face);
+  font-size: var(--fd-label-brand-size);
+  line-height: var(--fd-label-brand-line);
+  font-weight: var(--fd-label-brand-weight);
+  letter-spacing: var(--fd-label-brand-tracking);
+  text-transform: var(--fd-label-brand-case);
 }
 @utility label-key {
-  font-family: var(--fd-font-sans);
-  font-size: 13px;
-  line-height: 1;
-  font-weight: 500;
+  font-family: var(--fd-label-key-face);
+  font-size: var(--fd-label-key-size);
+  line-height: var(--fd-label-key-line);
+  font-weight: var(--fd-label-key-weight);
+  letter-spacing: var(--fd-label-key-tracking);
+  text-transform: var(--fd-label-key-case);
 }
 @utility label-plate {
-  font-family: var(--fd-font-sans);
-  font-size: 12px;
-  line-height: 1.25;
-  font-weight: 500;
+  font-family: var(--fd-label-plate-face);
+  font-size: var(--fd-label-plate-size);
+  line-height: var(--fd-label-plate-line);
+  font-weight: var(--fd-label-plate-weight);
+  letter-spacing: var(--fd-label-plate-tracking);
+  text-transform: var(--fd-label-plate-case);
 }
 @utility label-small {
-  font-family: var(--fd-font-sans);
-  font-size: 12px;
-  line-height: 1.25;
-  font-weight: 500;
+  font-family: var(--fd-label-small-face);
+  font-size: var(--fd-label-small-size);
+  line-height: var(--fd-label-small-line);
+  font-weight: var(--fd-label-small-weight);
+  letter-spacing: var(--fd-label-small-tracking);
+  text-transform: var(--fd-label-small-case);
 }
 @utility label-caps {
-  font-family: var(--fd-font-display);
-  font-size: 11px;
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-family: var(--fd-label-caps-face);
+  font-size: var(--fd-label-caps-size);
+  line-height: var(--fd-label-caps-line);
+  font-weight: var(--fd-label-caps-weight);
+  letter-spacing: var(--fd-label-caps-tracking);
+  text-transform: var(--fd-label-caps-case);
 }
 @utility mono-readout {
-  font-family: var(--fd-font-mono);
-  font-size: 14px;
-  line-height: 1.3;
-  font-weight: 600;
+  font-family: var(--fd-mono-readout-face);
+  font-size: var(--fd-mono-readout-size);
+  line-height: var(--fd-mono-readout-line);
+  font-weight: var(--fd-mono-readout-weight);
+  letter-spacing: var(--fd-mono-readout-tracking);
+  text-transform: var(--fd-mono-readout-case);
   font-variant-numeric: tabular-nums;
 }
 @utility mono-value {
-  font-family: var(--fd-font-mono);
-  font-size: 13px;
-  line-height: 1.5;
-  font-weight: 400;
+  font-family: var(--fd-mono-value-face);
+  font-size: var(--fd-mono-value-size);
+  line-height: var(--fd-mono-value-line);
+  font-weight: var(--fd-mono-value-weight);
+  letter-spacing: var(--fd-mono-value-tracking);
+  text-transform: var(--fd-mono-value-case);
   font-variant-numeric: tabular-nums;
 }
 @utility mono-meta {
-  font-family: var(--fd-font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 400;
+  font-family: var(--fd-mono-meta-face);
+  font-size: var(--fd-mono-meta-size);
+  line-height: var(--fd-mono-meta-line);
+  font-weight: var(--fd-mono-meta-weight);
+  letter-spacing: var(--fd-mono-meta-tracking);
+  text-transform: var(--fd-mono-meta-case);
   font-variant-numeric: tabular-nums;
 }

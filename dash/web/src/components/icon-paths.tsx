@@ -58,6 +58,7 @@ export const PATHS = {
   list: <><path d="M9 6.5h11M9 12h11M9 17.5h11" /><circle cx="5" cy="6.5" r="1" fill="currentColor" stroke="none" /><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="5" cy="17.5" r="1" fill="currentColor" stroke="none" /></>,
   inspect: <><rect x="4" y="3.5" width="12" height="17" rx="1.5" /><path d="M7 8h6M7 11.5h6M7 15h3" /><circle cx="16.5" cy="16.5" r="3" /><path d="M18.7 18.7l2 2" /></>,
   target: <><circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="12" r="3" /></>,
+  sparkle: <path d="M12 3.5l1.9 5.2 5.1 1.8-5.1 1.8-1.9 5.2-1.9-5.2L5 10.5l5.1-1.8zM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />,
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="1.5" /><path d="M15.5 8.5v-3a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" /></>,
 } as const
 

@@ -12,13 +12,14 @@ import { LAMP_WORDS, type LampState } from './states'
 
 export type { LampState } from './states'
 
+// A lit lamp may glow (the theme's emphasis: Lamps): its shadow takes the lamp's colour.
 const lampVariants = cva('inline-block size-lamp shrink-0 rounded-full box-border', {
   variants: {
     state: {
       off: 'bg-lamp-off',
-      green: 'bg-lamp-green',
-      amber: 'bg-lamp-amber',
-      red: 'bg-lamp-red',
+      green: 'bg-lamp-green text-lamp-green shadow-(--fd-lamp-glow)',
+      amber: 'bg-lamp-amber text-lamp-amber shadow-(--fd-lamp-glow)',
+      red: 'bg-lamp-red text-lamp-red shadow-(--fd-lamp-glow)',
       'hollow-green': 'border-2 border-lamp-green bg-transparent',
       'hollow-amber': 'border-2 border-lamp-amber bg-transparent',
       'hollow-red': 'border-2 border-lamp-red bg-transparent',

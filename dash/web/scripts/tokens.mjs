@@ -93,6 +93,11 @@ export function render(tokens) {
     ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    // Each type style is a set of variables a theme may change: --fd-<style>-size, -line, -weight,
+    // -tracking, and for the label and mono styles -face and -case too.
+    ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
+    // Emphasis: each choice's default option, as the variables the components read.
+    ...(tokens.emphasis?.tokens ?? []).flatMap((e) => Object.entries(e.options[e.default].vars).map(([name, value]) => `--fd-${name}: ${value};`)),
   ]
   block(':root', rest)
   line()
@@ -121,7 +126,12 @@ export function render(tokens) {
     if (group.family !== 'sans') continue
     for (const s of group.styles) {
       const name = s.name.replace(/^text-/, '')
-      theme.push(`--text-${name}: ${s.fontSize};`, `--text-${name}--line-height: ${s.lineHeight};`, `--text-${name}--font-weight: ${s.fontWeight};`)
+      theme.push(
+        `--text-${name}: var(--fd-${s.name}-size);`,
+        `--text-${name}--line-height: var(--fd-${s.name}-line);`,
+        `--text-${name}--font-weight: var(--fd-${s.name}-weight);`,
+        `--text-${name}--letter-spacing: var(--fd-${s.name}-tracking);`,
+      )
     }
   }
   block('@theme inline', theme)
@@ -130,21 +140,37 @@ export function render(tokens) {
   for (const group of tokens.type.groups) {
     if (group.family === 'sans') continue
     for (const s of group.styles) {
-      // A style may name its own face (s.family) and say whether it is in capitals (s.caps).
-      const family = s.family ?? group.family
+      // Every value is a variable (typeVars), so a theme can change the face, size, weight, line,
+      // tracking and case of each style.
       const body = [
-        `font-family: var(--fd-font-${family});`,
-        `font-size: ${s.fontSize};`,
-        `line-height: ${s.lineHeight};`,
-        `font-weight: ${s.fontWeight};`,
+        `font-family: var(--fd-${s.name}-face);`,
+        `font-size: var(--fd-${s.name}-size);`,
+        `line-height: var(--fd-${s.name}-line);`,
+        `font-weight: var(--fd-${s.name}-weight);`,
+        `letter-spacing: var(--fd-${s.name}-tracking);`,
+        `text-transform: var(--fd-${s.name}-case);`,
       ]
-      if (s.letterSpacing) body.push(`letter-spacing: ${s.letterSpacing};`)
-      if (s.caps ?? family === 'display') body.push('text-transform: uppercase;')
-      if (family === 'mono') body.push('font-variant-numeric: tabular-nums;')
+      if (group.family === 'mono') body.push('font-variant-numeric: tabular-nums;')
       block(`@utility ${s.name}`, body)
     }
   }
   return out.join('\n') + '\n'
+}
+
+// typeVars are the type styles' variables with their values from tokens.json: [name, value] pairs.
+// A label or mono style may name its own face (s.family) and say whether it is in capitals (s.caps).
+export function typeVars(tokens) {
+  const out = []
+  for (const group of tokens.type.groups) {
+    for (const s of group.styles) {
+      out.push([`${s.name}-size`, s.fontSize], [`${s.name}-line`, String(s.lineHeight)], [`${s.name}-weight`, String(s.fontWeight)])
+      out.push([`${s.name}-tracking`, s.letterSpacing ?? 'normal'])
+      if (group.family === 'sans') continue
+      const family = s.family ?? group.family
+      out.push([`${s.name}-face`, `var(--fd-font-${family})`], [`${s.name}-case`, (s.caps ?? family === 'display') ? 'uppercase' : 'none'])
+    }
+  }
+  return out
 }
 
 export function load() {

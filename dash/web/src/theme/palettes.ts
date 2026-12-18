@@ -24,6 +24,8 @@ export interface ThemeDef {
   light: Record<string, string>
   // the values both modes share, by token name: font-display, radius-key, gutter, shadow-pop and so on
   shared?: Record<string, string>
+  // the file in the themes folder it came from, so adding the file again updates it
+  source?: string
 }
 
 export const PALETTE_KEY = 'theme.palette'
@@ -36,39 +38,183 @@ export const BUILT_IN = themes.themes as ThemeDef[]
 export const COLOUR_TOKENS: string[] = tokens.color.tokens.map((t) => t.name)
 const DEFAULTS = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value])) as Record<string, { dark: string; light: string }>
 
-// The shared tokens a theme may set, with what kind of value each takes.
-export type SharedKind = 'font' | 'length' | 'shadow'
-export const SHARED_TOKENS: { name: string; label: string; kind: SharedKind; value: string }[] = [
+// The values both modes share, with what kind of value each takes: the faces, every type style (its
+// size, weight, line height, tracking, and for labels and mono text its face and case), the sizes of the
+// workbench's parts, the corners, the spacing, the shadows, and the emphasis choices (how strongly the
+// primary key, the shown tab, the panels and the lamps stand out). Each has a group (the editor's
+// sections), bounds, and its default from tokens.json.
+export type SharedKind = 'font' | 'length' | 'shadow' | 'weight' | 'number' | 'tracking' | 'case' | 'face' | 'choice'
+export type SharedGroup = 'Faces' | 'Type' | 'Sizes' | 'Shapes' | 'Spacing' | 'Shadows' | 'Emphasis'
+
+export interface SharedToken {
+  name: string
+  label: string
+  group: SharedGroup
+  kind: SharedKind
+  value: string // the default
+  usage?: string
+  min?: number
+  max?: number
+  options?: { value: string; label: string }[]
+  of?: string // Type: the style it belongs to
+}
+
+const STYLE_WORDS: Record<string, string> = {
+  'text-screen': 'Screen title',
+  'text-panel': 'Panel title',
+  'text-item': 'Item title',
+  'text-row': 'Row text',
+  'text-body': 'Body text',
+  'label-brand': 'Brand plate',
+  'label-key': 'Key captions',
+  'label-plate': 'Tabs and model names',
+  'label-small': 'Small labels',
+  'label-caps': 'Capital labels',
+  'mono-readout': 'Readout numbers',
+  'mono-value': 'Code values',
+  'mono-meta': 'Details',
+}
+
+const FACES = [
+  { value: 'display', label: 'Display' },
+  { value: 'sans', label: 'Body' },
+  { value: 'mono', label: 'Mono' },
+]
+const CASES = [
+  { value: 'none', label: 'As written' },
+  { value: 'uppercase', label: 'Capitals' },
+]
+
+interface Style {
+  name: string
+  fontSize: string
+  lineHeight: number
+  fontWeight: number
+  usage?: string
+  letterSpacing?: string
+  family?: string
+  caps?: boolean
+}
+
+function typeTokens(): SharedToken[] {
+  const out: SharedToken[] = []
+  for (const group of tokens.type.groups as { family: string; styles: Style[] }[]) {
+    for (const s of group.styles) {
+      const label = STYLE_WORDS[s.name] ?? s.name
+      const at = { group: 'Type' as const, of: s.name, usage: s.usage }
+      out.push({ ...at, name: `${s.name}-size`, label: `${label}: size`, kind: 'length', value: s.fontSize, min: 8, max: 40 })
+      out.push({ ...at, name: `${s.name}-weight`, label: `${label}: weight`, kind: 'weight', value: String(s.fontWeight), min: 100, max: 900 })
+      out.push({ ...at, name: `${s.name}-line`, label: `${label}: line height`, kind: 'number', value: String(s.lineHeight), min: 0.9, max: 2 })
+      out.push({ ...at, name: `${s.name}-tracking`, label: `${label}: tracking`, kind: 'tracking', value: s.letterSpacing ?? 'normal', min: -0.1, max: 0.3 })
+      if (group.family === 'sans') continue
+      const family = s.family ?? group.family
+      out.push({ ...at, name: `${s.name}-face`, label: `${label}: face`, kind: 'face', value: family, options: FACES })
+      out.push({ ...at, name: `${s.name}-case`, label: `${label}: case`, kind: 'case', value: (s.caps ?? family === 'display') ? 'uppercase' : 'none', options: CASES })
+    }
+  }
+  return out
+}
+
+const SIZE_BOUNDS: Record<string, [number, number]> = { 'size-lamp': [4, 20] }
+
+interface Emphasis {
+  name: string
+  label: string
+  usage?: string
+  default: string
+  options: Record<string, { label: string; vars: Record<string, string> }>
+}
+export const EMPHASIS = tokens.emphasis.tokens as unknown as Emphasis[]
+
+export const SHARED_TOKENS: SharedToken[] = [
   ...Object.entries(tokens.type.families).map(([name, value]) => ({
     name: `font-${name}`,
-    label: { display: 'Display face (brand, model plates)', sans: 'Body face', mono: 'Mono face' }[name] ?? name,
+    label: { display: 'Display face (brand, capitals)', sans: 'Body face', mono: 'Mono face' }[name] ?? name,
+    group: 'Faces' as const,
     kind: 'font' as const,
     value,
   })),
-  ...tokens.radius.tokens.map((t) => ({ name: t.name, label: `Corners: ${t.name.replace('radius-', '')}`, kind: 'length' as const, value: t.value })),
+  ...typeTokens(),
+  ...tokens.size.tokens.map((t) => {
+    const [min, max] = SIZE_BOUNDS[t.name] ?? [16, 80]
+    return { name: t.name, label: t.name.replace('size-', '').replace('-', ' '), group: 'Sizes' as const, kind: 'length' as const, value: t.value, usage: t.usage, min, max }
+  }),
+  ...tokens.radius.tokens.map((t) => ({
+    name: t.name,
+    label: `Corners: ${t.name.replace('radius-', '')}`,
+    group: 'Shapes' as const,
+    kind: 'length' as const,
+    value: t.value,
+    usage: t.usage,
+    min: 0,
+    max: 24,
+  })),
   ...tokens.spacing.tokens
-    .filter((t) => t.name === 'gutter')
-    .map((t) => ({ name: t.name, label: 'Gap between panels', kind: 'length' as const, value: t.value })),
-  ...tokens.shadow.tokens.map((t) => ({ name: t.name, label: `Shadow: ${t.name.replace('shadow-', '')}`, kind: 'shadow' as const, value: t.value })),
+    .filter((t) => t.name === 'gutter' || t.name === 'space-1')
+    .map((t) =>
+      t.name === 'gutter'
+        ? { name: t.name, label: 'Gap between panels', group: 'Spacing' as const, kind: 'length' as const, value: t.value, usage: t.usage, min: 0, max: 24 }
+        : {
+            name: t.name,
+            label: 'Spacing unit (density)',
+            group: 'Spacing' as const,
+            kind: 'length' as const,
+            value: t.value,
+            usage: 'Every padding and gap is a multiple of it: 3px is compact, 5px roomy.',
+            min: 3,
+            max: 6,
+          },
+    ),
+  ...tokens.shadow.tokens.map((t) => ({
+    name: t.name,
+    label: `Shadow: ${t.name.replace('shadow-', '')}`,
+    group: 'Shadows' as const,
+    kind: 'shadow' as const,
+    value: t.value,
+    usage: t.usage,
+  })),
+  ...EMPHASIS.map((e) => ({
+    name: `emphasis-${e.name}`,
+    label: e.label,
+    group: 'Emphasis' as const,
+    kind: 'choice' as const,
+    value: e.default,
+    usage: e.usage,
+    options: Object.entries(e.options).map(([value, o]) => ({ value, label: o.label })),
+  })),
 ]
-const SHARED_BY_NAME = new Map(SHARED_TOKENS.map((t) => [t.name, t]))
+export const SHARED_BY_NAME = new Map(SHARED_TOKENS.map((t) => [t.name, t]))
 
 // A value goes into a stylesheet, so each kind takes only what it needs: colours as hex, rgb() or hsl()
-// (the 3D stage and the terminals read them too), faces as a list of names, lengths in px, shadows from
-// lengths and colours. Nothing that could close a rule.
-const COLOUR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/+-]+\))$/i
-const FONT = /^[\w\s"',.-]{1,200}$/
-const LENGTH = /^\d{1,2}(\.\d+)?px$/
-const SHADOW = /^(none|[\w\s#.,()%/+-]{1,200})$/i
+// (the 3D stage and the terminals read them too), faces as a list of names, lengths in px within the
+// token's bounds, shadows from lengths and colours, the rest from a short list. Nothing that could close
+// a rule. The same patterns go into theme-schema.json, which `forge dash theme check` applies.
+export const PATTERNS: Record<SharedKind | 'colour', string> = {
+  colour: '^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\\([0-9\\s.,%/+-]+\\))$',
+  font: '^[\\w\\s"\',.-]{1,200}$',
+  length: '^[0-9]{1,3}(\\.[0-9]{1,2})?px$',
+  shadow: '^(none|[\\w\\s#.,()%/+-]{1,200})$',
+  weight: '^[1-9]00$',
+  number: '^[0-9](\\.[0-9]{1,3})?$',
+  tracking: '^(normal|-?[0-9]?\\.[0-9]{1,3}em|0)$',
+  case: '^(none|uppercase)$',
+  face: '^(display|sans|mono)$',
+  choice: '^[a-z-]{1,30}$',
+}
+const REGEX = Object.fromEntries(Object.entries(PATTERNS).map(([k, v]) => [k, new RegExp(v)])) as Record<SharedKind | 'colour', RegExp>
 
 export function validValue(token: string, value: string): boolean {
   if (/[;{}<>\\]/.test(value)) return false
-  if (COLOUR_TOKENS.includes(token)) return COLOUR.test(value.trim())
+  const v = value.trim()
+  if (COLOUR_TOKENS.includes(token)) return REGEX.colour.test(v)
   const shared = SHARED_BY_NAME.get(token)
-  if (!shared) return false
-  if (shared.kind === 'font') return FONT.test(value)
-  if (shared.kind === 'length') return LENGTH.test(value.trim()) && parseFloat(value) <= 40
-  return SHADOW.test(value.trim())
+  if (!shared || !REGEX[shared.kind].test(shared.kind === 'font' ? value : v)) return false
+  if (shared.options) return shared.options.some((o) => o.value === v)
+  if (shared.min !== undefined && shared.max !== undefined) {
+    const n = v === 'normal' ? 0 : parseFloat(v)
+    return Number.isFinite(n) && n >= shared.min && n <= shared.max
+  }
+  return true
 }
 
 function validMap(value: unknown, check: (token: string, value: string) => boolean): value is Record<string, string> {
@@ -91,6 +237,7 @@ export function isThemeDef(value: unknown): value is ThemeDef {
     t.name.length <= 60 &&
     (t.about === undefined || typeof t.about === 'string') &&
     (t.base === undefined || typeof t.base === 'string') &&
+    (t.source === undefined || (typeof t.source === 'string' && t.source.length <= 200)) &&
     validMap(t.dark, (k, v) => COLOUR_TOKENS.includes(k) && validValue(k, v)) &&
     validMap(t.light, (k, v) => COLOUR_TOKENS.includes(k) && validValue(k, v)) &&
     (t.shared === undefined || validMap(t.shared, (k, v) => SHARED_BY_NAME.has(k) && validValue(k, v)))
@@ -133,9 +280,25 @@ export function sharedValue(theme: ThemeDef, name: string): string {
   return resolved(theme).shared?.[name] ?? SHARED_BY_NAME.get(name)?.value ?? ''
 }
 
+// cssValues turns a theme's values into the variables they set: a face becomes the face's variable, an
+// emphasis choice the variables of its option.
+export function cssValues(values: Record<string, string>): [string, string][] {
+  const out: [string, string][] = []
+  for (const [name, raw] of Object.entries(values)) {
+    if (!validValue(name, raw)) continue
+    const value = raw.trim()
+    const shared = SHARED_BY_NAME.get(name)
+    if (shared?.kind === 'face') out.push([name, `var(--fd-font-${value})`])
+    else if (shared?.kind === 'choice') {
+      const e = EMPHASIS.find((x) => `emphasis-${x.name}` === name)
+      for (const [v, val] of Object.entries(e?.options[value]?.vars ?? {})) out.push([v, val])
+    } else out.push([name, shared?.kind === 'font' ? raw : value])
+  }
+  return out
+}
+
 function declarations(values: Record<string, string>): string {
-  return Object.entries(values)
-    .filter(([name, value]) => validValue(name, value))
+  return cssValues(values)
     .map(([name, value]) => `  --fd-${name}: ${value};`)
     .join('\n')
 }

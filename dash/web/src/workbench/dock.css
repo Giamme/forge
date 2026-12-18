@@ -6,7 +6,7 @@
 .dockview-theme-forge {
   color-scheme: inherit;
   --dv-group-view-background-color: var(--fd-module);
-  --dv-tabs-and-actions-container-background-color: var(--fd-panel-head);
+  --dv-tabs-and-actions-container-background-color: var(--fd-panel-head-fill);
   --dv-tabs-and-actions-container-height: var(--fd-size-panel-head);
   --dv-tabs-and-actions-container-font-size: 12px;
   --dv-tab-font-size: 12px;
@@ -56,14 +56,14 @@
 
 /* Each group is a panel: module ground, hairline border, panel radius. */
 .dockview-theme-forge .dv-groupview {
-  border: 1px solid var(--fd-rule);
+  border: 1px solid var(--fd-panel-line);
   border-radius: var(--fd-radius-panel);
   overflow: hidden;
   box-sizing: border-box;
 }
 
 .dockview-theme-forge .dv-groupview.dv-active-group {
-  border-color: var(--fd-rule-2);
+  border-color: var(--fd-panel-line-active);
 }
 
 .dockview-theme-forge .dv-groupview:has(:focus-visible),
@@ -131,9 +131,16 @@
   left: 6px;
   right: 6px;
   bottom: 0;
-  height: 2px;
+  height: var(--fd-tab-mark);
   border-radius: 1px;
   background: var(--fd-rule-2);
+}
+/* A theme may fill the shown tab or set it bold instead (emphasis: Shown tab). */
+.dockview-theme-forge .dv-tab.dv-active-tab {
+  background: var(--fd-tab-active-fill);
+}
+.dockview-theme-forge .dv-tab.dv-active-tab [data-slot='panel-tab'] > .label-plate {
+  font-weight: var(--fd-tab-active-weight);
 }
 .dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after {
   background: var(--fd-route);

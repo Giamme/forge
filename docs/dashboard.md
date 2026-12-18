@@ -265,22 +265,51 @@ settings in `<config home>/forge/dash/prefs.json`, and every open window follows
 
 ### Themes
 
-The app comes with three themes, each in light and dark: **Forge** (green-black steel with a cream
-accent), **Slate** (cool blue-grey with a blue accent) and **Ember** (warm charcoal and sand with an
-orange accent). Pick one in Settings: Themes, or from the command palette ("Use the Slate theme").
-Light or dark stays its own choice, so every theme follows it.
+The app comes with three themes, each in light and dark, and each its own shape as well as its own
+colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue-grey, rounder and
+flatter, details in the body face, filled tabs) and **Ember** (warm charcoal and sand, square corners,
+strong frames, capital labels, glowing lamps, roomier rows). Pick one in Settings: Themes, or from the
+command palette ("Use the Slate theme"). Light or dark stays its own choice, so every theme follows it.
 
 To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app
 shows each change as you make it:
 
-- every colour, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
-  finding severities, the diff, charts, the terminal and the 3D map;
-- the fonts (display, text and code), the corners, the gutter between panels and the shadows.
+- **Colours**, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
+  finding severities, the diff, charts, the terminal and the 3D map.
+- **Type**: the three faces, and for every type style (screen and panel titles, item titles, rows,
+  body text, labels, key captions, tabs, readouts, code values, details) its size, weight, line
+  height and tracking, and for labels and mono text its face and whether it is in capitals.
+- **Shapes and sizes**: the header, rail, panel head, status bar, keys, rows and lamps; the corners;
+  the spacing unit every padding is a multiple of (density) and the gap between panels; the shadows.
+- **Emphasis**: how strongly the primary key (filled, outlined or like any key), the shown tab
+  (underline, filled or bold), the panels (framed, flat or strong) and the lamps (flat or glowing)
+  stand out.
 
 Values you leave alone follow the theme you started from. The editor warns when a text colour falls
 under 4.5:1 against its ground. **Export** saves a theme as a `.forge-theme.json` file, and
 **Import** reads one back, so a theme can be shared. Your themes are kept with the other settings
 (`themes.custom`).
+
+#### Make a theme with AI
+
+**Make one with AI** in Settings: Themes takes a description of the look ("cold Nordic blues, rounder
+corners, compact rows, bold titles"), copies a prompt that carries the theme schema for any AI chat,
+and adds the answer you paste back once it checks.
+
+An agent in a terminal can do it end to end with the `forge dash theme` commands, which work without
+the app running:
+
+| Command | What it does |
+|---|---|
+| `forge dash theme schema` | every value a theme may set: what it is for, its default, its bounds or options, the contrast pairs |
+| `forge dash theme check FILE…` | checks files as the app's Import does: problems (exit 5) and contrast warnings; `--json` |
+| `forge dash theme add FILE` | checks a file and copies it into the themes folder |
+| `forge dash theme dir` | prints the themes folder, `<config home>/forge/dash/themes` |
+
+Settings: Themes lists the files in the themes folder, each with **Add** (or **Update**, for a file
+added before) or what is wrong with it. The skill in [dash/skills/forge-theme](../dash/skills/forge-theme/SKILL.md)
+walks an agent through it: copy that folder into your harness's skills folder (for Claude Code,
+`~/.claude/skills/forge-theme`) and ask for a theme.
 
 ## Privacy
 
@@ -355,7 +384,7 @@ in, except the parts the last column names.
 | Notifications | the bell, toasts and system notifications | ✓ |
 | Settings through forge config | Settings: forge configuration | ✓ |
 | Light, dark and system theme | Settings: Appearance | ✓ |
-| New: themes, and your own | Settings: Themes | ✓ |
+| New: themes (colours, type, shapes, sizes, emphasis), your own, and made with AI | Settings: Themes, `forge dash theme` | ✓ |
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
 | New: a run started with no agent session | Start a run and New run | ✓ |
 | New: terminals inside the app | Terminals | ✓ |

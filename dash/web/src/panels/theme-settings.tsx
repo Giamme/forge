@@ -1,5 +1,6 @@
 // Settings, Themes: the theme picker and the theme editor. A theme is a palette for dark and one for light
-// over Forge's tokens, plus the faces, corners, gap and shadows both share (theme/palettes.ts). The app
+// over Forge's tokens, plus what both modes share: the faces, every type style, the workbench's sizes, the
+// corners, the density, the shadows and the emphasis of its parts (theme/palettes.ts). The app
 // comes with Forge, Slate and Ember; Customise copies the chosen one into a theme of the user's own, and
 // the editor changes any of its values, with the whole page as the preview, until Save or Cancel. A
 // theme leaves and comes in as a JSON file (Export, Import).
@@ -8,21 +9,25 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { lowPairs } from '@/theme/contrast'
+import { parseAnswer, themeFromFile, themePrompt } from '@/theme/schema'
+import { api } from '@/lib/api'
+import { Textarea } from '@/components/ui/textarea'
 import {
   BUILT_IN,
   COLOUR_TOKENS,
   colours,
-  isThemeDef,
   newId,
   resolved,
   setPreview,
   SHARED_TOKENS,
   sharedValue,
+  type SharedToken,
   usePalettes,
   validValue,
   type Mode,
@@ -79,6 +84,7 @@ export function ThemeSettings() {
   const mode = shownMode(choice)
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [asking, setAsking] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const own = custom.some((t) => t.id === id)
 
@@ -95,8 +101,24 @@ export function ThemeSettings() {
 
   const exportTheme = () => {
     const full = resolved(current)
-    const body = { forge_dash_theme: 1, name: full.name, about: full.about, dark: colours(full, 'dark'), light: colours(full, 'light'), shared: Object.fromEntries(SHARED_TOKENS.map((t) => [t.name, sharedValue(full, t.name)])) }
+    const body = { forge_dash_theme: 2, name: full.name, about: full.about, dark: colours(full, 'dark'), light: colours(full, 'light'), shared: Object.fromEntries(SHARED_TOKENS.map((t) => [t.name, sharedValue(full, t.name)])) }
     saveText(`${current.id}.forge-theme.json`, JSON.stringify(body, null, 2) + '\n')
+  }
+
+  // add takes a theme file's contents as a theme of the user's and shows it; a file from the themes
+  // folder that was added before updates the theme it made.
+  const add = (data: unknown, what: string, source?: string): boolean => {
+    const before = source ? custom.find((t) => t.source === source) : undefined
+    const read = themeFromFile(data, all.filter((t) => t.id !== before?.id).map((t) => t.id), source)
+    if (!read.theme) {
+      toast.add({ title: `${what} was not added`, description: read.problems.slice(0, 4).join('; ') + (read.problems.length > 4 ? '…' : ''), data: { lamp: 'red' } })
+      return false
+    }
+    const theme = before ? { ...read.theme, id: before.id } : read.theme
+    setCustom(before ? custom.map((t) => (t.id === before.id ? theme : t)) : [...custom, theme])
+    setId(theme.id)
+    toast.add({ title: `${before ? 'Updated' : 'Added'} ${theme.name}`, data: { lamp: 'green' } })
+    return true
   }
 
   const importTheme = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -104,13 +126,7 @@ export function ThemeSettings() {
     event.target.value = ''
     if (!chosen) return
     try {
-      const data = JSON.parse(await chosen.text()) as Record<string, unknown>
-      const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 60) : 'Imported theme'
-      const theme = { id: newId(name, all.map((t) => t.id)), name, about: typeof data.about === 'string' ? data.about : undefined, dark: data.dark, light: data.light, shared: data.shared }
-      if (data.forge_dash_theme !== 1 || !isThemeDef(theme)) throw new Error('it is not a theme this app exported, or a value in it is not one a theme takes')
-      setCustom([...custom, theme])
-      setId(theme.id)
-      toast.add({ title: `Imported ${theme.name}`, data: { lamp: 'green' } })
+      add(JSON.parse(await chosen.text()), chosen.name)
     } catch (error) {
       toast.add({ title: `${chosen.name} was not imported`, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
     }
@@ -170,6 +186,10 @@ export function ThemeSettings() {
           Import…
         </Button>
         <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label="A theme file to import" onChange={(e) => void importTheme(e)} />
+        <Button variant="ghost" size="sm" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+          <Icon name="sparkle" size={13} />
+          Make one with AI
+        </Button>
         {own &&
           (deleting ? (
             <span className="flex items-center gap-1.5 text-body text-ink">
@@ -187,6 +207,8 @@ export function ThemeSettings() {
             </Button>
           ))}
       </div>
+      {asking && <MakeWithAI onAdd={(data) => add(data, 'The answer') && setAsking(false)} onClose={() => setAsking(false)} />}
+      <FolderThemes custom={custom} onAdd={(file) => add(JSON.parse(file.text!), file.name, file.name)} />
       {editing && editing === id && own && (
         <ThemeEditor
           key={editing}
@@ -210,6 +232,7 @@ function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; s
   const [mode, setMode] = useState<Mode>(startMode)
   const [choice] = useTheme()
   const [filter, setFilter] = useState('')
+  const [part, setPart] = useState<Part>('colours')
   const base = useMemo(() => ({ ...theme, dark: {}, light: {}, shared: {} }), [theme])
 
   // The draft shows on the whole page, in the mode being edited; both go back as they were on close.
@@ -257,8 +280,20 @@ function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; s
           <Input size="sm" value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="w-56" />
         </label>
         <div className="flex flex-col gap-1">
+          <span id="theme-edit-part" className="label-small text-muted-foreground">
+            Edit
+          </span>
+          <ToggleGroup size="sm" aria-labelledby="theme-edit-part" value={[part]} onValueChange={(v) => isPart(v[0]) && setPart(v[0])}>
+            {PARTS.map((p) => (
+              <ToggleGroupItem key={p.id} value={p.id}>
+                {p.title}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="flex flex-col gap-1">
           <span id="theme-edit-mode" className="label-small text-muted-foreground">
-            Colours for
+            {part === 'colours' ? 'Colours for' : 'Shown in'}
           </span>
           <ToggleGroup size="sm" aria-labelledby="theme-edit-mode" value={[mode]} onValueChange={(v) => (v[0] === 'dark' || v[0] === 'light') && setMode(v[0])}>
             <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
@@ -267,7 +302,7 @@ function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; s
         </div>
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Find a token</span>
-          <Input size="sm" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="ink, route, lamp…" className="w-48" />
+          <Input size="sm" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={PARTS.find((p) => p.id === part)?.hint} className="w-44" />
         </label>
         <div className="ml-auto flex items-center gap-1.5">
           <span className="mr-1 mono-meta text-muted-foreground">{changed === 1 ? '1 value changed' : `${changed} values changed`}</span>
@@ -298,30 +333,341 @@ function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; s
         </div>
       )}
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-6 gap-y-3">
-        {groups.map((group) => (
-          <fieldset key={group.title} className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-            <legend className="mb-1 p-0 text-row text-ink-strong">{group.title}</legend>
-            {group.tokens.map((token) => (
-              <ColourRow key={token} token={token} value={values[token]} base={baseValues[token]} own={token in draft[mode]} onChange={(v) => setColour(token, v)} />
-            ))}
-          </fieldset>
-        ))}
-        {(!query || 'faces corners shadows gap font radius'.includes(query)) && (
-          <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-            <legend className="mb-1 p-0 text-row text-ink-strong">Faces, corners, gap and shadows (both modes)</legend>
+      {part === 'colours' && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-6 gap-y-3">
+          {groups.map((group) => (
+            <fieldset key={group.title} className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+              <legend className="mb-1 p-0 text-row text-ink-strong">{group.title}</legend>
+              {group.tokens.map((token) => (
+                <ColourRow key={token} token={token} value={values[token]} base={baseValues[token]} own={token in draft[mode]} onChange={(v) => setColour(token, v)} />
+              ))}
+            </fieldset>
+          ))}
+        </div>
+      )}
+      {part === 'type' && (
+        <div className="flex flex-col gap-3">
+          <fieldset className="m-0 flex min-w-0 max-w-[640px] flex-col gap-1.5 border-0 p-0">
+            <legend className="mb-1 p-0 text-row text-ink-strong">Faces</legend>
             <datalist id="theme-font-ideas">
               {FONT_IDEAS.map((f) => (
                 <option key={f} value={f} />
               ))}
             </datalist>
-            {SHARED_TOKENS.map((t) => (
-              <SharedRow key={t.name} name={t.name} label={t.label} kind={t.kind} value={sharedValue(draft, t.name)} own={!!draft.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+            {shared('Faces', query).map((t) => (
+              <SharedRow key={t.name} token={t} value={sharedValue(draft, t.name)} own={!!draft.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
             ))}
           </fieldset>
-        )}
+          <TypeTable draft={draft} query={query} onChange={setShared} />
+        </div>
+      )}
+      {part === 'layout' && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-6 gap-y-3">
+          {(['Sizes', 'Shapes', 'Spacing', 'Shadows'] as const).map((group) => {
+            const rows = shared(group, query)
+            if (rows.length === 0) return null
+            return (
+              <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+                <legend className="mb-1 p-0 text-row text-ink-strong">{LAYOUT_WORDS[group]}</legend>
+                {rows.map((t) => (
+                  <SharedRow key={t.name} token={t} value={sharedValue(draft, t.name)} own={!!draft.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+                ))}
+              </fieldset>
+            )
+          })}
+        </div>
+      )}
+      {part === 'emphasis' && (
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-[12px] text-muted-foreground">How strongly each part stands out. Type sizes and weights set the rest of the hierarchy.</p>
+          {shared('Emphasis', query).map((t) => (
+            <ChoiceRow key={t.name} token={t} value={sharedValue(draft, t.name)} own={!!draft.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// MakeWithAI: the person describes the look, copies a prompt that carries the theme schema to any
+// assistant, and pastes the answer back; the app checks it and shows it. An agent with the forge theme
+// skill can instead write the file into the themes folder (`forge dash theme add`).
+function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => void; onClose: () => void }) {
+  const [description, setDescription] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(themePrompt(description))
+      setCopied(true)
+    } catch {
+      setProblem('The clipboard refused the prompt.')
+    }
+  }
+  const use = () => {
+    try {
+      setProblem(null)
+      onAdd(parseAnswer(answer))
+    } catch (error) {
+      setProblem(`The answer does not read as a theme: ${error instanceof Error ? error.message : String(error)}.`)
+    }
+  }
+  return (
+    <section aria-label="Make a theme with AI" className="flex flex-col gap-2.5 rounded-key border border-rule-2 bg-module-2 p-3">
+      <label className="flex flex-col gap-1">
+        <span className="text-row text-ink-strong">1. Describe the look</span>
+        <Textarea
+          value={description}
+          onChange={(e) => {
+            setDescription(e.target.value)
+            setCopied(false)
+          }}
+          rows={2}
+          placeholder="Cold Nordic blues, rounder corners, compact rows, bold titles, details in the body face…"
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-row text-ink-strong">2. Ask an assistant</span>
+        <Button variant="outline" size="sm" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy the prompt'}
+        </Button>
+        <span className="text-[12px] text-muted-foreground">
+          Paste it into any AI chat. In a terminal, an agent can run <code className="font-mono">forge dash theme schema</code> and{' '}
+          <code className="font-mono">forge dash theme add</code> itself (the forge-theme skill does).
+        </span>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-row text-ink-strong">3. Paste its answer</span>
+        <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} placeholder='{ "forge_dash_theme": 2, "name": … }' className="font-mono text-[12px]" />
+      </label>
+      {problem && (
+        <p role="alert" className="m-0 text-[12px] text-alert-ink">
+          {problem}
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={!answer.trim()} onClick={use}>
+          Add the theme
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Close
+        </Button>
       </div>
     </section>
+  )
+}
+
+interface FolderFile {
+  name: string
+  text?: string
+  modified: number
+  problems?: string[]
+}
+
+// FolderThemes lists the theme files in the themes folder beside the settings (`forge dash theme add`
+// copies one there), each to add, update, or with what is wrong with it.
+function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (file: FolderFile) => void }) {
+  const [listing, setListing] = useState<{ dir: string; files: FolderFile[] } | null>(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    api
+      .get<{ dir: string; files: FolderFile[] }>('/app/themes/files')
+      .then((answer) => live && setListing(answer))
+      .catch(() => live && setListing(null))
+    return () => {
+      live = false
+    }
+  }, [version])
+  if (!listing || listing.files.length === 0) return null
+  return (
+    <section aria-label="The themes folder" className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <span className="text-row text-ink-strong">In the themes folder</span>
+        <span className="min-w-0 truncate mono-meta text-muted-foreground" title={listing.dir}>
+          {listing.dir}
+        </span>
+        <Tip label="Read the folder again">
+          <Button variant="ghost" size="icon-sm" aria-label="Read the themes folder again" onClick={() => setVersion((n) => n + 1)}>
+            <Icon name="refresh" size={12} />
+          </Button>
+        </Tip>
+      </div>
+      <ul className="m-0 list-none p-0">
+        {listing.files.map((file) => {
+          const added = custom.some((t) => t.source === file.name)
+          return (
+            <li key={file.name} className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{file.name}</span>
+              {file.text ? (
+                <Button variant="outline" size="sm" onClick={() => onAdd(file)}>
+                  {added ? 'Update' : 'Add'}
+                </Button>
+              ) : (
+                <span className="min-w-0 truncate text-[12px] text-alert-ink" title={file.problems?.join('\n')}>
+                  {file.problems?.[0] ?? 'not a theme'}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+type Part = 'colours' | 'type' | 'layout' | 'emphasis'
+const PARTS: { id: Part; title: string; hint: string }[] = [
+  { id: 'colours', title: 'Colours', hint: 'ink, route, lamp…' },
+  { id: 'type', title: 'Type', hint: 'title, label, details…' },
+  { id: 'layout', title: 'Shapes and sizes', hint: 'corners, row, key…' },
+  { id: 'emphasis', title: 'Emphasis', hint: 'tab, panels…' },
+]
+const isPart = (value: unknown): value is Part => PARTS.some((p) => p.id === value)
+const LAYOUT_WORDS = { Sizes: 'Sizes of the workbench', Shapes: 'Corners', Spacing: 'Spacing', Shadows: 'Shadows' }
+
+// shared is a group's values a theme may set, those the filter matches.
+function shared(group: SharedToken['group'], query: string): SharedToken[] {
+  return SHARED_TOKENS.filter((t) => t.group === group && (!query || `${t.name} ${t.label}`.toLowerCase().includes(query)))
+}
+
+// TypeTable is the type styles, one row each: size, weight, line height, tracking, and for labels and
+// mono text the face and the case. The row's name is set in its own style.
+function TypeTable({ draft, query, onChange }: { draft: ThemeDef; query: string; onChange: (token: string, value: string) => void }) {
+  const styles = [...new Set(SHARED_TOKENS.filter((t) => t.group === 'Type').map((t) => t.of!))]
+  const rows = styles.filter((style) => !query || `${style} ${label(style)}`.toLowerCase().includes(query))
+  const cell = (style: string, prop: string) => SHARED_TOKENS.find((t) => t.name === `${style}-${prop}`)
+  return (
+    <table className="w-full max-w-[980px] border-separate border-spacing-0 text-left text-[13px]" aria-label="Type styles">
+      <thead>
+        <tr className="label-small text-muted-foreground">
+          <th className="py-1 pr-2 font-normal">Style</th>
+          <th className="px-1 font-normal">Size</th>
+          <th className="px-1 font-normal">Weight</th>
+          <th className="px-1 font-normal">Line</th>
+          <th className="px-1 font-normal">Tracking</th>
+          <th className="px-1 font-normal">Face</th>
+          <th className="px-1 font-normal">Case</th>
+          <th className="w-8" />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((style) => {
+          const props = ['size', 'weight', 'line', 'tracking', 'face', 'case']
+          const own = props.some((p) => draft.shared?.[`${style}-${p}`])
+          const usage = cell(style, 'size')?.usage
+          return (
+            <tr key={style} className="align-middle">
+              <td className="border-t border-rule py-1 pr-2" title={usage}>
+                <span className={cn(style, 'block truncate', own ? 'text-ink-strong' : 'text-ink-2')}>{label(style)}</span>
+              </td>
+              {props.map((prop) => {
+                const t = cell(style, prop)
+                return (
+                  <td key={prop} className="border-t border-rule px-1 py-1">
+                    {t ? <Field token={t} value={sharedValue(draft, t.name)} onChange={(v) => onChange(t.name, v)} /> : <span className="text-muted-foreground">—</span>}
+                  </td>
+                )
+              })}
+              <td className="border-t border-rule py-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Reset ${label(style)}`}
+                  disabled={!own}
+                  onClick={() => props.forEach((p) => draft.shared?.[`${style}-${p}`] && onChange(`${style}-${p}`, ''))}
+                >
+                  <Icon name="refresh" size={12} />
+                </Button>
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+function label(style: string): string {
+  return SHARED_TOKENS.find((t) => t.name === `${style}-size`)?.label.replace(/: size$/, '') ?? style
+}
+
+const WEIGHTS = ['300', '400', '500', '600', '700', '800', '900']
+
+// Field is one value's input, by its kind: a select for a short list, a number for lengths and line
+// heights, text for the rest. A value that is not valid stays in the field, marked, and is not used.
+function Field({ token, value, onChange }: { token: SharedToken; value: string; onChange: (value: string) => void }) {
+  const name = token.label
+  if (token.options || token.kind === 'weight') {
+    const options = token.options ?? WEIGHTS.map((w) => ({ value: w, label: w }))
+    return (
+      <NativeSelect size="sm" aria-label={name} value={value} onChange={(e) => onChange(e.target.value)} className="w-full min-w-0">
+        {options.map((o) => (
+          <NativeSelectOption key={o.value} value={o.value}>
+            {o.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    )
+  }
+  return <TextField token={token} value={value} onChange={onChange} />
+}
+
+function TextField({ token, value, onChange }: { token: SharedToken; value: string; onChange: (value: string) => void }) {
+  const px = token.kind === 'length'
+  const shown = px ? String(parseFloat(value)) : value
+  const [text, setText] = useState(shown)
+  const [seen, setSeen] = useState(shown)
+  if (seen !== shown) {
+    setSeen(shown)
+    setText(shown)
+  }
+  const next = (raw: string) => (px ? `${raw.trim()}px` : raw.trim())
+  const valid = validValue(token.name, next(text))
+  return (
+    <span className="flex items-center gap-1">
+      <Input
+        size="sm"
+        aria-label={token.label}
+        aria-invalid={!valid || undefined}
+        type={px || token.kind === 'number' ? 'number' : 'text'}
+        min={token.min}
+        max={token.max}
+        step={token.kind === 'number' ? 0.05 : px ? 0.5 : undefined}
+        list={token.kind === 'font' ? 'theme-font-ideas' : undefined}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          if (validValue(token.name, next(e.target.value))) onChange(next(e.target.value))
+        }}
+        className={cn('min-w-0 flex-1 text-[12px]', token.kind !== 'font' && 'font-mono')}
+        style={token.kind === 'font' ? { fontFamily: value } : undefined}
+      />
+      {px && <span className="mono-meta text-muted-foreground">px</span>}
+    </span>
+  )
+}
+
+// ChoiceRow is one emphasis: what it is for, and its options.
+function ChoiceRow({ token, value, own, onChange }: { token: SharedToken; value: string; own: boolean; onChange: (value: string) => void }) {
+  const id = `theme-choice-${token.name}`
+  return (
+    <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule py-1.5 last:border-b-0">
+      <span className="flex min-w-0 flex-[1_1_240px] flex-col">
+        <span id={id} className={cn('text-[13px]', own ? 'text-ink-strong' : 'text-ink-2')}>
+          {token.label}
+        </span>
+        {token.usage && <span className="text-[12px] text-muted-foreground">{token.usage}</span>}
+      </span>
+      <ToggleGroup size="sm" aria-labelledby={id} value={[value]} onValueChange={(v) => typeof v[0] === 'string' && onChange(v[0])}>
+        {token.options!.map((o) => (
+          <ToggleGroupItem key={o.value} value={o.value}>
+            {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
   )
 }
 
@@ -365,39 +711,16 @@ function ColourRow({ token, value, base, own, onChange }: { token: string; value
   )
 }
 
-function SharedRow({ name, label, kind, value, own, onChange }: { name: string; label: string; kind: string; value: string; own: boolean; onChange: (value: string) => void }) {
-  const shown = kind === 'length' ? String(parseFloat(value)) : value
-  const [text, setText] = useState(shown)
-  const [seen, setSeen] = useState(shown)
-  if (seen !== shown) {
-    setSeen(shown)
-    setText(shown)
-  }
-  const commit = (raw: string) => {
-    setText(raw)
-    const next = kind === 'length' ? `${raw.trim()}px` : raw.trim()
-    if (validValue(name, next)) onChange(next)
-  }
+// SharedRow is one value both modes share, with a key back to the base theme's.
+function SharedRow({ token, value, own, onChange }: { token: SharedToken; value: string; own: boolean; onChange: (value: string) => void }) {
   return (
-    <div className="flex min-h-7 items-center gap-2">
-      <span className={cn('min-w-0 flex-[0_0_150px] truncate text-[13px]', own ? 'text-ink-strong' : 'text-ink-2')} title={name}>
-        {label}
+    <div className="flex min-h-7 items-center gap-2" title={token.usage}>
+      <span className={cn('min-w-0 flex-[0_0_170px] truncate text-[13px] first-letter:uppercase', own ? 'text-ink-strong' : 'text-ink-2')}>{token.label}</span>
+      <span className={cn('min-w-0 flex-1', token.kind === 'length' && 'max-w-28')}>
+        <Field token={token} value={value} onChange={onChange} />
       </span>
-      <Input
-        size="sm"
-        aria-label={label}
-        type={kind === 'length' ? 'number' : 'text'}
-        min={kind === 'length' ? 0 : undefined}
-        max={kind === 'length' ? 40 : undefined}
-        list={kind === 'font' ? 'theme-font-ideas' : undefined}
-        value={text}
-        onChange={(e) => commit(e.target.value)}
-        className={cn('min-w-0 flex-1 text-[12px]', kind !== 'font' && 'font-mono', kind === 'length' && 'max-w-20')}
-        style={kind === 'font' ? { fontFamily: value } : undefined}
-      />
-      {kind === 'length' && <span className="mono-meta text-muted-foreground">px</span>}
       <Tip label={own ? 'Back to the base theme' : 'As the base theme has it'}>
-        <Button variant="ghost" size="icon-sm" aria-label={`Reset ${label}`} disabled={!own} onClick={() => onChange('')}>
+        <Button variant="ghost" size="icon-sm" aria-label={`Reset ${token.label}`} disabled={!own} onClick={() => onChange('')}>
           <Icon name="refresh" size={12} />
         </Button>
       </Tip>

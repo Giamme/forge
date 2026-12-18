@@ -52,5 +52,22 @@ themes.append(theme('slate','Slate','Cool blue-grey with a blue accent.',255,1.0
 themes.append(theme('ember','Ember','Warm charcoal and sand with an orange accent.',55,1.0,0.016,{
   'dark':{'route':(0.80,0.13,62),'plate':(0.86,0.06,75),'route-ink':(0.18,0.02,55),'plate-ink':(0.18,0.02,55)},
   'light':{'warn-ink':(0.45,0.10,75),'route':(0.50,0.15,42),'plate':(0.30,0.04,50),'route-ink':(0.98,0.006,70),'plate-ink':(0.97,0.01,70)}}))
+# Beyond colour: each theme's shapes, sizes, type and emphasis (palettes.ts names every key).
+SHARED={
+ 'slate':{'radius-plate':'4px','radius-small':'6px','radius-key':'8px','radius-panel':'12px','gutter':'8px',
+  'size-panel-head':'34px','size-row':'38px',
+  'text-item-weight':'600','text-screen-weight':'700','label-small-weight':'600','mono-meta-face':'sans',
+  'emphasis-panels':'flat','emphasis-active-tab':'filled'},
+ 'ember':{'radius-plate':'2px','radius-small':'2px','radius-key':'3px','radius-panel':'4px','gutter':'4px','space-1':'4.5px',
+  'size-row':'40px','size-key':'32px','size-key-large':'40px',
+  'text-screen-size':'22px','text-screen-weight':'700','text-panel-size':'17px','text-panel-weight':'700',
+  'label-small-case':'uppercase','label-small-tracking':'0.06em','label-small-size':'11px','label-small-weight':'600',
+  'label-plate-weight':'600','mono-readout-size':'15px',
+  'emphasis-panels':'strong','emphasis-active-tab':'bold','emphasis-primary-key':'outlined','emphasis-lamps':'glow'},
+}
+ABOUT={'slate':'Cool blue-grey, rounder and flatter, details in the body face, filled tabs.',
+ 'ember':'Warm charcoal and sand, square corners, strong frames, capital labels, glowing lamps, roomier rows.'}
+for t in themes:
+    if t['id'] in SHARED: t['shared']=SHARED[t['id']]; t['about']=ABOUT[t['id']]
 json.dump({'themes':themes}, open(sys.argv[2],'w'), indent=1, ensure_ascii=False)
 open(sys.argv[2],'a').write('\n')

@@ -52,13 +52,13 @@ function PaletteShown() {
   return null
 }
 
-async function renderSettings(values: Record<string, unknown> = {}, status: Record<string, unknown> = {}) {
+async function renderSettings(values: Record<string, unknown> = {}, status: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
   const h = await renderPanel(
     <>
       <PaletteShown />
       <AppSettingsPanel />
     </>,
-    { values, routes: { '/app/terminals/shells': SHELLS } },
+    { values, routes: { '/app/terminals/shells': SHELLS, ...routes } },
   )
   h.event('status', { ...STATUS, ...status })
   h.event('notifications', NOTES)
@@ -219,6 +219,52 @@ describe('the settings nav', () => {
 })
 
 describe('themes', () => {
+  it('makes a theme with AI: copies a prompt with the schema, and adds the answer pasted back', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const h = await renderSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Make one with AI' }))
+    const ask = screen.getByRole('region', { name: 'Make a theme with AI' })
+    fireEvent.change(within(ask).getByRole('textbox', { name: '1. Describe the look' }), { target: { value: 'cold blues, square corners' } })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Copy the prompt' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const prompt = writeText.mock.calls[0][0] as string
+    expect(prompt).toContain('The look I want: cold blues, square corners')
+    expect(prompt).toContain('"format":"forge_dash_theme"')
+    expect(prompt).toContain('"name":"emphasis-panels"')
+    const pasted = 'Here it is:\n```json\n{"forge_dash_theme": 2, "name": "Fjord", "dark": {}, "light": {}, "shared": {"radius-key": "1px", "emphasis-panels": "flat"}}\n```'
+    fireEvent.change(within(ask).getByRole('textbox', { name: '3. Paste its answer' }), { target: { value: '{"forge_dash_theme": 2, "name": "Bad", "shared": {"radius-key": "1em"}}' } })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Add the theme' }))
+    expect(h.saved.get('themes.custom')).toBeUndefined()
+    fireEvent.change(within(ask).getByRole('textbox', { name: '3. Paste its answer' }), { target: { value: pasted } })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Add the theme' }))
+    await waitFor(() =>
+      expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-fjord', name: 'Fjord', dark: {}, light: {}, shared: { 'radius-key': '1px', 'emphasis-panels': 'flat' } }]),
+    )
+    expect(h.saved.get('theme.palette')).toBe('my-fjord')
+    expect(screen.queryByRole('region', { name: 'Make a theme with AI' })).not.toBeInTheDocument()
+  })
+
+  it('offers the theme files in the themes folder, and updates the theme a file made', async () => {
+    const text = '{"forge_dash_theme": 2, "name": "Nord", "shared": {"radius-key": "8px"}}'
+    const files = {
+      dir: '~/.config/forge/dash/themes',
+      files: [
+        { name: 'nord.forge-theme.json', text, modified: 1 },
+        { name: 'broken.json', modified: 1, problems: ['shared.radius-key: "8em" is not a length value'] },
+      ],
+    }
+    const h = await renderSettings({}, {}, { '/app/themes/files': files })
+    const folder = await screen.findByRole('region', { name: 'The themes folder' })
+    expect(within(folder).getByText(/shared.radius-key/)).toBeInTheDocument()
+    fireEvent.click(within(folder).getByRole('button', { name: 'Add' }))
+    await waitFor(() =>
+      expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-nord', name: 'Nord', source: 'nord.forge-theme.json', dark: {}, light: {}, shared: { 'radius-key': '8px' } }]),
+    )
+    fireEvent.click(within(folder).getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect((h.saved.get('themes.custom') as unknown[]).length).toBe(1))
+  })
+
   it('picks a theme, and makes one of your own from it', async () => {
     const h = await renderSettings()
     const themes = screen.getByRole('radiogroup', { name: 'Theme' })
@@ -240,11 +286,27 @@ describe('themes', () => {
     const route = within(editor).getByRole('textbox', { name: 'Route' })
     fireEvent.change(route, { target: { value: RED } })
     expect(document.getElementById('fd-palette')?.textContent).toContain(`--fd-route: ${RED};`)
+    fireEvent.click(within(editor).getByRole('button', { name: 'Shapes and sizes' }))
     fireEvent.change(within(editor).getByRole('spinbutton', { name: 'Corners: key' }), { target: { value: '2' } })
+    fireEvent.change(within(editor).getByRole('spinbutton', { name: 'row' }), { target: { value: '44' } })
+    expect(document.getElementById('fd-palette')?.textContent).toContain('--fd-size-row: 44px;')
+    fireEvent.click(within(editor).getByRole('button', { name: 'Type' }))
+    fireEvent.change(within(editor).getByRole('combobox', { name: 'Details: face' }), { target: { value: 'sans' } })
+    fireEvent.change(within(editor).getByRole('combobox', { name: 'Small labels: case' }), { target: { value: 'uppercase' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Emphasis' }))
+    fireEvent.click(within(within(editor).getByRole('group', { name: 'Lamps' })).getByRole('button', { name: 'Glowing' }))
+    expect(document.getElementById('fd-palette')?.textContent).toContain('--fd-lamp-glow: 0 0 6px 0 currentColor;')
     fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
     await waitFor(() =>
       expect(h.saved.get('themes.custom')).toEqual([
-        { id: 'my-slate', name: 'My Slate', base: 'slate', dark: { route: RED }, light: {}, shared: { 'radius-key': '2px' } },
+        {
+          id: 'my-slate',
+          name: 'My Slate',
+          base: 'slate',
+          dark: { route: RED },
+          light: {},
+          shared: { 'radius-key': '2px', 'size-row': '44px', 'mono-meta-face': 'sans', 'label-small-case': 'uppercase', 'emphasis-lamps': 'glow' },
+        },
       ]),
     )
     expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()

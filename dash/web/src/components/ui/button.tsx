@@ -12,7 +12,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'border-route bg-route text-route-ink shadow-key hover:brightness-95 disabled:border-rule-2 disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
+          'border-(--fd-primary-line) bg-(--fd-primary-fill) text-(--fd-primary-text) shadow-key hover:brightness-95 disabled:border-rule-2 disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
         outline:
           'border-rule-2 bg-key text-ink shadow-key hover:bg-key-hover disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
         secondary:

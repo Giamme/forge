@@ -29,7 +29,7 @@ describe('Button', () => {
     const button = screen.getByRole('button', { name: 'New run' })
     expect(button).toHaveAttribute('data-variant', 'default')
     expect(button).toHaveAttribute('data-size', 'default')
-    expect(button).toHaveClass('bg-route', 'text-route-ink', 'label-key')
+    expect(button).toHaveClass('bg-(--fd-primary-fill)', 'text-(--fd-primary-text)', 'label-key') // the theme's emphasis: Primary key
   })
 
   it('draws each variant from Forge tokens', () => {
