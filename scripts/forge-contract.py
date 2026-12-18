@@ -131,10 +131,11 @@ Finding.__doc__ = (
     'tagged block with neither status word). severity: 0-3 or None. line: 1-based '
     'line number of the block start in the original text. text: the block, verbatim.')
 GateResult = collections.namedtuple(
-    'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated reason')
+    'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated reason excused', defaults=((),))
 GateResult.__doc__ = (
     'decision accept|fail|keep, worst most severe confirmed label or "-", counters, tolerated '
-    'Findings tuple, and reason (findings|tests|-).')
+    'Findings tuple, reason (findings|tests|-), and excused: the tolerated findings that are at '
+    'the threshold or worse and outside the task spec (#356; empty unless the spec is on).')
 
 
 # --- prompt text -----------------------------------------------------------------
@@ -365,6 +366,64 @@ def _out_of_scope_clause(entries) -> list:
     return _OUT_OF_SCOPE + rows if rows else []
 
 
+# #356: a task's acceptance criteria as numbered scenarios (forge-spec.py writes spec.json). The
+# reviewer ties each finding to one, in a brace of its own before the facts, and says what it found
+# for every scenario on a protocol line. The scenario list sits between the two halves. In `shadow`
+# the tags are measurement only; in `on` a CONFIRMED {spec=none} finding at P2 or P3 does not block.
+SPEC_KINDS = ('task',)
+SPEC_MODES = ('shadow', 'on')
+_SPEC_HEAD = [
+    "This task has a numbered spec: its acceptance criteria as scenarios. Judge the change",
+    'against them:',
+]
+_SPEC_TAG = [
+    'Tie every finding to the scenario it breaks: write {spec=<id>} in its own braces,',
+    'immediately before the facts brace. A problem that no scenario covers gets {spec=none}:',
+    '  - [P2][CONFIRMED] path/file.py:123 — {spec=R1.1} {reach=main origin=new evidence=ran}',
+    'Before the verdict, on a line of its own, say what you found for every scenario:',
+    '  FORGE_SPEC: R1.1=met R1.2=not-met R2.1=unchecked',
+    'met: you checked it and it holds. not-met: it does not hold, and a finding names it.',
+    'unchecked: you could not check it; say why in prose.',
+]
+_SPEC_SHADOW = [
+    'The spec tags and the FORGE_SPEC line are recorded for measurement only: they change',
+    'neither the severity nor what blocks.',
+]
+_SPEC_ON = [
+    'A {spec=none} finding at P2 or P3 is outside what this task agreed to deliver. Report it',
+    'all the same, CONFIRMED when you traced it: forge records it as a proposed addition to',
+    'the spec. It does not block and does not by itself justify FAIL. A {spec=none} finding at',
+    'P0 or P1 blocks as usual, and so does every finding that names a scenario.',
+]
+
+
+def _spec_clause(scenarios, mode) -> list:
+    """The spec paragraph for a task review; [] without scenarios or a mode. A scenario is an
+    (id, label) pair."""
+    rows = []
+    for scenario_id, label in scenarios or ():
+        label = ' '.join(str(label).split())
+        rows.append('  %s  %s' % (scenario_id, label) if label else '  %s' % scenario_id)
+    if not rows or mode not in SPEC_MODES:
+        return []
+    return _SPEC_HEAD + rows + _SPEC_TAG + (_SPEC_ON if mode == 'on' else _SPEC_SHADOW)
+
+
+def spec_scenarios(path) -> list:
+    """(id, label) pairs of a task's spec.json; [] when it is missing, unreadable or empty."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    rows = data.get('scenarios') if isinstance(data, dict) else None
+    out = []
+    for row in rows if isinstance(rows, list) else ():
+        if isinstance(row, dict) and isinstance(row.get('id'), str) and _SPEC_ID.fullmatch(row['id']):
+            out.append((row['id'], row.get('label') if isinstance(row.get('label'), str) else ''))
+    return out
+
+
 def _threshold_clause(rank: int, kind: str = 'task') -> list:
     name = SEVERITIES[rank]
     blocking = ', '.join(SEVERITIES[:rank + 1])
@@ -384,11 +443,14 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
-def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None) -> str:
+def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None,
+            spec=None, spec_mode=None) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
 
     out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
-    script, solo or group review; other kinds and an empty list print no paragraph."""
+    script, solo or group review; other kinds and an empty list print no paragraph.
+    spec, spec_mode: the task's numbered scenarios as (id, label) pairs and `shadow` or `on` (#356),
+    for the tail of a task review; without both, nothing is printed."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     rank = _rank(threshold)
@@ -412,6 +474,9 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     scope = _out_of_scope_clause(out_of_scope) if kind in OUT_OF_SCOPE_KINDS else []
     if scope:
         lines += [''] + scope
+    spec_lines = _spec_clause(spec, spec_mode) if kind in SPEC_KINDS else []
+    if spec_lines:
+        lines += [''] + spec_lines
     if kind == 'sweep':
         lines += [''] + _SWEEP_STATUS
         where = ' at the blocking threshold (%s or worse)' % SEVERITIES[rank]
@@ -507,7 +572,7 @@ def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> st
 
 # --- parsing ---------------------------------------------------------------------
 
-_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS(?:_FAILED)?|RETRO|BLOCKED|OUT_OF_SCOPE):.*$')
+_PROTOCOL = re.compile(r'FORGE_(?:VERDICT|LEARNING|TESTS(?:_FAILED)?|RETRO|BLOCKED|OUT_OF_SCOPE|SPEC):.*$')
 _QUOTE = re.compile(r'^\s*(?:>[ \t]?)+')
 _MARKER = re.compile(r'^(?:[-*+•–]|\d{1,3}[.)]|#{1,6})\s+')
 _HEADING = re.compile(r'^ {0,3}#{1,6}[ \t]+\S')
@@ -538,6 +603,7 @@ def _contract_flat() -> str:
     for role in RETRO_ROLES:                # an echoed retro instruction is not a finding either
         parts.append(retro_text(role))
     parts.append('\n'.join(_OUT_OF_SCOPE))
+    parts.append('\n'.join(_SPEC_HEAD + _SPEC_TAG + _SPEC_SHADOW + _SPEC_ON))
     return _collapse(' '.join(parts))
 
 
@@ -686,9 +752,12 @@ _FACT = re.compile(r'([A-Za-z]+)[ \t]*[=:][ \t]*([A-Za-z]+)')
 # follows the facts, the facts group no longer closes the line. Cut every such trailing brace
 # and try the facts suffix on what remains. A brace of either kind before the facts stays.
 _ATTR_TAIL = re.compile(
-    r'(?:[ \t]*[`*_]*\{[ \t]*(?:tasks|outside)[ \t]*=[ \t]*[^{}\n]*\}[`*_.]*)+[ \t]*$',
+    r'(?:[ \t]*[`*_]*\{[ \t]*(?:tasks|outside|spec)[ \t]*=[ \t]*[^{}\n]*\}[`*_.]*)+[ \t]*$',
     re.IGNORECASE)
 _OUTSIDE_TAG = re.compile(r'\{[ \t]*outside[ \t]*=[ \t]*([^{}]*)\}', re.IGNORECASE)
+_SPEC_TAG_RE = re.compile(r'\{[ \t]*spec[ \t]*=[ \t]*([^{}]*)\}', re.IGNORECASE)
+_SPEC_ID = re.compile(r'R\d{1,3}\.\d{1,3}')
+_SPEC_NONE = ('none', 'outside', 'no', '-')
 _PATH_SPLIT = re.compile(r'[\s,]+')
 
 
@@ -743,6 +812,31 @@ def outside_paths(finding_text: str) -> list:
         if path and path not in seen:
             seen.append(path)
     return seen
+
+
+def spec_tag(finding_text: str, ids):
+    """What the last `{spec=…}` brace of a finding block names (#356): a scenario id of `ids`,
+    'none' for a finding outside the spec, or None when there is no brace or it names neither.
+
+    Several ids may be listed; the first one the task has is the finding's. An id the task does not
+    have is not a tag, so the finding counts as untagged and blocks as any finding does."""
+    matches = list(_SPEC_TAG_RE.finditer(finding_text or ''))
+    if not matches:
+        return None
+    known = {str(item).upper() for item in ids or ()}
+    words = [part.strip('`"\'<>').upper() for part in _PATH_SPLIT.split(matches[-1].group(1).strip())]
+    for word in words:
+        if word in known:
+            return word
+    return 'none' if any(word.lower() in _SPEC_NONE for word in words) else None
+
+
+def spec_excused(finding, ids) -> bool:
+    """Whether the task spec, when `on`, keeps this finding from blocking: CONFIRMED, labelled P2
+    or P3, and marked `{spec=none}`. P0 and P1 are never excused: a crash or a broken existing
+    contract is not something a thin spec can wave through."""
+    return (finding.status == 'CONFIRMED' and finding.severity is not None and finding.severity >= 2
+            and spec_tag(finding.text, ids) == 'none')
 
 
 def parse_findings(text: str) -> list:
@@ -859,9 +953,13 @@ def finding_blocks(finding, threshold=None) -> bool:
             and (finding.severity is None or finding.severity <= rank))
 
 
-def gate(verdict: str, text: str, threshold=None) -> GateResult:
+def gate(verdict: str, text: str, threshold=None, spec_ids=None) -> GateResult:
     """Check a QA verdict against its findings: a FAIL may be accepted as
-    PASS-with-known-issues, a PASS that lists a blocking finding or failing tests fails."""
+    PASS-with-known-issues, a PASS that lists a blocking finding or failing tests fails.
+
+    spec_ids: the task's scenario ids when its spec is `on` (#356). A finding `spec_excused` then
+    does not block and is tolerated like one below the threshold. None (the default, and what
+    `shadow` passes) leaves the gate exactly as it is without a spec."""
     rank = _rank(threshold)
     findings = parse_findings(text)
     confirmed = [f for f in findings if f.status == 'CONFIRMED']
@@ -869,9 +967,11 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
     unlabelled = (len(confirmed) - len(labelled)
                   + sum(1 for f in findings if f.status == 'UNSTATED'))
     worst = 'P%d' % min(f.severity for f in labelled) if labelled else '-'
-    below = tuple(f for f in labelled if f.severity > rank)
+    excused = tuple(f for f in labelled
+                    if spec_ids is not None and f.severity <= rank and spec_excused(f, spec_ids))
+    below = tuple(f for f in labelled if f.severity > rank or f in excused)
     failed_tests = bool(tests_failed(text))
-    blocking = any(finding_blocks(f, threshold) for f in findings)
+    blocking = any(finding_blocks(f, threshold) and f not in excused for f in findings)
     if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
     elif (verdict == 'FAIL' and not failed_tests and confirmed and unlabelled == 0
@@ -880,7 +980,7 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
     else:
         decision = 'keep'
     reason = 'findings' if blocking else ('tests' if failed_tests else '-')
-    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below, reason)
+    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below, reason, excused)
 
 
 # A reviewer's own word on whether its tests ran (#117) and whether any failed (#171). Only a
@@ -990,12 +1090,15 @@ def outside_report(text: str, threshold=None) -> list:
     return rows
 
 
-def known_issues_text(threshold, tolerated) -> str:
+def known_issues_text(threshold, tolerated, excused=()) -> str:
     name = SEVERITIES[_rank(threshold)]
     lines = ['## Known issues (QA findings below blocking threshold %s)' % name, '',
              'QA confirmed these findings at a severity less than %s, the blocking' % name,
              'threshold (%s and worse block). They are recorded for follow-up and do not' % name,
              'by themselves block the task.']
+    if excused:
+        lines += ['%d of them (marked {spec=none}) are at the threshold or worse but outside the' % len(excused),
+                  "task's spec, which is on for this run: they did not block either."]
     for finding in tolerated:
         lines += ['', finding.text]
     return '\n'.join(lines) + '\n'
@@ -1066,6 +1169,11 @@ def _parser() -> argparse.ArgumentParser:
     qa.add_argument('--brief', metavar='FILE', default=None,
                     help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
                          'script, solo and group); an unreadable file or no section adds nothing')
+    qa.add_argument('--spec', metavar='FILE', default=None,
+                    help="the task's spec.json (#356): with --spec-mode, the tail of a task review lists "
+                         'its scenarios and asks for a {spec=…} tag on each finding')
+    qa.add_argument('--spec-mode', choices=SPEC_MODES, default=None,
+                    help='shadow = tags are recorded only; on = a {spec=none} finding at P2 or P3 does not block')
     dwarf = sub.add_parser('dwarf', help='print the implementer rules block')
     dwarf.add_argument('--pre-review', action='store_true', help='forge runs the affected tests before the review')
     dwarf.add_argument('--verify-after-merge', action='store_true',
@@ -1082,6 +1190,10 @@ def _parser() -> argparse.ArgumentParser:
                                   % DEFAULT_THRESHOLD)
     gate_parser.add_argument('--known-issues', metavar='OUT', default=None,
                              help='write tolerated findings here when there are any')
+    gate_parser.add_argument('--spec', metavar='FILE', default=None,
+                             help="the task's spec.json, given only when the task spec is on (#356): a "
+                                  'CONFIRMED {spec=none} finding at P2 or P3 is tolerated, and the line '
+                                  'gets a seventh field, how many there were')
     tests = sub.add_parser('tests', help='print what the reply says about its tests: status, a tab, the reason')
     tests.add_argument('--qa-last', required=True, metavar='FILE', help='the QA reply')
     tests.add_argument('--failed', action='store_true', help='print reported failing test names, if any')
@@ -1105,7 +1217,8 @@ def main(argv=None) -> int:
                     entries = out_of_scope_entries(handle.read().decode('utf-8', 'replace'))
             except OSError:
                 entries = None      # a missing brief binds nothing; the review still runs
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries))
+        scenarios = spec_scenarios(args.spec) if args.spec and args.spec_mode and args.part == 'tail' else None
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, scenarios, args.spec_mode))
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge))
@@ -1132,12 +1245,15 @@ def main(argv=None) -> int:
     if args.command == 'blocked':
         _emit_json([{'path': path, 'why': why} for path, why in blocked_lines(text)])
         return 0
-    result = gate(args.verdict, text, args.threshold)
+    spec_ids = None
+    if args.spec:
+        spec_ids = [scenario_id for scenario_id, _ in spec_scenarios(args.spec)] or None
+    result = gate(args.verdict, text, args.threshold, spec_ids)
     if args.known_issues and result.n_below >= 1:
         temporary = args.known_issues + '.%d.tmp' % os.getpid()
         try:
             with open(temporary, 'w', encoding='utf-8', newline='\n') as handle:
-                handle.write(known_issues_text(args.threshold, result.tolerated))
+                handle.write(known_issues_text(args.threshold, result.tolerated, result.excused))
             os.replace(temporary, args.known_issues)
         except OSError as error:
             sys.stderr.write('forge-contract: cannot write %s: %s\n' % (args.known_issues, error))
@@ -1146,8 +1262,9 @@ def main(argv=None) -> int:
             except OSError:
                 pass
             return 3
-    _emit('%s\t%s\t%d\t%d\t%d\t%s\n' % (result.decision, result.worst, result.n_confirmed,
-                                        result.n_unlabelled, result.n_below, result.reason))
+    line = '%s\t%s\t%d\t%d\t%d\t%s' % (result.decision, result.worst, result.n_confirmed,
+                                      result.n_unlabelled, result.n_below, result.reason)
+    _emit(line + ('\t%d' % len(result.excused) if spec_ids is not None else '') + '\n')
     return 0
 
 

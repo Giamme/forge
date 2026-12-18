@@ -79,6 +79,44 @@ run dataset as a `fail_first` event with the JSON attached. Without
 `.forge/verify-subset` the check records `skipped` and the prompt says nothing.
 `plan --no-fail-first` turns it off again.
 
+### The task spec (opt-in)
+
+`plan --task-spec shadow|on` (or `FORGE_TASK_SPEC` when the plan is made; `auto` forwards the flag)
+gives each task a spec that its implementer and its reviewer both read: the brief's
+`## Acceptance criteria`, numbered as scenarios. The mode is stored in `<plan>/task_spec`; no
+file is `off`, and then nothing below happens.
+
+The format is OpenSpec's. Under `## Acceptance criteria`, a `### Requirement: <name>` heading
+per behaviour and, under each, `#### Scenario: <name>` headings with `- **WHEN** …` and
+`- **THEN** …` lines. forge numbers them `R<requirement>.<scenario>` and writes
+`tasks/<id>/spec.md` and `spec.json`, again before every attempt, so an edited brief is the one
+both sides read. With the switch set, `forge-planner.py prompt` asks the planner for that
+format. A brief whose criteria are a plain list gets one scenario per criterion, and a one-task
+plan made without a planner gets one per requirement of the request, so a plan you wrote by
+hand works unchanged. A task has at most 40 scenarios. Scripted tasks, a finding sweep's fix
+tasks and members of a group review have no spec.
+
+- **The implementer** is shown the numbered scenarios and ends its message with one line per
+  scenario, `R1.2: done — <the test or file:line>` or `R1.2: not done — <why>`. On a retry it
+  may add `DISPUTE R1.2: <the finding> — <what the scenario requires>` for a finding it rejects.
+- **The reviewer** is shown the scenarios and that report, as claims to check. It ends each
+  finding with `{spec=R1.2}`, or `{spec=none}` for a problem no scenario covers, in its own
+  braces before the facts brace, and writes one line before the verdict:
+  `FORGE_SPEC: R1.1=met R1.2=not-met R2.1=unchecked`.
+- **The gate.** In `shadow` it is unchanged: the tags are measurement. In `on`, a CONFIRMED
+  finding tagged `{spec=none}` at P2 or P3 does not block. It is tolerated like a finding below
+  the threshold and listed in `known_issues.md`. P0 and P1 always block, and so does a
+  finding that names a scenario, has no tag, or names a scenario the task does not have.
+
+Every review appends a row to `tasks/<id>/spec.rounds.tsv`: scenarios met, not met and
+unchecked, findings in the spec, outside it and untagged, how many of the blocking ones `on`
+would not block, whether the review would pass with `on`, and the implementer's claims and
+disputes. The CONFIRMED findings outside the spec are kept in `tasks/<id>/spec.proposals.md`:
+each is a candidate scenario, or a candidate `## Out of scope` entry. `python3
+<skill_dir>/scripts/forge-spec.py summary <plan> [--json]` adds a plan's rows up. Run a plan in
+`shadow` first: its summary says how many failed reviews `on` would have passed, before
+anything changes what blocks.
+
 ### Pre-review tests (opt-in)
 
 `plan --pre-review-tests` runs **only the tests an attempt affects** before paying for its
