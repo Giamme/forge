@@ -164,6 +164,10 @@ async function brokenPanels(where, place = where) {
 const reported = new Set()
 
 async function axeCheck(where) {
+  // A tooltip the pointer left open after a click would be read half faded in: move the pointer off
+  // the keys and let it close first.
+  await page.mouse.move(1, 1)
+  await page.waitForFunction(() => !document.querySelector('[data-slot=tooltip-content]'), null, { timeout: 2000 }).catch(() => {})
   await page.evaluate(axe.source)
   const violations = await page.evaluate(
     async (tags) =>
