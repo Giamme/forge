@@ -17,6 +17,11 @@ SCRIPT = ROOT / 'scripts' / 'forge-models.py'
 spec = importlib.util.spec_from_file_location('forge_models_scan', SCRIPT)
 scan = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scan)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_proc  # noqa: E402
+
+# Git Bash on Windows (a plain `bash` there can be WSL's), bash elsewhere.
+BASH = forge_proc.bash_executable() if os.name == 'nt' else 'bash'
 
 
 class ModelsScan(unittest.TestCase):
@@ -47,9 +52,9 @@ class ModelsScan(unittest.TestCase):
             if (alias, harness) in seen:
                 continue
             seen.add((alias, harness))
-            done = subprocess.run(['bash', str(ROOT / 'scripts' / 'forge-dispatch.sh'), 'efforts', '--spec', '%s:low:%s' % (alias, harness)],
+            done = subprocess.run([BASH, str(ROOT / 'scripts' / 'forge-dispatch.sh'), 'efforts', '--spec', '%s:low:%s' % (alias, harness)],
                                   capture_output=True, text=True, timeout=60)
-            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(done.returncode, 0, '%s on %s: %s %s' % (alias, harness, done.stderr, done.stdout))
             cell = cells[3].strip() if len(cells) > 3 else '-'
             self.assertEqual(scan.efforts(cell, ladder.get(harness, [])), done.stdout.split(), '%s on %s' % (alias, harness))
 
