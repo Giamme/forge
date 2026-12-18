@@ -112,13 +112,16 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
-    // Board 15: implementers above reviewers, the picked model on the right.
+    // Board 15: implementers above reviewers, the picked model on the right; beside the implementers, the
+    // profiles and the models this machine can run.
     id: 'models',
     name: 'Models',
     bank: false,
     docks: { right: ['model'] },
     build(api) {
       add(api, 'models')
+      add(api, 'profiles', { referencePanel: 'models', direction: 'within' }, { inactive: true })
+      add(api, 'machine-models', { referencePanel: 'models', direction: 'within' }, { inactive: true })
       add(api, 'reviewers', { referencePanel: 'models', direction: 'below' })
     },
     size(api) {
@@ -126,7 +129,7 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
-    // Board 16: the installed skills above the marketplace, the install of the picked one on the right.
+    // Board 16: the installed skills above the marketplace (which gets less room), the install of the picked one on the right.
     id: 'skills',
     name: 'Skills',
     bank: false,
@@ -134,6 +137,10 @@ export const LAYOUTS: LayoutDef[] = [
     build(api) {
       add(api, 'skills')
       add(api, 'skill-market', { referencePanel: 'skills', direction: 'below' })
+    },
+    size(api) {
+      // The installed skills can run to hundreds; the marketplace's cards need far less room.
+      api.getPanel('skill-market')?.group.api.setSize({ height: 250 })
     },
   },
   {

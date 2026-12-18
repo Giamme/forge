@@ -6,6 +6,7 @@ import type { Setup } from '@/lib/setup'
 import { FakeWebSocket } from '@/test/fakes'
 import { missing, report } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { SCAN } from '@/test/models'
 import { runSummary } from '@/test/runs'
 import { SetupPage } from './Setup'
 
@@ -123,5 +124,49 @@ describe('the first launch', () => {
     expect(m.saved.get('harness.picked')).toBe('antigravity')
     expect(open).toHaveBeenCalledWith('harness')
     expect(m.saved.get('setup.done')).toBe(true)
+  })
+})
+
+describe('the models step', () => {
+  it('lists the models this machine can run, and builds a new profile from them', async () => {
+    const m = await render({ '/app/setup': { ...SETUP, models: SCAN } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
+    const found = await screen.findByRole('region', { name: 'On this machine' })
+    expect(within(found).getByText('3 models you can use')).toBeInTheDocument()
+    expect(within(found).getByRole('listitem', { name: 'opus' })).toBeInTheDocument()
+    expect(within(found).queryByRole('listitem', { name: 'gpt-oss' })).toBeNull()
+    fireEvent.click(within(found).getByRole('checkbox', { name: 'Show every model forge knows' }))
+    expect(within(found).getByRole('listitem', { name: 'gpt-oss' })).toBeInTheDocument()
+    // the profiles mark a model that does not run here
+    const profiles = within(screen.getByRole('region', { name: 'Model profiles' })).getByRole('table')
+    expect(within(profiles).getAllByText('(not on this machine)').length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'New profile' }))
+    const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Name' }), { target: { value: 'mine' } })
+    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Start from' }), { target: { value: '' } })
+    expect(within(sheet).getByText('Pick at least one implementer.')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Implementer, low tasks' }))
+    const picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
+    fireEvent.click(within(picker).getByRole('option', { name: /^sol/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
+    expect(within(within(sheet).getByRole('group', { name: 'Implementer, low tasks' })).getByText('sol:medium:opencode')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Planner' }))
+    fireEvent.click(within(await screen.findByRole('listbox', { name: 'Models on this machine' })).getByRole('option', { name: /^opus/ }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Effort' })).getByRole('radio', { name: 'high' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create profile' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Create the profile mine?')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(posted(m)).toEqual([{ kind: 'profile.create', name: 'mine', body: { routing: { dwarf: { low: ['sol:medium:opencode'] }, planner: 'opus:high' } } }]),
+    )
+  })
+
+  it('says so when this forge cannot list the models', async () => {
+    await render()
+    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
+    const found = await screen.findByRole('region', { name: 'On this machine' })
+    expect(within(found).getByText(/cannot list the models yet/)).toBeInTheDocument()
   })
 })

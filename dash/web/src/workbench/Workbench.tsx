@@ -101,6 +101,9 @@ export function Workbench() {
         floatingGroupDragHandle="tabbar"
         tabGroupAccent="off"
         singleTabMode="default"
+        // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
+        // More menu lists the tabs of its group.
+        disableTabsOverflowList
       />
     </div>
   )

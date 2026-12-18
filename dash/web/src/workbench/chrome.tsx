@@ -49,15 +49,16 @@ function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[
   }, subscribe)
 }
 
-export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeaderActionsProps) {
+export function HeaderActions({ api, containerApi, activePanel, group }: IDockviewHeaderActionsProps) {
   const store = useWorkbench()
-  useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange])
+  useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
   const name = activePanel.title ?? activePanel.id
   const def = isPanelId(activePanel.id) ? PANEL_BY_ID[activePanel.id] : undefined
   const location = api.location.type
   const maximized = activePanel.api.isMaximized()
   const locked = store.locked()
+  const tabs = group.panels
   return (
     <div data-slot="panel-actions" className="flex h-full items-center gap-0.5 pr-1.5">
       {def?.closable && (
@@ -74,6 +75,20 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
           </DropdownMenuTrigger>
         </Tip>
         <DropdownMenuContent align="end">
+          {tabs.length > 1 && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Tabs here</DropdownMenuLabel>
+                {tabs.map((panel) => (
+                  <DropdownMenuItem key={panel.id} onClick={() => panel.api.setActive()}>
+                    <span className="w-3.5 flex-none">{panel.id === activePanel.id && <Icon name="check" size={13} />}</span>
+                    {panel.title ?? panel.id}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuLabel>{name}</DropdownMenuLabel>
             {location === 'grid' && (

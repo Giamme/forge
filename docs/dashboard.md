@@ -121,8 +121,13 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 
 The first time it opens, the app shows what it found before the workbench, in three steps you can
 skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
-skill is in it), the model profile forge routes tasks by, and the projects forge has run in. Nothing
-is written without the confirm dialog. Settings shows the setup again.
+skill is in it), the models (every model those harnesses can run, from `forge models`, and the model
+profile forge routes tasks by), and the projects forge has run in. **New profile** builds a profile of
+your own there: pick, from the models found, which one writes and which one reviews a task at each
+difficulty, and the planner; it starts from a profile you choose, keeping its retries, gates and
+budget, and is saved with `forge config profile create`. Nothing is written without the confirm
+dialog. Settings shows the setup again, and the Models screen keeps both: **Profiles** and **On this
+machine**.
 
 When the app cannot find forge, or finds one older than 0.24, or finds no Python, a page takes the
 workbench's place, says where it looked, and gives the commands that fix it.
@@ -134,8 +139,9 @@ layouts menu, the bell and the settings. The rail on the left opens and closes a
 current layout, and the status bar says whether the app and forge's data are live.
 
 Panels sit in the centre grid and in the left, right and bottom docks. Drag a panel's tab to move it,
-to split a group, or out of the grid to float it; a panel's menu maximises it, floats it, opens it
-in a window of its own, or closes it. Each layout keeps its own arrangement.
+to split a group, or out of the grid to float it; a panel's menu lists the tabs of its group (when
+they do not all fit, the tab row scrolls), and maximises the panel, floats it, opens it in a window of
+its own, or closes it. Each layout keeps its own arrangement.
 
 | Layout | What it holds |
 |---|---|
@@ -252,8 +258,8 @@ changed.
 |---|---|
 | **Review** | a finished run: the finish line, the diff, verification and files |
 | **Projects** | each repository's runs, its open findings (to file as issues, or dismiss) and its memories, and triage |
-| **Models** | the leaderboard of implementers and reviewers, measured on your runs, and one model's details |
-| **Skills** | the skills installed per harness, the skill marketplace, and installing one |
+| **Models** | the leaderboard of implementers and reviewers, measured on your runs, and one model's details; the profiles, with New profile; the models this machine can run |
+| **Skills** | the skills on this machine by folder, which harness loads each (or skips it, and why), the skill marketplace, and installing one |
 | **Agents** | named agents, their editor, and a check of each |
 | **Housekeeping** | worktrees, each with the safe next step, and where the disk space goes |
 | **Settings** | the app's settings, and forge's own configuration (`forge config`) |

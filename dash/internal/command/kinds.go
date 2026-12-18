@@ -38,6 +38,8 @@ import (
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
 //	profile.use     name                        forge config profile use NAME   (no run: the models every run uses)
+//	profile.create  name, body                  forge config profile create NAME --file -   (the body, a JSON
+//	                                            object, on stdin; forge checks every spec in it)
 //
 // Every control command but these ends with `--actor ui`; so does handoff.note. A delete (runs.rm
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
@@ -56,6 +58,7 @@ const (
 	maxNote    = 2000 // a handoff note (NOTE_MAX)
 	maxProof   = 4000 // an external step's evidence (forge_external.EVIDENCE_MAX)
 	maxSkills  = 32
+	maxProfile = 32 << 10 // a profile's body: routing, policies, gates and budget
 )
 
 var (
@@ -76,31 +79,32 @@ var (
 
 // request is a request's fields. Each kind reads only its own; parse refuses any other.
 type request struct {
-	Kind      string   `json:"kind"`
-	Run       string   `json:"run"`
-	Task      string   `json:"task"`
-	Key       string   `json:"key"`
-	Value     string   `json:"value"`
-	Tier      string   `json:"tier"`
-	Dwarf     *string  `json:"dwarf"`
-	QA        *string  `json:"qa"`
-	Agent     string   `json:"agent"`
-	Role      *string  `json:"role"`
-	Spec      string   `json:"spec"`
-	Force     []string `json:"force"`
-	Drop      []string `json:"drop"`
-	Block     []string `json:"block"`
-	Clear     bool     `json:"clear"`
-	Text      string   `json:"text"`
-	Choice    *string  `json:"choice"`
-	Reason    string   `json:"reason"`
-	Evidence  string   `json:"evidence"`
-	Now       bool     `json:"now"`
-	DryRun    bool     `json:"dry_run"`
-	Archive   *bool    `json:"archive"`
-	Worktrees bool     `json:"worktrees"`
-	Branches  bool     `json:"branches"`
-	Name      string   `json:"name"`
+	Kind      string          `json:"kind"`
+	Run       string          `json:"run"`
+	Task      string          `json:"task"`
+	Key       string          `json:"key"`
+	Value     string          `json:"value"`
+	Tier      string          `json:"tier"`
+	Dwarf     *string         `json:"dwarf"`
+	QA        *string         `json:"qa"`
+	Agent     string          `json:"agent"`
+	Role      *string         `json:"role"`
+	Spec      string          `json:"spec"`
+	Force     []string        `json:"force"`
+	Drop      []string        `json:"drop"`
+	Block     []string        `json:"block"`
+	Clear     bool            `json:"clear"`
+	Text      string          `json:"text"`
+	Choice    *string         `json:"choice"`
+	Reason    string          `json:"reason"`
+	Evidence  string          `json:"evidence"`
+	Now       bool            `json:"now"`
+	DryRun    bool            `json:"dry_run"`
+	Archive   *bool           `json:"archive"`
+	Worktrees bool            `json:"worktrees"`
+	Branches  bool            `json:"branches"`
+	Name      string          `json:"name"`
+	Body      json.RawMessage `json:"body"`
 }
 
 // built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
@@ -358,6 +362,20 @@ var kinds = map[string]kind{
 			return built{}, invalid("name is not a profile's name")
 		}
 		return built{args: []string{"config", "profile", "use", q.Name}}, nil
+	}},
+	"profile.create": {fields: []string{"name", "body"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
+		if !profile.MatchString(q.Name) {
+			return built{}, invalid("name is not a profile's name")
+		}
+		var body map[string]json.RawMessage
+		if len(q.Body) == 0 || json.Unmarshal(q.Body, &body) != nil || body == nil {
+			return built{}, invalid("body must be a JSON object")
+		}
+		compact, err := json.Marshal(body)
+		if err != nil || len(compact) > maxProfile {
+			return built{}, invalid("body is longer than %d bytes", maxProfile)
+		}
+		return built{args: []string{"config", "profile", "create", q.Name, "--file", "-"}, input: string(compact)}, nil
 	}},
 }
 

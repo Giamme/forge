@@ -65,6 +65,7 @@ case "$*" in
   "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false}]}' ;;
   "config profile show balanced --json") echo '{"name":"balanced","body":{"routing":{"planner":"sonnet:high"}}}' ;;
   "config profile show lite --json") echo 'not json'; exit 2 ;;
+  "models --json") echo '{"version":1,"models":[{"alias":"opus","usable":true}],"opencode":[]}' ;;
   doctor) echo 'HARNESS STATUS DETAIL'; echo 'claude found /usr/bin/claude'; exit 1 ;;
   *) sleep 30 ;;
 esac
@@ -89,11 +90,14 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 		Profiles struct {
 			Profiles []map[string]any `json:"profiles"`
 		} `json:"profiles"`
+		Models struct {
+			Models []map[string]any `json:"models"`
+		} `json:"models"`
 	}
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Setup.Answers["models"] != "balanced" || len(got.Profiles.Profiles) != 2 {
+	if got.Setup.Answers["models"] != "balanced" || len(got.Profiles.Profiles) != 2 || len(got.Models.Models) != 1 {
 		t.Fatalf("setup %s", data)
 	}
 	if body, ok := got.Profiles.Profiles[0]["body"].(map[string]any); !ok || body["routing"] == nil {

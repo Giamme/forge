@@ -520,9 +520,17 @@ func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMess
 	return json.RawMessage(out), nil
 }
 
-// setup is what the first launch shows of forge's setup: its answers (forge setup show --json) and the
-// model profiles a run can use, each with its routing (forge config profile list and show --json).
+// setup is what the first launch shows of forge's setup: its answers (forge setup show --json), the
+// model profiles a run can use, each with its routing (forge config profile list and show --json), and
+// the models this machine can run (forge models --json; null, with why, from a forge without it).
 func (f forgeReader) setup(ctx context.Context) (any, error) {
+	var models json.RawMessage
+	var modelsErr error
+	scanned := make(chan struct{})
+	go func() {
+		defer close(scanned)
+		models, modelsErr = f.readJSON(ctx, "models", "--json")
+	}()
 	show, err := f.readJSON(ctx, "setup", "show", "--json")
 	if err != nil {
 		return nil, err
@@ -557,7 +565,13 @@ func (f forgeReader) setup(ctx context.Context) (any, error) {
 		}(profile)
 	}
 	wg.Wait()
-	return map[string]any{"setup": show, "profiles": profiles}, nil
+	<-scanned
+	out := map[string]any{"setup": show, "profiles": profiles, "models": models}
+	if modelsErr != nil {
+		out["models"] = nil
+		out["models_error"] = modelsErr.Error()
+	}
+	return out, nil
 }
 
 // locateRun finds a run's folder in forge's run list, as forge-ui reads it.

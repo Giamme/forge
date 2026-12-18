@@ -1,9 +1,11 @@
 // forge's setup, as the first-launch page shows it (GET /app/setup): what `forge setup show --json`
-// prints, and forge's model profiles (`forge config profile list --json`, each with its body from
+// prints, the models this machine can run (`forge models --json`), and forge's model profiles (`forge config profile list --json`, each with its body from
 // `forge config profile show NAME --json`). The page only reads it; choosing a profile is a command
 // (profile.use) that the confirm dialog shows first.
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { useAsk } from './ask'
+import type { ModelScan } from './profile-draft'
 
 // Routing: the models of each role by difficulty, as forge model specs ("sonnet:high").
 export interface Routing {
@@ -33,6 +35,8 @@ export interface Setup {
     default: { name: string | null; level: string | null } | null
     profiles: Profile[]
   }
+  models?: ModelScan | null // forge models --json: null from a forge without it
+  models_error?: string
 }
 
 // The setting that says the first-launch page was seen: it is shown once, and again from Settings.
@@ -62,3 +66,16 @@ export function useSetup(): { value?: Setup; error?: string; again: () => void }
 
 // The difficulties, in forge's order.
 export const TIERS = ['low', 'medium', 'high'] as const
+
+// useProfileUse makes a profile the default, through `forge config profile use`, shown first.
+export function useProfileUse(again: () => void) {
+  const ask = useAsk()
+  return (profile: Profile) =>
+    ask({
+      title: `Route forge's runs by ${profile.name}?`,
+      text: 'It becomes the default profile: every run uses it unless it names another. Runs at work keep theirs.',
+      action: `Use ${profile.name}`,
+      request: { kind: 'profile.use', name: profile.name },
+      onDone: again,
+    })
+}

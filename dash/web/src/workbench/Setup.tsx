@@ -1,13 +1,12 @@
 // The first launch (G2, board 7): what the app found, in three steps, before the workbench. Harnesses:
 // forge's six agent CLIs on this machine, where each is, its version and forge's skill in it. Models: the
-// profile forge routes tasks by, and the others it has. Projects: the repositories forge has run in.
+// models this machine can run, the profile forge routes tasks by and the others it has, and New profile. Projects: the repositories forge has run in.
 // Each step can be skipped, and so can the whole setup; nothing is written without the confirm dialog
 // (forge install, forge config profile use). It is shown once, and again from Settings.
 import { useState, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Plate } from '@/components/forge/plate'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
@@ -15,10 +14,11 @@ import { repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY, scanHarnesses, shortPath, skillNeedsLink, SKILL_WORDS, useHarnesses, type Found, type Report } from '@/lib/harnesses'
 import { useRuns } from '@/lib/live'
 import { usePrefsStore } from '@/lib/prefs'
-import { SETUP_DONE_KEY, TIERS, useSetup, type Profile, type Setup } from '@/lib/setup'
+import { SETUP_DONE_KEY, useProfileUse, useSetup, type Setup } from '@/lib/setup'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { HarnessLamp } from '@/panels/harness-parts'
+import { ModelsFound, NewProfile, ProfilesTable } from '@/panels/profile-parts'
 import { linkAsk } from '@/panels/harness-logic'
 import { useCommands } from './context'
 import { WindowControls } from './WindowControls'
@@ -112,7 +112,7 @@ function Intro({ step, title, lead }: { step: number; title: string; lead: React
 
 function Module({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="overflow-hidden rounded-md border border-rule bg-module">
+    <section aria-label={label} className="flex-none overflow-hidden rounded-md border border-rule bg-module">
       {children}
     </section>
   )
@@ -227,23 +227,11 @@ function HarnessTable({ report, onLink, onSee }: { report: Report; onLink: () =>
   )
 }
 
-function specs(list: string[] | undefined): string {
-  return list?.length ? list.join(', ') : '—'
-}
-
 function ModelStep() {
   const setup = useSetup()
-  const ask = useAsk()
   const current = setup.value?.profiles.default?.name ?? null
   const profiles = setup.value?.profiles.profiles ?? []
-  const use = (profile: Profile) =>
-    ask({
-      title: `Route forge's runs by ${profile.name}?`,
-      text: 'It becomes the default profile: every run uses it unless it names another. Runs at work keep theirs.',
-      action: `Use ${profile.name}`,
-      request: { kind: 'profile.use', name: profile.name },
-      onDone: () => setup.again(),
-    })
+  const use = useProfileUse(() => setup.again())
   return (
     <>
       <Intro
@@ -258,69 +246,23 @@ function ModelStep() {
         }
       />
       {setup.value && (
+        <Module label="On this machine">
+          <ModelsFound scan={setup.value.models} error={setup.value.models_error} compact />
+        </Module>
+      )}
+      {setup.value && (
         <Module label="Model profiles">
-          <Table className="min-w-[760px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[18%] pl-3.5">Profile</TableHead>
-                <TableHead className="w-[30%]">Dwarf by difficulty</TableHead>
-                <TableHead className="w-[30%]">Review by difficulty</TableHead>
-                <TableHead className="w-[12%]">Planner</TableHead>
-                <TableHead className="w-[10%]">
-                  <span className="sr-only">Use</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {profiles.map((profile) => {
-                const routing = profile.body?.routing
-                const isCurrent = profile.name === current
-                return (
-                  <TableRow key={profile.name} aria-selected={isCurrent || undefined} data-profile={profile.name}>
-                    <TableHead scope="row" className="pl-3.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-semibold text-ink-strong">{profile.name}</span>
-                        <span className="mono-meta text-muted-foreground">{profile.level}</span>
-                        {isCurrent && <Badge variant="label">default</Badge>}
-                      </span>
-                    </TableHead>
-                    <TableCell className="mono-meta text-ink">
-                      <Tiers routing={routing?.dwarf} />
-                    </TableCell>
-                    <TableCell className="mono-meta text-ink">
-                      <Tiers routing={routing?.qa} />
-                    </TableCell>
-                    <TableCell className="mono-meta text-ink">{routing?.planner ?? '—'}</TableCell>
-                    <TableCell className="text-right">
-                      {!isCurrent && (
-                        <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={() => use(profile)}>
-                          Use
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+          <div className="flex flex-wrap items-center gap-3 border-b border-rule px-3.5 py-2.5">
+            <span className="text-[15px] font-semibold text-ink-strong">Profiles</span>
+            <span className="text-[12px] text-muted-foreground">Make your own from the models above, or use one of these.</span>
+            <span className="flex-1" />
+            <NewProfile profiles={profiles} current={current} scan={setup.value.models} onCreated={() => setup.again()} />
+          </div>
+          <ProfilesTable profiles={profiles} current={current} scan={setup.value.models} onUse={use} />
         </Module>
       )}
       {setup.value && <SetupFacts setup={setup.value} />}
     </>
-  )
-}
-
-function Tiers({ routing }: { routing?: Record<string, string[]> }) {
-  if (!routing) return <span className="text-muted-foreground">—</span>
-  return (
-    <span className="flex flex-col">
-      {TIERS.map((tier) => (
-        <span key={tier}>
-          <span className="text-muted-foreground">{tier} </span>
-          {specs(routing[tier])}
-        </span>
-      ))}
-    </span>
   )
 }
 

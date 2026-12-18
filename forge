@@ -25,6 +25,7 @@ usage() {
     '  setup     what forge needs to get started, asked once: models, reviews, add-ons; show, export' \
     '  ripwire   the optional Ripwire context engine: status [--check], install, update [--version TAG]' \
     '  doctor    the harnesses on PATH, Ripwire, and the skills and agents forge can use' \
+    '  models    the models this machine can run: each one in the registry, with the harnesses here that run it' \
     '  skills    the agent skills on this machine and the marketplace: scan, list, show, search, install, update, remove' \
     '  agents    named agents, sets of skills forge loads into dwarves and reviewers: list, show, create, edit' \
     '  decide    decision-model gates: status, gate, provider, budget, privacy, doctor, migrate, report, replay' \
@@ -113,6 +114,10 @@ case "${1:-}" in
         exit 0 ;;
     esac
     exec /bin/bash "$ROOT/scripts/forge-dispatch.sh" doctor "$@"
+    ;;
+  models)
+    shift
+    exec python3 "$ROOT/scripts/forge-models.py" "$@"
     ;;
   skills)
     shift

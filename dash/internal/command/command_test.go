@@ -255,6 +255,7 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
 			`forge handoff note /work/runs/solo 'back after lunch' --actor ui`},
 		{`{"kind":"profile.use","name":"lite"}`, `forge config profile use lite`},
+		{`{"kind":"profile.create","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile create mine --file -`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -308,6 +309,8 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                 "evidence must not be empty",
 		`{"kind":"profile.use","name":"--none"}`:                                            "not a profile's name",
 		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                   `unknown field "run"`,
+		`{"kind":"profile.create","name":"mine","body":["a"]}`:                              "body must be a JSON object",
+		`{"kind":"profile.create","name":"-x","body":{}}`:                                   "not a profile's name",
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(request))

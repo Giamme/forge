@@ -35,6 +35,7 @@ export type CommandRequest =
   | { kind: 'handoff.note'; run: string; text: string }
   // No run: the models every run uses, and the agent harnesses on this machine.
   | { kind: 'profile.use'; name: string }
+  | { kind: 'profile.create'; name: string; body: Record<string, unknown> }
   | { kind: 'harness.update'; harness: string }
   | { kind: 'harness.install'; harness: string; channel: string }
   | { kind: 'harness.link' }

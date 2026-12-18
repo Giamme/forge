@@ -61,6 +61,8 @@ describe('the panel registry', () => {
       'memories',
       'triage',
       'reviewers',
+      'profiles',
+      'machine-models',
       'model',
       'skill-market',
       'skill-install',

@@ -1,4 +1,4 @@
-// The Skills screen (H3, board 16): the matrix of skills against harnesses with the doctor's result,
+// The Skills screen (H3, board 16): the skills by folder with the picked one in full, the doctor's result,
 // the marketplace's cards, and an install that runs only after its dry run was shown.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -105,43 +105,63 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {})
   return { h, bodies }
 }
 
-const row = (id: string) => {
-  const found = within(screen.getByLabelText('Installed skills', { selector: 'table' }))
-    .getAllByRole('row')
-    .find((r) => r.getAttribute('data-row') === id)
-  if (!found) throw new Error(`no row ${id}`)
-  return found
-}
+const option = (name: RegExp) => within(screen.getByRole('listbox', { name: 'Installed skills' })).getByRole('option', { name })
+const detail = (name: string) => screen.getByRole('region', { name: `Skill ${name}` })
 
 describe('Skills', () => {
-  it('shows each skill against the harnesses, where it came from, and its update', async () => {
-    await render(<SkillsPanel />)
-    await screen.findByLabelText('Installed skills', { selector: 'table' })
-    const tdd = row('test-driven-development#aa')
-    const cells = within(tdd).getAllByRole('gridcell')
-    // Skill, then claude, openclaude, codex, opencode, antigravity, grok (forge's order)
-    expect(cells.slice(1, 7).map((c) => c.textContent)).toEqual(['yes', '–', 'yes', '–', '–', 'skip'])
-    expect(within(cells[6]).getByText('skip').closest('[title]')).toHaveAttribute('title', expect.stringContaining('3 folders deep'))
-    expect(within(tdd).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
-    expect(within(tdd).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
-    expect(within(tdd).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
-    expect(within(row('release-notes#bb')).getByText('not from the marketplace')).toBeInTheDocument()
-    expect(within(row('db-migrations#cc')).getByText('clash')).toBeInTheDocument()
+  it('lists each skill under its folder with the harnesses that load it, and shows the picked one in full', async () => {
+    await render(<SkillsPanel />, {})
+    const list = await screen.findByRole('listbox', { name: 'Installed skills' })
+    const groups = within(list).getAllByRole('group')
+    expect(groups.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
+      '~/.claude/skills2no harness reads it',
+      '~/notes1no harness reads it',
+    ])
+    const tdd = option(/^test-driven-development/)
+    expect(within(tdd).getByTitle(/codex loads it/)).toHaveTextContent('codex')
+    expect(within(tdd).getByTitle(/grok skips it: .*3 folders deep/)).toHaveTextContent('grok skips')
+    expect(within(tdd).getByText('update')).toBeInTheDocument()
+    expect(within(option(/^db-migrations/)).getByText('clash')).toBeInTheDocument()
+    expect(within(option(/^release-notes/)).getByText('not loaded')).toBeInTheDocument()
+    // the first skill is picked: its harnesses, where it is and where it came from
+    const picked = detail('db-migrations')
+    expect(within(picked).getByText('another skill answers to the same name')).toBeInTheDocument()
+    fireEvent.click(tdd)
+    const full = detail('test-driven-development')
+    expect(within(full).getByText('Tests first')).toBeInTheDocument()
+    expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
+    expect(within(full).getByText(/^skips it: grok reads only/)).toBeInTheDocument()
+    expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
+    expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
 
-  it("carries the doctor's result: the catalogue's age, skills no harness loads, clashes", async () => {
+  it('moves through the list with the arrow keys, and filters to what needs a look', async () => {
     await render(<SkillsPanel />)
-    const doctor = await screen.findByRole('region', { name: 'Doctor' })
-    expect(within(doctor).getByText('catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
-    expect(within(doctor).getByText('release-notes ~/notes/release-notes: in no folder a harness reads')).toBeInTheDocument()
-    expect(within(doctor).getByText('db-migrations: more than one skill answers to it')).toBeInTheDocument()
+    const list = await screen.findByRole('listbox', { name: 'Installed skills' })
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(option(/^test-driven-development/)).toHaveAttribute('aria-selected', 'true')
+    expect(list).toHaveAttribute('aria-activedescendant', option(/^test-driven-development/).id)
+    fireEvent.keyDown(list, { key: 'End' })
+    expect(detail('release-notes')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Needs a look/ }))
+    // db-migrations clashes, test-driven-development is skipped by grok, release-notes loads nowhere
+    expect(within(list).getAllByRole('option')).toHaveLength(3)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter skills' }), { target: { value: 'release' } })
+    expect(within(list).getAllByRole('option').map((o) => o.id.split('-skill-')[1])).toEqual(['release-notes_bb'])
+  })
+
+  it("carries the doctor's result in the foot: the catalogue's age and what is not on PATH", async () => {
+    await render(<SkillsPanel />)
+    await screen.findByRole('listbox', { name: 'Installed skills' })
+    expect(screen.getByText('catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
     expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok.')).toBeInTheDocument()
   })
 
   it('removes a marketplace skill through its command, asked first', async () => {
     const { bodies } = await render(<SkillsPanel />)
-    await screen.findByLabelText('Installed skills', { selector: 'table' })
-    fireEvent.click(within(row('test-driven-development#aa')).getByRole('button', { name: 'Remove' }))
+    await screen.findByRole('listbox', { name: 'Installed skills' })
+    fireEvent.click(option(/^test-driven-development/))
+    fireEvent.click(within(detail('test-driven-development')).getByRole('button', { name: 'Remove' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Remove test-driven-development (~/.claude/skills/test-driven-development)?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'skills.remove', name: 'test-driven-development' }])
