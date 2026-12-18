@@ -13,8 +13,8 @@ afterEach(() => {
 })
 
 describe('themes', () => {
-  it('come as Forge, Slate and Ember, Forge being the tokens as they are', () => {
-    expect(BUILT_IN.map((t) => t.name)).toEqual(['Forge', 'Slate', 'Ember'])
+  it('come as Forge, Slate, Ember and Quiet, Forge being the tokens as they are', () => {
+    expect(BUILT_IN.map((t) => t.name)).toEqual(['Forge', 'Slate', 'Ember', 'Quiet'])
     expect(cssFor(BUILT_IN[0])).toBe('')
     const desk = tokens.color.tokens.find((t) => t.name === 'desk')!.value
     expect(colours(BUILT_IN[0], 'dark').desk).toBe(desk.dark)

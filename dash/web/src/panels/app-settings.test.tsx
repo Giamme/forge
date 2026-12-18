@@ -272,6 +272,7 @@ describe('themes', () => {
       expect.stringMatching(/^Forge/),
       expect.stringMatching(/^Slate/),
       expect.stringMatching(/^Ember/),
+      expect.stringMatching(/^Quiet/),
     ])
     fireEvent.click(within(themes).getByRole('radio', { name: /^Slate/ }))
     await waitFor(() => expect(h.saved.get('theme.palette')).toBe('slate'))

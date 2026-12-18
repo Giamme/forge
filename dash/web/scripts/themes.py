@@ -52,11 +52,32 @@ themes.append(theme('slate','Slate','Cool blue-grey with a blue accent.',255,1.0
 themes.append(theme('ember','Ember','Warm charcoal and sand with an orange accent.',55,1.0,0.016,{
   'dark':{'route':(0.80,0.13,62),'plate':(0.86,0.06,75),'route-ink':(0.18,0.02,55),'plate-ink':(0.18,0.02,55)},
   'light':{'warn-ink':(0.45,0.10,75),'route':(0.50,0.15,42),'plate':(0.30,0.04,50),'route-ink':(0.98,0.006,70),'plate-ink':(0.97,0.01,70)}}))
+# Quiet: a calm chat-app look. Pure greys (Forge's lightness, no hue), then its own surfaces and text,
+# and a white (dark) or black (light) primary key.
+quiet=theme('quiet','Quiet','',0,0.0,0.0,{'dark':{},'light':{}})
+quiet['dark'].update({'desk':'#171717','module':'#212121','module-2':'#2a2a2a','panel-head':'#212121','key':'#2b2b2b',
+  'key-hover':'#353535','field':'#262626','drop-zone':'#303030','ink-strong':'#ececec','ink':'#e3e3e3','ink-2':'#b4b4b4',
+  'muted':'#a3a3a3','rule':'#303030','rule-2':'#424242','route':'#ececec','route-ink':'#171717','plate':'#d9d9d9',
+  'plate-ink':'#171717','lamp-off':'#4a4a4a'})
+quiet['light'].update({'desk':'#f9f9f9','module':'#ffffff','module-2':'#f4f4f4','panel-head':'#ffffff','key':'#ffffff',
+  'key-hover':'#ececec','field':'#ffffff','drop-zone':'#ececec','ink-strong':'#0d0d0d','ink':'#1f1f1f','ink-2':'#5d5d5d',
+  'muted':'#676767','rule':'#e5e5e5','rule-2':'#d0d0d0','route':'#0d0d0d','route-ink':'#ffffff','plate':'#303030',
+  'plate-ink':'#ffffff','lamp-off':'#c4c4c4','warn-ink':oklch2hex(0.45,0.10,75)})
+themes.append(quiet)
+
 # Beyond colour: each theme's shapes, sizes, type and emphasis (palettes.ts names every key).
 SHARED={
  'slate':{'radius-plate':'4px','radius-small':'6px','radius-key':'8px','radius-panel':'12px','gutter':'8px',
   'size-panel-head':'34px','size-row':'38px',
   'text-item-weight':'600','text-screen-weight':'700','label-small-weight':'600','mono-meta-face':'sans',
+  'emphasis-panels':'flat','emphasis-active-tab':'filled'},
+ 'quiet':{'font-sans':'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif','font-display':'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+  'radius-plate':'6px','radius-small':'8px','radius-key':'12px','radius-panel':'16px','gutter':'8px',
+  'size-header':'48px','size-panel-head':'38px','size-row':'40px','size-key':'32px','size-key-large':'40px','size-lamp':'8px',
+  'text-screen-size':'22px','text-screen-weight':'600','text-panel-weight':'600','text-item-weight':'500','text-row-weight':'400',
+  'label-brand-face':'sans','label-brand-case':'none','label-brand-tracking':'normal','label-caps-face':'sans','label-caps-case':'none',
+  'label-caps-tracking':'normal','label-caps-weight':'600','mono-meta-face':'sans','mono-readout-face':'sans',
+  'shadow-key':'none','shadow-pop':'0 8px 28px rgba(0, 0, 0, 0.28)','shadow-float':'0 8px 28px rgba(0, 0, 0, 0.28)',
   'emphasis-panels':'flat','emphasis-active-tab':'filled'},
  'ember':{'radius-plate':'2px','radius-small':'2px','radius-key':'3px','radius-panel':'4px','gutter':'4px','space-1':'4.5px',
   'size-row':'40px','size-key':'32px','size-key-large':'40px',
@@ -65,7 +86,8 @@ SHARED={
   'label-plate-weight':'600','mono-readout-size':'15px',
   'emphasis-panels':'strong','emphasis-active-tab':'bold','emphasis-primary-key':'outlined','emphasis-lamps':'glow'},
 }
-ABOUT={'slate':'Cool blue-grey, rounder and flatter, details in the body face, filled tabs.',
+ABOUT={'quiet':'A calm chat-app look: neutral greys, soft round corners, no frames, one plain font, a white or black primary key.',
+ 'slate':'Cool blue-grey, rounder and flatter, details in the body face, filled tabs.',
  'ember':'Warm charcoal and sand, square corners, strong frames, capital labels, glowing lamps, roomier rows.'}
 for t in themes:
     if t['id'] in SHARED: t['shared']=SHARED[t['id']]; t['about']=ABOUT[t['id']]

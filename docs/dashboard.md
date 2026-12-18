@@ -265,10 +265,11 @@ settings in `<config home>/forge/dash/prefs.json`, and every open window follows
 
 ### Themes
 
-The app comes with three themes, each in light and dark, and each its own shape as well as its own
+The app comes with four themes, each in light and dark, and each its own shape as well as its own
 colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue-grey, rounder and
-flatter, details in the body face, filled tabs) and **Ember** (warm charcoal and sand, square corners,
-strong frames, capital labels, glowing lamps, roomier rows). Pick one in Settings: Themes, or from the
+flatter, details in the body face, filled tabs), **Ember** (warm charcoal and sand, square corners,
+strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look:
+neutral greys, soft round corners, no frames, one plain font, a white or black primary key). Pick one in Settings: Themes, or from the
 command palette ("Use the Slate theme"). Light or dark stays its own choice, so every theme follows it.
 
 To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app

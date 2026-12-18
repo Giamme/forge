@@ -1,7 +1,7 @@
 // Settings, Themes: the theme picker and the theme editor. A theme is a palette for dark and one for light
 // over Forge's tokens, plus what both modes share: the faces, every type style, the workbench's sizes, the
 // corners, the density, the shadows and the emphasis of its parts (theme/palettes.ts). The app
-// comes with Forge, Slate and Ember; Customise copies the chosen one into a theme of the user's own, and
+// comes with Forge, Slate, Ember and Quiet; Customise copies the chosen one into a theme of the user's own, and
 // the editor changes any of its values, with the whole page as the preview, until Save or Cancel. A
 // theme leaves and comes in as a JSON file (Export, Import).
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'

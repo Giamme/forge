@@ -1,6 +1,6 @@
 // Themes: a palette for the dark mode and one for the light, over Forge's tokens, plus the things both
-// modes share (the faces, the corners, the gutter, the shadows). Three come with the app (themes.json:
-// Forge, Slate, Ember); the user makes their own from any of them in Settings, Themes, and every token can
+// modes share (the faces, the corners, the gutter, the shadows). Four come with the app (themes.json:
+// Forge, Slate, Ember, Quiet); the user makes their own from any of them in Settings, Themes, and every token can
 // change there. Which theme shows is a setting (theme.palette), the user's themes are another
 // (themes.custom); light or dark stays the `theme` setting (theme.ts).
 //
