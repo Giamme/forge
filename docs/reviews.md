@@ -591,6 +591,50 @@ reviewer never learns what the dwarf was *asked* to do. It can still judge wheth
 correct, but not whether it's the right change, so its result is informational and the verdict
 is `UNKNOWN`. See [solo runs](../references/solo.md) for how the baseline is passed.
 
+## The task spec (opt-in)
+
+`plan --task-spec shadow` (or `on`) gives each task a small numbered spec that its implementer
+and its reviewer share. It is a task's acceptance criteria written as scenarios, in
+[OpenSpec](https://github.com/Fission-AI/OpenSpec)'s format:
+
+```markdown
+## Acceptance criteria
+
+### Requirement: Limits section
+
+#### Scenario: Defaults when the section is missing
+
+- **WHEN** the config has no `limits` section
+- **THEN** Config.limits holds the defaults the request names
+```
+
+forge numbers the scenarios (`R1.1`, `R1.2`, `R2.1` …) and writes them to
+`tasks/<id>/spec.md`. A plain list of criteria works too: each criterion becomes one scenario.
+From then on the two sides talk in those numbers:
+
+- The implementer ends its message with one line per scenario: done, and the test or line that
+  shows it, or not done, and why. On a retry it can dispute a finding by naming the scenario
+  the finding contradicts.
+- The reviewer sees that report as claims to check, never as evidence. It ties every finding
+  to the scenario it breaks, or marks it as outside the spec, and says for each scenario
+  whether it is met.
+
+What that changes depends on the mode:
+
+| Mode | What blocks | What you get |
+|---|---|---|
+| `off` (default) | as today | nothing is added to a prompt or a task folder |
+| `shadow` | as today | the tallies: scenarios met per review, and how many blocking findings were outside the spec |
+| `on` | a confirmed finding outside the spec at P2 or P3 no longer blocks; P0 and P1 always do | the same tallies, and those findings in `tasks/<id>/spec.proposals.md` and `known_issues.md` |
+
+`forge-spec.py summary <plan>` prints the tallies of a run, and with `--json` gives them to a
+script. In `shadow` it also says how many failed reviews would have passed with `on`, so you
+can measure before you change what blocks. A finding outside the spec is a proposal: add a
+scenario to the brief if you want it enforced, or an [Out of scope](#out-of-scope-cases-in-a-brief) entry if you
+do not. `FORGE_TASK_SPEC=shadow` in the environment sets the mode for a plan made without the
+flag. See [the task spec](../references/decompose-review.md#the-task-spec-opt-in) for the
+exact lines each side writes.
+
 ## Fail-first evidence (opt-in)
 
 `--fail-first` (on a solo run or `plan`) checks that the tests a change adds or edits can

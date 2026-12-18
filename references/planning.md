@@ -67,6 +67,12 @@ to commit its output); each task prompt ends with `## Acceptance
 criteria` and never asks for the whole suite. A planner you dispatch by hand (above) can be
 given this same prompt file as `--prompt-file`.
 
+When the plan dir has a `task_spec` file (`plan --task-spec shadow|on`, which `auto` stores before
+it asks), the prompt has one more rule: write each task's acceptance criteria as
+`### Requirement:` and `#### Scenario:` headings with WHEN and THEN lines, which forge numbers
+for the implementer and the reviewer; see [the task spec](decompose-review.md#the-task-spec-opt-in).
+`parse` does not check the format: plain criteria still get one scenario each.
+
 **The reply** holds exactly one fenced block opened by ```` ```forge-plan ```` whose body is JSON
 with the key `tasks` and, optionally, `groups` and `later`:
 

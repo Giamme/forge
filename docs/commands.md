@@ -573,6 +573,7 @@ file takes the flags on `run` or `retry` and freezes them then.
 | `--decompose-level <l>` | off | split the goal into parallel tasks |
 | `--collapse-chains` | off; on inside `auto` unless `--no-collapse` | this `plan` only: merge a sequential chain into one task. See [below](#collapse-chains) |
 | `--plan auto\|always\|never` | `auto`, and only on `forge-parallel.sh auto` | whether the pre-plan gate plans or writes one task. See [`auto`](#forge-parallelsh-auto) |
+| `--task-spec off\|shadow\|on` | `off`, or `FORGE_TASK_SPEC` | `plan` and `auto`: number each task's acceptance criteria as scenarios the implementer and the reviewer share. `shadow` tallies, `on` also stops a P2 or P3 finding outside the scenarios from blocking. See [the task spec](reviews.md#the-task-spec-opt-in) |
 | `--max-parallel <n>` | `3` | concurrent task pipelines |
 | `--dwarf-high/-medium/-low` | — | per-difficulty routing; comma-list pools models |
 | `--qa-high/-medium/-low` | — | same, for reviewers |
@@ -852,6 +853,7 @@ forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir>] [routin
                                      [--reviewer-session | --reviewer-session-rate R | --no-reviewer-session]
                                      [--implementer-session | --no-implementer-session]
                                      [--explore E] [--ui | --no-ui] [--fail-first | --no-fail-first]
+                                     [--task-spec off|shadow|on]
                                      [--pre-review-tests | --no-pre-review-tests] [--pre-review-parallel N]
                                      [--setup-before-verify | --no-setup-before-verify]
                                      [--qa-threshold P0|P1|P2|P3|none|default]
@@ -1126,6 +1128,8 @@ A `--` splits the command. `auto` consumes `--goal-file`, `--plan`,
 `plan`. `--repo` starts the plan arguments. `--planner`, and `--decompose-level` when it
 was set, are forwarded, as are `--profile`, `--no-profile`, `--fast` and `--no-ripwire`.
 Every other flag before `--` goes to `plan`. Flags after `--` are `run` arguments only.
+`--task-spec` is read by `auto` too, before the planner is asked, because it changes how the
+planner is told to write acceptance criteria.
 `auto` also adds `--collapse-chains` unless `--no-collapse`.
 
 1. **Gate.** `--plan auto` (the default) runs `forge-planner.py gate`, which prints

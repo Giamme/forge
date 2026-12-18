@@ -114,6 +114,7 @@ forge:test_summaries
 forge:test_summary_triggers
 forge:test_sweep
 forge:test_sweep_rounds
+forge:test_task_spec_run
 forge:test_triage
 forge:test_triage_apply
 forge:test_ui

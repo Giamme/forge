@@ -1546,6 +1546,36 @@ qa_threshold_notice() {
     "$level" "$1" "$FORGE_QA_THRESHOLD_DEFAULT" "$1"
 }
 
+# --- the task spec (#356) -------------------------------------------------------
+# Opt-in: `plan --task-spec shadow|on` (or FORGE_TASK_SPEC when the plan is made) writes
+# $PLAN/task_spec. No file is off, and then nothing below prints or changes anything.
+task_spec_mode() { # task_spec_mode <plan> -> off | shadow | on
+  local v
+  v="$(head -1 "$1/task_spec" 2>/dev/null | tr -d ' \r')"
+  case "$v" in shadow|on) printf '%s\n' "$v" ;; *) echo off ;; esac
+}
+
+# The flag wins, then what the plan already has, then FORGE_TASK_SPEC. `off` removes the file.
+task_spec_store() { # task_spec_store <plan> <flag value or empty>
+  local plan="$1" want="${2:-}"
+  [ -n "$want" ] || { [ ! -f "$plan/task_spec" ] || return 0; want="${FORGE_TASK_SPEC:-}"; }
+  case "$want" in
+    '') ;;
+    off) rm -f "$plan/task_spec" ;;
+    shadow|on) printf '%s\n' "$want" > "$plan/task_spec" || die "could not write $plan/task_spec" 3 ;;
+    *) die "--task-spec (or FORGE_TASK_SPEC) must be off, shadow or on" ;;
+  esac
+}
+
+# The mode for one task: the plan's, when this task has a spec (forge-spec.py build wrote
+# spec.json). A scripted task, a finding sweep's fix task and a member of a group review have none.
+task_spec_for() { # task_spec_for <plan> <id> <tdir> -> off | shadow | on
+  local m
+  m="$(task_spec_mode "$1")"
+  [ "$m" != off ] && [ -s "$3/spec.json" ] && [ ! -f "$3/sweep.json" ] || m=off
+  printf '%s\n' "$m"
+}
+
 # Epoch seconds with milliseconds, for the flip log and FORGE_RUN_STARTED. Whole seconds cannot
 # tell a flip from just before a run started apart from one in the same second after it.
 forge_now() { python3 -c 'import time; print("%.3f" % time.time())' 2>/dev/null || date +%s; }
@@ -1559,11 +1589,14 @@ forge_now() { python3 -c 'import time; print("%.3f" % time.time())' 2>/dev/null 
 # prompt; when given it is used as-is, so a change to the files between the prompt and the
 # gate cannot split one attempt across two thresholds. Absent (or empty), the files are read.
 qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
-  local plan="$1" id="$2" tdir="$3" verdict="$4" thr="${5:-}" line worst greason
+  local plan="$1" id="$2" tdir="$3" verdict="$4" thr="${5:-}" line worst greason spec_arg=() n_outside
   rm -f "$tdir/qa.gate" "$tdir/known_issues.md"
   [ -n "$thr" ] || thr="$(qa_threshold_for "$plan" "$id")"
+  # The task spec, when on (#356): a CONFIRMED {spec=none} finding at P2 or P3 is tolerated.
+  [ "$(task_spec_for "$plan" "$id" "$tdir")" != on ] || spec_arg=(--spec "$tdir/spec.json")
   line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "${verdict:-UNKNOWN}" \
-      --qa-last "$tdir/qa.last" --threshold "$thr" --known-issues "$tdir/known_issues.md" 2>/dev/null)" || return 0
+      --qa-last "$tdir/qa.last" --threshold "$thr" --known-issues "$tdir/known_issues.md" \
+      ${spec_arg[@]+"${spec_arg[@]}"} 2>/dev/null)" || return 0
   [ -n "$line" ] || return 0
   printf '%s\t%s\n' "$thr" "$line" > "$tdir/qa.gate"
   # #264: cases the brief's `## Out of scope` covers are notes, not findings; say how many there were.
@@ -1575,7 +1608,12 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
   case "$(printf '%s' "$line" | awk -F'\t' '{print $1}')" in
     accept)
       echo PASS > "$tdir/status"
-      note "$id: the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold — accepted with known issues ($tdir/known_issues.md)" ;;
+      n_outside="$(printf '%s' "$line" | awk -F'\t' '{print $7 + 0}')"
+      if [ "${n_outside:-0}" -gt 0 ] 2>/dev/null; then
+        note "$id: the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold or outside the task's spec ($n_outside marked {spec=none}) — accepted with known issues ($tdir/known_issues.md)"
+      else
+        note "$id: the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold — accepted with known issues ($tdir/known_issues.md)"
+      fi ;;
     fail)
       echo FAIL > "$tdir/status"
       worst="$(printf '%s' "$line" | awk -F'\t' '{print $2}')"

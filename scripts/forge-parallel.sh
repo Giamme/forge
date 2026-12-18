@@ -824,6 +824,7 @@ do_plan() {
   local AGENT_FLAGS=()
   PP_INFRA_FALLBACK=""
   local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL=""
+  local TASK_SPEC=""
   local FAST_GIVEN=0 FAST_PARSED=""
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
@@ -896,6 +897,9 @@ do_plan() {
       --ui|--no-ui)   forge_ui_flag "$1"; shift ;;
       --fail-first)   FAIL_FIRST=on; shift ;;
       --no-fail-first) FAIL_FIRST=off; shift ;;
+      --task-spec)
+        case "${2:-}" in off|shadow|on) TASK_SPEC="$2"; shift 2 ;;
+          *) die "--task-spec must be off, shadow or on" ;; esac ;;
       --pre-review-tests)    PRE_REVIEW=on; shift ;;
       --no-pre-review-tests) PRE_REVIEW=off; shift ;;
       --pre-review-parallel)
@@ -983,6 +987,9 @@ do_plan() {
   [ -z "$GRP_DIFF" ] || printf '%s\n' "$GRP_DIFF" > "$PLAN/group_max_diff_kb"
   # Fail-first evidence (opt-in, advisory) is part of the plan too: every task's review gets it.
   case "$FAIL_FIRST" in on) : > "$PLAN/fail_first" ;; off) rm -f "$PLAN/fail_first" ;; esac
+  # The task spec (opt-in, #356): each task's acceptance criteria as numbered scenarios that its
+  # implementer and its reviewer share. shadow records, on also stops outside findings blocking.
+  task_spec_store "$PLAN" "$TASK_SPEC"
   # Pre-review tests (opt-in, #85): each attempt's affected tests run before its review, and a
   # red result goes back to the implementer without one.
   case "$PRE_REVIEW" in on) : > "$PLAN/pre_review_tests" ;; off) rm -f "$PLAN/pre_review_tests" ;; esac
@@ -1537,6 +1544,10 @@ EOF
     echo "shadow review: $(cat "$PLAN/shadow_qa") on a sampled $rate of reviewed attempts" \
       "(about $(awk -v n="$n" -v r="$rate" 'BEGIN { x = n * r; printf "%d", (x == int(x)) ? x : int(x) + 1 }') extra reviews; recorded, never changes a result)"
   fi
+  case "$(task_spec_mode "$PLAN")" in
+    shadow) echo "task spec: shadow — $(python3 "$SKILL_DIR/scripts/forge-spec.py" plan "$PLAN" 2>/dev/null || echo "the scenarios could not be numbered"). Findings are tied to scenarios and tallied; what blocks is unchanged" ;;
+    on)     echo "task spec: on — $(python3 "$SKILL_DIR/scripts/forge-spec.py" plan "$PLAN" 2>/dev/null || echo "the scenarios could not be numbered"). A confirmed P2 or P3 finding outside a task's scenarios does not block it" ;;
+  esac
   if [ -f "$PLAN/fail_first" ]; then
     if [ -s "$(cat "$PLAN/repo")/.forge/verify-subset" ]; then
       echo "fail-first: each task's new tests also run without its change (advice for the reviewer; never changes a result)"
@@ -2288,6 +2299,19 @@ do_task_body() (
   fi
   # No task review happened for a member, so a QA-only resume cannot apply to it.
   [ -z "$grp_id" ] || rm -f "$tdir/resume"
+  # The task spec (#356, opt-in): this task's acceptance criteria as numbered scenarios, built
+  # again for every attempt so an edited brief is the one both sides read. Off, a scripted task
+  # or a member of a group review: no spec, and everything below is as it was.
+  local spec_mode=off
+  if [ "$(task_spec_mode "$PLAN")" != off ]; then
+    if [ -z "$grp_id" ] && ! task_is_script "$PLAN" "$id"; then
+      python3 "$SKILL_DIR/scripts/forge-spec.py" build --task-dir "$tdir" --plan "$PLAN" >/dev/null 2>&1 \
+        || rm -f "$tdir/spec.json" "$tdir/spec.md"
+      spec_mode="$(task_spec_for "$PLAN" "$id" "$tdir")"
+    else
+      rm -f "$tdir/spec.json" "$tdir/spec.md"
+    fi
+  fi
   # Every attempt gets a distinct number and commit message. A QA-only resume (the
   # reviewer hit an infrastructure failure, or never reached a verdict) re-reviews work
   # that is already committed, so it neither runs the dwarf nor spends an attempt.
@@ -2396,6 +2420,7 @@ do_task_body() (
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
         $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge)
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
+      [ "$spec_mode" = off ] || { echo; python3 "$SKILL_DIR/scripts/forge-spec.py" dwarf --task-dir "$tdir"; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
       forge_retro_prompt "$PLAN" dwarf
@@ -2755,6 +2780,12 @@ for r in json.load(sys.stdin):
       echo "Confirm a real one with {outside=<path>} on the finding it blocks, or refute it."
       echo
     fi
+    if [ "$spec_mode" != off ] && [ "$qa_kind" = task ] && [ -s "$tdir/dwarf.last" ]; then
+      # A claim per scenario, and the findings the implementer disputes against the spec (#356).
+      local spec_claims=""
+      spec_claims="$(python3 "$SKILL_DIR/scripts/forge-spec.py" claims --task-dir "$tdir" --reply "$tdir/dwarf.last" 2>/dev/null)" || spec_claims=""
+      [ -z "$spec_claims" ] || { printf '%s\n' "$spec_claims"; echo; }
+    fi
     if [ -s "$tdir/drift.txt" ]; then
       # The reviewer is already asked about scope and had no way to know the answer.
       echo "Scope note: this task declared it would touch $(field "$T" "$id" files), and the"
@@ -2788,9 +2819,12 @@ for r in json.load(sys.stdin):
         case "$qa_test_mins" in ''|*[!0-9]*) qa_test_mins="" ;; *) qa_test_mins_flag=(--test-minutes "$qa_test_mins") ; break ;; esac
       fi
     done
+    # The numbered scenarios and the {spec=…} tag (#356), for a task's own review only.
+    local spec_qa=()
+    [ "$spec_mode" = off ] || [ "$qa_kind" != task ] || spec_qa=(--spec "$tdir/spec.json" --spec-mode "$spec_mode")
     # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
-      --brief "$tdir/prompt.md"
+      --brief "$tdir/prompt.md" ${spec_qa[@]+"${spec_qa[@]}"}
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'
@@ -2926,6 +2960,13 @@ for r in json.load(sys.stdin):
   # FAIL. qa_thr is the value the review prompt was built with, so the prompt and the gate of
   # one attempt agree. Before record_attempt, so attempts.tsv shows the gated status.
   qa_gate "$PLAN" "$id" "$tdir" "$verdict" "$qa_thr"
+  if [ "$spec_mode" != off ] && [ "$qa_kind" = task ]; then
+    # What this review said per scenario, and how many findings fell outside the spec (#356).
+    local spec_note=""
+    spec_note="$(python3 "$SKILL_DIR/scripts/forge-spec.py" record --task-dir "$tdir" --attempt "$attempt" --mode "$spec_mode" \
+      --verdict "${verdict:-UNKNOWN}" --threshold "$qa_thr" 2>/dev/null)" || spec_note=""
+    [ -z "$spec_note" ] || note "$id: $spec_note"
+  fi
   record_reviewed_inputs "$tdir" "$qa_thr" || true
   return 0
 )
@@ -4557,7 +4598,7 @@ do_auto() {
   [ -n "$PLAN" ] && [ "${PLAN#-}" = "$PLAN" ] || die "auto needs a plan dir: forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE ..."
   shift
   local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE=auto ONE_DIFF=medium COLLAPSE=1 APPROVED=0
-  local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg
+  local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg AUTO_TASK_SPEC=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --)             shift; RUN_ARGS=("$@"); break ;;
@@ -4582,6 +4623,9 @@ do_auto() {
         forge_fast_parse "$2" plan; FAST_GIVEN=1
         PLAN_ARGS+=("$1" "$2"); shift 2 ;;
       --no-ripwire)   export FORGE_RIPWIRE=off; PLAN_ARGS+=("$1"); shift ;;
+      --task-spec)
+        case "${2:-}" in off|shadow|on) AUTO_TASK_SPEC="$2"; PLAN_ARGS+=("$1" "$2"); shift 2 ;;
+          *) die "--task-spec must be off, shadow or on" ;; esac ;;
       *)              PLAN_ARGS+=("$1"); shift ;;
     esac
   done
@@ -4601,6 +4645,8 @@ do_auto() {
     cp "$GOAL" "$PLAN/request.md" || die "could not write $PLAN/request.md" 3
   fi
   printf 'auto\n' > "$PLAN/orchestrator" || die "could not write $PLAN/orchestrator" 3
+  # Stored now, before the planner is asked: its prompt says how to write the criteria (#356).
+  task_spec_store "$PLAN" "$AUTO_TASK_SPEC"
   # The goal line the table, every task's "Overall goal", the final review and the dataset read:
   # the request's first non-empty line, a heading's marks dropped. One the user wrote stays.
   if [ ! -s "$PLAN/goal.txt" ]; then

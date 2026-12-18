@@ -126,6 +126,36 @@ EXAMPLE = """\
 ```"""
 
 
+# #356: with the task spec on, the criteria are written as scenarios, in OpenSpec's format.
+# forge-spec.py numbers them; a plain list still works (one scenario per criterion).
+TASK_SPEC_MODES = ('shadow', 'on')
+TASK_SPEC_RULE = (
+    '**Write each task\'s acceptance criteria as scenarios.** Under `## Acceptance criteria`, write one '
+    '`### Requirement: <name>` heading per behaviour the task must deliver, and under each one or more '
+    '`#### Scenario: <name>` headings, each followed by `- **WHEN** <condition>` and `- **THEN** <what '
+    'must be true>` lines. One scenario is one check a reviewer can verify on its own: a behaviour, an '
+    'error case you want enforced, or a command that passes. forge numbers the scenarios, the '
+    'implementer reports on each, and the reviewer ties every finding to one. Aim for 2 to 8 per task, '
+    'and never restate the goal as a scenario. For example: `## Acceptance criteria\\n\\n### '
+    'Requirement: Limits section\\n\\n#### Scenario: Defaults when the section is missing\\n\\n- **WHEN** '
+    'the config has no `limits` section\\n- **THEN** Config.limits holds the defaults the request '
+    'names\\n\\n#### Scenario: The tests pass\\n\\n- **WHEN** `python3 -m unittest tests.test_config` '
+    'runs\\n- **THEN** it exits 0`.')
+TASK_SPEC_ON = (
+    ' A problem the reviewer finds that no scenario covers does not block the task unless it is severe '
+    '(a crash, data loss, a broken existing contract), so every behaviour you need enforced must be a '
+    'scenario.')
+
+
+def task_spec_mode(plan: Path):
+    """`shadow` or `on` from `<plan>/task_spec`, else None (the file is absent when the spec is off)."""
+    try:
+        value = (plan / 'task_spec').read_text(encoding='utf-8', errors='replace').split('\n', 1)[0].strip()
+    except OSError:
+        return None
+    return value if value in TASK_SPEC_MODES else None
+
+
 class Refusal(Exception):
     """A reply that breaks the contract. Carries the first reason."""
 
@@ -167,7 +197,7 @@ def write_atomic(path: Path, data):
 
 # --- prompt --------------------------------------------------------------------------------
 
-def build_prompt(request: str, level: str | None) -> str:
+def build_prompt(request: str, level: str | None, task_spec: str | None = None) -> str:
     rules = []
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
@@ -208,6 +238,10 @@ def build_prompt(request: str, level: str | None) -> str:
         'a reviewer can verify (a behaviour, a command that passes, a file that exists), not restated '
         'goals. Its tests are the ones for the files it touches. Never ask for the whole test suite '
         '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run.',
+    ]
+    if task_spec in TASK_SPEC_MODES:
+        rules.append(TASK_SPEC_RULE + (TASK_SPEC_ON if task_spec == 'on' else ''))
+    rules += [
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -292,7 +326,7 @@ def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    write_atomic(out, build_prompt(request, args.level))
+    write_atomic(out, build_prompt(request, args.level, task_spec_mode(plan)))
     print(out)
     return 0
 
@@ -780,6 +814,8 @@ def build_node_prompt(plan: Path, row: dict, start: str) -> str:
         '**Each subtask\'s `prompt`** carries the whole requirement it owns, written so that someone who '
         'sees only that prompt can do it, and ends with a `## Acceptance criteria` section of checks a '
         'reviewer can verify. The task\'s own prompt is attached to each subtask for context.',
+    ] + ([TASK_SPEC_RULE.replace('each task', 'each subtask').replace('the task must', 'the subtask must').replace('per task', 'per subtask')
+          + (TASK_SPEC_ON if task_spec_mode(plan) == 'on' else '')] if task_spec_mode(plan) else []) + [
         'Rate `difficulty` by what the subtask demands of the model: `low` mechanical and local, '
         '`medium` a self-contained implementation against a clear spec, `high` design judgment or '
         'subtle edge cases.',
