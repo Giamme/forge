@@ -23,8 +23,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Slider } from '@/components/ui/slider'
+import { Tip } from '@/components/tooltip-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { RunFindings } from '@/lib/files'
 import { repoName, repoOf, type RunDetail, type Task } from '@/lib/forge'
@@ -107,7 +107,7 @@ export default function RunMapPanel() {
   const [findings] = useRead(stage && run ? `/api/runs/${encodeURIComponent(run.key)}/findings` : null, RunFindings, run?.updated)
   if (!run) {
     return (
-      <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={live.loading}>
+      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
         {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
       </p>
     )
@@ -124,7 +124,7 @@ export default function RunMapPanel() {
     <div data-slot="run-map" className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 pt-3 pb-2.5">
         <div className="min-w-[200px] flex-1">
-          <h1 className="m-0 text-[18px] leading-6 font-semibold text-ink-strong">{runTitle(run)}</h1>
+          <h1 className="m-0 text-panel text-ink-strong">{runTitle(run)}</h1>
           <div className="mono-meta text-muted-foreground">
             {repoName(repoOf(run))} · {run.run_id ?? run.key}
           </div>
@@ -316,22 +316,24 @@ export function ViewMenu({
   )
 }
 
-// ReplayBar: the run played again, as forge-ui's replay bar plays it. Replay starts it (from where it was
-// paused, else from the start), the slider jumps to a moment, the speed is replay seconds per second,
-// and Live goes back to the run as it is now.
+// ReplayBar: the run played again, as forge-ui's replay bar plays it. Play starts it (from where it was
+// paused, else from the start), the slider jumps to a moment, the speed key steps through the speeds
+// (replay seconds per second), and Live goes back to the run as it is now.
 function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: RunModel; speed: Speed; onSpeed: (speed: Speed) => void }) {
   const range = replay.range!
   const span = Math.max(1, range.end - range.start)
   const share = replay.at === null ? 1 : Math.min(1, Math.max(0, (replay.at - range.start) / span))
   const at = replay.at === null ? null : `+${model.fmtDur(replay.at - range.start)} · ${new Date(replay.at * 1000).toLocaleTimeString()}`
+  const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]
   return (
-    <div data-slot="replay" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule px-3.5 py-2">
-      <Button variant="outline" size="sm" onClick={replay.toggle} aria-label={replay.playing ? 'Pause the replay' : 'Replay the run'}>
-        <Icon name={replay.playing ? 'pause' : 'play'} size={14} />
-        {replay.playing ? 'Pause' : 'Replay'}
-      </Button>
+    <div data-slot="replay" className="flex items-center gap-2 border-t border-rule px-2.5 py-1">
+      <Tip label={replay.playing ? 'Pause the replay' : 'Replay the run'}>
+        <Button variant="ghost" size="icon-sm" onClick={replay.toggle} aria-label={replay.playing ? 'Pause the replay' : 'Replay the run'}>
+          <Icon name={replay.playing ? 'pause' : 'play'} size={14} />
+        </Button>
+      </Tip>
       <Slider
-        className="min-w-[140px] flex-[1_1_200px]"
+        className="min-w-[120px] flex-1"
         aria-label="Replay time"
         min={0}
         max={1000}
@@ -339,19 +341,20 @@ function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: R
         onValueChange={(value) => replay.scrub((Array.isArray(value) ? value[0] : value) / 1000)}
         aria-valuetext={at ?? 'live'}
       />
-      <NativeSelect size="sm" aria-label="Replay speed" value={String(speed)} onChange={(event) => isSpeed(Number(event.target.value)) && onSpeed(Number(event.target.value) as Speed)}>
-        {SPEEDS.map((v) => (
-          <NativeSelectOption key={v} value={String(v)}>
-            ×{v}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <Button variant="ghost" size="sm" onClick={replay.live} disabled={replay.at === null}>
+      {at && (
+        <span data-slot="replay-at" className="mono-meta whitespace-nowrap text-muted-foreground">
+          {at}
+        </span>
+      )}
+      <Tip label={`Replay speed: ${speed} s a second. Click for ×${next}`}>
+        <Button variant="ghost" size="sm" aria-label={`Replay speed ×${speed}`} className="font-mono" onClick={() => onSpeed(next)}>
+          ×{speed}
+        </Button>
+      </Tip>
+      <Button variant="ghost" size="sm" onClick={replay.live} disabled={replay.at === null} className="gap-1.5">
+        {replay.at === null && <Lamp state="green" decorative />}
         Live
       </Button>
-      <span data-slot="replay-at" className="min-w-[150px] mono-meta text-muted-foreground">
-        {at ?? 'live: the run as it is now'}
-      </span>
     </div>
   )
 }

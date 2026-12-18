@@ -24,6 +24,8 @@ function base(path: string): string {
   return path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
 }
 
+// Launcher is the form behind the chevron beside "+": what to open (a harness or a plain shell), in
+// which folder, with which model. "+" itself opens a plain shell at once.
 export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (launch: Launch) => void }) {
   const report = useHarnesses()
   const runs = useRuns()
@@ -42,14 +44,10 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
     if (!disabled) onOpen({ harness, dir, model })
   }
   return (
-    <form
-      aria-label="Open a terminal"
-      onSubmit={submit}
-      className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-rule px-2.5 py-1.5"
-    >
-      <label className="flex items-center gap-1.5">
+    <form aria-label="Open a terminal" onSubmit={submit} className="flex flex-col gap-2.5 p-3">
+      <label className="flex flex-col gap-1">
         <span className="label-small text-muted-foreground">Open</span>
-        <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="font-mono">
+        <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="w-full font-mono">
           {installed.map((f) => (
             <NativeSelectOption key={f.id} value={f.id}>
               {f.id}
@@ -58,9 +56,9 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
           <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
         </NativeSelect>
       </label>
-      <label className="flex min-w-0 items-center gap-1.5">
+      <label className="flex min-w-0 flex-col gap-1">
         <span className="label-small text-muted-foreground">In</span>
-        <NativeSelect size="sm" value={dir} onChange={(event) => setDir(event.target.value)} className="max-w-56 font-mono">
+        <NativeSelect size="sm" value={dir} onChange={(event) => setDir(event.target.value)} className="w-full font-mono">
           <NativeSelectOption value="">home folder</NativeSelectOption>
           {folders.map((folder) => (
             <NativeSelectOption key={folder} value={folder} title={folder}>
@@ -70,9 +68,9 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
         </NativeSelect>
       </label>
       {harness !== SHELL && (
-        <label className="flex items-center gap-1.5">
+        <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Model</span>
-          <NativeSelect size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="max-w-48 font-mono">
+          <NativeSelect size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="w-full font-mono">
             <NativeSelectOption value="">its default</NativeSelectOption>
             {rows.map((row) => (
               <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
@@ -82,7 +80,7 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
           </NativeSelect>
         </label>
       )}
-      <Button type="submit" size="sm" disabled={disabled}>
+      <Button type="submit" size="sm" disabled={disabled} className="self-end">
         Open
       </Button>
     </form>
@@ -92,7 +90,7 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <li className="border-b border-rule pb-1.5 last:border-b-0">
-      <div className="px-3 pt-2.5 pb-1 label-small text-[11px] text-muted-foreground">{title}</div>
+      <div className="px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</div>
       <ul className="m-0 list-none p-0">{children}</ul>
     </li>
   )
@@ -129,7 +127,7 @@ function Item({
       >
         <span className="flex items-center gap-2">
           {lamp}
-          <span className={cn('min-w-0 flex-1 truncate text-[14px] font-semibold', current ? 'text-ink-strong' : 'text-ink')}>{title}</span>
+          <span className={cn('min-w-0 flex-1 truncate text-row', current ? 'text-ink-strong' : 'text-ink')}>{title}</span>
           {model && <span className="mono-meta text-ink-2">{model}</span>}
         </span>
         <span className="truncate pl-[17px] mono-meta text-muted-foreground">{meta}</span>

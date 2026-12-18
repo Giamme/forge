@@ -1,4 +1,4 @@
-// shadcn's Button (Base UI build), as Forge's key cap: a verb in capitals. `default` is the primary key
+// shadcn's Button (Base UI build), as Forge's key cap: a verb in sentence case. `default` is the primary key
 // (at most one per panel), `outline` the plain key, `ghost` the quiet icon or text button, `glass`
 // the quiet button on glass (a terminal), and `destructive` a key that removes something. Sizes: `lg` for the one primary key of a panel, `sm` for
 // keys in rows and panel headers, `icon*` for icon buttons (give them an aria-label).

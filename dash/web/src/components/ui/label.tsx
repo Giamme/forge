@@ -1,4 +1,4 @@
-// A field or column label: label-small, capitals in the display face, muted.
+// A field or column label: label-small, sentence case in the body face, muted.
 import type * as React from 'react'
 import { cn } from '@/lib/utils'
 

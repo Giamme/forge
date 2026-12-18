@@ -119,3 +119,31 @@
   border-radius: var(--fd-radius-panel);
   box-shadow: var(--fd-shadow-pop);
 }
+
+/* The shown tab is underlined in the route colour. */
+.dockview-theme-forge .dv-tab {
+  position: relative;
+}
+.dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after,
+.dockview-theme-forge .dv-tab.dv-active-tab::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fd-rule-2);
+}
+.dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after {
+  background: var(--fd-route);
+}
+
+/* A panel's own actions (close, menu, maximise) show while the pointer is on the panel or the
+   keyboard is in it; they keep their place so nothing moves. */
+.dockview-theme-forge .dv-groupview:not(:hover):not(:focus-within) [data-slot='panel-actions'] {
+  opacity: 0;
+}
+[data-slot='panel-actions'] {
+  transition: opacity 120ms;
+}

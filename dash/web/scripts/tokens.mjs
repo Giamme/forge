@@ -130,15 +130,17 @@ export function render(tokens) {
   for (const group of tokens.type.groups) {
     if (group.family === 'sans') continue
     for (const s of group.styles) {
+      // A style may name its own face (s.family) and say whether it is in capitals (s.caps).
+      const family = s.family ?? group.family
       const body = [
-        `font-family: var(--fd-font-${group.family});`,
+        `font-family: var(--fd-font-${family});`,
         `font-size: ${s.fontSize};`,
         `line-height: ${s.lineHeight};`,
         `font-weight: ${s.fontWeight};`,
       ]
       if (s.letterSpacing) body.push(`letter-spacing: ${s.letterSpacing};`)
-      if (group.family === 'display') body.push('text-transform: uppercase;')
-      if (group.family === 'mono') body.push('font-variant-numeric: tabular-nums;')
+      if (s.caps ?? family === 'display') body.push('text-transform: uppercase;')
+      if (family === 'mono') body.push('font-variant-numeric: tabular-nums;')
       block(`@utility ${s.name}`, body)
     }
   }

@@ -38,7 +38,7 @@ export default function AgentsPanel() {
     <div data-slot="agents" className="flex h-full min-h-0 flex-col">
       <Bar>
         <label className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="label-small text-[11px] text-muted-foreground">Repository</span>
+          <span className="label-small text-muted-foreground">Repository</span>
           <NativeSelect size="sm" value={project} onChange={(e) => setProject(e.target.value)} className="min-w-0 flex-1">
             <NativeSelectOption value="">none: your agents only</NativeSelectOption>
             {choices.map((p) => (
@@ -104,7 +104,7 @@ function Group({
 }) {
   return (
     <section aria-label={title}>
-      <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-[11px] text-muted-foreground">{title}</h3>
+      <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h3>
       {agents.length === 0 && empty && <p className="m-0 px-3 pb-2 mono-meta text-muted-foreground">{empty}</p>}
       <ul className="m-0 list-none p-0">
         {agents.map((agent) => {

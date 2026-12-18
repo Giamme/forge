@@ -98,13 +98,13 @@ function Card({ entry, view, picked, onOpen }: { entry: MarketEntry; view: Skill
         </span>
       </button>
       {!pinned ? (
-        <span className="label-small text-[11px] text-muted-foreground" title="The marketplace pins new entries within a day">
+        <span className="label-small text-muted-foreground" title="The marketplace pins new entries within a day">
           Not pinned yet
         </span>
       ) : picked ? (
-        <span className="label-small text-[11px] text-warn-ink">Open</span>
+        <span className="label-small text-warn-ink">Open</span>
       ) : state.state === 'installed' ? (
-        <span className="label-small text-[11px] text-muted-foreground">Installed</span>
+        <span className="label-small text-muted-foreground">Installed</span>
       ) : (
         <Button size="sm" variant={state.state === 'outdated' ? 'default' : 'outline'} onClick={onOpen} aria-label={`${state.state === 'outdated' ? 'Update' : 'Install'} ${entry.name}`}>
           {state.state === 'outdated' ? 'Update' : 'Install'}

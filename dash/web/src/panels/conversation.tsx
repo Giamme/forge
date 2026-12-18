@@ -310,7 +310,7 @@ function Conversation({
         <span aria-live="polite" className="mono-meta text-muted-foreground">
           {model && filtered ? `${count} of ${model.total}` : ''}
         </span>
-        <span className="label-small text-[11px] text-muted-foreground">Keep only</span>
+        <span className="label-small text-muted-foreground">Keep only</span>
         <Choices label="Keep only" value={show} options={SHOW.map(({ value, label }) => ({ value, label }))} onChange={setShow} />
         {model && (
           <span className={cn('mono-meta', errors ? 'text-alert-ink' : 'text-muted-foreground')}>
@@ -458,7 +458,7 @@ const EventRow = memo(
         tabIndex={-1}
         className="flex gap-2.5 border-b border-rule px-3 py-1.5 outline-none [contain-intrinsic-size:auto_40px] [content-visibility:auto] last:border-b-0 focus-visible:shadow-[inset_2px_0_0_var(--color-route)] data-[flash]:bg-module-2"
       >
-        <span className={cn('w-14 flex-none label-small text-[11px] leading-[19px]', LABEL_TONE[tone])}>{label}</span>
+        <span className={cn('w-14 flex-none label-small leading-[19px]', LABEL_TONE[tone])}>{label}</span>
         <div className="min-w-0 flex-1 text-[13px] leading-[19px]">{body}</div>
         {when && <span className="flex-none mono-meta leading-[19px] text-muted-foreground">{when}</span>}
       </li>
@@ -634,7 +634,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
                       type="button"
                       onClick={() => onDiff(file)}
                       aria-label={`Open ${file} in the diff`}
-                      className="cursor-pointer border-0 bg-transparent p-0 label-small text-[11px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                      className="cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
                     >
                       Open in diff
                     </button>

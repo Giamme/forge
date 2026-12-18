@@ -74,7 +74,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
       {workbench && (
         <>
           <div className="flex items-center gap-1.5">
-            <span className="label-small text-muted-foreground" id="layout-bank-label">
+            <span className="sr-only" id="layout-bank-label">
               Layout
             </span>
             <ToggleGroup

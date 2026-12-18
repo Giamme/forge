@@ -60,7 +60,7 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 mono-meta text-muted-foreground">Looking for the harnesses.</p>
+        <p className="m-0 px-3 py-3 text-body text-muted-foreground">Looking for the harnesses.</p>
       )}
     </div>
   )

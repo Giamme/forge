@@ -119,7 +119,7 @@ function Reading({ lamp, name, value, detail }: { lamp: LampState; name: string;
     <div className="flex min-w-0 flex-[1_1_150px] flex-col gap-0.5 rounded-small border border-rule bg-module-2 px-3 py-2">
       <div className="flex items-center gap-[7px]">
         <Lamp state={lamp} decorative />
-        <span className="label-small text-[11px] text-muted-foreground">{name}</span>
+        <span className="label-small text-muted-foreground">{name}</span>
       </div>
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">{value}</div>
       {detail && <div className="truncate mono-meta text-muted-foreground">{detail}</div>}

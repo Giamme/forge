@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 export function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
   return (
-    <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={busy || undefined}>
+    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={busy || undefined}>
       {children}
     </p>
   )
@@ -56,7 +56,7 @@ export function LiveLine({ controls }: { controls: Controls }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Lamp state={live ? 'amber' : 'off'} decorative />
-      <span className="label-small text-[11px] text-ink">{live ? 'Live' : 'Not running'}</span>
+      <span className="label-small text-ink">{live ? 'Live' : 'Not running'}</span>
       <span className="min-w-0 truncate mono-meta text-muted-foreground">{words}</span>
     </div>
   )

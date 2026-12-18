@@ -33,7 +33,7 @@ export default function AgentCheckPanel() {
   return (
     <div data-slot="agent-check" className="flex h-full min-h-0 flex-col overflow-auto">
       <section aria-label="On each harness" className="px-3 pt-2.5 pb-1.5">
-        <h3 className="m-0 mb-1 label-small text-[11px] text-muted-foreground">Check of the saved agent</h3>
+        <h3 className="m-0 mb-1 label-small text-muted-foreground">Check of the saved agent</h3>
         {lines.map((line) => (
           <div key={line.harness} className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
             <Lamp state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'amber' : 'red'} decorative />

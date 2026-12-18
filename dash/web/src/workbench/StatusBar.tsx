@@ -1,6 +1,6 @@
 // The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
 // runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
-// read-only, the layout, forge's version (its folder on hover; Settings has both).
+// read-only, the layout when the header's bank does not show it, forge's version (its folder on hover; Settings has both).
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { AppStatus, DataServerState } from '@/lib/api'
@@ -29,6 +29,8 @@ export interface StatusBarProps {
 export function StatusBar({ connection, status, working, waiting, workbench = true }: StatusBarProps) {
   const store = useWorkbench()
   const layout = store.layoutName(store.layout)
+  // The header's bank shows the layout when it is one of its keys; a screen or a tenth layout is named here.
+  const onBank = store.layouts().slice(0, 9).some((l) => l.id === store.layout)
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
   const data = status && forge?.state === 'found' ? DATA[status.data_server.state] : undefined
@@ -72,7 +74,7 @@ export function StatusBar({ connection, status, working, waiting, workbench = tr
       <Mismatches />
       <span className="flex-1" />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
-      {workbench && <span>layout: {layout}</span>}
+      {workbench && !onBank && <span>layout: {layout}</span>}
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'

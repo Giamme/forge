@@ -50,8 +50,8 @@ export default function AppSettingsPanel() {
   return (
     <div data-slot="app-settings" className="h-full min-h-0 overflow-auto">
       <p className="m-0 border-b border-rule px-3.5 py-2 text-[12px] text-muted-foreground">
-        Kept in <span className="mono-meta text-ink-2">{status?.settings ?? 'the settings file'}</span>, each under the key beside it. Your
-        own layouts are in layouts.json beside it.
+        Kept in <span className="mono-meta text-ink-2">{status?.settings ?? 'the settings file'}</span>, with your layouts in layouts.json
+        beside it. Point at a setting to see its key.
       </p>
       <Appearance />
       <Permissions readOnlyFlag={status?.read_only_flag ?? false} />
@@ -69,7 +69,7 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
   const element = sectionElementId(id)
   return (
     <section id={element} aria-labelledby={`${element}-title`} className="flex flex-col gap-3 border-b border-rule p-3.5 last:border-b-0">
-      <h2 id={`${element}-title`} tabIndex={-1} className="m-0 text-[15px] leading-5 font-semibold text-ink-strong outline-none">
+      <h2 id={`${element}-title`} tabIndex={-1} className="m-0 text-item font-semibold text-ink-strong outline-none">
         {title}
       </h2>
       {children}
@@ -80,12 +80,16 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
 // Row: a setting's name with its key in the settings file under it, its control, and a word on it.
 function Row({ label, id, setting, hint, children }: { label: string; id: string; setting?: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="group/row flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="flex flex-[0_0_170px] flex-col">
         <span id={id} className="text-[13px] text-ink">
           {label}
         </span>
-        {setting && <code className="mono-meta text-muted-foreground">{setting}</code>}
+        {setting && (
+          <code className="mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+            {setting}
+          </code>
+        )}
       </span>
       {children}
       {hint && <span className="text-[12px] text-muted-foreground">{hint}</span>}

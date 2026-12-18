@@ -63,7 +63,7 @@ export default function HarnessPanel(_props: PanelProps) {
 function Head({ label, tone, title, meta }: { label: string; tone?: 'warn'; title: string; meta?: string }) {
   return (
     <div>
-      <div className={cn('label-small text-[11px]', tone === 'warn' ? 'text-warn-ink' : 'text-muted-foreground')}>{label}</div>
+      <div className={cn('label-small', tone === 'warn' ? 'text-warn-ink' : 'text-muted-foreground')}>{label}</div>
       <h2 className="m-0 text-[22px] leading-[1.2] font-semibold text-ink-strong">{title}</h2>
       {meta && <div className="mt-0.5 mono-meta text-muted-foreground">{meta}</div>}
     </div>

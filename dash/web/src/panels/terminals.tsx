@@ -7,7 +7,7 @@
 // Which terminals this window shows, and where, is the window's own (sessionStorage): another window
 // shows what it likes. The font size and scrollback are settings (Settings in the header).
 //
-// The launcher above the panes opens a harness (or a plain shell) in a repository with a model (F4);
+// The chevron beside "+" opens the launcher: a harness (or a plain shell) in a repository with a model (F4);
 // the session list beside them, in a wide panel, groups forge's agents at work, the terminals opened here
 // and those that ended. Another panel can ask for a terminal to be shown (showTerminal).
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -16,6 +16,7 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openHarness } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
@@ -86,6 +87,7 @@ export default function TerminalsPanel(_props: PanelProps) {
   const [view, setView] = useState<View>(loadView)
   const [pending, setPending] = useState<TerminalInfo[]>([]) // opened here, not on the list yet
   const [searching, setSearching] = useState<string | null>(null)
+  const [launching, setLaunching] = useState(false) // the launcher popover beside "+"
   const [error, setError] = useState<string | null>(null)
   const handles = useRef(new Map<string, TerminalHandle>())
   const wantFocus = useRef(false)
@@ -255,11 +257,29 @@ export default function TerminalsPanel(_props: PanelProps) {
             )
           })}
         </ul>
-        <Tip label={readOnly ? 'Read-only: no terminal opens' : 'New terminal'}>
+        <Tip label={readOnly ? 'Read-only: no terminal opens' : 'New terminal: a plain shell'}>
           <Button variant="ghost" size="icon-sm" aria-label="New terminal" disabled={readOnly} onClick={() => open(false)}>
             <Icon name="plus" size={15} />
           </Button>
         </Tip>
+        {!readOnly && (
+          <Popover open={launching} onOpenChange={setLaunching}>
+            <Tip label="Open a harness or a shell in a folder">
+              <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Open a harness or a shell in a folder" className="-ml-1 w-4" />}>
+                <Icon name="chev-d" size={12} />
+              </PopoverTrigger>
+            </Tip>
+            <PopoverContent align="end" className="w-64">
+              <Launcher
+                disabled={readOnly}
+                onOpen={(choice) => {
+                  setLaunching(false)
+                  launch(choice)
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
         <Tip label={panes.length >= MAX_PANES ? `Four terminals are on screen already` : 'Split: a new terminal beside this one'}>
           <Button variant="ghost" size="icon-sm" aria-label="Split" disabled={readOnly || !current || panes.length >= MAX_PANES} onClick={() => open(true)}>
             <Icon name="split" size={15} />
@@ -278,7 +298,6 @@ export default function TerminalsPanel(_props: PanelProps) {
           </Button>
         </Tip>
       </div>
-      {!readOnly && <Launcher disabled={readOnly} onOpen={launch} />}
       {error && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-1.5 text-body text-alert-ink">
           {error}
@@ -297,11 +316,14 @@ export default function TerminalsPanel(_props: PanelProps) {
               <EmptyDescription>
                 {readOnly
                   ? 'The app is read-only: it opens no terminal.'
-                  : 'A shell in your home folder, inside the app. It keeps running when the page reloads, and ends when you close it or stop the app.'}
+                  : 'Shells live in the app: they keep running when the page reloads.'}
               </EmptyDescription>
               {!readOnly && (
                 <EmptyContent>
                   <Button onClick={() => open(false)}>New terminal</Button>
+                  <Button variant="outline" onClick={() => setLaunching(true)}>
+                    Harness or folder…
+                  </Button>
                 </EmptyContent>
               )}
             </Empty>

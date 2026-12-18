@@ -45,7 +45,7 @@ export default function InspectorPanel() {
   const run = live.value
   if (!run) {
     return (
-      <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={live.loading}>
+      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
         {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
       </p>
     )
@@ -252,7 +252,7 @@ function SmallLink({ children, label, onClick }: { children: ReactNode; label?: 
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="cursor-pointer border-0 bg-transparent p-0 label-small text-[11px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+      className="cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
     >
       {children}
     </button>

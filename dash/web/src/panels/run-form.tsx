@@ -184,10 +184,12 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {repo}
           {profileField}
-          <span className="flex items-center gap-1.5">
-            <span className="label-small text-muted-foreground">Planner</span>
-            <Spec spec={planner} empty="the profile's" />
-          </span>
+          {planner && (
+            <span className="flex items-center gap-1.5">
+              <span className="label-small text-muted-foreground">Planner</span>
+              <Spec spec={planner} empty="the profile's" />
+            </span>
+          )}
         </div>
         {folder}
         {unrouted && <FieldDescription>{UNROUTED}</FieldDescription>}
@@ -309,7 +311,7 @@ function chosenProfile(profiles: ProfileChoice[] | undefined, name: string): Pro
   return name ? profiles.find((p) => p.name === name) : profiles.find((p) => p.default)
 }
 
-const UNROUTED = 'No profile is the default: pick one, so that each task gets its dwarf and reviewer. Without one, forge stops before the table.'
+const UNROUTED = 'No profile is the default: pick one, or forge stops before the table.'
 
 function defaultLabel(profiles: ProfileChoice[] | undefined, routed: boolean): string {
   const named = profiles?.find((p) => p.default)?.name
@@ -318,35 +320,39 @@ function defaultLabel(profiles: ProfileChoice[] | undefined, routed: boolean): s
   return routed ? 'None: forge config routes the models' : 'Pick a profile'
 }
 
-// WhoDoesWhat is the chosen profile's routing: the planner, and the dwarf and QA of each difficulty.
+// WhoDoesWhat is the chosen profile's routing: the planner, and the dwarf and QA of each difficulty. With
+// no profile and no planner there is nothing to show but the note.
 function WhoDoesWhat({ profile, planner, note }: { profile: ProfileChoice | undefined; planner: string; note?: string }) {
   const routing = profile?.routing
-  const head = 'label-small text-[11px] text-muted-foreground'
+  const head = 'label-small text-muted-foreground'
   return (
     <Field>
       <span className="label-small text-muted-foreground">Who does what</span>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-small border border-rule px-2.5 py-2">
-        <span />
-        <span className={head}>Dwarf</span>
-        <span className={head}>QA</span>
-        <span className={head}>Planner</span>
-        <span className="col-span-2">
-          <Spec spec={planner} empty="the profile's" />
-        </span>
-        {TIERS.map((tier) => (
-          <Fragment key={tier}>
-            <span className={`${head} capitalize`}>{tier}</span>
-            <span>
-              <span className="sr-only">dwarf </span>
-              <Spec spec={routing?.dwarf?.[tier]?.join(',')} />
-            </span>
-            <span>
-              <span className="sr-only">QA </span>
-              <Spec spec={routing?.qa?.[tier]?.join(',')} />
-            </span>
-          </Fragment>
-        ))}
-      </div>
+      {!routing && !planner ? null : (
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-small border border-rule px-2.5 py-2">
+          <span />
+          <span className={head}>Dwarf</span>
+          <span className={head}>QA</span>
+          <span className={head}>Planner</span>
+          <span className="col-span-2">
+            <Spec spec={planner} empty="the profile's" />
+          </span>
+          {TIERS.map((tier) => (
+            <Fragment key={tier}>
+              <span className={`${head} capitalize`}>{tier}</span>
+              <span>
+                <span className="sr-only">dwarf </span>
+                <Spec spec={routing?.dwarf?.[tier]?.join(',')} />
+              </span>
+              <span>
+                <span className="sr-only">QA </span>
+                <Spec spec={routing?.qa?.[tier]?.join(',')} />
+              </span>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      {!routing && !planner && !note && <FieldDescription>The profile you pick routes each task.</FieldDescription>}
       {note && <FieldDescription>{note}</FieldDescription>}
     </Field>
   )

@@ -98,7 +98,7 @@ export default function FindingsPanel() {
           onChange={(status) => setFilter({ ...filter, status })}
         />
         <label className="flex items-center gap-1.5">
-          <span className="label-small text-[11px] text-muted-foreground">Severity</span>
+          <span className="label-small text-muted-foreground">Severity</span>
           <NativeSelect size="sm" value={filter.severity} onChange={(e) => setFilter({ ...filter, severity: e.target.value as FindingFilter['severity'] })}>
             <NativeSelectOption value="all">all</NativeSelectOption>
             {SEVERITIES.map((s) => (
@@ -261,7 +261,7 @@ function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: b
       cell: ({ row }) => (
         <span className="inline-flex items-center gap-1.5">
           <Lamp state={LAMP[row.original.status] ?? 'off'} decorative />
-          <span className={cn('label-small text-[11px]', isOpen(row.original) ? 'text-alert-ink' : 'text-muted-foreground')}>
+          <span className={cn('label-small', isOpen(row.original) ? 'text-alert-ink' : 'text-muted-foreground')}>
             {STATE_WORD[row.original.status] ?? row.original.status}
           </span>
         </span>
@@ -353,7 +353,7 @@ function Actions({ project, rows, onDone, onClear }: { project: string; rows: Fi
       </div>
       {action && action !== 'reopen' && (
         <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-          <label htmlFor="finding-action-text" className="label-small text-[11px] text-muted-foreground">
+          <label htmlFor="finding-action-text" className="label-small text-muted-foreground">
             {ACTION_WORDS[action].field}
           </label>
           <Input

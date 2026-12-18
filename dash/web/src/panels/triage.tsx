@@ -92,7 +92,7 @@ function StateLine({ state }: { state: TriageState }) {
     <div className="flex flex-col gap-1 border-b border-rule px-3 py-2">
       <div className="flex items-center gap-2">
         <Lamp state={TONE[state.state]} decorative pulse={state.state === 'running'} />
-        <span className="label-small text-[11px] text-ink-strong">{state.state === 'running' ? 'Running' : state.state === 'done' ? 'Done' : 'Failed'}</span>
+        <span className="label-small text-ink-strong">{state.state === 'running' ? 'Running' : state.state === 'done' ? 'Done' : 'Failed'}</span>
         <span className="mono-meta text-muted-foreground">{bits.filter(Boolean).join(' · ')}</span>
       </div>
       {state.state === 'failed' && <span className="text-body text-alert-ink">{state.reason || 'forge gave no reason.'}</span>}
@@ -182,7 +182,7 @@ function ProposalItem({ project, triage, proposal, onChanged }: { project: strin
         <span className="mono-meta text-muted-foreground">{proposal.id}</span>
         <span className="flex-1" />
         {done ? (
-          <span className="label-small text-[11px] text-muted-foreground">{done}</span>
+          <span className="label-small text-muted-foreground">{done}</span>
         ) : (
           <>
             <Button size="sm" onClick={approve} disabled={!triage}>

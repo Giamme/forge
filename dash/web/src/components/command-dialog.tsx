@@ -219,7 +219,7 @@ function CommandDialog({
       <AlertDialogContent>
         <AlertDialogBody>
           <div>
-            <div className={cn('label-small text-[11px]', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
+            <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
           {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
@@ -351,7 +351,7 @@ function Ran({ label, state, summary }: { label: string; state: CommandState; su
   const said = summary && ended(state) ? summary(state) : null
   return (
     <div className="flex flex-col gap-1">
-      <div className="label-small text-[11px] text-muted-foreground">{label}</div>
+      <div className="label-small text-muted-foreground">{label}</div>
       <Lines state={state} />
       {state.state === 'waiting' && <WaitsFor state={state} />}
       {said ? (

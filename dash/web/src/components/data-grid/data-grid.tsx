@@ -335,7 +335,7 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
       role="columnheader"
       scope="col"
       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
-      className={cn('relative border-b border-rule px-1 py-1 font-normal', meta?.align === 'end' && 'text-right')}
+      className={cn('group/th relative border-b border-rule px-1 py-1 font-normal', meta?.align === 'end' && 'text-right')}
     >
       <span className={cn('flex items-center gap-0.5', meta?.align === 'end' && 'justify-end')}>
         {column.getCanSort() ? (
@@ -359,7 +359,7 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
               <button
                 type="button"
                 aria-label={`${title} column`}
-                className="inline-flex size-6 flex-none items-center justify-center rounded-small text-muted-foreground opacity-60 hover:opacity-100 data-popup-open:opacity-100"
+                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-small bg-module-2 text-muted-foreground opacity-0 group-hover/th:opacity-100 hover:text-ink-strong focus-visible:opacity-100 data-popup-open:opacity-100"
               />
             }
           >

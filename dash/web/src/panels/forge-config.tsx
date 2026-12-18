@@ -42,7 +42,7 @@ export default function ForgeConfigPanel() {
     <div data-slot="forge-config" className="flex h-full min-h-0 flex-col">
       <Bar>
         <label className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="label-small text-[11px] text-muted-foreground">Repository</span>
+          <span className="label-small text-muted-foreground">Repository</span>
           <NativeSelect size="sm" value={asked} onChange={(e) => setProject(e.target.value)} className="min-w-0 flex-1">
             <NativeSelectOption value="">none: your settings only</NativeSelectOption>
             {choices.map((p) => (
@@ -52,8 +52,7 @@ export default function ForgeConfigPanel() {
             ))}
           </NativeSelect>
         </label>
-        <span className="mono-meta text-muted-foreground">forge config show</span>
-        <Tip label="Read the configuration again">
+        <Tip label="Read the configuration again (forge config show)">
           <Button variant="ghost" size="icon-sm" aria-label="Read the configuration again" onClick={changed}>
             <Icon name="refresh" size={14} />
           </Button>
@@ -92,7 +91,7 @@ const COLUMNS: GridColumn<ConfigRow>[] = [
     accessorFn: (row) => row.key,
     size: 190,
     enableHiding: false,
-    cell: ({ row }) => <span className="truncate font-mono text-[12px] text-ink-strong">{row.original.key}</span>,
+    cell: ({ row }) => <span className="block truncate font-mono text-[12px] text-ink-strong" title={row.original.key}>{row.original.key}</span>,
   },
   {
     id: 'value',
@@ -100,7 +99,7 @@ const COLUMNS: GridColumn<ConfigRow>[] = [
     accessorFn: (row) => row.value,
     size: 170,
     cell: ({ row }) => (
-      <span className="truncate font-mono text-[12px] text-ink" title={row.original.value}>
+      <span className="block truncate font-mono text-[12px] text-ink" title={row.original.value}>
         {row.original.value.split('\n')[0]}
       </span>
     ),
@@ -184,7 +183,7 @@ function Editor({ row, project, onChanged }: { row: ConfigRow; project: ProjectR
         <Input size="sm" aria-label={edit.label} value={value} onChange={(e) => change(e.target.value)} className="font-mono" />
       )}
       {edit.hint && <span className="mono-meta text-muted-foreground">{edit.hint}</span>}
-      <span className="label-small text-[11px] text-muted-foreground">An edit will run</span>
+      <span className="label-small text-muted-foreground">An edit will run</span>
       <CommandLine command={blank && edit.unset ? `forge config unset ${edit.key}${onRepo}` : line} />
       <div className="flex gap-1.5">
         <Button disabled={blank || same} onClick={set}>
@@ -208,7 +207,7 @@ function Profiles({ show, onChanged }: { show: ConfigShow; onChanged: () => void
   const current = show.profiles?.default?.name ?? null
   return (
     <section aria-labelledby="config-profiles" className="flex-none border-t border-rule px-3 py-2">
-      <h3 id="config-profiles" className="m-0 mb-1 label-small text-[11px] text-muted-foreground">
+      <h3 id="config-profiles" className="m-0 mb-1 label-small text-muted-foreground">
         Profiles{current ? '' : ' · none is the default'}
       </h3>
       <ul className="m-0 list-none p-0">

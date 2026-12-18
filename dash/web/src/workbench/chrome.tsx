@@ -1,5 +1,5 @@
-// The panel chrome dockview draws with: the tab (grip and plate on the shown tab, plain text on the
-// others), the header's actions (close for terminals, the panel menu, maximise) and what an empty
+// The panel chrome dockview draws with: the tab (the shown one in strong ink and underlined, its grip
+// on hover), the header's actions (close for terminals, the panel menu, maximise) and what an empty
 // centre says.
 import { useEffect, useReducer } from 'react'
 import type { IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
@@ -24,11 +24,14 @@ import { isPanelId, PANEL_BY_ID } from './panels'
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const title = api.title ?? (isPanelId(api.id) ? PANEL_BY_ID[api.id].title : api.id)
   return (
-    <span data-slot="panel-tab" className="flex h-full items-center gap-1 pr-1 pl-0.5">
-      <span aria-hidden="true" className="hidden cursor-grab text-muted-foreground in-[.dv-active-tab]:inline-flex">
-        <Icon name="grip" size={14} />
+    <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
+      <span
+        aria-hidden="true"
+        className="hidden cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
+      >
+        <Icon name="grip" size={12} />
       </span>
-      <span className="rounded-plate px-[5px] pt-[2px] pb-px label-plate text-muted-foreground in-[.dv-active-tab]:bg-plate in-[.dv-active-tab]:text-plate-ink">
+      <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
         {title}
       </span>
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}

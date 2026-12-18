@@ -35,7 +35,7 @@ const enc = encodeURIComponent
 
 function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
   return (
-    <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={busy || undefined}>
+    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={busy || undefined}>
       {children}
     </p>
   )

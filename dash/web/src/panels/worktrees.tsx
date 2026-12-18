@@ -141,7 +141,7 @@ export default function WorktreesPanel() {
           ]}
         />
         <label className="flex min-w-0 items-center gap-1.5">
-          <span className="label-small text-[11px] text-muted-foreground">Repository</span>
+          <span className="label-small text-muted-foreground">Repository</span>
           <NativeSelect size="sm" value={filter.repo} onChange={(e) => filter.setRepo(e.target.value)} className="min-w-0">
             <NativeSelectOption value="">all {repos.length}</NativeSelectOption>
             {repos.map((repo) => (

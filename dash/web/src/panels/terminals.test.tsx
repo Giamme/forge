@@ -236,6 +236,7 @@ describe('Terminals: the launcher and the session list', () => {
     ],
   }
   const form = () => screen.getByRole('form', { name: 'Open a terminal' })
+  const launcher = () => userEvent.click(screen.getByRole('button', { name: 'Open a harness or a shell in a folder' }))
   const select = (name: RegExp) => within(form()).getByRole('combobox', { name })
   const options = (box: HTMLElement) => within(box).getAllByRole('option').map((option) => option.textContent)
 
@@ -243,6 +244,7 @@ describe('Terminals: the launcher and the session list', () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     const requests = app(m)
     m.event('terminals', list([info('t0')]))
+    await launcher()
     m.event('harnesses', report())
     m.send('runs', RUNS)
     // The installed harnesses (antigravity is not), then a plain shell, which needs no model.
@@ -269,6 +271,7 @@ describe('Terminals: the launcher and the session list', () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />, { values: { 'terminal.launch.dir': '/src/catalog' } })
     const requests = app(m)
     m.event('terminals', list([]))
+    await launcher()
     expect(select(/^In/)).toHaveValue('') // no run lists it yet
     m.send('runs', RUNS)
     expect(select(/^In/)).toHaveValue('/src/catalog')
@@ -331,8 +334,9 @@ describe('Terminals: the launcher and the session list', () => {
     await userEvent.click(toggle)
     expect(screen.queryByRole('list', { name: 'Sessions' })).not.toBeInTheDocument()
     expect(m.saved.get('terminal.sessionList')).toBe(false)
-    expect(screen.getByRole('form', { name: 'Open a terminal' })).toBeInTheDocument()
+    const launcher = { name: 'Open a harness or a shell in a folder' }
+    expect(screen.getByRole('button', launcher)).toBeInTheDocument()
     m.event('terminals', list([info('t1')], { read_only: true }))
-    expect(screen.queryByRole('form', { name: 'Open a terminal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', launcher)).not.toBeInTheDocument()
   })
 })

@@ -29,7 +29,7 @@ export function InstallSummary({ state, view, home, force }: { state: CommandSta
   const kept = targets.filter((t) => t.keep)
   return (
     <div className="flex flex-col gap-2">
-      <span className="label-small text-[11px] text-muted-foreground">Would write</span>
+      <span className="label-small text-muted-foreground">Would write</span>
       <Lines lines={targets.map((t) => ({ folder: t.folder, text: `for ${t.for.join(', ') || '—'}: ${t.text}`, ok: !t.keep || force }))} empty="No folder: tick a harness." />
       {notes.map((note) => (
         <span key={note} className="mono-meta text-muted-foreground">

@@ -75,7 +75,7 @@ function Head({ plan }: { plan: Plan }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-3.5 pt-3.5 pb-3">
       <div className="min-w-0 flex-[1_1_300px]">
-        <div className={`label-small text-[11px] ${head.tone}`}>{head.word}</div>
+        <div className={`label-small ${head.tone}`}>{head.word}</div>
         <h2 className="m-0 mt-0.5 line-clamp-2 text-[22px] leading-tight font-semibold text-ink-strong">{planTitle(plan)}</h2>
         <div className="mt-1 mono-meta text-muted-foreground">
           {[plan.repo ? repoName(plan.repo) : null, plan.run_id, plan.planner ? `planned by ${plan.planner}` : null].filter(Boolean).join(' · ')}
@@ -342,7 +342,7 @@ function NoPlan() {
       <Empty>
         <EmptyTitle>Write the goal, then plan it</EmptyTitle>
         <EmptyDescription>
-          Plan settings has the goal, the repository and how to plan. forge calls only the planner, and the plan waits here for your approval.
+          Write the goal in Plan settings and plan it: the plan waits here for your approval.
         </EmptyDescription>
       </Empty>
       {open.length > 0 && (

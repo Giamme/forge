@@ -74,7 +74,7 @@ describe('Run map', () => {
     // slider's thumb, so Base UI keeps it hidden here)
     const slider = await screen.findByLabelText('Replay time', {}, { timeout: 5000 })
     expect(screen.getByRole('button', { name: 'Live' })).toBeDisabled()
-    expect(screen.getByText('live: the run as it is now')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=replay-at]')).toBeNull() // no moment while live
     slider.focus()
     await userEvent.keyboard('{Home}')
     // at the start the first attempt was at work: no task had merged
@@ -88,7 +88,7 @@ describe('Run map', () => {
   it('keeps the replay speed in the settings', async () => {
     const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d' } })
     m.send('run:k1', runDetail())
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Replay speed' }, { timeout: 5000 }), '×600')
+    await userEvent.click(await screen.findByRole('button', { name: 'Replay speed ×60' }, { timeout: 5000 }))
     expect(m.saved.get('runmap.speed')).toBe(600)
   })
 

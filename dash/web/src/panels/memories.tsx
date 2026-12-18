@@ -153,7 +153,7 @@ function LearningItem({ project, learning, onChanged, editable }: { project: str
         <div className="text-body text-ink">{learning.text}</div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={cn('label-small text-[11px]', STATE_TONE[state] ?? 'text-muted-foreground')}>{LEARNING_STATE[state] ?? state}</span>
+        <span className={cn('label-small', STATE_TONE[state] ?? 'text-muted-foreground')}>{LEARNING_STATE[state] ?? state}</span>
         <span className="mono-meta text-muted-foreground">
           {CATEGORY_WORD[learning.category] ?? learning.category} · seen {learning.count}×
         </span>

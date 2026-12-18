@@ -136,7 +136,7 @@ function Report({
         )}
         {top.length > 0 && (
           <section aria-labelledby="disk-repos" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-repos" className="m-0 mb-1 label-small text-[11px] text-muted-foreground">
+            <h3 id="disk-repos" className="m-0 mb-1 label-small text-muted-foreground">
               By repository{repos.length > top.length ? ' (the 10 largest)' : ''}
             </h3>
             <ul className="m-0 list-none p-0">
@@ -148,7 +148,7 @@ function Report({
                     <span className="min-w-0 flex-1 truncate text-ink" title={g.repo ?? undefined}>
                       {g.name}
                     </span>
-                    <span className="flex h-1.5 w-20 flex-none overflow-hidden rounded-full bg-rule" aria-hidden="true">
+                    <span className="flex h-1.5 w-12 flex-none overflow-hidden rounded-full bg-rule" aria-hidden="true">
                       <span className="flex h-full gap-px" style={{ width: `${(100 * g.total) / largest}%` }}>
                         {parts.map((p) => {
                           const n = g.parts[p.key] ?? 0
@@ -156,7 +156,7 @@ function Report({
                         })}
                       </span>
                     </span>
-                    <span className="w-[60px] text-right font-mono text-[12px] text-ink-strong">{view.humanBytes(g.total)}</span>
+                    <span className="w-[52px] text-right font-mono text-[12px] text-ink-strong">{view.humanBytes(g.total)}</span>
                     {project && free > 0 ? (
                       <Button
                         variant="ghost"
@@ -178,7 +178,7 @@ function Report({
         )}
         {runs.length > 0 && (
           <section aria-labelledby="disk-runs" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-runs" className="m-0 mb-1 label-small text-[11px] text-muted-foreground">
+            <h3 id="disk-runs" className="m-0 mb-1 label-small text-muted-foreground">
               Largest run dirs{data.runs.length > runs.length ? ` (${runs.length} of ${data.runs.length})` : ''}
             </h3>
             <ul className="m-0 list-none p-0">
@@ -199,7 +199,7 @@ function Report({
         )}
         {(data.data_home || data.strays.length > 0) && (
           <section aria-labelledby="disk-home" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-home" className="m-0 mb-1 label-small text-[11px] text-muted-foreground">
+            <h3 id="disk-home" className="m-0 mb-1 label-small text-muted-foreground">
               Data home
             </h3>
             {data.data_home && (

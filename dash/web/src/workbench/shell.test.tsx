@@ -50,7 +50,7 @@ describe('the layout bank', () => {
     expect(m.store.layout).toBe('run')
     expect(screen.getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Home layout' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('layout: Run')).toBeInTheDocument()
+    expect(screen.queryByText('layout: Run')).not.toBeInTheDocument() // the bank shows it
   })
 
   it('follows a layout switched from the keyboard', () => {
@@ -146,14 +146,14 @@ describe('the status bar', () => {
     data_server: { state: 'down', restarts: 2, retry_in: 4, error: 'exit status 1' },
   } as AppStatus
 
-  it('says the connection, the data server, the runs at work, read-only, the layout and forge', () => {
+  it('says the connection, the data server, the runs at work, read-only and forge', () => {
     renderShell({}, status)
     const bar = document.querySelector('[data-slot=status-bar]')!
     expect(bar).toHaveTextContent('live')
     expect(bar).toHaveTextContent('forge data down, retry in 4s')
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('Read only')
-    expect(bar).toHaveTextContent('layout: Home')
+    expect(bar).not.toHaveTextContent('layout:') // Home is on the header's bank
     expect(bar).toHaveTextContent('forge 0.24')
   })
 })

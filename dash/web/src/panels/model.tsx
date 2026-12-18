@@ -122,7 +122,7 @@ export default function ModelPanel() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-rule px-3 py-2.5">
-      <h3 className="m-0 mb-1 label-small text-[11px] text-muted-foreground">{title}</h3>
+      <h3 className="m-0 mb-1 label-small text-muted-foreground">{title}</h3>
       {children}
     </section>
   )

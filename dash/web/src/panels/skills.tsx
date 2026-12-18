@@ -55,7 +55,7 @@ export default function SkillsPanel() {
       <Bar>
         <Input size="sm" aria-label="Filter skills" placeholder="Filter" value={text} onChange={(e) => setText(e.target.value)} className="w-40" />
         <label className="flex items-center gap-1.5">
-          <span className="label-small text-[11px] text-muted-foreground">Loaded by</span>
+          <span className="label-small text-muted-foreground">Loaded by</span>
           <NativeSelect size="sm" value={harness} onChange={(e) => setHarness(e.target.value)}>
             <NativeSelectOption value="">any harness</NativeSelectOption>
             {view.HARNESSES.map((h) => (
@@ -125,7 +125,7 @@ export default function SkillsPanel() {
         {doctor.map((line) => (
           <span key={`${line.label}:${line.text}`} className="flex items-center gap-2 mono-meta">
             <Lamp state={line.ok ? 'green' : 'amber'} decorative />
-            <span className="w-20 flex-none label-small text-[11px] text-muted-foreground">{line.label}</span>
+            <span className="w-20 flex-none label-small text-muted-foreground">{line.label}</span>
             <span className={cn('min-w-0 truncate', line.ok ? 'text-muted-foreground' : 'text-ink')} title={line.text}>
               {line.text}
             </span>
@@ -158,7 +158,7 @@ function skillColumns(
           <div className="min-w-0" title={[e.id, ...(e.installs ?? []).map((i) => view.short(String((i as { path?: unknown })?.path ?? ''), home))].filter(Boolean).join('\n')}>
             <div className="flex items-center gap-2">
               <span className="truncate font-mono text-[13px] text-ink-strong">{e.name}</span>
-              {clash && <span className="label-small text-[11px] text-warn-ink">clash</span>}
+              {clash && <span className="label-small text-warn-ink">clash</span>}
             </div>
             {e.problem && <div className="truncate mono-meta text-warn-ink">{e.problem}</div>}
             {e.description && <div className="truncate mono-meta text-muted-foreground">{e.description}</div>}

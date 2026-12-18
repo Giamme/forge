@@ -27,7 +27,7 @@ export default function NeedsYouPanel() {
   const list = runs.value?.runs
   if (!list) {
     return (
-      <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={runs.loading}>
+      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={runs.loading}>
         {runs.error ? `forge could not list the runs: ${runs.error}.` : 'Reading the runs.'}
       </p>
     )
@@ -39,7 +39,7 @@ export default function NeedsYouPanel() {
       <Empty>
         <EmptyTitle>Nothing waits for you</EmptyTitle>
         <EmptyDescription>
-          When a task asks a question, stops for your decision or waits for a step outside forge, or a plan waits for your approval, it shows here.
+          Questions, decisions and plans to approve land here.
         </EmptyDescription>
       </Empty>
     )
@@ -135,7 +135,7 @@ function Kind({ status, since }: { status: string; since?: number | null }) {
   return (
     <div className="flex items-center gap-2">
       <Lamp state="hollow-red" decorative />
-      <span className="label-small text-[11px] text-muted-foreground">{KINDS[status] ?? status}</span>
+      <span className="label-small text-muted-foreground">{KINDS[status] ?? status}</span>
       <span className="flex-1" />
       {since ? (
         <span className="mono-meta text-muted-foreground" title="How long it has waited">

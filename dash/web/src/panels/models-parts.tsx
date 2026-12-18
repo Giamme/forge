@@ -1,8 +1,9 @@
 // What the Models panels share (board 15): the filters, a rate with its 95% interval, a verdict split,
 // a model's name as its plate, and the line that says the numbers are what happened, not a ranking.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
 import { Lamp } from '@/components/forge/lamp'
+import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { DIFFICULTY_WORD, PERIODS, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -98,7 +99,7 @@ export function Filters({
   return (
     <Bar>
       <label className="flex items-center gap-1.5">
-        <span className="label-small text-[11px] text-muted-foreground">Project</span>
+        <span className="label-small text-muted-foreground">Project</span>
         <NativeSelect size="sm" value={value.project} onChange={(e) => onChange({ ...value, project: e.target.value })}>
           <NativeSelectOption value="">all projects</NativeSelectOption>
           {projects.map((p) => (
@@ -110,11 +111,11 @@ export function Filters({
         </NativeSelect>
       </label>
       <span className="flex items-center gap-1.5">
-        <span className="label-small text-[11px] text-muted-foreground">Difficulty</span>
+        <span className="label-small text-muted-foreground">Difficulty</span>
         <Choices label="Difficulty" value={value.difficulty} options={difficulties} onChange={(difficulty) => onChange({ ...value, difficulty })} />
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="label-small text-[11px] text-muted-foreground">Period</span>
+        <span className="label-small text-muted-foreground">Period</span>
         <Choices
           label="Period"
           value={String(value.days)}
@@ -137,19 +138,27 @@ export function Filters({
   )
 }
 
-// Observational is the board's foot: forge picks models on purpose, so these are not a fair race.
+// Observational is the board's foot: forge picks models on purpose, so these are not a fair race. One
+// line; forge-ui's caveats (greyed rows, attempts left out) open under it on request.
 export function Observational({ caveats }: { caveats: string[] }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex flex-none flex-col gap-1 border-t border-rule px-3 py-2">
-      <span className="flex items-center gap-2 text-body text-ink">
+    <div className="flex flex-none flex-col gap-1 border-t border-rule px-3 py-1.5">
+      <span className="flex items-center gap-2 text-body text-ink-2">
         <Lamp state="amber" decorative />
-        forge picks models on purpose, so these numbers compare what happened, not what would have.
+        Not a fair race: forge picks models on purpose.
+        {caveats.length > 0 && (
+          <Button variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="text-muted-foreground">
+            {open ? 'Fewer notes' : caveats.length === 1 ? '1 note' : `${caveats.length} notes`}
+          </Button>
+        )}
       </span>
-      {caveats.map((caveat) => (
-        <span key={caveat} className="mono-meta text-muted-foreground">
-          {caveat}
-        </span>
-      ))}
+      {open &&
+        caveats.map((caveat) => (
+          <span key={caveat} className="mono-meta text-muted-foreground">
+            {caveat}
+          </span>
+        ))}
     </div>
   )
 }

@@ -16,7 +16,7 @@ export function Foot({ children }: { children: ReactNode }) {
 
 export function Say({ children, busy, alert }: { children: ReactNode; busy?: boolean; alert?: boolean }) {
   return (
-    <p role={alert ? 'alert' : undefined} className={cn('m-0 px-3 py-3 text-body', alert ? 'text-alert-ink' : 'mono-meta text-muted-foreground')} aria-busy={busy || undefined}>
+    <p role={alert ? 'alert' : undefined} className={cn('m-0 px-3 py-3 text-body', alert ? 'text-alert-ink' : 'text-muted-foreground')} aria-busy={busy || undefined}>
       {children}
     </p>
   )
@@ -60,7 +60,7 @@ export function Choices<T extends string>({
 
 export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="label-small text-[11px] text-muted-foreground">
+    <label htmlFor={htmlFor} className="label-small text-muted-foreground">
       {children}
     </label>
   )

@@ -6,6 +6,8 @@ import { useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
@@ -34,7 +36,7 @@ export default function RunsPanel() {
 
   return (
     <div data-slot="runs-panel" className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-rule px-2.5 py-2">
+      <div className="flex items-center gap-2 border-b border-rule px-2.5 py-1.5">
         <Input
           size="sm"
           type="search"
@@ -42,22 +44,28 @@ export default function RunsPanel() {
           placeholder="Filter"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className="min-w-[120px] flex-1"
+          className="min-w-[60px] flex-1"
         />
         <ToggleGroup size="sm" aria-label="Which runs" value={[scope]} onValueChange={(v) => v[0] && setScope(v[0])}>
           <ToggleGroupItem value="active">Active</ToggleGroupItem>
           <ToggleGroupItem value="all">All</ToggleGroupItem>
         </ToggleGroup>
-        <Button variant="ghost" size="sm" onClick={() => commands.openPanel('every-run')}>
-          Every run
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => commands.openPanel('run-cloud')}>
-          Cloud
-        </Button>
+        <span className="-mx-1 flex items-center">
+          <Tip label="Every run: all of forge's runs, by repository, with filters">
+            <Button variant="ghost" size="icon-sm" aria-label="Every run" onClick={() => commands.openPanel('every-run')}>
+              <Icon name="list" size={14} />
+            </Button>
+          </Tip>
+          <Tip label="Cloud: every run as a block in 3D">
+            <Button variant="ghost" size="icon-sm" aria-label="Cloud" onClick={() => commands.openPanel('run-cloud')}>
+              <Icon name="blocks" size={14} />
+            </Button>
+          </Tip>
+        </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {runs.loading ? (
-          <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy="true">
+          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
             Reading forge's runs.
           </p>
         ) : !all?.length ? (

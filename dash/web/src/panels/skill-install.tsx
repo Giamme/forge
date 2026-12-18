@@ -90,7 +90,7 @@ function Install({
       </div>
       {copies.length > 0 && (
         <section className="border-t border-rule px-3 py-2.5">
-          <h3 className="m-0 mb-1 label-small text-[11px] text-muted-foreground">Installed here</h3>
+          <h3 className="m-0 mb-1 label-small text-muted-foreground">Installed here</h3>
           {copies.map((c) => (
             <div key={c.folder} className="mono-meta text-ink">
               {view.short(c.folder, home)}: {c.version ?? c.commit?.slice(0, 12)}
@@ -100,7 +100,7 @@ function Install({
         </section>
       )}
       <fieldset className="m-0 flex flex-col gap-1 border-0 border-t border-rule px-3 py-2.5">
-        <legend className="float-left mb-1 label-small text-[11px] text-muted-foreground">For</legend>
+        <legend className="float-left mb-1 label-small text-muted-foreground">For</legend>
         {view.HARNESSES.map((h) => (
           <label key={h} className="flex items-center gap-2 text-body text-ink">
             <input
@@ -124,7 +124,7 @@ function Install({
         </span>
       </label>
       <section className="border-t border-rule px-3 py-2.5">
-        <h3 className="m-0 mb-1 label-small text-[11px] text-muted-foreground">Will run, after its dry run</h3>
+        <h3 className="m-0 mb-1 label-small text-muted-foreground">Will run, after its dry run</h3>
         <CommandLine command={line} />
       </section>
       <span className="flex-1" />

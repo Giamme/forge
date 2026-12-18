@@ -58,7 +58,7 @@ export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updat
                       <button
                         type="button"
                         onClick={() => hit.execution && openConversation(hit.task, hit.execution, hit.index ?? null)}
-                        className="w-fit cursor-pointer border-0 bg-transparent p-0 label-small text-[11px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                        className="w-fit cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
                       >
                         Open it in the conversation
                       </button>

@@ -45,7 +45,7 @@ export default function SelectedRunPanel() {
   const run = live.value
   if (!run) {
     return (
-      <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy={live.loading}>
+      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
         {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
       </p>
     )

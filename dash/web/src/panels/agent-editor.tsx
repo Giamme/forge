@@ -54,11 +54,11 @@ function Field({ label, htmlFor, error, children }: { label: string; htmlFor?: s
   return (
     <div className="flex flex-col gap-1">
       {htmlFor ? (
-        <label htmlFor={htmlFor} className="label-small text-[11px] text-muted-foreground">
+        <label htmlFor={htmlFor} className="label-small text-muted-foreground">
           {label}
         </label>
       ) : (
-        <span className="label-small text-[11px] text-muted-foreground">{label}</span>
+        <span className="label-small text-muted-foreground">{label}</span>
       )}
       {children}
       {error && (
