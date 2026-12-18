@@ -162,3 +162,13 @@ func TestWriteJSONIsWhole(t *testing.T) {
 		t.Errorf("got %s", data)
 	}
 }
+
+// macOS keeps its frame: a frameless macOS window has no close, minimise or zoom buttons, and the page
+// draws its own only on Linux and Windows.
+func TestFramelessOnlyWhereThePageDrawsTheButtons(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": false, "linux": true, "windows": true} {
+		if got := frameless(goos); got != want {
+			t.Errorf("frameless(%q) = %v, want %v", goos, got, want)
+		}
+	}
+}

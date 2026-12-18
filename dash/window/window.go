@@ -94,9 +94,13 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		StartState:      start,
 		InitialPosition: application.WindowCentered,
 		// No title bar: on Linux and Windows no frame at all, the page's header draws the buttons and
-		// its edges resize the window; on macOS the title bar turns clear over the page and keeps the
-		// system's buttons and edges.
-		Frameless:        true,
+		// its edges resize the window. macOS keeps its frame with a clear title bar over the page, so the
+		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
+		Frameless: frameless(runtime.GOOS),
+		Mac: application.MacWindow{
+			TitleBar:                application.MacTitleBarHidden,
+			InvisibleTitleBarHeight: 28,
+		},
 		BackgroundColour: desk,
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
@@ -223,4 +227,11 @@ func (d *desktop) answer(found bool) {
 	case d.pageCheck <- found:
 	default:
 	}
+}
+
+// frameless says whether the window drops the system's frame. Not on macOS: there Wails hides the
+// close, minimise and zoom buttons of a frameless window, so the window keeps its frame and clears its
+// title bar instead (MacTitleBarHidden), which leaves the buttons over the page's header.
+func frameless(goos string) bool {
+	return goos != "darwin"
 }
