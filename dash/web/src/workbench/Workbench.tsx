@@ -2,6 +2,7 @@
 // out the layout once dockview is ready.
 import { lazy, useEffect, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { PanelFrame } from './PanelFrame'
@@ -36,7 +37,7 @@ function keepDocksOpen(event: MouseEvent<HTMLDivElement>) {
   if (dock && !dock.classList.contains('dv-edge-collapsed')) event.preventDefault()
 }
 
-// At a text size other than Normal the desk is zoomed (theme.ts), and dockview moves a dock's edge by
+// At an interface size other than 100% the desk is zoomed (theme.ts), and dockview moves a dock's edge by
 // the pointer's pixels, which are not the desk's: the edge would run ahead of the pointer, or lag behind
 // it. While an edge is dragged, its moves go to dockview in the desk's pixels instead.
 const SCALED = Symbol('scaled')
@@ -45,7 +46,7 @@ function useEdgesFollowThePointer() {
   useEffect(() => {
     let drag: { x: number; y: number; zoom: number } | null = null
     const down = (event: PointerEvent) => {
-      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || 1
+      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || zoomOf(DEFAULT_UI_SCALE)
       const sash = event.target instanceof Element && event.target.closest('.dv-sash')
       drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
     }

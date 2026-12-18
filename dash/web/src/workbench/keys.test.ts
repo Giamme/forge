@@ -130,3 +130,15 @@ describe('describe', () => {
     expect(sameCommand({ kind: 'layout', index: 2 }, { kind: 'layout', index: 3 })).toBe(false)
   })
 })
+
+describe('the interface size keys', () => {
+  it('step it with Ctrl + and Ctrl −, the number pad too, and Ctrl 0 resets it', () => {
+    const press = (code: string, shift = false) =>
+      match(new KeyboardEvent('keydown', { code, key: code, ctrlKey: true, shiftKey: shift }))
+    expect(press('Equal')).toEqual({ kind: 'zoom', by: 1 })
+    expect(press('Equal', true)).toEqual({ kind: 'zoom', by: 1 })
+    expect(press('NumpadSubtract')).toEqual({ kind: 'zoom', by: -1 })
+    expect(press('Minus')).toEqual({ kind: 'zoom', by: -1 })
+    expect(press('Digit0')).toEqual({ kind: 'zoom', by: 0 })
+  })
+})

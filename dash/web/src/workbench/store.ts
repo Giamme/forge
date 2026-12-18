@@ -2,6 +2,7 @@
 // docking action, for the header, the rail, the panel menus and the keyboard alike. React reads it
 // through useWorkbench (context.tsx); dockview holds the layout itself.
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
+import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
 import { showSection, type SectionId } from '@/lib/settings'
@@ -616,6 +617,11 @@ export class WorkbenchStore {
   run(command: Command) {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
+    if (command.kind === 'zoom') {
+      const now = this.prefs.get(UI_SCALE_KEY)
+      void this.prefs.set(UI_SCALE_KEY, stepScale(isUIScale(now) ? now : DEFAULT_UI_SCALE, command.by))
+      return
+    }
     const api = this.api
     if (!api) return
     const panel = api.activePanel

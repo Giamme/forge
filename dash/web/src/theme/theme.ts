@@ -1,6 +1,6 @@
 // Dark, light, or the system's: the choice is a setting (usePref 'theme'); the page shows it through
 // <html data-theme>, which tokens.css reads. public/boot.js applies the last choice before the first
-// paint from the copy kept here in localStorage. The text size and the motion are settings too (the
+// paint from the copy kept here in localStorage. The interface size and the motion are settings too (the
 // Settings screen's Appearance), kept the same way.
 import { useEffect } from 'react'
 import { usePref } from '@/lib/prefs'
@@ -42,14 +42,26 @@ function initialChoice(): ThemeChoice {
   return 'system'
 }
 
-// The text size scales the desk and every popup (CSS zoom, by --fd-zoom on <html>: index.css): the
+// The interface size scales the desk and every popup (CSS zoom, by --fd-zoom on <html>: index.css): the
 // app's text sizes are fixed pixels. Not <html> itself: the positioners that place popups by their keys
 // stay unzoomed, or a popup would land off its key. A terminal keeps its own text size
-// (terminal.fontSize), so it undoes the zoom (terminal-view.tsx).
-export type TextSize = 'small' | 'normal' | 'large'
-export const TEXT_SIZES: TextSize[] = ['small', 'normal', 'large']
-export const TEXT_SIZE_KEY = 'app.text-size'
-export const ZOOM: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.125 }
+// (terminal.fontSize), so it undoes the zoom (terminal-view.tsx). Ctrl + and Ctrl - step through the
+// sizes, Ctrl 0 goes back to the default.
+export const UI_SCALES = [75, 80, 85, 90, 100, 110, 125] as const
+export type UIScale = (typeof UI_SCALES)[number]
+export const UI_SCALE_KEY = 'app.ui-scale'
+export const DEFAULT_UI_SCALE: UIScale = 90
+
+export function zoomOf(scale: UIScale): number {
+  return scale / 100
+}
+
+// stepScale is the size one step bigger (1) or smaller (-1) than scale, or the default (0).
+export function stepScale(scale: UIScale, by: -1 | 0 | 1): UIScale {
+  if (by === 0) return DEFAULT_UI_SCALE
+  const at = UI_SCALES.indexOf(scale)
+  return UI_SCALES[Math.min(UI_SCALES.length - 1, Math.max(0, at + by))]
+}
 
 // Motion: as the system says (prefers-reduced-motion), or less always.
 export type Motion = 'system' | 'less'
@@ -57,30 +69,29 @@ export const MOTION_KEY = 'app.motion'
 
 export const APPEARANCE_STORAGE_KEY = 'forge-dash-appearance'
 
-export function isTextSize(value: unknown): value is TextSize {
-  return value === 'small' || value === 'normal' || value === 'large'
+export function isUIScale(value: unknown): value is UIScale {
+  return typeof value === 'number' && (UI_SCALES as readonly number[]).includes(value)
 }
 
 export function isMotion(value: unknown): value is Motion {
   return value === 'system' || value === 'less'
 }
 
-export function applyAppearance(textSize: TextSize, motion: Motion, root: HTMLElement = document.documentElement) {
-  if (textSize === 'normal') root.style.removeProperty('--fd-zoom')
-  else root.style.setProperty('--fd-zoom', String(ZOOM[textSize]))
+export function applyAppearance(scale: UIScale, motion: Motion, root: HTMLElement = document.documentElement) {
+  root.style.setProperty('--fd-zoom', String(zoomOf(scale)))
   if (motion === 'less') root.dataset.motion = 'less'
   else delete root.dataset.motion
   try {
-    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ zoom: ZOOM[textSize], motion }))
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ zoom: zoomOf(scale), motion }))
   } catch {
-    // no storage: the next load starts at the normal size until the settings arrive
+    // no storage: the next load starts at the default size until the settings arrive
   }
 }
 
-// useAppearance applies the text size and the motion the user chose, and changes them.
+// useAppearance applies the interface size and the motion the user chose, and changes them.
 export function useAppearance() {
-  const [textSize, setTextSize] = usePref<TextSize>(TEXT_SIZE_KEY, 'normal', isTextSize)
+  const [scale, setScale] = usePref<UIScale>(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
   const [motion, setMotion] = usePref<Motion>(MOTION_KEY, 'system', isMotion)
-  useEffect(() => applyAppearance(textSize, motion), [textSize, motion])
-  return { textSize, setTextSize, motion, setMotion }
+  useEffect(() => applyAppearance(scale, motion), [scale, motion])
+  return { scale, setScale, motion, setMotion }
 }

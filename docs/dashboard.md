@@ -157,6 +157,7 @@ browser keeps its own keys:
 |---|---|
 | Ctrl K (Cmd K) | the command palette: every action, layout, panel and run, by name |
 | ? | every key, outside a text field |
+| Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Alt Shift 1..9 | switch to a layout |
 | Ctrl Alt 1..9, 0 | show or hide a rail panel |
 | Alt Shift L / J / R | show or hide the left, bottom or right dock |
@@ -256,7 +257,7 @@ cannot.
 
 ## Settings
 
-Settings has: Appearance (light, dark or the system's theme, text size, less motion), Permissions
+Settings has: Appearance (light, dark or the system's theme, interface size from 75% to 125%, 90% by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Permissions
 (read-only), Harness updates (daily checks or none; when to update), Terminals, Notifications,
 Layouts, Keyboard (every key), the first-launch setup, and forge's configuration. The app keeps its
 settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.

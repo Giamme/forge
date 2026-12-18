@@ -159,9 +159,9 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
   })
 
-  it('applies the text size and the motion the settings name', async () => {
-    await renderApp({ 'app.text-size': 'large', 'app.motion': 'less' })
-    expect(document.documentElement.style.getPropertyValue('--fd-zoom')).toBe('1.125')
+  it('applies the interface size and the motion the settings name', async () => {
+    await renderApp({ 'app.ui-scale': 110, 'app.motion': 'less' })
+    expect(document.documentElement.style.getPropertyValue('--fd-zoom')).toBe('1.1')
     expect(document.documentElement.dataset.motion).toBe('less')
   })
 

@@ -59,7 +59,7 @@ describe('the app settings', () => {
     expect(screen.getByText('~/.config/forge/dash/prefs.json')).toBeInTheDocument()
     for (const key of [
       'theme',
-      'app.text-size',
+      'app.ui-scale',
       'app.motion',
       'app.read-only',
       'harnesses.checks',
@@ -81,12 +81,13 @@ describe('the app settings', () => {
     }
   })
 
-  it('changes the text size and the motion', async () => {
+  it('changes the interface size and the motion', async () => {
     const h = await renderSettings()
     const size = within(screen.getByRole('region', { name: 'Appearance' }))
-    expect(size.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(size.getByRole('button', { name: 'Large' }))
-    await waitFor(() => expect(h.saved.get('app.text-size')).toBe('large'))
+    expect(size.getByRole('button', { name: '90%' })).toHaveAttribute('aria-pressed', 'true')
+    expect(size.getAllByRole('button', { name: /%$/ })).toHaveLength(7)
+    fireEvent.click(size.getByRole('button', { name: '75%' }))
+    await waitFor(() => expect(h.saved.get('app.ui-scale')).toBe(75))
     fireEvent.click(size.getByRole('button', { name: 'Less' }))
     await waitFor(() => expect(h.saved.get('app.motion')).toBe('less'))
   })

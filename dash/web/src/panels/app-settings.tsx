@@ -24,7 +24,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { ago, useNow } from '@/lib/time'
-import { isMotion, isTextSize, isThemeChoice, MOTION_KEY, TEXT_SIZE_KEY, useTheme, type Motion, type TextSize } from '@/theme/theme'
+import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { SystemNotifications } from '@/workbench/Bell'
 import { useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
@@ -99,7 +99,7 @@ function Note({ children }: { children: ReactNode }) {
 
 function Appearance() {
   const [theme, setTheme] = useTheme()
-  const [textSize, setTextSize] = usePref<TextSize>(TEXT_SIZE_KEY, 'normal', isTextSize)
+  const [scale, setScale] = usePref<UIScale>(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
   const [motion, setMotion] = usePref<Motion>(MOTION_KEY, 'system', isMotion)
   return (
     <Section id="appearance">
@@ -110,11 +110,20 @@ function Appearance() {
           <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
         </ToggleGroup>
       </Row>
-      <Row label="Text size" id="set-text-size" setting={TEXT_SIZE_KEY} hint="Terminals keep their own.">
-        <ToggleGroup aria-labelledby="set-text-size" value={[textSize]} onValueChange={(value) => isTextSize(value[0]) && setTextSize(value[0])}>
-          <ToggleGroupItem value="small">Small</ToggleGroupItem>
-          <ToggleGroupItem value="normal">Normal</ToggleGroupItem>
-          <ToggleGroupItem value="large">Large</ToggleGroupItem>
+      <Row label="Interface size" id="set-ui-scale" setting={UI_SCALE_KEY} hint="Ctrl + and Ctrl − step through it, Ctrl 0 resets it. Terminals keep their own text size.">
+        <ToggleGroup
+          aria-labelledby="set-ui-scale"
+          value={[String(scale)]}
+          onValueChange={(value) => {
+            const next = Number(value[0])
+            if (isUIScale(next)) setScale(next)
+          }}
+        >
+          {UI_SCALES.map((size) => (
+            <ToggleGroupItem key={size} value={String(size)}>
+              {size}%
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
       </Row>
       <Row label="Motion" id="set-motion" setting={MOTION_KEY}>

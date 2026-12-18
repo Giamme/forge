@@ -29,6 +29,7 @@ export type Command =
   | { kind: 'new-run' }
   | { kind: 'palette' }
   | { kind: 'keys' }
+  | { kind: 'zoom'; by: -1 | 0 | 1 }
 
 const ARROWS: [string, Direction][] = [
   ['ArrowLeft', 'left'],
@@ -56,6 +57,18 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'KeyN', alt: true, shift: true }, { kind: 'new-run' }],
   [{ code: 'KeyK', ctrl: true }, { kind: 'palette' }],
   [{ code: 'Slash', key: '?' }, { kind: 'keys' }],
+  [{ code: 'Equal', ctrl: true }, { kind: 'zoom', by: 1 }],
+  [{ code: 'Minus', ctrl: true }, { kind: 'zoom', by: -1 }],
+  [{ code: 'Digit0', ctrl: true }, { kind: 'zoom', by: 0 }],
+]
+
+// ALIASES are second chords for a command, which match takes and the keys sheet does not show: Ctrl + is
+// Ctrl Shift = on many keyboards, and the number pad has its own keys.
+const ALIASES: [Chord, Command][] = [
+  [{ code: 'Equal', ctrl: true, shift: true }, { kind: 'zoom', by: 1 }],
+  [{ code: 'NumpadAdd', ctrl: true }, { kind: 'zoom', by: 1 }],
+  [{ code: 'NumpadSubtract', ctrl: true }, { kind: 'zoom', by: -1 }],
+  [{ code: 'Numpad0', ctrl: true }, { kind: 'zoom', by: 0 }],
 ]
 
 const DIRECTION_WORDS: Record<Direction, string> = { left: 'to the left', right: 'to the right', up: 'above', down: 'below' }
@@ -91,12 +104,14 @@ export function words(command: Command): string {
       return 'Search or run a command'
     case 'keys':
       return 'Show the keyboard keys'
+    case 'zoom':
+      return command.by > 0 ? 'Make the interface bigger' : command.by < 0 ? 'Make the interface smaller' : 'Interface back to its default size'
   }
 }
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'new-run', 'keys'] },
+  { title: 'The app', kinds: ['palette', 'new-run', 'keys', 'zoom'] },
   { title: 'Layouts and panels', kinds: ['layout', 'panel'] },
   { title: 'Docks', kinds: ['dock'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
@@ -134,7 +149,7 @@ function isMac(): boolean {
 // isGlobal: the commands the app keeps while a terminal has the keys. Every other key goes to the
 // terminal, Ctrl K too: shells use it (it cuts the line after the cursor).
 export function isGlobal(command: Command): boolean {
-  return command.kind !== 'palette' && command.kind !== 'keys'
+  return command.kind !== 'palette' && command.kind !== 'keys' && command.kind !== 'zoom'
 }
 
 const KEY_NAMES: Record<string, string> = {
@@ -144,6 +159,8 @@ const KEY_NAMES: Record<string, string> = {
   ArrowDown: '↓',
   PageDown: 'PgDn',
   PageUp: 'PgUp',
+  Equal: '+',
+  Minus: '−',
 }
 
 // describe writes a chord the way the tooltip shows it: "Alt Shift M", or "⌥⇧M" on a Mac.
@@ -170,7 +187,7 @@ export function shortcut(command: Command): string | undefined {
 // nothing else.
 export function match(event: KeyboardEvent): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
-  const found = KEYMAP.find(([chord]) =>
+  const found = [...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
       ? event.key === chord.key && !ctrl && !event.altKey
       : chord.code === event.code && !!chord.ctrl === ctrl && !!chord.alt === event.altKey && !!chord.shift === event.shiftKey,
