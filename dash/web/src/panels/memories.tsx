@@ -43,12 +43,14 @@ export default function MemoriesPanel() {
   return (
     <div data-slot="memories" className="flex h-full min-h-0 flex-col">
       <Bar>
-        <Choices
-          label="Memory for"
-          value={category}
-          options={(['all', 'verify', 'trap', 'finding'] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_WORD[c], count: count(c) }))}
-          onChange={setCategory}
-        />
+        {learnings.length > 0 && (
+          <Choices
+            label="Memory for"
+            value={category}
+            options={(['all', 'verify', 'trap', 'finding'] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_WORD[c], count: count(c) }))}
+            onChange={setCategory}
+          />
+        )}
         <span className="flex-1" />
         <Button size="sm" variant={adding ? 'default' : 'outline'} disabled={!onDisk} onClick={() => setAdding(!adding)}>
           Add
@@ -63,9 +65,9 @@ export default function MemoriesPanel() {
         ) : shown.length === 0 ? (
           <Say>
             {!onDisk
-              ? 'None of this project’s checkouts is on this machine any more, so forge cannot read its memory.'
+              ? 'No checkout of this project is on this machine, so its memory cannot be read.'
               : learnings.length === 0
-                ? 'forge has learned nothing here yet. A learning comes from a run: a check to run, a trap, a finding that came back.'
+                ? 'Nothing learned here yet: runs teach forge checks, traps and recurring findings.'
                 : 'Nothing in this category.'}
           </Say>
         ) : (

@@ -142,7 +142,6 @@ function Sources({
   const now = useNow(60_000)
   return (
     <Bar>
-      <span className="label-small text-muted-foreground">Source</span>
       {options.length > 1 ? (
         <Choices label="Diff source" value={kind} options={options} onChange={choose} />
       ) : (

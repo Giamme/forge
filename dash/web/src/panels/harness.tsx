@@ -147,10 +147,13 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </>
         ) : null}
         <div className="flex flex-col">
-          <KeyValue name="Newest">
-            <span className="text-body">{newestText(newest, now)}</span>
-            {newest?.source?.startsWith('https://') && <Source href={newest.source} />}
-          </KeyValue>
+          {/* Installed another way, the note above already says why there is no newest version. */}
+          {found.channel.id !== 'other' && (
+            <KeyValue name="Newest">
+              <span className="text-body">{newestText(newest, now)}</span>
+              {newest?.source?.startsWith('https://') && <Source href={newest.source} />}
+            </KeyValue>
+          )}
           <KeyValue name="Found at">
             <span className="mono-meta [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
               {shortPath(found.path)}

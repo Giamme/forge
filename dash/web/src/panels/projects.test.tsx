@@ -94,7 +94,7 @@ describe('Projects', () => {
     expect(items).toHaveLength(2)
     expect(within(items[0]).getByText('payments-api')).toBeInTheDocument()
     expect(within(items[0]).getByText('4 runs · 1 live · 2 open')).toBeInTheDocument()
-    expect(within(items[1]).getByText('1 run · folder is gone')).toBeInTheDocument()
+    expect(within(items[1]).getByText('1 run · folder gone')).toBeInTheDocument()
     const open = vi.spyOn(h.store, 'openPanel')
     fireEvent.doubleClick(within(items[1]).getByText('old-site'))
     expect(h.saved.get('projects.picked')).toBe('deadbeef')

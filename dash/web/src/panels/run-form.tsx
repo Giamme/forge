@@ -126,7 +126,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   )
 
   const repo = (
-    <Field className={compact ? 'min-w-[180px] flex-[1_1_180px]' : 'flex-[2_1_160px]'} orientation={compact ? 'horizontal' : 'vertical'}>
+    <Field className={compact ? 'w-auto flex-none' : 'flex-[2_1_160px]'} orientation={compact ? 'horizontal' : 'vertical'}>
       <FieldLabel htmlFor={`${id}-repo`}>In</FieldLabel>
       <NativeSelect id={`${id}-repo`} className="w-full" value={other ? OTHER : draft.repo} onChange={(event) => pickRepo(event.target.value)}>
         {!other && draft.repo === '' && <NativeSelectOption value="">Pick a repository</NativeSelectOption>}
@@ -154,7 +154,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   )
 
   const profileField = (
-    <Field className={compact ? 'min-w-[150px] flex-[1_1_150px]' : 'flex-[1_1_120px]'} orientation={compact ? 'horizontal' : 'vertical'}>
+    <Field className={compact ? 'w-auto flex-none' : 'flex-[1_1_120px]'} orientation={compact ? 'horizontal' : 'vertical'}>
       <FieldLabel htmlFor={`${id}-profile`}>Profile</FieldLabel>
       <NativeSelect id={`${id}-profile`} className="w-full" value={draft.profile} onChange={(event) => change({ profile: event.target.value })}>
         <NativeSelectOption value="">{defaultLabel(profiles.value, profiles.routed)}</NativeSelectOption>
