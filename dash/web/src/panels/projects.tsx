@@ -84,7 +84,15 @@ function ProjectItem({ project, now, picked, onPick, onOpen }: { project: Projec
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-strong">{project.name}</span>
           <span className="mono-meta text-muted-foreground">{project.last ? ago(now - project.last * 1000) : ''}</span>
         </span>
-        <span className={cn('pl-[17px] mono-meta', project.exists ? 'text-muted-foreground' : 'text-warn-ink')}>{projectMeta(project)}</span>
+        <span className="pl-[17px] mono-meta text-muted-foreground">
+          {projectMeta({ ...project, exists: true })}
+          {!project.exists && (
+            <>
+              {' · '}
+              <span className="text-warn-ink">folder gone</span>
+            </>
+          )}
+        </span>
       </button>
     </li>
   )

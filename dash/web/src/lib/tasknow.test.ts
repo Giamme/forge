@@ -31,6 +31,7 @@ describe('nowText', () => {
     expect(nowText(running(base), NOW)).toEqual({ text: 'Dwarf · review', detail: 'for 1m01s', quiet: undefined, tone: 'live' })
     expect(nowText(running({ ...base, last_output_at: NOW - 299 }), NOW).quiet).toBeUndefined()
     expect(nowText(running({ ...base, last_output_at: NOW - 420 }), NOW).quiet).toBe('log quiet 7 min')
+    expect(nowText(running({ ...base, last_output_at: NOW - 69_000 }), NOW).quiet).toBe('log quiet 19h10m')
     expect(nowText(running({ ...base, phase: null, phase_started: null }), NOW).text).toBe('Dwarf is thinking or writing')
   })
 

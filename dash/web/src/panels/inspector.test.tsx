@@ -78,7 +78,7 @@ describe('Inspector', () => {
     expect(attempts[1]).toHaveTextContent('Review passed')
     const steps = within(attempts[0]).getAllByText((_, el) => el?.getAttribute('data-slot') === 'step')
     expect(steps.map((s) => within(s).getAllByText(/^(Dwarf|QA)$/)[0].textContent)).toEqual(['Dwarf', 'QA'])
-    expect(steps[0]).toHaveTextContent('1,200 in · 300 cached · 800 out')
+    expect(steps[0]).toHaveTextContent('1.2k in · 300 cached · 800 out')
     expect(steps[0]).toHaveTextContent('5m00s')
     expect(steps[1]).toHaveTextContent('gpt-sol · effort clamped from xhigh')
     expect(steps[1]).toHaveTextContent('FAIL')

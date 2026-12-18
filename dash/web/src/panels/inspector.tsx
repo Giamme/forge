@@ -31,6 +31,7 @@ import { useRunModel } from '@/lib/runmap'
 import { look, taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
+import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
 
@@ -259,10 +260,18 @@ function SmallLink({ children, label, onClick }: { children: ReactNode; label?: 
   )
 }
 
+// PHASE_WORD shortens the runner's phase names for the step's one line of times.
+const PHASE_WORD: Record<string, string> = { preparation: 'prep', finalization: 'final', verification: 'verify' }
+
 function Step({ step, now, onConversation }: { step: Execution; now: number; onConversation?: () => void }) {
   const model = step.model
+  // The phases that took a second or more, longest first; all of them on hover.
   const phases = step.phases ? Object.entries(step.phases) : []
+  const timed = phases.filter(([, seconds]) => seconds >= 1).sort((a, b) => b[1] - a[1])
   const time = step.duration_s ?? (step.started && step.state === 'running' ? now - step.started : null)
+  // The model's own name, when it says more than its alias does.
+  const modelName = model?.model && model.model.toLowerCase() !== model.alias?.toLowerCase() ? model.model : null
+  const tokens = step.tokens
   return (
     <div data-slot="step" className="flex flex-col gap-0.5 rounded-small bg-module-2 px-2 py-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -273,32 +282,50 @@ function Step({ step, now, onConversation }: { step: Execution; now: number; onC
         {step.verdict && <span className={cn('label-small', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{step.verdict}</span>}
         <span className="mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
       </div>
+      {(modelName || model?.clamped) && (
+        <div className="mono-meta text-muted-foreground">
+          {modelName ?? model?.alias}
+          {model?.clamped ? ` · effort clamped from ${model.clamped}` : ''}
+        </div>
+      )}
+      {(timed.length > 0 || tokens) && (
+        <div className="flex flex-wrap gap-x-3 mono-meta text-muted-foreground">
+          {timed.length > 0 && (
+            <span title={phases.map(([phase, seconds]) => `${phase} ${duration(seconds)}`).join('\n')}>
+              {timed
+                .slice(0, 2)
+                .map(([phase, seconds]) => `${PHASE_WORD[phase] ?? phase} ${duration(seconds)}`)
+                .join(' · ')}
+              {timed.length > 2 && ` · ${timed.length - 2} more`}
+            </span>
+          )}
+          {tokens && (
+            <span
+              title={[
+                tokens.input !== null && `${tokens.input.toLocaleString()} in`,
+                tokens.cached !== null && `${tokens.cached.toLocaleString()} cached`,
+                tokens.output !== null && `${tokens.output.toLocaleString()} out`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            >
+              {[
+                tokens.input !== null && `${compact(tokens.input)} in`,
+                tokens.cached !== null && `${compact(tokens.cached)} cached`,
+                tokens.output !== null && `${compact(tokens.output)} out`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
+        </div>
+      )}
       {onConversation && (
         <span>
           <SmallLink onClick={onConversation} label={`Conversation of attempt ${step.attempt ?? '?'}'s ${step.role === 'qa' ? 'reviewer' : 'dwarf'}`}>
             Conversation
           </SmallLink>
         </span>
-      )}
-      {(model?.model || model?.clamped) && (
-        <div className="mono-meta text-muted-foreground">
-          {model?.model}
-          {model?.clamped ? ` · effort clamped from ${model.clamped}` : ''}
-        </div>
-      )}
-      {phases.length > 0 && (
-        <div className="mono-meta text-muted-foreground">{phases.map(([phase, seconds]) => `${phase} ${duration(seconds)}`).join(' · ')}</div>
-      )}
-      {step.tokens && (
-        <div className="mono-meta text-muted-foreground">
-          {[
-            step.tokens.input !== null && `${step.tokens.input.toLocaleString()} in`,
-            step.tokens.cached !== null && `${step.tokens.cached.toLocaleString()} cached`,
-            step.tokens.output !== null && `${step.tokens.output.toLocaleString()} out`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
       )}
       {(step.exit_code !== null && step.exit_code !== 0) || step.timed_out || step.infra_class ? (
         <div className="label-small text-alert-ink">

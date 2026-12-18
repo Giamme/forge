@@ -220,8 +220,9 @@ describe('Model', () => {
     expect(open).toHaveBeenCalledWith('every-run')
   })
 
-  it('asks for a pick when none is made', async () => {
+  it('shows the top of the board when no model is picked', async () => {
     await renderPanel(<ModelPanel />, { routes })
-    expect(await screen.findByText('Pick a model in Models or Reviewers: what it did shows here.')).toBeInTheDocument()
+    await screen.findByText('By difficulty')
+    expect(screen.queryByText('Pick a model in Models or Reviewers: what it did shows here.')).not.toBeInTheDocument()
   })
 })

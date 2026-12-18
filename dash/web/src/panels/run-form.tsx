@@ -294,7 +294,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
         <FieldError>{problem}</FieldError>
         <div className="flex items-center gap-2">
           {submit}
-          <span className="mono-meta text-muted-foreground">Only the planner is called.</span>
+          <span className="text-body text-muted-foreground">Only the planner is called.</span>
         </div>
       </div>
     </form>

@@ -3,7 +3,7 @@
 // forge-ui's (checksview.js), so the two read the same.
 import type { Task } from './forge'
 import { INFRA_CAUSES, taskLook } from './status'
-import { duration } from './time'
+import { duration, span } from './time'
 
 const QUIET = 300 // seconds of silence before a log is flagged
 const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'Reviewer', task: 'Task', solo: 'Run' }
@@ -32,7 +32,7 @@ export function nowText(task: Task, now: number): NowText {
   if (n) {
     const who = ROLE[n.role ?? ''] ?? (n.role || 'Task')
     const silent = n.last_output_at ? now - n.last_output_at : null
-    const quiet = silent !== null && silent > QUIET ? `log quiet ${Math.floor(silent / 60)} min` : undefined
+    const quiet = silent !== null && silent > QUIET ? `log quiet ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
     const call = n.call
     if (call) {
       const what = firstLine(call.command) || call.tool || call.kind

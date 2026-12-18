@@ -34,6 +34,7 @@ export interface DataGridProps<T extends object> {
 }
 
 const domId = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_')
+const GROW_MIN = 160 // a grow column's narrowest, when it names no minSize
 
 export function DataGrid<T extends object>({
   table,
@@ -70,6 +71,10 @@ export function DataGrid<T extends object>({
   const rowDomId = (id: string) => `${base}-row-${domId(id)}`
   // The columns' look, for the rows' memo: a row re-renders when its data, its selection or these change.
   const layout = columns.map((c) => `${c.id}:${c.getSize()}`).join(',')
+  // A column marked grow fills what the others leave, so a narrow panel shows every column; once the
+  // user drags its edge it keeps that width like any other.
+  const sized = table.state.columnSizing
+  const grow = columns.find((c) => c.columnDef.meta?.grow && sized[c.id] === undefined)
 
   // Keep the selected row in view when the keyboard moves it or a sort moves it away.
   const [keyed, setKeyed] = useState(0)
@@ -146,11 +151,11 @@ export function DataGrid<T extends object>({
           tabIndex={0}
           onKeyDown={onKeyDown}
           className="w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
-          style={{ minWidth: table.getTotalSize() }}
+          style={{ minWidth: grow ? table.getTotalSize() - grow.getSize() + (grow.columnDef.minSize ?? GROW_MIN) : table.getTotalSize() }}
         >
           <colgroup>
             {columns.map((column) => (
-              <col key={column.id} style={{ width: column.getSize() }} />
+              <col key={column.id} style={column === grow ? undefined : { width: column.getSize() }} />
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-module">
@@ -278,7 +283,7 @@ const GridRow = memo(function GridRow<T extends object>({ row, id, rowIndex, sel
           <td
             key={cell.id}
             role="gridcell"
-            className={cn('px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right', meta?.cellClassName)}
+            className={cn('overflow-hidden px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right', meta?.cellClassName)}
           >
             {i === 0 && tree ? (
               <span className="flex items-start gap-1" style={{ paddingLeft: row.depth * 16 }}>

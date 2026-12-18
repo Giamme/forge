@@ -152,7 +152,6 @@ function Scheduler({ controls, run, change }: { controls: Controls; run: RunDeta
           Stop now
         </Button>
       </div>
-      {!live && <Why>Drain, Stop and Stop now act on a live run: no scheduler runs this plan now.</Why>}
     </section>
   )
 }
@@ -368,7 +367,7 @@ function NotStarted({ controls, run, change }: { controls: Controls; run: RunDet
                         <Specs specs={tier.qa} />
                       </TableCell>
                       <TableCell>
-                        <span className="mono-meta text-ink">{tier.pending ? names.join(', ') || 'none' : '—'}</span>
+                        {tier.pending ? <span className="mono-meta text-ink">{names.join(', ') || 'none'}</span> : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button

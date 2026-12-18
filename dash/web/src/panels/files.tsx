@@ -95,6 +95,8 @@ function RunFiles({ run }: { run: RunDetail }) {
         <ul aria-label="Files the run touched" className="m-0 min-h-0 flex-1 list-none overflow-auto p-0">
           {rows.map((row) => {
             const step = level(measure(row), max)
+            // When every file counts the same, the meter says nothing: it stays out.
+            const even = rows.every((other) => measure(other) === measure(rows[0]))
             return (
               <li key={row.path}>
                 <button
@@ -104,11 +106,13 @@ function RunFiles({ run }: { run: RunDetail }) {
                   className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 border-0 border-b border-rule bg-transparent px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
                 >
                   <span className="min-w-0 flex-[1_1_160px] font-mono text-[12.5px] [overflow-wrap:anywhere] text-ink">{row.path}</span>
-                  <span role="img" aria-label={`${unit}: ${step} of 4`} className="inline-flex flex-none gap-0.5">
-                    {[1, 2, 3, 4].map((i) => (
-                      <span key={i} className={cn('h-2 w-3.5 rounded-[1.5px]', i <= step ? 'bg-plate' : 'bg-rule')} />
-                    ))}
-                  </span>
+                  {!even && (
+                    <span role="img" aria-label={`${unit}: ${step} of 4`} className="inline-flex flex-none gap-0.5">
+                      {[1, 2, 3, 4].map((i) => (
+                        <span key={i} className={cn('h-1.5 w-3 rounded-[1.5px]', i <= step ? 'bg-ink-2' : 'bg-rule-2')} />
+                      ))}
+                    </span>
+                  )}
                   <span className="w-[132px] flex-none mono-meta whitespace-nowrap text-muted-foreground">
                     {plural(row.tasks, 'task')} · {plural(row.tries, 'try', 'tries')}
                   </span>

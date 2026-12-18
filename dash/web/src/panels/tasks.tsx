@@ -109,9 +109,9 @@ function taskColumns(summaries: boolean): GridColumn<TaskRow>[] {
       accessorFn: (row) => row.task?.id ?? row.node?.task ?? row.id,
       cell: ({ row }) => <TaskCell row={row.original} summaries={summaries} />,
       size: 300,
-      minSize: 140,
+      minSize: 160,
       enableHiding: false,
-      meta: { filter: 'text' },
+      meta: { filter: 'text', grow: true },
     },
     {
       id: 'status',

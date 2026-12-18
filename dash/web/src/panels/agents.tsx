@@ -105,7 +105,7 @@ function Group({
   return (
     <section aria-label={title}>
       <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h3>
-      {agents.length === 0 && empty && <p className="m-0 px-3 pb-2 mono-meta text-muted-foreground">{empty}</p>}
+      {agents.length === 0 && empty && <p className="m-0 px-3 pb-2 text-body text-muted-foreground">{empty}</p>}
       <ul className="m-0 list-none p-0">
         {agents.map((agent) => {
           const key = agentKey(agent)

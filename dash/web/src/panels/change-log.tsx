@@ -16,7 +16,7 @@ export default function ChangeLogPanel() {
       <ControlsGate data={data}>
         {(controls) =>
           controls.log.length === 0 ? (
-            <Note>No change yet. Each change made here, in forge-ui or with forge control shows here, with who made it.</Note>
+            <Note>No change yet. Changes made here, in forge-ui or with forge control show here, with who made them.</Note>
           ) : (
             <ol aria-label="Changes, newest first" className="m-0 list-none py-1.5 pl-0">
               {controls.log.map((entry, index) => {

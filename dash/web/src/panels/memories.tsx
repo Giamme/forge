@@ -42,20 +42,22 @@ export default function MemoriesPanel() {
 
   return (
     <div data-slot="memories" className="flex h-full min-h-0 flex-col">
-      <Bar>
-        {learnings.length > 0 && (
-          <Choices
-            label="Memory for"
-            value={category}
-            options={(['all', 'verify', 'trap', 'finding'] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_WORD[c], count: count(c) }))}
-            onChange={setCategory}
-          />
-        )}
-        <span className="flex-1" />
-        <Button size="sm" variant={adding ? 'default' : 'outline'} disabled={!onDisk} onClick={() => setAdding(!adding)}>
-          Add
-        </Button>
-      </Bar>
+      {(onDisk || learnings.length > 0) && (
+        <Bar>
+          {learnings.length > 0 && (
+            <Choices
+              label="Memory for"
+              value={category}
+              options={(['all', 'verify', 'trap', 'finding'] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_WORD[c], count: count(c) }))}
+              onChange={setCategory}
+            />
+          )}
+          <span className="flex-1" />
+          <Button size="sm" variant={adding ? 'default' : 'outline'} disabled={!onDisk} onClick={() => setAdding(!adding)}>
+            Add
+          </Button>
+        </Bar>
+      )}
       {adding && <AddForm project={id} onDone={() => (setAdding(false), changed())} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {!memories.value ? (

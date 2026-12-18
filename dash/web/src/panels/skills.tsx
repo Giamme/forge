@@ -150,6 +150,8 @@ function skillColumns(
       header: 'Skill',
       accessorFn: (row) => row.name,
       size: 260,
+      minSize: 160,
+      meta: { grow: true },
       enableHiding: false,
       cell: ({ row }) => {
         const e = row.original

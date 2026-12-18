@@ -171,7 +171,18 @@ export default function WorktreesPanel() {
           label="Worktrees"
           selected={picked}
           onSelect={setPicked}
-          empty={<Say>{filter.show === 'disk' ? 'No worktree of forge is on disk here.' : 'forge knows no worktree here.'}</Say>}
+          empty={
+            filter.show === 'disk' && inRepo.length > 0 ? (
+              <Say>
+                None is on disk now.{' '}
+                <Button variant="link" size="sm" className="underline" onClick={() => filter.setShow('all')}>
+                  Show all {inRepo.length}
+                </Button>
+              </Say>
+            ) : (
+              <Say>{filter.show === 'disk' ? 'No worktree of forge is on disk here.' : 'forge knows no worktree here.'}</Say>
+            )
+          }
         />
       </div>
       {chosen.length > 0 ? (
@@ -254,6 +265,8 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       header: 'Worktree',
       accessorFn: (row) => view.shortPath(row.path),
       size: 300,
+      minSize: 180,
+      meta: { grow: true },
       enableHiding: false,
       cell: ({ row }) => {
         const w = row.original

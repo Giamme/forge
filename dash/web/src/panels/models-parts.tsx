@@ -46,12 +46,12 @@ export function Split({ pass, fail, other }: { pass: number; fail: number; other
   const total = pass + fail + other
   if (!total) return <span className="mono-meta text-muted-foreground">No verdicts</span>
   return (
-    <span className="flex items-center gap-2">
-      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[90px] flex-none overflow-hidden rounded-[2px] bg-rule">
+    <span className="flex min-w-0 items-center gap-2 overflow-hidden" title={`${pass} pass · ${fail} fail${other ? ` · ${other} other` : ''}`}>
+      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[60px] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
       <span className="mono-value text-ink">{pass}</span>
-      <span className="mono-meta whitespace-nowrap text-muted-foreground">
+      <span className="truncate mono-meta whitespace-nowrap text-muted-foreground">
         pass · {fail} fail{other ? ` · ${other} other` : ''}
       </span>
     </span>

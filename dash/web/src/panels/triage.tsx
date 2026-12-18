@@ -44,11 +44,16 @@ export default function TriagePanel() {
   const proposals = triage.value?.proposals?.proposals ?? []
   const number = String(state?.triage ?? triage.value?.proposals?.triage ?? '')
 
+  // forge answers 404 when the project has no checkout on this machine (or none it can find): a state,
+  // not a failure, and no triage can start there.
+  const away = triage.error === 'not found' || triage.error === 'no checkout'
   return (
     <div data-slot="triage" className="flex h-full min-h-0 flex-col">
-      <Start project={id} disabled={live} onStarted={changed} />
+      {!away && <Start project={id} disabled={live} onStarted={changed} />}
       <div className="min-h-0 flex-1 overflow-auto">
-        {!triage.value ? (
+        {away ? (
+          <Say>No checkout of this project is on this machine, so it cannot be triaged here.</Say>
+        ) : !triage.value ? (
           <Say busy={triage.loading} alert={!!triage.error}>
             {triage.error ? `forge could not read the triage: ${triage.error}.` : 'Reading the triage.'}
           </Say>

@@ -40,6 +40,7 @@ export interface GridColumnMeta {
   align?: 'start' | 'end'
   cellClassName?: string
   filter?: 'text' | 'select' // a field for it in the filter row
+  grow?: boolean // takes the width the others leave, down to its minSize, until the user sizes it
 }
 
 export const gridFeatures = tableFeatures({

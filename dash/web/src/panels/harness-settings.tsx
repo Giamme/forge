@@ -21,8 +21,7 @@ export default function HarnessSettingsPanel(_props: PanelProps) {
           <ToggleGroupItem value="off">Only on Check now</ToggleGroupItem>
         </ToggleGroup>
         <p className="m-0 text-body text-ink-2">
-          The app asks the channel each installed harness came from (npm, Homebrew, GitHub) for its newest version. It sends the package's name and
-          nothing else, and asks nothing about a harness you do not have.
+          Asks each installed harness's channel (npm, Homebrew, GitHub) for its newest version, sending only the package name.
         </p>
       </section>
       <section className="flex flex-col gap-1.5" aria-labelledby="harness-updates">
@@ -41,9 +40,9 @@ export default function HarnessSettingsPanel(_props: PanelProps) {
         </ToggleGroup>
         <p className="m-0 text-body text-ink-2">
           {updates === 'idle'
-            ? 'A newer version installs by itself once no terminal session and no forge agent uses its harness, through the channel it came from. The history keeps each one.'
-            : 'An update runs only from its Update key, and waits while anything uses the harness.'}
-          {readOnly && ' The app is read-only: it installs nothing.'}
+            ? 'Installs a newer version once nothing uses the harness. History keeps each one.'
+            : 'Updates run only from their Update key.'}
+          {readOnly && ' Read-only: nothing installs.'}
         </p>
       </section>
     </div>

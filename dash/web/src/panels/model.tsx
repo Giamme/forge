@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useRuns } from '@/lib/live'
 import {
   afterMisses,
+  compact,
   DIFFICULTIES,
   DIFFICULTY_WORD,
   effortsOf,
@@ -27,28 +28,32 @@ export default function ModelPanel() {
   const [facts] = useModelFacts()
   const runs = useRuns()
   const [saved] = useModelFilter()
-  const [alias] = usePickedModel()
+  const [picked] = usePickedModel()
   const [runFilter, setRunFilter] = useRunFilter()
   const commands = useCommands()
   const now = useNow(3_600_000) / 1000
   const runList = runs.value?.runs
   const view = useMemo(() => {
-    if (!stats || !facts.value || !alias) return null
+    if (!stats || !facts.value) return null
     const filter = filterOf(saved, stats)
     const lead = stats.leaderboard(facts.value, filter, now, runList)
+    // Nothing picked yet: show the top of the board rather than an empty panel.
+    const alias = picked || lead.implementers[0]?.alias || lead.reviewers[0]?.alias
+    if (!alias) return null
     const recommended = (facts.value.recommended ?? null) as { dwarf?: Record<string, unknown> } | null
     return {
+      alias,
       implementer: lead.implementers.find((r) => r.alias === alias) ?? null,
       reviewer: lead.reviewers.find((r) => r.alias === alias) ?? null,
       tiers: DIFFICULTIES.map((d) => ({ d, row: lead.byDifficulty[d].find((r) => r.alias === alias) ?? null, built: recommended?.dwarf?.[d] })),
       after: afterMisses(facts.value, stats, filter, now, alias),
       efforts: effortsOf(facts.value, alias),
     }
-  }, [stats, facts.value, saved, now, runList, alias])
+  }, [stats, facts.value, saved, now, runList, picked])
 
   if (!stats || !facts.value) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
-  if (!alias || !view) return <Say>Pick a model in Models or Reviewers: what it did shows here.</Say>
-  const { implementer, reviewer, tiers, after, efforts } = view
+  if (!view) return <Say>Pick a model in Models or Reviewers: what it did shows here.</Say>
+  const { alias, implementer, reviewer, tiers, after, efforts } = view
 
   return (
     <div data-slot="model" className="flex h-full min-h-0 flex-col overflow-auto">
@@ -88,7 +93,7 @@ export default function ModelPanel() {
             <Line name="Median wall time" value={duration(implementer.medianDurationS)} />
             <Line
               name="Tokens in · out"
-              value={implementer.tokens.attempts ? `${implementer.tokens.input.toLocaleString()} · ${implementer.tokens.output.toLocaleString()}` : '—'}
+              value={implementer.tokens.attempts ? `${compact(implementer.tokens.input)} · ${compact(implementer.tokens.output)}` : '—'}
             />
           </Section>
         </>
@@ -133,10 +138,10 @@ function Line({ name, sub, count, value }: { name: string; sub?: string; count?:
     <div className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-ink">{name}</span>
-        {sub && <span className="truncate mono-meta text-muted-foreground">{sub}</span>}
+        {sub && <span className="mono-meta [overflow-wrap:anywhere] text-muted-foreground">{sub}</span>}
       </span>
-      {count && <span className="mono-meta text-muted-foreground">{count}</span>}
-      <span className="w-12 text-right mono-value text-ink-strong">{value}</span>
+      {count && <span className="whitespace-nowrap mono-meta text-muted-foreground">{count}</span>}
+      <span className="min-w-12 whitespace-nowrap text-right mono-value text-ink-strong">{value}</span>
     </div>
   )
 }

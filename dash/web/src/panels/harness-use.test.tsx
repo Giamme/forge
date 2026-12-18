@@ -104,6 +104,6 @@ describe('Update settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'When no session uses it' }))
     expect(m.saved.get('harnesses.checks')).toBe('off')
     expect(m.saved.get('harnesses.updates')).toBe('idle')
-    expect(screen.getByText(/A newer version installs by itself once no terminal session/)).toBeInTheDocument()
+    expect(screen.getByText(/Installs a newer version once nothing uses the harness/)).toBeInTheDocument()
   })
 })

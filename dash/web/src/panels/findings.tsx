@@ -204,6 +204,7 @@ function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: b
       accessorFn: sevNumber,
       size: 420,
       minSize: 200,
+      meta: { grow: true },
       enableHiding: false,
       sortDescFirst: false,
       cell: ({ row }) => {

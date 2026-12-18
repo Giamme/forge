@@ -108,7 +108,7 @@ describe('Controls', () => {
     expect(screen.getByRole('button', { name: 'Drain' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Stop now' })).toBeDisabled()
-    expect(screen.getByText(/act on a live run: no scheduler runs this plan now/)).toBeInTheDocument()
+    expect(screen.getByText('no scheduler runs this plan')).toBeInTheDocument() // the state line says why, once
     expect(screen.getByLabelText('Retry budget')).toBeDisabled()
     expect(screen.getByLabelText('At once')).toBeDisabled()
     expect(screen.getByLabelText('Timeout')).toBeEnabled()

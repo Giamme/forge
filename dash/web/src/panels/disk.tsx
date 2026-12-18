@@ -110,6 +110,8 @@ function Report({
   const canGo = new Map<string, number>()
   for (const run of data.runs) if (run.repo) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
   const runs = [...data.runs].sort((a, b) => b.total - a.total).slice(0, 8)
+  const anyCompact = top.some((g) => g.repo && byRoot.has(g.repo) && (canGo.get(g.repo) ?? 0) > 0)
+  const anyReclaim = runs.some((run) => run.reclaimable > 0)
   const scrollFocus = useScrollFocus<HTMLDivElement>()
   const home = view.homeParts(data.data_home)
   return (
@@ -167,9 +169,9 @@ function Report({
                       >
                         Compact
                       </Button>
-                    ) : (
+                    ) : anyCompact ? (
                       <span className="w-[68px]" />
-                    )}
+                    ) : null}
                   </li>
                 )
               })}
@@ -189,9 +191,11 @@ function Report({
                     <span className="mono-meta text-muted-foreground"> · {view.repoName(run.repo)}</span>
                   </span>
                   <span className="font-mono text-[12px] text-ink-strong">{view.humanBytes(run.total)}</span>
-                  <span className="w-[86px] text-right mono-meta text-muted-foreground">
-                    {run.reclaimable > 0 ? `${view.humanBytes(run.reclaimable)} can go` : '—'}
-                  </span>
+                  {anyReclaim && (
+                    <span className="w-[86px] text-right mono-meta text-muted-foreground">
+                      {run.reclaimable > 0 ? `${view.humanBytes(run.reclaimable)} can go` : ''}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

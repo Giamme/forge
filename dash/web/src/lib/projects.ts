@@ -175,11 +175,11 @@ export function usePickedProject(list: ProjectRow[] | undefined): [string | null
   return [newest?.id ?? null, setPicked]
 }
 
-// projectMeta is a project's line under its name: "3 runs · 1 live · 13 open · folder gone".
+// projectMeta is a project's line under its name: "3 runs · 1 live · 13 open findings · folder gone".
 export function projectMeta(p: ProjectRow): string {
   const bits = [`${p.runs} ${p.runs === 1 ? 'run' : 'runs'}`]
   if (p.live > 0) bits.push(`${p.live} live`)
-  if (p.open_findings) bits.push(`${p.open_findings} open`)
+  if (p.open_findings) bits.push(`${p.open_findings} open ${p.open_findings === 1 ? 'finding' : 'findings'}`)
   if (!p.exists) bits.push('folder gone')
   return bits.join(' · ')
 }

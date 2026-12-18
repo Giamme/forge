@@ -546,7 +546,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
   const text = event.text ?? ''
   switch (kind) {
     case 'gap':
-      return { label: '…', tone: 'muted', body: <span className="mono-meta text-muted-foreground">{(event.count ?? 0).toLocaleString('en-US')} events left out: the log is too long to show whole.</span> }
+      return { label: '…', tone: 'muted', body: <span className="text-body text-muted-foreground">{(event.count ?? 0).toLocaleString('en-US')} events left out: the log is too long to show whole.</span> }
     case 'prompt':
       return {
         label: 'Task',
