@@ -298,6 +298,7 @@ try {
   // --- A terminal: open it, type, read the answer. ---
   step('opening a terminal')
   await page.getByRole('button', { name: 'Terminals layout' }).click()
+  await page.getByRole('button', { name: 'Open a harness or a shell in a folder' }).first().click()
   await page.getByRole('form', { name: 'Open a terminal' }).getByRole('button', { name: 'Open' }).click()
   const screen = page.locator('.xterm').first()
   await screen.waitFor()

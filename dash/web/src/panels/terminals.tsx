@@ -248,7 +248,7 @@ export default function TerminalsPanel(_props: PanelProps) {
                   type="button"
                   aria-label={`Close ${session.title}`}
                   title="Close: ends the terminal and what runs in it"
-                  className="mr-0.5 grid size-6 cursor-pointer place-items-center rounded-small text-muted-foreground outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
+                  className="mr-0.5 grid size-key-small cursor-pointer place-items-center rounded-small text-muted-foreground outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
                   onClick={() => end(session.id)}
                 >
                   <Icon name="close" size={12} />
@@ -265,7 +265,7 @@ export default function TerminalsPanel(_props: PanelProps) {
         {!readOnly && (
           <Popover open={launching} onOpenChange={setLaunching}>
             <Tip label="Open a harness or a shell in a folder">
-              <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Open a harness or a shell in a folder" className="-ml-1 w-4" />}>
+              <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Open a harness or a shell in a folder" />}>
                 <Icon name="chev-d" size={12} />
               </PopoverTrigger>
             </Tip>

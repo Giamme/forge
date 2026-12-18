@@ -271,7 +271,7 @@ function Terminals() {
         </NativeSelect>
       </Row>
       <Row label="Screen readers" id="set-screen-reader" setting={SCREEN_READER_KEY}>
-        <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
           <input
             type="checkbox"
             aria-describedby="set-screen-reader"
@@ -299,9 +299,9 @@ function Notifications() {
           <Kind key={kind.id} id={kind.id} on={kind.on} />
         ))}
       </ul>
-      <div className="flex flex-wrap items-start gap-x-3">
+      <div className="group/row flex flex-wrap items-start gap-x-3">
         <SystemNotifications />
-        <code className="ml-auto mono-meta text-muted-foreground">{SYSTEM_KEY}</code>
+        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{SYSTEM_KEY}</code>
       </div>
     </Section>
   )
@@ -311,12 +311,12 @@ function Notifications() {
 function Kind({ id, on }: { id: string; on: boolean }) {
   const [value, setValue] = usePref(kindKey(id), on, isBool)
   return (
-    <li className="flex flex-wrap items-center gap-x-3">
-      <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+    <li className="group/row flex flex-wrap items-center gap-x-3">
+      <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
         <input type="checkbox" className="m-0 accent-route" checked={value} onChange={(event) => setValue(event.target.checked)} />
         {KIND_LABELS[id] ?? id}
       </label>
-      <code className="ml-auto mono-meta text-muted-foreground">{kindKey(id)}</code>
+      <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{kindKey(id)}</code>
     </li>
   )
 }
@@ -327,19 +327,19 @@ function Layouts() {
   const [locked] = usePref('layouts.locked', false, isBool)
   return (
     <Section id="layouts">
-      <div className="flex flex-wrap items-center gap-x-3">
-        <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+      <div className="group/row flex flex-wrap items-center gap-x-3">
+        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
           <input type="checkbox" className="m-0 accent-route" checked={perProject} onChange={(event) => store.setPerProject(event.target.checked)} />
           One layout per project: a run opens in the layout last used for its repository
         </label>
-        <code className="ml-auto mono-meta text-muted-foreground">layouts.perProject</code>
+        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">layouts.perProject</code>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+      <div className="group/row flex flex-wrap items-center gap-x-3">
+        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
           <input type="checkbox" className="m-0 accent-route" checked={locked} onChange={(event) => store.setLocked(event.target.checked)} />
           Lock the panels where they are: no dragging, no resizing
         </label>
-        <code className="ml-auto mono-meta text-muted-foreground">layouts.locked</code>
+        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">layouts.locked</code>
       </div>
     </Section>
   )

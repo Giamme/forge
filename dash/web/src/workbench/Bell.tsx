@@ -140,7 +140,7 @@ export function SystemNotifications() {
   const systemOn = system && permission === 'granted'
   return (
     <div className="flex flex-col gap-1">
-      <label className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+      <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
         <input
           type="checkbox"
           className="m-0 accent-route"
