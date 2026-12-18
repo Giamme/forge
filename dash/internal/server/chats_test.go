@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,8 +44,11 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 		return response.StatusCode, answer
 	}
 	key := chats.Key(dir)
+	// An absolute path on every system ("/src/shop" is not one on Windows).
+	repo, _ := filepath.Abs(filepath.Join("testdata", "shop"))
+	repoJSON, _ := json.Marshal(repo)
 
-	if status, answer := call("POST", "/app/chats", `{"repo":"/src/shop","model":"sol","text":"Add limits."}`); status != 200 || answer["state"] != "replying" || answer["key"] != key {
+	if status, answer := call("POST", "/app/chats", `{"repo":`+string(repoJSON)+`,"model":"sol","text":"Add limits."}`); status != 200 || answer["state"] != "replying" || answer["key"] != key {
 		t.Fatalf("new: %d %v", status, answer)
 	}
 	if status, answer := call("POST", "/app/chats", `{"repo":"shop","model":"sol"}`); status != 400 || answer["error"] != "invalid" {
@@ -63,7 +67,7 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 	if status, _ := call("POST", "/app/chats/"+key+"/stop", "{}"); status != 200 {
 		t.Fatalf("stop while read-only: %d", status)
 	}
-	for _, want := range []string{"new --repo /src/shop --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "stop " + dir + " <"} {
+	for _, want := range []string{"new --repo " + repo + " --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "stop " + dir + " <"} {
 		found := false
 		for _, line := range ran {
 			found = found || line == want

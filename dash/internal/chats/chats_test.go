@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,9 @@ func newFake(answer func(args []string) (string, string, int)) (*Manager, *fakeF
 
 const dir = "/data/forge/chats/shop-1"
 
+// repo is an absolute path on every system (a bare repo is not one on Windows).
+var repo, _ = filepath.Abs(filepath.Join("testdata", "shop"))
+
 func chatJSON(state string) string {
 	return `{"chat_dir":"` + dir + `","state":"` + state + `","messages":[]}`
 }
@@ -50,7 +54,7 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 		}
 		return "", "unexpected", 2
 	})
-	out, err := m.New(context.Background(), "/src/shop", "sol", "Add limits.")
+	out, err := m.New(context.Background(), repo, "sol", "Add limits.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +64,7 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 		t.Fatalf("answer %v", body)
 	}
 	want := [][]string{
-		{"run", "chat", "new", "--repo", "/src/shop", "--model", "sol"},
+		{"run", "chat", "new", "--repo", repo, "--model", "sol"},
 		{"run", "chat", "say", dir, "--text-file", "-", "--detach"},
 	}
 	if len(fake.calls) != 2 || strings.Join(fake.calls[0], " ") != strings.Join(want[0], " ") ||
@@ -81,9 +85,9 @@ func TestRequestsAreCheckedBeforeForgeRuns(t *testing.T) {
 	var bad *Invalid
 	for name, err := range map[string]error{
 		"relative repo": func() error { _, err := m.New(ctx, "shop", "sol", ""); return err }(),
-		"no model":      func() error { _, err := m.New(ctx, "/src/shop", "", ""); return err }(),
-		"bad model":     func() error { _, err := m.New(ctx, "/src/shop", "sol; rm -rf /", ""); return err }(),
-		"long text":     func() error { _, err := m.New(ctx, "/src/shop", "sol", strings.Repeat("x", MaxText+1)); return err }(),
+		"no model":      func() error { _, err := m.New(ctx, repo, "", ""); return err }(),
+		"bad model":     func() error { _, err := m.New(ctx, repo, "sol; rm -rf /", ""); return err }(),
+		"long text":     func() error { _, err := m.New(ctx, repo, "sol", strings.Repeat("x", MaxText+1)); return err }(),
 	} {
 		if !errors.As(err, &bad) {
 			t.Errorf("%s: %v", name, err)
