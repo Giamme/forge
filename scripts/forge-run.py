@@ -5,6 +5,7 @@ usage: forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--detach] 
        forge run show PLAN_DIR [--log-lines N] [--planner-events N]
        forge run start PLAN_DIR [run flags...]
        forge run discard PLAN_DIR
+       forge run chat new|say|goal|show|stop|list|rm ...   (forge run chat --help)
 
 plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>) and plans in it
          with `forge-parallel.sh auto`, without --approved: the planner is the only model called, and auto
@@ -24,6 +25,8 @@ start    Starts the run of a plan that waits for approval, detached: `forge-para
          and exits 0 once the run is started.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
          when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
+chat     Talks the run over with a model you choose before planning it (read-only in the repository), then
+         drafts the goal for plan from the talk: see `forge run chat --help` (scripts/forge_chat.py).
 
 Each command prints one JSON object on stdout (plan without --detach: once auto has ended):
   plan_dir, state, repo, goal (the request's first line), made (epoch seconds, when plan made it), and:
@@ -469,8 +472,11 @@ def main(argv=None) -> int:
         print(__doc__.strip())
         return 0
     command, rest = argv[0], argv[1:]
+    if command == 'chat':
+        import forge_chat
+        return forge_chat.main(rest)
     if command not in COMMANDS:
-        print(f'forge run: unknown command: {command} (plan, show, start, discard)', file=sys.stderr)
+        print(f'forge run: unknown command: {command} (plan, show, start, discard, chat)', file=sys.stderr)
         return 2
     if rest[:1] in (['-h'], ['--help']) and command != 'show':
         print(__doc__.strip())

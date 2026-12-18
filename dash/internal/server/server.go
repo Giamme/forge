@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/browser"
+	"github.com/Giamme/forge/dash/internal/chats"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
 	"github.com/Giamme/forge/dash/internal/harness"
@@ -78,6 +79,9 @@ type Options struct {
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
+	// Chats serves /app/chats (chats.go): the planning chat of Start a run; changes go out on the
+	// "chats" topic.
+	Chats *chats.Manager
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
@@ -189,6 +193,15 @@ func New(opts Options) *Server {
 	if opts.Plans != nil {
 		s.mux.HandleFunc("GET /app/plans", s.listPlans)
 		s.mux.HandleFunc("GET /app/plans/{key}", s.showPlan)
+	}
+	if opts.Chats != nil {
+		s.mux.HandleFunc("GET /app/chats", s.listChats)
+		s.mux.HandleFunc("GET /app/chats/{key}", s.showChat)
+		s.mux.HandleFunc("POST /app/chats", s.chatAction("new"))
+		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
+		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
+		s.mux.HandleFunc("POST /app/chats/{key}/stop", s.chatAction("stop"))
+		s.mux.HandleFunc("DELETE /app/chats/{key}", s.chatAction("rm"))
 	}
 	if opts.Layouts != nil {
 		s.mux.HandleFunc("GET /app/layouts", s.listLayouts)

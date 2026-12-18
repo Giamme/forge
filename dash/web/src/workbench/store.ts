@@ -545,6 +545,12 @@ export class WorkbenchStore {
     this.switchLayout('new-run')
   }
 
+  // openChat shows a planning chat on the Chat screen; null, a new one.
+  openChat(key: string | null) {
+    this.selection.pickChat(key)
+    this.switchLayout('chat')
+  }
+
   toggleDock(side: DockSide) {
     const api = this.api
     if (!api) return

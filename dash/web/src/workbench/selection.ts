@@ -37,6 +37,7 @@ export interface ConvoPick {
 
 const KEY = 'selection'
 const PLAN_KEY = 'newrun.plan'
+const CHAT_KEY = 'newrun.chat'
 const DIFF_KEY = 'diff'
 const CONVO_KEY = 'conversation'
 
@@ -62,6 +63,7 @@ function parse(value: unknown): Picked {
 export class Selection {
   private picked: Picked
   private plan: string | null
+  private chat: string | null
   private diff: DiffPick | null
   private convo: ConvoPick | null
   private readonly prefs: PrefsStore | null
@@ -72,6 +74,8 @@ export class Selection {
     this.picked = parse(prefs?.get(KEY))
     const plan = prefs?.get(PLAN_KEY)
     this.plan = typeof plan === 'string' ? plan : null
+    const chat = prefs?.get(CHAT_KEY)
+    this.chat = typeof chat === 'string' ? chat : null
     this.diff = parseDiff(prefs?.get(DIFF_KEY))
     this.convo = parseConvo(prefs?.get(CONVO_KEY), this.picked)
   }
@@ -85,6 +89,16 @@ export class Selection {
     if (plan === this.plan) return
     this.plan = plan
     void this.prefs?.set(PLAN_KEY, plan)
+    this.notify()
+  }
+
+  // getChat is the planning chat the Chat panel shows, or null for a new one.
+  getChat = (): string | null => this.chat
+
+  pickChat(chat: string | null) {
+    if (chat === this.chat) return
+    this.chat = chat
+    void this.prefs?.set(CHAT_KEY, chat)
     this.notify()
   }
 

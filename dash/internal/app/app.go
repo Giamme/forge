@@ -192,6 +192,9 @@ func Run(ctx context.Context, cfg Config) error {
 	// New run: the plans the app started, which forge plans in the background.
 	planned := planManager(found, stateDir, hub, fetch)
 
+	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
+	talks := chatManager(found, hub)
+
 	// Every change the app makes is a command the user saw first.
 	var commandLog *command.Log
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked)
@@ -242,6 +245,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Setup:      setupReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
+		Chats:      talks,
 		Layouts:    saved,
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
@@ -466,8 +470,16 @@ func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...st
 // output runs `forge ARGS...` and answers what it printed on its standard output and its standard
 // error (the newest 4 KB of that), and how it exited.
 func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
+	return f.outputIn(ctx, timeout, "", args...)
+}
+
+// outputIn is output with stdin as the command's standard input.
+func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin string, args ...string) (string, string, error) {
 	cmd := exec.Command(f.program[0], append(slices.Clone(f.program[1:]), args...)...)
 	cmd.Env = f.env
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var out bytes.Buffer
 	errs := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = &out

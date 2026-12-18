@@ -39,6 +39,12 @@ export function usePickedPlan(): [string | null, Selection] {
   return [useSyncExternalStore(selection.subscribe, selection.getPlan), selection]
 }
 
+// useChatPick is the planning chat the Chat panel shows (null: a new one), and the selection to change it with.
+export function useChatPick(): [string | null, Selection] {
+  const selection = useStore().selection
+  return [useSyncExternalStore(selection.subscribe, selection.getChat), selection]
+}
+
 // useDiffPick is the diff the Diff panel shows (null: its default), and the selection to change it with.
 export function useDiffPick(): [DiffPick | null, Selection] {
   const selection = useStore().selection

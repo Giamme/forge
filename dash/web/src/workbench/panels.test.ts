@@ -52,6 +52,8 @@ describe('the panel registry', () => {
       'harness-history',
       'harness-settings',
       'start-run',
+      'chat',
+      'chats',
       'plan-settings',
       'approval',
       'planner',

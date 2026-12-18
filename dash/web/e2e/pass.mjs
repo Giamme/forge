@@ -24,7 +24,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 // The layouts of the bank and the screens: every panel the app has is in one of them.
-const LAYOUTS = (process.env.FORGE_DASH_E2E_LAYOUTS || 'home,run,terminals,harnesses,review,projects,models,skills,agents,housekeeping,settings,new-run')
+const LAYOUTS = (process.env.FORGE_DASH_E2E_LAYOUTS || 'home,run,terminals,harnesses,review,projects,models,skills,agents,housekeeping,settings,new-run,chat')
   .split(',')
   .filter(Boolean)
 // The panels that no layout holds: the palette opens them.
@@ -189,7 +189,9 @@ const unringed = new Set()
 let focusStops = 0
 
 // focusRings walks the panel with Tab, from its tab, and fails for each stop that shows no focus ring
-// (an outline, or a ring's box shadow): a keyboard user must see where the focus is. It stops where the
+// (an outline, or a ring's box shadow): a keyboard user must see where the focus is. A field whose box
+// draws the ring for it (data-focus-ring="within", the chat composer: the text and its keys in one box)
+// counts when that box shows one while the field has the focus. It stops where the
 // focus leaves the panel's group or enters a terminal, which keeps Tab for the shell.
 async function focusRings(where) {
   const started = await page.evaluate(() => {
@@ -211,9 +213,12 @@ async function focusRings(where) {
       const style = getComputedStyle(node)
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
       const ring = style.boxShadow !== 'none' && style.boxShadow !== ''
+      const box = node.closest('[data-focus-ring="within"]')
+      const boxStyle = box ? getComputedStyle(box) : null
+      const within = !!boxStyle && ((boxStyle.outlineStyle !== 'none' && parseFloat(boxStyle.outlineWidth) > 0) || (boxStyle.boxShadow !== 'none' && boxStyle.boxShadow !== ''))
       const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
       const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-      return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: outline || ring }
+      return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: outline || ring || within }
     })
     if (!stop || seen.has(stop.name)) break
     seen.add(stop.name)

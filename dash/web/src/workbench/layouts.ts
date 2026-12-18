@@ -61,6 +61,17 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
   {
+    // Start a run's planning chat: the talk in the centre, the past chats on the left. Sending a message
+    // from Start a run opens it, and the drafted goal goes from here to New run.
+    id: 'chat',
+    name: 'Chat',
+    bank: false,
+    docks: { left: ['chats'] },
+    build(api) {
+      add(api, 'chat')
+    },
+  },
+  {
     // Board 4: the goal and its settings on the left, the plan to approve in the centre, the planner
     // below. New run opens it, and so does a plan that waits for approval.
     id: 'new-run',

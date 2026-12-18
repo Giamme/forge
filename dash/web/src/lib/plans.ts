@@ -4,8 +4,8 @@
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { TranscriptEvent } from './forge'
-import { useFollow, useRead, useTopic } from './live'
+import { repoName, repoOf, TranscriptEvent } from './forge'
+import { useFollow, useRead, useRuns, useTopic } from './live'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
@@ -357,4 +357,19 @@ export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed
     error: live.error,
     routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
   }
+}
+
+// useRepos are the repositories runs worked in, the most recent first, and the draft's own.
+export function useRepos(current: string): { path: string; label: string }[] {
+  const runs = useRuns()
+  const latest = new Map<string, number>()
+  for (const run of runs.value?.runs ?? []) {
+    const path = repoOf(run)
+    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
+  }
+  if (current && !latest.has(current)) latest.set(current, Infinity)
+  const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
+  const names = new Map<string, number>()
+  for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
+  return paths.map((path) => ({ path, label: (names.get(repoName(path)) ?? 0) > 1 ? path : repoName(path) }))
 }

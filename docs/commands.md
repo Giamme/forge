@@ -22,6 +22,7 @@ also installs forge and drives its optional tools.
 | `forge update` | fast-forward a git checkout and refresh every harness installation; on an npm install it names the npm command instead. See [updating](install.md#updating-all-harness-installations) |
 | `forge version [--check]` | the installed version, and whether a newer release is out |
 | `forge run plan\|show\|start\|discard …` | plan a run and start it with no agent session: `plan` calls only the planner, stops at the approval table and prints it as JSON with the command that starts the run; `start` runs the approved plan detached; `discard` throws a plan away that never ran. Exit 0 ok, 2 usage, 3 refused. See [below](#forge-run) |
+| `forge run chat new\|say\|goal\|show\|stop\|list\|rm …` | talk a run over with a model you pick before planning it: each answer is one read-only dispatch in the repository, and `goal` has the model draft the goal for `forge run plan` from the talk. Exit 0 ok, 2 usage, 3 refused, 4 no answer. See [below](#forge-run-chat) |
 | `forge runs [--repo DIR \| --all] [--limit N] [--json]` | this repo's recent runs, newest first: run id, kind, age, task states, `N subtasks in M split task(s)` when tasks were split, verification and final review, goal, `after <run>` when the plan was chained, `waiting on <owner>: <id> (<age>)` for each [external step](../references/decompose.md#external-steps) waiting now (`waiting_on` in `--json`), and the run dir. Read-only; the same summaries forge-ui shows. A split task's sub-plan is part of its run and is not listed by itself |
 | `forge runs tree RUN_DIR [--json]` | a plan's tasks and, under each split task, its subtasks through every level: status, title, the decision (`split into N`, kept whole, `bounded`) and its reason, the limits of the run, and each sub-plan's directory. Read-only. See [Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) |
 | `forge handoff [show] [RUN_DIR \| --repo DIR] [--json]` / `note RUN_DIR TEXT [--actor A] [--json]` / `claim RUN_DIR --harness H [--session S] [--take-over] [--json]` / `resume RUN_DIR [--take-over] [--harness H] [--session S] [--json]` | the run for the next session. `show` is the default (`forge handoff` and `forge handoff RUN_DIR`); it writes nothing. `--repo DIR`, or no argument inside a checkout, reports that repo's newest registered plan that is live or still has a task not `MERGED`. The report has the run, its option files and `run.flags.json`, scheduler liveness, task states, what needs a person (an `EXTERNAL` step with its owner, done-when line and since when), the last `control.log` changes, tasks left `RUNNING`, notes newest first, the driver and the next commands. `note` appends one line to `handoff.notes.jsonl` (`--actor` defaults to `cli`; whitespace collapses; empty text, text over 2000 characters and text that is not UTF-8 are refused). `claim` requires `--harness H` (`[a-z0-9._-]{1,40}`) and writes `handoff.driver.json` (`harness`, `session`, `since`, `last_seen`); `--session S` is an id with no whitespace, at most 200 characters. A different driver last seen under 12 hours ago is refused unless `--take-over` (one `control.log` line, action `take-over`, actor `cli`, and a dataset `control` event). `resume` claims (`--harness` defaults to `unknown`), follows a live scheduler and starts nothing, restarts nothing for a plan made with Fractal (removed in forge 0.23) and says so, and otherwise saves each stale `RUNNING` task's diff, resets that worktree, marks it `INTERRUPTED` without counting the attempt twice, prepares every `INTERRUPTED` task, does the same for the subtasks of each split task in their own plan, and restarts `run` detached from `run.flags.json`. `show` lists subtasks under their task (`subtasks` in `--json`), and what needs you names a subtask by path with the plan dir to answer it in. Exit 0 ok, 2 usage or not a run dir, 3 no run to report or another driver holds the run; a restart that cannot be launched exits 1. See [from another session](decomposed-runs.md#from-another-session-or-harness) |
@@ -103,6 +104,46 @@ Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
 already; `discard`: it ran) | `plan` without `--detach` otherwise exits with `auto`'s code (4 the planner
 failed or its reply was refused, 8 the planner stopped on an infrastructure failure).
+
+### `forge run chat`
+
+Talk a run over with a model before planning it: the model reads the repository, asks what is unclear and
+suggests how to scope the work, and when the talk is done it drafts the goal that `forge run plan` plans. The
+dashboard app's Start a run uses it.
+
+```
+forge run chat new --repo DIR --model SPEC [--chat-dir DIR]
+forge run chat say CHAT_DIR --text-file FILE|- [--model SPEC] [--detach] [--timeout S]
+forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
+forge run chat show CHAT_DIR [--events N]
+forge run chat stop CHAT_DIR
+forge run chat list
+forge run chat rm CHAT_DIR
+```
+
+- A chat is a folder outside the repository, by default `<data home>/chats/<repo name>-<YYYYmmdd-HHMMSS>`: its
+  `chat.json` holds the repository, the model and the messages, and `turns/<n>/` what each answer's dispatch
+  left (`prompt.txt`, `side.log`, `side.last`, …). `new` makes one and sends nothing.
+- **`say`** adds your message (FILE, or stdin with `-`; at most 32,000 characters) and has the model answer it
+  with one `forge-dispatch.sh side` dispatch in the repository: read-only, so the model may read files and run
+  read-only commands and changes nothing. Each answer is stateless: the prompt carries the conversation (the
+  first message and the newest that fit in 120,000 characters), so any harness forge drives can take part, and
+  `--model` changes the model from this message on. A spec with no effort gets `medium`. The answer is written
+  by a process of its own: without `--detach`, `say` waits for it; with `--detach` it prints the chat at once
+  (state `replying`) and the answer still comes when the terminal closes. 900 seconds by default (`--timeout`).
+- **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
+  a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
+- **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
+  `--events` events, 30 by default, read the way forge-ui reads a transcript). **`stop`** stops the answer on
+  its way, **`list`** lists every chat (newest first, without their messages) and **`rm`** removes one.
+- Nothing is sent from a repository whose `.forge/decide.json` says `"privacy": "never-send"`.
+
+Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `model`, `title` (the
+first message's first line), `made`, `updated`, `state` (`idle`, `replying` or `drafting`), `messages: [{n,
+role, kind, text, at, model}]` (`kind` is `message`, `goal`, `error` when the model gave no answer, with why, or
+`stopped`) and `turn` (`null`, or `{n, kind, model, started, events}`). Exit codes: 0 ok | 2 usage, or a path
+that is not a chat | 3 refused: the model is already answering, the repository says never-send, or there is
+nothing to draft a goal from | 4 the model gave no answer (`say` and `goal` without `--detach`).
 
 ### `forge watch`
 

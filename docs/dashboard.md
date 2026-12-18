@@ -144,7 +144,7 @@ in a window of its own, or closes it. Each layout keeps its own arrangement.
 | **Terminals** | the terminals, up to four on screen, beside Runs |
 | **Harnesses** | Harnesses and Marketplace; In use, History and Update settings; This harness |
 
-The layouts menu holds them, then the screens (New run, Review, Projects, Models, Skills, Agents,
+The layouts menu holds them, then the screens (New run, Chat, Review, Projects, Models, Skills, Agents,
 Housekeeping and Settings), then your own: **Save** keeps the current arrangement, **Save as new**
 makes a layout of your own, and **Reset**, **Rename** and **Delete** do what they say. A layout
 exports to a file and imports from one. **One layout per project** opens a run in the layout you last
@@ -205,6 +205,25 @@ dry run.
 tasks, waves, models, files and what each waits for. **Approve and run** shows the exact
 `forge run start` and runs it; **Discard** drops the plan. Plan settings has the profile, the planner, the timeout and the rest, and sends only what
 you change.
+
+### Talk it over first
+
+Start a run is a chat box: write what the run should do, pick the repository and the model, and
+press Enter. The **Chat** screen opens on the talk, with your past chats beside it. The model reads
+the repository (read-only: it can read files and run read-only commands, and changes nothing), asks
+what is unclear and suggests how to scope and split the work; its answers show as formatted text,
+and while it works the chat shows what it reads and runs. Enter sends, Shift+Enter starts a new
+line, and the square key stops an answer. The model can change between two messages.
+
+When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
+The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
+first), and **Edit in Plan settings** opens New run with the goal to change. **Plan it** beside the
+chat box skips the talk and plans what you wrote straight away.
+
+Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
+chats in its data folder, and an answer on its way survives closing the app. A message is a model
+call, so read-only mode sends none, and a repository whose `.forge/decide.json` says never-send
+sends nothing.
 
 ## Terminals
 
@@ -320,6 +339,8 @@ account and sends no telemetry. What leaves your machine:
 - **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
   registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
   (`api.github.com`), for its newest version.
+- **What you write in a chat** goes to the model you picked, through its harness, with the parts of the
+  repository it reads: the same as a run's planner.
 - **What you ask for**: a harness update or install downloads through its own installer, the skill
   marketplace reads its index from GitHub (kept for an hour) and a skill's files when you install
   one, and `forge dash install` downloads the program from GitHub.
@@ -387,7 +408,7 @@ in, except the parts the last column names.
 | Light, dark and system theme | Settings: Appearance | ✓ |
 | New: themes (colours, type, shapes, sizes, emphasis), your own, and made with AI | Settings: Themes, `forge dash theme` | ✓ |
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
-| New: a run started with no agent session | Start a run and New run | ✓ |
+| New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
 | New: terminals inside the app | Terminals | ✓ |
 | New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
 | New: panels you move, layouts you save | the workbench and the layouts menu | ✓ |

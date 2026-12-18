@@ -108,16 +108,20 @@ async function confirm(h: Awaited<ReturnType<typeof panel>>['h'], action: string
 }
 
 describe('Start a run', () => {
-  it('plans a goal in a repository runs worked in, and opens New run on the plan forge made', async () => {
+  const GOAL = 'What should this run do?'
+
+  it('plans a goal in a repository runs worked in straight away, and opens New run on the plan forge made', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
     h.send('runs', { runs: [runSummary({ repo_root: '/src/shop', repo: '/src/shop' }), runSummary({ key: 'k2', repo_root: '/src/blog', repo: '/src/blog', updated: 10 })] })
-    await userEvent.type(screen.getByRole('textbox', { name: 'Goal' }), 'Paginate the product search')
-    const repos = screen.getByRole('combobox', { name: 'In' })
-    expect(within(repos).getAllByRole('option').map((o) => o.textContent)).toEqual(['Pick a repository', 'shop', 'blog', 'Another folder…'])
-    await userEvent.selectOptions(repos, '/src/shop')
-    // The default profile's planner shows on its plate.
-    expect(await screen.findByText('opus')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Plan it' }))
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate the product search')
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    const repos = await screen.findByText('In the repository')
+    const popup = repos.closest('[data-slot="popover-content"]') as HTMLElement
+    expect(within(popup).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['shop', 'blog'])
+    await userEvent.click(within(popup).getByRole('button', { name: 'shop' }))
+    // The default profile's planner is the model to talk with.
+    expect(await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
     expect(await screen.findByText('Plan this run?')).toBeInTheDocument()
     // forge's defaults are left to forge: only what differs goes on the command line.
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search' }])
@@ -127,14 +131,35 @@ describe('Start a run', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
+  it('talks it over first: Enter starts a chat with the goal as its first message and opens it', async () => {
+    const made: unknown[] = []
+    const { h } = await panel(<StartRunPanel />, {
+      values: { 'newrun.draft': { repo: '/src/shop' } },
+      routes: {
+        'POST /app/chats': (body: unknown) => {
+          made.push(body)
+          return { key: 'c1', chat_dir: '/d/c1', id: 'c1', repo: '/src/shop', model: 'opus:high', title: 'Paginate', made: NOW, updated: NOW, state: 'replying', messages: [], turn: null }
+        },
+      },
+    })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate the product search{Enter}')
+    await waitFor(() => expect(h.store.selection.getChat()).toBe('c1'))
+    expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Paginate the product search' }])
+    // Nothing was planned, and the goal box is empty for the next run.
+    expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands')).toBe(false)
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '', repo: '/src/shop' }), { timeout: 2000 })
+  })
+
   it('says what the goal lacks before asking forge anything', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
-    await userEvent.click(screen.getByRole('button', { name: 'Plan it' }))
-    expect(screen.getByText('Write the goal first.')).toBeInTheDocument()
-    await userEvent.type(screen.getByRole('textbox', { name: 'Goal' }), 'Paginate')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'In' }), 'another folder')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Folder of the repository' }), 'src/shop')
-    await userEvent.click(screen.getByRole('button', { name: 'Plan it' }))
+    expect(screen.getByRole('button', { name: /Plan it/ })).toBeDisabled()
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate')
+    await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
+    expect(screen.getByText('Pick the repository to work in.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Another folder' }), 'src/shop{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
     expect(screen.getByText(/The repository is an absolute path/)).toBeInTheDocument()
     expect(bodies).toEqual([])
     expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands')).toBe(false)
@@ -142,9 +167,9 @@ describe('Start a run', () => {
 
   it('keeps the goal and its settings in the settings while they are written', async () => {
     const { h } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Old goal', repo: '/src/shop', parallel: 5 } } })
-    expect(screen.getByRole('textbox', { name: 'Goal' })).toHaveValue('Old goal')
-    await userEvent.clear(screen.getByRole('textbox', { name: 'Goal' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Goal' }), 'New goal')
+    expect(screen.getByRole('textbox', { name: GOAL })).toHaveValue('Old goal')
+    await userEvent.clear(screen.getByRole('textbox', { name: GOAL }))
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'New goal')
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'New goal', repo: '/src/shop', parallel: 5 }), { timeout: 2000 })
   })
 })

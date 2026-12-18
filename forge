@@ -36,7 +36,7 @@ usage() {
     '  pr        a draft pull-request description for a finished run (--create opens it with gh)' \
     '  ui        forge-ui, the run viewer: open [DIR], status, stop' \
     '  dash      the dashboard app: open [DIR], status, stop; install fetches it (asks first)' \
-    '  run       plan a run and start it with no agent session: plan (to the approval table), show, start, discard' \
+    '  run       plan a run and start it with no agent session: plan (to the approval table), show, start, discard; chat (talk it over first)' \
     '  runs      this repo'"'"'s recent runs in the terminal: state, verdicts and run dirs; compact, rm, rerun with another model, compare' \
     '  du        what forge takes on disk (run dirs, worktrees, data home) and the command that takes each part back' \
     '  retro     notes on what got in a run'"'"'s way, kept on this machine' \

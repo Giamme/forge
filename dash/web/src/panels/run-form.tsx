@@ -12,9 +12,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useAsk } from '@/lib/ask'
-import { repoName, repoOf } from '@/lib/forge'
-import { useRuns } from '@/lib/live'
-import { draftProblem, planRequest, useDraft, useProfiles, type Draft, type Level, type ProfileChoice } from '@/lib/plans'
+import { draftProblem, planRequest, useDraft, useProfiles, useRepos, type Draft, type Level, type ProfileChoice } from '@/lib/plans'
 import { TIERS } from '@/lib/setup'
 import { useCommands } from '@/workbench/context'
 
@@ -356,19 +354,4 @@ function WhoDoesWhat({ profile, planner, note }: { profile: ProfileChoice | unde
       {note && <FieldDescription>{note}</FieldDescription>}
     </Field>
   )
-}
-
-// useRepos are the repositories runs worked in, the most recent first, and the draft's own.
-function useRepos(current: string): { path: string; label: string }[] {
-  const runs = useRuns()
-  const latest = new Map<string, number>()
-  for (const run of runs.value?.runs ?? []) {
-    const path = repoOf(run)
-    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
-  }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
-  const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
-  const names = new Map<string, number>()
-  for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
-  return paths.map((path) => ({ path, label: (names.get(repoName(path)) ?? 0) > 1 ? path : repoName(path) }))
 }
