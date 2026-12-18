@@ -7,11 +7,13 @@ import { FakeWebSocket } from '@/test/fakes'
 import { missing, report } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { SCAN } from '@/test/models'
+import { forgetSharedScan } from '@/lib/model-scan'
 import { runSummary } from '@/test/runs'
 import { SetupPage } from './Setup'
 
 afterEach(() => {
   cleanup()
+  forgetSharedScan()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -129,14 +131,19 @@ describe('the first launch', () => {
 
 describe('the models step', () => {
   it('lists the models this machine can run, and builds a new profile from them', async () => {
-    const m = await render({ '/app/setup': { ...SETUP, models: SCAN } })
+    const m = await render({ '/app/setup': { ...SETUP, models: SCAN }, '/app/models': SCAN })
     fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    const found = await screen.findByRole('region', { name: 'On this machine' })
-    expect(within(found).getByText('3 models you can use')).toBeInTheDocument()
-    expect(within(found).getByRole('listitem', { name: 'opus' })).toBeInTheDocument()
-    expect(within(found).queryByRole('listitem', { name: 'gpt-oss' })).toBeNull()
-    fireEvent.click(within(found).getByRole('checkbox', { name: 'Show every model forge knows' }))
-    expect(within(found).getByRole('listitem', { name: 'gpt-oss' })).toBeInTheDocument()
+    const found = await screen.findByRole('region', { name: 'Available models' })
+    const table = await within(found).findByRole('table', { name: 'Available models' })
+    // the newest of each family, grouped by family; the older sol is counted, not shown
+    expect(within(table).getByText('claude-opus-5-5')).toBeInTheDocument()
+    expect(within(table).getByText('github-copilot/gpt-7-sol')).toBeInTheDocument()
+    expect(within(table).queryByText('github-copilot/gpt-6.2-sol')).toBeNull()
+    expect(within(table).getByText('1 older hidden')).toBeInTheDocument()
+    expect(within(table).queryByText('gpt-oss-120b')).toBeNull()
+    fireEvent.click(within(found).getByRole('checkbox', { name: 'Latest only' }))
+    expect(within(table).getByText('github-copilot/gpt-6.2-sol')).toBeInTheDocument()
+    expect(within(found).getByText(/^Scanned .* ago$/)).toBeInTheDocument()
     // the profiles mark a model that does not run here
     const profiles = within(screen.getByRole('region', { name: 'Model profiles' })).getByRole('table')
     expect(within(profiles).getAllByText('(not on this machine)').length).toBeGreaterThan(0)
@@ -147,10 +154,19 @@ describe('the models step', () => {
     fireEvent.change(within(sheet).getByRole('combobox', { name: 'Start from' }), { target: { value: '' } })
     expect(within(sheet).getByText('Pick at least one implementer.')).toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Implementer, low tasks' }))
-    const picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
+    let picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
+    // the newest only, until asked; the filter narrows by words
+    expect(within(picker).queryByRole('option', { name: /^sol/ })).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter models' }), { target: { value: 'gpt sol' } })
+    expect(within(picker).getAllByRole('option')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 older version' }))
     fireEvent.click(within(picker).getByRole('option', { name: /^sol/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
     expect(within(within(sheet).getByRole('group', { name: 'Implementer, low tasks' })).getByText('sol:medium:opencode')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add a model to Implementer, low tasks' }))
+    picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
+    fireEvent.click(within(picker).getByRole('option', { name: /^github-copilot\/gpt-7-sol/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Planner' }))
     fireEvent.click(within(await screen.findByRole('listbox', { name: 'Models on this machine' })).getByRole('option', { name: /^opus/ }))
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Effort' })).getByRole('radio', { name: 'high' }))
@@ -159,14 +175,28 @@ describe('the models step', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Create the profile mine?')).toBeInTheDocument()
     await waitFor(() =>
-      expect(posted(m)).toEqual([{ kind: 'profile.create', name: 'mine', body: { routing: { dwarf: { low: ['sol:medium:opencode'] }, planner: 'opus:high' } } }]),
+      expect(posted(m)).toEqual([
+        { kind: 'profile.create', name: 'mine', body: { routing: { dwarf: { low: ['sol:medium:opencode', 'github-copilot/gpt-7-sol:medium:opencode'] }, planner: 'opus:high' } } },
+      ]),
     )
   })
 
-  it('says so when this forge cannot list the models', async () => {
-    await render()
+  it('asks the harnesses by itself when they were never asked, and again on Scan again', async () => {
+    const fresh = { ...SCAN, scanned_at: null }
+    const m = await render({ '/app/setup': { ...SETUP, models: fresh }, '/app/models': fresh, 'POST /app/models/scan': SCAN })
     fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    const found = await screen.findByRole('region', { name: 'On this machine' })
-    expect(within(found).getByText(/cannot list the models yet/)).toBeInTheDocument()
+    const found = await screen.findByRole('region', { name: 'Available models' })
+    const scans = () => m.fetch.mock.calls.filter(([p, init]) => p === '/app/models/scan' && init?.method === 'POST')
+    await waitFor(() => expect(scans()).toHaveLength(1))
+    await within(found).findByText(/^Scanned /)
+    fireEvent.click(within(found).getByRole('button', { name: 'Scan again' }))
+    await waitFor(() => expect(scans()).toHaveLength(2))
+  })
+
+  it('says so when this forge cannot list the models', async () => {
+    await render({ '/app/models': { ...SCAN, catalog: undefined } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
+    const found = await screen.findByRole('region', { name: 'Available models' })
+    expect(await within(found).findByText(/cannot list the models its harnesses offer/)).toBeInTheDocument()
   })
 })

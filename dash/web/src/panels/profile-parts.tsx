@@ -1,11 +1,8 @@
-// What the setup page's Models step, the On this machine panel and the Profiles panel share: the models
-// this machine can run (forge models), forge's model profiles with the one in use, and New profile, which
-// builds one from the models found and saves it through `forge config profile create`, shown first.
+// What the setup page's Models step and the Profiles panel share: forge's model profiles with the one in
+// use, and New profile, which builds one from the models this machine can run (forge models, the
+// harnesses' own lists included) and saves it through `forge config profile create`, shown first.
 import { useState, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
-import { Lamp } from '@/components/forge/lamp'
-import { ModelPlate } from '@/components/forge/plate'
-import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
@@ -24,99 +21,10 @@ import {
   usableHere,
   type Choice,
   type Draft,
-  type MachineModel,
   type ModelScan,
 } from '@/lib/profile-draft'
 import { TIERS, type Profile } from '@/lib/setup'
 import { cn } from '@/lib/utils'
-
-const HARNESS_ORDER = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok']
-
-// ---- the models found
-
-export function ModelsFound({ scan, error, compact, onRescan }: { scan: ModelScan | null | undefined; error?: string; compact?: boolean; onRescan?: () => void }) {
-  const [all, setAll] = useState(false)
-  if (!scan) {
-    return <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">{error ? `forge could not list the models: ${error}` : 'This forge cannot list the models yet: update it (forge update).'}</p>
-  }
-  const here = HARNESS_ORDER.filter((h) => scan.harnesses[h]?.path)
-  const usable = scan.models.filter((m) => m.usable)
-  const total = usable.length + scan.opencode.filter((m) => m.here && m.spec).length
-  const shown = scan.models.filter((m) => (all ? true : m.usable && (!compact || !m.older)))
-  const extra = scan.opencode.filter((m) => all || m.here)
-  return (
-    <div className="flex flex-col">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-rule px-3.5 py-2.5">
-        <span className="text-[15px] font-semibold text-ink-strong">
-          {total} {total === 1 ? 'model' : 'models'} you can use
-        </span>
-        <span className="mono-meta text-muted-foreground">{here.length ? `through ${here.join(', ')}` : 'no harness on this machine'}</span>
-        <span className="flex-1" />
-        <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="accent-route" />
-          Show every model forge knows
-        </label>
-        {onRescan && (
-          <Tip label="Look again">
-            <Button variant="ghost" size="icon-sm" aria-label="Look for models again" onClick={onRescan}>
-              <Icon name="refresh" size={14} />
-            </Button>
-          </Tip>
-        )}
-      </div>
-      {shown.length === 0 && extra.length === 0 ? (
-        <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">No model forge knows runs on this machine yet: install a harness first (Harnesses, Marketplace).</p>
-      ) : (
-        <ul aria-label="Models" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-px bg-rule p-0">
-          {shown.map((m) => (
-            <ModelItem key={m.alias} model={m} />
-          ))}
-          {extra.map((m) => (
-            <li key={m.id} className="flex min-w-0 flex-col gap-1 bg-module px-3.5 py-2.5" aria-label={m.id}>
-              <span className="truncate font-mono text-[13px] text-ink-strong" title={m.id}>
-                {m.id}
-              </span>
-              <span className="mono-meta text-muted-foreground">
-                {m.provider} in opencode&apos;s config{m.spec ? '' : ' · its id has a colon: a profile cannot name it'}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {scan.problems.map((p) => (
-        <p key={p} className="m-0 border-t border-rule px-3.5 py-2 text-[12px] text-warn-ink">
-          {p}
-        </p>
-      ))}
-      <p className="m-0 border-t border-rule px-3.5 py-2 text-[12px] text-muted-foreground">
-        Found on PATH, not checked: a harness can be installed and still not signed in. <span className="font-mono">forge doctor --spec SPEC</span> checks one.
-      </p>
-    </div>
-  )
-}
-
-function ModelItem({ model }: { model: MachineModel }) {
-  return (
-    <li className={cn('flex min-w-0 flex-col gap-1 bg-module px-3.5 py-2.5', !model.usable && 'opacity-60')} aria-label={model.alias}>
-      <span className="flex items-center gap-2">
-        <ModelPlate model={model.alias} />
-        <span className="min-w-0 truncate font-mono text-[12px] text-ink-2" title={model.model}>
-          {model.model}
-        </span>
-        {model.older && <span className="label-small text-muted-foreground">older</span>}
-      </span>
-      <span className="flex flex-wrap gap-x-2.5 gap-y-0.5">
-        {model.runs_on.map((r) => (
-          <span key={r.harness} className={cn('inline-flex items-center gap-1 font-mono text-[11px]', r.here ? 'text-ink-2' : 'text-muted-foreground')} title={`${r.model} on ${r.harness}${r.here ? '' : ': not on this machine'}`}>
-            <Lamp state={r.here ? 'green' : 'off'} decorative />
-            {r.harness}
-          </span>
-        ))}
-        {model.efforts.length > 1 && <span className="mono-meta text-muted-foreground">{`${model.efforts[0]} to ${model.efforts[model.efforts.length - 1]}`}</span>}
-      </span>
-    </li>
-  )
-}
 
 // ---- the profiles
 
@@ -423,13 +331,20 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<Choice | null>(null)
   const [effort, setEffort] = useState(DEFAULT_EFFORT)
+  const [text, setText] = useState('')
+  const [latest, setLatest] = useState(true)
   const efforts = picked?.efforts ?? []
   const pick = (choice: Choice) => {
     setPicked(choice)
     setEffort(choice.efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : (choice.efforts[choice.efforts.length - 1] ?? ''))
   }
-  const current = choices.filter((c) => !c.older)
-  const older = choices.filter((c) => c.older)
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  const matched = choices.filter((c) => {
+    const hay = [c.alias, c.model, c.name, c.family, c.harness].filter(Boolean).join(' ').toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+  const shown = latest ? matched.filter((c) => !c.older) : matched
+  const olderHidden = matched.length - shown.length
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -440,10 +355,20 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
         <Icon name="plus" size={11} />
         {children}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 gap-2 p-2">
+      <PopoverContent align="start" className="w-96 gap-2 p-2">
         <PopoverTitle className="px-1">{label}</PopoverTitle>
-        <div role="listbox" aria-label="Models on this machine" className="flex max-h-64 flex-col overflow-auto">
-          {[...current, ...older].map((choice, i) => (
+        <div className="flex items-center gap-2 px-1">
+          <span className="relative flex min-w-0 flex-1 items-center">
+            <Icon name="search" size={12} className="pointer-events-none absolute left-2 text-muted-foreground" />
+            <Input size="sm" aria-label="Filter models" placeholder="Filter" value={text} onChange={(e) => setText(e.target.value)} className="w-full pl-6" />
+          </span>
+          <label className="flex flex-none items-center gap-1.5 text-[12px] text-ink-2">
+            <input type="checkbox" checked={latest} onChange={(e) => setLatest(e.target.checked)} className="accent-route" />
+            Latest only
+          </label>
+        </div>
+        <div role="listbox" aria-label="Models on this machine" className="flex max-h-72 flex-col overflow-auto">
+          {shown.map((choice) => (
             <button
               key={choice.key}
               type="button"
@@ -453,19 +378,25 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
               className={cn(
                 'flex cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route',
                 picked?.key === choice.key && 'bg-key-hover',
-                i === current.length && i > 0 && 'mt-1 border-t border-rule pt-1.5',
               )}
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-[12px] text-ink-strong">{choice.alias}</span>
                 <span className="block truncate mono-meta text-muted-foreground">
-                  {choice.model} on {choice.harness}
+                  {choice.alias === choice.model ? (choice.name ?? choice.family ?? '') : choice.model}
+                  {` on ${choice.harness}`}
                   {choice.older ? ' · older' : ''}
                 </span>
               </span>
             </button>
           ))}
         </div>
+        {shown.length === 0 && <p className="m-0 px-1.5 text-[12px] text-muted-foreground">No model matches.</p>}
+        {olderHidden > 0 && (
+          <button type="button" onClick={() => setLatest(false)} className="cursor-pointer self-start rounded-small px-1.5 py-1 text-left text-[12px] text-ink-2 outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route">
+            {`Show ${olderHidden} older ${olderHidden === 1 ? 'version' : 'versions'}`}
+          </button>
+        )}
         {picked && efforts.length > 0 && (
           <div role="radiogroup" aria-label="Effort" className="flex flex-wrap items-center gap-1 px-1">
             <span className="mr-1 label-small text-muted-foreground">Effort</span>

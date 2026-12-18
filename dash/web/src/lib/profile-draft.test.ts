@@ -14,10 +14,19 @@ const BALANCED: Profile = {
 describe('a new profile', () => {
   it('offers the models that run here, and names each as forge reads it', () => {
     const choices = choicesOf(SCAN)
-    expect(choices.map((c) => c.key)).toEqual(['opus', 'sol', 'ollama/llama4'])
+    // by family, the newest version first; what does not run here, or its harness did not list, is left out
+    expect(choices.map((c) => c.key)).toEqual(['claude-opus-5-5@claude', 'github-copilot/gpt-7-sol@opencode', 'github-copilot/gpt-6.2-sol@opencode', 'ollama/llama4@opencode'])
+    expect(choices.map((c) => c.older)).toEqual([false, false, true, false])
     expect(specOf(choices[0], 'high')).toBe('opus:high')
+    expect(specOf(choices[1], 'high')).toBe('github-copilot/gpt-7-sol:high:opencode')
+    expect(specOf(choices[2], 'high')).toBe('sol:high:opencode')
+    expect(specOf(choices[3], '')).toBe('ollama/llama4:medium:opencode')
+  })
+
+  it('reads a forge without the catalogue from its registry models', () => {
+    const choices = choicesOf({ ...SCAN, catalog: undefined })
+    expect(choices.map((c) => c.key)).toEqual(['opus', 'sol', 'ollama/llama4'])
     expect(specOf(choices[1], 'high')).toBe('sol:high:opencode')
-    expect(specOf(choices[2], '')).toBe('ollama/llama4:medium:opencode')
   })
 
   it('knows which specs run here', () => {
@@ -26,6 +35,8 @@ describe('a new profile', () => {
     expect(usableHere('sol:high:codex', SCAN)).toBe(false)
     expect(usableHere('gpt-oss', SCAN)).toBe(false)
     expect(usableHere('x/y:medium:opencode', SCAN)).toBe(true)
+    expect(usableHere('github-copilot/gpt-7-sol:high:opencode', SCAN)).toBe(true)
+    expect(usableHere('terra:medium:opencode', SCAN)).toBe(true) // opencode is here, though it did not list terra
     expect(usableHere('anything', null)).toBe(true)
   })
 

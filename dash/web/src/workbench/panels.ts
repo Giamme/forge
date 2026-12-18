@@ -265,11 +265,11 @@ export const PANELS = [
   }),
   panel({
     id: 'machine-models',
-    title: 'On this machine',
+    title: 'Available models',
     icon: 'chipset',
     home: 'center',
     rail: false,
-    summary: 'The models this machine can run, and the harnesses that run each one.',
+    summary: 'Every model this machine can run, as its harnesses list them, with the newest of each family.',
     load: () => import('@/panels/machine-models'),
   }),
   panel({

@@ -73,6 +73,9 @@ type Options struct {
 	Harnesses *harness.Manager
 	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
 	Setup func(context.Context) (any, error)
+	// Models serves GET /app/models and POST /app/models/scan (models.go): `forge models --json`, with
+	// how "" (read), "scan" (--scan) or "refresh" (--refresh).
+	Models func(ctx context.Context, how string) (json.RawMessage, error)
 	// Config serves GET /app/config[?project=ID]: what `forge config show --json` prints, for the user
 	// or for a project's repository. An error is answered as the command runner's are (commandError).
 	Config func(ctx context.Context, project string) (any, error)
@@ -174,6 +177,10 @@ func New(opts Options) *Server {
 			}
 			writeJSON(w, http.StatusOK, setup)
 		})
+	}
+	if opts.Models != nil {
+		s.mux.HandleFunc("GET /app/models", s.models)
+		s.mux.HandleFunc("POST /app/models/scan", s.scanModels)
 	}
 	if opts.Config != nil {
 		s.mux.HandleFunc("GET /app/config", func(w http.ResponseWriter, r *http.Request) {

@@ -244,6 +244,7 @@ func Run(ctx context.Context, cfg Config) error {
 		CommandLog: commandLog,
 		Harnesses:  harnesses,
 		Setup:      setupReader(found),
+		Models:     modelsReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
 		Chats:      talks,
@@ -430,6 +431,36 @@ func setupReader(found forgefind.Result) func(context.Context) (any, error) {
 		return func(context.Context) (any, error) { return nil, errors.New(why) }
 	}
 	return reader.setup
+}
+
+// ScanTimeout bounds `forge models --scan`, which asks every harness here for its model list
+// (opencode's --refresh fetches models.dev first).
+const ScanTimeout = 4 * time.Minute
+
+// modelsReader runs `forge models --json`, after a scan of the harnesses when how is "scan" or
+// "refresh".
+func modelsReader(found forgefind.Result) func(context.Context, string) (json.RawMessage, error) {
+	reader, ok := newForgeReader(found)
+	if !ok {
+		return func(context.Context, string) (json.RawMessage, error) { return nil, errors.New("forge was not found") }
+	}
+	return func(ctx context.Context, how string) (json.RawMessage, error) {
+		args, timeout := []string{"models", "--json"}, ReadTimeout
+		switch how {
+		case "scan":
+			args, timeout = append(args, "--scan"), ScanTimeout
+		case "refresh":
+			args, timeout = append(args, "--refresh"), ScanTimeout
+		}
+		out, err := reader.read(ctx, timeout, args...)
+		if !json.Valid([]byte(out)) {
+			if err == nil {
+				err = errors.New("its answer is not JSON")
+			}
+			return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
+		}
+		return json.RawMessage(out), nil
+	}
 }
 
 // harnessSessions are the terminal sessions running a harness now: an update of it waits for them.

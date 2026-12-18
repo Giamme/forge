@@ -33,11 +33,42 @@ export interface OpencodeModel {
   source: string
 }
 
+// A model a profile could name, on one harness (forge models --json, version 2): from forge's registry,
+// from the harness's own list (forge models --scan asked it), or from opencode's config.
+export interface CatalogRow {
+  key: string // model@harness
+  model: string // the id the harness takes
+  harness: string
+  name: string | null // the harness's own name for it, when it gave one
+  alias: string | null // forge's alias, when the registry knows it
+  spec: string | null // what a profile names: alias, alias:effort:harness or id:effort:harness; null when it cannot
+  efforts: string[]
+  here: boolean // its harness is on this machine
+  listed: boolean | null // its harness was asked and listed it (false: asked, not listed; null: not asked)
+  default: boolean // the harness's own default
+  older: boolean // an alias that keeps an older version (sol-6.1)
+  family: string // read from the id: claude-opus, gpt-sol, gemini-pro
+  version: string // 5.5, 6.2; '' for a moving name
+  snapshot: string
+  sources: string[] // registry, codex, opencode, grok, antigravity, opencode.json
+  live: boolean // here, named by a spec, and not left out of its harness's list
+  latest: boolean // the newest version of its family (among the live ones, when it is live)
+}
+
+export interface HarnessFound {
+  binary: string
+  path: string | null
+  can_list?: boolean // forge models --scan can ask it for its models
+  listed?: { ok: boolean; error: string | null; at: string | null; count: number } | null
+}
+
 export interface ModelScan {
   version: number
-  harnesses: Record<string, { binary: string; path: string | null }>
+  harnesses: Record<string, HarnessFound>
   models: MachineModel[]
   opencode: OpencodeModel[]
+  catalog?: CatalogRow[] // version 2
+  scanned_at?: string | null // when forge models --scan last asked the harnesses
   problems: string[]
 }
 
@@ -49,11 +80,50 @@ export interface Choice {
   harness: string
   efforts: string[]
   named: boolean // the harness must be named in the spec: it is not the alias's first
-  older: boolean
+  older: boolean // not the newest version of its family
+  family?: string
+  version?: string
+  name?: string | null
+}
+
+// versionKey orders versions as numbers: 4.10 after 4.9.
+export function versionKey(version: string): number[] {
+  return version.split('.').map((p) => Number.parseInt(p, 10) || 0)
+}
+
+function newerFirst(a: string, b: string): number {
+  const x = versionKey(a)
+  const y = versionKey(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (y[i] ?? -1) - (x[i] ?? -1)
+    if (d) return d
+  }
+  return 0
+}
+
+const HARNESS_RANK = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok']
+
+// compareRows sorts a catalogue by family, newest version first, then by harness.
+export function compareRows(a: { family: string; version: string; harness: string; model: string }, b: typeof a): number {
+  return (
+    a.family.localeCompare(b.family) ||
+    newerFirst(a.version, b.version) ||
+    HARNESS_RANK.indexOf(a.harness) - HARNESS_RANK.indexOf(b.harness) ||
+    a.model.localeCompare(b.model)
+  )
 }
 
 export function choicesOf(scan: ModelScan | null | undefined): Choice[] {
   if (!scan) return []
+  if (scan.catalog) {
+    return scan.catalog
+      .filter((r) => r.live && r.spec)
+      .sort(compareRows)
+      .map((r) => {
+        const alias = r.alias ?? r.model
+        return { key: r.key, alias, model: r.model, harness: r.harness, efforts: r.efforts, named: r.spec !== alias, older: !r.latest, family: r.family, version: r.version, name: r.name }
+      })
+  }
   const out: Choice[] = []
   for (const m of scan.models) {
     if (!m.usable || !m.harness || !m.spec) continue
@@ -79,6 +149,10 @@ export function specOf(choice: Choice, effort: string): string {
 export function usableHere(spec: string, scan: ModelScan | null | undefined): boolean {
   if (!scan) return true
   const [alias, , harness] = spec.split(':')
+  if (scan.catalog) {
+    const rows = scan.catalog.filter((r) => (r.alias ?? r.model) === alias || r.model === alias)
+    if (rows.length) return rows.some((r) => r.here && (!harness || r.harness === harness))
+  }
   const model = scan.models.find((m) => m.alias === alias)
   if (model) return model.runs_on.some((r) => r.here && (!harness || r.harness === harness))
   return !!harness && !!scan.harnesses[harness]?.path

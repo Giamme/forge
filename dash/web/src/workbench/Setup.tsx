@@ -13,12 +13,14 @@ import { useAsk } from '@/lib/ask'
 import { repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY, scanHarnesses, shortPath, skillNeedsLink, SKILL_WORDS, useHarnesses, type Found, type Report } from '@/lib/harnesses'
 import { useRuns } from '@/lib/live'
+import { useModels, useSharedScan } from '@/lib/model-scan'
 import { usePrefsStore } from '@/lib/prefs'
 import { SETUP_DONE_KEY, useProfileUse, useSetup, type Setup } from '@/lib/setup'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { HarnessLamp } from '@/panels/harness-parts'
-import { ModelsFound, NewProfile, ProfilesTable } from '@/panels/profile-parts'
+import { AvailableModels } from '@/panels/available-models'
+import { NewProfile, ProfilesTable } from '@/panels/profile-parts'
 import { linkAsk } from '@/panels/harness-logic'
 import { useCommands } from './context'
 import { WindowControls } from './WindowControls'
@@ -232,6 +234,8 @@ function ModelStep() {
   const current = setup.value?.profiles.default?.name ?? null
   const profiles = setup.value?.profiles.profiles ?? []
   const use = useProfileUse(() => setup.again())
+  const models = useModels()
+  const scan = useSharedScan(setup.value?.models)
   return (
     <>
       <Intro
@@ -246,8 +250,8 @@ function ModelStep() {
         }
       />
       {setup.value && (
-        <Module label="On this machine">
-          <ModelsFound scan={setup.value.models} error={setup.value.models_error} compact />
+        <Module label="Available models">
+          <AvailableModels models={models} compact />
         </Module>
       )}
       {setup.value && (
@@ -256,9 +260,9 @@ function ModelStep() {
             <span className="text-[15px] font-semibold text-ink-strong">Profiles</span>
             <span className="text-[12px] text-muted-foreground">Make your own from the models above, or use one of these.</span>
             <span className="flex-1" />
-            <NewProfile profiles={profiles} current={current} scan={setup.value.models} onCreated={() => setup.again()} />
+            <NewProfile profiles={profiles} current={current} scan={scan} onCreated={() => setup.again()} />
           </div>
-          <ProfilesTable profiles={profiles} current={current} scan={setup.value.models} onUse={use} />
+          <ProfilesTable profiles={profiles} current={current} scan={scan} onUse={use} />
         </Module>
       )}
       {setup.value && <SetupFacts setup={setup.value} />}

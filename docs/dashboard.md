@@ -121,13 +121,17 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 
 The first time it opens, the app shows what it found before the workbench, in three steps you can
 skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
-skill is in it), the models (every model those harnesses can run, from `forge models`, and the model
-profile forge routes tasks by), and the projects forge has run in. **New profile** builds a profile of
+skill is in it), the models (every model those harnesses can run, from `forge models`, which asks the
+harnesses for their own lists the first time, and the model profile forge routes tasks by), and the
+projects forge has run in. **New profile** builds a profile of
 your own there: pick, from the models found, which one writes and which one reviews a task at each
 difficulty, and the planner; it starts from a profile you choose, keeping its retries, gates and
 budget, and is saved with `forge config profile create`. Nothing is written without the confirm
-dialog. Settings shows the setup again, and the Models screen keeps both: **Profiles** and **On this
-machine**.
+dialog. Settings shows the setup again, and the Models screen keeps both: **Profiles** and **Available
+models**. Available models groups the models by family (opus, sol, gemini-pro...) and has a filter by
+name and by harness, **Latest only** (on by default: the newest version of each family on each
+harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
+list from models.dev first. The model picker of New profile has the same filter and Latest only.
 
 When the app cannot find forge, or finds one older than 0.24, or finds no Python, a page takes the
 workbench's place, says where it looked, and gives the commands that fix it.
@@ -258,7 +262,7 @@ changed.
 |---|---|
 | **Review** | a finished run: the finish line, the diff, verification and files |
 | **Projects** | each repository's runs, its open findings (to file as issues, or dismiss) and its memories, and triage |
-| **Models** | the leaderboard of implementers and reviewers, measured on your runs, and one model's details; the profiles, with New profile; the models this machine can run |
+| **Models** | the leaderboard of implementers and reviewers, measured on your runs, and one model's details; the profiles, with New profile; the models this machine can run, by family, with Latest only and Scan again |
 | **Skills** | the skills on this machine by folder, which harness loads each (or skips it, and why), the skill marketplace, and installing one |
 | **Agents** | named agents, their editor, and a check of each |
 | **Housekeeping** | worktrees, each with the safe next step, and where the disk space goes |
