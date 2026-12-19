@@ -49,7 +49,8 @@ func TestASecondOpenReachesTheWindowThatIsOpen(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &live) != nil || live.PID != os.Getpid() || live.Token == "" {
 		t.Fatalf("window.json: %s %v", data, err)
 	}
-	if info, _ := os.Stat(filepath.Join(dir, liveFile)); info.Mode().Perm()&0o077 != 0 {
+	// Windows keeps no Unix mode bits: the file sits in the user's own state folder there.
+	if info, _ := os.Stat(filepath.Join(dir, liveFile)); info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
 		t.Errorf("window.json is readable by others: %v", info.Mode())
 	}
 
