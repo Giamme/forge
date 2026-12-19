@@ -41,6 +41,9 @@ type desktop struct {
 	size windowSize   // the size to open with next time
 	told *windowState // what the page was last told; nil when it knows nothing yet
 
+	unlisten func()         // removes liveFile; nil until the page is up
+	forward  func(*url.URL) // what a second open asks for: bringForward (tests stand in)
+
 	ready     sync.Once
 	loaded    sync.Once
 	pageCheck chan bool // the smoke run's question to the page, answered
@@ -54,6 +57,7 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(),
 		size: loadSize(o.stateDir), pageCheck: make(chan bool, 1)}
+	d.forward = d.bringForward
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -76,8 +80,16 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		// storage under it too: ~/.local/share/forge-dash.
 		Linux: application.LinuxOptions{ProgramName: "forge-dash"},
 		// WebView2 would keep its data in %APPDATA%\forge-dash-window.exe; the app's state folder holds it.
-		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(o.stateDir, "webview")},
-		OnShutdown: d.saveSize,
+		Windows: application.WindowsOptions{WebviewUserDataPath: filepath.Join(o.stateDir, "webview")},
+		OnShutdown: func() {
+			d.saveSize()
+			d.mu.Lock()
+			stop := d.unlisten
+			d.mu.Unlock()
+			if stop != nil {
+				stop()
+			}
+		},
 	})
 	start := application.WindowStateNormal
 	if d.size.Maximised {
@@ -130,7 +142,7 @@ func (d *desktop) wire() {
 	d.app.Event.On(eventClose, func(*application.CustomEvent) { d.win.Close() })
 	d.app.Event.On(eventHome, func(*application.CustomEvent) {
 		fmt.Fprintf(d.stderr, "forge-dash-window: a page of another site was opened in the window: back to the app\n")
-		d.win.SetURL(origin(d.link) + "/")
+		d.win.SetURL(origin(d.current()) + "/")
 	})
 	d.app.Event.On(eventReady, func(*application.CustomEvent) { d.pageReady() })
 	d.app.Event.On(eventPageOK, func(*application.CustomEvent) { d.answer(true) })
@@ -144,7 +156,7 @@ func (d *desktop) wire() {
 			d.win.HandleMessage("wails:runtime:ready")
 			nameWindow(d.win, title)
 		})
-		d.win.ExecJS(loadScript(origin(d.link), d.goos))
+		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
 
 	for _, event := range []events.WindowEventType{events.Common.WindowDidResize, events.Common.WindowMaximise,
@@ -174,7 +186,15 @@ func (d *desktop) pageReady() {
 	d.mu.Unlock()
 	d.track()
 	d.ready.Do(func() {
-		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.link))
+		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
+		// From now on a second open comes here instead of opening a second window.
+		if stop, err := d.listen(); err != nil {
+			fmt.Fprintf(d.stderr, "forge-dash-window: a second open will open a second window: %v\n", err)
+		} else {
+			d.mu.Lock()
+			d.unlisten = stop
+			d.mu.Unlock()
+		}
 		if d.o.readyFile != "" {
 			if err := writeJSON(d.o.readyFile, map[string]any{"pid": os.Getpid()}); err != nil {
 				fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
@@ -210,6 +230,13 @@ func (d *desktop) track() {
 	if tell {
 		d.win.ExecJS(stateScript(state))
 	}
+}
+
+// current is the app's link the window shows now: another open may have given it a new one.
+func (d *desktop) current() *url.URL {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.link
 }
 
 func (d *desktop) saveSize() {

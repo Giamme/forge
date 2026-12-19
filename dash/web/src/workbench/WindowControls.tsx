@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react'
 import { Tip } from '@/components/tooltip-button'
 import { useDesktop, windowCommand, type WindowCommand } from '@/lib/desktop'
+import { useCloseWindow } from '@/lib/quit'
 import { cn } from '@/lib/utils'
 
 // The glyphs of a title bar's buttons, on a 10px grid.
@@ -34,13 +35,14 @@ export function WindowControls() {
 }
 
 function Control({ command, label, glyph }: { command: WindowCommand; label: string; glyph: keyof typeof GLYPHS }) {
+  const close = useCloseWindow()
   return (
     <Tip label={label}>
       <button
         type="button"
         aria-label={label}
         data-window-control={command}
-        onClick={() => windowCommand(command)}
+        onClick={() => (command === 'close' ? close() : windowCommand(command))}
         className={cn(
           'grid h-full w-[46px] cursor-default place-items-center border-0 bg-transparent p-0 text-ink-2 outline-offset-[-2px] hover:bg-module-2 hover:text-ink',
           command === 'close' && 'hover:bg-destructive hover:text-background',

@@ -69,9 +69,14 @@ forge dash stop                       # stop it and everything it started
 ```
 
 There is one app per user. `open` starts it in the background, prints its link, and opens that link;
-a second `open` reuses the running app. The link carries a token made for this launch, which the
-app swaps for a cookie on the first visit: anyone else on the machine can see the port, but not the
-token.
+a second `open` reuses the running app, and brings its desktop window forward rather than opening a
+second one. The link carries a token made for this launch, which the app swaps for a cookie on the
+first visit: anyone else on the machine can see the port, but not the token.
+
+`open` replaces a running app that is another build (forge was updated or rebuilt), runs in the other
+mode (read-only or not) or reads another forge checkout; `stop` ends it. Either way the app's
+terminals end with it, so when some are open the command names them and asks first. With no terminal
+to ask on it leaves the app running and exits 6; `--force` ends them without asking.
 
 | Option | Effect |
 |---|---|
@@ -80,11 +85,19 @@ token.
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link and open nothing (also, by itself, on Linux with no display) |
 | `--port N`, `FORGE_DASH_PORT` | the port to try first (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
+| `--force` (`open`, `stop`) | end the running app's open terminals without asking, when it must be replaced or stopped |
 | `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 
 Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
-app's state folder or its start failed (the message names `server.log`).
+app's state folder or its start failed (the message names `server.log`), 6 the running app has
+terminals open and was left running (answered no, or nothing to ask on: `--force` ends them).
+
+**Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
+app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
+If the app stops or starts again while a page is open, the page says so over what it shows (which no
+longer changes) and gives the command that opens it again; the notice goes by itself when the app
+answers again.
 
 ### The window
 
@@ -95,7 +108,8 @@ double-click it to maximise the window (on macOS, what your system's setting for
 and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
 close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
 in the state folder. A link to another site, such as a harness's documentation, opens in your usual
-browser.
+browser. Closing the window leaves the app running, and its terminals with it: the first close says so
+once, with Quit beside it.
 
 What a browser does that this window does not:
 
@@ -211,7 +225,8 @@ dry run.
 ### New run
 
 **Start a run** (on Home) and the **New run** screen start a run with no agent session. The app runs
-`forge run plan` in the repository you pick, shows the planner's progress, and then the plan: its
+`forge run plan` in the repository you pick (from the ones runs worked in, or **Browse folders**, which
+marks the folders that are a git repository), shows the planner's progress, and then the plan: its
 tasks, waves, models, files and what each waits for. **Approve and run** shows the exact
 `forge run start` and runs it; **Discard** drops the plan. Plan settings has the profile, the planner, the timeout and the rest, and sends only what
 you change.
@@ -222,7 +237,10 @@ Start a run is a chat box: write what the run should do, pick the repository and
 press Enter. The **Chat** screen opens on the talk, with your past chats beside it. The model reads
 the repository (read-only: it can read files and run read-only commands, and changes nothing), asks
 what is unclear and suggests how to scope and split the work; its answers show as formatted text,
-and while it works the chat shows what it reads and runs. Enter sends, Shift+Enter starts a new
+and while it works the chat shows what it reads and runs, and the answer as it is written (claude
+and openclaude stream it; other harnesses show each message once it is whole). On claude, openclaude
+and codex a message goes on with the model's own session, so only the new message is sent; another
+model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
 line, and the square key stops an answer. The model can change between two messages.
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.

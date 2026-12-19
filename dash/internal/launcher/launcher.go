@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ const (
 	ExitUsage      = 2
 	ExitNotARun    = 3 // open DIR: DIR is not a forge run
 	ExitState      = 4 // the state folder, its lock or the server's start failed
+	ExitInUse      = 6 // open, stop: the running app has terminals open, and nobody said to end them
 )
 
 // DefaultPort is the app's preferred port (forge-ui's is 8765). A taken port falls back to a free one.
@@ -53,6 +55,11 @@ type Options struct {
 	Browser  bool   // open: open a browser
 	Tab      bool   // open: in a tab of the default browser, not a window of its own
 	JSON     bool   // status: print JSON
+	Force    bool   // open, stop: end the running app even when it has terminals open
+
+	// Ask puts a yes/no question to the person at the keyboard; nil when nobody is there to answer
+	// (the command's input is not a terminal), and then the answer is no.
+	Ask func(question string) bool
 
 	// Machine is the computer the browser opens on: browser.This when nil (tests stand in for it).
 	Machine *browser.Machine
@@ -73,6 +80,8 @@ type Health struct {
 	Build    string `json:"build"`
 	PID      int    `json:"pid"`
 	ReadOnly bool   `json:"read_only"`
+	// Terminals are the titles of the terminals running in the app: ending the app ends them.
+	Terminals []string `json:"terminals"`
 }
 
 var client = &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
@@ -174,7 +183,21 @@ func (o *Options) ensure() (*State, int) {
 		if same {
 			return state, ExitOK
 		}
-		// Other code (the app was rebuilt or updated), the other mode, or another forge: replace it.
+		// Other code (the app was rebuilt or updated), the other mode, or another forge: replace it,
+		// once whoever runs this agrees to end the terminals it holds.
+		why := "it is another build (the app was updated or rebuilt)"
+		switch {
+		case state.ReadOnly != o.ReadOnly || health.ReadOnly != o.ReadOnly:
+			why = "it runs in the other mode"
+			if o.ReadOnly {
+				why = "it is not read-only"
+			}
+		case o.Forge != "" && state.Forge != o.Forge:
+			why = "it reads another forge checkout (" + state.Forge + ")"
+		}
+		if !o.mayEnd(health, "replacing it, as "+why+",") {
+			return nil, ExitInUse
+		}
 		if !stopServer(state) {
 			o.say("error: the running app (pid %d) did not stop; run `forge dash stop` and try again", state.PID)
 			return nil, ExitState
@@ -198,6 +221,30 @@ func (o *Options) ensure() (*State, int) {
 }
 
 var listening = regexp.MustCompile(`(?m)^forge-dash on http://127\.0\.0\.1:(\d+)/`)
+
+// mayEnd says whether the running app may be stopped: yes when it runs no terminal, with --force, or
+// when the person at the keyboard says so; else it says why not and how to go on. doing names what
+// would end them ("stopping it", "replacing it, as ...,").
+func (o *Options) mayEnd(health *Health, doing string) bool {
+	if len(health.Terminals) == 0 || o.Force {
+		return true
+	}
+	names := health.Terminals
+	if len(names) > 4 {
+		names = append(slices.Clone(names[:4]), fmt.Sprintf("%d more", len(health.Terminals)-4))
+	}
+	what := fmt.Sprintf("%d terminals", len(health.Terminals))
+	if len(health.Terminals) == 1 {
+		what = "1 terminal"
+	}
+	what += " (" + strings.Join(names, ", ") + ")"
+	question := fmt.Sprintf("the running app has %s open: %s ends them and whatever runs in them. Go on?", what, doing)
+	if o.Ask != nil {
+		return o.Ask("forge dash: " + question)
+	}
+	o.say("error: the running app has %s open, and %s ends them. Close them in the app, or run again with --force to end them.", what, doing)
+	return false
+}
 
 // start spawns `<self> serve` detached and waits for it to listen.
 func (o *Options) start() (*State, error) {
@@ -362,7 +409,10 @@ func Stop(o Options) int {
 	}
 	defer lock.Release()
 	state := ReadState(o.StateDir)
-	if Confirm(state) != nil {
+	if health := Confirm(state); health != nil {
+		if !o.mayEnd(health, "stopping it") {
+			return ExitInUse
+		}
 		if stopServer(state) {
 			fmt.Fprintln(o.Stdout, "forge dash: stopped")
 		} else {

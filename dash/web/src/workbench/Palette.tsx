@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { usePalettes } from '@/theme/palettes'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
+import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
 import { PANELS } from './panels'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
@@ -296,6 +297,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       icon: 'layout',
       act: () => store.setPerProject(!store.perProject()),
     },
+    { id: 'command:quit', group: 'Commands', title: 'Quit the app', icon: 'close', words: 'exit stop close shut down', act: () => askQuit() },
     { id: 'theme:dark', group: 'Commands', title: 'Go dark', icon: 'moon', words: 'appearance theme dark mode', act: () => setTheme('dark') },
     { id: 'theme:light', group: 'Commands', title: 'Go light', icon: 'sun', words: 'appearance theme light mode', act: () => setTheme('light') },
     { id: 'theme:system', group: 'Commands', title: 'Light or dark as the system is', icon: 'monitor', words: 'appearance theme mode', act: () => setTheme('system') },

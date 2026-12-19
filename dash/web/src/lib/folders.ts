@@ -1,0 +1,103 @@
+// Folders on this machine, for picking a repository without typing its path (GET /app/folders): the app
+// lists the folders in one folder, marks the ones that are a git repository's top, and says where up
+// and home are. It names folders only, never files, and a read-only app answers too.
+import { useEffect, useState } from 'react'
+import { api, RequestError } from './api'
+
+export interface FolderEntry {
+  name: string
+  path: string
+  repo: boolean
+}
+
+export interface FolderListing {
+  path: string
+  parent: string // '' at a root
+  home: string
+  repo: boolean
+  folders: FolderEntry[]
+  more: boolean // the folder has more than the app lists
+  roots: string[]
+}
+
+export function folderURL(path: string, hidden: boolean): string {
+  const query = new URLSearchParams()
+  if (path) query.set('path', path)
+  if (hidden) query.set('hidden', '1')
+  const text = query.toString()
+  return text ? `/app/folders?${text}` : '/app/folders'
+}
+
+export type FolderState = { listing: FolderListing | null; error: string | null; loading: boolean }
+
+// useFolders lists one folder ('' is the home folder). A folder the app cannot list keeps the last
+// listing on screen, with the error.
+export function useFolders(path: string, hidden: boolean, enabled = true): FolderState {
+  const [state, setState] = useState<FolderState & { key: string }>({ key: '', listing: null, error: null, loading: false })
+  const key = `${hidden ? 1 : 0}:${path}`
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    api
+      .get<FolderListing>(folderURL(path, hidden))
+      .then((listing) => {
+        if (live) setState({ key, listing, error: null, loading: false })
+      })
+      .catch((error: unknown) => {
+        if (!live) return
+        const text = error instanceof RequestError ? error.message : 'The app did not answer.'
+        setState((old) => ({ key, listing: old.listing, error: text, loading: false }))
+      })
+    return () => {
+      live = false
+    }
+  }, [key, path, hidden, enabled])
+  return { listing: state.listing, error: state.error, loading: enabled && state.key !== key }
+}
+
+// crumbs are the steps from the root down to a folder, each with the path it opens: /home/you/src is
+// /, home, you, src; C:\Users\you is C:\, Users, you.
+export function crumbs(path: string): { name: string; path: string }[] {
+  if (!path) return []
+  const windows = /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+  const sep = windows ? '\\' : '/'
+  const parts = path.split(/[\\/]+/).filter(Boolean)
+  if (!windows) {
+    const out = [{ name: '/', path: '/' }]
+    let at = ''
+    for (const part of parts) {
+      at += `/${part}`
+      out.push({ name: part, path: at })
+    }
+    return out
+  }
+  if (path.startsWith('\\\\')) {
+    // A share: \\server\share is its root.
+    const [server, share, ...rest] = parts
+    let at = `\\\\${server}\\${share ?? ''}`
+    const out = [{ name: at, path: at }]
+    for (const part of rest) {
+      at += `${sep}${part}`
+      out.push({ name: part, path: at })
+    }
+    return out
+  }
+  const [drive, ...rest] = parts
+  let at = `${drive}${sep}`
+  const out = [{ name: at, path: at }]
+  for (const part of rest) {
+    at = at.endsWith(sep) ? `${at}${part}` : `${at}${sep}${part}`
+    out.push({ name: part, path: at })
+  }
+  return out
+}
+
+// startAt is where the picker opens: beside the repository picked now (its folder's parent, with it
+// picked in the list), else home.
+export function startAt(current: string): { path: string; selected: string | null } {
+  const path = current.trim()
+  if (!/^([A-Za-z]:[\\/]|\/|\\\\)/.test(path)) return { path: '', selected: null }
+  const steps = crumbs(path)
+  if (steps.length < 2) return { path, selected: null }
+  return { path: steps[steps.length - 2].path, selected: steps[steps.length - 1].path }
+}

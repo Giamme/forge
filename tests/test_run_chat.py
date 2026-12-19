@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 import test_auto as auto
+import test_forge as forge
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONT = ROOT / 'scripts' / 'forge-run.py'
@@ -70,7 +71,7 @@ class ChatTests(ChatCase):
                          (str(self.repo.resolve()), 'sol:medium', 'idle', [], None))
         self.assertEqual(self.calls(), [])
 
-    def test_say_waits_for_the_answer_and_the_next_prompt_carries_the_whole_talk(self):
+    def test_say_waits_for_the_answer_and_the_next_one_continues_the_session(self):
         folder, _ = self.new()
         self.answers('Which config file: limits.toml or settings.toml?', 'Then split it in two tasks.')
         first = self.chat('say', folder, '--text-file', '-', stdin='# Add limits\n\nAdd a limits section.\n')
@@ -82,17 +83,51 @@ class ChatTests(ChatCase):
                          [('user', 'message', '# Add limits\n\nAdd a limits section.'),
                           ('assistant', 'message', 'Which config file: limits.toml or settings.toml?')])
         self.assertEqual(shown['messages'][1]['model'], 'sol:medium')
+        first_prompt = (folder / 'turns' / '1' / 'prompt.txt').read_text()
+        self.assertIn('Add a limits section.', first_prompt)
+        self.assertIn("Answer the user's last message.", first_prompt)
+        saved = json.loads((folder / 'chat.json').read_text())
+        self.assertEqual(saved['session'], {'id': forge.CODEX_THREAD, 'model': 'sol:medium', 'through': 2})
         second = self.chat('say', folder, '--text-file', '-', stdin='limits.toml')
         self.assertEqual(second.returncode, 0, second.stderr)
-        prompt = (folder / 'turns' / '2' / 'prompt.txt').read_text()
-        for said in ('Add a limits section.', 'Which config file', 'limits.toml', "Answer the user's last message."):
-            self.assertIn(said, prompt)
-        self.assertLess(prompt.index('Which config file'), prompt.rindex('[user]\nlimits.toml'))
+        # The model's session goes on: only the new message is sent, to the same thread.
+        self.assertEqual((folder / 'turns' / '2' / 'prompt.txt').read_text(), 'limits.toml\n')
+        command = (folder / 'turns' / '2' / 'side.cmd').read_text()
+        self.assertIn('resume', command)
+        self.assertIn(forge.CODEX_THREAD, command)
+        self.assertEqual(self.state(second)['messages'][-1]['text'], 'Then split it in two tasks.')
+        self.assertEqual(json.loads((folder / 'chat.json').read_text())['session']['through'], 4)
         self.assertEqual(self.calls(), ['qa', 'qa'])
         # The dispatch was read-only, in the repository, and left the repository alone.
         self.assertIn('role=side', (folder / 'turns' / '1' / 'side.resolved').read_text())
         status = subprocess.run(['git', 'status', '--porcelain'], cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(status.stdout, '')
+
+    def test_another_model_gets_the_whole_talk(self):
+        folder, _ = self.new()
+        self.answers('Which config file: limits.toml or settings.toml?', 'Then split it in two tasks.')
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='Add a limits section.').returncode, 0)
+        second = self.chat('say', folder, '--text-file', '-', '--model', 'opus:high', stdin='limits.toml')
+        self.assertEqual(second.returncode, 0, second.stderr)
+        prompt = (folder / 'turns' / '2' / 'prompt.txt').read_text()
+        for said in ('Add a limits section.', 'Which config file', 'limits.toml', "Answer the user's last message."):
+            self.assertIn(said, prompt)
+        self.assertLess(prompt.index('Which config file'), prompt.rindex('[user]\nlimits.toml'))
+        self.assertNotIn('resume', (folder / 'turns' / '2' / 'side.cmd').read_text())
+        self.assertEqual(json.loads((folder / 'chat.json').read_text())['session']['model'], 'opus:high')
+
+    def test_a_session_the_harness_cannot_continue_gets_the_whole_talk(self):
+        folder, _ = self.new()
+        self.scenario({'change.qa.1': {'findings': 'Which file?', 'verdict': 'none'},
+                       'change.qa.2': {'continue_fails': True, 'findings': 'never sent', 'verdict': 'none'},
+                       'change.qa.3': {'findings': 'Two tasks, then.', 'verdict': 'none'}})
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='Add a limits section.').returncode, 0)
+        second = self.chat('say', folder, '--text-file', '-', stdin='limits.toml')
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.state(second)['messages'][-1]['text'], 'Two tasks, then.')
+        self.assertIn('Add a limits section.', (folder / 'turns' / '2' / 'prompt.txt').read_text())
+        self.assertIn('the session was not continued', (folder / 'turns' / '2' / 'dispatch.log').read_text())
+        self.assertEqual(self.calls(), ['qa', 'qa', 'qa'])
 
     def test_a_detached_say_answers_at_once_and_show_follows_the_turn(self):
         folder, _ = self.new()
@@ -190,6 +225,35 @@ class ChatTests(ChatCase):
         self.assertIn('earlier messages left out', talk)
         self.assertEqual(forge_chat.spec_of('opus::claude'), 'opus:medium:claude')
         self.assertEqual(forge_chat.spec_of('opus:high'), 'opus:high')
+
+    def test_show_has_the_text_the_model_is_writing(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+
+        def event(kind, **more):
+            return json.dumps({'type': 'stream_event', 'event': dict(type=kind, **more)})
+        log = self.root / 'side.log'
+        lines = [json.dumps({'type': 'system', 'subtype': 'init', 'session_id': 'abcdefgh-1'}),
+                 event('message_start'), event('content_block_start', index=0, content_block={'type': 'text', 'text': ''}),
+                 event('content_block_delta', index=0, delta={'type': 'text_delta', 'text': 'Reading '}),
+                 event('content_block_delta', index=0, delta={'type': 'text_delta', 'text': 'the config.'})]
+        log.write_text('\n'.join(lines) + '\n')
+        self.assertEqual(forge_chat.partial_text(log), 'Reading the config.')
+        # The block is whole: the transcript has it, and a tool call's block streams no text.
+        lines += [json.dumps({'type': 'assistant', 'message': {'id': 'm1', 'role': 'assistant',
+                                                               'content': [{'type': 'text', 'text': 'Reading the config.'}]}}),
+                  event('content_block_start', index=1, content_block={'type': 'tool_use', 'name': 'Read'}),
+                  event('content_block_delta', index=1, delta={'type': 'input_json_delta', 'partial_json': '{"f'})]
+        log.write_text('\n'.join(lines) + '\n')
+        self.assertIsNone(forge_chat.partial_text(log))
+        self.assertEqual(forge_chat.writing(log, forge_chat.transcript(log)), 'Reading the config.')
+        lines += [event('content_block_start', index=2, content_block={'type': 'text', 'text': ''}),
+                  event('content_block_delta', index=2, delta={'type': 'text_delta', 'text': 'Use limits.toml'})]
+        log.write_text('\n'.join(lines) + '\n')
+        self.assertEqual(forge_chat.writing(log, forge_chat.transcript(log)), 'Use limits.toml')
+        # Only the end of a long log is read: a cut first line is skipped.
+        self.assertEqual(forge_chat.partial_text(log, cap=len(lines[-2]) + len(lines[-1]) + 12), 'Use limits.toml')
+        self.assertIsNone(forge_chat.partial_text(self.root / 'none.log'))
 
 
 if __name__ == '__main__':

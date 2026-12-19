@@ -92,6 +92,26 @@ describe('Chat', () => {
     await waitFor(() => expect(posts).toEqual([{ path: 'stop', body: {} }]))
   })
 
+  it('shows the answer as the model writes it', async () => {
+    const turn = {
+      n: 2,
+      kind: 'reply' as const,
+      model: 'opus:high',
+      started: NOW - 3,
+      events: [{ kind: 'tool', tool: 'Read', input: 'api/search.py' }, { kind: 'message', text: 'Use a **cursor**' }],
+      text: 'Use a **cursor**',
+    }
+    await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
+    expect(await screen.findByText('Writing')).toBeInTheDocument()
+    const writing = document.querySelector('[data-slot="chat-writing"]')!
+    expect(writing).toHaveTextContent('Use a cursor')
+    expect(writing).toHaveAttribute('aria-hidden', 'true')
+    expect(writing.querySelector('strong')).toHaveTextContent('cursor')
+    // The text is not repeated in the lines of what the model did.
+    expect(within(screen.getByRole('status')).queryByText(/Use a/)).not.toBeInTheDocument()
+    expect(within(screen.getByRole('status')).getByText('Read api/search.py')).toBeInTheDocument()
+  })
+
   it('drafts the goal with the model picked for the next message', async () => {
     const { posts } = await panel(<ChatPanel />)
     await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ }))

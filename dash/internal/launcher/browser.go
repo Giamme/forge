@@ -48,6 +48,9 @@ func DesktopWanted(tab bool) bool {
 // show opens link: in the app's own window (forge-dash-window, beside this program) when there is one,
 // else in a window of a Chromium-family browser with no tabs and no address bar
 // (browser.FindChromium), else, or with --tab, in a tab of the default browser.
+// showOpen is browser.ShowOpen; tests stand in for it.
+var showOpen = browser.ShowOpen
+
 func (o *Options) show(link string) {
 	machine := browser.This(runtime.GOOS)
 	if o.Machine != nil {
@@ -59,6 +62,9 @@ func (o *Options) show(link string) {
 		case err != nil:
 			o.say("%v: opening a Chrome window instead", err)
 		case program != "":
+			if showOpen(o.StateDir, link) {
+				return // the window that is open came forward, with this link
+			}
 			err := machine.Desktop(program, o.StateDir, link)
 			if err == nil {
 				return

@@ -216,8 +216,14 @@ func Run(ctx context.Context, cfg Config) error {
 		LogRequests: cfg.LogRequests,
 		Logger:      logger,
 		Health: func() any {
+			running := []string{}
+			for _, info := range terminals.List() {
+				if info.Running {
+					running = append(running, info.Title)
+				}
+			}
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
-				"pid": os.Getpid(), "read_only": cfg.ReadOnly}
+				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running}
 		},
 		Status:    func() any { return current() },
 		Data:      supervisor.Target,

@@ -1,13 +1,24 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WindowControls } from '@/workbench/WindowControls'
+import { WindowControls as Controls } from '@/workbench/WindowControls'
 import { desktop, edgeAt, inDesktop, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
+import { fakeSocket, Providers } from '@/test/fakes'
+import { PrefsStore } from './prefs'
 import { saveDownload, saveText } from './save'
 
+// The close key reads a setting (the first close says the app keeps running), so the buttons need one.
+function WindowControls() {
+  return (
+    <Providers socket={fakeSocket()} prefs={new PrefsStore(() => Promise.resolve())}>
+      <Controls />
+    </Providers>
+  )
+}
+
 const post = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ name: 'layout.json', path: '~/Downloads/layout.json' })))
-vi.mock('./api', () => ({ api: { post } }))
+vi.mock('./api', () => ({ api: { post, get: async () => ({}) } }))
 
 let sent: string[] = []
 let stop: (() => void) | null = null

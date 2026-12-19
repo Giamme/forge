@@ -388,7 +388,7 @@ try {
   }
 } finally {
   await browser.close()
-  spawnSync(bin, ['stop'], { env, cwd: root, timeout: 30_000 })
+  spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
 step(failures.length ? `${failures.length} failure(s)` : 'passed')

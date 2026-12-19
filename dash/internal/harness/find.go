@@ -87,7 +87,7 @@ const (
 	Stale       = "stale"        // a copy of another version of forge
 	ReadsClaude = "reads-claude" // it reads ~/.claude/skills, where forge is linked
 	NotLinked   = "not-linked"   // forge install would link it
-	NoFolder    = "no-folder"    // its skills folder is not there yet: forge install skips it
+	NoFolder    = "no-folder"    // its skills folder is not there yet: forge install makes it and links forge
 	OtherForge  = "other-forge"  // its link leads to another forge
 	InTheWay    = "in-the-way"   // a folder named forge that forge did not put there
 )
@@ -537,7 +537,7 @@ func linkState(parent string, sys System) SkillState {
 	info, err := os.Lstat(dest)
 	if err != nil {
 		if _, err := os.Stat(parent); err != nil {
-			return SkillState{State: NoFolder, Text: tilde(parent, sys.Home) + " is not there yet: forge install skips it", Path: shown}
+			return SkillState{State: NoFolder, Text: tilde(parent, sys.Home) + " is not there yet: Link forge makes it", Path: shown}
 		}
 		return SkillState{State: NotLinked, Text: "Not linked", Path: shown}
 	}

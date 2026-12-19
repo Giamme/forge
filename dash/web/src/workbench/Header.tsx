@@ -39,6 +39,7 @@ import {
 } from '@/lib/terminals'
 import { isChecks, isUpdates } from '@/lib/harnesses'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { askQuit } from '@/lib/quit'
 import { useHarnessSettings } from '@/panels/harness-logic'
 import { isThemeChoice, useTheme } from '@/theme/theme'
 import { Bell } from './Bell'
@@ -140,6 +141,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
           {workbench && (
             <>
               <DropdownMenuItem onClick={() => store.openSettings()}>All settings</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => askQuit()}>Quit the app…</DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}

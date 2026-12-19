@@ -43,6 +43,7 @@ export const Chat = obj('chat', {
       model: nullable(str),
       started: nullable(num),
       events: arr(TranscriptEvent),
+      text: optional(str), // what the model is writing now (forge run chat show)
     }),
   ),
 })

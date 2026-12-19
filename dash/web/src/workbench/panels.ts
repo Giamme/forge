@@ -21,6 +21,7 @@ export interface PanelDef {
   needsRun: boolean // shows the selected run: without one it says how to pick one
   summary: string // what it shows, for its empty state and the layouts menu
   load?: () => Promise<{ default: ComponentType<PanelProps> }> // its body; none yet: a placeholder
+  minHeight?: number // its group's least height, tab bar included: the window shrinks the others first
 }
 
 function panel<const Id extends string>(def: Omit<PanelDef, 'id' | 'closable' | 'needsRun'> & Partial<PanelDef> & { id: Id }) {
@@ -171,6 +172,7 @@ export const PANELS = [
     home: 'center',
     rail: false,
     summary: 'What the next run should do: talk it over with a model first, or plan it straight away.',
+    minHeight: 164, // the goal and its settings row: a short window shrinks the Runs below first
     load: () => import('@/panels/start-run'),
   }),
   panel({

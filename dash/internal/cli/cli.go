@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -48,19 +49,60 @@ options of open:
   --no-browser  print the link without opening a browser (also FORGE_DASH_BROWSER=off)
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
+  --force       when the running app must be replaced (another mode, build or forge) and has
+                terminals open, end them without asking
+options of stop:
+  --force       end the app's open terminals without asking
 options of status:
   --json        print the answer as JSON
 options of theme check:
   --json        print the results as JSON
 
-Exit codes: 0 done, 1 not running (status), 2 usage, 3 DIR is not a run, 4 the app's state or start failed,\n5 a theme file has problems (theme check, theme add).
+Exit codes: 0 done, 1 not running (status), 2 usage, 3 DIR is not a run, 4 the app's state or start failed,
+5 a theme file has problems (theme check, theme add), 6 the app has terminals open and was left running
+(open, stop: answer no, or no terminal to ask on; --force ends them).
 `
+
+// serveUsage is serve's own help: the launcher runs it, people run open.
+const serveUsage = `usage: forge-dash serve [options]
+
+The app's server, as ` + "`forge dash open`" + ` starts it in the background; run open instead.
+
+options:
+  --state DIR      the app's state folder (default: the user's state folder)
+  --port N         the preferred port (a taken one falls back to a free one)
+  --forge DIR      forge's checkout (default: found as forge dash's other commands find it)
+  --dev URL        serve the page from a Vite dev server at URL (development)
+  --read-only      show everything and change nothing
+  --log-requests   log every request
+`
+
+// wantsHelp says whether a command's arguments ask for its help (before a bare --).
+func wantsHelp(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if arg == "-h" || arg == "--help" {
+			return true
+		}
+	}
+	return false
+}
 
 // Main runs the command line and returns the exit code.
 func Main(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return launcher.ExitUsage
+	}
+	if len(args) > 1 && wantsHelp(args[1:]) {
+		if args[0] == "serve" {
+			fmt.Fprint(stdout, serveUsage)
+		} else {
+			fmt.Fprint(stdout, usage)
+		}
+		return launcher.ExitOK
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -179,7 +221,7 @@ func forgeHint() string {
 }
 
 func open(args []string, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true})
+	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "force": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -195,6 +237,8 @@ func open(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "%v", err)
 	}
 	o.ReadOnly = flags["read-only"] == "true" || envOn("FORGE_DASH_READONLY")
+	o.Force = flags["force"] == "true"
+	o.Ask = asker(os.Stdin, stderr)
 	o.Browser = launcher.BrowserWanted(flags["no-browser"] == "true")
 	o.Tab = launcher.TabWanted(flags["tab"] == "true")
 	if len(positional) == 1 {
@@ -224,7 +268,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 }
 
 func stop(args []string, stdout, stderr io.Writer) int {
-	_, positional, err := options(args, nil, nil)
+	flags, positional, err := options(args, nil, map[string]bool{"force": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -236,7 +280,26 @@ func stop(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "forge dash: error: %v\n", err)
 		return launcher.ExitState
 	}
+	o.Force = flags["force"] == "true"
+	o.Ask = asker(os.Stdin, stderr)
 	return launcher.Stop(o)
+}
+
+// asker puts a yes/no question on stderr and reads the answer from in, when in is a terminal; nil when
+// it is not (a script, a pipe): nobody is there to answer, and the launcher says what to run instead.
+func asker(in *os.File, stderr io.Writer) func(string) bool {
+	if info, err := in.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return func(question string) bool {
+		fmt.Fprintf(stderr, "%s [y/N] ", question)
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "y", "yes":
+			return true
+		}
+		return false
+	}
 }
 
 // serve is the server process. The launcher starts it detached with the launch's token in

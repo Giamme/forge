@@ -2,6 +2,7 @@
 // new line), and the chips in it that pick the repository and the model to talk with.
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
+import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -156,6 +157,7 @@ export function ModelChip({ model, models, onPick, disabled }: { model: string; 
 export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
+  const [browsing, setBrowsing] = useState(false)
   const repos = useRepos(repo)
   const id = useId()
   const label = repo ? repoName(repo) : 'Pick a repository'
@@ -173,6 +175,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
     setTyped('')
   }
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={chip} title={repo || undefined}>
         <Icon name="folder" size={12} />
@@ -211,7 +214,22 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
             Use
           </Button>
         </form>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="justify-start"
+          onClick={() => {
+            setOpen(false)
+            setBrowsing(true)
+          }}
+        >
+          <Icon name="folder" size={12} />
+          Browse folders…
+        </Button>
       </PopoverContent>
     </Popover>
+    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={pick} />
+    </>
   )
 }

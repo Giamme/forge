@@ -1,0 +1,213 @@
+// FolderPicker: browse this machine's folders to a repository instead of typing its path. The app lists
+// one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
+// move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
+// list, or the one open when none is.
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { crumbs, startAt, useFolders, type FolderEntry } from '@/lib/folders'
+import { cn } from '@/lib/utils'
+
+export function FolderPicker({
+  open,
+  onOpenChange,
+  current,
+  onPick,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  current: string
+  onPick: (path: string) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="h-[min(560px,100%)] w-[min(680px,100%)]">
+        <Browser
+          start={startAt(current)}
+          onPick={(path) => {
+            onPick(path)
+            onOpenChange(false)
+          }}
+          onCancel={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Browser({ start, onPick, onCancel }: { start: { path: string; selected: string | null }; onPick: (path: string) => void; onCancel: () => void }) {
+  const [path, setPath] = useState(start.path)
+  const [hidden, setHidden] = useState(false)
+  const [selected, setSelected] = useState<string | null>(start.selected)
+  const [typed, setTyped] = useState<string | null>(null)
+  const { listing, error, loading } = useFolders(path, hidden)
+  const base = useId().replace(/:/g, '')
+  // A start folder that is gone (a repository moved away) opens home instead.
+  if (error && !listing && path !== '') setPath('')
+
+  const folders = listing?.folders ?? []
+  const index = folders.findIndex((f) => f.path === selected)
+  const picked: FolderEntry | null = index >= 0 ? folders[index] : null
+  const chosen = picked?.path ?? listing?.path ?? ''
+  const chosenRepo = picked ? picked.repo : !!listing?.repo
+  const optionId = (n: number) => `${base}-folder-${n}`
+
+  useEffect(() => {
+    if (index >= 0) document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' })
+    // optionId is stable for one picker
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index])
+
+  const go = (to: string) => {
+    setPath(to)
+    setSelected(null)
+    setTyped(null)
+  }
+  const move = (to: number) => {
+    const next = folders[Math.max(0, Math.min(folders.length - 1, to))]
+    if (next) setSelected(next.path)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    switch (event.key) {
+      case 'ArrowDown':
+        move(index + 1)
+        break
+      case 'ArrowUp':
+        move(index < 0 ? 0 : index - 1)
+        break
+      case 'PageDown':
+        move(index + 10)
+        break
+      case 'PageUp':
+        move(index - 10)
+        break
+      case 'Home':
+        move(0)
+        break
+      case 'End':
+        move(folders.length - 1)
+        break
+      case 'Enter':
+      case 'ArrowRight':
+        if (!picked) return
+        go(picked.path)
+        break
+      case 'Backspace':
+      case 'ArrowLeft':
+        if (!listing?.parent) return
+        go(listing.parent)
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 border-b border-rule px-4 pt-3.5 pb-3">
+        <DialogTitle>Pick the repository's folder</DialogTitle>
+        <DialogDescription>Folders marked repository hold a .git folder: forge works in one of those.</DialogDescription>
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (typed?.trim()) go(typed.trim())
+          }}
+        >
+          <Button type="button" size="sm" variant="outline" disabled={!listing?.parent} onClick={() => listing?.parent && go(listing.parent)}>
+            Up
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={!listing || listing.path === listing.home} onClick={() => go('')}>
+            Home
+          </Button>
+          <label htmlFor={`${base}-path`} className="sr-only">
+            Folder
+          </label>
+          <Input
+            id={`${base}-path`}
+            size="sm"
+            className="min-w-0 flex-1 font-mono text-[12px]"
+            value={typed ?? listing?.path ?? ''}
+            onChange={(event) => setTyped(event.target.value)}
+            spellCheck={false}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={!typed?.trim() || typed.trim() === listing?.path}>
+            Go
+          </Button>
+        </form>
+        {listing && (
+          <nav aria-label="Folders above" className="flex min-w-0 flex-wrap items-center gap-0.5 font-mono text-[12px]">
+            {crumbs(listing.path).map((crumb, n, all) => (
+              <span key={crumb.path} className="flex items-center gap-0.5">
+                {n > 0 && n < all.length && <Icon name="chev-r" size={10} className="text-muted-foreground" />}
+                {n === all.length - 1 ? (
+                  <span aria-current="location" className="px-1 text-ink-strong">
+                    {crumb.name}
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => go(crumb.path)} className="rounded-small px-1 text-ink-2 hover:bg-key-hover hover:text-ink-strong">
+                    {crumb.name}
+                  </button>
+                )}
+              </span>
+            ))}
+          </nav>
+        )}
+      </div>
+      <div
+        role="listbox"
+        aria-label={listing ? `Folders in ${listing.path}` : 'Folders'}
+        aria-busy={loading}
+        tabIndex={0}
+        aria-activedescendant={index >= 0 ? optionId(index) : undefined}
+        onKeyDown={onKeyDown}
+        className="min-h-0 flex-1 overflow-auto py-1 outline-offset-[-2px]"
+      >
+        {folders.map((folder, n) => (
+          <div
+            key={folder.path}
+            id={optionId(n)}
+            role="option"
+            aria-selected={folder.path === selected}
+            title={folder.path}
+            onClick={() => setSelected(folder.path)}
+            onDoubleClick={() => go(folder.path)}
+            className={cn(
+              'flex cursor-default items-center gap-2 px-4 py-1 text-[13px] text-ink',
+              folder.path === selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]',
+            )}
+          >
+            <Icon name={folder.repo ? 'branch' : 'folder'} size={13} className={folder.repo ? 'text-route' : 'text-muted-foreground'} />
+            <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+            {folder.repo && <span className="label-small text-route">repository</span>}
+          </div>
+        ))}
+        {listing && !folders.length && <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
+        {listing?.more && <p className="m-0 px-4 py-2 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
+      </div>
+      {error && (
+        <p role="alert" className="m-0 border-t border-rule px-4 py-2 text-[12px] text-alert-ink">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
+          <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
+          Hidden folders
+        </label>
+        <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', chosenRepo ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
+          {chosen ? (chosenRepo ? chosen : `${chosen}: no .git here`) : ''}
+        </span>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
+          Use this folder
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}

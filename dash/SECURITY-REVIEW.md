@@ -151,6 +151,15 @@ else of its own:
   only writes: no route reads the clipboard. Allowed in read-only mode. Tests:
   `server/clipboard_test.go`, `clipboard/clipboard_test.go`.
 - Its log, `window.log` in the state folder, is 0600 and carries no token.
+- One window at a time: while it is open the window listens on `127.0.0.1` (a port of the system's
+  choosing) and writes `window.json` in the state folder (0600, written to a temporary file and
+  renamed): its pid, the port, and a random token of its own. A second `forge dash open` reads the
+  file, checks that the pid is alive, sends a random nonce to `POST /hello` and checks the answer is
+  HMAC-SHA256(token, nonce), then sends the new link to `POST /show`. Both routes want the token in
+  `X-Forge-Window-Token`; `/show` loads only a link `launcher.Link` makes, as the window's standard
+  input does, and brings the window forward. Another process that took the port answers no proof and
+  is told nothing; the window removes the file when it closes, and only its own. Tests:
+  `window/live_test.go`, `browser/reuse_test.go`.
 
 ### Dependencies
 
@@ -209,6 +218,11 @@ fetching nothing off one, the offer after a forge update).
 - The development mode (`serve --dev URL`) allows inline scripts, which the Vite dev server injects,
   and proxies the page from that URL. It is for working on the app, and the launcher never uses it.
 - `POST /app/shutdown` stops the app for any token holder.
+- `GET /app/folders` lists the folders (never files) in a folder, for picking a repository without
+  typing its path, for any token holder and in read-only mode too: read-only mode guards changes, and
+  a token holder can read the same folders in a terminal. `GET /app/health` names the running
+  terminals (their titles), so that `open` and `stop` can ask before they end them; it wants the
+  token like every route.
 
 ## Running the checks again
 

@@ -18,8 +18,13 @@
 #                                  messages while it runs (stream-json input fed by forge-control.py)
 #   forge-dispatch.sh side  <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
 #                                  read-only; a brief or summary dispatch (default effort low)
+#   forge-dispatch.sh side <spec> ... --continue-session <id>   continue that session (claude, openclaude,
+#                                  codex): the prompt goes as it is, with no preamble (forge run chat)
 #   any role: [--no-ripwire] [--ripwire-query-file <requirements>]
 #   any role: [--timeout <seconds>]   0 disables the watchdog
+#   any role: [--stream]           claude, openclaude: the log gets the answer's text as it is written
+#                                  (--include-partial-messages), so a caller can show it coming. Other
+#                                  harnesses, and a CLI that does not advertise the flag, run as before
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
 #   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
@@ -304,7 +309,7 @@ SPEC="$1"; shift
 RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
-LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""
+LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
 AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
 IMAGES=()
 while [ $# -gt 0 ]; do
@@ -322,6 +327,7 @@ while [ $# -gt 0 ]; do
     --timeout)      TIMEOUT_FLAG="${2:?--timeout needs a value in seconds, 0 to disable}"; shift 2 ;;
     --service-tier) [ $# -ge 2 ] || die "--service-tier needs a value"; [ "$2" = fast ] || die "--service-tier accepts only fast"; SERVICE_TIER=fast; shift 2 ;;
     --yolo)         YOLO=1; shift ;;
+    --stream)       STREAM=1; shift ;;
     --dry-run)      DRY=1; shift ;;
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
@@ -380,8 +386,9 @@ fi
 if [ "$CONTINUE_GIVEN" = 1 ]; then
   # codex's `exec resume` takes no sandbox flag, so only a read-only reviewer continues there:
   # an implementer's write access would rest on a config override nothing verifies.
-  [ "$NATIVE_REVIEW" != 1 ] && case "$ROLE:$HARNESS" in qa:codex|qa:claude|qa:openclaude|dwarf:claude|dwarf:openclaude) true ;; *) false ;; esac \
-    || die "--continue-session needs the qa role on codex, claude or openclaude, or the dwarf role on claude or openclaude, without --native-review"
+  # side is read-only too: forge run chat continues its conversation there.
+  [ "$NATIVE_REVIEW" != 1 ] && case "$ROLE:$HARNESS" in qa:codex|qa:claude|qa:openclaude|side:codex|side:claude|side:openclaude|dwarf:claude|dwarf:openclaude) true ;; *) false ;; esac \
+    || die "--continue-session needs the qa or side role on codex, claude or openclaude, or the dwarf role on claude or openclaude, without --native-review"
   case "$CONTINUE_ID" in ''|*[!A-Za-z0-9-]*) die "--continue-session id must be letters, digits and '-' only" ;; esac
   [ "${#CONTINUE_ID}" -ge 8 ] && [ "${#CONTINUE_ID}" -le 128 ] || die "--continue-session id must be 8 to 128 characters"
 fi
@@ -611,8 +618,9 @@ fi
 # A continued session remembers the earlier round, including its instructions. $ROLE.prompt
 # records what was sent, so the preamble goes into the file itself. A continued implementer's
 # work is exactly as it left it (forge-parallel.sh continues only then), so it need not re-read
-# it; a continued reviewer is looking at changed work.
-if [ -n "$CONTINUE_ID" ]; then
+# it; a continued reviewer is looking at changed work. A continued side dispatch is a conversation
+# going on (forge run chat): its caller writes the whole prompt, so nothing goes before it.
+if [ -n "$CONTINUE_ID" ] && [ "$ROLE" != side ]; then
   continued_prompt="$(mktemp "$RUN_DIR/.prompt.XXXXXX")" || die "cannot create continued prompt"
   {
     if [ "$ROLE" = dwarf ]; then
@@ -736,6 +744,8 @@ build_cmd() {
       # its conversation (forge-ui reads it), ending in the `result` line forge-runtime.py
       # takes the final message and the tokens from. stream-json needs --verbose with -p.
       CMD+=(--output-format stream-json --verbose)
+      # --stream: the answer's text, as it is written, as stream_event lines in the log.
+      [ "$STREAM" != 1 ] || CMD+=(--include-partial-messages)
       # Live steering (#252): the prompt and later messages come as stream-json user messages, and
       # the log replays each one where the CLI took it in (forge-ui shows them in the conversation).
       [ "$LIVE" != 1 ] || CMD+=(--input-format stream-json --replay-user-messages)
@@ -901,6 +911,17 @@ preflight_command() {
       note "$HARNESS does not advertise $flag; this implementer runs without live steering"
       break
     done
+  fi
+  # A CLI that does not advertise partial messages answers whole, as without --stream.
+  if [ "$STREAM" = 1 ]; then
+    case "$HARNESS" in
+      claude|openclaude)
+        help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+        if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--include-partial-messages([=[:space:],|]|$)" >/dev/null; then
+          STREAM=0; build_cmd
+          note "$HARNESS does not advertise --include-partial-messages; the answer comes whole"
+        fi ;;
+    esac
   fi
   # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
   if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then

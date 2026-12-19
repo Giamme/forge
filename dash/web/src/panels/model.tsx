@@ -73,7 +73,7 @@ export default function ModelPanel() {
                 <Line
                   key={d}
                   name={DIFFICULTY_WORD[d]}
-                  sub={typeof built === 'string' ? `built-in profile: ${built}` : undefined}
+                  sub={typeof built === 'string' ? builtLine(built, alias) : undefined}
                   count={row ? `${row.tasks} ${row.tasks === 1 ? 'task' : 'tasks'}` : 'not run'}
                   value={row ? pct(row.first.p) : ''}
                 />
@@ -131,6 +131,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       {children}
     </section>
   )
+}
+
+// builtLine says what the built-in profile picks for a difficulty, so it does not read as that model's score.
+function builtLine(built: string, alias: string): string {
+  const [model, effort] = built.split(':')
+  if (model === alias) return effort ? `the built-in profile picks it here, at ${effort}` : 'the built-in profile picks it here'
+  return `the built-in profile picks ${built} here`
 }
 
 function Line({ name, sub, count, value }: { name: string; sub?: string; count?: string; value: string }) {

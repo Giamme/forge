@@ -301,7 +301,7 @@ export function useClearGoal(): () => void {
 export function draftProblem(draft: Draft): string | null {
   if (!draft.goal.trim()) return 'Write the goal first.'
   if (!draft.repo.trim()) return 'Pick the repository to work in.'
-  if (!isAbsolute(draft.repo.trim())) return 'The repository is an absolute path, such as /home/you/src/shop.'
+  if (!isAbsolute(draft.repo.trim())) return 'The repository is an absolute path, such as /home/you/src/shop: Browse finds it.'
   return null
 }
 

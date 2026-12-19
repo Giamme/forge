@@ -87,7 +87,7 @@ export function installAsk(id: string, action: Action, onDone?: Ask['onDone']): 
 export function linkAsk(): Ask {
   return {
     title: 'Link forge into your harnesses?',
-    text: "forge install links forge's skill into every harness it finds, as it did when forge was installed. It changes nothing else.",
+    text: "forge install links forge's skill into every harness it finds, as it did when forge was installed, and makes the skills folder of an installed harness that has none yet. It changes nothing else.",
     action: 'Link forge',
     request: { kind: 'harness.link' },
   }

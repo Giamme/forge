@@ -127,22 +127,25 @@ forge run chat rm CHAT_DIR
   left (`prompt.txt`, `side.log`, `side.last`, …). `new` makes one and sends nothing.
 - **`say`** adds your message (FILE, or stdin with `-`; at most 32,000 characters) and has the model answer it
   with one `forge-dispatch.sh side` dispatch in the repository: read-only, so the model may read files and run
-  read-only commands and changes nothing. Each answer is stateless: the prompt carries the conversation (the
-  first message and the newest that fit in 120,000 characters), so any harness forge drives can take part, and
-  `--model` changes the model from this message on. A spec with no effort gets `medium`. The answer is written
+  read-only commands and changes nothing. When the same model answered last on claude, openclaude or codex,
+  the answer continues that model's session and only what is new is sent; otherwise (the first answer, another
+  model, a harness without sessions, or a session the harness cannot continue) the prompt carries the
+  conversation (the first message and the newest that fit in 120,000 characters), so any harness forge drives
+  can take part, and `--model` changes the model from this message on. A spec with no effort gets `medium`. The answer is written
   by a process of its own: without `--detach`, `say` waits for it; with `--detach` it prints the chat at once
   (state `replying`) and the answer still comes when the terminal closes. 900 seconds by default (`--timeout`).
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
   a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
-  `--events` events, 30 by default, read the way forge-ui reads a transcript). **`stop`** stops the answer on
+  `--events` events, 30 by default, read the way forge-ui reads a transcript) and `turn.text` the text it is
+  writing now (claude and openclaude stream it; other harnesses give each message once it is whole). **`stop`** stops the answer on
   its way, **`list`** lists every chat (newest first, without their messages) and **`rm`** removes one.
 - Nothing is sent from a repository whose `.forge/decide.json` says `"privacy": "never-send"`.
 
 Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `model`, `title` (the
 first message's first line), `made`, `updated`, `state` (`idle`, `replying` or `drafting`), `messages: [{n,
 role, kind, text, at, model}]` (`kind` is `message`, `goal`, `error` when the model gave no answer, with why, or
-`stopped`) and `turn` (`null`, or `{n, kind, model, started, events}`). Exit codes: 0 ok | 2 usage, or a path
+`stopped`) and `turn` (`null`, or `{n, kind, model, started, events, text}`). Exit codes: 0 ok | 2 usage, or a path
 that is not a chat | 3 refused: the model is already answering, the repository says never-send, or there is
 nothing to draft a goal from | 4 the model gave no answer (`say` and `goal` without `--detach`).
 
@@ -788,6 +791,7 @@ that same model, so the row matches it; opencode's haiku does not. The line is
 | `--agy-timeout <s>` | antigravity `--print-timeout` (long runs need this raised) |
 | `--timeout <s>` | kill this dispatch after `<s>` seconds; `0` disables. See the precedence below |
 | `--agent-spec <file>` | the attempt's agent and skill changes, as `forge-skillset.py spec` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |
+| `--stream` | the log gets the answer's text as it is written, for a caller that shows it coming (`forge run chat`): claude and openclaude get `--include-partial-messages` when their help advertises it, and run as before when it does not. Other harnesses ignore it |
 | `--service-tier fast` | ask for the fast tier on this one invocation. `doctor` preflights it the same way. `fast` is the only value. codex and claude only; any other harness exits 3 before a model call. See [the fast service tier](../references/harnesses.md#fast-service-tier) |
 
 **Exit codes:** `0` ok · `2` spec or usage error · `3` harness missing or unusable ·

@@ -362,7 +362,7 @@ export const SKILL_WORDS: Record<SkillWord, string> = {
 
 // skillNeedsLink: forge install would link forge into this harness.
 export function skillNeedsLink(skill: SkillState): boolean {
-  return skill.state === 'not-linked' || skill.state === 'stale' || skill.state === 'other-forge'
+  return skill.state === 'not-linked' || skill.state === 'no-folder' || skill.state === 'stale' || skill.state === 'other-forge'
 }
 
 // shortPath writes a path under the home folder with ~, and long folders of nvm with …, as the board.

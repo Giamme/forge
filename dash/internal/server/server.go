@@ -132,6 +132,7 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /app/health", s.json(opts.Health))
 	s.mux.HandleFunc("GET /app/status", s.json(opts.Status))
 	s.mux.HandleFunc("POST /app/shutdown", s.shutdown)
+	s.mux.HandleFunc("GET /app/folders", s.listFolders)
 	if opts.OpenURL != nil {
 		s.mux.HandleFunc("POST /app/open-url", s.openURL)
 	}

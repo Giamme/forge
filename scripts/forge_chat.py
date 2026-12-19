@@ -5,10 +5,14 @@ keeps chat.json (the repository, the model, the messages) and turns/<n>/, one fo
 gave: the prompt it got and what forge-dispatch.sh left there (side.log, side.last, ...).
 
 Each answer is one read-only dispatch (`forge-dispatch.sh side`) in the repository: the model may read files
-and run read-only commands there, and changes nothing. A turn is stateless: the prompt carries the whole
-conversation (its newest part when it is long), so any harness forge drives can take part, and the model
-can be changed between two messages. A model spec with no effort gets `medium` (a side dispatch would
-default to low, and a plan is worth thinking about). Nothing is sent from a repository whose
+and run read-only commands there, and changes nothing. When the model answered last time on a harness
+that keeps sessions (claude, openclaude, codex), the next turn continues that session and sends only
+what is new. Otherwise (the first turn, another model, a harness without sessions, or a session the
+harness could not continue) the prompt carries the whole conversation (its newest part when it is long),
+so any harness forge drives can take part, and the model can be changed between two messages. While the
+model writes, show has the text it is writing (claude and openclaude stream it; other harnesses show
+each message once it is whole). A model spec with no effort gets `medium` (a side dispatch would default
+to low, and a plan is worth thinking about). Nothing is sent from a repository whose
 .forge/decide.json says "privacy": "never-send".
 
 usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR]
@@ -37,7 +41,8 @@ rm    Removes a chat (stopping its answer first).
 Each command prints one JSON object (list: {chats: [...]}). A chat is
   chat_dir, id, repo, model, title (the first message's first line), made, updated (epoch seconds),
   state: idle | replying | drafting, messages: [{n, role: user|assistant, kind, text, at, model?}],
-  turn: null, or {n, kind: reply|goal, model, started, events}
+  turn: null, or {n, kind: reply|goal, model, started, events, text}
+  (text: what the model is writing now, '' before it writes)
 A message's kind is `message`, `goal` (the drafted goal), `error` (the model gave no answer; the text says
 why) or `stopped` (the user stopped it).
 
@@ -96,6 +101,14 @@ Write the goal forge's planner will get for that run. The planner did not see th
 must stand on its own: what to build or change and why, the decisions taken in the conversation, the
 constraints, what is out of scope, and how to check the result. Read the repository if you need to name
 files or commands exactly.
+
+Start with the goal's title as a Markdown heading (`# ...`), one line. Write only the goal: no preamble, no
+remarks about the conversation, no code fence around it."""
+
+GOAL_AGAIN = """Now write the goal forge's planner will get for this run. The planner did not see our conversation,
+so the goal must stand on its own: what to build or change and why, the decisions we took, the constraints,
+what is out of scope, and how to check the result. Read the repository if you need to name files or
+commands exactly.
 
 Start with the goal's title as a Markdown heading (`# ...`), one line. Write only the goal: no preamble, no
 remarks about the conversation, no code fence around it."""
@@ -224,14 +237,62 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
     if isinstance(turn, dict):
         out['state'] = 'drafting' if turn.get('kind') == 'goal' else 'replying'
         log = folder / 'turns' / str(turn.get('n')) / 'side.log'
+        seen = transcript(log) if events > 0 else []
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
-                           started=turn.get('started'), events=transcript(log, events))
+                           started=turn.get('started'), events=seen[-events:] if events > 0 else [],
+                           text=writing(log, seen) if events > 0 else '')
     return out
 
 
-def transcript(log: Path, count: int) -> list:
-    """The turn's last events, read by forge-ui's transcript reader when it is there; else none."""
-    if count <= 0 or not log.is_file():
+def writing(log: Path, events: list) -> str:
+    """What the model is writing now: the text block claude or openclaude streams (--stream), else the
+    last thing it said."""
+    partial = partial_text(log)
+    if partial is None:
+        partial = next((e.get('text') for e in reversed(events)
+                        if isinstance(e, dict) and e.get('kind') == 'message' and e.get('text')), '')
+    return (partial or '')[:MAX_ANSWER]
+
+
+def partial_text(log: Path, cap=1 << 20):
+    """The text block being written now, from claude's stream_event lines; None when none is."""
+    try:
+        with open(log, 'rb') as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - cap))
+            data = handle.read(cap)
+    except OSError:
+        return None
+    lines = data.decode('utf-8', errors='replace').splitlines()
+    if size > cap:
+        lines = lines[1:]     # the first line is cut
+    partial = None
+    for line in lines:
+        if '"stream_event"' not in line and '"assistant"' not in line:
+            continue
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(value, dict):
+            continue
+        if value.get('type') == 'assistant':
+            partial = None          # the block is whole: the transcript has it
+        elif value.get('type') == 'stream_event' and isinstance(value.get('event'), dict):
+            event = value['event']
+            if event.get('type') == 'content_block_start':
+                block = event.get('content_block')
+                partial = '' if isinstance(block, dict) and block.get('type') == 'text' else None
+            elif event.get('type') == 'content_block_delta' and partial is not None:
+                delta = event.get('delta')
+                if isinstance(delta, dict) and delta.get('type') == 'text_delta' and isinstance(delta.get('text'), str):
+                    partial += delta['text']
+    return partial or None
+
+
+def transcript(log: Path) -> list:
+    """The turn's events, read by forge-ui's transcript reader when it is there; else none."""
+    if not log.is_file():
         return []
     reader = ROOT / 'ui' / 'forge_ui' / 'transcripts.py'
     try:
@@ -243,7 +304,7 @@ def transcript(log: Path, count: int) -> list:
         return []
     if isinstance(events, dict):
         events = events.get('events') or []
-    return list(events)[-count:] if isinstance(events, list) else []
+    return list(events) if isinstance(events, list) else []
 
 
 def add_message(chat: dict, role: str, kind: str, text: str, model=None) -> dict:
@@ -290,6 +351,35 @@ def prompt_of(kind: str, chat: dict) -> str:
     return f'{brief}\n\n<conversation>\n{talk}</conversation>\n\n{ask}\n'
 
 
+def said_after(chat: dict, through: int) -> list:
+    """The messages a continued session has not seen: those after message `through`."""
+    return [m for m in chat.get('messages', []) if m.get('kind') in ('message', 'goal') and m.get('text')
+            and isinstance(m.get('n'), int) and m['n'] > through]
+
+
+def continued_prompt(kind: str, chat: dict, through: int) -> str | None:
+    """The prompt of a turn that continues the model's session: only what is new. None when there is
+    nothing new to say and the turn is not a goal (the fresh prompt is sent instead)."""
+    new = said_after(chat, through)
+    if any(m['role'] != 'user' for m in new):
+        return None             # an answer the session did not write: start again with the whole talk
+    text = '\n\n'.join(m['text'].strip() for m in new)
+    if kind == 'goal':
+        return (f'{text}\n\n{GOAL_AGAIN}\n' if text else f'{GOAL_AGAIN}\n')
+    return f'{text}\n' if text else None
+
+
+def session_of(chat: dict, spec: str):
+    """The model's session the next turn continues: (id, through), or None."""
+    session = chat.get('session')
+    if not isinstance(session, dict) or session.get('model') != spec:
+        return None
+    sid, through = session.get('id'), session.get('through')
+    if not isinstance(sid, str) or not re.fullmatch(r'[A-Za-z0-9-]{8,128}', sid) or not isinstance(through, int):
+        return None
+    return sid, through
+
+
 def clean_goal(text: str) -> str:
     text = text.strip()
     fenced = re.fullmatch(r'```[A-Za-z]*\n(.*?)\n```', text, re.S)
@@ -323,20 +413,23 @@ def run_turn(folder: Path, n: int) -> int:
     kind, spec, repo = turn.get('kind'), turn.get('model'), chat.get('repo')
     turn_dir = folder / 'turns' / str(n)
     turn_dir.mkdir(parents=True, exist_ok=True)
-    (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat), encoding='utf-8')
     limit = int(turn.get('timeout') or (GOAL_TIMEOUT if kind == 'goal' else REPLY_TIMEOUT))
-    argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repo), '--run-dir', str(turn_dir),
-                               '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit))
-    with open(turn_dir / 'dispatch.log', 'ab') as log:
-        try:
-            code = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                  cwd=str(turn_dir), timeout=limit + 60).returncode
-        except subprocess.TimeoutExpired:
-            code = 7
-        except OSError as error:
-            log.write(f'{error}\n'.encode())
-            code = 4
+    session = session_of(chat, spec)
+    again = continued_prompt(kind, chat, session[1]) if session else None
+    code = None
+    if again is not None:
+        (turn_dir / 'prompt.txt').write_text(again, encoding='utf-8')
+        code = dispatch(turn_dir, spec, repo, limit, session[0])
+        if code == 9:
+            # The harness could not continue the session: the whole talk goes to a new one.
+            with open(turn_dir / 'dispatch.log', 'ab') as log:
+                log.write(b'forge run chat: the session was not continued; sending the whole conversation\n')
+            code = None
+    if code is None:
+        (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat), encoding='utf-8')
+        code = dispatch(turn_dir, spec, repo, limit, None)
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
+    sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
     with locked(folder):
         chat = read_chat(folder)
         now = chat.get('turn')
@@ -347,7 +440,12 @@ def run_turn(folder: Path, n: int) -> int:
             if kind == 'goal':
                 text = clean_goal(text)
                 (folder / 'goal.md').write_text(text, encoding='utf-8')
-            add_message(chat, 'assistant', 'goal' if kind == 'goal' else 'message', text, spec)
+            said = add_message(chat, 'assistant', 'goal' if kind == 'goal' else 'message', text, spec)
+            # The next turn on this model continues this session, from the message after this answer.
+            if sid:
+                chat['session'] = dict(id=sid, model=spec, through=said['n'])
+            else:
+                chat.pop('session', None)
             result = 0
         else:
             add_message(chat, 'assistant', 'error', failure_text(turn_dir, code if code else 8), spec)
@@ -355,6 +453,22 @@ def run_turn(folder: Path, n: int) -> int:
         chat['turn'] = None
         write_chat(folder, chat)
     return result
+
+
+def dispatch(turn_dir: Path, spec: str, repo, limit: int, session) -> int:
+    """One side dispatch of turn_dir/prompt.txt; session continues that harness session. Its exit code."""
+    argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repo), '--run-dir', str(turn_dir),
+                               '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream',
+                               *(['--continue-session', session] if session else []))
+    with open(turn_dir / 'dispatch.log', 'ab') as log:
+        try:
+            return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                  cwd=str(turn_dir), timeout=limit + 60).returncode
+        except subprocess.TimeoutExpired:
+            return 7
+        except OSError as error:
+            log.write(f'{error}\n'.encode())
+            return 4
 
 
 def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeout) -> int:

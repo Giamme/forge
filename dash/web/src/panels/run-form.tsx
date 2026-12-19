@@ -4,6 +4,7 @@
 // confirm dialog shows `forge run plan` with every flag and says that only the planner is called. Once
 // forge plans, New run shows the plan; the goal and settings stay for Plan again.
 import { Fragment, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { FolderPicker } from '@/components/folder-picker'
 import { Spec } from '@/components/forge/spec'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   const store = useCommands()
   const [problem, setProblem] = useState<string | null>(null)
   const [more, setMore] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const profiles = useProfiles()
   const repos = useRepos(draft.repo)
   const [other, setOther] = useState(() => draft.repo !== '' && !repos.some((r) => r.path === draft.repo))
@@ -141,13 +143,20 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   const folder = other && (
     <Field className="w-full">
       <FieldLabel htmlFor={`${id}-folder`}>Folder of the repository</FieldLabel>
-      <Input
-        id={`${id}-folder`}
-        className="font-mono"
-        placeholder="/home/you/src/shop"
-        value={draft.repo}
-        onChange={(event) => change({ repo: event.target.value })}
-      />
+      <div className="flex items-center gap-1.5">
+        <Input
+          id={`${id}-folder`}
+          className="min-w-0 flex-1 font-mono"
+          placeholder="/home/you/src/shop"
+          value={draft.repo}
+          onChange={(event) => change({ repo: event.target.value })}
+        />
+        <Button type="button" variant="outline" onClick={() => setBrowsing(true)}>
+          <Icon name="folder" size={13} />
+          Browse…
+        </Button>
+      </div>
+      <FolderPicker open={browsing} onOpenChange={setBrowsing} current={draft.repo} onPick={(path) => change({ repo: path })} />
     </Field>
   )
 

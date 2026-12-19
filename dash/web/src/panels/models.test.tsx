@@ -208,7 +208,7 @@ describe('Model', () => {
     const line = (name: string) => screen.getByText(name).closest('div') as HTMLElement
     expect(within(line('Low')).getByText('3 tasks')).toBeInTheDocument()
     expect(within(line('Low')).getByText('33%')).toBeInTheDocument()
-    expect(within(line('Low')).getByText('built-in profile: haiku:xhigh')).toBeInTheDocument()
+    expect(within(line('Low')).getByText('the built-in profile picks it here, at xhigh')).toBeInTheDocument()
     expect(within(line('Moved up to sonnet high')).getByText('1')).toBeInTheDocument()
     expect(within(line('Retried on the same model')).getByText('0')).toBeInTheDocument()
     expect(within(line('Accepted by the severity gate')).getByText('1')).toBeInTheDocument()

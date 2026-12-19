@@ -62,7 +62,8 @@ func fakeServe() {
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]any{"app": "forge-dash", "version": "test",
-			"build": os.Getenv("FORGE_DASH_FAKE_BUILD"), "pid": os.Getpid(), "read_only": readOnly})
+			"build": os.Getenv("FORGE_DASH_FAKE_BUILD"), "pid": os.Getpid(), "read_only": readOnly,
+			"terminals": strings.FieldsFunc(os.Getenv("FORGE_DASH_FAKE_TERMINALS"), func(r rune) bool { return r == ',' })})
 	})
 	mux.HandleFunc("/app/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Forge-Dash-Token") != token || r.Method != http.MethodPost {
@@ -301,6 +302,52 @@ func TestAServerOfAnotherBuildOrModeIsReplaced(t *testing.T) {
 	readOnly := ReadState(o.StateDir)
 	if readOnly.PID == rebuilt.PID || !readOnly.ReadOnly {
 		t.Fatalf("a read-write server was reused for a read-only open: %+v", readOnly)
+	}
+}
+
+func TestOpenTerminalsAreEndedOnlyWhenSomebodySaysSo(t *testing.T) {
+	o, _, stderr := testOptions(t, "build-1")
+	o.Env = append(o.Env, "FORGE_DASH_FAKE_TERMINALS=claude,bash")
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("open: %d %s", code, stderr)
+	}
+	first := ReadState(o.StateDir)
+
+	// No one at a terminal to ask: refused, and the app and its terminals stay.
+	o.ReadOnly = true
+	if code := Open(o); code != ExitInUse {
+		t.Fatalf("a read-only open over 2 terminals: exit %d, want %d", code, ExitInUse)
+	}
+	if !strings.Contains(stderr.String(), "2 terminals (claude, bash)") || !strings.Contains(stderr.String(), "--force") {
+		t.Errorf("it did not say why: %s", stderr)
+	}
+	if now := ReadState(o.StateDir); now.PID != first.PID || !proc.Alive(first.PID) {
+		t.Fatal("the app was replaced all the same")
+	}
+
+	// Asked, and the answer is no: the same; yes: replaced.
+	var asked []string
+	o.Ask = func(q string) bool { asked = append(asked, q); return false }
+	if code := Open(o); code != ExitInUse || len(asked) != 1 || !strings.Contains(asked[0], "it is not read-only") {
+		t.Fatalf("answered no: exit %d, asked %q", code, asked)
+	}
+	o.Ask = func(string) bool { return true }
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("answered yes: exit %d %s", code, stderr)
+	}
+	second := ReadState(o.StateDir)
+	if second.PID == first.PID || !second.ReadOnly {
+		t.Fatalf("answered yes and the app was not replaced: %+v", second)
+	}
+
+	// stop: refused without a question, --force ends them.
+	o.Ask = nil
+	if code := Stop(o); code != ExitInUse || !proc.Alive(second.PID) {
+		t.Fatalf("stop over open terminals: exit %d", code)
+	}
+	o.Force = true
+	if code := Stop(o); code != ExitOK || !proc.WaitGone(second.PID, 2*time.Second) {
+		t.Fatalf("stop --force: exit %d", code)
 	}
 }
 

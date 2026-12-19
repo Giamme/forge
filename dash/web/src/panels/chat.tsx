@@ -237,10 +237,11 @@ function Messages({ chat }: { chat: Chat }) {
   const box = useRef<HTMLDivElement>(null)
   const [follow, setFollow] = useState(true)
   const events = chat.turn?.events.length ?? 0
+  const writing = chat.turn?.text?.length ?? 0
   useLayoutEffect(() => {
     const element = box.current
     if (follow && element) element.scrollTop = element.scrollHeight
-  }, [chat.messages.length, events, chat.state, follow])
+  }, [chat.messages.length, events, writing, chat.state, follow])
   const scrolled = () => {
     const element = box.current
     if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 32)
@@ -351,37 +352,50 @@ function GoalCard({ message, chat, latest }: { message: ChatMessage; chat: Chat;
   )
 }
 
-// Working is the answer on its way: how long it has taken, and the last things the model read and ran.
+// Working is the answer on its way: the text the model is writing now (claude and openclaude stream it,
+// other harnesses show each message once it is whole), how long it has taken, and the last things it read
+// and ran. The text is hidden from screen readers while it grows: the chat's log reads the answer once,
+// whole, when it lands.
 function Working({ chat }: { chat: Chat }) {
   const now = useNow(1000)
   const turn = chat.turn!
+  const text = turn.text?.trim() ?? ''
   const lines = useMemo(
     () =>
       turn.events
+        // What the model says is the text above, not a line here.
+        .filter((event) => !text || event.kind !== 'message')
         .flatMap((event, i) => eventLines(event, i, 'model'))
         .filter((line) => line.label && line.label !== 'prompt' && line.text.trim())
         .slice(-4),
-    [turn.events],
+    [turn.events, text],
   )
-  const word = turn.kind === 'goal' ? 'Drafting the goal' : 'Thinking'
+  const word = turn.kind === 'goal' ? 'Drafting the goal' : text ? 'Writing' : 'Thinking'
   return (
-    <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
-        <Lamp state="amber" decorative />
-        <span className="text-[13px] text-ink-2">{word}</span>
-        <span className="mono-meta text-muted-foreground">{turn.started ? duration(now / 1000 - turn.started) : ''}</span>
-        {turn.model && <Spec spec={turn.model} />}
-      </div>
-      {lines.length > 0 && (
-        <div className="flex flex-col gap-0.5 border-l border-rule pl-3">
-          {lines.map((line) => (
-            <span key={line.key} className="truncate font-mono text-[12px] text-muted-foreground">
-              <span className="mr-2 text-ink-2">{line.label}</span>
-              {line.text.split('\n')[0]}
-            </span>
-          ))}
+    <div className="flex flex-col gap-2">
+      {text && (
+        <div data-slot="chat-writing" aria-hidden="true">
+          <Markdown text={text} className="text-[14px] leading-[1.6] text-ink" />
         </div>
       )}
+      <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <Lamp state="amber" decorative />
+          <span className="text-[13px] text-ink-2">{word}</span>
+          <span className="mono-meta text-muted-foreground">{turn.started ? duration(now / 1000 - turn.started) : ''}</span>
+          {turn.model && <Spec spec={turn.model} />}
+        </div>
+        {lines.length > 0 && (
+          <div className="flex flex-col gap-0.5 border-l border-rule pl-3">
+            {lines.map((line) => (
+              <span key={line.key} className="truncate font-mono text-[12px] text-muted-foreground">
+                <span className="mr-2 text-ink-2">{line.label}</span>
+                {line.text.split('\n')[0]}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

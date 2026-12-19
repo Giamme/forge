@@ -414,7 +414,7 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 	for id, want := range map[string]SkillState{
 		"claude":      {Linked, "Linked", filepath.Join("~", ".claude", "skills", "forge")},
 		"codex":       {OtherForge, "Linked to another forge: " + filepath.Join("~", "old", "forge"), filepath.Join("~", ".codex", "skills", "forge")},
-		"openclaude":  {NoFolder, filepath.Join("~", ".openclaude", "skills") + " is not there yet: forge install skips it", filepath.Join("~", ".openclaude", "skills", "forge")},
+		"openclaude":  {NoFolder, filepath.Join("~", ".openclaude", "skills") + " is not there yet: Link forge makes it", filepath.Join("~", ".openclaude", "skills", "forge")},
 		"opencode":    {ReadsClaude, "Reads the claude folder", filepath.Join("~", ".claude", "skills", "forge")},
 		"grok":        {ReadsClaude, "Reads the claude folder", filepath.Join("~", ".claude", "skills", "forge")},
 		"antigravity": {Stale, "A copy of forge 0.23.0: forge install again", filepath.Join("~", ".gemini", "config", "plugins", "forge")},

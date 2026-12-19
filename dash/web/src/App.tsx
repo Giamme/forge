@@ -16,6 +16,8 @@ import { api } from '@/lib/api'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
+import { AppGone } from '@/workbench/AppGone'
+import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
@@ -64,8 +66,15 @@ function Desk() {
   useTheme() // applies light or dark
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
+  const connection = useSocketState()
   if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
-  return <LoadedDesk />
+  return (
+    <>
+      <LoadedDesk />
+      <QuitDialog />
+      <AppGone connection={connection} />
+    </>
+  )
 }
 
 function LoadedDesk() {
