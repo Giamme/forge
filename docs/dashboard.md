@@ -1,0 +1,463 @@
+# The dashboard app
+
+[← README](../README.md) · [All docs](README.md)
+
+The dashboard app is an optional workbench for forge on your own machine: your runs, a terminal for
+each harness session, and the harnesses themselves, in panels you dock, float and arrange as you like.
+It shows everything [forge-ui](forge-ui.md) shows, starts runs without an agent session, and keeps
+your harnesses up to date. It is one program, `forge-dash`, with its page built in; `forge dash`
+starts it and opens it in a window of its own. forge works the same without it, and forge-ui stays.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="The app's Run layout in the dark theme: the runs list on the left, a run's tasks on forge-ui's 3D plate in the middle with the replay bar above it, the inspector on the right, and a terminal below."><br><b>A run.</b> forge-ui's map of the run with its replay, the inspector, and the run's tasks, controls and finish line a tab away; terminals below.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/home.webp" alt="The app's Home layout in the light theme: what needs you on the left, the start-a-run form and the active runs in the middle, the harnesses on the right and a terminal below."><br><b>Home.</b> What waits for you, a run to start, the runs that are working, and the harnesses on this machine.</td>
+</tr>
+</table>
+
+Every change the app makes is a `forge` command (or the harness's own installer), shown in full
+before it runs, and run only once you confirm. Read-only mode turns every change off.
+
+## Install
+
+You need forge 0.24 or later, with Python 3.9 or later as forge itself needs, on macOS, Linux or
+Windows. The app opens in a desktop window of its own, with no title bar of the system's; on Linux that
+window needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and
+Ubuntu). Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and
+with none of those in a browser tab.
+
+```sh
+forge dash install    # download the program for this machine from forge's GitHub release
+forge dash open       # start it and open it
+```
+
+`install` shows what it will download and asks first (`--yes` answers for it, off a terminal). It
+fetches the program for your system and processor from the release of the forge you have, checks it
+against the SHA-256 the release lists, and puts it in `<data home>/forge/dash/forge-dash` (`~/.local/
+share` unless `XDG_DATA_HOME` says otherwise); a file that does not match is not installed. The
+releases carry it for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64),
+from the first release after 0.24; with an older forge, build it. When `forge dash open` finds no
+program, it offers the download on a terminal; after a forge update it offers the program that
+matches.
+
+From a git checkout you can build it instead:
+
+```sh
+forge dash build      # the page, dash/bin/forge-dash and its window, dash/bin/forge-dash-window
+```
+
+The build needs Go 1.21 or later (it fetches the Go that `dash/go.mod` names by itself) and Node 22 or
+later with npm. `forge dash build` looks for them, says what is missing, and offers to download it:
+the newest Go from go.dev and the newest long-term-support Node from nodejs.org, each checked against
+the SHA-256 its publisher gives, into `<data home>/forge/toolchains`. Nothing on your `PATH` changes;
+forge uses them only for this build. On Linux it also offers to install the window's GTK 4 and
+WebKitGTK 6.0 with your package manager (`sudo apt-get install libgtk-4-1 libwebkitgtk-6.0-4` on
+Debian and Ubuntu). It asks first; `--yes` skips the question, and `--check` only says what is there.
+With Go and Node already installed, `make -C dash` does the same build.
+
+`forge dash` runs the first program it finds: `FORGE_DASH_BIN`, the checkout's `dash/bin/forge-dash`,
+the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge dash stop` and delete
+the program and the folders under [Files](#files).
+
+## Open, status, stop
+
+```sh
+forge dash open                       # start the app, or reuse the running one, and open it
+forge dash open RUN_DIR               # open one run, by its run directory
+forge dash status                     # exit 0 when it runs, 1 when it does not; --json for the details
+forge dash stop                       # stop it and everything it started
+```
+
+There is one app per user. `open` starts it in the background, prints its link, and opens that link;
+a second `open` reuses the running app, and brings its desktop window forward rather than opening a
+second one. The link carries a token made for this launch, which the app swaps for a cookie on the
+first visit: anyone else on the machine can see the port, but not the token.
+
+`open` replaces a running app that is another build (forge was updated or rebuilt), runs in the other
+mode (read-only or not) or reads another forge checkout; `stop` ends it. Either way the app's
+terminals end with it, so when some are open the command names them and asks first. With no terminal
+to ask on it leaves the app running and exits 6; `--force` ends them without asking.
+
+| Option | Effect |
+|---|---|
+| `--tab`, `FORGE_DASH_BROWSER=tab` | open it in a tab of your default browser, not in a window of its own |
+| `FORGE_DASH_BROWSER=chrome` | open it in a Chrome window (see below), not in the app's desktop window |
+| `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link and open nothing (also, by itself, on Linux with no display) |
+| `--port N`, `FORGE_DASH_PORT` | the port to try first (8766); a taken one falls back to a free one |
+| `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
+| `--force` (`open`, `stop`) | end the running app's open terminals without asking, when it must be replaced or stopped |
+| `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
+| `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
+
+Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
+app's state folder or its start failed (the message names `server.log`), 6 the running app has
+terminals open and was left running (answered no, or nothing to ask on: `--force` ends them).
+
+**Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
+app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
+If the app stops or starts again while a page is open, the page says so over what it shows (which no
+longer changes) and gives the command that opens it again; the notice goes by itself when the app
+answers again.
+
+### The window
+
+`open` shows the app in a desktop window of its own, `forge-dash-window`, which `forge dash install`
+puts beside the app. It is the system's own web view (WebKitGTK on Linux, WebKit on macOS, WebView2 on
+Windows) with no title bar of the system's: the app's header is the title bar. Drag the window by it,
+double-click it to maximise the window (on macOS, what your system's setting for a double click says),
+and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
+close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
+in the state folder. A link to another site, such as a harness's documentation, opens in your usual
+browser. Closing the window leaves the app running, and its terminals with it: the first close says so
+once, with Quit beside it.
+
+What a browser does that this window does not:
+
+- **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
+  the command is left out there. A panel can still float inside the window.
+- **System notifications**: only on Windows. On macOS and Linux the bell keeps them.
+- **Downloads**: an export (a layout, a run's report) is saved in your Downloads folder, and the app
+  says where.
+
+If the desktop window cannot open (on Linux without GTK 4 and WebKitGTK 6.0, or with no display),
+`open` says why and opens a Chrome window instead: a browser's app window, with no tabs and no address
+bar but with the thin title bar your system draws. The app looks for Chrome, then Edge, Brave and
+Chromium, where each installs on your system (on Linux, on `PATH`), and opens the window on a browser
+profile of its own, in its state folder: it remembers the window's size and place, and it has none of
+your sign-ins, bookmarks or extensions. With none of those browsers, or with `--tab`, the app opens in a
+tab of your default browser, and `open` says so. `FORGE_DASH_BROWSER=chrome` skips the desktop window.
+
+On Ubuntu, a browser installed as a snap (Chromium, and Firefox as the default browser) cannot read
+the hidden folders of your home folder, so the app puts the page that opens it, and the window's
+profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
+
+### The first launch
+
+The first time it opens, the app shows what it found before the workbench, in three steps you can
+skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
+skill is in it), the models (every model those harnesses can run, from `forge models`, which asks the
+harnesses for their own lists the first time, and the model profile forge routes tasks by), and the
+projects forge has run in. **New profile** builds a profile of
+your own there: pick, from the models found, which one writes and which one reviews a task at each
+difficulty, and the planner; it starts from a profile you choose, keeping its retries, gates and
+budget, and is saved with `forge config profile create`. Nothing is written without the confirm
+dialog. Settings shows the setup again, and the Models screen keeps both: **Profiles** and **Available
+models**. Available models groups the models by family (opus, sol, gemini-pro...) and has a filter by
+name and by harness, **Latest only** (on by default: the newest version of each family on each
+harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
+list from models.dev first. The model picker of New profile has the same filter and Latest only.
+
+When the app cannot find forge, or finds one older than 0.24, or finds no Python, a page takes the
+workbench's place, says where it looked, and gives the commands that fix it.
+
+## The workbench
+
+The header holds the layout bank, the command field (Ctrl K), **New run**, the dock switches, the
+layouts menu, the bell and the settings. The rail on the left opens and closes any panel of the
+current layout, and the status bar says whether the app and forge's data are live.
+
+Panels sit in the centre grid and in the left, right and bottom docks. Drag a panel's tab to move it,
+to split a group, or out of the grid to float it; a panel's menu lists the tabs of its group (when
+they do not all fit, the tab row scrolls), and maximises the panel, floats it, opens it in a window of
+its own, or closes it. Each layout keeps its own arrangement.
+
+| Layout | What it holds |
+|---|---|
+| **Home** | Needs you; Start a run and Runs; Harnesses and Projects; Terminals |
+| **Run** | Runs; Tasks, Run map, Controls and Finish line; Inspector, This task, Change log and Needs you; Terminals, Session and Conversation |
+| **Terminals** | the terminals, up to four on screen, beside Runs |
+| **Harnesses** | Harnesses and Marketplace; In use, History and Update settings; This harness |
+
+The layouts menu holds them, then the screens (New run, Chat, Review, Projects, Models, Skills, Agents,
+Housekeeping and Settings), then your own: **Save** keeps the current arrangement, **Save as new**
+makes a layout of your own, and **Reset**, **Rename** and **Delete** do what they say. A layout
+exports to a file and imports from one. **One layout per project** opens a run in the layout you last
+used for its repository, and **Lock panels in place** stops a drag, a resize or a float.
+
+Every docking action has a key. Alt+Shift is the app's own modifier (Option+Shift on a Mac), so the
+browser keeps its own keys:
+
+| Keys | Action |
+|---|---|
+| Ctrl K (Cmd K) | the command palette: every action, layout, panel and run, by name |
+| ? | every key, outside a text field |
+| Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
+| Alt Shift 1..9 | switch to a layout |
+| Ctrl Alt 1..9, 0 | show or hide a rail panel |
+| Alt Shift L / J / R | show or hide the left, bottom or right dock |
+| Alt Shift ← → ↑ ↓ | focus the next panel that way; with Ctrl, move the active panel that way |
+| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
+| Alt Shift N | start a run |
+
+## Runs
+
+**Runs** lists the runs that are working (or all of them) with a strip of each one's tasks, and opens
+two views of every run: **Every run**, forge-ui's map of all runs by repository with its **Filters**,
+and **Cloud**, forge-ui's run cloud in its five layouts. Picking a run opens it in the Run layout.
+
+**Run map** draws the run as forge-ui does, on its 3D plate (**3D**) or as the app's own flat plan
+(**2D**): **Plan**
+shows the tasks in their waves, **Execution** as they ran, one block per attempt. **View** switches
+each part of the drawing, sizes the blocks by duration, tokens or attempts, colours them by status,
+model, duration or tokens, and lays the critical path, review marks and projected tasks over the
+plate. **Replay** plays the run from its start at ten, sixty or six hundred times its speed; the
+slider jumps to any moment, and **Live** goes back to the run as it is now.
+
+**Tasks** has each task's status, what it does now, its attempts and findings, and a split task's
+subtasks as a tree. **Inspector** has three tabs: **Task** (each attempt with its models, times,
+tokens and verdict, every review's findings, the checks its criteria name), **Run** (the goal, the
+settings, the totals, the critical path and the final review) and **Prompts** (the exact prompt of
+the task and of each step, to copy).
+
+**Finish line** follows integration, verification and the final review, and opens the run's retro,
+handoff and details. **Verification** shows each lane with the failing tests first. **Diff** shows
+any diff of a task, or the diff one reviewer read, with each finding under its line. **Files** lists
+the files the run planned and changed, with drift and conflicts. **Conversation** shows what a dwarf
+or a reviewer said and ran, from its harness's log.
+
+**Needs you** collects what waits for a person: a question to answer, a decision on a failed task
+(retry, lower the bar, another dwarf, accept), a plan to approve. **Controls** and **This task**
+change a live run (drain, stop, retry now, its thresholds and budgets), **Session** follows a task's
+dwarf or reviewer and steers it, and **Change log** lists the run's latest changes, each with who
+made it: the app, a terminal, or the scheduler. A run exports as one HTML file, and deletes after a
+dry run.
+
+### New run
+
+**Start a run** (on Home) and the **New run** screen start a run with no agent session. The app runs
+`forge run plan` in the repository you pick (from the ones runs worked in, or **Browse folders**, which
+marks the folders that are a git repository), shows the planner's progress, and then the plan: its
+tasks, waves, models, files and what each waits for. **Approve and run** shows the exact
+`forge run start` and runs it; **Discard** drops the plan. Plan settings has the profile, the planner, the timeout and the rest, and sends only what
+you change.
+
+### Talk it over first
+
+Start a run is a chat box: write what the run should do, pick the repository and the model, and
+press Enter. The **Chat** screen opens on the talk, with your past chats beside it. The model reads
+the repository (read-only: it can read files and run read-only commands, and changes nothing), asks
+what is unclear and suggests how to scope and split the work; its answers show as formatted text,
+and while it works the chat shows what it reads and runs, and the answer as it is written (claude
+and openclaude stream it; other harnesses show each message once it is whole). On claude, openclaude
+and codex a message goes on with the model's own session, so only the new message is sent; another
+model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
+line, and the square key stops an answer. The model can change between two messages.
+
+When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
+The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
+first), and **Edit in Plan settings** opens New run with the goal to change. **Plan it** beside the
+chat box skips the talk and plans what you wrote straight away.
+
+Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
+chats in its data folder, and an answer on its way survives closing the app. A message is a model
+call, so read-only mode sends none, and a repository whose `.forge/decide.json` says never-send
+sends nothing.
+
+## Terminals
+
+The app runs terminals itself: a shell, or a harness session in the folder you pick. A terminal
+keeps running when the page reloads (it keeps its newest 2 MB of output), and ends, with everything
+it started, when you close it or stop the app. Keys go to the terminal, except the app's Alt+Shift
+keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
+Ctrl or Cmd and a click opens a link. Settings has the shell, the text size, how many lines each
+terminal keeps, and a screen reader mode.
+
+## Harnesses
+
+**Harnesses** lists forge's six agent CLIs (claude, codex, openclaude, opencode, antigravity and
+grok): where each is, its version, whether forge's skill is in it, and whether a newer version is
+out. The app checks once a day (Settings, Harness updates), and updates a harness only through the
+channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;
+`forge doctor` runs after. By default it updates when you say so; it can also update by itself once
+no session and no run uses the harness. **Skip** passes over one version. **Marketplace** compares the
+harnesses, each claim with its source, and installs one; **In use** shows the terminal sessions and
+forge's dwarves and reviewers running on each (an update waits for them), and **History** what
+changed.
+
+## The screens
+
+| Screen | What it has |
+|---|---|
+| **Review** | a finished run: the finish line, the diff, verification and files |
+| **Projects** | each repository's runs, its open findings (to file as issues, or dismiss) and its memories, and triage |
+| **Models** | the leaderboard of implementers and reviewers, measured on your runs, and one model's details; the profiles, with New profile; the models this machine can run, by family, with Latest only and Scan again |
+| **Skills** | the skills on this machine by folder, which harness loads each (or skips it, and why), the skill marketplace, and installing one |
+| **Agents** | named agents, their editor, and a check of each |
+| **Housekeeping** | worktrees, each with the safe next step, and where the disk space goes |
+| **Settings** | the app's settings, and forge's own configuration (`forge config`) |
+
+## Notifications
+
+The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a
+failed verification, a plan ready for approval, a newer harness, and forge's data going down. A failed
+task is off by default, since forge often retries it. Each kind has a switch in Settings; a new one
+also shows as a toast, and as a system notification when you allow them. The app tells each thing
+once.
+
+## Read-only mode
+
+`--read-only` (or `FORGE_DASH_READONLY=1`), or Settings, Permissions, makes an app that shows
+everything and changes nothing: no run starts, no control applies, no harness installs, no terminal
+opens. Each action's key stays, and shows the command it would run, to copy and run yourself. A
+banner says the app is read-only. The setting can be switched back while the app runs; `--read-only`
+cannot.
+
+## Settings
+
+Settings has: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
+by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
+(read-only), Harness updates (daily checks or none; when to update), Terminals, Notifications,
+Layouts, Keyboard (every key), the first-launch setup, and forge's configuration. The app keeps its
+settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
+
+### Themes
+
+The app comes with four themes, each in light and dark, and each its own shape as well as its own
+colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue-grey, rounder and
+flatter, details in the body face, filled tabs), **Ember** (warm charcoal and sand, square corners,
+strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look:
+neutral greys, soft round corners, no frames, one plain font, a white or black primary key). Pick one in Settings: Themes, or from the
+command palette ("Use the Slate theme"). Light or dark stays its own choice, so every theme follows it.
+
+To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app
+shows each change as you make it:
+
+- **Colours**, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
+  finding severities, the diff, charts, the terminal and the 3D map.
+- **Type**: the three faces, and for every type style (screen and panel titles, item titles, rows,
+  body text, labels, key captions, tabs, readouts, code values, details) its size, weight, line
+  height and tracking, and for labels and mono text its face and whether it is in capitals.
+- **Shapes and sizes**: the header, rail, panel head, status bar, keys, rows and lamps; the corners;
+  the spacing unit every padding is a multiple of (density) and the gap between panels; the shadows.
+- **Emphasis**: how strongly the primary key (filled, outlined or like any key), the shown tab
+  (underline, filled or bold), the panels (framed, flat or strong) and the lamps (flat or glowing)
+  stand out.
+
+Values you leave alone follow the theme you started from. The editor warns when a text colour falls
+under 4.5:1 against its ground. **Export** saves a theme as a `.forge-theme.json` file, and
+**Import** reads one back, so a theme can be shared. Your themes are kept with the other settings
+(`themes.custom`).
+
+#### Make a theme with AI
+
+**Make one with AI** in Settings: Themes takes a description of the look ("cold Nordic blues, rounder
+corners, compact rows, bold titles"), copies a prompt that carries the theme schema for any AI chat,
+and adds the answer you paste back once it checks.
+
+An agent in a terminal can do it end to end with the `forge dash theme` commands, which work without
+the app running:
+
+| Command | What it does |
+|---|---|
+| `forge dash theme schema` | every value a theme may set: what it is for, its default, its bounds or options, the contrast pairs |
+| `forge dash theme check FILE…` | checks files as the app's Import does: problems (exit 5) and contrast warnings; `--json` |
+| `forge dash theme add FILE` | checks a file and copies it into the themes folder |
+| `forge dash theme dir` | prints the themes folder, `<config home>/forge/dash/themes` |
+
+Settings: Themes lists the files in the themes folder, each with **Add** (or **Update**, for a file
+added before) or what is wrong with it. The skill in [dash/skills/forge-theme](../dash/skills/forge-theme/SKILL.md)
+walks an agent through it: copy that folder into your harness's skills folder (for Claude Code,
+`~/.claude/skills/forge-theme`) and ask for a theme.
+
+## Privacy
+
+The app listens on `127.0.0.1` only, and its page loads nothing from another host. It has no
+account and sends no telemetry. What leaves your machine:
+
+- **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
+  registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
+  (`api.github.com`), for its newest version.
+- **What you write in a chat** goes to the model you picked, through its harness, with the parts of the
+  repository it reads: the same as a run's planner.
+- **What you ask for**: a harness update or install downloads through its own installer, the skill
+  marketplace reads its index from GitHub (kept for an hour) and a skill's files when you install
+  one, and `forge dash install` downloads the program from GitHub.
+- **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
+  profile signs in to nothing. The desktop window loads only the app.
+
+forge itself, and the harnesses your runs call, reach the network as they always do.
+
+## Files
+
+| Where | What |
+|---|---|
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
+| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your layouts) |
+| `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
+
+These are the same on every system, Windows included (under your user folder). The app reads forge's
+runs through forge-ui's JSON server, which it starts itself, read-only; it writes nothing of forge's
+but through `forge` commands.
+
+## forge-ui beside it
+
+forge-ui is unchanged: `forge ui open` works as before, with or without the app. The app starts its
+own forge-ui server, headless and read-only, to read runs; it is not the one `forge ui open` starts,
+so either can stop while the other runs. Both list the same runs.
+
+### What the app has of forge-ui
+
+Board 22 of the app's design lists forge-ui's features and where each lives in the app. All 37 are
+in, except the parts the last column names.
+
+| forge-ui, or new | In the app | |
+|---|---|---|
+| A map of every run, with filters | Runs: Every run and Filters | ✓ |
+| The run cloud and its five layouts | Runs: Cloud | ✓ |
+| A run as planned and as it ran, 3D and 2D, replay | Run map: Plan and Execution, 3D or flat, Replay | ✓ |
+| Plan and Files views of the run map, overlays, marks | Run map: Plan, and View for overlays and marks | ✓ but the map's Files view and its own window: forge-ui only |
+| Task table with the Now column and summaries | Tasks | ✓ |
+| Inspector for a task: attempts, checks, routing | Inspector, Task tab | ✓ |
+| Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Run map, Execution (timeline) | ✓ but forge-ui's 2D timeline chart: forge-ui only |
+| The exact prompts of each step | Inspector, Prompts tab | ✓ |
+| The finish line: integration, verification, final review | Finish line | ✓ |
+| Verification lanes, failing tests first | Verification | ✓ |
+| Diffs with each finding under its line | Diff | ✓ |
+| Files heatmap | Files: the files with their counts, drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
+| Conversations of a dwarf or a reviewer | Conversation | ✓ |
+| Subtasks of a split task, as a tree | Tasks | ✓ |
+| Brief questions and their answers | Needs you | ✓ |
+| Decisions: retry, switch dwarf, split, accept | Needs you: retry, lower the bar, another dwarf, accept | ✓ (split stays a `forge` command, as in forge-ui) |
+| Controls of a run and of one task | Controls and This task | ✓ |
+| Drain, stop, retry and steer | Controls, This task, and Session's steer line | ✓ |
+| Open findings: file as issues, dismiss | Projects: Findings | ✓ |
+| Projects: runs, findings, memories | Projects, Findings and Memories | ✓ |
+| Model leaderboard, implementers and reviewers | Models | ✓ |
+| Skills: the matrix per harness, and the marketplace | Skills: installed, Skill marketplace and Install | ✓ |
+| Agents and their editor | Agents: Agents, Agent and Check | ✓ |
+| Worktrees, with the safe next step | Housekeeping: Worktrees | ✓ |
+| Disk: where the space goes | Housekeeping: Disk | ✓ |
+| Deleting a run after a dry run | the Delete dialog | ✓ |
+| Export of a run as one HTML file | the Export dialog | ✓ |
+| Retro, handoff and run details | Finish line's keys | ✓ |
+| Quick jump | the command palette, Ctrl K | ✓ |
+| Notifications | the bell, toasts and system notifications | ✓ |
+| Settings through forge config | Settings: forge configuration | ✓ |
+| Light, dark and system theme | Settings: Appearance | ✓ |
+| New: themes (colours, type, shapes, sizes, emphasis), your own, and made with AI | Settings: Themes, `forge dash theme` | ✓ |
+| Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
+| New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
+| New: terminals inside the app | Terminals | ✓ |
+| New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
+| New: panels you move, layouts you save | the workbench and the layouts menu | ✓ |
+
+No forge-ui test changed for the app. It added two things to forge-ui, each with tests of its own: an
+optional token for forge-ui's server (`FORGE_UI_TOKEN`, so only the app reads the server it starts;
+the tests' server helper takes it as an optional argument), and the approval view of a plan that
+waits.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
+| `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
+| The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
+| It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
+| It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
+| Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
+
+The app's security review is [dash/SECURITY-REVIEW.md](../dash/SECURITY-REVIEW.md), its
+accessibility notes and the screen reader checks are [dash/ACCESSIBILITY.md](../dash/ACCESSIBILITY.md),
+and building it, its tests and its code are in [dash/README.md](../dash/README.md).

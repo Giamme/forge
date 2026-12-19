@@ -210,6 +210,10 @@ with the listed check rather than trusting file placement.
 | antigravity | `agy plugin install` of a generated wrapper | `agy --print='/forge'` |
 | grok | **nothing** — it lists `~/.claude/skills` itself | `skills` in a headless `init` line |
 
+A harness that is installed but has never made its skills folder (a fresh claude, openclaude or codex
+with no `~/.claude/skills`, `~/.openclaude/skills` or `~/.codex/skills` yet) gets the folder made, then
+the link; a harness that is not installed is skipped.
+
 > **The one ongoing caveat:** `agy plugin install` *copies* the files instead of referencing
 > them. The other five track the source directory live, so an edit reaches them instantly —
 > antigravity keeps running whatever it copied. **Re-run `forge-install.sh` after any edit**,

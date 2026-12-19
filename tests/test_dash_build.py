@@ -1,0 +1,197 @@
+"""`forge dash build` (scripts/forge-dash-build.py): what the dashboard app's build needs, offered and
+fetched from a local mirror laid out as go.dev/dl and nodejs.org/dist are, checked by SHA-256, then
+the build itself.
+"""
+import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import tarfile
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load():
+    spec = importlib.util.spec_from_file_location('forge_dash_build', ROOT / 'scripts' / 'forge-dash-build.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+BUILD = load()
+
+
+def tarball(path: Path, files: dict, links: dict = None):
+    """A .tar.gz of files ({name: (text, executable)}) and symlinks ({name: target})."""
+    with tarfile.open(path, 'w:gz') as tar:
+        for name, (text, executable) in files.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = 0o755 if executable else 0o644
+            tar.addfile(info, io.BytesIO(data))
+        for name, target in (links or {}).items():
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.SYMTYPE
+            info.linkname = target
+            tar.addfile(info)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+FAKE_GO = '#!/bin/sh\n[ "$1 $2" = "env GOVERSION" ] && echo go1.27.5\n'
+FAKE_NODE = '#!/bin/sh\necho v24.11.1\n'
+FAKE_NPM = '#!/bin/sh\nexit 0\n'
+
+
+def mirror(folder: Path) -> dict:
+    """go/ and node/ as their sites lay them out, for linux amd64; returns the archives' checksums."""
+    (folder / 'go').mkdir(parents=True)
+    go_sum = tarball(folder / 'go' / 'go1.27.5.linux-amd64.tar.gz', {'go/bin/go': (FAKE_GO, True), 'go/VERSION': ('go1.27.5', False)})
+    (folder / 'go' / 'index.json').write_text(json.dumps([
+        {'version': 'go1.28rc1', 'stable': False, 'files': []},
+        {'version': 'go1.27.5', 'stable': True, 'files': [
+            {'filename': 'go1.27.5.src.tar.gz', 'os': '', 'arch': '', 'kind': 'source', 'sha256': '0' * 64},
+            {'filename': 'go1.27.5.darwin-arm64.tar.gz', 'os': 'darwin', 'arch': 'arm64', 'kind': 'archive', 'sha256': '1' * 64, 'size': 70e6},
+            {'filename': 'go1.27.5.linux-amd64.tar.gz', 'os': 'linux', 'arch': 'amd64', 'kind': 'archive', 'sha256': go_sum, 'size': 75e6},
+        ]}]), encoding='utf-8')
+    top = 'node-v24.11.1-linux-x64'
+    (folder / 'node' / 'v24.11.1').mkdir(parents=True)
+    node_sum = tarball(folder / 'node' / 'v24.11.1' / (top + '.tar.gz'),
+                       {top + '/bin/node': (FAKE_NODE, True), top + '/lib/node_modules/npm/bin/npm-cli.js': (FAKE_NPM, True)},
+                       {top + '/bin/npm': '../lib/node_modules/npm/bin/npm-cli.js'})
+    (folder / 'node' / 'v24.11.1' / 'SHASUMS256.txt').write_text(
+        '%s  %s.tar.gz\n%s  node-v24.11.1-darwin-arm64.tar.gz\n' % (node_sum, top, '2' * 64), encoding='utf-8')
+    (folder / 'node' / 'index.json').write_text(json.dumps([
+        {'version': 'v25.2.0', 'lts': False, 'files': ['linux-x64']},
+        {'version': 'v24.11.1', 'lts': 'Krypton', 'files': ['linux-x64', 'osx-arm64-tar', 'win-x64-zip']},
+        {'version': 'v20.19.0', 'lts': 'Iron', 'files': ['linux-x64']},
+    ]), encoding='utf-8')
+    return {'go': go_sum, 'node': node_sum}
+
+
+@unittest.skipIf(os.name == 'nt', 'the fake Go and Node are shell scripts')
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='forge-dash-build-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.sums = mirror(self.tmp / 'mirror')
+        self.empty = self.tmp / 'empty-path'
+        self.empty.mkdir()
+        patch = mock.patch.dict(os.environ, {'XDG_DATA_HOME': str(self.tmp / 'data'), 'PATH': str(self.empty),
+                                             'FORGE_DASH_TOOLCHAINS': str(self.tmp / 'mirror')})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.toolchains = self.tmp / 'data' / 'forge' / 'toolchains'
+
+    def test_the_newest_stable_go_and_long_term_node_for_the_machine(self):
+        go = BUILD.go_download('linux', 'amd64')
+        self.assertEqual((go['version'], go['file'], go['sha256']), ('go1.27.5', 'go1.27.5.linux-amd64.tar.gz', self.sums['go']))
+        node = BUILD.node_download('linux', 'amd64')
+        self.assertEqual((node['version'], node['file'], node['sha256']), ('v24.11.1', 'node-v24.11.1-linux-x64.tar.gz', self.sums['node']))
+        self.assertEqual(BUILD.node_download('darwin', 'arm64')['file'], 'node-v24.11.1-darwin-arm64.tar.gz')
+        with self.assertRaises(BUILD.Refused):
+            BUILD.go_download('linux', 'arm64')
+
+    def test_fetched_tools_are_found_and_nothing_else_changes(self):
+        self.assertIsNone(BUILD.find_go('linux'))
+        self.assertIsNone(BUILD.find_node('linux'))
+        BUILD.fetch(BUILD.go_download('linux', 'amd64'), 'go')
+        BUILD.fetch(BUILD.node_download('linux', 'amd64'), 'node')
+        self.assertEqual(BUILD.find_go('linux'), str(self.toolchains / 'go' / 'bin' / 'go'))
+        self.assertEqual(BUILD.find_node('linux'), str(self.toolchains / 'node' / 'bin'))
+        self.assertEqual(json.loads((self.toolchains / 'go.json').read_text())['version'], 'go1.27.5')
+        self.assertEqual(sorted(p.name for p in self.toolchains.iterdir()), ['go', 'go.json', 'node', 'node.json'])
+        self.assertEqual(os.environ['PATH'], str(self.empty))
+
+    def test_a_wrong_checksum_installs_nothing(self):
+        download = BUILD.go_download('linux', 'amd64')
+        download['sha256'] = 'f' * 64
+        with self.assertRaises(BUILD.Refused) as caught:
+            BUILD.fetch(download, 'go')
+        self.assertIn('does not match its checksum', str(caught.exception))
+        self.assertEqual(list(self.toolchains.iterdir()), [])
+
+    def test_an_archive_that_reaches_out_of_its_folder_is_refused(self):
+        for name, files, links in [
+            ('dotdot', {'go/../../evil': ('x', False)}, None),
+            ('absolute', {'/tmp/evil': ('x', False)}, None),
+            ('link', {}, {'go/bin/evil': '../../../../etc/passwd'}),
+        ]:
+            with self.subTest(name):
+                archive = self.tmp / (name + '.tar.gz')
+                tarball(archive, files, links)
+                with self.assertRaises(BUILD.Refused):
+                    BUILD.unpack(archive, self.tmp / ('out-' + name))
+                self.assertFalse((self.tmp / 'evil').exists())
+
+    def test_check_says_what_is_missing_and_changes_nothing(self):
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            self.assertEqual(BUILD.main(['--check']), 1)
+        self.assertIn('Go:   missing', said.getvalue())
+        self.assertIn('Node: missing', said.getvalue())
+        self.assertFalse(self.toolchains.exists())
+
+    def test_off_a_terminal_it_asks_for_yes(self):
+        with mock.patch.object(BUILD.INSTALL, 'interactive', return_value=False), \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            self.assertEqual(BUILD.main([]), 2)
+        self.assertIn('add --yes', said.getvalue())
+        self.assertIn('Go go1.27.5', said.getvalue())
+        self.assertIn('Node v24.11.1', said.getvalue())
+        self.assertFalse(self.toolchains.exists())
+
+    def test_a_no_on_the_terminal_gets_nothing(self):
+        with mock.patch.object(BUILD.INSTALL, 'interactive', return_value=True), \
+                mock.patch.object(BUILD.INSTALL, 'ask', return_value=False), \
+                mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(BUILD.main([]), 1)
+        self.assertFalse(self.toolchains.exists())
+
+    def test_yes_fetches_what_is_missing_then_builds_with_it(self):
+        built = []
+        with mock.patch.object(BUILD, 'window_libraries_missing', return_value=[]), \
+                mock.patch.object(BUILD, 'build', side_effect=lambda go, node, system, say: built.append((go, node, system))), \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            self.assertEqual(BUILD.main(['--yes']), 0, said.getvalue())
+        self.assertEqual(built, [(str(self.toolchains / 'go' / 'bin' / 'go'), str(self.toolchains / 'node' / 'bin'), 'linux')])
+        self.assertIn('forge dash open', said.getvalue())
+
+    def test_the_build_runs_the_page_then_both_programs(self):
+        calls = []
+
+        def run(argv, cwd=None, env=None, **_):
+            calls.append((argv, Path(cwd), env))
+            return mock.Mock(returncode=0)
+
+        (self.empty / 'npm').write_text(FAKE_NPM)
+        (self.empty / 'npm').chmod(0o755)
+        with mock.patch.object(BUILD.subprocess, 'run', side_effect=run):
+            BUILD.build('/opt/go/bin/go', str(self.empty), 'linux', say=lambda _: None)
+        steps = [(argv[1:3], cwd.name) for argv, cwd, _ in calls]
+        self.assertIn((['run', 'build'], 'web'), steps)
+        self.assertEqual(calls[-2][0][0], '/opt/go/bin/go')
+        self.assertIn('-o', calls[-2][0])
+        self.assertEqual(calls[-1][1].name, 'window')
+        self.assertIn('purego production', calls[-1][0])
+        env = calls[-1][2]
+        self.assertTrue(env['PATH'].startswith('/opt/go/bin' + os.pathsep))
+        self.assertEqual(env['CGO_ENABLED'], '0')
+        self.assertNotIn('GOTOOLCHAIN', env)
+
+    def test_the_window_packages_for_each_package_manager(self):
+        with mock.patch.object(BUILD.os, 'geteuid', return_value=1000):
+            self.assertEqual(BUILD.package_command('apt-get'),
+                             ['sudo', 'apt-get', 'install', '-y', 'libgtk-4-1', 'libwebkitgtk-6.0-4'])
+        with mock.patch.object(BUILD.os, 'geteuid', return_value=0):
+            self.assertEqual(BUILD.package_command('dnf')[:2], ['dnf', 'install'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,275 @@
+// The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
+// webview with no title bar, where the header is the title bar. The header drags the window and a double
+// click on it maximises the window; on Linux and Windows it carries the window's buttons
+// (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
+// header, and its own edges.
+//
+// The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
+// with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
+// wails:resize:<edge>, wails:drag:doubleclick) and the window's events, bare names (forge:window:...);
+// the window tells the page its state through window.__forgeWindowState. The window's side is
+// dash/window/page.go.
+import { useSyncExternalStore } from 'react'
+
+export type DesktopOS = 'darwin' | 'linux' | 'windows'
+
+// The window's state, as the window tells it.
+export interface WindowState {
+  maximised: boolean
+  fullscreen: boolean
+}
+
+export interface Desktop extends WindowState {
+  os: DesktopOS
+}
+
+type Invoke = (message: string) => void
+
+declare global {
+  interface Window {
+    _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    __forgeWindowState?: (state: Partial<WindowState>) => void
+  }
+}
+
+export type WindowCommand = 'minimise' | 'maximise' | 'close'
+
+let current: Desktop | null = null
+let invoke: Invoke | null = null
+const listeners = new Set<() => void>()
+
+function notify() {
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+// desktop is the window when the page is in the app's desktop window, else null.
+export function desktop(): Desktop | null {
+  return current
+}
+
+export function inDesktop(): boolean {
+  return current !== null
+}
+
+export function useDesktop(): Desktop | null {
+  return useSyncExternalStore(subscribe, desktop, () => null)
+}
+
+// windowCommand presses one of the window's buttons.
+export function windowCommand(command: WindowCommand) {
+  invoke?.(`wails:event:emit:forge:window:${command}`)
+}
+
+function osOf(value: string | undefined): DesktopOS | null {
+  return value === 'darwin' || value === 'linux' || value === 'windows' ? value : null
+}
+
+// watchDesktop looks for the window's bridge now and when the window says it is there, and takes the
+// window's title bar, edges and menus on once it is.
+export function watchDesktop(): () => void {
+  let detach: (() => void) | null = null
+  const look = () => {
+    if (detach) return
+    const bridge = window._wails
+    const os = osOf(bridge?.environment?.OS)
+    if (!os || typeof bridge?.invoke !== 'function') return
+    invoke = (message) => bridge.invoke?.(message)
+    detach = attach(os)
+  }
+  look()
+  window.addEventListener('wails:runtime-config-ready', look)
+  return () => {
+    window.removeEventListener('wails:runtime-config-ready', look)
+    detach?.()
+    detach = null
+    invoke = null
+  }
+}
+
+function attach(os: DesktopOS): () => void {
+  current = { os, maximised: false, fullscreen: false }
+  const root = document.documentElement
+  root.dataset.desktop = os
+  window.__forgeWindowState = (state) => {
+    if (!current) return
+    current = { ...current, maximised: state.maximised === true, fullscreen: state.fullscreen === true }
+    if (current.fullscreen) root.dataset.windowFullscreen = ''
+    else delete root.dataset.windowFullscreen
+    if (current.maximised || current.fullscreen) setEdge(null)
+    notify()
+  }
+  const options = { capture: true }
+  window.addEventListener('mousedown', onMouseDown, options)
+  window.addEventListener('mousemove', onMouseMove, options)
+  window.addEventListener('mouseup', onMouseUp, options)
+  window.addEventListener('click', onClick, options)
+  window.addEventListener('dblclick', onDoubleClick)
+  window.addEventListener('contextmenu', onContextMenu)
+  notify()
+  invoke?.('wails:event:emit:forge:window:ready')
+  return () => {
+    window.removeEventListener('mousedown', onMouseDown, options)
+    window.removeEventListener('mousemove', onMouseMove, options)
+    window.removeEventListener('mouseup', onMouseUp, options)
+    window.removeEventListener('click', onClick, options)
+    window.removeEventListener('dblclick', onDoubleClick)
+    window.removeEventListener('contextmenu', onContextMenu)
+    delete window.__forgeWindowState
+    delete root.dataset.desktop
+    delete root.dataset.windowFullscreen
+    setEdge(null)
+    current = null
+    notify()
+  }
+}
+
+// What a press on the title bar must leave alone: anything it would click, type in or pick.
+const INTERACTIVE = [
+  'a[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'label',
+  'summary',
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="menuitemradio"]',
+  '[role="menuitemcheckbox"]',
+  '[role="tab"]',
+  '[role="radio"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="combobox"]',
+  '[role="slider"]',
+  '[role="option"]',
+  '[role="textbox"]',
+  '[data-window-control]',
+].join(', ')
+
+// titleBar says whether target is the title bar itself: inside [data-window-drag], and not in
+// something of it that takes the click.
+export function titleBar(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  const bar = target.closest('[data-window-drag]')
+  if (!bar) return false
+  const control = target.closest(INTERACTIVE)
+  return !control || !bar.contains(control)
+}
+
+// The edges a window with no frame resizes by, on Linux and Windows: 5px, and 15px along each side
+// from a corner for the corner.
+const EDGE = 5
+const CORNER = 15
+
+export type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+
+// edgeAt is the edge of a window width × height that the point (x, y) is on, if any.
+export function edgeAt(x: number, y: number, width: number, height: number): Edge | null {
+  const top = y < EDGE
+  const bottom = y >= height - EDGE
+  const left = x < EDGE
+  const right = x >= width - EDGE
+  if (!top && !bottom && !left && !right) return null
+  const nearTop = y < CORNER
+  const nearBottom = y >= height - CORNER
+  const nearLeft = x < CORNER
+  const nearRight = x >= width - CORNER
+  if ((top && nearLeft) || (left && nearTop)) return 'nw'
+  if ((top && nearRight) || (right && nearTop)) return 'ne'
+  if ((bottom && nearLeft) || (left && nearBottom)) return 'sw'
+  if ((bottom && nearRight) || (right && nearBottom)) return 'se'
+  return top ? 'n' : bottom ? 's' : left ? 'w' : 'e'
+}
+
+function edgeOf(event: MouseEvent): Edge | null {
+  if (!current || current.os === 'darwin' || current.maximised || current.fullscreen) return null
+  // The window's own buttons keep their corner: a press on Close closes.
+  if (event.target instanceof Element && event.target.closest('[data-window-control]')) return null
+  return edgeAt(event.clientX, event.clientY, window.innerWidth, window.innerHeight)
+}
+
+let edge: Edge | null = null
+
+// setEdge shows the edge's cursor over the whole page (index.css), whatever is under the pointer.
+function setEdge(next: Edge | null) {
+  if (next === edge) return
+  edge = next
+  if (next) document.documentElement.dataset.windowEdge = next
+  else delete document.documentElement.dataset.windowEdge
+}
+
+// A press arms a move (on the title bar) or a resize (on an edge); the first move with the button
+// held starts it, so a click or a double click on the title bar stays one. The system then runs the
+// move or the resize: the page may see no release.
+let armed: 'move' | Edge | null = null
+let moving = false
+
+function onMouseDown(event: MouseEvent) {
+  armed = null
+  moving = false
+  if (event.button !== 0 || !current) return
+  const at = edgeOf(event)
+  if (at) {
+    armed = at
+    event.preventDefault()
+    return
+  }
+  // The second press of a double click is the double click's, not a move's (Wails does the same).
+  if (event.detail > 1 && current.os !== 'windows') return
+  if (titleBar(event.target)) armed = 'move'
+}
+
+function onMouseMove(event: MouseEvent) {
+  if (armed && event.buttons & 1) {
+    invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
+    armed = null
+    moving = true
+    setEdge(null)
+    return
+  }
+  if (!(event.buttons & 1)) {
+    armed = null
+    moving = false
+  }
+  if (!moving) setEdge(edgeOf(event))
+}
+
+function onMouseUp() {
+  armed = null
+  moving = false
+}
+
+// A click that ends a move or a resize is not a click on what is under it.
+function onClick(event: MouseEvent) {
+  if (!moving) return
+  moving = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function onDoubleClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || !current || !titleBar(event.target)) return
+  event.preventDefault()
+  // macOS does what the system's setting for a double click on a title bar says.
+  invoke?.(current.os === 'darwin' ? 'wails:drag:doubleclick' : 'wails:event:emit:forge:window:maximise')
+}
+
+// The webview's own right-click menu (Back, Reload) has no place in the app; it stays where it can cut,
+// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.)
+function onContextMenu(event: MouseEvent) {
+  if (event.defaultPrevented) return
+  const target = event.target instanceof Element ? event.target : null
+  const editable = target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
+  const selected = (window.getSelection()?.toString() ?? '') !== ''
+  if (!editable && !selected) event.preventDefault()
+}

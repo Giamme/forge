@@ -1,0 +1,110 @@
+// The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
+// out the layout once dockview is ready.
+import { lazy, useEffect, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
+import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
+import { HeaderActions, Tab, Watermark } from './chrome'
+import { useWorkbench } from './context'
+import { PanelFrame } from './PanelFrame'
+import { PANELS } from './panels'
+import { Placeholder } from './Placeholder'
+
+// The dock's component table: one component per panel id. A panel's code loads when it first opens.
+const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = Object.fromEntries(
+  PANELS.map((def) => {
+    const Lazy = def.load ? lazy(def.load) : null
+    const Body = ({ api }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} /> : <Placeholder def={def} />)
+    Body.displayName = `Panel(${def.id})`
+    return [def.id, Body]
+  }),
+)
+
+const THEME: DockviewTheme = {
+  name: 'forge',
+  className: 'dockview-theme-forge',
+  gap: 6,
+  dndOverlayMounting: 'absolute',
+  dndPanelOverlay: 'group',
+}
+
+// A click on the open tab of a dock leaves the dock open. dockview folds a dock then, as VS Code's
+// panel does, which hides the very panel the user clicked to look at; the header's dock keys show and
+// hide docks instead. A folded dock still opens on a click. React's capture phase runs before
+// dockview's own listener on the tab, which skips a click whose default is prevented.
+function keepDocksOpen(event: MouseEvent<HTMLDivElement>) {
+  const tab = (event.target as Element).closest('.dv-tab.dv-active-tab')
+  const dock = tab?.closest('.dv-groupview-edge')
+  if (dock && !dock.classList.contains('dv-edge-collapsed')) event.preventDefault()
+}
+
+// At an interface size other than 100% the desk is zoomed (theme.ts), and dockview moves a dock's edge by
+// the pointer's pixels, which are not the desk's: the edge would run ahead of the pointer, or lag behind
+// it. While an edge is dragged, its moves go to dockview in the desk's pixels instead.
+const SCALED = Symbol('scaled')
+
+function useEdgesFollowThePointer() {
+  useEffect(() => {
+    let drag: { x: number; y: number; zoom: number } | null = null
+    const down = (event: PointerEvent) => {
+      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || zoomOf(DEFAULT_UI_SCALE)
+      const sash = event.target instanceof Element && event.target.closest('.dv-sash')
+      drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
+    }
+    const move = (event: PointerEvent) => {
+      if (!drag || (event as PointerEvent & { [SCALED]?: true })[SCALED]) return
+      event.stopImmediatePropagation()
+      const scaled = new PointerEvent('pointermove', {
+        clientX: drag.x + (event.clientX - drag.x) / drag.zoom,
+        clientY: drag.y + (event.clientY - drag.y) / drag.zoom,
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        buttons: event.buttons,
+        bubbles: true,
+      })
+      Object.assign(scaled, { [SCALED]: true })
+      document.dispatchEvent(scaled)
+    }
+    const up = () => {
+      drag = null
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
+}
+
+export function Workbench() {
+  const store = useWorkbench()
+  useEdgesFollowThePointer()
+  // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
+  // the store saves the layout while it can still be read and never uses a disposed dock.
+  useLayoutEffect(() => () => store.detach(), [store])
+  return (
+    <div className="h-full w-full" onClickCapture={keepDocksOpen}>
+      <DockviewReact
+        className="h-full w-full"
+        theme={THEME}
+        components={PANEL_COMPONENTS}
+        defaultTabComponent={Tab}
+        rightHeaderActionsComponent={HeaderActions}
+        watermarkComponent={Watermark}
+        onReady={(event) => store.attach(event.api)}
+        popoutUrl="/popout.html"
+        floatingGroupBounds="boundedWithinViewport"
+        floatingGroupDragHandle="tabbar"
+        tabGroupAccent="off"
+        singleTabMode="default"
+        // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
+        // More menu lists the tabs of its group.
+        disableTabsOverflowList
+      />
+    </div>
+  )
+}

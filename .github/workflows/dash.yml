@@ -1,0 +1,190 @@
+# The dashboard app (dash/, `forge dash`). Runs only when dash/ or this file changes, and forge's
+# own suite (test.yml) skips a change that touches nothing else, so neither slows the other down.
+#
+# Page: the front end's type check, lint, unit tests, licence check and build (which also checks
+# that the page loads nothing from another host), then the binary with the page in it, the
+# `forge dash` tests against that binary (open, reuse, status, stop), and the end-to-end pass
+# (dash/web/e2e/pass.mjs: the binary, forge-ui's demo runs and the runner's Google Chrome; every panel
+# in both themes, with axe). Linux: the page is the same everywhere.
+# End to end: the same pass on macOS and Windows, in one theme: what differs there is the launcher,
+# the terminals, Python and forge under Git Bash, not the page.
+# The app's own window (dash/window): built and opened through `forge dash open` on each system, with
+# its smoke run (dash/window/smoke.sh), after the end-to-end pass; the screenshot and the window's log
+# are kept as the run's artifacts.
+# Go: go vet and go test on Linux, macOS and Windows, of the app and of its window; the race detector on
+# Linux.
+# Dependencies: govulncheck with the newest Go (the standard library ships in the binary) and npm audit
+# of the packages the page ships (dash/SECURITY-REVIEW.md).
+
+name: Dashboard app
+
+on:
+  pull_request:
+    paths: ['dash/**', '.github/workflows/dash.yml']
+  push:
+    branches: [dev]
+    paths: ['dash/**', '.github/workflows/dash.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dash-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  page:
+    name: Page and binary (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - name: npm ci
+        working-directory: dash/web
+        run: npm ci
+      - name: Type check, lint, tests, licences
+        working-directory: dash/web
+        run: npm run check
+      - name: Build the page
+        working-directory: dash/web
+        run: npm run build
+      - name: Build the binary
+        working-directory: dash
+        run: go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
+      - name: forge dash with the binary
+        working-directory: tests
+        env:
+          FORGE_DASH_TEST_BIN: ${{ github.workspace }}/dash/bin/forge-dash
+        run: python3 -m unittest -v test_dash
+      - name: End-to-end pass
+        working-directory: dash/web
+        run: npm run e2e
+      - name: What the app's window needs (GTK 4, WebKitGTK 6.0) and a desktop to show it on
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update -q -o Acquire::Retries=3
+          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick
+      - name: The app's window
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; dash/window/smoke.sh "$RUNNER_TEMP/window"'
+      - name: Keep the window's screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-linux
+          path: |
+            ${{ runner.temp }}/window/window.png
+            ${{ runner.temp }}/window/smoke.json
+            ${{ runner.temp }}/window/state/forge/dash/window.log
+          if-no-files-found: ignore
+
+  e2e:
+    name: End to end (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: npm ci
+        working-directory: dash/web
+        run: npm ci
+      - name: Build the page
+        working-directory: dash/web
+        run: npm run build
+      - name: Build the binary
+        working-directory: dash
+        run: go build -trimpath -o bin/forge-dash${{ runner.os == 'Windows' && '.exe' || '' }} .
+      - name: End-to-end pass, one theme
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_THEMES: dark
+        run: npm run e2e
+      - name: The app's window
+        run: dash/window/smoke.sh "$RUNNER_TEMP/window"
+      - name: Keep the window's screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/window/window.png
+            ${{ runner.temp }}/window/smoke.json
+            ${{ runner.temp }}/window/state/forge/dash/window.log
+          if-no-files-found: ignore
+
+  go:
+    name: Go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: dash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: |
+            dash/go.sum
+            dash/window/go.sum
+      - run: go vet ./...
+      - name: go test
+        run: go test ${{ runner.os == 'Linux' && '-race' || '' }} ./...
+      - name: The window's go vet and go test
+        working-directory: dash/window
+        env:
+          CGO_ENABLED: '0'
+          TAGS: ${{ runner.os == 'Windows' && 'production' || 'purego production' }}
+        run: go vet -tags "$TAGS" . && go test -tags "$TAGS" .
+
+  audit:
+    name: Dependencies (govulncheck, npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: dash/go.sum
+      - name: govulncheck
+        working-directory: dash
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: govulncheck of the window
+        working-directory: dash/window
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags purego,production .
+      - name: npm audit of what the page ships
+        working-directory: dash/web
+        run: npm audit --omit=dev --audit-level=moderate

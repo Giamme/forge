@@ -91,6 +91,26 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('grok', plugin['description'])
 
 
+    def test_an_installed_harness_without_a_skills_folder_gets_one(self):
+        # A fresh codex has no ~/.codex/skills yet: forge install used to skip it, leaving forge unlinked.
+        with tempfile.TemporaryDirectory() as tmp:
+            home, bin_dir = Path(tmp, 'home'), Path(tmp, 'bin')
+            home.mkdir(); bin_dir.mkdir()
+            (bin_dir/'codex').write_text('#!/bin/sh\nexit 0\n'); (bin_dir/'codex').chmod(0o755)
+            env = dict(os.environ, HOME=str(home), FORGE_RIPWIRE='off', FORGE_SETUP='off', PATH=f'{bin_dir}:/usr/bin:/bin')
+            run = lambda *a: subprocess.run(['bash', str(ROOT/'scripts/forge-install.sh'), *a], capture_output=True, text=True,
+                                            env=env, stdin=subprocess.DEVNULL, timeout=120)
+            dry = run('--dry-run')
+            self.assertFalse((home/'.codex/skills').exists(), dry.stdout)
+            done = run()
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertIn('codex     : created', done.stdout)
+            self.assertTrue((home/'.codex/skills/forge').is_symlink(), done.stdout)
+            # a harness that is not installed is still left alone
+            self.assertIn('claude    : skipped', done.stdout)
+            self.assertFalse((home/'.claude').exists())
+
+
 class LauncherTests(unittest.TestCase):
     """`./forge`, the repository-local launcher: asking for help is not a usage error."""
 

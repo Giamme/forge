@@ -1,0 +1,208 @@
+// Verification (E7): the failing tests first, each opening its lane's log at its line; every lane with
+// its state, counts, reruns and output; a single command's step and output; the environment banner.
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RunDetail, Verification, VerificationLane } from '@/lib/forge'
+import type { RunEnvironment } from '@/lib/verification'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import { execution, runDetail } from '@/test/runs'
+import TasksPanel from './tasks'
+import VerificationPanel from './verification'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const T0 = 1_765_900_000
+
+function lane(over: Partial<VerificationLane> & { name: string }): VerificationLane {
+  return {
+    command: `make ${over.name}`,
+    group: null,
+    first: false,
+    retries: null,
+    state: 'pass',
+    exit: 0,
+    started: T0 + 1300,
+    ended: T0 + 1310,
+    duration_s: 10,
+    idle_s: null,
+    runs: [{ k: 1, kind: 'initial', started: T0 + 1300, ended: T0 + 1310, exit: 0, log: `verification.lane.${over.name}.run-1.log` }],
+    step: null,
+    last_line: null,
+    last_output_at: null,
+    log: `verification.lane.${over.name}.log`,
+    tests: null,
+    ...over,
+  }
+}
+
+const CARD = { name: 'checkout.Pay.test_card', suite: 'checkout', file: 'e2e.xml', message: 'timed out after 30s', excerpt: 'Traceback: waiting for #pay', known: true, log_line: 12 }
+const REFUND = { name: 'checkout.Pay.test_refund', suite: 'checkout', file: 'e2e.xml', message: 'expected 200, got 500', excerpt: 'POST /refund returned 500', known: false, log_line: null }
+
+// The lanes verification forge-ui's run_fixture writes: unit flaky, e2e failed with a known and a new
+// failing test, lint passed.
+function lanesVerification(): Verification {
+  const runs = (name: string, exits: number[]) =>
+    exits.map((exit, i) => ({ k: i + 1, kind: i ? 'rerun' : 'initial', started: T0 + 1300 + 40 * i, ended: T0 + 1330 + 40 * i, exit, log: `verification.lane.${name}.run-${i + 1}.log` }))
+  return {
+    status: 'FAIL',
+    command: 'python3 -m unittest',
+    state: 'done',
+    mode: 'lanes',
+    log_tail: null,
+    runs: [],
+    live: null,
+    mutated: false,
+    lanes: [
+      lane({ name: 'unit', state: 'flaky', exit: 0, runs: runs('unit', [1, 0]), duration_s: 50, tests: { pass: 120, fail: 0, skip: 0, error: 0, failing: [], truncated: false } }),
+      lane({
+        name: 'e2e',
+        group: 'browser',
+        state: 'fail',
+        exit: 1,
+        runs: runs('e2e', [1, 1]),
+        duration_s: 70,
+        command: 'bin/e2e --out out',
+        last_line: '2 failed, 30 passed',
+        tests: { pass: 30, fail: 2, skip: 1, error: 0, failing: [CARD, REFUND], truncated: false },
+      }),
+      lane({ name: 'lint', state: 'pass', last_line: 'clean' }),
+    ],
+    failing: [
+      { ...CARD, lane: 'e2e' },
+      { ...REFUND, lane: 'e2e' },
+    ],
+  }
+}
+
+function verifiedRun(verification: Verification = lanesVerification()): RunDetail {
+  return runDetail({
+    verification,
+    verification_status: verification.status,
+    timeline: { started: T0, ended: T0 + 1372, runs: [], verifications: [execution({ id: 'verification-1', role: 'verification', duration_s: 72 })] },
+  })
+}
+
+const LOG = (lines: string[], first = 1) => ({ name: 'verification.lane.e2e.log', size: 4000, mtime: T0 + 1400, tail: lines.join('\n') + '\n', tail_first_line: first, truncated: false })
+
+function environment(): RunEnvironment {
+  const hit = (task: string) => ({ task, attempt: 1, role: 'dwarf', execution: `${task}-dwarf-1`, command: 'npm run db:up', line: 'Error response from daemon: all predefined address pools have been fully subnetted' })
+  return {
+    run: 'k1',
+    problems: [
+      { problem: 'docker-pools', label: 'Docker ran out of network address pools', tasks: ['token-model', 'tests'], count: 3, hits: [hit('token-model'), hit('tests')] },
+      { problem: 'port', label: 'A port was already in use', tasks: ['tests'], count: 1, hits: [hit('tests')] },
+    ],
+    warnings: [],
+  }
+}
+
+async function open(run: RunDetail = verifiedRun(), routes: Record<string, unknown> = {}) {
+  const h = await renderPanel(<VerificationPanel />, {
+    values: { selection: { run: 'k1', task: null } },
+    routes: {
+      '/api/runs/k1/environment': { run: 'k1', problems: [], warnings: [] },
+      '/api/runs/k1/verification/lanes/e2e/log/lines/2': {
+        name: 'verification.lane.e2e.log',
+        size: 4000,
+        first_line: 2,
+        lines: Array.from({ length: 15 }, (_, i) => (i + 2 === 12 ? 'FAIL checkout.Pay.test_card: timed out after 30s' : `line ${i + 2}`)),
+        truncated: false,
+      },
+      '/api/runs/k1/verification/lanes/e2e/log': LOG(['e2e output', '2 failed, 30 passed']),
+      '/api/runs/k1/verification/lanes/e2e/runs/1/log': LOG(['e2e run 1']),
+      ...routes,
+    },
+  })
+  h.send('run:k1', run)
+  await screen.findByRole('heading', { level: 2 })
+  return h
+}
+
+describe('Verification', () => {
+  it('lists the failing tests first, new before known, and opens the log at the line that names one', async () => {
+    const h = await open()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
+    expect(screen.getByText('3 lanes · 2 reruns')).toBeInTheDocument()
+    expect(screen.getByText('Flaky, passed on a rerun: unit.')).toBeInTheDocument()
+    const failing = screen.getByRole('region', { name: /^Failing tests/ })
+    expect(within(failing).getByRole('heading')).toHaveTextContent('Failing tests · 1 new · 1 known')
+    const names = within(failing).getAllByText(/^checkout\.Pay\./).map((el) => el.textContent)
+    expect(names).toEqual(['checkout.Pay.test_refund', 'checkout.Pay.test_card'])
+    expect(within(failing).getByText('known to fail before this run')).toBeInTheDocument()
+    expect(within(failing).getByText('new in this run')).toBeInTheDocument()
+    await userEvent.click(within(failing).getByRole('button', { name: 'Log of checkout.Pay.test_card at line 12' }))
+    const log = await screen.findByLabelText('verification.lane.e2e.log from line 2')
+    const marked = log.querySelector('[aria-current="true"]')
+    expect(marked).toHaveTextContent('12FAIL checkout.Pay.test_card: timed out after 30s')
+    expect(h.fetch.mock.calls.some(([path]) => path === '/api/runs/k1/verification/lanes/e2e/log/lines/2')).toBe(true)
+    // A test no line names opens its lane's output instead.
+    await userEvent.click(within(failing).getByRole('button', { name: 'Output of lane e2e' }))
+    expect(await screen.findByText("No line of the log names this test: here is the lane's output.")).toBeInTheDocument()
+    expect(await screen.findByLabelText('Output of e2e')).toHaveTextContent('2 failed, 30 passed')
+  })
+
+  it("shows every lane's state, counts and reruns, and its output, the whole log or one run's", async () => {
+    const h = await open()
+    const lanes = within(screen.getByRole('region', { name: 'Lanes' })).getAllByRole('button')
+    expect(lanes.map((b) => b.querySelector('.font-semibold')?.textContent)).toEqual(['unit', 'e2e', 'lint'])
+    expect(lanes[0]).toHaveTextContent('Passed on a rerun · 120 passed · 0 failed · rerun 1')
+    expect(lanes[1]).toHaveTextContent('bin/e2e --out out')
+    expect(lanes[1]).toHaveTextContent('Failed · 30 passed · 2 failed · 1 skipped · rerun 1')
+    expect(lanes[1]).toHaveTextContent('group browser')
+    expect(lanes[1]).toHaveTextContent('1m10s')
+    expect(lanes[2]).toHaveTextContent('Passed')
+    await userEvent.click(lanes[1])
+    expect(lanes[1]).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByLabelText('Output of e2e')).toHaveTextContent('2 failed, 30 passed')
+    const runs = screen.getByRole('group', { name: 'Which output of e2e' })
+    expect(within(runs).getAllByRole('button').map((b) => b.textContent)).toEqual(['Whole log', 'Run 1 · exit 1', 'Rerun 1 · exit 1'])
+    await userEvent.click(within(runs).getByRole('button', { name: 'Run 1 · exit 1' }))
+    await waitFor(() => expect(screen.getByLabelText('Output of e2e')).toHaveTextContent('e2e run 1'))
+    expect(h.fetch.mock.calls.some(([path]) => path === '/api/runs/k1/verification/lanes/e2e/runs/1/log')).toBe(true)
+  })
+
+  it("follows a single command while it runs: its step, its last line, a long silence, its output", async () => {
+    const now = Date.now() / 1000
+    const run = verifiedRun({
+      status: 'RUNNING',
+      command: 'make check',
+      state: 'running',
+      mode: 'single',
+      log_tail: 'built\n',
+      runs: [],
+      live: { started: now - 600, step: { name: 'unit', started: null }, last_line: 'running 40 tests', last_output_at: now - 420, idle_s: 420, log: 'verification.log' },
+      mutated: false,
+      lanes: null,
+      failing: [],
+    })
+    await open(run, { '/api/runs/k1/verification/log': { ...LOG(['::forge step name=unit state=start', 'running 40 tests']), name: 'verification.log' } })
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Running')
+    expect(screen.getByText('make check')).toBeInTheDocument()
+    expect(screen.getByText('step unit · running 40 tests')).toBeInTheDocument()
+    expect(screen.getByText('no output for 7 min')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Output')).toHaveTextContent('running 40 tests')
+  })
+
+  it('says when the run has not been verified yet', async () => {
+    const h = await renderPanel(<VerificationPanel />, { values: { selection: { run: 'k1', task: null } }, routes: { '/api/runs/k1/environment': { run: 'k1', problems: [], warnings: [] } } })
+    h.send('run:k1', runDetail())
+    expect(await screen.findByText('This run has not been verified yet: forge verifies a run once its tasks have merged.')).toBeInTheDocument()
+  })
+
+  it('puts an environment problem more than one task met in a banner above the tasks', async () => {
+    const h = await renderPanel(<TasksPanel />, { values: { selection: { run: 'k1', task: null } }, routes: { '/api/runs/k1/environment': environment() } })
+    h.send('run:k1', runDetail())
+    const banner = await screen.findByRole('note', { name: 'Environment' })
+    expect(banner).toHaveTextContent('Docker ran out of network address pools in 2 tasks: token-model, tests')
+    expect(banner).not.toHaveTextContent('A port was already in use') // one task only
+    expect(within(banner).getByText('3 failed commands, what they said')).toBeInTheDocument()
+    expect(within(banner).getAllByText('Error response from daemon: all predefined address pools have been fully subnetted')).toHaveLength(2)
+    await userEvent.click(within(banner).getByRole('button', { name: 'tests' }))
+    expect(h.store.selection.get()).toEqual({ run: 'k1', task: 'tests' })
+  })
+})

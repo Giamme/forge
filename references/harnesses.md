@@ -363,8 +363,9 @@ The attempt's `metrics.json` always carries `service_tier` (what `<role>.resolve
 starting a fresh one. `<id>` is the session or thread id a dispatch left in `<run-dir>/<role>.session`
 (8 to 128 characters of `[A-Za-z0-9-]`, not starting with `-`). It is accepted for the `qa` role on claude,
 openclaude and codex in custom-prompt mode only, and for the `dwarf` role on claude and openclaude
-(`plan --implementer-session`); any other role or harness, `--native-review` or a malformed id is a usage
-error (exit 2). Nothing in forge asks for it by default.
+(`plan --implementer-session`), and for the read-only `side` role on claude, openclaude and codex (`forge
+run chat` continues its conversation); any other role or harness, `--native-review` or a malformed id is a
+usage error (exit 2). Nothing in forge's runs asks for it by default.
 
 An implementer continues with the fresh dwarf argv plus `--resume <id>`, so it keeps `acceptEdits` and its
 Bash allowance. codex is reviewer-only: `exec resume` has no `-s` and no `--approve-for-me` (checked against
@@ -381,7 +382,7 @@ Probed 2026-10-22 (claude 2.1.307, codex 0.162.0):
 
 The prompt is preceded by a short fixed preamble (this continues your earlier review, the work has changed,
 the working directory is now `<repo>`, re-read files, this round's instructions win). `<role>.prompt` includes
-it. `<role>.continue` records the attempt as `requested=<id>`, then `mode=continued` or `mode=failed` with
+it. A `side` dispatch gets none: its caller writes the whole prompt (the chat sends only the new message). `<role>.continue` records the attempt as `requested=<id>`, then `mode=continued` or `mode=failed` with
 `reason=<one line>`, and is archived with the attempt.
 
 **Exit 9** means the session was not continued and the caller may dispatch fresh. Dispatch never retries fresh

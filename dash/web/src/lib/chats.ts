@@ -1,0 +1,160 @@
+// Start a run's planning chat: a talk with a model the user picks about what a run should do, before forge
+// plans it (`forge run chat`, through GET/POST /app/chats). Each answer is one read-only model call in the
+// repository, written in the background, so closing the app while the model answers loses nothing. When
+// the talk is done the model drafts the run's goal from it, which plans as any goal (run.plan).
+import { useState } from 'react'
+import { api } from './api'
+import { TranscriptEvent } from './forge'
+import { useFollow, useTopic } from './live'
+import { usePref } from './prefs'
+import { arr, int, literal, nullable, num, obj, optional, str, type Infer } from './shape'
+import { useProfiles, useDraft } from './plans'
+
+export const MAX_MESSAGE = 32000 // characters (forge_chat.MAX_TEXT)
+
+export const ChatMessage = obj('chat message', {
+  n: int,
+  role: literal('user', 'assistant'),
+  kind: literal('message', 'goal', 'error', 'stopped'),
+  text: str,
+  at: num,
+  model: optional(str),
+})
+export type ChatMessage = Infer<typeof ChatMessage>
+
+const STATES = ['idle', 'replying', 'drafting'] as const
+export type ChatState = (typeof STATES)[number]
+
+export const Chat = obj('chat', {
+  key: str,
+  chat_dir: str,
+  id: str,
+  repo: nullable(str),
+  model: nullable(str),
+  title: nullable(str),
+  made: nullable(num),
+  updated: nullable(num),
+  state: literal(...STATES),
+  messages: arr(ChatMessage),
+  turn: nullable(
+    obj('turn', {
+      n: int,
+      kind: literal('reply', 'goal'),
+      model: nullable(str),
+      started: nullable(num),
+      events: arr(TranscriptEvent),
+      text: optional(str), // what the model is writing now (forge run chat show)
+    }),
+  ),
+})
+export type Chat = Infer<typeof Chat>
+
+export const ChatSummary = obj('chat summary', {
+  key: str,
+  chat_dir: str,
+  repo: nullable(str),
+  model: nullable(str),
+  title: nullable(str),
+  made: nullable(num),
+  updated: nullable(num),
+  state: literal(...STATES),
+  count: int,
+})
+export type ChatSummary = Infer<typeof ChatSummary>
+
+const ChatList = obj('chat list', { chats: arr(ChatSummary) })
+
+// EVENTS: how much of the model's work on an answer the chat shows while it works.
+export const EVENTS = 40
+
+// useChats is every chat forge keeps, newest first: read again when the app changes one, and every few
+// seconds while one of them is answered.
+export function useChats() {
+  const changed = useTopic<{ at?: number }>('chats')
+  const [every, setEvery] = useState<number | null>(null)
+  const live = useFollow('/app/chats', ChatList, every, changed?.at ?? 0)
+  const want = live.value?.chats.some((c) => c.state !== 'idle') ? 3000 : null
+  if (want !== every) setEvery(want)
+  return { value: live.value?.chats, error: live.error, loading: live.loading }
+}
+
+// useChat is one chat, followed: every second while the model answers (what it reads and runs, as it
+// comes), slowly otherwise, and at once when the app changed it.
+export function useChat(key: string | null) {
+  const changed = useTopic<{ at?: number; key?: string }>('chats')
+  const [every, setEvery] = useState(1000)
+  const path = key ? `/app/chats/${encodeURIComponent(key)}?events=${EVENTS}` : null
+  const live = useFollow(path, Chat, every, changed?.key === key ? changed?.at : undefined)
+  const want = !live.value || live.value.state !== 'idle' ? 1000 : 15000
+  if (want !== every) setEvery(want)
+  return live
+}
+
+export const chatApi = {
+  create: (repo: string, model: string, text: string) => api.post<Chat>('/app/chats', { repo, model, ...(text ? { text } : {}) }),
+  say: (key: string, text: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/say`, { text, ...(model ? { model } : {}) }),
+  goal: (key: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, model ? { model } : {}),
+  stop: (key: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/stop`, {}),
+  remove: (key: string) => api.delete<{ removed: boolean }>(`/app/chats/${encodeURIComponent(key)}`),
+}
+
+// ---- the model to talk with
+
+const SPEC = /^[A-Za-z0-9][A-Za-z0-9._@/+:-]{0,199}$/
+
+export function validSpec(spec: string): boolean {
+  return SPEC.test(spec.trim())
+}
+
+// specWithEffort is what forge talks with: a spec with no effort gets medium (forge_chat.spec_of).
+export function specWithEffort(spec: string): string {
+  const parts = spec.trim().split(':')
+  if (parts.length === 1) parts.push('medium')
+  else if (parts[1] === '') parts[1] = 'medium'
+  return parts.join(':')
+}
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+// useChatModels are the models to offer, from forge's profiles: the planners first (a plan is what the
+// talk is for), then each dwarf and reviewer, each once. The chosen one is kept (pref chat.model); with
+// none chosen, the plan's planner, or the profile's.
+export function useChatModels(): { models: string[]; model: string; choose: (spec: string) => void } {
+  const profiles = useProfiles()
+  const [draft] = useDraft()
+  const [chosen, choose] = usePref<string>('chat.model', '', isString)
+  const seen = new Set<string>()
+  const add = (spec: string | undefined) => {
+    for (const one of (spec ?? '').split(',')) {
+      const s = one.trim()
+      if (s && validSpec(s)) seen.add(s)
+    }
+  }
+  add(draft.planner)
+  const list = profiles.value ?? []
+  const ordered = [...list.filter((p) => p.default), ...list.filter((p) => !p.default)]
+  for (const p of ordered) add(p.routing?.planner)
+  for (const p of ordered) {
+    for (const tier of Object.values(p.routing?.dwarf ?? {})) tier.forEach(add)
+    for (const tier of Object.values(p.routing?.qa ?? {})) tier.forEach(add)
+  }
+  const models = [...seen]
+  const model = chosen && validSpec(chosen) ? chosen : (models[0] ?? '')
+  return { models, model, choose }
+}
+
+// ---- reading a chat
+
+// lastGoal is the newest goal the model drafted, if the talk went on no further than it.
+export function lastGoal(chat: Pick<Chat, 'messages'>): ChatMessage | null {
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    const m = chat.messages[i]
+    if (m.kind === 'goal') return m
+    if (m.role === 'user') return null
+  }
+  return null
+}
+
+export function chatTitle(chat: Pick<ChatSummary, 'title'>): string {
+  return chat.title?.trim() || 'A new chat'
+}

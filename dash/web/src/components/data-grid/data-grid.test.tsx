@@ -1,0 +1,216 @@
+// The data grid (D4): columns that sort, hide, move and resize and are kept in the settings, one
+// selected row and the keyboard to move it, subrows, the filter row, the empty states, and long lists
+// drawn only where they show.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import { GridColumnsMenu } from './columns-menu'
+import { DataGrid } from './data-grid'
+import { useDataGrid, type GridColumn } from './grid'
+
+interface Item {
+  id: string
+  name: string
+  size: number
+  kind: string
+  children?: Item[]
+}
+
+const columns: GridColumn<Item>[] = [
+  { id: 'name', header: 'Name', accessorFn: (row) => row.name, enableHiding: false, meta: { filter: 'text' } },
+  { id: 'size', header: 'Size', accessorFn: (row) => row.size, sortFn: 'basic', meta: { align: 'end' } },
+  { id: 'kind', header: 'Kind', accessorFn: (row) => row.kind, meta: { filter: 'select' } },
+]
+
+const ITEMS: Item[] = [
+  { id: 'b', name: 'beta', size: 20, kind: 'file' },
+  { id: 'a', name: 'alpha', size: 30, kind: 'dir', children: [{ id: 'a/1', name: 'alpha one', size: 5, kind: 'file' }] },
+  { id: 'c', name: 'gamma', size: 10, kind: 'file' },
+]
+
+function Grid({ data = ITEMS, onActivate, virtualizeOver }: { data?: Item[]; onActivate?: (row: Item) => void; virtualizeOver?: number }) {
+  const table = useDataGrid({ id: 'things', columns, data, getRowId: (row) => row.id, getSubRows: (row) => row.children })
+  const [selected, setSelected] = useState<string | null>(null)
+  return (
+    <div style={{ height: 400 }}>
+      <GridColumnsMenu table={table} id="things" />
+      <DataGrid table={table} label="Things" selected={selected} onSelect={setSelected} onActivate={onActivate} filters virtualizeOver={virtualizeOver} />
+    </div>
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const grid = () => screen.getByLabelText('Things', { selector: 'table' })
+const names = () =>
+  within(grid())
+    .getAllByRole('row')
+    .filter((row) => row.hasAttribute('data-row'))
+    .map((row) => row.getAttribute('data-row'))
+const heads = () => within(grid()).getAllByRole('columnheader').map((head) => head.textContent)
+
+describe('DataGrid', () => {
+  it('sorts by a column when its head is clicked, and keeps the sort in the settings', async () => {
+    const m = await renderPanel(<Grid />)
+    expect(names()).toEqual(['b', 'a', 'c'])
+    await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+    expect(names()).toEqual(['a', 'b', 'c'])
+    expect(screen.getByRole('columnheader', { name: /Name/ })).toHaveAttribute('aria-sort', 'ascending')
+    expect(m.saved.get('grid.things')).toEqual({ sort: [{ id: 'name', desc: false }] })
+    await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+    expect(names()).toEqual(['c', 'b', 'a'])
+    expect(screen.getByRole('columnheader', { name: /Name/ })).toHaveAttribute('aria-sort', 'descending')
+    // From the head's menu too.
+    await userEvent.click(screen.getByRole('button', { name: 'Size column' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sort ascending' }))
+    expect(names()).toEqual(['c', 'b', 'a'])
+    expect(m.saved.get('grid.things')).toEqual({ sort: [{ id: 'size', desc: false }] })
+  })
+
+  it('hides a column from its menu, and shows it again from Columns', async () => {
+    const m = await renderPanel(<Grid />)
+    await userEvent.click(screen.getByRole('button', { name: 'Kind column' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Hide column' }))
+    expect(heads()).toEqual(['Name', 'Size'])
+    expect(m.saved.get('grid.things')).toEqual({ hidden: ['kind'] })
+    await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+    // Name always shows, so Columns does not offer to hide it.
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Name' })).toBeNull()
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Kind' }))
+    expect(heads()).toEqual(['Name', 'Size', 'Kind'])
+    expect(m.saved.get('grid.things')).toEqual({ hidden: [] })
+  })
+
+  it('moves a column left and right, and Reset puts every column back', async () => {
+    const m = await renderPanel(<Grid />)
+    await userEvent.click(screen.getByRole('button', { name: 'Name column' }))
+    expect(await screen.findByRole('menuitem', { name: 'Move left' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Move right' }))
+    expect(heads()).toEqual(['Size', 'Name', 'Kind'])
+    expect(m.saved.get('grid.things')).toEqual({ order: ['size', 'name', 'kind'] })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Kind column' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move left' }))
+    expect(heads()).toEqual(['Size', 'Kind', 'Name'])
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset columns' }))
+    expect(heads()).toEqual(['Name', 'Size', 'Kind'])
+    expect(m.saved.get('grid.things')).toEqual({})
+  })
+
+  it('resizes a column with the keyboard', async () => {
+    const m = await renderPanel(<Grid />)
+    const edge = screen.getByRole('separator', { name: 'Width of Size' })
+    const before = Number(edge.getAttribute('aria-valuenow'))
+    fireEvent.keyDown(edge, { key: 'ArrowRight' })
+    expect(Number(screen.getByRole('separator', { name: 'Width of Size' }).getAttribute('aria-valuenow'))).toBe(before + 16)
+    expect(m.saved.get('grid.things')).toEqual({ sizes: { size: before + 16 } })
+  })
+
+  it('opens with the columns and sorting the settings kept, as after a restart', async () => {
+    await renderPanel(<Grid />, { values: { 'grid.things': { order: ['kind', 'name', 'size'], hidden: ['size'], sort: [{ id: 'size', desc: true }] } } })
+    expect(heads()).toEqual(['Kind', 'Name'])
+    expect(names()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('selects a row with a click, moves it with the keyboard, and opens it with Enter', async () => {
+    const opened = vi.fn()
+    await renderPanel(<Grid onActivate={opened} />)
+    expect(grid()).toHaveAttribute('role', 'treegrid') // a row has subrows
+    const row = (id: string) => grid().querySelector(`[data-row="${id}"]`)!
+    await userEvent.click(within(row('a') as HTMLElement).getByText('alpha'))
+    expect(row('a')).toHaveAttribute('aria-selected', 'true')
+    expect(grid()).toHaveAttribute('aria-activedescendant', row('a').id)
+    fireEvent.keyDown(grid(), { key: 'ArrowDown' })
+    expect(row('c')).toHaveAttribute('aria-selected', 'true')
+    expect(row('a')).toHaveAttribute('aria-selected', 'false')
+    fireEvent.keyDown(grid(), { key: 'Home' })
+    expect(row('b')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(grid(), { key: 'End' })
+    expect(row('c')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(grid(), { key: 'Enter' })
+    expect(opened).toHaveBeenCalledWith(ITEMS[2])
+    fireEvent.doubleClick(row('b'))
+    expect(opened).toHaveBeenLastCalledWith(ITEMS[0])
+  })
+
+  it('opens a row into its subrows with the right arrow and closes it with the left', async () => {
+    await renderPanel(<Grid />)
+    const row = (id: string) => grid().querySelector(`[data-row="${id}"]`)
+    await userEvent.click(within(row('a') as HTMLElement).getByText('alpha'))
+    expect(row('a')).toHaveAttribute('aria-expanded', 'false')
+    expect(row('a/1')).toBeNull()
+    fireEvent.keyDown(grid(), { key: 'ArrowRight' })
+    expect(row('a')).toHaveAttribute('aria-expanded', 'true')
+    expect(row('a/1')).toHaveAttribute('aria-level', '2')
+    fireEvent.keyDown(grid(), { key: 'ArrowRight' }) // into the first subrow
+    expect(row('a/1')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(grid(), { key: 'ArrowLeft' }) // back to its parent
+    expect(row('a')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(grid(), { key: 'ArrowLeft' }) // and closed
+    expect(row('a/1')).toBeNull()
+    // The key next to the name does it with the mouse.
+    await userEvent.click(within(row('a') as HTMLElement).getByRole('button', { name: 'Show its subtasks' }))
+    expect(row('a/1')).not.toBeNull()
+  })
+
+  it('filters rows by the words in a column, or by one of its values, and says when none match', async () => {
+    await renderPanel(<Grid />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter Name' }), 'gam')
+    expect(names()).toEqual(['c'])
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Filter Name' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter Kind' }), 'dir')
+    expect(names()).toEqual(['a'])
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter Name' }), 'zzz')
+    expect(names()).toEqual([])
+    expect(screen.getByText('No row matches the filters')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear the filters' }))
+    expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('says so when it has no rows', async () => {
+    await renderPanel(<Grid data={[]} />)
+    expect(screen.getByText('Nothing to show.')).toBeInTheDocument()
+  })
+
+  it('draws only the rows in view of a long list, and keeps the keyboard on the whole of it', async () => {
+    // jsdom has no layout: the grid's scroller says it is 400 px high, and a row 36 (TanStack Virtual
+    // reads the scroller's client size and each drawn row's offset height).
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+    const box = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'TR' ? 36 : 400
+    })
+    try {
+      const many = Array.from({ length: 5000 }, (_, i) => ({ id: `r${i}`, name: `row ${String(i).padStart(4, '0')}`, size: i, kind: i % 2 ? 'odd' : 'even' }))
+      const started = performance.now()
+      await renderPanel(<Grid data={many} />)
+      const drawn = names()
+      expect(drawn.length).toBeGreaterThan(5)
+      expect(drawn.length).toBeLessThan(60)
+      expect(grid()).toHaveAttribute('role', 'grid')
+      expect(grid()).toHaveAttribute('aria-rowcount', '5001')
+      // Sorting all 5,000 redraws only what shows.
+      await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+      expect(names()[0]).toBe('r4999')
+      expect(names().length).toBeLessThan(60)
+      expect(performance.now() - started).toBeLessThan(5000)
+      // End selects the last row of the list, drawn or not (jsdom does not scroll to draw it).
+      await userEvent.click(within(grid().querySelector('[data-row="r4999"]') as HTMLElement).getByText('row 4999'))
+      fireEvent.keyDown(grid(), { key: 'End' })
+      expect(grid().getAttribute('aria-activedescendant')).toMatch(/-row-r0$/)
+    } finally {
+      height.mockRestore()
+      width.mockRestore()
+      box.mockRestore()
+    }
+  })
+})

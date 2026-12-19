@@ -781,6 +781,9 @@ def _summary(reader, source):
                   for task in tasks if task['status'] == forge_external.STATUS]
     if waiting_on:
         result['waiting_on'] = waiting_on
+    # A plan that was planned and never ran waits for its approval (#328). Absent on any other plan.
+    if _waits_for_approval(reader, tasks):
+        result['approval'] = 'waiting'
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -789,6 +792,21 @@ def _summary(reader, source):
                   scripted=scripted, final_review=final_review, final_review_outdated=final_review_outdated,
                   after=after)
     return result, tasks
+
+
+# What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
+_RUN_STARTED_FILES = ('run.flags.json', 'results.tsv', 'run.start')
+
+
+def _waits_for_approval(reader, tasks):
+    """Whether the plan has tasks, every one still PENDING, nothing says it ever ran, and its planning did
+    not fail: `forge run plan` keeps auto's exit code in plan.done, and a refused plan (tasks with no
+    dwarf, say) has its table written all the same."""
+    if not tasks or any(task['status'] != 'PENDING' for task in tasks):
+        return False
+    if any(reader.exists(name) for name in _RUN_STARTED_FILES):
+        return False
+    return reader.line('plan.done') in (None, '0')
 
 
 def _resolved_spec(value):

@@ -44,6 +44,7 @@ DOCS_NAV = [
     ("While it runs", [
         ("steering", "Steering a live run"),
         ("forge-ui", "forge-ui"),
+        ("dashboard", "The dashboard app"),
         ("following", "From the terminal"),
     ]),
     ("Over time", [
