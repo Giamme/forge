@@ -256,11 +256,14 @@ class CommandTests(unittest.TestCase):
         return subprocess.run(['bash', str(self.root / 'forge'), 'dash', *args], env=self.env,
                               capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
 
-    def on_a_terminal(self, *args, answer: str):
-        """forge dash on a pseudo-terminal, answering the question it asks with `answer`."""
+    def on_a_terminal(self, *args, answer: str, typed_ahead: bytes = b''):
+        """forge dash on a pseudo-terminal, answering the question it asks with `answer`; typed_ahead is
+        typed before the question shows."""
         import pty
         leader, follower = pty.openpty()
         try:
+            if typed_ahead:
+                os.write(leader, typed_ahead)
             proc = subprocess.Popen(['bash', str(self.root / 'forge'), 'dash', *args], env=self.env,
                                     stdin=follower, stdout=subprocess.PIPE, stderr=follower)
             os.close(follower)
@@ -321,6 +324,11 @@ class CommandTests(unittest.TestCase):
         self.assertIn('The dashboard app is not installed. Download the dashboard app of forge %s' % self.version, said)
         self.assertIn('[y/N]', said)
         self.assertFalse(self.program.exists())
+
+    def test_an_enter_pressed_before_the_question_is_not_its_answer(self):
+        code, _, said = self.on_a_terminal('install', answer='y', typed_ahead=b'\n\n')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.program.read_bytes(), self.stand_in)
 
     def test_open_on_a_terminal_asks_and_a_yes_installs_and_opens(self):
         code, out, said = self.on_a_terminal('open', '--no-browser', answer='y')

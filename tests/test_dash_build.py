@@ -193,5 +193,64 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(BUILD.package_command('dnf')[:2], ['dnf', 'install'])
 
 
+class DialTests(unittest.TestCase):
+    """go.dev and nodejs.org list IPv6 addresses first: where IPv6 goes nowhere, each one must be passed
+    over after a short wait, and IPv4 tried next, not after every IPv6 address has used the read timeout."""
+
+    def test_an_address_that_does_not_answer_is_passed_over_quickly_and_the_families_alternate(self):
+        v6, v4 = BUILD.socket.AF_INET6, BUILD.socket.AF_INET
+        infos = [(v6, 1, 6, '', ('2001:db8::%d' % n, 443, 0, 0)) for n in (1, 2, 3)] + \
+                [(v4, 1, 6, '', ('192.0.2.%d' % n, 443)) for n in (1, 2)]
+        tried = []
+
+        class FakeSocket:
+            def __init__(self, family, kind, proto):
+                self.family, self.timeouts = family, []
+
+            def settimeout(self, value):
+                self.timeouts.append(value)
+
+            def bind(self, at):
+                pass
+
+            def connect(self, at):
+                tried.append((at[0], self.timeouts[-1]))
+                if self.family == v6:
+                    raise BUILD.socket.timeout('timed out')
+
+            def close(self):
+                pass
+
+        with mock.patch.object(BUILD.socket, 'getaddrinfo', return_value=infos), \
+                mock.patch.object(BUILD.socket, 'socket', FakeSocket):
+            sock = BUILD.dial(('go.dev', 443), 60)
+        self.assertEqual(tried, [('2001:db8::1', BUILD.CONNECT_S), ('192.0.2.1', BUILD.CONNECT_S)])
+        self.assertEqual(sock.timeouts[-1], 60, 'once connected, reads wait the read timeout')
+
+    def test_when_nothing_answers_the_last_error_is_raised(self):
+        infos = [(BUILD.socket.AF_INET, 1, 6, '', ('192.0.2.1', 443))]
+
+        class Refusing:
+            def __init__(self, *args):
+                pass
+
+            def settimeout(self, value):
+                pass
+
+            def connect(self, at):
+                raise ConnectionRefusedError('refused')
+
+            def close(self):
+                pass
+
+        with mock.patch.object(BUILD.socket, 'getaddrinfo', return_value=infos), \
+                mock.patch.object(BUILD.socket, 'socket', Refusing):
+            with self.assertRaises(ConnectionRefusedError):
+                BUILD.dial(('go.dev', 443), 60)
+
+    def test_https_goes_through_the_dialer(self):
+        self.assertIs(BUILD._Https._create_connection, BUILD.dial)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -246,7 +246,26 @@ def interactive() -> bool:
     return not os.environ.get('CI') and sys.stdin.isatty() and sys.stderr.isatty()
 
 
+def drop_typed_ahead() -> None:
+    """Forget keys pressed before the question was asked: an Enter pressed while forge was busy (reading
+    go.dev's list on a slow network, say) would otherwise be taken as the answer, and the default given
+    before the question could be read."""
+    try:
+        import termios
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+        return
+    except (ImportError, OSError, ValueError, AttributeError):
+        pass
+    try:
+        import msvcrt
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+    except (ImportError, OSError):
+        pass
+
+
 def ask(question: str, default: bool) -> bool:
+    drop_typed_ahead()
     sys.stderr.write(question + (' [Y/n] ' if default else ' [y/N] '))
     sys.stderr.flush()
     try:
