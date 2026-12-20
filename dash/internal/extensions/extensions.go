@@ -99,6 +99,9 @@ type Extension struct {
 	// Hash is the hash of its files now; FilesChanged says it differs from the hash when it was allowed.
 	Hash         string `json:"hash"`
 	FilesChanged bool   `json:"files_changed,omitempty"`
+	// Draft says it was started in the app (New extension): its folder is among the drafts, and
+	// Remove deletes it.
+	Draft bool `json:"draft,omitempty"`
 	// Asks is what it asks to do (its permissions, actions, secrets and triggers) and Digest that text's hash:
 	// accepting the card sends the digest back, so a card shown before a change cannot allow the change.
 	// Allowed is what the user accepted, when it differs from Asks, for the card to show the difference.
@@ -156,6 +159,10 @@ type Options struct {
 	Notify Notifier
 	// Events answers runs.events: the run events after a number (internal/notify); nil, there are none.
 	Events func(after int64, limit int) (any, error)
+	// Drafts is the folder of the extensions started in the app (NewDraft), each loaded as a dev
+	// folder; "" for none. Skill is the forge-extension skill each new draft gets a copy of.
+	Drafts string
+	Skill  fs.FS
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.
@@ -228,6 +235,7 @@ func Open(opts Options) (*Manager, string) {
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
 		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
+	m.loadDrafts()
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
 		return m, ""
@@ -357,8 +365,18 @@ func (m *Manager) remove(key string) error {
 	if !ok {
 		return ErrNotFound
 	}
-	if e.Source != SourceUser || m.opts.Dir == "" || filepath.Dir(e.Dir) != filepath.Clean(m.opts.Dir) {
+	draft := e.Source == SourceDev && m.IsDraft(e.Dir)
+	if !draft && (e.Source != SourceUser || m.opts.Dir == "" || filepath.Dir(e.Dir) != filepath.Clean(m.opts.Dir)) {
 		return ErrNotRemoved
+	}
+	if draft {
+		kept := m.dev[:0]
+		for _, d := range m.dev {
+			if d != e.Dir {
+				kept = append(kept, d)
+			}
+		}
+		m.dev = kept
 	}
 	info, err := os.Lstat(e.Dir)
 	if err != nil {
@@ -372,8 +390,9 @@ func (m *Manager) remove(key string) error {
 	if err != nil {
 		return err
 	}
-	if e.ID != "" {
-		// Its secrets go with it; its store stays, as a browser keeps a site's storage.
+	if e.ID != "" && !draft {
+		// Its secrets go with it; its store stays, as a browser keeps a site's storage. A draft's id may
+		// be an added extension's too: those secrets stay.
 		m.secretMu.Lock()
 		_ = os.Remove(m.secretsFile(e))
 		m.secretMu.Unlock()
@@ -478,7 +497,9 @@ func (m *Manager) save(key string, r *record) error {
 func (m *Manager) scan(project string) []Extension {
 	found := []Extension{}
 	for _, dir := range m.dev {
-		found = append(found, m.load(SourceDev, devKey(dir), os.DirFS(dir), dir, ""))
+		e := m.load(SourceDev, devKey(dir), os.DirFS(dir), dir, "")
+		e.Draft = m.IsDraft(dir)
+		found = append(found, e)
 	}
 	if m.opts.BuiltIn != nil {
 		entries, _ := fs.ReadDir(m.opts.BuiltIn, ".")

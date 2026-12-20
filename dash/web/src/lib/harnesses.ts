@@ -229,6 +229,7 @@ export function checkHarnesses(): Promise<unknown> {
 export interface OpenHarness {
   dir?: string
   model?: string // a registry alias; none: the harness's own default
+  typed?: string // a first message typed in once it started, for the user to send (one line)
   cols?: number
   rows?: number
 }

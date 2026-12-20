@@ -3,6 +3,7 @@
 package term
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -259,4 +260,34 @@ func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("Enter did not run the typed line")
+}
+
+// A harness session's first message (Prompt) and a line typed later (Type) wait in the program unsent.
+func TestAPromptAndATypedLineWaitInTheProgramUnsent(t *testing.T) {
+	promptDelay = 100 * time.Millisecond
+	t.Cleanup(func() { promptDelay = 2 * time.Second })
+	m := newTestManager(t, Options{})
+	if _, err := m.Open(OpenRequest{Command: []string{"/bin/sh"}, Prompt: "two\nlines"}); err == nil {
+		t.Fatal("a prompt of two lines opened")
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Prompt: "touch " + marker})
+	p, _ := attach(t, s, -1)
+	p.waitFor("touch " + marker)
+	if err := m.Type(s.Info().ID, " && echo typed-too"); err != nil {
+		t.Fatal(err)
+	}
+	p.waitFor("typed-too")
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the prompt ran: %v", err)
+	}
+	for text, want := range map[string]error{"ls\n": ErrNotTyped, "": ErrNotTyped} {
+		if err := m.Type(s.Info().ID, text); !errors.Is(err, want) {
+			t.Errorf("Type %q: %v", text, err)
+		}
+	}
+	if err := m.Type("nope", "ls"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Type into no session: %v", err)
+	}
 }

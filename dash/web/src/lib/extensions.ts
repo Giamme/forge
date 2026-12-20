@@ -126,6 +126,7 @@ export interface Extension {
   state: ExtensionState
   hash: string
   files_changed?: boolean
+  draft?: boolean // started in the app (New extension): Remove deletes its folder
   asks?: Asks
   digest?: string
   allowed?: Asks // what the user accepted, when the extension asks for something else now

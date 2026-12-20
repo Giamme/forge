@@ -82,7 +82,11 @@ type OpenRequest struct {
 	Rows    int               `json:"rows,omitempty"`
 	// Typed is a line typed into the user's shell once it started, and not run: no Enter, no control
 	// character (an extension's terminal.open). Only with no Command.
-	Typed  string `json:"typed,omitempty"`
+	Typed string `json:"typed,omitempty"`
+	// Prompt is a line typed into the program once it had time to start, and not sent: the first
+	// message of a harness session the app opens for a task (New extension), for the user to send.
+	// Set by the caller only, never from a request.
+	Prompt string `json:"-"`
 	Opener string `json:"-"` // who opened it: "you" for the page; set by the caller
 }
 
@@ -185,6 +189,9 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 			return Info{}, badRequest("the typed line is one line of %d characters at most, with no control character", MaxTyped)
 		}
 	}
+	if req.Prompt != "" && !TypedLine(req.Prompt) {
+		return Info{}, badRequest("the prompt is one line of %d characters at most, with no control character", MaxTyped)
+	}
 	spec, err := prepare(req, m.env, m.opts.Home, m.opts.Version, shell)
 	if err != nil {
 		return Info{}, err
@@ -245,14 +252,44 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 		typed := []byte(req.Typed)
 		time.AfterFunc(typedDelay, func() { _ = s.Write(typed) })
 	}
+	if req.Prompt != "" {
+		prompt := []byte(req.Prompt)
+		time.AfterFunc(promptDelay, func() { _ = s.Write(prompt) })
+	}
 	return s.Info(), nil
+}
+
+// ErrNotTyped says a line to type is not one line of printable characters.
+var ErrNotTyped = errors.New("a typed line is one line of 1000 characters at most, with no control character")
+
+// ErrNotFound says no session has the id.
+var ErrNotFound = errors.New("no such terminal")
+
+// Type types text into the session with id, and sends nothing: no Enter. The user reads it in the
+// terminal and sends it, or not.
+func (m *Manager) Type(id, text string) error {
+	if m.ReadOnly() {
+		return ErrReadOnly
+	}
+	if !TypedLine(text) {
+		return ErrNotTyped
+	}
+	s, ok := m.Get(id)
+	if !ok {
+		return ErrNotFound
+	}
+	return s.Write([]byte(text))
 }
 
 // MaxTyped is the longest line Typed may hold.
 const MaxTyped = 1000
 
-// typedDelay is how long Typed waits for the shell to start.
-var typedDelay = 400 * time.Millisecond
+// typedDelay is how long Typed waits for the shell to start; promptDelay how long Prompt waits for a
+// harness, which takes longer to draw its input.
+var (
+	typedDelay  = 400 * time.Millisecond
+	promptDelay = 2 * time.Second
+)
 
 // TypedLine says whether text can be typed into a shell without running anything: one line of
 // printable characters.

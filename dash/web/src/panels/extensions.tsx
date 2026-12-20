@@ -19,14 +19,21 @@ import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
 import { api, RequestError } from '@/lib/api'
+import { copyText } from '@/lib/clipboard'
 import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
 import { useContributionProblems } from '@/lib/extension-contributions'
+import { buildingSession, buildPrompt, problemsLine, startDraft, typeInto } from '@/lib/extension-drafts'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
 import { refreshExtensions, useExtensions, type Extension, type ExtensionProblem, type ExtensionSource, type ExtensionState, type ManifestSetting } from '@/lib/extensions'
-import { useAppStatus } from '@/lib/live'
+import { openHarness, useHarnesses } from '@/lib/harnesses'
+import { useAppStatus, useTopic } from '@/lib/live'
+import { showTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useCommands } from '@/workbench/context'
+import { extensionPanelId } from '@/workbench/registry'
 import { Copy, Foot, Say } from './library-parts'
 
 const STATES: Record<ExtensionState, { lamp: LampState; word: string }> = {
@@ -38,7 +45,7 @@ const STATES: Record<ExtensionState, { lamp: LampState; word: string }> = {
 }
 
 const GROUPS: { source: ExtensionSource; title: string }[] = [
-  { source: 'dev', title: 'Being written (forge dash ext dev)' },
+  { source: 'dev', title: 'Being written' },
   { source: 'user', title: 'Yours' },
   { source: 'project', title: 'This project’s (.forge/extensions)' },
   { source: 'built-in', title: 'Built in' },
@@ -61,12 +68,20 @@ export default function ExtensionsPanel() {
   const readOnly = !!status?.read_only
   const extensions = list?.extensions ?? []
   const [picked, setPicked] = useState('')
+  const [making, setMaking] = useState(false)
+  const terminals = useTopic<TerminalList>('terminals')?.sessions
   const current = extensions.find((e) => e.key === picked) ?? extensions.find((e) => e.key === firstPick(extensions))
 
   if (!list) return <Say busy>Reading the extensions.</Say>
   return (
     <div data-slot="extensions" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
+        {making && (
+          <NewExtension
+            onClose={() => setMaking(false)}
+            onStarted={setPicked}
+          />
+        )}
         {extensions.length === 0 ? (
           <Empty className="px-4 py-6">
             <EmptyTitle>No extensions yet</EmptyTitle>
@@ -95,11 +110,20 @@ export default function ExtensionsPanel() {
                 )
               })}
             </nav>
-            {current && <Detail key={current.key} extension={current} readOnly={readOnly} project={list.project ?? ''} />}
+            {current && <Detail key={current.key} extension={current} readOnly={readOnly} project={list.project ?? ''} building={buildingSession(terminals, current.dir)} />}
           </>
         )}
       </div>
       <Foot>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={readOnly || making}
+          title={readOnly ? 'The app is read-only: it starts no extension.' : undefined}
+          onClick={() => setMaking(true)}
+        >
+          New extension…
+        </Button>
         <span className="min-w-0 flex-1 truncate" title={list.dir}>
           {list.dir}
         </span>
@@ -142,7 +166,8 @@ function message(error: unknown): string {
   return error instanceof RequestError || error instanceof Error ? error.message : String(error)
 }
 
-function Detail({ extension: e, readOnly, project }: { extension: Extension; readOnly: boolean; project: string }) {
+function Detail({ extension: e, readOnly, project, building }: { extension: Extension; readOnly: boolean; project: string; building?: TerminalInfo }) {
+  const commands = useCommands()
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -173,6 +198,24 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
         </div>
         {e.about && <p className="m-0 text-body text-ink-2">{e.about}</p>}
         {e.dir && <p className="m-0 break-all mono-meta text-muted-foreground">{e.dir}</p>}
+        {building && (
+          <p className="m-0 flex flex-wrap items-center gap-2 text-body text-ink-2">
+            <Lamp state="amber" decorative />
+            <span>
+              Being built in <span className="mono-meta text-ink">{building.title}</span>. Its panels reload on each save.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                commands.openPanelBeside('terminals')
+                showTerminal(building.id)
+              }}
+            >
+              Show the terminal
+            </Button>
+          </p>
+        )}
       </header>
 
       {e.state === 'consent' && (
@@ -210,6 +253,15 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
               {e.state === 'on' ? 'Turn off' : 'Turn on'}
             </Button>
           </div>
+          {e.state === 'on' && (e.manifest?.panels ?? []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {(e.manifest?.panels ?? []).map((p) => (
+                <Button key={p.id} variant="outline" size="sm" onClick={() => commands.openPanelBeside(extensionPanelId(e.id, p.id))}>
+                  Open {p.title}
+                </Button>
+              ))}
+            </div>
+          )}
           {e.files_changed && <p className="m-0 text-body text-muted-foreground">Its files changed since you allowed it; what it asks for is the same.</p>}
           <details>
             <summary className="cursor-pointer label-small text-muted-foreground">What you allowed</summary>
@@ -231,9 +283,9 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
 
       {(e.state === 'on' || e.state === 'off') && Object.keys(e.manifest?.secrets ?? {}).length > 0 && <Secrets extension={e} scope={scope} off={off} />}
 
-      <Problems extension={e} />
+      <Problems extension={e} building={building} readOnly={readOnly} />
 
-      {e.source === 'user' && (
+      {(e.source === 'user' || e.draft) && (
         <div>
           <Button variant="destructive" size="sm" disabled={busy || !!off} title={off} onClick={() => setRemoving(true)}>
             Remove…
@@ -243,7 +295,9 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
               <AlertDialogBody>
                 <AlertDialogTitle>Remove {e.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.
+                  {e.draft
+                    ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
+                    : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
                 </AlertDialogDescription>
                 {e.dir && <code className="break-all mono-meta text-ink-2">{e.dir}</code>}
               </AlertDialogBody>
@@ -405,8 +459,10 @@ function problemText(p: ExtensionProblem): string {
   return `${at}: ${p.problem}${p.fix ? ` (${p.fix})` : ''}`
 }
 
-function Problems({ extension: e }: { extension: Extension }) {
+function Problems({ extension: e, building, readOnly }: { extension: Extension; building?: TerminalInfo; readOnly: boolean }) {
   const id = useId()
+  const commands = useCommands()
+  const [sent, setSent] = useState<{ ok?: boolean; error?: string }>({})
   const now = useNow(60_000)
   const found = e.problems ?? []
   const refused = e.runtime ?? []
@@ -418,18 +474,46 @@ function Problems({ extension: e }: { extension: Extension }) {
   ]
   if (!found.length && !refused.length && !notGiven.length) return null
   const text = [...[...found, ...refused].map(problemText), ...notGiven.map((n) => `${n.at}: ${n.problem}`)].join('\n')
+  // Send to the AI: the problems typed into the session building it, for the user to send.
+  const send = async () => {
+    if (!building) return
+    setSent({})
+    try {
+      await typeInto(building.id, problemsLine(e, notGiven.map((n) => `${n.at}: ${n.problem}`)))
+      setSent({ ok: true })
+      commands.openPanelBeside('terminals')
+      showTerminal(building.id)
+    } catch (error) {
+      setSent({ error: message(error) })
+    }
+  }
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h3 id={id} className="m-0 label-small text-muted-foreground">
           Problems
         </h3>
-        <span className="ml-auto">
+        <span className="ml-auto flex items-center gap-2">
+          {building && (
+            <Button size="sm" variant="outline" disabled={readOnly} title={`Types them into ${building.title}; you send them`} onClick={() => void send()}>
+              Send to the AI
+            </Button>
+          )}
           <Copy command={text} title="The problems, for an AI">
             Copy for an AI
           </Copy>
         </span>
       </div>
+      {sent.ok && (
+        <p role="status" className="m-0 text-body text-muted-foreground">
+          Typed into {building?.title}: press Enter there to send them.
+        </p>
+      )}
+      {sent.error && (
+        <p role="alert" className="m-0 text-body text-alert-ink">
+          {sent.error}
+        </p>
+      )}
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {found.map((p, i) => (
           <li key={`f${i}`} className="flex gap-2 text-body text-ink">
@@ -525,5 +609,117 @@ function Secrets({ extension: e, scope, off }: { extension: Extension; scope: st
         </p>
       )}
     </section>
+  )
+}
+
+const ELSEWHERE = '' // the "built by" choice for an AI the user runs elsewhere
+
+// NewExtension (X16): the user names and describes an extension and picks the AI that builds it. The
+// app writes the starter and the skill into a new folder among its drafts and loads it; a harness
+// opens there in a terminal, beside this panel, with the description typed in for the user to send.
+// For an AI elsewhere, the app copies the prompt instead. The draft runs once its card is accepted.
+function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: (key: string) => void }) {
+  const id = useId()
+  const commands = useCommands()
+  const report = useHarnesses()
+  const installed = (report?.harnesses ?? []).filter((h) => h.state !== 'missing')
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [state, setState] = useState<{ busy?: boolean; error?: string; prompt?: string; copied?: boolean }>({})
+  const builder = chosen ?? installed[0]?.id ?? ELSEWHERE
+  const ready = name.trim() !== '' && description.trim() !== ''
+
+  const start = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!ready || state.busy || state.prompt) return
+    setState({ busy: true })
+    let draft: Extension
+    try {
+      draft = await startDraft(name.trim())
+    } catch (error) {
+      setState({ error: message(error) })
+      return
+    }
+    refreshExtensions()
+    const dir = draft.dir ?? ''
+    if (builder === ELSEWHERE) {
+      const prompt = buildPrompt(description, dir, false)
+      try {
+        await copyText(prompt)
+        setState({ copied: true, prompt })
+      } catch {
+        setState({ prompt })
+      }
+      onStarted(draft.key)
+      return
+    }
+    try {
+      const session = await openHarness(builder, { dir, typed: buildPrompt(description, dir, true) })
+      commands.openPanelBeside('terminals')
+      showTerminal(session.id)
+      onStarted(draft.key)
+      onClose()
+    } catch (error) {
+      setState({ error: `The folder is ready (${dir}), but ${builder} did not open: ${message(error)}` })
+      onStarted(draft.key)
+    }
+  }
+
+  return (
+    <form aria-labelledby={id} onSubmit={(event) => void start(event)} data-slot="new-extension" className="flex flex-col gap-3 border-b border-rule-2 bg-module-2 px-3 py-3">
+      <h2 id={id} className="m-0 text-panel text-ink-strong">
+        New extension
+      </h2>
+      <Field>
+        <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+        <Input id={`${id}-name`} value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="CI board" className="max-w-80" />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-what`}>What it does</FieldLabel>
+        <Textarea
+          id={`${id}-what`}
+          value={description}
+          maxLength={2000}
+          rows={4}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="A panel with the repository's GitHub Actions workflows and their last runs; open a run's log; re-run a failed run after I confirm."
+        />
+        <FieldDescription>Say what it shows, what it may change, and which tools it uses (git, gh, glab).</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-who`}>Built by</FieldLabel>
+        <NativeSelect id={`${id}-who`} size="sm" value={builder} onChange={(event) => setChosen(event.target.value)} className="max-w-80 font-mono">
+          {installed.map((h) => (
+            <NativeSelectOption key={h.id} value={h.id}>
+              {h.id}
+            </NativeSelectOption>
+          ))}
+          <NativeSelectOption value={ELSEWHERE}>an AI elsewhere (copy a prompt)</NativeSelectOption>
+        </NativeSelect>
+        <FieldDescription>
+          {builder === ELSEWHERE
+            ? 'The app makes the folder and copies a prompt that names it, for an agent you run yourself.'
+            : `The app makes the folder, opens ${builder} there in a terminal and types the description in. You send it.`}
+        </FieldDescription>
+      </Field>
+      <FieldError>{state.error}</FieldError>
+      {state.prompt && (
+        <Field>
+          <FieldLabel htmlFor={`${id}-prompt`}>{state.copied ? 'Copied. The prompt:' : 'This window could not reach the clipboard. Select the prompt and copy it:'}</FieldLabel>
+          <Textarea id={`${id}-prompt`} readOnly value={state.prompt} rows={5} onFocus={(event) => event.currentTarget.select()} className="font-mono text-[12px]" />
+        </Field>
+      )}
+      <div className="flex items-center gap-2">
+        {!state.prompt && (
+          <Button type="submit" size="sm" disabled={!ready || state.busy}>
+            {builder === ELSEWHERE ? 'Make the folder and copy the prompt' : `Start with ${builder}`}
+          </Button>
+        )}
+        <Button type="button" variant={state.prompt ? 'outline' : 'ghost'} size="sm" onClick={onClose}>
+          {state.prompt ? 'Done' : 'Cancel'}
+        </Button>
+      </div>
+    </form>
   )
 }

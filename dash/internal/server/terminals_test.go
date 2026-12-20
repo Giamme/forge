@@ -308,3 +308,28 @@ func TestTheShellsAreListedForTheSetting(t *testing.T) {
 		t.Fatalf("listed %+v", list.Shells)
 	}
 }
+
+func TestALineIsTypedIntoATerminalUnsent(t *testing.T) {
+	f, manager := terminalFixture(t, false)
+	command, _, _ := testShell("x")
+	info, err := manager.Open(term.OpenRequest{Command: command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	for path, want := range map[string]int{
+		"/app/terminals/" + info.ID + "/type": 200,
+		"/app/terminals/nope/type":            404,
+	} {
+		if got := f.do(t, "POST", path, headers, `{"text": "echo typed"}`).StatusCode; got != want {
+			t.Errorf("%s: %d, want %d", path, got, want)
+		}
+	}
+	if got := f.do(t, "POST", "/app/terminals/"+info.ID+"/type", headers, `{"text": "ls\n"}`).StatusCode; got != 400 {
+		t.Errorf("two lines: %d", got)
+	}
+	ro, _ := terminalFixture(t, true)
+	if got := ro.do(t, "POST", "/app/terminals/x/type", headers, `{"text": "ls"}`).StatusCode; got != 403 {
+		t.Errorf("read-only: %d", got)
+	}
+}

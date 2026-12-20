@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
@@ -321,4 +322,28 @@ func (s *Server) probeExtension(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"last": last, "key": sent.Key, "seconds": ProbeSeconds})
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"pages": pages, "seconds": ProbeSeconds})
+}
+
+// newExtension starts an extension in the app (New extension): {name}. It writes the starter and the
+// forge-extension skill into a new folder among the drafts, loads it, and answers the extension, which
+// still needs its card.
+func (s *Server) newExtension(w http.ResponseWriter, r *http.Request) {
+	if s.readOnly() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": "the app is read-only: it starts no extension"})
+		return
+	}
+	var sent struct {
+		Name string `json:"name"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || strings.TrimSpace(sent.Name) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name}"})
+		return
+	}
+	e, err := s.opts.Extensions.NewDraft(sent.Name)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not started", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
 }

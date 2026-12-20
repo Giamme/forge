@@ -239,3 +239,24 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 		t.Fatalf("runtime %+v", e.Runtime)
 	}
 }
+
+func TestNewExtensionStartsADraft(t *testing.T) {
+	prefsPath := filepath.Join(t.TempDir(), "prefs.json")
+	manager, _ := extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath), Drafts: extensions.DraftsDir(prefsPath)})
+	locked := false
+	f := newFixture(t, nil, func(o *Options) { o.Extensions = manager; o.Locked = func() bool { return locked } })
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	response := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "CI board"}`)
+	var e extensions.Extension
+	data, _ := io.ReadAll(response.Body)
+	if response.StatusCode != 200 || json.Unmarshal(data, &e) != nil || e.Key != "dev:"+filepath.Join(extensions.DraftsDir(prefsPath), "ci-board") || e.State != extensions.StateConsent {
+		t.Fatalf("new: %d %s", response.StatusCode, data)
+	}
+	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": ""}`).StatusCode; got != 400 {
+		t.Fatalf("no name: %d", got)
+	}
+	locked = true
+	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Other"}`).StatusCode; got != 403 {
+		t.Fatalf("read-only: %d", got)
+	}
+}

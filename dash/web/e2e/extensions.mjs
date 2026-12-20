@@ -79,6 +79,12 @@ const ghPath = join(ghDir, windows ? 'gh.exe' : 'gh')
 const builtGh = spawnSync('go', ['build', '-o', ghPath, './web/e2e/fakegh'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
 if (builtGh.status !== 0) throw new Error(`the stand-in gh: ${builtGh.stdout}\n${builtGh.stderr}`)
 cpSync(join(here, 'fixtures', 'gh'), join(ghDir, 'gh-fixtures'), { recursive: true })
+// A stand-in harness (e2e/fakeharness) as claude and codex, first on PATH: New extension opens it, never
+// a real harness, and nothing calls a model.
+const exe = windows ? '.exe' : ''
+const builtHarness = spawnSync('go', ['build', '-o', join(ghDir, `claude${exe}`), './web/e2e/fakeharness'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
+if (builtHarness.status !== 0) throw new Error(`the stand-in harness: ${builtHarness.stdout}\n${builtHarness.stderr}`)
+cpSync(join(ghDir, `claude${exe}`), join(ghDir, `codex${exe}`))
 const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
 env[pathKey] = `${ghDir}${delimiter}${env[pathKey] ?? ''}`
 const ghCalls = () => (existsSync(join(ghDir, 'gh-calls.log')) ? readFileSync(join(ghDir, 'gh-calls.log'), 'utf8') : '')
@@ -116,7 +122,7 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(30_000)
   const errors = []
-  page.on('pageerror', (error) => String(error).includes('a live check sees this') || errors.push(`page error: ${error}`))
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -572,6 +578,60 @@ try {
   }
   await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
+
+  // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
+  // with the skill, a harness (the stand-in) opened there with the description typed in, unsent; its card
+  // accepted, its panel shows; a problem of its page is typed into the same session, unsent.
+  await openFromPalette('Go to the Extensions panel', extensionsPanel.getByRole('button', { name: 'New extension…' }))
+  await extensionsPanel.getByRole('button', { name: 'New extension…' }).click()
+  const form = extensionsPanel.getByRole('form', { name: 'New extension' })
+  await form.getByLabel('Name').fill('Build board')
+  await form.getByLabel('What it does').fill('A panel with the runs of the picked project, and a button that reads its last commits.')
+  await form.getByLabel('Built by').selectOption('claude')
+  if (shots) await page.screenshot({ path: join(shots, 'new-extension.png') })
+  await form.getByRole('button', { name: 'Start with claude' }).click()
+  const draftDir = join(dash, 'extension-drafts', 'build-board')
+  const typedIn = await page
+    .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('Build a Forge dashboard extension in the folder'), null, { timeout: 20_000, polling: 200 })
+    .then(() => true, () => false)
+  const building = ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((t) => t.dir === draftDir)
+  if (!existsSync(join(draftDir, '.forge-skill', 'SKILL.md')) || !existsSync(join(draftDir, 'forge-extension.json'))) fail(`the draft's folder: ${draftDir}`)
+  else if (!building || building.harness !== 'claude' || !typedIn) fail(`the building session: ${JSON.stringify(building)}, typed in: ${typedIn}`)
+  else if (existsSync(join(ghDir, 'harness-input.log'))) fail(`the prompt was sent: ${readFileSync(join(ghDir, 'harness-input.log'), 'utf8')}`)
+  else step('New extension starts a folder with the skill and opens a harness there with the description typed in, unsent')
+  if (shots) await page.screenshot({ path: join(shots, 'new-extension-building.png') })
+  await openFromPalette('Go to the Extensions panel', extensionsPanel.getByRole('button', { name: /^Build board/ }))
+  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await extensionsPanel.getByText(/Being built in/).waitFor({ timeout: 10_000 })
+  await extensionsPanel.getByRole('button', { name: 'Allow and turn on' }).click()
+  await extensionsPanel.getByRole('button', { name: 'Open Build board' }).click()
+  const boardElement = page.locator('iframe[title="Build board"]')
+  await boardElement.waitFor({ timeout: 10_000 })
+  const boardFrame = await (await boardElement.elementHandle()).contentFrame()
+  const boardRuns = await boardFrame
+    .waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 15_000, polling: 100 })
+    .then(() => true, () => false)
+  if (!boardRuns) fail('the new extension\'s panel did not list the runs')
+  else step('from the description to its panel, listing the runs, without leaving the app')
+  const draftMain = join(draftDir, 'main.js')
+  writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
+  await openFromPalette('Go to the Extensions panel', extensionsPanel.getByRole('button', { name: /^Build board/ }))
+  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await extensionsPanel.getByRole('button', { name: 'Send to the AI' }).click()
+  const sentIn = await page
+    .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('send this to the AI'), null, { timeout: 15_000, polling: 200 })
+    .then(() => true, () => false)
+  if (!sentIn || existsSync(join(ghDir, 'harness-input.log'))) fail(`Send to the AI: typed ${sentIn}, sent ${existsSync(join(ghDir, 'harness-input.log'))}`)
+  else step('Send to the AI types the page\'s script error into the building session, unsent')
+  if (shots) await page.screenshot({ path: join(shots, 'send-to-the-ai.png') })
+  await app('DELETE', `/app/terminals/${building?.id}`)
+  await openFromPalette('Go to the Extensions panel', extensionsPanel.getByRole('button', { name: /^Build board/ }))
+  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await extensionsPanel.getByRole('button', { name: 'Remove…' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  for (let i = 0; i < 50 && existsSync(draftDir); i++) await page.waitForTimeout(100)
+  if (existsSync(draftDir)) fail('Remove left the draft\'s folder')
+  else step('a draft is removed, folder and all')
 
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
   for (const theme of ['forge', 'slate', 'ember', 'quiet']) {

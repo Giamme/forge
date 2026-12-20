@@ -1,0 +1,34 @@
+// A stand-in AI harness for the extensions' end-to-end pass (#374): built as claude and codex first on
+// PATH, so New extension opens it and never a real harness. It answers --version, says it is ready, and
+// writes each line it is sent to harness-input.log beside it. It reaches no network and calls no model.
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Println("1.0.0 (stand-in)")
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		os.Exit(2)
+	}
+	log := filepath.Join(filepath.Dir(self), "harness-input.log")
+	fmt.Print("stand-in harness: type a message, Enter sends it\r\n> ")
+	lines := bufio.NewScanner(os.Stdin)
+	lines.Buffer(make([]byte, 64<<10), 1<<20)
+	for lines.Scan() {
+		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintln(f, lines.Text())
+			_ = f.Close()
+		}
+		fmt.Print("noted\r\n> ")
+	}
+}

@@ -161,6 +161,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/secret", s.extensionSecret)
 		s.mux.HandleFunc("POST /app/extensions/dev", s.devExtension)
 		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
+		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
@@ -184,6 +185,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/terminals/shells", s.listShells)
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
+		s.mux.HandleFunc("POST /app/terminals/{id}/type", s.typeTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	if opts.Commands != nil {

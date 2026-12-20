@@ -63,7 +63,7 @@ describe('the Extensions panel', () => {
       extension({ key: 'dev:/w/draft', id: 'draft', name: 'Draft', source: 'dev', state: 'problems', problems: [{ file: 'forge-extension.json', field: '/name', problem: 'it is missing', fix: 'add a name' }] }),
     ])
     const nav = screen.getByRole('navigation', { name: 'Extensions' })
-    expect(within(nav).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Being written (forge dash ext dev)', 'Yours'])
+    expect(within(nav).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Being written', 'Yours'])
     expect(within(nav).getByRole('button', { name: /GitHub/ })).toHaveAttribute('aria-current', 'true')
     expect(within(nav).getByRole('button', { name: /Draft/ })).toHaveTextContent('has problems')
 
@@ -181,6 +181,78 @@ describe('the Extensions panel', () => {
     expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Remove…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  })
+
+  it('starts a new extension with a harness, the description typed in for the user to send', async () => {
+    const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
+    const h = await renderPanel(<ExtensionsPanel />, {
+      routes: { 'POST /app/extensions/new': draft, 'POST /app/harnesses/claude/sessions': { id: 't9', title: 'claude · ci-board', dir: '/drafts/ci-board', harness: 'claude', running: true } },
+    })
+    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    const beside = vi.spyOn(h.store, 'openPanelBeside').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    // The form asks for the harnesses once it is open.
+    h.event('harnesses', { harnesses: [{ id: 'claude', binary: 'claude', state: 'ready', channel: 'npm', skill: 'linked', models: null }] })
+    const form = screen.getByRole('form', { name: 'New extension' })
+    const start = within(form).getByRole('button', { name: 'Start with claude' })
+    expect(start).toBeDisabled()
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'CI board' } })
+    fireEvent.change(within(form).getByLabelText('What it does'), { target: { value: 'Shows the workflows\nand their runs.' } })
+    fireEvent.click(start)
+    await waitFor(() => expect(posted(h, '/app/harnesses/claude/sessions')).toHaveLength(1))
+    expect(posted(h, '/app/extensions/new')).toEqual([{ name: 'CI board' }])
+    const [session] = posted(h, '/app/harnesses/claude/sessions') as { dir: string; typed: string }[]
+    expect(session.dir).toBe('/drafts/ci-board')
+    expect(session.typed).toContain('Shows the workflows and their runs.')
+    expect(session.typed).toContain('/drafts/ci-board/.forge-skill/SKILL.md')
+    expect(session.typed).not.toMatch(/\n/)
+    await waitFor(() => expect(beside).toHaveBeenCalledWith('terminals'))
+    expect(screen.queryByRole('form', { name: 'New extension' })).toBeNull()
+  })
+
+  it('makes the folder and gives the prompt for an AI elsewhere', async () => {
+    const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
+    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/new': draft } })
+    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    h.event('harnesses', { harnesses: [] })
+    const form = screen.getByRole('form', { name: 'New extension' })
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'CI board' } })
+    fireEvent.change(within(form).getByLabelText('What it does'), { target: { value: 'Shows the workflows.' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Make the folder and copy the prompt' }))
+    const prompt = (await within(form).findByRole('textbox', { name: /prompt/ })) as HTMLTextAreaElement
+    expect(prompt.value).toContain('/drafts/ci-board')
+    expect(prompt.value).toContain('Shows the workflows.')
+    expect(within(form).queryByRole('button', { name: 'Make the folder and copy the prompt' })).toBeNull()
+  })
+
+  it('types a draft’s problems into the session building it, unsent', async () => {
+    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/terminals/t9/type': { typed: true } } })
+    h.event('extensions', {
+      dir: '/x',
+      extensions: [
+        extension({
+          key: 'dev:/drafts/ci-board',
+          name: 'CI board',
+          source: 'dev',
+          draft: true,
+          dir: '/drafts/ci-board',
+          state: 'problems',
+          problems: [{ file: 'forge-extension.json', field: '/panels/0/page', problem: 'missing.html is not in the folder', fix: 'write the page' }],
+        }),
+      ],
+    } satisfies ExtensionList)
+    h.event('terminals', { sessions: [{ id: 't9', title: 'claude · ci-board', dir: '/drafts/ci-board', harness: 'claude', running: true, command: [], opener: 'you', cols: 80, rows: 24, pid: 1, started: '', attached: 1 }], max: 16, read_only: false })
+    vi.spyOn(h.store, 'openPanelBeside').mockImplementation(() => {})
+    expect(screen.getByText(/Being built in/)).toHaveTextContent('claude · ci-board')
+    fireEvent.click(screen.getByRole('button', { name: 'Send to the AI' }))
+    await waitFor(() => expect(posted(h, '/app/terminals/t9/type')).toHaveLength(1))
+    const [{ text }] = posted(h, '/app/terminals/t9/type') as { text: string }[]
+    expect(text).toContain('forge-extension.json /panels/0/page: missing.html is not in the folder. Fix: write the page')
+    expect(text).not.toMatch(/\n/)
+    expect(await screen.findByRole('status')).toHaveTextContent('press Enter there to send them')
+    // A draft can be removed: its folder goes.
+    expect(screen.getByRole('button', { name: 'Remove…' })).toBeEnabled()
   })
 
   it('says how to make one when there is none', async () => {
