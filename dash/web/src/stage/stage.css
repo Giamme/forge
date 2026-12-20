@@ -1,0 +1,165 @@
+/* forge-ui's 3D stage in the Run map: the rules of forge-ui's style.css that the stage's own markup reads,
+   scoped to its host (.forge-stage). The stage takes every colour from CSS through a probe (iso.js): its
+   own tokens (--stage-*), a lamp per forge state (--st, --st-lit on .st-<status>) and a severity ramp
+   (--sev on .sev-P0…P3). Its overlays (the tooltip, the bank of view keys, the legend) are forge-ui's
+   markup. Every colour is an app token (the stage's own are forge-ui's, in tokens.json), so the panel
+   matches the workbench. Kept in step with ui/forge_ui/static/style.css by hand:
+   stage.test.ts compares the class names. */
+
+.forge-stage {
+  /* the app's tokens, under forge-ui's names */
+  --ink: var(--fd-ink);
+  --ink-2: var(--fd-ink-2);
+  --muted: var(--fd-muted);
+  --rule: var(--fd-rule);
+  --rule-2: var(--fd-rule-2);
+  --module: var(--fd-module);
+  --key: var(--fd-key);
+  --key-hover: var(--fd-key-hover);
+  --route: var(--fd-route);
+  --plate: var(--fd-plate);
+  --plate-ink: var(--fd-plate-ink);
+  --mono: var(--fd-font-mono);
+  --font-plate: var(--fd-font-display);
+  --r-small: var(--fd-radius-small);
+  --r-key: var(--fd-radius-key);
+  --r-module: var(--fd-radius-panel);
+  --ply-1: var(--fd-shadow-key);
+  --ply-2: var(--fd-shadow-pop);
+  --gap: 10px;
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --relay: 120ms;
+  --lamp-off: var(--fd-lamp-off);
+  --lamp-green: var(--fd-lamp-green);
+  --lamp-amber: var(--fd-lamp-amber);
+  --lamp-red: var(--fd-lamp-red);
+  --sev-p0: var(--fd-sev-p0);
+  --sev-p1: var(--fd-sev-p1);
+  --sev-p2: var(--fd-sev-p2);
+  --sev-p3: var(--fd-sev-p3);
+
+  /* the stage's own, forge-ui's colours in the app's tokens */
+  --stage-bg: var(--fd-stage-bg);
+  --stage-accent: var(--lamp-amber);
+  --stage-body: var(--fd-stage-body);
+  --stage-line: var(--fd-stage-line);
+  --stage-major: var(--fd-stage-major);
+  --stage-edge: var(--fd-stage-edge);
+  --stage-recess: var(--fd-stage-recess);
+  --lamp-wait: var(--fd-lamp-wait);
+  --lamp-edge: var(--fd-lamp-edge);
+  --lit-green: var(--fd-lit-green);
+  --lit-amber: var(--fd-lit-amber);
+  --lit-red: var(--fd-lit-red);
+  --lit-wait: var(--fd-lit-wait);
+  font-size: 14px;
+}
+
+/* the host: the panel's whole body; the engine sizes its canvas to it */
+.forge-stage { position: absolute; inset: 0; overflow: hidden; background: var(--stage-bg); color: var(--ink); }
+.forge-stage:fullscreen { background: var(--stage-bg); }
+
+/* a lamp per forge state; a hollow lamp is its family but not its plain case */
+.forge-stage .st-merged, .forge-stage .st-pass, .forge-stage .st-accepted, .forge-stage .st-nochanges { --st: var(--lamp-green); --st-lit: var(--lit-green); }
+.forge-stage .st-running, .forge-stage .st-interrupted { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
+.forge-stage .st-pending, .forge-stage .st-none, .forge-stage .st-unknown, .forge-stage .st-invalidated, .forge-stage .st-outdated, .forge-stage .st-stale { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
+.forge-stage .st-fail, .forge-stage .st-error, .forge-stage .st-conflict, .forge-stage .st-infra, .forge-stage .st-timeout, .forge-stage .st-blocked, .forge-stage .st-bounced, .forge-stage .st-incomplete { --st: var(--lamp-red); --st-lit: var(--lit-red); }
+.forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-implemented { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
+.forge-stage [class^='st-'], .forge-stage [class*=' st-'] { --st-fill: var(--st); --st-ring: var(--lamp-edge); }
+.forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-timeout, .forge-stage .st-blocked, .forge-stage .st-outdated, .forge-stage .st-stale, .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-implemented { --st-fill: transparent; --st-ring: var(--st); }
+.forge-stage .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); --st-fill: transparent; --st-ring: var(--st); }
+.forge-stage .st-known { --st: var(--lamp-green); --st-lit: var(--lit-green); --st-fill: transparent; --st-ring: var(--st); }
+/* review severity is a shape on a ramp of its own, never a status lamp */
+.forge-stage .sev-P0 { --sev: var(--sev-p0); --sev-shape: polygon(50% 0, 100% 100%, 0 100%); }
+.forge-stage .sev-P1 { --sev: var(--sev-p1); --sev-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.forge-stage .sev-P2 { --sev: var(--sev-p2); --sev-shape: polygon(0 8%, 100% 8%, 50% 100%); }
+.forge-stage .sev-P3 { --sev: var(--sev-p3); --sev-shape: circle(45%); }
+.forge-stage .sev-none { --sev: var(--muted); --sev-shape: circle(30%); }
+
+/* lamps, chips and plates, as forge-ui draws them */
+.forge-stage .lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--st-fill, var(--lamp-off)); box-shadow: inset 0 0 0 1.5px var(--st-ring, var(--lamp-edge)); }
+.forge-stage .lamp.st-running { animation: forge-stage-blink 1s steps(1, end) infinite; }
+@keyframes forge-stage-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .forge-stage .lamp.st-running { animation: none; } }
+.forge-stage .lamp-route { --st-fill: var(--route); --st-ring: var(--lamp-edge); }
+.forge-stage .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 0 6px; border: 1px solid var(--rule); border-radius: var(--r-small); background: var(--key); color: var(--ink); white-space: nowrap; font-family: var(--font-plate); font-weight: 700; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.forge-stage .chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--st-fill, var(--lamp-off)); box-shadow: inset 0 0 0 1.5px var(--st-ring, transparent); flex: none; }
+.forge-stage .sev-chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: var(--t-xs); white-space: nowrap; }
+.forge-stage .sev-chip::before { content: ''; width: 9px; height: 9px; clip-path: var(--sev-shape, circle(30%)); background: var(--sev, var(--muted)); flex: none; }
+.forge-stage .plate { display: inline-block; margin: 0; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 12px; font-weight: 700; line-height: 1.25; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
+
+/* the keys: icon buttons in forge-ui's bank and legend */
+.forge-stage .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.forge-stage .icon-btn { position: relative; display: inline-grid; place-items: center; width: 32px; min-width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-key); background: none; color: var(--ink-2); cursor: pointer; transition: background-color var(--relay), color var(--relay); }
+.forge-stage .icon-btn:hover:not(:disabled) { background: var(--key); color: var(--ink); }
+.forge-stage .icon-btn:focus-visible { outline: 2px solid var(--route); outline-offset: 1px; }
+.forge-stage .icon-btn::after { content: ''; position: absolute; inset: -2px -4px; }
+
+/* the canvas and the colour probe */
+.forge-stage .stage-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.forge-stage .stage-canvas.pointing { cursor: pointer; }
+.forge-stage .stage-canvas.grabbing { cursor: grabbing; }
+.forge-stage .stage-canvas:focus-visible { outline: 2px solid var(--route); outline-offset: -2px; }
+.forge-stage .stage-probe { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+
+/* the tooltip */
+.forge-stage .stage-tip { position: absolute; left: 0; top: 0; z-index: 6; max-width: 320px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: var(--r-key); background: var(--module); color: var(--ink); box-shadow: var(--ply-2); pointer-events: none; font-size: var(--t-sm); }
+.forge-stage .stage-tip[hidden] { display: none; }
+.forge-stage .stage-tip-meta { margin-bottom: 4px; display: inline-block; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 10px; font-weight: 700; line-height: 1.25; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
+.forge-stage .stage-tip-title { font-weight: 650; overflow-wrap: anywhere; }
+.forge-stage .stage-tip-body { font-family: var(--mono); font-size: var(--t-xs); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.forge-stage .stage-tip-body + .stage-tip-body { margin-top: 2px; }
+.forge-stage .stage-tip-foot { margin-top: 3px; color: var(--muted); font-size: var(--t-xs); }
+.forge-stage .stage-tip-note { display: -webkit-box; margin-top: 4px; padding-top: 4px; overflow: hidden; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: var(--t-xs); text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.forge-stage .stage-tip-note .sev-chip { margin-right: 6px; vertical-align: -1px; }
+
+/* the bank of view keys down the right edge, and the legend beside it */
+.forge-stage .stage-ctl { position: absolute; z-index: 4; right: var(--gap); top: 50%; translate: 0 -50%; display: grid; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: calc(var(--r-key) + 3px); background: var(--module); box-shadow: var(--ply-1); }
+.forge-stage .stage-ctl[hidden] { display: none; }
+.forge-stage .stage-ctl .icon-btn[aria-pressed='true'] { background: var(--key); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-2); }
+.forge-stage .stage-ctl-rule { height: 1px; margin: 2px 4px; background: var(--rule); }
+.forge-stage .stage-ctl-group { display: grid; gap: 2px; }
+/* the sheet of keys lists forge-ui's page, not the app's: its key is not shown (StageView keeps ? from opening it) */
+.forge-stage .stage-ctl [data-ctl='keys'] { display: none; }
+.forge-stage .stage-ctl .latch::before { content: ''; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--lamp-off); transition: background-color var(--relay); }
+.forge-stage .stage-ctl .latch[aria-pressed='true']::before { background: var(--route); }
+.forge-stage .stage-legend { position: absolute; z-index: 4; right: calc(var(--gap) + 48px); top: 50%; translate: 0 -50%; width: 264px; max-height: calc(100% - 2 * var(--gap)); overflow: auto; padding: 8px 12px 12px; border: 1px solid var(--rule); border-radius: var(--r-module); background: var(--module); color: var(--ink); box-shadow: var(--ply-2); }
+.forge-stage .stage-legend[hidden] { display: none; }
+.forge-stage .stage-legend-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.forge-stage .stage-legend-head .icon-btn { width: 28px; min-width: 28px; min-height: 28px; }
+/* A stage too short for the bank of view keys (a strip of map, as in the Review screen's top group) hides
+   the bank and the legend rather than let them hang past its edges, over the panel below: the clip would
+   hide most of them anyway. Its keys still answer the keyboard, and the View menu holds its layers. The
+   bank is 326px tall with the gap above and below it. */
+.forge-stage { container-type: size; }
+@container (max-height: 346px) {
+  .forge-stage .stage-ctl, .forge-stage .stage-legend { display: none; }
+}
+.forge-stage .lg-sec + .lg-sec { margin-top: 10px; }
+.forge-stage .lg-title { margin: 0 0 6px; font-size: 10px; }
+.forge-stage .lg-row { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: var(--t-sm); }
+.forge-stage .lg-label { min-width: 0; overflow-wrap: anywhere; }
+.forge-stage .lg-note { margin: 4px 0 0; color: var(--muted); font-size: var(--t-xs); text-wrap: pretty; }
+.forge-stage .lg-sw { flex: none; display: inline-grid; place-items: center; width: 22px; height: 14px; }
+.forge-stage .lg-sev::before { content: ''; width: 11px; height: 11px; clip-path: var(--sev-shape); background: var(--sev); }
+.forge-stage .lg-sev.pale::before { width: 8px; height: 8px; opacity: 0.55; }
+.forge-stage .lg-cable::before { content: ''; width: 22px; height: 0; border-top: 1px solid var(--ink-2); }
+.forge-stage .lg-cable.cable-route::before { border-top: 2px solid var(--route); }
+.forge-stage .lg-cable.cable-critical::before { border-top: 2px solid var(--stage-accent); }
+.forge-stage .lg-cable.cable-retry::before { border-top: 1px dashed var(--ink-2); }
+.forge-stage .lg-cable.cable-escalation::before { border-top: 1.5px solid var(--stage-accent); }
+.forge-stage .lg-bead { position: relative; }
+.forge-stage .lg-bead::before { content: ''; width: 22px; height: 0; border-top: 1px solid var(--ink-2); }
+.forge-stage .lg-bead::after { content: ''; position: absolute; left: 9px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--stage-accent); }
+.forge-stage .lg-ring::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(var(--lamp-green) 0 70%, var(--lamp-off) 70% 100%); mask: radial-gradient(circle, transparent 3.5px, currentColor 4px); }
+.forge-stage .lg-color::before { content: ''; width: 12px; height: 12px; border-radius: 3px; background: var(--sw); }
+.forge-stage .lg-height { display: inline-flex; align-items: end; gap: 2px; height: 14px; }
+.forge-stage .lg-height i { width: 5px; border: 1px solid var(--ink-2); border-bottom: 0; }
+.forge-stage .lg-height i:nth-child(1) { height: 5px; }
+.forge-stage .lg-height i:nth-child(2) { height: 9px; }
+.forge-stage .lg-height i:nth-child(3) { height: 14px; }
+.forge-stage .lg-sec:has(.lg-scale) .lg-row { display: block; }
+.forge-stage .lg-scale { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; height: auto; font-family: var(--mono); font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.forge-stage .lg-bar { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--lamp-off), var(--stage-accent)); }
+.forge-stage .lg-scale + .lg-label:empty { display: none; }

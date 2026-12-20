@@ -322,6 +322,36 @@ class ContinueSessionTests(DispatchBase):
         self.assertEqual(result.returncode, 8, result.stdout)
         self.assertEqual(self.kv('qa.continue')['mode'], 'failed')
 
+    def test_a_side_dispatch_continues_with_its_prompt_as_it_is(self):
+        # forge run chat: the conversation goes on, and the chat writes the whole prompt itself.
+        for spec, flag in (('opus', '--resume'), ('sol', 'resume')):
+            with self.subTest(spec=spec):
+                result = self.dispatch('side', spec, '--continue-session', self.SESSION)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                argv = self.argv('side')
+                self.assertEqual(argv[argv.index(flag) + 1], self.SESSION)
+                self.assertEqual(self.read('side.prompt'), 'Implement change. REQUIREMENT_SENTINEL\n')
+                self.assertEqual(self.kv('side.continue')['mode'], 'continued')
+
+    def test_stream_asks_claude_for_the_text_as_it_comes_when_it_can(self):
+        result = self.dispatch('side', 'opus', '--stream')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+        self.assertIn('does not advertise --include-partial-messages', result.stdout)
+        cli = self.bin / 'claude'
+        cli.write_text(cli.read_text().replace("print('--resume -p", "print('--include-partial-messages --resume -p"))
+        result = self.dispatch('side', 'opus', '--stream')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        argv = self.argv('side')
+        self.assertIn('--include-partial-messages', argv)
+        self.assertLess(argv.index('--verbose'), argv.index('--include-partial-messages'))
+        self.assertEqual(self.read('side.last').strip(), 'FORGE_VERDICT: PASS')
+        # Without --stream nothing changes; codex takes no such flag.
+        self.assertEqual(self.dispatch('side', 'opus').returncode, 0)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+        self.assertEqual(self.dispatch('side', 'sol', '--stream').returncode, 0)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+
     def test_an_id_starting_with_a_dash_is_accepted_and_not_read_as_a_flag(self):
         sid = '-abcd1234'
         result = self.dispatch('qa', 'opus', '--continue-session', sid)

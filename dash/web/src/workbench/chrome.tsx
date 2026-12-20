@@ -1,0 +1,152 @@
+// The panel chrome dockview draws with: the tab (the shown one in strong ink and underlined, its grip
+// on hover), the header's actions (close for terminals, the panel menu, maximise) and what an empty
+// centre says.
+import { useEffect, useReducer } from 'react'
+import type { IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { useWorkbench } from './context'
+import { available, shortcut } from './keys'
+import { isPanelId, PANEL_BY_ID } from './panels'
+
+export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
+  const title = api.title ?? (isPanelId(api.id) ? PANEL_BY_ID[api.id].title : api.id)
+  return (
+    <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
+      <span
+        aria-hidden="true"
+        className="hidden cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
+      >
+        <Icon name="grip" size={12} />
+      </span>
+      <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
+        {title}
+      </span>
+      {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
+    </span>
+  )
+}
+
+// useRerender re-renders on each event given.
+function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[]) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const subscriptions = subscribe.map((on) => on(() => rerender()))
+    return () => subscriptions.forEach((s) => s.dispose())
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the events are stable for one group
+  }, subscribe)
+}
+
+export function HeaderActions({ api, containerApi, activePanel, group }: IDockviewHeaderActionsProps) {
+  const store = useWorkbench()
+  useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
+  if (!activePanel) return null
+  const name = activePanel.title ?? activePanel.id
+  const def = isPanelId(activePanel.id) ? PANEL_BY_ID[activePanel.id] : undefined
+  const location = api.location.type
+  const maximized = activePanel.api.isMaximized()
+  const locked = store.locked()
+  const tabs = group.panels
+  return (
+    <div data-slot="panel-actions" className="flex h-full items-center gap-0.5 pr-1.5">
+      {def?.closable && (
+        <Tip label={`Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
+          <Button variant="ghost" size="icon-sm" aria-label={`Close ${name}`} onClick={() => activePanel.api.close()}>
+            <Icon name="close" size={14} />
+          </Button>
+        </Tip>
+      )}
+      <DropdownMenu>
+        <Tip label={`More actions for ${name}`}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`} />}>
+            <Icon name="more" size={14} />
+          </DropdownMenuTrigger>
+        </Tip>
+        <DropdownMenuContent align="end">
+          {tabs.length > 1 && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Tabs here</DropdownMenuLabel>
+                {tabs.map((panel) => (
+                  <DropdownMenuItem key={panel.id} onClick={() => panel.api.setActive()}>
+                    <span className="w-3.5 flex-none">{panel.id === activePanel.id && <Icon name="check" size={13} />}</span>
+                    {panel.title ?? panel.id}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{name}</DropdownMenuLabel>
+            {location === 'grid' && (
+              <DropdownMenuItem onClick={() => store.toggleMaximize(activePanel)}>
+                {maximized ? 'Restore' : 'Maximise'}
+                <DropdownMenuShortcut>{shortcut({ kind: 'maximize' })}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem disabled={locked} onClick={() => store.toggleFloat(activePanel)}>
+              {location === 'floating' ? 'Dock in the centre' : 'Float'}
+              <DropdownMenuShortcut>{shortcut({ kind: 'float' })}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            {location !== 'popout' && available({ kind: 'popout' }) && (
+              <DropdownMenuItem disabled={locked} onClick={() => void store.popout(activePanel)}>
+                Open in its own window
+                <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{locked ? 'Move to (the panels are locked)' : 'Move to'}</DropdownMenuLabel>
+            {(['left', 'right', 'bottom', 'center'] as const).map((side) => (
+              <DropdownMenuItem key={side} disabled={locked} onClick={() => store.moveToDock(activePanel, side)}>
+                {side === 'center' ? 'The centre' : `The ${side} dock`}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => activePanel.api.close()}>
+            Close
+            <DropdownMenuShortcut>{shortcut({ kind: 'close' })}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {location === 'grid' && (
+        <Tip label={maximized ? `Restore ${name}` : `Maximise ${name}`} shortcut={shortcut({ kind: 'maximize' })}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={maximized ? `Restore ${name}` : `Maximise ${name}`}
+            aria-pressed={maximized}
+            onClick={() => store.toggleMaximize(activePanel)}
+          >
+            <Icon name={maximized ? 'restore' : 'max'} size={14} />
+          </Button>
+        </Tip>
+      )}
+    </div>
+  )
+}
+
+export function Watermark({ group }: IWatermarkPanelProps) {
+  const dock = group?.api.location.type === 'edge'
+  return (
+    <Empty className="h-full justify-center">
+      <EmptyTitle>{dock ? 'This dock is empty' : 'Nothing in the centre'}</EmptyTitle>
+      <EmptyDescription>Open a panel from the rail, or drag one here by its tab.</EmptyDescription>
+    </Empty>
+  )
+}

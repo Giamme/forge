@@ -1,0 +1,278 @@
+package harness
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/command"
+)
+
+// The time limits of harness commands: a package manager downloads, and may build.
+const (
+	UpdateTimeout  = 20 * time.Minute
+	InstallTimeout = 20 * time.Minute
+	LinkTimeout    = 5 * time.Minute
+)
+
+// Manual is a harness command the app shows to copy and does not run, and why.
+type Manual struct {
+	Copy string `json:"copy,omitempty"` // the line to run in a terminal, when there is one
+	Note string `json:"note"`
+}
+
+// Action is what a key of the Harnesses panel does: the lines it runs, or a line to copy.
+type Action struct {
+	Channel string   `json:"channel,omitempty"` // install: the channel
+	Name    string   `json:"name,omitempty"`    // install: the channel's name
+	Lines   []string `json:"lines,omitempty"`   // what it runs, step by step (forge's steps as "forge ...")
+	Manual  *Manual  `json:"manual,omitempty"`  // nothing to run: what to do instead
+	Source  string   `json:"source,omitempty"`  // where the command was read
+}
+
+// planner builds harness commands from what discovery found and the catalogue.
+type planner struct {
+	sys   System
+	cat   *Catalogue
+	forge bool // forge was found: its steps (forge doctor, forge install) can run
+}
+
+// update is the plan that updates a found harness through the channel it was installed with, then
+// starts it once (`--version`: if it does not start, the update failed) and runs forge doctor.
+func (p planner) update(f Found) (command.Plan, *Manual, error) {
+	entry, _ := p.cat.Entry(f.ID)
+	if f.State == Missing {
+		return command.Plan{}, nil, &command.Invalid{Detail: f.ID + " is not installed: install it first"}
+	}
+	steps, manual, err := p.updateSteps(entry, f)
+	if err != nil || manual != nil {
+		return command.Plan{}, manual, err
+	}
+	steps = append(steps, command.Step{Argv: []string{f.Path, "--version"}, Line: p.shown(f) + " --version"})
+	if p.forge {
+		steps = append(steps, command.Step{Argv: []string{"doctor"}, Forge: true, Check: true})
+	}
+	return command.Plan{Steps: steps, Lock: "harness:" + f.ID, WaitIdle: true, Timeout: UpdateTimeout}, nil, nil
+}
+
+func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, error) {
+	switch f.Channel.ID {
+	case "npm":
+		npm := p.npm(f.Channel.Prefix)
+		if f.Channel.MovedTo != "" {
+			// The harness's own instructions: remove the old package, then install the one that replaced it.
+			return []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}, nil, nil
+		}
+		return []command.Step{npm.step("install", "-g", f.Channel.Package+"@latest")}, nil, nil
+	case "brew":
+		args := []string{"upgrade"}
+		if f.Channel.Brew.Kind == "cask" {
+			args = append(args, "--cask")
+		}
+		return []command.Step{p.brew(f.Channel.Prefix).step(append(args, f.Channel.Brew.Name)...)}, nil, nil
+	case "other":
+		what := "It was installed " + f.Channel.Name + ": update it the same way."
+		if f.Channel.Name == "another way" {
+			what = "The app cannot tell how it was installed (" + tilde(f.Real, p.sys.Home) + "): update it the way you installed it."
+		}
+		return nil, &Manual{Note: what}, nil
+	}
+	ch, ok := entry.Channel(f.Channel.ID, p.sys.GOOS)
+	if !ok {
+		return nil, &Manual{Note: "Its channel is not known on this system: update it the way you installed it."}, nil
+	}
+	update := ch.Update
+	switch {
+	case update.ByHand != "":
+		manual := &Manual{Note: update.ByHand}
+		if ch.Install != nil {
+			manual.Copy = installLine(*ch.Install)
+		}
+		return nil, manual, nil
+	case len(update.Self) > 0:
+		return []command.Step{{Argv: append([]string{f.Path}, update.Self...), Line: p.shown(f) + " " + strings.Join(update.Self, " ")}}, nil, nil
+	}
+	step, manual := p.commandStep(*update)
+	if manual != nil {
+		return nil, manual, nil
+	}
+	return []command.Step{step}, nil, nil
+}
+
+// install is the plan that installs a harness through one of its channels on this system.
+func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual, error) {
+	ch, ok := entry.Channel(channelID, p.sys.GOOS)
+	if !ok {
+		return command.Plan{}, nil, &command.Invalid{Detail: fmt.Sprintf("%s has no channel %q on this system", entry.ID, channelID)}
+	}
+	var step command.Step
+	switch ch.ID {
+	case "npm":
+		step = p.npm("").step("install", "-g", ch.Packages[0].Name)
+	case "brew":
+		args := []string{"install"}
+		if ch.Brew.Kind == "cask" {
+			args = append(args, "--cask")
+		}
+		step = p.brew("").step(append(args, ch.Brew.Name)...)
+	default:
+		var manual *Manual
+		if step, manual = p.commandStep(*ch.Install); manual != nil {
+			return command.Plan{}, manual, nil
+		}
+	}
+	return command.Plan{Steps: []command.Step{step}, Lock: "harness:" + entry.ID, Timeout: InstallTimeout}, nil, nil
+}
+
+// link is forge install: it links forge into every harness it finds (scripts/forge-install.sh).
+func (p planner) link() (command.Plan, *Manual, error) {
+	if !p.forge {
+		return command.Plan{}, nil, &command.Unavailable{Detail: "forge was not found, so it cannot be linked"}
+	}
+	return command.Plan{Steps: []command.Step{{Argv: []string{"install"}, Forge: true}}, Lock: "forge-install", Timeout: LinkTimeout}, nil, nil
+}
+
+// commandStep is a catalogue command as a step: run as it is, through sh -c, or shown to copy.
+func (p planner) commandStep(c Command) (command.Step, *Manual) {
+	switch {
+	case len(c.Argv) > 0:
+		argv := append([]string{}, c.Argv...)
+		if path := lookPath(argv[0], p.sys); path != "" {
+			argv[0] = path
+		}
+		return command.Step{Argv: argv, Line: command.Line(c.Argv)}, nil
+	case c.Sh != "":
+		if p.sys.GOOS == "windows" {
+			return command.Step{}, &Manual{Copy: c.Sh, Note: "Run it in a POSIX shell."}
+		}
+		return command.Step{Argv: []string{"/bin/sh", "-c", c.Sh}, Line: c.Sh}, nil
+	case c.Copy != "":
+		return command.Step{}, &Manual{Copy: c.Copy, Note: "Run it in a terminal: it leaves files in the folder it runs in."}
+	}
+	return command.Step{}, &Manual{Note: c.ByHand}
+}
+
+// installLine is a catalogue install command as one line.
+func installLine(c Command) string {
+	switch {
+	case len(c.Argv) > 0:
+		return command.Line(c.Argv)
+	case c.Sh != "":
+		return c.Sh
+	}
+	return c.Copy
+}
+
+// shown is how a harness's binary reads in a line: its name when that name finds it on PATH.
+func (p planner) shown(f Found) string {
+	if found := lookPath(f.Binary, p.sys); found != "" && sameFile(found, f.Path) {
+		return f.Binary
+	}
+	return command.Quote(f.Path)
+}
+
+// tool is a package manager as a step's program.
+type tool struct {
+	path  string
+	shown string
+	env   []string
+	after []string // options after the arguments
+}
+
+func (t tool) step(args ...string) command.Step {
+	args = append(append([]string{}, args...), t.after...)
+	return command.Step{Argv: append([]string{t.path}, args...), Line: command.Line(append([]string{t.shown}, args...)), Env: t.env}
+}
+
+// npm is the npm of a global prefix: the one beside the node that installed the package, with that
+// node first on PATH, so an update lands where the package is ("same npm and node"). A prefix with no
+// npm of its own (npm's prefix setting, or --prefix when it was installed) gets npm on PATH told that
+// prefix, so the update lands there too and not in npm's default one. With no prefix, npm on PATH.
+func (p planner) npm(prefix string) tool {
+	onPath := lookPath("npm", p.sys)
+	if onPath == "" {
+		onPath = "npm"
+	}
+	if p.sys.GOOS == "windows" {
+		t := tool{path: onPath, shown: "npm"}
+		if prefix != "" {
+			// npm's Windows shims sit in the prefix itself; --prefix keeps the update there.
+			t.after = []string{"--prefix", prefix}
+		}
+		return t
+	}
+	if prefix == "" {
+		return tool{path: onPath, shown: "npm"}
+	}
+	own := filepath.Join(prefix, "bin", "npm")
+	if !isFile(own) {
+		return tool{path: onPath, shown: "npm", after: []string{"--prefix", prefix}}
+	}
+	t := tool{path: own, shown: "npm", env: []string{"PATH=" + filepath.Join(prefix, "bin") + string(os.PathListSeparator) + p.sys.Path}}
+	if onPath == "npm" || !sameFile(onPath, own) {
+		t.shown = own
+	}
+	return t
+}
+
+// brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.
+func (p planner) brew(prefix string) tool {
+	onPath := lookPath("brew", p.sys)
+	if prefix != "" {
+		own := filepath.Join(prefix, "bin", "brew")
+		if isFile(own) {
+			t := tool{path: own, shown: "brew"}
+			if onPath == "" || !sameFile(onPath, own) {
+				t.shown = own
+			}
+			return t
+		}
+	}
+	if onPath == "" {
+		onPath = "brew"
+	}
+	return tool{path: onPath, shown: "brew"}
+}
+
+// actions are what the panel's keys do for a harness: its update, or its installs when it is missing.
+func (p planner) actions(f Found) (update *Action, installs []Action) {
+	entry, _ := p.cat.Entry(f.ID)
+	if f.State != Missing {
+		plan, manual, err := p.update(f)
+		update = &Action{Manual: manual}
+		if err != nil {
+			update.Manual = &Manual{Note: err.Error()}
+		}
+		update.Lines = p.lines(plan)
+		if f.Channel.ID != "other" {
+			if ch, ok := entry.Channel(f.Channel.ID, p.sys.GOOS); ok {
+				update.Source = ch.Source
+			}
+		}
+		return update, nil
+	}
+	for _, ch := range entry.ChannelsFor(p.sys.GOOS) {
+		plan, manual, err := p.install(entry, ch.ID)
+		action := Action{Channel: ch.ID, Name: ch.Name, Manual: manual, Lines: p.lines(plan), Source: ch.Source}
+		if err != nil {
+			action.Manual = &Manual{Note: err.Error()}
+		}
+		installs = append(installs, action)
+	}
+	return nil, installs
+}
+
+// lines are a plan's steps as the dialog will show them, forge's as "forge ...".
+func (p planner) lines(plan command.Plan) []string {
+	var lines []string
+	for _, s := range plan.Steps {
+		line := s.Line
+		if s.Forge && line == "" {
+			line = command.Line(append([]string{"forge"}, s.Argv...))
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}

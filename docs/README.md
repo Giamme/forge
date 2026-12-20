@@ -14,6 +14,7 @@ The README is the short overview. These pages hold the rest, one topic each.
 | [Skills and agents](skills-and-agents.md) | the skill catalogue, the marketplace, named agents, loading an agent's skills into a run, a task's own skills, their forge-ui screens |
 | [Project memory](memory.md) | `.forge/memory.md` and the ledger, what each role is told, whether to commit it, spend |
 | [forge-ui](forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
+| [The dashboard app](dashboard.md) | the optional workbench: install, open, layouts, runs, terminals, harness updates, read-only mode, privacy, what it has of forge-ui |
 | [Run dataset](dataset.md) | every run's inputs and outcomes, kept for training decision models |
 | [Run artifacts](artifacts.md) | the run directory, a plan's files, worktrees and branches |
 | [Safety](safety.md) | what forge never does to your branch, preconditions, execution integrity |

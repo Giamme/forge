@@ -1,0 +1,57 @@
+// shadcn's Toast (Base UI build), as Forge's notice: a lamp, one line, and a way to the thing. Notices
+// stack at the bottom right. `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
+import { Toast as ToastPrimitive } from '@base-ui/react/toast'
+import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
+import { cn } from '@/lib/utils'
+import { buttonVariants } from './button'
+
+export interface ToastData {
+  lamp?: LampState
+}
+
+const toast = ToastPrimitive.createToastManager<ToastData>()
+
+function ToastList() {
+  const { toasts } = ToastPrimitive.useToastManager<ToastData>()
+  return toasts.map((item) => (
+    <ToastPrimitive.Root
+      key={item.id}
+      toast={item}
+      data-slot="toast"
+      className="pointer-events-auto flex w-full items-center gap-2 rounded-key border border-rule-2 bg-module-2 px-3 py-2.5 text-ink-strong shadow-toast outline-none transition-[opacity,translate] duration-200 data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0"
+    >
+      {item.data?.lamp && <Lamp state={item.data.lamp} />}
+      <ToastPrimitive.Content className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <ToastPrimitive.Title data-slot="toast-title" className="m-0 text-[13px] font-normal text-ink-strong" />
+        <ToastPrimitive.Description data-slot="toast-description" className="m-0 text-[12px] text-ink-2" />
+      </ToastPrimitive.Content>
+      <ToastPrimitive.Action data-slot="toast-action" className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
+      <ToastPrimitive.Close
+        data-slot="toast-close"
+        aria-label="Dismiss"
+        className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+      >
+        <Icon name="close" size={14} />
+      </ToastPrimitive.Close>
+    </ToastPrimitive.Root>
+  ))
+}
+
+function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {
+  return (
+    <ToastPrimitive.Provider toastManager={toastManager} {...props}>
+      {children}
+      <ToastPrimitive.Portal>
+        <ToastPrimitive.Viewport
+          data-slot="toast-viewport"
+          className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2 outline-none"
+        >
+          <ToastList />
+        </ToastPrimitive.Viewport>
+      </ToastPrimitive.Portal>
+    </ToastPrimitive.Provider>
+  )
+}
+
+export { Toaster, toast }

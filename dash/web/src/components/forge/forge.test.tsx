@@ -1,0 +1,135 @@
+// Forge's own parts (D1): each says its state in text, as well as in colour.
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { Kbd } from '@/components/ui/kbd'
+import { Lamp } from './lamp'
+import { ModelPlate, Plate } from './plate'
+import { Glass, Readout, ReadoutValue } from './readout'
+import { Severity } from './severity'
+import { LAMP_STATES, LAMP_WORDS, stripLabel } from './states'
+import { Strip } from './strip'
+
+describe('Lamp', () => {
+  it('says its state as text', () => {
+    render(
+      <>
+        {LAMP_STATES.map((state) => (
+          <Lamp key={state} state={state} />
+        ))}
+      </>,
+    )
+    for (const state of LAMP_STATES) {
+      const lamp = screen.getByRole('img', { name: LAMP_WORDS[state] })
+      expect(lamp).toHaveAttribute('data-state', state)
+    }
+  })
+
+  it('takes a label in place of the state word', () => {
+    render(<Lamp state="hollow-red" label="waiting for your answer" />)
+    expect(screen.getByRole('img', { name: 'waiting for your answer' })).toHaveAttribute('data-state', 'hollow-red')
+  })
+
+  it('stays out of the way when the text beside it says the state', () => {
+    const { container } = render(<Lamp state="green" decorative />)
+    const lamp = container.querySelector('[data-slot=lamp]')!
+    expect(lamp).toHaveAttribute('aria-hidden', 'true')
+    expect(lamp).not.toHaveAttribute('role')
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('breathes when amber, unless told not to', () => {
+    const { container } = render(
+      <>
+        <Lamp state="amber" />
+        <Lamp state="amber" pulse={false} />
+        <Lamp state="green" />
+      </>,
+    )
+    const lamps = container.querySelectorAll('[data-slot=lamp]')
+    expect(lamps[0]).toHaveClass('animate-pulse-lamp')
+    expect(lamps[1]).not.toHaveClass('animate-pulse-lamp')
+    expect(lamps[2]).not.toHaveClass('animate-pulse-lamp')
+  })
+})
+
+describe('Strip', () => {
+  it('draws a block per task and says the counts in words', () => {
+    const { container } = render(<Strip tasks={['green', 'green', 'amber', 'hollow-red', 'off']} />)
+    expect(container.querySelectorAll('i[data-state]')).toHaveLength(5)
+    expect(screen.getByRole('img', { name: '2 merged, 1 running, 1 waiting for input, 1 pending' })).toBeInTheDocument()
+    expect(container).toHaveTextContent('2/5')
+  })
+
+  it('says a plan that has not started, and an empty one', () => {
+    expect(stripLabel(['off', 'off', 'off'])).toBe('3 planned')
+    expect(stripLabel([])).toBe('no tasks')
+    expect(stripLabel(['red', 'hollow-amber', 'hollow-green'])).toBe('1 failed, 1 interrupted, 1 accepted')
+  })
+
+  it('can leave out the count', () => {
+    const { container } = render(<Strip tasks={['green']} count={false} />)
+    expect(container).not.toHaveTextContent('1/1')
+  })
+})
+
+describe('Readout and Glass', () => {
+  it('shows a value and its unit on the glass', () => {
+    const { container } = render(
+      <Readout>
+        <ReadoutValue value="42" unit="runs" />
+        <Glass>7</Glass>
+      </Readout>,
+    )
+    const readout = container.querySelector('[data-slot=readout]')!
+    expect(readout).toHaveAttribute('data-glass')
+    expect(readout).toHaveTextContent('42runs7')
+    expect(container.querySelector('[data-slot=glass]')).toHaveAttribute('data-glass')
+  })
+})
+
+describe('Plate and ModelPlate', () => {
+  it('is a plate, in the label face or the brand face', () => {
+    render(
+      <>
+        <Plate>Needs you</Plate>
+        <Plate size="brand">Forge</Plate>
+      </>,
+    )
+    expect(screen.getByText('Needs you')).toHaveClass('label-plate', 'bg-plate', 'text-plate-ink')
+    expect(screen.getByText('Forge')).toHaveClass('label-brand')
+  })
+
+  it('reads a model and its effort as words', () => {
+    const { container } = render(<ModelPlate model="opus" effort="high" />)
+    expect(container.firstChild).toHaveTextContent('opus at high')
+    expect(container.querySelector('.sr-only')).toHaveTextContent('at')
+  })
+
+  it('needs no effort', () => {
+    const { container } = render(<ModelPlate model="sonnet" />)
+    expect(container.firstChild).toHaveTextContent(/^sonnet$/)
+  })
+})
+
+describe('Severity', () => {
+  it('says severity and P0 to P3, each in its colour', () => {
+    const { container } = render(
+      <>
+        {([0, 1, 2, 3] as const).map((p) => (
+          <Severity key={p} p={p} />
+        ))}
+      </>,
+    )
+    const chips = container.querySelectorAll('[data-slot=severity]')
+    expect([...chips].map((chip) => chip.textContent)).toEqual(['severity P0', 'severity P1', 'severity P2', 'severity P3'])
+    expect(chips[0]).toHaveClass('text-sev-p0')
+    expect(chips[3]).toHaveClass('text-sev-p3')
+  })
+})
+
+describe('Kbd', () => {
+  it('is a key', () => {
+    render(<Kbd>Ctrl K</Kbd>)
+    expect(screen.getByText('Ctrl K').tagName).toBe('KBD')
+  })
+})

@@ -1,0 +1,184 @@
+// The Marketplace (G5, board 9): forge's six harnesses, installed or not. A well for each: what it is
+// best at, who makes it and under which licence, how many of forge's models run on it and its efforts,
+// and Manage or Install (both show it in This harness, where the exact lines are). Below, side by side,
+// what each does with forge. Every claim links to the page it was read from (the app's catalogue,
+// internal/harness/catalogue.json).
+import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { OFFER_ROWS, useCatalogue, useHarnesses, type CatalogueEntry, type Found, type Offer } from '@/lib/harnesses'
+import { followOutside } from '@/lib/outside'
+import { usePref } from '@/lib/prefs'
+import { cn } from '@/lib/utils'
+import { useCommands } from '@/workbench/context'
+import type { PanelProps } from '@/workbench/panels'
+import { usePicked } from './harness-logic'
+import { HarnessLamp, Source } from './harness-parts'
+
+function isFilter(value: unknown): value is 'all' | 'missing' {
+  return value === 'all' || value === 'missing'
+}
+
+// The words of the side-by-side table, and their lamps: green it does, hollow green it does in part
+// (as files, alongside its own), unlit it does not.
+const OFFER_WORDS: Record<string, { word: string; lamp: LampState }> = {
+  yes: { word: 'Yes', lamp: 'green' },
+  no: { word: 'No', lamp: 'off' },
+  additive: { word: 'Additive', lamp: 'hollow-green' },
+  attached: { word: 'Attached', lamp: 'green' },
+  'as-files': { word: 'As files', lamp: 'hollow-green' },
+}
+
+export default function MarketplacePanel(_props: PanelProps) {
+  const report = useHarnesses()
+  const catalogue = useCatalogue()
+  const [picked, pick] = usePicked(report)
+  const [filter, setFilter] = usePref<'all' | 'missing'>('harness.market.filter', 'all', isFilter)
+  const commands = useCommands()
+  const entries = catalogue.value?.harnesses ?? []
+  const foundOf = (id: string): Found | undefined => report?.harnesses.find((f) => f.id === id)
+  const shown = entries.filter((entry) => filter === 'all' || foundOf(entry.id)?.state === 'missing')
+
+  const show = (id: string) => {
+    pick(id)
+    commands.openPanel('harness')
+  }
+
+  if (catalogue.error) {
+    return (
+      <div data-slot="marketplace" className="h-full overflow-auto">
+        <p role="alert" className="m-0 px-3 py-3 text-body text-alert-ink">
+          The catalogue could not be read: {catalogue.error}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div data-slot="marketplace" className="flex h-full min-h-0 flex-col" aria-busy={!catalogue.value || undefined}>
+      <div className="flex min-h-9 items-center gap-2 border-b border-rule px-2.5 py-1">
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={catalogue.value?.about}>
+          {catalogue.value ? `forge's ${entries.length} harnesses · read ${catalogue.value.checked}` : 'reading…'}
+        </span>
+        <ToggleGroup size="sm" aria-label="Which harnesses" value={[filter]} onValueChange={(value) => isFilter(value[0]) && setFilter(value[0])}>
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          <ToggleGroupItem value="missing">Not installed</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {catalogue.value && shown.length === 0 ? (
+          <Empty>
+            <EmptyTitle>Every harness is installed</EmptyTitle>
+            <EmptyDescription>All six of forge's harnesses are on this machine. All shows them.</EmptyDescription>
+          </Empty>
+        ) : (
+          <div role="list" aria-label="Harnesses" className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] border-b border-rule">
+            {shown.map((entry) => (
+              <Well key={entry.id} entry={entry} found={foundOf(entry.id)} picked={entry.id === picked} onShow={() => show(entry.id)} />
+            ))}
+          </div>
+        )}
+        {entries.length > 0 && <SideBySide entries={entries} />}
+      </div>
+    </div>
+  )
+}
+
+function Well({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?: Found; picked: boolean; onShow: () => void }) {
+  const installed = !!found && found.state !== 'missing'
+  const models = found?.models?.length ?? 0
+  return (
+    <div
+      role="listitem"
+      aria-label={entry.id}
+      data-harness={entry.id}
+      className={cn(
+        'flex min-w-0 flex-col gap-2 border-r border-b border-rule px-3.5 py-3 [margin:0_-1px_-1px_0]',
+        picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-route)]',
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {found ? <HarnessLamp found={found} /> : <Lamp state="off" label="not looked for yet" />}
+        <span className="font-display text-[17px] font-bold text-ink-strong">{entry.id}</span>
+        <span className="flex-1" />
+        <span className="mono-meta text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
+      </div>
+      <p className="m-0 text-body text-ink">
+        {entry.pitch.text} <Source href={entry.pitch.source} className="mono-meta" />
+      </p>
+      <p className="m-0 mono-meta text-muted-foreground">
+        <Source href={entry.maker.source}>{entry.maker.text}</Source> · <Source href={entry.licence.source}>{entry.licence.text}</Source>
+      </p>
+      <div className="flex items-baseline gap-3.5 mono-meta">
+        <span>
+          <span className="text-[18px] font-semibold text-ink-strong">{models}</span>{' '}
+          <span className="text-muted-foreground">{models === 1 ? 'model' : 'models'}</span>
+        </span>
+        <span className="text-muted-foreground">
+          effort <Source href={entry.efforts.source}>{entry.efforts.text}</Source>
+        </span>
+      </div>
+      <span className="flex-1" />
+      <div>
+        <Button size="sm" variant={installed ? 'outline' : 'default'} aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={onShow}>
+          {installed ? 'Manage' : 'Install'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function OfferCell({ offer }: { offer: Offer }) {
+  const shown = OFFER_WORDS[offer.value] ?? { word: offer.value, lamp: 'off' as LampState }
+  return (
+    <a
+      href={offer.source}
+      target="_blank"
+      rel="noreferrer"
+      onClick={followOutside}
+      onAuxClick={followOutside}
+      title={`Source: ${offer.source}`}
+      className={cn('flex items-center gap-[7px] underline-offset-2 hover:underline', shown.lamp === 'off' ? 'text-muted-foreground' : 'text-ink-strong')}
+    >
+      <Lamp state={shown.lamp} decorative />
+      {shown.word}
+    </a>
+  )
+}
+
+// SideBySide is board 9's table: what each harness does with forge, every cell linked to its source.
+function SideBySide({ entries }: { entries: CatalogueEntry[] }) {
+  return (
+    <section aria-label="Side by side" className="flex flex-col">
+      <h3 className="m-0 border-b border-rule px-3.5 py-2 label-small text-muted-foreground">Side by side, with forge</h3>
+      <Table className="min-w-[720px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[28%] pl-3.5">With forge</TableHead>
+            {entries.map((entry) => (
+              <TableHead key={entry.id} className="text-ink">
+                {entry.id}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {OFFER_ROWS.map((row) => (
+            <TableRow key={row.key}>
+              <TableHead scope="row" className="pl-3.5 text-ink">
+                {row.label}
+              </TableHead>
+              {entries.map((entry) => (
+                <TableCell key={entry.id}>
+                  <OfferCell offer={entry.offers[row.key]} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}

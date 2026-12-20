@@ -1,0 +1,261 @@
+// Housekeeping (H5, H6, board 18): the worktrees forge's runs left behind, with only what forge's rules
+// let go ticked for removal, a removal that runs only after its dry run was shown, and the disk report
+// with its compact.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CommandState } from '@/lib/commands'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import DiskPanel from './disk'
+import WorktreesPanel from './worktrees'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const now = Date.now() / 1000
+const MB = 1024 * 1024
+const GB = 1024 * MB
+const REPO = '/code/payments-api'
+const WT = `${REPO}/.forge-worktrees`
+
+function worktree(name: string, status: string, over: Record<string, unknown> = {}) {
+  const [run, task] = name.split('/')
+  return {
+    path: `${WT}/${name}`,
+    repo: REPO,
+    run: `key-${run}`,
+    run_id: `20261217-0451-${run}`,
+    task,
+    branch: `forge/20261217-0451-${run}/${task}`,
+    kind: 'task',
+    status,
+    merged: null,
+    head: 'abc1234def',
+    commit: { sha: 'abc1234def5678', time: now - 7 * 3600, subject: 'add the exporter' },
+    created: now - 8 * 3600,
+    removed: null,
+    derived: false,
+    locked: null,
+    size: 36 * MB,
+    commands: [],
+    note: '',
+    ...over,
+  }
+}
+
+const WORKTREES = {
+  rows: [
+    worktree('52e6/tests', 'in_use', { size: 41 * MB, note: 'its run 20261217-0451-52e6 is active' }),
+    worktree('3c1a/ledger-import', 'dirty', { size: 52 * MB, commands: [{ label: 'see what is uncommitted', command: `git -C ${WT}/3c1a/ledger-import status` }] }),
+    worktree('77b0/retry-backoff', 'failed', { size: 61 * MB }),
+    worktree('9d42/exporter', 'finished', { merged: true }),
+    worktree('9d42/docs', 'finished', { merged: true }),
+    worktree('1f08/charts', 'missing', {
+      repo: '/code/web-dashboard',
+      size: null,
+      commands: [{ label: 'forget the missing folder', command: 'git -C /code/web-dashboard worktree prune' }],
+    }),
+    worktree('0aa1/old', 'removed', { size: null, derived: true }),
+  ],
+  truncated: false,
+  repos: [REPO, '/code/web-dashboard'],
+  notes: [],
+  computed: now - 20,
+  totals: { count: 7, on_disk: 6, bytes: 262 * MB, by_status: {} },
+  sizes_pending: 0,
+}
+
+function prepared(id: string, kind: string): CommandState {
+  return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
+}
+
+async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}) {
+  const bodies: Record<string, unknown>[] = []
+  const h = await renderPanel(ui, {
+    routes: {
+      '/api/worktrees': WORKTREES,
+      '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: REPO, exists: true, runs: 3, live: 0 }] },
+      'POST /app/commands': (body: Record<string, unknown>) => {
+        bodies.push(body)
+        return prepared(body.dry_run ? 'dry' : 'real', String(body.kind))
+      },
+      'POST /app/commands/dry/run': { ...prepared('dry', 'x'), state: 'running' },
+      ...routes,
+    },
+  })
+  return { h, bodies }
+}
+
+const grid = () => screen.getByLabelText('Worktrees', { selector: 'table' })
+const row = (name: string) => {
+  const found = within(grid())
+    .getAllByRole('row')
+    .find((r) => r.getAttribute('data-row') === `${WT}/${name}`)
+  if (!found) throw new Error(`no row ${name}`)
+  return found
+}
+
+describe('Worktrees', () => {
+  it("lists what is on disk with forge-ui's states, and boxes only on what forge lets go", async () => {
+    await render(<WorktreesPanel />)
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    expect(screen.getByRole('button', { name: /^On disk/ })).toHaveTextContent('On disk6')
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveTextContent('All7')
+    expect(within(grid()).getAllByRole('row').filter((r) => r.hasAttribute('data-row'))).toHaveLength(6)
+    expect(within(row('3c1a/ledger-import')).getByText('uncommitted changes')).toBeInTheDocument()
+    expect(within(row('77b0/retry-backoff')).getByText('failed task')).toBeInTheDocument()
+    expect(within(row('1f08/charts')).getByText('missing on disk')).toBeInTheDocument()
+    const boxes = within(grid()).getAllByRole('checkbox')
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
+    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
+    expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
+    expect(screen.getByText('never uses --force')).toBeInTheDocument()
+  })
+
+  it('removes the ticked worktrees after their dry run, the merged branches too when chosen', async () => {
+    const { h, bodies } = await render(<WorktreesPanel />)
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    fireEvent.click(within(row('9d42/exporter')).getByRole('checkbox'))
+    fireEvent.click(within(row('9d42/docs')).getByRole('checkbox'))
+    expect(screen.getByRole('status')).toHaveTextContent('2 selected · 72 MB · both branches are merged')
+    expect(screen.getByText(`forge worktrees rm ${WT}/9d42/exporter ${WT}/9d42/docs --dry-run`)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Remove 2 worktrees?')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Also delete the 2 merged branches/ }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    const paths = [`${WT}/9d42/exporter`, `${WT}/9d42/docs`]
+    expect(bodies).toEqual([
+      { kind: 'worktrees.rm', paths, branches: false, dry_run: true },
+      { kind: 'worktrees.rm', paths, branches: true, dry_run: true },
+    ])
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Dry run' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/dry/run')).toBe(true))
+    const report = { ok: true, dry_run: true, rows: paths.map((path) => ({ path, action: 'remove+branch', status: 'would-remove', reason: null })) }
+    h.event('command:dry', { ...prepared('dry', 'worktrees.rm'), state: 'done', exit: 0, output: [{ stream: 'out', text: JSON.stringify(report) }] })
+    expect(await within(dialog).findByText('2 worktrees would be removed (2 merged branches deleted).')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toHaveLength(3))
+    expect(bodies[2]).toEqual({ kind: 'worktrees.rm', paths, branches: true })
+  })
+
+  it('shows every worktree forge knows, and one repository', async () => {
+    await render(<WorktreesPanel />)
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
+    await waitFor(() => expect(within(grid()).getAllByRole('row').filter((r) => r.hasAttribute('data-row'))).toHaveLength(7))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '/code/web-dashboard' } })
+    await waitFor(() => expect(within(grid()).getAllByRole('row').filter((r) => r.hasAttribute('data-row'))).toHaveLength(1))
+    expect(row('1f08/charts')).toBeInTheDocument()
+  })
+})
+
+const STORAGE = {
+  state: 'ready',
+  error: null,
+  started: null,
+  progress: null,
+  data: {
+    repo: null,
+    computed: now - 240,
+    complete: true,
+    runs: [
+      {
+        path: '/runs/payments-api/20261217-0451-52e6',
+        run_id: '20261217-0451-52e6',
+        repo: REPO,
+        updated: now - 3600,
+        total: 4 * GB,
+        snapshots: 2 * GB,
+        snapshot_count: 4,
+        logs: 1 * GB,
+        gz: 0,
+        compressible: 1 * GB,
+        strays: 0,
+        other: 1 * GB,
+        reclaimable: 2 * GB,
+        complete: true,
+        commands: [],
+        key: 'k1',
+      },
+      {
+        path: '/runs/catalog/20261216-1200-77b0',
+        run_id: '20261216-1200-77b0',
+        repo: '/code/catalog',
+        updated: now - 86400,
+        total: 2 * GB,
+        snapshots: 0,
+        logs: 1 * GB,
+        gz: 0,
+        strays: 0,
+        other: 1 * GB,
+        reclaimable: 1 * GB,
+        commands: [],
+        key: 'k2',
+      },
+    ],
+    strays: [],
+    worktrees: [{ path: `${WT}/9d42/exporter`, bytes: 3 * GB, repo: REPO }],
+    data_home: { path: '/data/forge', bytes: 1 * GB, parts: { dataset: 1 * GB } },
+    totals: { runs: 6 * GB, worktrees: 3 * GB, data_home: 1 * GB, reclaimable: 3 * GB },
+    commands: [{ label: 'the same report in the terminal', command: 'forge du --all' }],
+  },
+}
+
+describe('Disk', () => {
+  it('shows what forge takes, by kind and by repository, and what can go', async () => {
+    await render(<DiskPanel />, { '/api/storage': STORAGE })
+    expect(await screen.findByText('10 GB')).toBeInTheDocument()
+    expect(screen.getByText('measured 4 min ago')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^Space by kind:/ })).toHaveAccessibleName(
+      'Space by kind: review snapshots 20%, logs 20%, other run files 20%, worktrees 30%, data home 10%',
+    )
+    const repos = screen.getByRole('region', { name: 'By repository' })
+    expect(within(repos).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['payments-api', 'catalog'])
+    expect(within(repos).getByRole('button', { name: 'Compact payments-api' })).toBeInTheDocument()
+    expect(within(repos).queryByRole('button', { name: 'Compact catalog' })).toBeNull() // no project of forge-ui's
+    expect(screen.getByText('About 3.0 GB can go')).toBeInTheDocument()
+    expect(screen.getByText('forge runs compact --all --logs')).toBeInTheDocument()
+  })
+
+  it('compacts after the dry run said what it frees', async () => {
+    const { h, bodies } = await render(<DiskPanel />, { '/api/storage': STORAGE })
+    fireEvent.click(await screen.findByRole('button', { name: 'Compact' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Compact every finished run?')).toBeInTheDocument()
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Dry run' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/dry/run')).toBe(true))
+    const report = { ok: true, dry_run: true, bytes_freed: 3 * GB, runs: [{ run_dir: 'a' }, { run_dir: 'b' }] }
+    h.event('command:dry', { ...prepared('dry', 'disk.compact'), state: 'done', exit: 0, output: [{ stream: 'out', text: JSON.stringify(report) }] })
+    expect(await within(dialog).findByText('Would free 3.0 GB across 2 runs.')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies).toEqual([
+      { kind: 'disk.compact', all: true, dry_run: true },
+      { kind: 'disk.compact', all: true },
+    ])
+  })
+
+  it("compacts one repository's runs by its project", async () => {
+    const { bodies } = await render(<DiskPanel />, { '/api/storage': STORAGE })
+    fireEvent.click(await screen.findByRole('button', { name: 'Compact payments-api' }))
+    expect(await screen.findByText('Compact the finished runs of payments-api?')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'disk.compact', project: 'p1', dry_run: true }]))
+  })
+
+  it('says how far a measurement got, and measures again on demand', async () => {
+    let state: unknown = { state: 'measuring', error: null, started: now, progress: { done: 2, of: 9 }, data: null }
+    const { h } = await render(<DiskPanel />, {
+      'GET /api/storage': () => state,
+      'GET /api/storage?refresh=1': () => ({ ...STORAGE, state: 'measuring' }),
+    })
+    expect(await screen.findByText('Measuring run dir 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
+    state = STORAGE
+    await waitFor(() => expect(screen.getByText('measured 4 min ago')).toBeInTheDocument(), { timeout: 4000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Measure again' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/storage?refresh=1')).toBe(true))
+  })
+})

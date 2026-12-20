@@ -246,6 +246,15 @@ class Handler(BaseHTTPRequestHandler):
         name = host.rsplit(':', 1)[0] if ':' in host else host
         return name in ('127.0.0.1', 'localhost')
 
+    def _read_allowed(self, path):
+        # A server started with a token (FORGE_UI_TOKEN, as the dashboard app starts it) answers a read only
+        # with the token too: another user of the machine can reach a loopback port. /api/health stays open,
+        # to say whose server answers.
+        if not self.server.reads_need_token or path == '/api/health':
+            return True
+        sent = (self.headers.get(TOKEN_HEADER) or '').encode('utf-8', 'surrogateescape')
+        return hmac.compare_digest(sent, self.server.token.encode('ascii'))
+
     def _method_not_allowed(self):
         with self._active():
             self._refuse_method()
@@ -281,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _respond(self, head):
         path, _, self.query = self.path.partition('?')
-        if not self._host_allowed():
+        if not self._host_allowed() or not self._read_allowed(path):
             response = self._json(403, {'error': 'forbidden'})
         else:
             try:
@@ -474,11 +483,15 @@ class _Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False):
+def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False, token=None):
+    """token: given by the program that starts the server, every request but /api/health must carry it,
+    reads too. A browser cannot send it with a page load, so such a server serves its API, not its page."""
     server = _Server((host, port), Handler)
     server.catalog = catalog
     server.read_only = read_only
-    server.token = secrets.token_urlsafe(32)  # per process; only the page this process serves carries it
+    # Per process; only the page this process serves carries it, or the program that gave it.
+    server.token = token or secrets.token_urlsafe(32)
+    server.reads_need_token = bool(token)
     server.run_locks = control.RunLocks()
     server.static_dir = STATIC_DIR if static_dir is None else static_dir
     server.quiet = quiet

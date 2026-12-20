@@ -1,0 +1,92 @@
+// What the run panels share: a run's title, lamp, strip and the words beside them, and the keyboard of
+// a list of runs.
+import { memo } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Strip } from '@/components/forge/strip'
+import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { runAge, runTag, runTitle } from '@/lib/runview'
+import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { cn } from '@/lib/utils'
+import { useRunKeys } from './use-run-keys'
+
+export interface RunRowProps {
+  run: RunSummary
+  id: string
+  selected: boolean
+  now: number
+  onPick: (key: string) => void
+  onOpen: (key: string) => void
+}
+
+// RunRow is one run in a list: its lamp and title, then its strip, repository, tag and age.
+export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen }: RunRowProps) {
+  const state = runState(run)
+  const look = RUN_STATES[state]
+  const tag = runTag(run)
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={selected}
+      data-run={run.key}
+      onClick={() => onPick(run.key)}
+      onDoubleClick={() => onOpen(run.key)}
+      className={cn(
+        'flex cursor-default flex-col gap-1.5 border-b border-rule px-3 py-2.5',
+        selected ? 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]' : 'hover:bg-module-2/60',
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <Lamp state={look.lamp} label={look.word} />
+        <span className={cn('min-w-0 flex-1 truncate text-[15px] leading-5 font-semibold', selected ? 'text-ink-strong' : 'text-ink')}>
+          {runTitle(run)}
+        </span>
+        {state === 'running' && (
+          <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
+            {runAge(run, true, now)}
+          </span>
+        )}
+      </span>
+      <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
+        <Strip tasks={stripOf(run)} wrap />
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+        {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+        {state !== 'running' && <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
+      </span>
+    </li>
+  )
+})
+
+// RunListbox is a list of runs a person moves through with the arrow keys: the picked run is its
+// selected option, Enter opens it.
+export function RunListbox({
+  label,
+  runs,
+  picked,
+  now,
+  onPick,
+  onOpen,
+}: {
+  label: string
+  runs: RunSummary[]
+  picked: string | null
+  now: number
+  onPick: (key: string) => void
+  onOpen: (key: string) => void
+}) {
+  const keys = useRunKeys(runs, picked, onPick, onOpen)
+  return (
+    <ul
+      role="listbox"
+      aria-label={label}
+      tabIndex={0}
+      aria-activedescendant={keys.active}
+      onKeyDown={keys.onKeyDown}
+      className="m-0 list-none p-0 outline-offset-[-2px]"
+    >
+      {runs.map((run) => (
+        <RunRow key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} now={now} onPick={onPick} onOpen={onOpen} />
+      ))}
+    </ul>
+  )
+}

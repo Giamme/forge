@@ -1,0 +1,100 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// The page and the window talk through the bridge Wails puts in every page it loads,
+// window._wails.invoke(message): the page sends Wails' own messages (wails:drag, wails:resize:<edge>,
+// wails:drag:doubleclick) and the events below, bare names with nothing attached
+// (AllowSimpleEventEmit); the window answers through window.__forgeWindowState. The page's side is
+// dash/web/src/lib/desktop.ts.
+const (
+	eventReady    = "forge:window:ready" // the page found the window: its header drags it
+	eventMinimise = "forge:window:minimise"
+	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
+	eventClose    = "forge:window:close"
+	eventHome     = "forge:window:home" // a page that is not the app's asks for the app back
+	eventPageOK   = "forge:window:smoke:page-ok"
+	eventPageBad  = "forge:window:smoke:page-bad"
+)
+
+// loadScript runs in every page the window finishes loading. A page of another site (a link that got
+// past the page's own handling, which opens those in the user's browser) asks for the app back: the
+// window has no address bar and no back button to leave it by. A page of the app's server that is not
+// the app (a refusal, which a link from an old launch can bring) gets a strip to drag the window by
+// and, where the system draws no buttons of its own, a close button.
+func loadScript(appOrigin, goos string) string {
+	return strings.NewReplacer("__APP__", jsString(appOrigin), "__OS__", jsString(goos)).Replace(`(function () {
+  var invoke = function (message) { if (window._wails && window._wails.invoke) window._wails.invoke(message); };
+  if (location.origin !== __APP__) {
+    if (location.protocol !== "about:") invoke("wails:event:emit:` + eventHome + `");
+    return;
+  }
+  // The app's page draws its own title bar; a page of the server that is not the app (no #root) gets
+  // the strip.
+  if (window.__forgeWindowStrip || !document.body || document.getElementById("root")) return;
+  window.__forgeWindowStrip = true;
+  var strip = document.createElement("div");
+  strip.style.cssText = "position:fixed;top:0;left:0;right:0;height:32px;z-index:2147483647;display:flex;justify-content:flex-end";
+  strip.addEventListener("mousedown", function (event) {
+    if (event.button === 0 && event.target === strip) invoke("wails:drag");
+  });
+  if (__OS__ !== "darwin") {
+    var close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "\u00d7";
+    close.title = "Close";
+    close.setAttribute("aria-label", "Close");
+    close.style.cssText = "width:46px;border:0;background:transparent;color:inherit;font:20px/1 system-ui,sans-serif";
+    close.addEventListener("click", function () { invoke("wails:event:emit:` + eventClose + `"); });
+    strip.appendChild(close);
+  }
+  document.body.appendChild(strip);
+})();`)
+}
+
+// windowState is what the page is told of the window: a maximised window has no edges to resize it by,
+// and its maximise button restores it.
+type windowState struct {
+	Maximised  bool `json:"maximised"`
+	Fullscreen bool `json:"fullscreen"`
+}
+
+// stateScript tells the page the window's state.
+func stateScript(state windowState) string {
+	data, _ := json.Marshal(state)
+	return "window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
+}
+
+// pageCheckScript asks the page, for the smoke run, whether it found the window: its header is the
+// window's title bar and, where the system draws none, carries the window's buttons.
+func pageCheckScript(goos string) string {
+	controls := ` && document.querySelector('[data-window-control="close"]')`
+	if goos == "darwin" {
+		controls = ""
+	}
+	return `(function () {
+  var found = !!(window.__forgeWindowState && document.querySelector("[data-window-drag]")` + controls + `);
+  window._wails.invoke("wails:event:emit:" + (found ? "` + eventPageOK + `" : "` + eventPageBad + `"));
+})();`
+}
+
+// maximiseScript maximises the window the way a person would, for the smoke run: the page's maximise
+// button, or on macOS, where the system draws the buttons, a double click on the header.
+func maximiseScript(goos string) string {
+	if goos == "darwin" {
+		return `document.querySelector("[data-window-drag]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, button: 0, detail: 2 }));`
+	}
+	return `document.querySelector('[data-window-control="maximise"]').click();`
+}
+
+// minimiseScript minimises the window with the page's button (not on macOS: the system's own).
+const minimiseScript = `document.querySelector('[data-window-control="minimise"]').click();`
+
+// jsString is s as a JavaScript string literal.
+func jsString(s string) string {
+	data, _ := json.Marshal(s)
+	return string(data)
+}

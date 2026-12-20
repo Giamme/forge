@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "./theme/tokens.css";
+@import "dockview-react/dist/styles/dockview.css";
+@import "./workbench/dock.css";
+
+/* The tokens carry both themes, so parts rarely need dark:. When one does, it follows the chosen theme,
+   and the system's when none is chosen. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
+     everything in it, floating panels included (Base UI's advice). */
+  #root {
+    isolation: isolate;
+  }
+
+  body {
+    margin: 0;
+    background: var(--fd-desk);
+    color: var(--fd-ink-2);
+    font: 13px/1.45 var(--fd-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--fd-rule);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--fd-route);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--fd-route);
+    color: var(--fd-route-ink);
+  }
+
+  /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
+  [data-glass] {
+    --fd-lamp-green: var(--fd-glass-green);
+    --fd-lamp-amber: var(--fd-glass-amber);
+    --fd-lamp-red: var(--fd-glass-red);
+    --fd-lamp-off: var(--fd-glass-off);
+    background: var(--fd-glass);
+    color: var(--fd-glass-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* The interface size (Settings, 90% unless set): the desk and each popup zoom by it, each once. The
+     positioners that place a popup by its key are left out, so the popup still lands by its key (theme.ts). */
+  #root,
+  [data-slot='popover-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='tooltip-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='toast-viewport'] {
+    zoom: var(--fd-zoom, 0.9);
+  }
+
+  /* Less motion, chosen in Settings whatever the system says. */
+  [data-motion='less'] *,
+  [data-motion='less'] ::before,
+  [data-motion='less'] ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
+   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
+   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
+   window the cursor says the window resizes from there, whatever is under it. */
+:root[data-desktop] [data-window-drag] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-desktop='linux'] [data-window-drag],
+:root[data-desktop='windows'] [data-window-drag] {
+  padding-right: calc(46px * 3 + 10px);
+}
+
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
+  padding-left: 84px;
+}
+
+:root[data-window-edge='n'],
+:root[data-window-edge='n'] *,
+:root[data-window-edge='s'],
+:root[data-window-edge='s'] * {
+  cursor: ns-resize !important;
+}
+
+:root[data-window-edge='e'],
+:root[data-window-edge='e'] *,
+:root[data-window-edge='w'],
+:root[data-window-edge='w'] * {
+  cursor: ew-resize !important;
+}
+
+:root[data-window-edge='ne'],
+:root[data-window-edge='ne'] *,
+:root[data-window-edge='sw'],
+:root[data-window-edge='sw'] * {
+  cursor: nesw-resize !important;
+}
+
+:root[data-window-edge='nw'],
+:root[data-window-edge='nw'] *,
+:root[data-window-edge='se'],
+:root[data-window-edge='se'] * {
+  cursor: nwse-resize !important;
+}
+
+/* A running lamp breathes; only a lamp that is running moves on the page. */
+@keyframes fd-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@utility animate-pulse-lamp {
+  animation: fd-pulse 1.6s ease-in-out infinite;
+}

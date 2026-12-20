@@ -1,0 +1,231 @@
+//go:build unix
+
+package term
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/proc"
+)
+
+func TestClosingEndsEveryProcessTheSessionStarted(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	p, _ := attach(t, s, -1)
+	// A job in a process group of its own, a job that ignores the hang-up, and a stopped job.
+	typeIn(t, s, "set -m; sleep 1000 & echo job=$!\n")
+	typeIn(t, s, "nohup sleep 1001 >/dev/null 2>&1 & echo nohup=$!\n")
+	typeIn(t, s, "sleep 1002 & echo stopped=$!\n")
+	typeIn(t, s, "kill -STOP $!\n") // on a line of its own: bash on macOS reads "!;" as history
+	pids := map[string]int{}
+	pattern := regexp.MustCompile(`(job|nohup|stopped)=(\d+)`)
+	p.until("three pids", func() bool {
+		for _, match := range pattern.FindAllStringSubmatch(p.out.String(), -1) {
+			pids[match[1]], _ = strconv.Atoi(match[2])
+		}
+		return len(pids) == 3
+	})
+	pids["shell"] = s.Info().Pid
+	for name, pid := range pids {
+		if !proc.Alive(pid) {
+			t.Fatalf("%s (%d) is not running before the close", name, pid)
+		}
+	}
+	m.Close(s.ID())
+	m.sweeps.Wait()
+	for name, pid := range pids {
+		if !proc.WaitGone(pid, 5*time.Second) {
+			t.Errorf("%s (%d) outlived its terminal", name, pid)
+		}
+	}
+}
+
+func TestAResizeReachesTheProgram(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Cols: 80, Rows: 24})
+	p, _ := attach(t, s, -1)
+	typeIn(t, s, "echo size=$(stty size)\n")
+	p.waitFor("size=24 80")
+	if err := s.Resize(132, 40); err != nil {
+		t.Fatal(err)
+	}
+	if cols, rows, err := s.prog.(*unixProgram).size(); err != nil || cols != 132 || rows != 40 {
+		t.Fatalf("the system has the terminal at %dx%d (%v)", cols, rows, err)
+	}
+	typeIn(t, s, "echo size=$(stty size)\n")
+	p.waitFor("size=40 132")
+	if info := s.Info(); info.Cols != 132 || info.Rows != 40 {
+		t.Fatalf("info after the resize: %dx%d", info.Cols, info.Rows)
+	}
+	// Out of bounds: kept within what a page can show.
+	if err := s.Resize(0, 100000); err != nil {
+		t.Fatal(err)
+	}
+	if info := s.Info(); info.Cols != 80 || info.Rows != 500 {
+		t.Fatalf("info after an odd resize: %dx%d", info.Cols, info.Rows)
+	}
+}
+
+// numbers checks that out holds 1 to last, one a line, in order, and nothing lost between. Carriage
+// returns do not count: macOS's terminal sometimes sends two before a newline when the program had
+// to wait for the page, which shows the same.
+func numbers(t *testing.T, out string, last int) {
+	t.Helper()
+	out = strings.ReplaceAll(out, "\r", "")
+	// The typed line is echoed first, and the prompt may come before the 1.
+	start := strings.Index(out, "1\n2\n3\n")
+	if start < 0 {
+		t.Fatalf("no 1, 2, 3 in %q", tail(out))
+	}
+	lines := strings.Split(out[start:], "\n")
+	for i := 1; i <= last; i++ {
+		if i-1 >= len(lines) || lines[i-1] != strconv.Itoa(i) {
+			got := "(end)"
+			if i-1 < len(lines) {
+				got = fmt.Sprintf("%q", lines[i-1])
+			}
+			t.Fatalf("line %d is %s", i, got)
+		}
+	}
+}
+
+func TestFastOutputLosesNothingForAPageThatShowsIt(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	p, _ := attach(t, s, -1)
+	p.slow = 2 * time.Millisecond // a page that draws slowly
+	const last = 150000           // about 1 MB, sixteen times the scrollback
+	typeIn(t, s, fmt.Sprintf("seq 1 %d; echo seq-$((40+2))\n", last))
+	p.waitFor("seq-42")
+	numbers(t, p.out.String(), last)
+	s.mu.Lock()
+	dropped := s.ring.start
+	s.mu.Unlock()
+	if dropped == 0 {
+		t.Fatal("the scrollback dropped nothing: the test did not outgrow it")
+	}
+}
+
+func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
+	hidden, _ := s.Attach(-1, true)
+	defer hidden.Detach()
+	shown, _ := attach(t, s, -1)
+	typeIn(t, s, "seq 1 100000; echo seq-$((40+2))\n")
+	shown.waitFor("seq-42")
+
+	// The hidden page never read: what it missed is gone, and it starts again from what is kept.
+	back := &page{t: t, a: hidden, buf: make([]byte, MaxFrame)}
+	hidden.SetHidden(false)
+	back.until("a reset", func() bool { return len(back.resets) > 0 })
+	s.mu.Lock()
+	start := s.ring.start
+	s.mu.Unlock()
+	if back.resets[0] <= 0 || back.resets[0] > start {
+		t.Fatalf("reset to %d; the scrollback starts at %d", back.resets[0], start)
+	}
+	back.waitFor("seq-42")
+	if !strings.HasSuffix(strings.TrimRight(back.out.String(), "$ \r\n"), "seq-42") {
+		t.Fatalf("after the reset the page has %q", tail(back.out.String()))
+	}
+}
+
+func TestAPageThatMissedTheStartAsksTheProgramToDrawAgain(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	// A program that prints more than the scrollback keeps, then says when it is asked to draw again.
+	command := []string{"/bin/sh", "-c", `trap 'echo redraw-$((40+2))' WINCH; seq 1 30000; echo ready; while :; do sleep 0.05; done`}
+	s := open(t, m, OpenRequest{Command: command})
+	deadline := time.Now().Add(wait)
+	for {
+		s.mu.Lock()
+		start, end := s.ring.start, s.ring.end
+		s.mu.Unlock()
+		if start > 0 && end > 150000 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program did not print enough (%d bytes)", end)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	p, offset := attach(t, s, -1)
+	if offset == 0 {
+		t.Fatal("the page got everything: nothing was missed")
+	}
+	p.waitFor("redraw-42")
+}
+
+func TestASessionThatRunsAHarnessSaysWhichOne(t *testing.T) {
+	var asked []string
+	m := newTestManager(t, Options{Harness: func(path string) string {
+		asked = append(asked, path)
+		if strings.HasSuffix(path, "/sh") {
+			return "codex"
+		}
+		return ""
+	}})
+	s := open(t, m, OpenRequest{Command: []string{"sh", "-c", "sleep 30"}})
+	if info := s.Info(); info.Harness != "codex" || len(asked) != 1 || !strings.HasPrefix(asked[0], "/") {
+		t.Errorf("info %+v, asked about %v (the path PATH found)", info, asked)
+	}
+	other := open(t, m, OpenRequest{Command: []string{"/bin/sleep", "30"}})
+	if info := other.Info(); info.Harness != "" {
+		t.Errorf("a program that is no harness: %+v", info)
+	}
+}
+
+func TestTheShellSettingPicksTheShellASessionRuns(t *testing.T) {
+	choice := "/bin/sh"
+	m := newTestManager(t, Options{Shell: func() string { return choice }})
+	if got, want := open(t, m, OpenRequest{}).Info().Command, shellCommand("/bin/sh"); !slices.Equal(got, want) {
+		t.Fatalf("the session runs %q, want %q", got, want)
+	}
+	// A shell that is gone gives way to the user's own.
+	choice = "/no/such/shell"
+	if got, want := open(t, m, OpenRequest{}).Info().Command, defaultShell(m.env); !slices.Equal(got, want) {
+		t.Fatalf("with a shell that is gone the session runs %q, want %q", got, want)
+	}
+	// A request's own command wins over the setting.
+	choice = "/bin/sh"
+	if got := open(t, m, OpenRequest{Command: []string{"/bin/sh", "-c", "exit 0"}}).Info().Command; len(got) != 3 {
+		t.Fatalf("the request's command became %q", got)
+	}
+}
+
+func TestShellsListTheUsersOwnFirstAndEachShellOnce(t *testing.T) {
+	shells := Shells([]string{"SHELL=/bin/sh"})
+	if len(shells) == 0 || shells[0].Path != "/bin/sh" || !shells[0].Default {
+		t.Fatalf("the user's own shell is not first: %+v", shells)
+	}
+	seen := map[string]bool{}
+	for i, shell := range shells {
+		real := sameFile(shell.Path)
+		if seen[real] || (i > 0 && shell.Default) || len(shell.Command) == 0 || shell.Command[0] != shell.Path {
+			t.Fatalf("shell %d is listed twice, marked the default, or starts something else: %+v", i, shells)
+		}
+		seen[real] = true
+	}
+}
+
+func TestOnlyInteractiveShellsAreReadFromEtcShells(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "shells")
+	text := "# /etc/shells: valid login shells\n/bin/sh\n/usr/bin/tmux\n/usr/bin/git-shell\n/bin/rbash\nzsh\n\n  /usr/local/bin/fish  \n"
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := etcShells(file), []string{"/bin/sh", "/usr/local/bin/fish"}; !slices.Equal(got, want) {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	if got := etcShells(filepath.Join(t.TempDir(), "none")); got != nil {
+		t.Fatalf("a missing file gave %q", got)
+	}
+}

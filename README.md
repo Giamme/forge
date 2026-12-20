@@ -123,6 +123,10 @@ A decomposed run plans the tasks, rates and routes each one, then **shows you th
 stops** before spending anything. Before an interactive run, forge also asks whether to open
 [forge-ui](docs/forge-ui.md).
 
+No agent session at hand? `forge run plan --repo . --goal-file goal.md --planner opus` plans from a plain
+terminal and stops at the same table, printed as JSON; `forge run start <plan-dir>` runs it.
+→ [forge run](docs/commands.md#forge-run)
+
 → [Every flag, with more examples](docs/commands.md)
 
 ## How it works
@@ -192,6 +196,24 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 
 → [forge-ui](docs/forge-ui.md)
 
+## The dashboard app
+
+The dashboard app is an optional workbench in a window of its own: your runs as forge-ui draws them,
+a terminal for each harness session, runs started without an agent session, and your harnesses kept
+up to date, in panels you dock, float and save as layouts. Every change it makes is a `forge`
+command, shown before it runs; read-only mode changes nothing. It is one program that forge fetches
+for you:
+
+```sh
+forge dash install && forge dash open
+```
+
+<p align="center">
+  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app's Run layout: the runs list, a run's tasks on forge-ui's 3D plate with the replay bar, the inspector, and a terminal below.">
+</p>
+
+→ [The dashboard app](docs/dashboard.md)
+
 ## Documentation
 
 | Page | What's in it |
@@ -204,6 +226,7 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 | [Project memory](docs/memory.md) | `.forge/memory.md` and the ledger, what each role is told, whether to commit it, spend |
 | [Skills and agents](docs/skills-and-agents.md) | the skill catalogue, the marketplace, named agents, an agent's skills in a run, a task's own skills |
 | [forge-ui](docs/forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
+| [The dashboard app](docs/dashboard.md) | the optional workbench: install, open, layouts, runs, terminals, harness updates, read-only mode, privacy, what it has of forge-ui |
 | [Run dataset](docs/dataset.md) | every run's inputs and outcomes, kept for training decision models |
 | [Run artifacts](docs/artifacts.md) | the run directory, a plan's files, worktrees and branches |
 | [Safety](docs/safety.md) | what forge never does to your branch, preconditions, execution integrity |

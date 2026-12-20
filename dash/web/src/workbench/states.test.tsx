@@ -1,0 +1,153 @@
+// What the page says when forge cannot serve it: the page in the workbench's place, the data server's
+// banner, and the commands they hand over to copy.
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Banner } from '@/components/banner'
+import { CommandLine } from '@/components/command-line'
+import type { AppStatus } from '@/lib/api'
+import { blockerOf, sentence } from './blockers'
+import { BlockedPage, DataBanner } from './ForgeStates'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function status(change: { forge?: Partial<AppStatus['forge']>; data_server?: Partial<AppStatus['data_server']> } = {}): AppStatus {
+  return {
+    app: 'forge-dash',
+    version: '0.1.0',
+    read_only: false,
+    forge: { state: 'found', root: '/opt/forge', version: '0.24', min_version: '0.24', source: 'path', ...change.forge },
+    python: { command: ['/usr/bin/python3'], version: '3.12.3' },
+    min_python: '3.9',
+    data_server: { state: 'up', port: 40000, restarts: 0, since: '2026-12-16T20:00:00Z', ...change.data_server },
+  }
+}
+
+const missing = status({
+  forge: { state: 'missing', root: undefined, version: undefined, source: undefined, searched: ['/opt/forge', '/home/me/.local/share/forge'] },
+  data_server: { state: 'no-forge', error: 'forge was not found' },
+})
+
+describe('blockerOf', () => {
+  it('names what keeps the app from reading runs, or nothing', () => {
+    expect(blockerOf(undefined)).toBeNull()
+    expect(blockerOf(status())).toBeNull()
+    expect(blockerOf(status({ data_server: { state: 'down' } }))).toBeNull()
+    expect(blockerOf(missing)).toBe('forge-missing')
+    expect(blockerOf(status({ forge: { state: 'too-old', version: '0.20' }, data_server: { state: 'no-forge' } }))).toBe('forge-too-old')
+    expect(blockerOf(status({ data_server: { state: 'no-python' } }))).toBe('no-python')
+    expect(blockerOf(status({ data_server: { state: 'no-forge', error: 'cannot find forge run registry' } }))).toBe('no-data')
+  })
+
+  it('turns error messages into sentences', () => {
+    expect(sentence('the data server exited')).toBe('The data server exited.')
+    expect(sentence(' Done. ')).toBe('Done.')
+    expect(sentence('')).toBe('')
+  })
+})
+
+describe('the page in the workbench place', () => {
+  it('says forge was not found, where the app looked, and how to install it', () => {
+    render(<BlockedPage status={missing} blocker="forge-missing" />)
+    const page = screen.getByRole('region', { name: 'forge was not found' })
+    expect(within(page).getByRole('list')).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
+    expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
+    expect(within(page).getByText('npm install -g @giamme/forge && forge install')).toBeInTheDocument()
+    // Without forge, `forge dash stop` cannot run: the app's own program stops it.
+    expect(within(page).getByText('forge-dash stop && forge dash open')).toBeInTheDocument()
+  })
+
+  it('names both versions and the forge it found when forge is too old', () => {
+    const old = status({ forge: { state: 'too-old', version: '0.20' }, data_server: { state: 'no-forge' } })
+    render(<BlockedPage status={old} blocker="forge-too-old" />)
+    const page = screen.getByRole('region', { name: 'forge 0.20 is too old' })
+    expect(page).toHaveTextContent('This app needs forge 0.24 or later.')
+    expect(page).toHaveTextContent('It uses the forge at /opt/forge, found on PATH.')
+    expect(within(page).getByText('npm install -g @giamme/forge@latest && forge install')).toBeInTheDocument()
+    expect(within(page).getByText('forge update')).toBeInTheDocument()
+    expect(within(page).getByText('forge dash stop && forge dash open')).toBeInTheDocument()
+  })
+
+  it('says which Python forge needs when there is none', () => {
+    render(<BlockedPage status={status({ data_server: { state: 'no-python' } })} blocker="no-python" />)
+    const page = screen.getByRole('region', { name: 'Python was not found' })
+    expect(page).toHaveTextContent('forge reads its runs with Python 3.9 or later, and the app found none on PATH.')
+    expect(within(page).queryByRole('heading', { name: 'Update forge' })).toBeNull()
+  })
+})
+
+describe('the data server banner', () => {
+  it('is an empty live region while the data server is up', () => {
+    render(<DataBanner status={status()} />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('says the data server stopped, why, and counts down to the next start', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-16T20:00:00Z'))
+    const down = status({ data_server: { state: 'down', restarts: 1, error: 'the data server exited (exit status 1)', retry_in: 4, since: '2026-12-16T20:00:00Z' } })
+    render(<DataBanner status={down} />)
+    const banner = screen.getByRole('status')
+    expect(banner).toHaveTextContent("forge's data server stopped. The data server exited (exit status 1). Trying again in 4 s.")
+    act(() => vi.advanceTimersByTime(2000))
+    expect(banner).toHaveTextContent('Trying again in 2 s.')
+    act(() => vi.advanceTimersByTime(3000))
+    expect(banner).toHaveTextContent('Trying again now.')
+  })
+
+  it('says it is starting again, and goes once the data server is up', () => {
+    const { rerender } = render(<DataBanner status={status({ data_server: { state: 'starting', restarts: 1 } })} />)
+    expect(screen.getByRole('status')).toHaveTextContent("Starting forge's data server again.")
+    rerender(<DataBanner status={status()} />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('stays away on the first start', () => {
+    render(<DataBanner status={status({ data_server: { state: 'starting', restarts: 0 } })} />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+})
+
+describe('the parts', () => {
+  it('copies a command and says so', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    try {
+      render(<CommandLine command="forge dash open" />)
+      await userEvent.click(screen.getByRole('button', { name: 'Copy: forge dash open' }))
+      expect(writeText).toHaveBeenCalledWith('forge dash open')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Copied: forge dash open' })).toHaveTextContent('Copied'))
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('leaves the command to select when there is no clipboard', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true })
+    try {
+      render(<CommandLine command="forge dash open" />)
+      await userEvent.click(screen.getByRole('button', { name: 'Copy: forge dash open' }))
+      expect(screen.getByRole('button', { name: 'Copy: forge dash open' })).toHaveTextContent('Copy')
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('tints a warning banner and keeps other news on the plain ground', () => {
+    render(
+      <>
+        <Banner lamp={null} title="In use by 2 sessions." tone="warn">
+          The codex update waits for them.
+        </Banner>
+        <Banner lamp={null} title="Read only." />
+      </>,
+    )
+    const [warn, plain] = document.querySelectorAll('[data-slot=banner]')
+    expect(warn).toHaveClass('bg-warn-wash')
+    expect(warn).toHaveTextContent('In use by 2 sessions. The codex update waits for them.')
+    expect(plain).toHaveClass('bg-module-2')
+    expect(plain).toHaveTextContent(/^Read only\.$/)
+  })
+})

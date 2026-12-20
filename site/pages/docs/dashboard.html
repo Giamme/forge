@@ -1,0 +1,35 @@
+<!--
+title: The dashboard app
+description: The dashboard app is an optional workbench for forge in a window of its own: your runs as forge-ui draws them, terminals, runs started without an agent session, and your harnesses kept up to date.
+source: docs/dashboard.md
+station: plan,approve,build,review,merge
+side: the dashboard app
+-->
+<h1>The dashboard app</h1>
+<p class="lede">The dashboard app is an optional workbench on your own machine, in a window of its own: your runs as forge-ui draws them, a terminal for each harness session, runs started without an agent session, and your harnesses kept up to date, in panels you dock, float and save as layouts.</p>
+
+<h2>Opening it</h2>
+<pre>forge dash install   <span class="c"># once: the program for this machine, from forge's release</span>
+forge dash open      <span class="c"># start it, or reuse the running one, and open it</span>
+forge dash status
+forge dash stop</pre>
+<p><code>install</code> asks first, and checks the program against the SHA-256 the release lists. The app opens in a window with no tabs and no address bar when Chrome, Edge, Brave or Chromium is installed, and in a browser tab otherwise (<code>--tab</code> asks for the tab). The window has a browser profile of its own, so a link to another site opens in your usual browser. From a checkout of forge, <code>make -C dash</code> builds it instead. forge works the same without it, and forge-ui stays.</p>
+
+<h2>What it has</h2>
+<dl class="terms">
+  <dt>Layouts</dt><dd>Home, Run, Terminals and Harnesses, a key apart, and screens for New run, Chat, Review, Projects, Models, Skills, Agents, Housekeeping and Settings. Move, split, float or pop out any panel; save the arrangement as a layout of your own, export it, lock it.</dd>
+  <dt>Runs</dt><dd>Every run and the run cloud; a run on forge-ui's 3D plate or a flat plan, as planned or as it ran, with a replay; its tasks, the inspector (attempts, the run's critical path, the exact prompts), the finish line, verification, diffs with findings on their lines, the files and each agent's conversation.</dd>
+  <dt>New run</dt><dd>A goal and a repository: the app runs <code>forge run plan</code>, shows the planner, then the plan with its tasks and models, and <code>forge run start</code> runs it once you approve. No agent session needed.</dd>
+  <dt>Talk it over first</dt><dd>Start a run is a chat box: talk the run over with the model you pick, which reads the repository (read-only) and asks what is unclear, then have it draft the goal and plan it (<code>forge run chat</code>).</dd>
+  <dt>Terminals</dt><dd>A shell or a harness session, kept running when the page reloads, up to four on screen.</dd>
+  <dt>Harnesses</dt><dd>forge's six agent CLIs on this machine, their versions, whether forge's skill is in each, and their updates, through the channel each was installed with, checked once a day.</dd>
+  <dt>Models and profiles</dt><dd>Every model the harnesses on this machine can run, as forge's registry and the harnesses' own lists name them (<code>forge models --scan</code>), shown at the first launch and in Models with a filter and <strong>Latest only</strong>, and <strong>New profile</strong> to pick which of them writes and which reviews a task at each difficulty.</dd>
+  <dt>Needs you and the bell</dt><dd>Questions to answer, decisions on a failed task, plans to approve; notifications, each told once.</dd>
+</dl>
+
+<h2>Changing things from the app</h2>
+<p>Every change is a command you could type yourself, <code>forge</code>'s own or a harness's installer, shown in full before it runs, and run only when you confirm. <code>forge dash open --read-only</code>, or the setting, makes an app that changes nothing: each action shows its command to copy instead.</p>
+
+<h2>Privacy</h2>
+<p>The app listens on <code>127.0.0.1</code> only, loads nothing from another site, and sends no telemetry. What leaves your machine: the daily harness checks (a package name, to npm, Homebrew or GitHub, unless you turn them off), and what you ask for: an update, a skill, the program itself.</p>
+<p>Everything else, from what it has of forge-ui to the files it keeps, is in <a href="https://github.com/Giamme/forge/blob/main/docs/dashboard.md">the dashboard app's reference</a>.</p>

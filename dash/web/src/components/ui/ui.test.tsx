@@ -1,0 +1,277 @@
+// The shadcn parts in the Forge look (D2): their variants, and what each says to a screen reader.
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { Badge } from './badge'
+import { Button } from './button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from './dropdown-menu'
+import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from './empty'
+import { Field, FieldDescription, FieldError, FieldLabel } from './field'
+import { Input } from './input'
+import { Item, ItemGroup, ItemTitle } from './item'
+import { NativeSelect, NativeSelectOption } from './native-select'
+import { Stepper, StepperItem } from './stepper'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table'
+import { Toaster, toast } from './toast'
+import { ToggleGroup, ToggleGroupItem } from './toggle-group'
+
+describe('Button', () => {
+  it('has the primary key by default and says its variant and size', () => {
+    render(<Button>New run</Button>)
+    const button = screen.getByRole('button', { name: 'New run' })
+    expect(button).toHaveAttribute('data-variant', 'default')
+    expect(button).toHaveAttribute('data-size', 'default')
+    expect(button).toHaveClass('bg-(--fd-primary-fill)', 'text-(--fd-primary-text)', 'label-key') // the theme's emphasis: Primary key
+  })
+
+  it('draws each variant from Forge tokens', () => {
+    render(
+      <>
+        <Button variant="outline">Outline</Button>
+        <Button variant="ghost">Ghost</Button>
+        <Button variant="destructive">Stop</Button>
+        <Button variant="link">Marketplace</Button>
+        <Button size="sm">Small</Button>
+        <Button size="lg">Large</Button>
+      </>,
+    )
+    expect(screen.getByRole('button', { name: 'Outline' })).toHaveClass('bg-key', 'border-rule-2')
+    expect(screen.getByRole('button', { name: 'Ghost' })).toHaveClass('bg-transparent', 'text-muted-foreground')
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveClass('border-lamp-red', 'text-alert-ink')
+    expect(screen.getByRole('button', { name: 'Marketplace' })).toHaveClass('text-ink-2')
+    expect(screen.getByRole('button', { name: 'Small' })).toHaveClass('h-key-small')
+    expect(screen.getByRole('button', { name: 'Large' })).toHaveClass('h-key-large')
+  })
+
+  it('does nothing when disabled', async () => {
+    const click = vi.fn()
+    render(
+      <Button disabled onClick={click}>
+        Plan it
+      </Button>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Plan it' }))
+    expect(click).not.toHaveBeenCalled()
+  })
+})
+
+describe('ToggleGroup', () => {
+  it('presses one item at a time', async () => {
+    const change = vi.fn()
+    render(
+      <ToggleGroup defaultValue={['active']} onValueChange={change} aria-label="Show">
+        <ToggleGroupItem value="active">Active</ToggleGroupItem>
+        <ToggleGroupItem value="all">All</ToggleGroupItem>
+      </ToggleGroup>,
+    )
+    const active = screen.getByRole('button', { name: 'Active' })
+    const all = screen.getByRole('button', { name: 'All' })
+    expect(active).toHaveAttribute('aria-pressed', 'true')
+    expect(all).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(all)
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(active).toHaveAttribute('aria-pressed', 'false')
+    expect(change).toHaveBeenLastCalledWith(['all'], expect.anything())
+  })
+})
+
+describe('Field', () => {
+  it('labels its control and says what is wrong', () => {
+    render(
+      <Field>
+        <FieldLabel htmlFor="goal">Goal</FieldLabel>
+        <Input id="goal" aria-invalid="true" aria-describedby="goal-error" />
+        <FieldDescription>What forge should do.</FieldDescription>
+        <FieldError id="goal-error">Say what the run should do.</FieldError>
+      </Field>,
+    )
+    const input = screen.getByLabelText('Goal')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('Say what the run should do.')
+    expect(screen.getByRole('alert')).toHaveClass('text-alert-ink')
+  })
+
+  it('shows no error when there is none', () => {
+    render(<FieldError />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('has a native select in the Forge look', () => {
+    render(
+      <NativeSelect aria-label="Profile" defaultValue="default">
+        <NativeSelectOption value="default">default</NativeSelectOption>
+        <NativeSelectOption value="thorough">thorough</NativeSelectOption>
+      </NativeSelect>,
+    )
+    expect(screen.getByRole('combobox', { name: 'Profile' })).toHaveValue('default')
+  })
+})
+
+describe('Badge', () => {
+  it('has a mono chip, a label, a warning and a toggle', () => {
+    render(
+      <>
+        <Badge>0.164.0</Badge>
+        <Badge variant="label">Update</Badge>
+        <Badge variant="warn">Needs input</Badge>
+        <Badge variant="toggle" render={<button type="button" aria-pressed="true" />}>
+          opus
+        </Badge>
+      </>,
+    )
+    expect(screen.getByText('0.164.0')).toHaveClass('font-mono')
+    expect(screen.getByText('Update')).toHaveClass('label-small')
+    expect(screen.getByText('Needs input')).toHaveClass('text-warn-ink')
+    expect(screen.getByRole('button', { name: 'opus' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('Item', () => {
+  it('is a list row, marked when it is the current one', () => {
+    render(
+      <ItemGroup>
+        <Item aria-current="true">
+          <ItemTitle>add auth</ItemTitle>
+        </Item>
+        <Item>
+          <ItemTitle>reconcile payouts</ItemTitle>
+        </Item>
+      </ItemGroup>,
+    )
+    expect(screen.getByRole('list')).toBeInTheDocument()
+    const rows = document.querySelectorAll('[data-slot=item]')
+    expect(rows[0]).toHaveAttribute('aria-current', 'true')
+    expect(rows[1]).not.toHaveAttribute('aria-current')
+  })
+})
+
+describe('Table', () => {
+  it('has headers and a selected row', () => {
+    render(
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Model</TableHead>
+            <TableHead>Runs</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow aria-selected="true">
+            <TableCell>opus</TableCell>
+            <TableCell>12</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    )
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Model', 'Runs'])
+    expect(screen.getAllByRole('row')[1]).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('Stepper', () => {
+  it('marks done, current and later steps, in text too', () => {
+    render(
+      <Stepper value={2}>
+        <StepperItem step={1}>Goal</StepperItem>
+        <StepperItem step={2}>Plan</StepperItem>
+        <StepperItem step={3}>Run</StepperItem>
+      </Stepper>,
+    )
+    const steps = document.querySelectorAll('[data-slot=stepper-item]')
+    expect([...steps].map((s) => s.getAttribute('data-state'))).toEqual(['completed', 'active', 'inactive'])
+    expect(steps[1]).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByRole('img', { name: 'done' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'current' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'to do' })).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-slot=stepper-separator]')).toHaveLength(2)
+  })
+
+  it('shows a step at work', () => {
+    render(
+      <Stepper value={1}>
+        <StepperItem step={1} loading>
+          Plan
+        </StepperItem>
+      </Stepper>,
+    )
+    expect(screen.getByRole('img', { name: 'working' })).toHaveClass('animate-pulse-lamp')
+  })
+})
+
+describe('DropdownMenu', () => {
+  it('opens, runs an item and closes', async () => {
+    const maximise = vi.fn()
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost">More</Button>} />
+        <DropdownMenuContent>
+          <DropdownMenuItem onClick={maximise}>
+            Maximise <DropdownMenuShortcut>Alt Shift M</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Maximise/ }))
+    expect(maximise).toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  })
+
+  it('has radio items that show the choice', async () => {
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost">Theme</Button>} />
+        <DropdownMenuContent>
+          <DropdownMenuRadioGroup value="light">
+            <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Theme' }))
+    expect(await screen.findByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+  })
+})
+
+describe('Toast', () => {
+  it('shows a message with its lamp and closes', async () => {
+    render(<Toaster>{null}</Toaster>)
+    act(() => {
+      toast.add({ title: 'Run started', description: 'payments-api', data: { lamp: 'amber' } })
+    })
+    expect(await screen.findByText('Run started')).toBeInTheDocument()
+    expect(screen.getByText('payments-api')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
+    // Base UI keeps the close key out of the reading order until the toast has the focus.
+    const close = document.querySelector<HTMLButtonElement>('[data-slot=toast-close]')!
+    expect(close).toHaveAttribute('aria-label', 'Dismiss')
+    await userEvent.click(close)
+    await waitFor(() => expect(screen.queryByText('Run started')).toBeNull())
+  })
+})
+
+describe('Empty', () => {
+  it('names the state in one line with one key', () => {
+    render(
+      <Empty>
+        <EmptyTitle>No runs yet</EmptyTitle>
+        <EmptyDescription>Start one from the goal field.</EmptyDescription>
+        <EmptyContent>
+          <Button>New run</Button>
+        </EmptyContent>
+      </Empty>,
+    )
+    expect(screen.getByText('No runs yet')).toHaveClass('text-ink-strong')
+    expect(screen.getByRole('button', { name: 'New run' })).toBeInTheDocument()
+  })
+})

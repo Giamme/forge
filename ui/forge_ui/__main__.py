@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import errno
 import os
+import re
 import socket
 import sys
 import threading
@@ -16,6 +17,10 @@ from forge_ui.server import make_server
 
 HOST = '127.0.0.1'  # deliberately not an option: the UI shows prompts and reviews from private repos
 DEFAULT_PORT = 8765
+# A token from the program that starts the server (the dashboard app): every request but /api/health must
+# then carry it in X-Forge-UI-Token, reads too. Not an option, so it never shows in a process list.
+TOKEN_ENV = 'FORGE_UI_TOKEN'
+_TOKEN = re.compile(r'[A-Za-z0-9_-]{32,256}')
 
 
 def _parser():
@@ -46,6 +51,11 @@ def read_only_requested(flag, environ=None):
     """--read-only, or FORGE_UI_READONLY set to 1/true/yes/on."""
     value = (os.environ if environ is None else environ).get('FORGE_UI_READONLY', '')
     return bool(flag) or value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def token_given(environ=None):
+    """FORGE_UI_TOKEN, taken out of the environment so that nothing the server starts inherits it."""
+    return (os.environ if environ is None else environ).pop(TOKEN_ENV, '').strip()
 
 
 def _message(level, text):
@@ -94,6 +104,10 @@ def main(argv=None):
     if args.idle_exit < 0:
         _message('error', f'--idle-exit {args.idle_exit} is out of range (0 or more seconds)')
         return 2
+    token = token_given()
+    if token and not _TOKEN.fullmatch(token):
+        _message('error', f'{TOKEN_ENV} must be 32 to 256 letters, digits, - or _')
+        return 2
 
     for flag, paths in (('--plan', args.plan), ('--root', args.root)):
         for path in paths:
@@ -108,7 +122,8 @@ def main(argv=None):
     catalog = reader.Catalog(plans=args.plan, roots=args.root, registry=not args.no_registry,
                              registry_dir=args.registry_dir)
     try:
-        server = make_server(catalog, HOST, args.port, quiet=args.quiet, read_only=read_only_requested(args.read_only))
+        server = make_server(catalog, HOST, args.port, quiet=args.quiet, read_only=read_only_requested(args.read_only),
+                             token=token or None)
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
             _message('error', in_use)

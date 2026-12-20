@@ -96,6 +96,8 @@ forge:test_review_large_diff
 forge:test_review_sessions
 forge:test_ripwire
 forge:test_setup_stale.SetupStaleRunTests
+forge:test_run_front_door
+forge:test_run_chat
 forge:test_run_flags
 forge:test_runs_rm
 forge:test_runtime
@@ -171,6 +173,7 @@ ui:test_control_memories_edit
 ui:test_control_triage
 
 # calls bash from PATH, which on Windows is the WSL stub in System32, not Git Bash
+forge:test_dash
 forge:test_jev.JevActRunnerTests
 forge:test_jev_verify.VerifyAnnouncementTests
 forge:test_plan_gates.WavesTests
