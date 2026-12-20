@@ -27,9 +27,17 @@ const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows 
 const started = Date.now()
 const failures = []
 const step = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+// The page at a failure, as a picture: kept in FORGE_DASH_E2E_FAILURES (CI keeps that folder).
+let failurePage = null
+const pictures = []
 const fail = (text) => {
   failures.push(text)
   console.error(`  FAIL ${text}`)
+  const folder = process.env.FORGE_DASH_E2E_FAILURES
+  if (folder && failurePage && pictures.length < 12) {
+    mkdirSync(folder, { recursive: true })
+    pictures.push(failurePage.screenshot({ path: join(folder, `failure-${failures.length}.png`) }).catch(() => {}))
+  }
 }
 
 if (!existsSync(bin)) {
@@ -134,6 +142,7 @@ try {
 
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
   const page = await context.newPage()
+  failurePage = page
   page.setDefaultTimeout(30_000)
   const errors = []
   page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error}`))
@@ -771,7 +780,7 @@ try {
   await form.getByRole('button', { name: 'Start with claude' }).click()
   const draftDir = join(dash, 'extension-drafts', 'build-board')
   const typedIn = await page
-    .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('Build a Forge dashboard extension in the folder'), null, { timeout: 20_000, polling: 200 })
+    .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('I accept its card in the app myself: never try to.'), null, { timeout: 20_000, polling: 200 })
     .then(() => true, () => false)
   const building = ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((t) => t.dir === draftDir)
   if (!existsSync(join(draftDir, '.forge-skill', 'SKILL.md')) || !existsSync(join(draftDir, 'forge-extension.json'))) fail(`the draft's folder: ${draftDir}`)
@@ -1118,6 +1127,7 @@ try {
 } catch (error) {
   fail(`the pass stopped: ${error.stack ?? error}`)
 } finally {
+  await Promise.all(pictures)
   await browser.close()
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
