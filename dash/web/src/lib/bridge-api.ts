@@ -63,7 +63,7 @@ export const METHODS: MethodDef[] = [
   { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it" },
   { name: 'ui.open_url', permission: '', answers: 'page', click: true, about: 'Opens an http or https address in the browser: {url}' },
   { name: 'ui.copy', permission: '', answers: 'page', click: true, about: 'Copies text: {text}' },
-  { name: 'ui.key', permission: '', answers: 'page', about: 'Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}' },
+  { name: 'ui.key', permission: '', answers: 'page', about: 'Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app' },
   { name: 'state.get', permission: '', answers: 'page', about: "This panel's own small state, kept with the layout" },
   { name: 'state.set', permission: '', answers: 'page', about: "Keeps this panel's state: {state}, 64 KB at most" },
   { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project' },
@@ -115,6 +115,7 @@ export const METHODS: MethodDef[] = [
 export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
+  { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
   { name: 'project.changed', permission: 'runs', about: 'The picked project' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },

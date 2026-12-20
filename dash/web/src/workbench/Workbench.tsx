@@ -10,6 +10,7 @@ import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
 import { Placeholder } from './Placeholder'
 import { EXTENSION_COMPONENT } from './registry'
+import { listenForTab } from './frame-tab'
 
 // The dock's component table: one component per panel of the app's own, and one that draws every
 // extension's panel (it finds the panel in the registry by id). A panel's code loads when it first opens.
@@ -92,6 +93,8 @@ export function Workbench() {
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
   // the store saves the layout while it can still be read and never uses a disposed dock.
   useLayoutEffect(() => () => store.detach(), [store])
+  // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
+  useEffect(() => listenForTab(document, () => store.api), [store])
   return (
     <div className="h-full w-full" onClickCapture={keepDocksOpen}>
       <DockviewReact

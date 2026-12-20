@@ -26,6 +26,7 @@ import { useAsk } from '@/lib/ask'
 import { useCommands } from './context'
 import { BACKGROUND, frameMethods, helloParams, type FrameEnv, type FrameProject } from './extension-methods'
 import type { ExtensionPanelDef } from './registry'
+import { FOCUS_ENTER } from './frame-tab'
 
 // RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
 const RUN_EVENTS_TOPIC = 'run-events'
@@ -353,6 +354,15 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
     const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
     return () => visibility.dispose()
   }, [api, connection])
+
+  // Tab brought the focus into the frame (frame-tab.ts): its page puts it on its first or last control.
+  useEffect(() => {
+    const element = frame.current
+    if (!element) return
+    const entered = (event: Event) => connection.current?.host.emit('focus.entered', { from: (event as CustomEvent<{ from: string }>).detail.from })
+    element.addEventListener(FOCUS_ENTER, entered)
+    return () => element.removeEventListener(FOCUS_ENTER, entered)
+  }, [frame, connection])
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (

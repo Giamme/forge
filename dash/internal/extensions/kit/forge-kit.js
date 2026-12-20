@@ -110,6 +110,7 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
+    if (message.method === 'focus.entered') enterFocus(message.params?.from)
     emit(message.method, message.params)
   }
 }
@@ -214,4 +215,39 @@ window.addEventListener('keydown', (event) => {
   if (editing && !event.altKey && EDITING.has(event.key.toLowerCase())) return
   event.preventDefault()
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
+})
+
+// ---- focus
+
+// The page sits in the app's Tab order where it shows: Tab past its last control (Shift+Tab before its
+// first) goes back to the app, which moves on from there, and when Tab brings the focus in, it lands on
+// the first control (or the last, coming back with Shift+Tab).
+const TABBABLE =
+  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
+
+function tabbables() {
+  return [...document.querySelectorAll(TABBABLE)].filter((el) => {
+    if (el.tabIndex < 0 || el.disabled) return false
+    if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
+    if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
+    return el.getClientRects().length > 0
+  })
+}
+
+function enterFocus(from) {
+  const stops = tabbables()
+  const target = from === 'end' ? stops[stops.length - 1] : stops[0]
+  target?.focus()
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+  const stops = tabbables()
+  const active = document.activeElement
+  const atEnd = event.shiftKey
+    ? !stops.length || active === stops[0] || active === document.body || !active
+    : !stops.length || active === stops[stops.length - 1]
+  if (!atEnd) return
+  event.preventDefault()
+  call('ui.key', { key: 'Tab', code: event.code, ctrl: false, alt: false, shift: event.shiftKey, meta: false }).catch(() => {})
 })

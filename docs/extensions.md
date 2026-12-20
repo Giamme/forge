@@ -170,7 +170,9 @@ Every page can load the app's kit from `~kit/`:
 It brings the theme's tokens (the page follows the app's theme, light and dark), a client for every
 bridge method, and elements that look like the app's own: `fd-lamp`, `fd-button`, `fd-list`,
 `fd-table`, `fd-log`, `fd-diff`, `fd-markdown`, `fd-empty` and the rest (`forge dash ext schema` lists
-them). Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel.
+them). Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab
+goes through a panel's page where the panel shows: from its tab into its first control, and on past its
+last one to the rest of the app.
 
 ## Design boards
 
@@ -311,7 +313,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
-| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta} |
+| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
 | `state.get` | none | the page | This panel's own small state, kept with the layout |
 | `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
 | `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |
@@ -335,6 +337,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 |---|---|---|
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
+| `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
 | `project.changed` | runs | The picked project |
 | `selection.changed` | runs | The picked run and task |

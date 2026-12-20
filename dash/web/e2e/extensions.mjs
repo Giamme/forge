@@ -491,11 +491,18 @@ try {
   await mergeAsk.getByRole('button', { name: 'Run' }).click()
   for (let i = 0; i < 50 && !ghCalls().includes('pr merge 12 --squash'); i++) await page.waitForTimeout(100)
   await mergeAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  await mergeAsk.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
   await detailFrame.locator('#comment').fill('Thanks, merging.')
   await detailFrame.getByRole('button', { name: 'Comment…' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Run' }).click({ timeout: 10_000 })
-  for (let i = 0; i < 50 && !ghCalls().includes('pr comment 12'); i++) await page.waitForTimeout(100)
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  // The comment's own dialog, not the merge's on its way out.
+  const commentAsk = page.getByRole('alertdialog').filter({ hasText: 'gh pr comment 12' })
+  if (!(await commentAsk.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+    fail(`a comment did not ask first; dialogs: ${JSON.stringify(await page.getByRole('alertdialog').allInnerTexts())}; the detail panel says ${JSON.stringify((await detailFrame.locator('body').innerText()).slice(0, 300))}`)
+  } else {
+    await commentAsk.getByRole('button', { name: 'Run' }).click({ timeout: 10_000 })
+    for (let i = 0; i < 100 && !ghCalls().includes('pr comment 12'); i++) await page.waitForTimeout(100)
+    await commentAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  }
   if (!ghCalls().includes('pr merge 12 --squash') || !ghCalls().includes('pr comment 12 --body-file - <<< Thanks, merging.')) fail(`gh was run with: ${ghCalls()}`)
   else step('a merge and a comment ask first with their gh lines, and run once confirmed')
   // Ties to forge (#371). The run picked in the app shows its branch's pull request; a run whose branch has
@@ -938,8 +945,83 @@ try {
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
   if (!paletteOpen) fail('Ctrl K in a frame did not open the palette')
-  else step('Ctrl K in a frame opens the palette')
+  else {
+    // The palette takes the focus from the frame, so Escape reaches it: a slow machine may take a moment.
+    const focused = await page
+      .waitForFunction(() => !!document.activeElement?.closest('[role=dialog][aria-label="Search or run a command"]'), null, { timeout: 5_000, polling: 100 })
+      .then(() => true, () => false)
+    if (!focused) fail(`the palette opened from a frame did not take the focus (on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 100))})`)
+    else step('Ctrl K in a frame opens the palette, with the focus in it')
+  }
   await page.keyboard.press('Escape')
+  const closed = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { state: 'detached', timeout: 5_000 }).then(() => true, () => false)
+  if (!closed) {
+    fail('Escape did not close the palette opened from a frame')
+    await page.locator('[role=dialog][aria-label="Search or run a command"] input').focus().catch(() => {})
+    await page.keyboard.press('Escape')
+  }
+
+  // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
+  // and the app's Alt+Shift+arrow moves the focus to the next panel from inside it.
+  const untitled = await page.evaluate(() =>
+    [...document.querySelectorAll('iframe')]
+      .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
+      .map((f) => f.outerHTML.slice(0, 120)),
+  )
+  if (untitled.length) fail(`frames without a title, or hidden but reachable: ${untitled.join('; ')}`)
+  else step('every frame has a title, and a hidden one is out of the Tab order')
+  const galleryTitle = 'Kit gallery, Starter'
+  const inGallery = () => page.evaluate((t) => document.activeElement?.getAttribute('title') === t, galleryTitle)
+  const outside = () => page.evaluate(() => { const a = document.activeElement; return a?.getAttribute('aria-label') || a?.textContent?.trim().slice(0, 40) || a?.tagName })
+  // Which of the frame's own stops has the focus: 'first', 'last', another, or '' when none does.
+  const stopInGallery = () =>
+    galleryFrame.evaluate(() => {
+      const stops = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)
+      const a = document.activeElement
+      if (!document.hasFocus() || !a || a === document.body) return ''
+      return a === stops[0] ? 'first' : a === stops[stops.length - 1] ? 'last' : a.tagName.toLowerCase()
+    })
+  const settle = () => page.waitForTimeout(150)
+  await page.locator('.dv-tab', { hasText: 'Kit gallery' }).first().focus()
+  let tabs = 0
+  while (!(await inGallery()) && tabs < 6) {
+    await page.keyboard.press('Tab')
+    tabs++
+  }
+  await settle()
+  const entered = await stopInGallery()
+  if (!(await inGallery()) || entered !== 'first') fail(`Tab from the gallery's tab did not reach its frame's first control (${tabs} presses, on ${entered || (await outside())})`)
+  else {
+    await page.keyboard.press('Shift+Tab')
+    await settle()
+    const back = await outside()
+    if ((await inGallery()) || !/Kit gallery/.test(back)) fail(`Shift+Tab from a frame's first control went to ${back}, not its panel's own buttons`)
+    else step(`Tab goes from a panel's tab into its frame, to the first control (${tabs} presses), and Shift+Tab back to the panel's buttons (${back})`)
+    await page.keyboard.press('Tab')
+    await settle()
+    await galleryFrame.evaluate(() => {
+      const stops = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)
+      stops[stops.length - 1]?.focus()
+    })
+    await page.keyboard.press('Tab')
+    await settle()
+    const next = await outside()
+    if (await inGallery()) fail('Tab from a frame\'s last control stayed in the frame')
+    else {
+      await page.keyboard.press('Shift+Tab')
+      await settle()
+      const lastAgain = (await inGallery()) && (await stopInGallery()) === 'last'
+      if (!lastAgain) fail(`Shift+Tab from ${next}, after the frame, did not come back to the frame's last control (on ${await outside()})`)
+      else step(`Tab from a frame's last control goes on to ${next}, and Shift+Tab from there comes back to it`)
+    }
+  }
+  await galleryFrame.click('h1')
+  await page.keyboard.press('Alt+Shift+ArrowLeft')
+  const moved = await page
+    .waitForFunction((t) => document.activeElement?.getAttribute('title') !== t && !!document.activeElement?.closest('.dv-tab'), galleryTitle, { timeout: 3_000, polling: 100 })
+    .then(() => true, () => false)
+  if (!moved) fail(`Alt+Shift+Left in a frame did not move the focus to a panel's tab (focus on ${await outside()})`)
+  else step(`Alt+Shift+Left in a frame moves the focus out, to the next panel's tab (${await outside()})`)
 
   // Its layout is in the layout bank, under From extensions, and loads its panel beside the app's.
   const before = await page.locator('button[aria-label$=" layout"][aria-pressed="true"]').first().getAttribute('aria-label')

@@ -113,7 +113,7 @@
       "name": "ui.key",
       "permission": "",
       "answers": "page",
-      "about": "Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}"
+      "about": "Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app"
     },
     {
       "name": "state.get",
@@ -232,6 +232,11 @@
       "name": "visible.changed",
       "permission": "",
       "about": "The panel was shown or hidden: {visible}"
+    },
+    {
+      "name": "focus.entered",
+      "permission": "",
+      "about": "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control"
     },
     {
       "name": "runs.changed",

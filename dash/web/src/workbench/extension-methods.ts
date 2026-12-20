@@ -27,6 +27,7 @@ import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
 import { isPanelId } from './panels'
 import { extensionPanelId, registry } from './registry'
+import { leaveFrame } from './frame-tab'
 import type { Picked } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -365,13 +366,20 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const frame = env.frame()
       // A key comes only from a frame the user is typing in.
       if (!frame || frame.ownerDocument.activeElement !== frame) throw new BridgeError('permission', 'ui.key comes only while the frame has the focus')
+      const key = text(params, 'key', 32)
+      const [ctrl, alt, shift, meta] = (['ctrl', 'alt', 'shift', 'meta'] as const).map((name) => flag(params, name, false))
+      // A Tab at either end of the page goes on through the app's page, from where the frame shows.
+      if (key === 'Tab' && !ctrl && !alt && !meta) {
+        const dock = env.store.api
+        return { handled: !!dock && leaveFrame(dock, frame, shift) }
+      }
       const event = new KeyboardEvent('keydown', {
-        key: text(params, 'key', 32),
+        key,
         code: text(params, 'code', 32, false),
-        ctrlKey: flag(params, 'ctrl', false),
-        altKey: flag(params, 'alt', false),
-        shiftKey: flag(params, 'shift', false),
-        metaKey: flag(params, 'meta', false),
+        ctrlKey: ctrl,
+        altKey: alt,
+        shiftKey: shift,
+        metaKey: meta,
         bubbles: true,
         cancelable: true,
       })
