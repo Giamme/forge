@@ -3,7 +3,8 @@
 // port, the broker asked for what needs a permission.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { IDockviewPanelProps } from 'dockview-react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ExtensionPrompts } from '@/components/extension-prompts'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import { renderPanel, type PanelHarness } from '@/test/panel'
@@ -311,5 +312,80 @@ describe('an extension’s actions', () => {
     await screen.findByText('gh pr merge 3')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect((await merging).error?.data.kind).toBe('cancelled')
+  })
+})
+
+describe('an extension’s requests and secrets', () => {
+  const networked = () =>
+    extension({
+      manifest: {
+        ...extension().manifest!,
+        permissions: { hosts: ['api.example.com'] },
+        secrets: { token: { title: 'API token', header: 'Authorization', prefix: 'Bearer ', hosts: ['api.example.com'] } },
+      },
+    })
+
+  async function renderNetworked(routes: Record<string, unknown>) {
+    syncPanels([networked()])
+    const h = await renderPanel(
+      <>
+        <ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />
+        <ExtensionPrompts />
+      </>,
+      { routes },
+    )
+    h.event('extensions', { dir: '/x', extensions: [networked()] })
+    return h
+  }
+
+  const calls = (h: PanelHarness) => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/call').map(([, init]) => JSON.parse(String(init?.body)))
+
+  it('send a change only once the user confirmed it in the app’s dialog', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': (body: { confirmed?: boolean }) => (body.confirmed ? { result: { status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' } } : { page: true }),
+    })
+    const { call } = connect()
+    // A frame's own "confirmed" stays inside its params: the page alone says the user confirmed.
+    const params = { url: 'https://api.example.com/x', method: 'POST', body: '{"a":1}', secret: 'token', confirmed: true }
+    const sending = call('net.fetch', params)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Send this request?')
+    expect(dialog).toHaveTextContent('GitHub asks to send it, with your secret API token')
+    expect(dialog).toHaveTextContent('POST https://api.example.com/x')
+    expect(dialog).toHaveTextContent('{"a":1}')
+    expect(calls(h)).toEqual([{ key: 'user:github', project: '', method: 'net.fetch', params }])
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect((await sending).result).toEqual({ status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' })
+    expect(calls(h)[1]).toEqual({ key: 'user:github', project: '', method: 'net.fetch', params, confirmed: true })
+
+    const again = call('net.fetch', { ...params, method: 'DELETE' })
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((await again).error?.data.kind).toBe('cancelled')
+    expect(calls(h)).toHaveLength(3)
+  })
+
+  it('let the user type a secret in a box the app owns, and tell the frame only that it is kept', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/extensions/secret': { key: 'user:github', secrets_set: ['token'] },
+    })
+    const { call } = connect()
+    expect((await call('secrets.ask', { name: 'token' })).error?.data.kind).toBe('permission') // no click
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    ;(screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).focus()
+    const asking = call('secrets.ask', { name: 'token' })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Type in API token')
+    expect(dialog).toHaveTextContent('only in the Authorization header to api.example.com. The extension never sees it.')
+    fireEvent.change(screen.getByLabelText('API token'), { target: { value: 's3cr3t' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect((await asking).result).toEqual({ set: true })
+    const kept = h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/secret').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(kept).toEqual([{ key: 'user:github', project: '', name: 'token', value: 's3cr3t' }])
+    expect(JSON.stringify(calls(h))).not.toContain('s3cr3t')
   })
 })

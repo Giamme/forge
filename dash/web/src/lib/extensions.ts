@@ -135,6 +135,7 @@ export interface Extension {
   settings?: Record<string, unknown> // its settings in effect, while it is on
   runtime?: ExtensionProblem[] // the calls the broker refused, newest first
   programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
+  secrets_set?: string[] // its secrets the user typed in (names only; a value never leaves the app's server)
   unsure?: string[] // programs whose commands the app does not know, so it cannot tell which actions change something
 }
 

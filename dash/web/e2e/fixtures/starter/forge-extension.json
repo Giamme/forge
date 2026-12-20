@@ -2,7 +2,7 @@
   "forge_dash_extension": 1,
   "id": "starter",
   "name": "Starter",
-  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, and two actions.",
+  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, and a host with a secret.",
   "version": "0.1.0",
   "panels": [
     {
@@ -25,6 +25,9 @@
     "runs": "read",
     "programs": [
       "git"
+    ],
+    "hosts": [
+      "forge-e2e.invalid"
     ]
   },
   "commands": [
@@ -61,6 +64,16 @@
         }
       },
       "changes": true
+    }
+  },
+  "secrets": {
+    "token": {
+      "title": "E2E token",
+      "header": "Authorization",
+      "prefix": "Bearer ",
+      "hosts": [
+        "forge-e2e.invalid"
+      ]
     }
   }
 }

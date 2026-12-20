@@ -1,7 +1,7 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
 export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
@@ -100,8 +100,14 @@ export interface Forge {
     get(params?: Params): Promise<any>
   }
   net: {
-    /** A request to a listed host. Needs the permission hosts. Comes with X11: unavailable until then. */
+    /** A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}. Needs the permission hosts. */
     fetch(params?: Params): Promise<any>
+  }
+  secrets: {
+    /** Which of its secrets the user typed in: answers {set: [names]}. Needs the permission hosts. */
+    status(params?: Params): Promise<any>
+    /** Opens the app’s dialog where the user types a secret in: {name}; answers {set}. Needs the permission hosts. Only after a click or key in the frame. */
+    ask(params?: Params): Promise<any>
   }
   files: {
     /** A declared folder's files. Needs the permission folders. Comes with X20: unavailable until then. */

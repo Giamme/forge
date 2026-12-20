@@ -7,7 +7,7 @@ import type { DockviewPanelApi } from 'dockview-react'
 import { toast } from '@/components/ui/toast'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
-import { LIMITS } from '@/lib/bridge-api'
+import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, flag, sizeOf, text, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
@@ -19,6 +19,8 @@ import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import type { AskFunction } from '@/lib/ask'
 import { actResult, askAction } from '@/lib/extension-act'
+import { brokerCall } from '@/lib/extension-broker'
+import { askFetch, askSecret } from '@/lib/extension-prompts'
 import { writeGoal } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
@@ -255,6 +257,46 @@ export function frameMethods(env: FrameEnv): PageMethods {
           },
         })
       })
+    },
+
+    // net.fetch reaches the page only for a request that changes something (the broker sent a read
+    // itself): the user sees it in the app's dialog, and the page sends it again, confirmed.
+    'net.fetch': async (params, call) => {
+      const e = env.extension()
+      if (!e) throw new BridgeError('unavailable', 'the extension is not on')
+      if (!env.ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
+      const method = text(params, 'method', 8).toUpperCase()
+      const url = text(params, 'url', 8192)
+      const body = typeof params.body === 'string' ? params.body : undefined
+      const secretName = typeof params.secret === 'string' ? params.secret : ''
+      const secret = secretName ? (e.manifest?.secrets?.[secretName]?.title ?? secretName) : undefined
+      const sent = await askFetch({ extension: e.name, method, url, body, secret }, call.signal)
+      if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
+      const answer = await brokerCall(env.key, env.projectRoot?.() ?? '', 'net.fetch', params, call.signal, true)
+      if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? (answer.error.kind as ErrorKind) : 'unavailable', answer.error.message)
+      return answer.result
+    },
+
+    // secrets.ask opens the app's box for one of its secrets; the frame learns only whether one is kept.
+    'secrets.ask': async (params, call) => {
+      const e = env.extension()
+      const secretName = text(params, 'name', 64)
+      const secret = e?.manifest?.secrets?.[secretName]
+      if (!e || !secret) throw new BridgeError('invalid', `there is no secret ${JSON.stringify(secretName)} in the manifest`)
+      const set = await askSecret(
+        {
+          extension: e.name,
+          key: env.key,
+          project: e.project ?? '',
+          name: secretName,
+          title: secret.title,
+          header: secret.header,
+          hosts: secret.hosts,
+          set: !!e.secrets_set?.includes(secretName),
+        },
+        call.signal,
+      )
+      return { set: set || !!e.secrets_set?.includes(secretName) }
     },
 
     'ui.start_run': (params) => {

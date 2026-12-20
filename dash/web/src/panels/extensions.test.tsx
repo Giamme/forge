@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncContributions } from '@/lib/extension-contributions'
 import type { Extension, ExtensionList } from '@/lib/extensions'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { ExtensionPrompts } from '@/components/extension-prompts'
 import ExtensionsPanel from './extensions'
 
 afterEach(() => {
@@ -147,6 +148,30 @@ describe('the Extensions panel', () => {
     expect(problems).toHaveTextContent('keys Alt+Shift+N Show pull requests: Alt Shift N is the app’s own')
     syncContributions([])
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Problems' })).toBeNull())
+  })
+
+  it('keeps its secrets in the app’s own box, and shows only whether each is set', async () => {
+    const secrets = { token: { title: 'API token', header: 'Authorization', hosts: ['api.github.com'] } }
+    const e = extension({ state: 'on', manifest: { ...manifest, secrets }, secrets_set: [] })
+    const h = await renderPanel(
+      <>
+        <ExtensionsPanel />
+        <ExtensionPrompts />
+      </>,
+      { routes: { 'POST /app/extensions/secret': { key: 'user:github', secrets_set: ['token'] } } },
+    )
+    h.event('extensions', { dir: '/x', extensions: [e] } satisfies ExtensionList)
+    const section = await screen.findByRole('region', { name: 'Secrets' })
+    expect(section).toHaveTextContent('API token')
+    expect(section).toHaveTextContent('not set · sent in Authorization to api.github.com')
+    fireEvent.click(within(section).getByRole('button', { name: 'Type in…' }))
+    fireEvent.change(await screen.findByLabelText('API token'), { target: { value: 'ghp_abc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/secret')).toEqual([{ key: 'user:github', project: '', name: 'token', value: 'ghp_abc' }]))
+    h.event('extensions', { dir: '/x', extensions: [{ ...e, secrets_set: ['token'] }] } satisfies ExtensionList)
+    expect(await within(section).findByText(/kept · sent in/)).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('button', { name: 'Forget' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/secret')[1]).toEqual({ key: 'user:github', project: '', name: 'token', value: '' }))
   })
 
   it('changes nothing in read-only mode', async () => {

@@ -50,3 +50,12 @@ window.catchUp = async () => (await forge.runs.events({ after: 0 })).events.map(
 // The starter's two actions (Contract 3): a read answers at once, a change asks the user first.
 window.actRead = () => forge.act('version')
 window.actChange = () => forge.act('init', { name: 'demo' })
+
+// The network (Contract 3): a host off the list is refused; the listed one does not exist, so a
+// request to it fails after the broker put the secret in; a change asks first. The secret never shows.
+window.fetchOff = () => forge.net.fetch({ url: 'https://127.0.0.1/' }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))
+window.fetchListed = () =>
+  forge.net.fetch({ url: 'https://forge-e2e.invalid/x', secret: 'token' }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))
+window.fetchChange = () =>
+  forge.net.fetch({ url: 'https://forge-e2e.invalid/x', method: 'POST', body: '{"a":1}' }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))
+window.secretsSet = async () => (await forge.secrets.status()).set

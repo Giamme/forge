@@ -11,7 +11,7 @@
 //
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -237,6 +237,19 @@ try {
   await card.getByRole('button', { name: 'Allow and turn on' }).click()
   await extensionsPanel.getByText('It is on: its panels are in the palette and the rail.').waitFor({ timeout: 10_000 })
   step('the starter allowed on its card')
+  // Its secret is typed into the app's own box (#369), kept with mode 0600, and never listed.
+  const secrets = extensionsPanel.getByRole('region', { name: 'Secrets' })
+  await secrets.getByRole('button', { name: 'Type in…' }).click()
+  await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
+  if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
+  await page.getByRole('button', { name: 'Keep it' }).click()
+  await secrets.getByText(/^kept · sent in Authorization/).waitFor({ timeout: 10_000 })
+  const secretsFile = join(dirs.state, 'forge', 'dash', 'extensions', 'starter', 'secrets.json')
+  const listedSecret = JSON.stringify((await app('GET', '/app/extensions')).body)
+  if (!existsSync(secretsFile) || !readFileSync(secretsFile, 'utf8').includes('e2e-s3cr3t')) fail(`the secret is not in ${secretsFile}`)
+  else if (process.platform !== 'win32' && (statSync(secretsFile).mode & 0o777) !== 0o600) fail(`the secrets file's mode: ${(statSync(secretsFile).mode & 0o777).toString(8)}`)
+  else if (listedSecret.includes('e2e-s3cr3t')) fail('GET /app/extensions carries the secret')
+  else step('a secret typed in the app’s box is kept with mode 0600, and never listed')
   await page.waitForTimeout(1000) // the list goes out on its topic; the palette then has the panels
   await palette('Open the Starter runs panel')
   const starterElement = await page.waitForSelector('iframe[title="Starter runs, Starter"]')
@@ -299,6 +312,26 @@ try {
   const logged = (await app('GET', '/app/commands')).body?.commands?.find((c) => c.kind === 'extension.act')
   if (!logged || logged.extension !== 'starter' || logged.line !== 'git init demo' || logged.state !== 'done') fail(`the command log: ${JSON.stringify(logged)}`)
   else step('a change asks first with its exact line, runs once confirmed, and is in the command log')
+
+  // ---- The network (#369): a host off the list is refused; the secret goes to the listed host's
+  // request and never back to the frame; a change asks first in the app's dialog.
+  const off = await starterFrame.evaluate(() => window.fetchOff())
+  if (off.kind !== 'permission' || !off.message.includes('not one of the hosts')) fail(`a host off the list: ${JSON.stringify(off)}`)
+  else step('a request to 127.0.0.1, a host off the list, is refused')
+  const set = await starterFrame.evaluate(() => window.secretsSet())
+  const reached = await starterFrame.evaluate(() => window.fetchListed())
+  if (JSON.stringify(set) !== '["token"]') fail(`secrets.status: ${JSON.stringify(set)}`)
+  else if (reached.result || reached.kind !== 'unavailable' || JSON.stringify(reached).includes('e2e-s3cr3t')) fail(`the listed host that does not exist: ${JSON.stringify(reached)}`)
+  else step('the frame learns that its secret is set, never what it is')
+  const posting = starterFrame.evaluate(() => window.fetchChange())
+  const ask = page.getByRole('alertdialog')
+  await ask.getByText('POST https://forge-e2e.invalid/x').waitFor({ timeout: 10_000 })
+  if (shots) await page.screenshot({ path: join(shots, 'extension-fetch-confirm.png') })
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  const posted = await posting
+  if (posted.kind !== 'cancelled') fail(`a POST the user did not send: ${JSON.stringify(posted)}`)
+  else step('a POST asks first in the app’s dialog, and is not sent when cancelled')
+
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
   for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
     for (const mode of ['dark', 'light']) {

@@ -121,6 +121,8 @@ type Extension struct {
 	// Unsure are the programs whose commands the app does not know, so it cannot tell which of the
 	// extension's actions change something: it asks first only for those the extension marks.
 	Unsure []string `json:"unsure,omitempty"`
+	// SecretsSet are the names of its secrets the user typed in (never their values).
+	SecretsSet []string `json:"secrets_set,omitempty"`
 
 	fsys fs.FS
 }
@@ -174,6 +176,9 @@ type Manager struct {
 	storeMu sync.Mutex
 	// reading counts each extension's reads running now (by its Key).
 	reading map[string]int
+	// net is how net.fetch reaches the network; secretMu guards the secrets files.
+	net      netConfig
+	secretMu sync.Mutex
 }
 
 type record struct {
@@ -222,7 +227,7 @@ func Open(opts Options) (*Manager, string) {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}}
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
 		return m, ""
@@ -366,6 +371,12 @@ func (m *Manager) remove(key string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if e.ID != "" {
+		// Its secrets go with it; its store stays, as a browser keeps a site's storage.
+		m.secretMu.Lock()
+		_ = os.Remove(m.secretsFile(e))
+		m.secretMu.Unlock()
 	}
 	return m.save(key, nil)
 }
@@ -640,6 +651,9 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	e.Runtime = m.runtimeOf(key)
 	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
+	}
+	if e.Manifest != nil {
+		e.SecretsSet = m.SecretsSet(e)
 	}
 	return e
 }

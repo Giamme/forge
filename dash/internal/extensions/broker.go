@@ -107,6 +107,11 @@ type Call struct {
 	Project string          `json:"project"` // the picked project's root, for scope project
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
+	// Confirmed: the user confirmed this change in the app's own dialog. Only the page sets it, after
+	// the dialog; a frame's params cannot.
+	Confirmed bool `json:"confirmed,omitempty"`
+	// ReadOnly: the app is in read-only mode, which changes nothing (the server sets it).
+	ReadOnly bool `json:"-"`
 }
 
 // Answer is what the broker gives back: a result, or Page when the page carries the method out.
@@ -191,8 +196,11 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 	if def.Answers == "page" {
 		return Answer{Page: true}, nil
 	}
-	if def.Name == "act" {
+	switch def.Name {
+	case "act":
 		return m.act(e, c)
+	case "net.fetch":
+		return m.fetch(e, c)
 	}
 	result, err := m.broker(e, def, c)
 	if err != nil {
@@ -282,6 +290,12 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 		return m.store(e, def.Name, c)
 	case "settings.get":
 		return map[string]any{"settings": m.settingsOf(e)}, nil
+	case "secrets.status":
+		set := m.SecretsSet(e)
+		if set == nil {
+			set = []string{}
+		}
+		return map[string]any{"set": set}, nil
 	case "ui.notify":
 		var p struct {
 			Key   string `json:"key"`

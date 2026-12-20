@@ -71,7 +71,16 @@ export const METHODS: MethodDef[] = [
     about:
       'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled',
   },
-  { name: 'net.fetch', permission: 'hosts', answers: 'broker', later: 'X11', about: 'A request to a listed host' },
+  {
+    name: 'net.fetch',
+    permission: 'hosts',
+    answers: 'broker',
+    long: true,
+    about:
+      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}',
+  },
+  { name: 'secrets.status', permission: 'hosts', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
+  { name: 'secrets.ask', permission: 'hosts', answers: 'page', click: true, about: 'Opens the app’s dialog where the user types a secret in: {name}; answers {set}' },
   { name: 'files.list', permission: 'folders', answers: 'broker', later: 'X20', about: "A declared folder's files" },
   { name: 'files.read', permission: 'folders', answers: 'broker', later: 'X20', about: 'Reads a file of a declared folder' },
   { name: 'files.write', permission: 'folders', answers: 'broker', later: 'X20', about: 'Writes a file of a declared folder' },

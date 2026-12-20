@@ -448,6 +448,9 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}
 	for _, name := range sortedKeys(m.Secrets) {
+		if header := m.Secrets[name].Header; header != "" && ForbiddenHeader(header) {
+			add(pointer("/secrets", name)+"/header", fmt.Sprintf("the app sets %s itself, or never", header), "name the header the service reads the secret from, such as Authorization")
+		}
 		for i, h := range m.Secrets[name].Hosts {
 			if !hosts[h] {
 				add(pointer(pointer("/secrets", name)+"/hosts", i), fmt.Sprintf("%q is not listed in permissions.hosts", h), fmt.Sprintf("add %q to permissions.hosts", h))

@@ -23,9 +23,11 @@ import (
 //	                                    consent (the page asks first; so does `forge dash ext rm`)
 //	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
 //	                                    extension, each fitting its setting in the manifest
+//	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
+//	                                    app's dialog ("" forgets it); it is never sent back
 //	POST /app/extensions/dev            {dir, drop}: loads the folder DIR (absolute) as an extension
 //	                                    being written, or stops loading it with drop (`forge dash ext dev`)
-//	POST /app/extensions/call           {key, project, method, params}: the broker, for a call a frame
+//	POST /app/extensions/call           {key, project, method, params, confirmed}: the broker, for a call a frame
 //	                                    made (the page knows whose frame): {page: true} when the page
 //	                                    carries it out, {result} when the broker did, or {error: {kind,
 //	                                    message}} with 200, as the bridge's own error
@@ -218,6 +220,7 @@ func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	call.Project = project
 	call.Ctx = r.Context()
+	call.ReadOnly = s.readOnly()
 	answer, cerr := s.opts.Extensions.Call(call)
 	if cerr != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})
@@ -249,4 +252,40 @@ func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"kept": true})
+}
+
+func (s *Server) extensionSecret(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string `json:"key"`
+		Project string `json:"project"`
+		Name    string `json:"name"`
+		Value   string `json:"value"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, name, value}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetSecret(sent.Key, project, sent.Name, sent.Value)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrSecret):
+			status = http.StatusBadRequest
+		case errors.Is(err, extensions.ErrProblems):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the secret was not kept", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"key": e.Key, "secrets_set": e.SecretsSet})
 }

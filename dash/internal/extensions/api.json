@@ -164,8 +164,21 @@
       "name": "net.fetch",
       "permission": "hosts",
       "answers": "broker",
-      "later": "X11",
-      "about": "A request to a listed host"
+      "long": true,
+      "about": "A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}"
+    },
+    {
+      "name": "secrets.status",
+      "permission": "hosts",
+      "answers": "broker",
+      "about": "Which of its secrets the user typed in: answers {set: [names]}"
+    },
+    {
+      "name": "secrets.ask",
+      "permission": "hosts",
+      "answers": "page",
+      "click": true,
+      "about": "Opens the app’s dialog where the user types a secret in: {name}; answers {set}"
     },
     {
       "name": "files.list",

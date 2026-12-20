@@ -13,7 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type Ref
 import type { DockviewPanelApi } from 'dockview-react'
 import { FRAME_SANDBOX, helloFor, readyNonce } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
-import { BridgeError, BridgeHost, type BrokerAnswer } from '@/lib/bridge-host'
+import { BridgeHost } from '@/lib/bridge-host'
+import { brokerCall } from '@/lib/extension-broker'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions, type Extension } from '@/lib/extensions'
@@ -44,18 +45,6 @@ function report(key: string, method: string, kind: ErrorKind, problem: string) {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ key, method, kind, problem }),
   }).catch(() => {})
-}
-
-async function broker(key: string, project: string, method: string, params: unknown, signal: AbortSignal): Promise<BrokerAnswer> {
-  const response = await fetch('/app/extensions/call', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ key, project, method, params }),
-    signal,
-  })
-  const answer = (await response.json().catch(() => null)) as (BrokerAnswer & { detail?: string }) | null
-  if (!response.ok || !answer) throw new BridgeError('unavailable', answer?.detail ?? `the app answered ${response.status}`)
-  return answer
 }
 
 // useFrameProject is the picked project, as the Projects panels pick it, and whether its folder is there.
@@ -133,7 +122,7 @@ function useHello(
         key,
         broker: (method, params, signal) => {
           const now = latest.current
-          return broker(key, now.there && now.project ? now.project.root : '', method, params, signal)
+          return brokerCall(key, now.there && now.project ? now.project.root : '', method, params, signal)
         },
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),

@@ -22,6 +22,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api, RequestError } from '@/lib/api'
 import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
 import { useContributionProblems } from '@/lib/extension-contributions'
+import { askSecret, saveSecret } from '@/lib/extension-prompts'
 import { refreshExtensions, useExtensions, type Extension, type ExtensionProblem, type ExtensionSource, type ExtensionState, type ManifestSetting } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
@@ -228,6 +229,8 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
         <Settings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />
       )}
 
+      {(e.state === 'on' || e.state === 'off') && Object.keys(e.manifest?.secrets ?? {}).length > 0 && <Secrets extension={e} scope={scope} off={off} />}
+
       <Problems extension={e} />
 
       {e.source === 'user' && (
@@ -240,7 +243,7 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
               <AlertDialogBody>
                 <AlertDialogTitle>Remove {e.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Its folder is deleted, and so is your OK: added again, it asks again. What it stored for itself stays in the app’s state folder.
+                  Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.
                 </AlertDialogDescription>
                 {e.dir && <code className="break-all mono-meta text-ink-2">{e.dir}</code>}
               </AlertDialogBody>
@@ -460,6 +463,67 @@ function Problems({ extension: e }: { extension: Extension }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+// Secrets: what the extension may send, each typed in the app's own box and kept by the app; the
+// extension and this list see only whether one is set.
+function Secrets({ extension: e, scope, off }: { extension: Extension; scope: string; off?: string }) {
+  const id = useId()
+  const [failure, setFailure] = useState('')
+  const secrets = Object.entries(e.manifest?.secrets ?? {}).sort(([a], [b]) => a.localeCompare(b))
+  const forget = async (name: string) => {
+    setFailure('')
+    try {
+      await saveSecret(e.key, scope, name, '')
+      refreshExtensions()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return (
+    <section aria-labelledby={id} data-slot="extension-secrets" className="flex flex-col gap-2">
+      <h3 id={id} className="m-0 label-small text-muted-foreground">
+        Secrets
+      </h3>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {secrets.map(([name, secret]) => {
+          const set = !!e.secrets_set?.includes(name)
+          return (
+            <li key={name} className="flex flex-wrap items-center gap-2">
+              <Lamp state={set ? 'green' : 'off'} decorative />
+              <span className="text-body text-ink">{secret.title}</span>
+              <span className="text-body text-muted-foreground">
+                {set ? 'kept' : 'not set'} · sent in {secret.header} to {secret.hosts.join(', ')}
+              </span>
+              <span className="ml-auto flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!!off}
+                  title={off}
+                  onClick={() =>
+                    void askSecret({ extension: e.name, key: e.key, project: scope, name, title: secret.title, header: secret.header, hosts: secret.hosts, set })
+                  }
+                >
+                  {set ? 'Change…' : 'Type in…'}
+                </Button>
+                {set && (
+                  <Button variant="ghost" size="sm" disabled={!!off} title={off} onClick={() => void forget(name)}>
+                    Forget
+                  </Button>
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {failure && (
+        <p role="alert" className="m-0 text-body text-alert-ink">
+          {failure}
+        </p>
+      )}
     </section>
   )
 }

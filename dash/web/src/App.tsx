@@ -23,6 +23,7 @@ import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
 import { BackgroundFrames } from '@/workbench/ExtensionFrame'
+import { ExtensionPrompts } from '@/components/extension-prompts'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { heldByDialog, match } from '@/workbench/keys'
@@ -177,6 +178,7 @@ function LoadedDesk() {
       <Palette />
       <KeysSheet />
       {blocker ? null : <BackgroundFrames />}
+      <ExtensionPrompts />
     </WorkbenchProvider>
   )
 }
