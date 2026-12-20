@@ -1,0 +1,208 @@
+package server
+
+import (
+	"bufio"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Giamme/forge/dash/internal/extensions"
+)
+
+// extLab is an app with two extensions in its extensions folder: hello, allowed and on, and other,
+// allowed and then turned off.
+type extLab struct {
+	f       *fixture
+	manager *extensions.Manager
+	dir     string
+	hello   extensions.Extension
+	other   extensions.Extension
+}
+
+func newExtLab(t *testing.T) *extLab {
+	t.Helper()
+	config := t.TempDir()
+	prefsPath := filepath.Join(config, "prefs.json")
+	l := &extLab{dir: filepath.Join(extensions.Dir(prefsPath), "hello")}
+	files := map[string]string{
+		"hello/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "hello", "name": "Hello", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`,
+		"hello/index.html":                 `<!doctype html><title>hello</title><script type="module" src="app.js"></script>`,
+		"hello/app.js":                     `import { connect } from './~kit/forge-kit.js'`,
+		"hello/.secret.html":               `dot file`,
+		"hello/notes.exe":                  `not served`,
+		"other/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "other", "name": "Other", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`,
+		"other/index.html":                 `<!doctype html><title>other</title>`,
+	}
+	for name, text := range files {
+		path := filepath.Join(extensions.Dir(prefsPath), filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		outside := filepath.Join(config, "prefs.json")
+		if err := os.WriteFile(outside, []byte(`{"secret": 1}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(l.dir, "leak.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.manager, _ = extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
+	for _, key := range []string{"user:hello", "user:other"} {
+		e, _ := l.manager.Find(key, "")
+		if _, err := l.manager.Allow(key, "", e.Digest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.other, _ = l.manager.Find("user:other", "")
+	if _, err := l.manager.SetOn("user:other", "", false); err != nil {
+		t.Fatal(err)
+	}
+	l.hello, _ = l.manager.Find("user:hello", "")
+	if l.hello.Frame == "" || l.other.Frame == "" {
+		t.Fatalf("no frame address: %+v", l.hello)
+	}
+	l.f = newFixture(t, nil, func(o *Options) { o.Extensions = l.manager })
+	return l
+}
+
+// raw sends a request line as it is, so its path keeps dot segments and odd bytes.
+func raw(t *testing.T, f *fixture, line string, headers ...string) (int, http.Header, string) {
+	t.Helper()
+	conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(f.port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	request := line + " HTTP/1.1\r\nHost: 127.0.0.1:" + strconv.Itoa(f.port) + "\r\nConnection: close\r\n"
+	for _, h := range headers {
+		request += h + "\r\n"
+	}
+	if _, err := io.WriteString(conn, request+"\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.ReadResponse(newReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+	return response.StatusCode, response.Header, string(body)
+}
+
+func TestAnExtensionsKeyOpensOnlyItsOwnFiles(t *testing.T) {
+	l := newExtLab(t)
+	base := l.hello.Frame
+	// No token, no cookie: the key is the way in.
+	status, headers, body := raw(t, l.f, "GET "+base+"index.html")
+	if status != 200 || !strings.Contains(body, "<title>hello</title>") || headers.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("the page: %d %q %s", status, headers.Get("Content-Type"), body)
+	}
+	if status, _, body := raw(t, l.f, "GET "+base+"~kit/forge-kit.js"); status != 200 || !strings.Contains(body, "export function connect") {
+		t.Fatalf("the kit: %d %s", status, body)
+	}
+	if status, _, _ := raw(t, l.f, "HEAD "+base+"app.js"); status != 200 {
+		t.Fatalf("HEAD: %d", status)
+	}
+	otherKey := strings.Split(l.other.Frame, "/")[3]
+	helloKey := strings.Split(base, "/")[3]
+	for _, path := range []string{
+		"/ext/other/" + helloKey + "/index.html", // another extension's id with this key
+		"/ext/hello/" + otherKey + "/index.html", // this id with another's key
+		l.other.Frame + "index.html",             // an extension turned off
+		"/ext/hello/wrong-key/index.html",        // a key the app never gave
+		base + "../" + otherKey + "/index.html",  // dot segments
+		base + "../../../app/health",             // out to the app's routes
+		base + "%2e%2e/%2e%2e/%2e%2e/app/health", // the same, escaped
+		base + "..%2fother%2findex.html",         // an escaped slash
+		base + ".secret.html",                    // a dot file
+		base + "notes.exe",                       // a file type not served
+		base + "leak.json",                       // a link out of the folder
+		base + forgeExtensionPath(),              // the manifest is served (json), but nothing outside
+		base + "~project/docs/a.md",              // project files are not served yet
+		base,                                     // the folder itself
+		"/ext/hello/" + helloKey,                 // no path
+	} {
+		status, _, body := raw(t, l.f, "GET "+path)
+		want := 404
+		if strings.HasSuffix(path, extensions.ManifestName) {
+			want = 200
+		}
+		if strings.HasSuffix(path, "leak.json") && runtime.GOOS == "windows" {
+			continue
+		}
+		if status != want || strings.Contains(body, "secret") {
+			t.Errorf("GET %s: %d %q, want %d", path, status, body, want)
+		}
+	}
+	if status, _, _ := raw(t, l.f, "POST "+base+"index.html", "Content-Type: application/json", "Content-Length: 2\r\n\r\n{}"); status != 405 {
+		t.Errorf("POST: %d", status)
+	}
+	// Another host name is refused as everywhere.
+	conn := l.f.do(t, "GET", base+"index.html", map[string]string{"Host": "evil.example:" + strconv.Itoa(l.f.port)}, "")
+	if conn.StatusCode != 403 {
+		t.Errorf("another host: %d", conn.StatusCode)
+	}
+	// Turned off, it is no longer served.
+	if _, err := l.manager.SetOn("user:hello", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := raw(t, l.f, "GET "+base+"index.html"); status != 404 {
+		t.Fatalf("after turning off: %d", status)
+	}
+}
+
+func forgeExtensionPath() string { return extensions.ManifestName }
+
+func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
+	l := newExtLab(t)
+	_, headers, _ := raw(t, l.f, "GET "+l.hello.Frame+"index.html")
+	csp := headers.Get("Content-Security-Policy")
+	origin := "http://127.0.0.1:" + strconv.Itoa(l.f.port)
+	for _, want := range []string{
+		"sandbox allow-scripts allow-forms;", "default-src 'none'", "script-src " + origin + l.hello.Frame + ";",
+		"connect-src " + origin + l.hello.Frame + ";", "frame-ancestors " + origin, "form-action 'none'", "base-uri 'none'",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %s", want, csp)
+		}
+	}
+	if strings.Contains(csp, "allow-same-origin") || strings.Contains(csp, "allow-popups") || strings.Contains(csp, "allow-top-navigation") {
+		t.Errorf("CSP: %s", csp)
+	}
+	for name, want := range map[string]string{
+		"X-Frame-Options": "", "Cross-Origin-Opener-Policy": "", "Access-Control-Allow-Origin": "*",
+		"Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+		"Cache-Control": "no-store",
+	} {
+		if got := headers.Get(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	if !strings.Contains(headers.Get("Permissions-Policy"), "camera=()") {
+		t.Errorf("Permissions-Policy: %q", headers.Get("Permissions-Policy"))
+	}
+	// A refused one is sandboxed too, and loads nothing.
+	_, headers, _ = raw(t, l.f, "GET /ext/hello/nope/index.html")
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "script-src 'none'") {
+		t.Errorf("a refused answer's CSP: %s", csp)
+	}
+	// Every other answer keeps the app's own.
+	response := l.f.do(t, "GET", "/app/health", map[string]string{TokenHeader: token}, "")
+	if response.Header.Get("X-Frame-Options") != "DENY" || !strings.Contains(response.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
+		response.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("the app's headers: %v", response.Header)
+	}
+}
+
+func newReader(conn net.Conn) *bufio.Reader { return bufio.NewReader(conn) }

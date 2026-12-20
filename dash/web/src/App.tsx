@@ -13,6 +13,7 @@ import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
+import { useExtensionPanels } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
@@ -83,6 +84,7 @@ function LoadedDesk() {
   const status = useAppStatus()
   const connection = useSocketState()
   const runs = useRuns()
+  useExtensionPanels() // the panels of the extensions that are on, in the panel registry
   const blocker = blockerOf(status)
   const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
   // Counted from the live run list while the data server is up; unknown otherwise.

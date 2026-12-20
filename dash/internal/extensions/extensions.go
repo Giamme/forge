@@ -9,14 +9,16 @@
 // Nothing is on without consent: an extension is off until the user accepts its card, the built-in
 // ones and above all a repository's own included, since cloning a repository must never turn code on.
 // The consent file, extensions.json beside the settings, keeps per extension where it came from, the
-// hash of its files and what it was allowed to do (its permissions, actions and secrets) when the card
+// hash of its files and what it was allowed to do (its permissions, actions, secrets and triggers) when the card
 // was accepted. When what it asks for changes, it is off again until the new card is accepted.
 package extensions
 
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -96,7 +98,7 @@ type Extension struct {
 	// Hash is the hash of its files now; FilesChanged says it differs from the hash when it was allowed.
 	Hash         string `json:"hash"`
 	FilesChanged bool   `json:"files_changed,omitempty"`
-	// Asks is what it asks to do (its permissions, actions and secrets) and Digest that text's hash:
+	// Asks is what it asks to do (its permissions, actions, secrets and triggers) and Digest that text's hash:
 	// accepting the card sends the digest back, so a card shown before a change cannot allow the change.
 	// Allowed is what the user accepted, when it differs from Asks, for the card to show the difference.
 	Asks     json.RawMessage `json:"asks,omitempty"`
@@ -104,6 +106,9 @@ type Extension struct {
 	Allowed  json.RawMessage `json:"allowed,omitempty"`
 	Manifest *Manifest       `json:"manifest,omitempty"`
 	Problems []Problem       `json:"problems"`
+	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
+	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
+	Frame string `json:"frame,omitempty"`
 
 	fsys fs.FS
 }
@@ -141,6 +146,10 @@ type Manager struct {
 	dev     []string
 	hashes  map[string]hashed
 	last    []byte // the last list published
+	// keys holds each extension's frame key (by its Key), and live the extensions that are on now by
+	// their frame key: the /ext/ routes serve only these.
+	keys map[string]string
+	live map[string]Extension
 }
 
 type record struct {
@@ -185,7 +194,7 @@ func Open(opts Options) (*Manager, string) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}}
+	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{}, live: map[string]Extension{}}
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
 		return m, ""
@@ -378,6 +387,9 @@ func (m *Manager) Watch(ctx context.Context, every time.Duration) {
 			return
 		case <-tick.C:
 			m.publish()
+			for _, project := range m.projects() {
+				m.List(project) // keeps the frames of a project's extensions current
+			}
 		}
 	}
 }
@@ -425,7 +437,7 @@ func (m *Manager) save(key string, r *record) error {
 
 // scan finds and checks every extension. Called with mu held.
 func (m *Manager) scan(project string) []Extension {
-	var found []Extension
+	found := []Extension{}
 	for _, dir := range m.dev {
 		found = append(found, m.load(SourceDev, devKey(dir), os.DirFS(dir), dir, ""))
 	}
@@ -462,7 +474,71 @@ func (m *Manager) scan(project string) []Extension {
 		}
 		first[e.ID] = *e
 	}
+	m.track(found, project)
 	return found
+}
+
+// track gives each extension that is on its frame address and keeps the frames' list current: an
+// extension that is off, gone or changed is no longer served. Called with mu held.
+func (m *Manager) track(found []Extension, project string) {
+	seen := map[string]bool{}
+	for i := range found {
+		e := &found[i]
+		seen[e.Key] = true
+		key, ok := m.keys[e.Key]
+		if !e.On() {
+			if ok {
+				delete(m.live, key)
+			}
+			continue
+		}
+		if !ok {
+			key = newKey()
+			m.keys[e.Key] = key
+		}
+		e.Frame = "/ext/" + e.ID + "/" + key + "/"
+		m.live[key] = *e
+	}
+	for key, e := range m.live {
+		// A scan sees every place but the projects it was not asked about.
+		if !seen[e.Key] && (e.Source != SourceProject || e.Project == project) {
+			delete(m.live, key)
+		}
+	}
+}
+
+// Frame is the extension that is on and whose frame key is key, when its id is id.
+func (m *Manager) Frame(id, key string) (Extension, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.live[key]
+	if !ok || e.ID != id {
+		return Extension{}, false
+	}
+	return e, true
+}
+
+// projects are the projects whose extensions are on now, for Watch to look at again.
+func (m *Manager) projects() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range m.live {
+		if e.Project != "" && !seen[e.Project] {
+			seen[e.Project] = true
+			out = append(out, e.Project)
+		}
+	}
+	return out
+}
+
+func newKey() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // crypto/rand does not fail on the systems the app runs on
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 func describe(e Extension) string {
@@ -496,7 +572,8 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			Permissions Permissions       `json:"permissions"`
 			Actions     map[string]Action `json:"actions"`
 			Secrets     map[string]Secret `json:"secrets"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets})
+			On          []Trigger         `json:"on"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On})
 		sum := sha256.Sum256(asks)
 		e.Asks, e.Digest = asks, hex.EncodeToString(sum[:])
 		if len(e.Problems) == 0 {

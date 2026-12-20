@@ -9,7 +9,7 @@ import { showSection, type SectionId } from '@/lib/settings'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
 import { available, type Command, type Direction } from './keys'
 import { PANELS, type PanelDef } from './panels'
-import { registry } from './registry'
+import { registry, rendererOf } from './registry'
 import {
   cleanName,
   exportText,
@@ -510,11 +510,11 @@ export class WorkbenchStore {
     if (!def) return // an extension's panel while the extension is not installed
     const component = registry.component(id)
     if (def.home === 'center') {
-      api.addPanel({ id, component, title: def.title, position: { referenceGroup: this.centreGroup() } })
+      api.addPanel({ id, component, title: def.title, renderer: rendererOf(component), position: { referenceGroup: this.centreGroup() } })
     } else {
       const dock = ensureDock(api, def.home)
       this.showDock(def.home)
-      api.addPanel({ id, component, title: def.title, position: { referenceGroup: dock.id } })
+      api.addPanel({ id, component, title: def.title, renderer: rendererOf(component), position: { referenceGroup: dock.id } })
     }
   }
 
@@ -526,7 +526,13 @@ export class WorkbenchStore {
     if (!api || !def || api.getPanel(id) || def.home !== 'center' || !active || active.api.location.type !== 'grid') {
       return this.openPanel(id)
     }
-    api.addPanel({ id, component: registry.component(id), title: def.title, position: { referencePanel: active.id, direction: 'right' } })
+    api.addPanel({
+      id,
+      component: registry.component(id),
+      title: def.title,
+      renderer: rendererOf(registry.component(id)),
+      position: { referencePanel: active.id, direction: 'right' },
+    })
   }
 
   // openRun picks the run and shows it in the Run layout, or in its project's layout (One layout per

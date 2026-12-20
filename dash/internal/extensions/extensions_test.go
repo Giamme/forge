@@ -40,6 +40,7 @@ const good = `{
     "limit": {"type": "number", "title": "How many", "default": 30, "min": 1, "max": 100},
     "drafts": {"type": "switch", "title": "Drafts", "default": false}
   },
+  "on": [{"event": "run.ended", "when": {"outcome": "done"}, "act": "pr-view", "fields": {"number": "{event.run}"}, "title": "Show the pull request"}],
   "background": "watch.html",
   "skills": ["skills/github-review"]
 }`
@@ -101,6 +102,9 @@ func TestAGoodManifestPasses(t *testing.T) {
 	if len(problems) > 0 {
 		t.Fatalf("problems: %v", problems)
 	}
+	if m.Permissions.Runs != RunsRead || len(m.On) != 1 || m.On[0].Fields["number"] != "{event.run}" {
+		t.Fatalf("runs %q, on %+v", m.Permissions.Runs, m.On)
+	}
 	if m.ID != "github" || len(m.Panels) != 2 || m.Actions["comment"].Stdin != "body" || !m.Actions["comment"].Changes {
 		t.Fatalf("manifest read as %+v", m)
 	}
@@ -150,6 +154,19 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		{"pattern Go cannot read", func(m map[string]any) {
 			action(m, "pr-view")["fields"] = map[string]any{"number": map[string]any{"pattern": "^[0-9]{1,5000}$"}}
 		}, "/actions/pr-view/fields/number/pattern", "not a pattern the app reads", "1000 at most"},
+		{"controls without control", func(m map[string]any) {
+			m["permissions"].(map[string]any)["controls"] = []any{"control.answer"}
+		}, "/permissions/controls", `need "runs": "control"`, ""},
+		{"a control off the set", func(m map[string]any) {
+			m["permissions"].(map[string]any)["runs"] = "control"
+			m["permissions"].(map[string]any)["controls"] = []any{"runs.rm"}
+		}, "/permissions/controls/0", "does not match", ""},
+		{"trigger on an unknown event", func(m map[string]any) { m["on"].([]any)[0].(map[string]any)["event"] = "run.started" }, "/on/0/event", "must be one of", ""},
+		{"trigger acts an unknown action", func(m map[string]any) { m["on"].([]any)[0].(map[string]any)["act"] = "nope" }, "/on/0/act", `no action "nope"`, ""},
+		{"trigger fills an unknown field", func(m map[string]any) {
+			m["on"].([]any)[0].(map[string]any)["fields"] = map[string]any{"nope": "1"}
+		}, "/on/0/fields/nope", `has no field "nope"`, ""},
+		{"trigger without runs", func(m map[string]any) { delete(m["permissions"].(map[string]any), "runs") }, "/on", "need the runs permission", ""},
 		{"secret to an unlisted host", func(m map[string]any) {
 			m["secrets"].(map[string]any)["token"].(map[string]any)["hosts"] = []any{"evil.example.com"}
 		}, "/secrets/token/hosts/0", "not listed in permissions.hosts", ""},
@@ -331,6 +348,15 @@ func TestConsentFollowsWhatTheExtensionAsks(t *testing.T) {
 	if _, err := l.m.SetOn(e.Key, "", true); !errors.Is(err, ErrStale) {
 		t.Fatalf("turned on a changed extension: %v", err)
 	}
+	if e, err = l.m.Allow(e.Key, "", e.Digest); err != nil || e.State != StateOn {
+		t.Fatalf("allow the host: %v %s", err, e.State)
+	}
+	// So does a new trigger, and a control.
+	writeExtension(t, dir, strings.Replace(strings.Replace(good, `"title": "Show the pull request"}]`, `"title": "Show the pull request"}, {"event": "task.failed", "act": "pr-view", "title": "Again"}]`, 1),
+		`"hosts": ["api.github.com"]`, `"hosts": ["api.github.com", "example.com"]`, 1))
+	if e = l.one("user:github", ""); e.State != StateChanged || !strings.Contains(string(e.Asks), "task.failed") {
+		t.Fatalf("after a new trigger: %s", e.State)
+	}
 	if e, err = l.m.Allow(e.Key, "", e.Digest); err != nil || e.State != StateOn || len(e.Allowed) != 0 {
 		t.Fatalf("allow again: %v %s", err, e.State)
 	}
@@ -444,6 +470,9 @@ func TestABrokenConsentFileTurnsEverythingOff(t *testing.T) {
 
 func TestTheListGoesOutOnlyWhenItChanges(t *testing.T) {
 	l := newLab(t, nil)
+	if data, _ := json.Marshal(l.m.List("")); !strings.Contains(string(data), `"extensions":[]`) {
+		t.Fatalf("an empty list is not a list: %s", data)
+	}
 	l.m.publish()
 	l.m.publish()
 	if len(l.told) != 1 {

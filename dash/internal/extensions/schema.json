@@ -93,7 +93,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "runs": { "description": "Read forge's runs, the picked project and the selection.", "type": "boolean" },
+        "runs": { "description": "Forge's runs, the picked project, the selection and the run events: true or \"read\" to read them, \"control\" to also ask for the commands listed in controls.", "enum": [true, false, "read", "control"] },
+        "controls": { "description": "With runs: \"control\", forge's control commands the extension may ask for; each goes through the app's confirm dialog.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^(control\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*|handoff\\.note)$" } },
         "notify": { "type": "boolean" },
         "terminal": { "type": "boolean" },
         "programs": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } },
@@ -135,6 +136,23 @@
           "options": { "type": "array", "maxItems": 32, "items": { "type": "string", "maxLength": 80 } },
           "min": { "type": "number" },
           "max": { "type": "number" }
+        }
+      }
+    },
+    "on": {
+      "description": "Triggers: what to do when a run event happens. The app fires them with no frame open; an action that changes something only offers itself in the bell.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event", "act", "title"],
+        "properties": {
+          "event": { "enum": ["plan.ready", "task.status", "task.needs_you", "task.failed", "run.verification", "run.review", "run.ended"] },
+          "when": { "description": "Event fields and the values they must equal.", "type": "object", "maxProperties": 8, "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "additionalProperties": { "type": "string", "maxLength": 256 } },
+          "act": { "description": "An action of this extension.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "fields": { "description": "The action's fields: literals, or {event.<name>} from the event.", "type": "object", "maxProperties": 16, "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "additionalProperties": { "type": "string", "maxLength": 256 } },
+          "title": { "description": "What the bell says when it offers the action.", "type": "string", "minLength": 1, "maxLength": 80 }
         }
       }
     },

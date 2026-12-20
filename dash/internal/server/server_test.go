@@ -105,6 +105,8 @@ func (f *fixture) cookie() string {
 	return CookieName(f.port) + "=" + token
 }
 
+// The one route served without the token is /ext/, an extension's files, which its own frame key opens
+// and nothing else (ext_test.go).
 func TestNoRequestWithoutTheTokenIsServed(t *testing.T) {
 	f := newFixture(t, nil)
 	paths := []string{"/", "/index.html", "/assets/app-abc.js", "/some/app/route", "/app/health", "/app/status",

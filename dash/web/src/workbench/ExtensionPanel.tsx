@@ -1,10 +1,11 @@
-// The body of an extension's panel. Its frame comes with the extension's files and bridge (#361); until
-// then, and whenever the extension is not installed or is turned off, it says so. A layout keeps the
+// The body of an extension's panel: its page in a sandboxed frame (ExtensionFrame) while the extension is
+// on; whenever the extension is not installed or is turned off, it says so. A layout keeps the
 // panel either way, so the panel comes back when the extension does.
 import type { IDockviewPanelProps } from 'dockview-react'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { PanelBoundary } from './PanelFrame'
-import { extensionOf, usePanel } from './registry'
+import { ExtensionFrame } from './ExtensionFrame'
+import { extensionOf, isExtensionPanel, usePanel } from './registry'
 
 export function ExtensionPanel({ api }: IDockviewPanelProps) {
   const def = usePanel(api.id)
@@ -22,13 +23,18 @@ export function ExtensionPanel({ api }: IDockviewPanelProps) {
       </div>
     )
   }
+  const src = isExtensionPanel(def) ? def.src : undefined
   return (
     <PanelBoundary def={def}>
-      <div data-slot="extension-panel" data-extension={named?.extension} className="h-full overflow-auto">
-        <Empty>
-          <EmptyTitle>{def.title}</EmptyTitle>
-          <EmptyDescription>{def.summary}</EmptyDescription>
-        </Empty>
+      <div data-slot="extension-panel" data-extension={named?.extension} className="h-full overflow-hidden">
+        {isExtensionPanel(def) && src ? (
+          <ExtensionFrame def={def} src={src} api={api} />
+        ) : (
+          <Empty>
+            <EmptyTitle>{def.title}</EmptyTitle>
+            <EmptyDescription>{def.summary}</EmptyDescription>
+          </Empty>
+        )}
       </div>
     </PanelBoundary>
   )

@@ -1,0 +1,10 @@
+/* forge-kit.css: the dashboard app's look for an extension's pages, served at ./~kit/. The theme's
+   tokens arrive with the hello and on every theme change, as CSS variables on :root. */
+:root {
+  color-scheme: dark light;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}

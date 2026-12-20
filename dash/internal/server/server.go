@@ -256,7 +256,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	s.headers(recorder, r)
-	if s.checks(recorder, r) {
+	switch {
+	case s.isExtensionRoute(r):
+		// An extension's frame: the key in the address, not the token (ext.go).
+		if hostAllowed(r.Host) {
+			s.serveExtension(recorder, r)
+		} else {
+			refuse(recorder, r, http.StatusForbidden, "This address is not the dashboard app's.")
+		}
+	case s.checks(recorder, r):
 		s.mux.ServeHTTP(recorder, r)
 	}
 	if s.opts.LogRequests {

@@ -5,7 +5,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { api } from '@/lib/api'
 import { arr, bool, int, obj, problemsOf, str, unknown, type Infer } from '@/lib/shape'
-import { registry } from './registry'
+import { registry, rendererOf } from './registry'
 
 // PANELS_VERSION is the version of the panel names (panels.ts): raise it, and add the renames to
 // RENAMED, when a panel's id changes.
@@ -167,6 +167,7 @@ export function migrate(
     }
     state.id = name
     if (state.contentComponent) state.contentComponent = registry.component(name)
+    if (rendererOf(registry.component(name)) === 'always') state.renderer = 'always'
     const def = registry.get(name)
     if (def) state.title = def.title
     panels[name] = state

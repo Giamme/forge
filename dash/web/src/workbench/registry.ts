@@ -15,6 +15,20 @@ const EXT_ID = /^ext\.([a-z][a-z0-9-]{1,31})\.([a-z][a-z0-9-]{0,31})$/
 export interface ExtensionPanelDef extends PanelDef {
   extension: string // the extension's id
   panel: string // the panel's id inside the extension
+  src?: string // its page's address under the extension's frame key (/ext/<id>/<key>/<page>), while it is on
+  extensionName?: string // the extension's name, for the frame's title
+}
+
+// rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element
+// moves in the page (a drag to another group, a float, a tab behind another), so its panels stay drawn
+// in one place, over their group; the app's own panels are drawn only while visible.
+export function rendererOf(component: string): 'always' | 'onlyWhenVisible' {
+  return component === EXTENSION_COMPONENT ? 'always' : 'onlyWhenVisible'
+}
+
+// isExtensionPanel says whether a panel is an extension's.
+export function isExtensionPanel(def: PanelDef | undefined): def is ExtensionPanelDef {
+  return !!def && 'extension' in def
 }
 
 // extensionPanelId names an extension's panel in the workbench.

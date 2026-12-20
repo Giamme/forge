@@ -73,6 +73,7 @@ type Manifest struct {
 	Permissions Permissions        `json:"permissions"`
 	Secrets     map[string]Secret  `json:"secrets,omitempty"`
 	Settings    map[string]Setting `json:"settings,omitempty"`
+	On          []Trigger          `json:"on,omitempty"`
 	Background  string             `json:"background,omitempty"`
 	Skills      []string           `json:"skills,omitempty"`
 }
@@ -120,9 +121,46 @@ type Field struct {
 // DefaultFieldPattern is a field's pattern when it names none.
 const DefaultFieldPattern = `^[A-Za-z0-9._/@:+=,-]{1,256}$`
 
+// Trigger is what to do when a run event happens (Contract 5).
+type Trigger struct {
+	Event  string            `json:"event"`
+	When   map[string]string `json:"when,omitempty"`
+	Act    string            `json:"act"`
+	Fields map[string]string `json:"fields,omitempty"`
+	Title  string            `json:"title"`
+}
+
+// Runs is how far an extension reaches into forge's runs: "" not at all, "read", or "control" (read,
+// and ask for the commands its controls list names).
+type Runs string
+
+const (
+	RunsRead    Runs = "read"
+	RunsControl Runs = "control"
+)
+
+// UnmarshalJSON takes true as "read" and false as none.
+func (r *Runs) UnmarshalJSON(data []byte) error {
+	var on bool
+	if json.Unmarshal(data, &on) == nil {
+		*r = ""
+		if on {
+			*r = RunsRead
+		}
+		return nil
+	}
+	var word string
+	if err := json.Unmarshal(data, &word); err != nil {
+		return err
+	}
+	*r = Runs(word)
+	return nil
+}
+
 // Permissions is what the extension may do; everything not listed is refused.
 type Permissions struct {
-	Runs     bool     `json:"runs,omitempty"`
+	Runs     Runs     `json:"runs,omitempty"`
+	Controls []string `json:"controls,omitempty"`
 	Notify   bool     `json:"notify,omitempty"`
 	Terminal bool     `json:"terminal,omitempty"`
 	Programs []string `json:"programs,omitempty"`
@@ -363,6 +401,25 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 				}
 			}
 		}
+	}
+	if len(m.Permissions.Controls) > 0 && m.Permissions.Runs != RunsControl {
+		add("/permissions/controls", `controls need "runs": "control"`, `set permissions.runs to "control", or remove controls`)
+	}
+	for i, t := range m.On {
+		at := pointer("/on", i)
+		action, ok := m.Actions[t.Act]
+		if !ok {
+			add(at+"/act", fmt.Sprintf("there is no action %q in this extension", t.Act), "name one of its actions")
+			continue
+		}
+		for _, name := range sortedKeys(t.Fields) {
+			if _, ok := action.Fields[name]; !ok {
+				add(pointer(at+"/fields", name), fmt.Sprintf("the action %q has no field %q", t.Act, name), "")
+			}
+		}
+	}
+	if len(m.On) > 0 && m.Permissions.Runs == "" {
+		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}
 	for _, name := range sortedKeys(m.Secrets) {
 		for i, h := range m.Secrets[name].Hosts {
