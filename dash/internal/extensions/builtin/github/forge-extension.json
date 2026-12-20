@@ -31,6 +31,12 @@
       "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
       "cwd": "project"
     },
+    "branch-prs": {
+      "title": "Find a branch's pull request",
+      "run": ["gh", "pr", "list", "--head", "{branch}", "--state", "all", "--limit", "5", "--json", "number,title,state,isDraft,headRefName,url"],
+      "fields": { "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$" } },
+      "cwd": "project"
+    },
     "pr-diff": { "title": "Show a pull request's changes", "run": ["gh", "pr", "diff", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "cwd": "project" },
     "issues": {
       "title": "List issues",
@@ -63,6 +69,17 @@
       "run": ["gh", "pr", "merge", "{number}", "--{how}"],
       "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" } },
       "changes": true, "cwd": "project", "timeout": 120
+    },
+    "pr-create": {
+      "title": "Open a pull request from a run's branch",
+      "run": ["gh", "pr", "create", "--head", "{branch}", "--title", "{title}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", "title": "Branch" },
+        "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
+      },
+      "changes": true, "cwd": "project"
     },
     "pr-ready": { "title": "Mark the pull request ready for review", "run": ["gh", "pr", "ready", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
     "pr-close": { "title": "Close the pull request", "run": ["gh", "pr", "close", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },

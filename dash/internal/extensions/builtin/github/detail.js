@@ -1,7 +1,7 @@
 // The detail panel: the pull request, issue or milestone picked in the other panels (they keep it for
 // the project; store.changed tells this panel). A pull request shows its checks as lamps, its reviews,
 // its conversation and its changes; every change goes through an action the app asks about first.
-import { ago, change, checkState, forge, ghState, firstLine, picked, read, showEmpty, whenProjectChanges } from './github.js'
+import { ago, change, checkState, forge, ghState, firstLine, issueGoal, issuesNamed, picked, read, runRows, runsHere, showEmpty, showRun, whenProjectChanges } from './github.js'
 
 const $ = (id) => document.getElementById(id)
 const nothing = $('nothing')
@@ -55,6 +55,48 @@ async function load(fresh = false) {
   nothing.hidden = true
   shown.hidden = false
   draw(gh)
+  await drawRuns(gh)
+}
+
+// drawRuns shows the forge runs tied to the item: a pull request's by its branch, an issue's by the
+// goals that name it, a milestone's by both, through its issues and pull requests.
+async function drawRuns(gh) {
+  const kind = current.kind
+  $('start-run').hidden = kind !== 'issue'
+  let runs
+  try {
+    runs = await runsHere(gh.project.root)
+  } catch (error) {
+    $('runs-part').hidden = false
+    $('runs').items = []
+    $('runs-none').hidden = false
+    $('runs-none').textContent = `The runs could not be read: ${error.message}`
+    return
+  }
+  let mine
+  if (kind === 'pr') {
+    mine = runs.filter((run) => run.repo_branch && run.repo_branch === item.headRefName)
+  } else if (kind === 'issue') {
+    mine = runs.filter((run) => issuesNamed(run.goal).has(item.number))
+  } else {
+    const issues = new Set(item.issues.map((i) => i.number))
+    let branches = new Set()
+    try {
+      branches = new Set((await read('prs', { state: 'all' })).filter((pr) => pr.milestone?.title === item.title).map((pr) => pr.headRefName))
+    } catch {
+      // The issues alone still tie runs to the milestone.
+    }
+    mine = runs.filter((run) => branches.has(run.repo_branch) || [...issuesNamed(run.goal)].some((n) => issues.has(n)))
+  }
+  $('runs-part').hidden = false
+  $('runs').items = runRows(mine)
+  $('runs-none').hidden = mine.length > 0
+  $('runs-none').textContent =
+    kind === 'pr'
+      ? `No run of this project worked on ${item.headRefName}.`
+      : kind === 'issue'
+        ? `No run names #${item.number} in its goal yet.`
+        : 'No run worked on this milestone’s issues or pull requests yet.'
 }
 
 function draw(gh) {
@@ -188,6 +230,10 @@ $('show-diff').addEventListener('click', async () => {
   }
   diff.hidden = false
   $('show-diff').hidden = true
+})
+$('runs').addEventListener('select', (event) => void showRun(event.detail.id))
+$('start-run').addEventListener('click', () => {
+  if (current?.kind === 'issue' && item) void forge.ui.startRun({ goal: issueGoal(item) })
 })
 $('web').addEventListener('click', () => item?.url && forge.ui.openUrl({ url: item.url }))
 $('refresh').addEventListener('click', () => void load(true))

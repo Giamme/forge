@@ -314,7 +314,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'ui.start_run': (params) => {
-      writeGoal(env.prefs, text(params, 'goal', 10_000))
+      // In the frame's project, the one its panels show: the user still sees both, and sends.
+      writeGoal(env.prefs, text(params, 'goal', 10_000), env.projectRoot?.() || undefined)
       env.store.openPanel('start-run')
       return {}
     },

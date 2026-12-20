@@ -66,9 +66,9 @@ export interface Forge {
     status(params?: Params): Promise<any>
     /** A notification in the bell, told once per key: {key, title, meta}. Needs the permission notify. */
     notify(params?: Params): Promise<any>
-    /** Opens Start a run with a goal written in: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
     start_run(params?: Params): Promise<any>
-    /** Opens Start a run with a goal written in: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
     startRun(params?: Params): Promise<any>
     /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
     open_url(params?: Params): Promise<any>

@@ -86,7 +86,7 @@
       "name": "ui.start_run",
       "permission": "",
       "answers": "page",
-      "about": "Opens Start a run with a goal written in: {goal}; the user sends it"
+      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it"
     },
     {
       "name": "ui.open_url",

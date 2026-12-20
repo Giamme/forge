@@ -70,6 +70,10 @@ writeFileSync(join(dash, 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'of
 const projectDir = join(box, 'shop')
 mkdirSync(projectDir, { recursive: true })
 writeFileSync(join(runDirs[0], 'repo'), `${projectDir}\n`)
+// Two of its runs with their branches (#371): one has pull request #12, one has none yet.
+writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/login' }))
+writeFileSync(join(runDirs[1], 'repo'), `${projectDir}\n`)
+writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/checkout' }))
 const ghDir = join(box, 'bin')
 const ghPath = join(ghDir, windows ? 'gh.exe' : 'gh')
 const builtGh = spawnSync('go', ['build', '-o', ghPath, './web/e2e/fakegh'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
@@ -225,7 +229,11 @@ try {
     for (let tries = 0; tries < 4; tries++) {
       await page.keyboard.press('Escape')
       await palette(command)
-      if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) return
+      if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+        // A click while the palette still fades out lands on it, not on what it opened.
+        await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
+        return
+      }
     }
     throw new Error(`${command} did not open`)
   }
@@ -417,6 +425,61 @@ try {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
   if (!ghCalls().includes('pr merge 12 --squash') || !ghCalls().includes('pr comment 12 --body-file - <<< Thanks, merging.')) fail(`gh was run with: ${ghCalls()}`)
   else step('a merge and a comment ask first with their gh lines, and run once confirmed')
+  // Ties to forge (#371). The run picked in the app shows its branch's pull request; a run whose branch has
+  // none offers to open one, asking first. A milestone lists the runs on its pull requests' branches, and
+  // an issue starts a run with its text written in, in the project.
+  const runsListed = (await app('GET', '/api/runs')).body?.runs ?? []
+  const keyOf = (dir) => runsListed.find((r) => resolve(r.path) === resolve(dir))?.key
+  const [loginRun, checkoutRun] = [keyOf(runDirs[0]), keyOf(runDirs[1])]
+  if (!loginRun || !checkoutRun) fail(`the demo runs' keys: ${JSON.stringify(runsListed.map((r) => r.path))}`)
+  const pickRun = (key) => starterFrame.evaluate((k) => document.getElementById('runs').dispatchEvent(new CustomEvent('select', { detail: { id: k } })), key)
+  await pickRun(loginRun)
+  const runPr = await prsFrame
+    .waitForFunction(() => !document.getElementById('run-part').hidden && !document.getElementById('run-pr').hidden && document.getElementById('run-pr').textContent, null, { timeout: 10_000 })
+    .then((h) => h.jsonValue(), () => '')
+  if (runPr !== '#12 Fix the login page') fail(`the picked run's pull request: "${runPr}" (${await prsFrame.locator('#run-part').innerText().catch(() => '')})`)
+  else step("the run picked in the app shows its branch's pull request")
+  if (shots) await page.screenshot({ path: join(shots, 'github-run-pr.png') })
+  await pickRun(checkoutRun)
+  await prsFrame.getByRole('button', { name: 'Open a pull request…' }).click({ timeout: 10_000 })
+  const createAsk = page.getByRole('alertdialog')
+  await createAsk.getByText('gh pr create --head feat/checkout').waitFor({ timeout: 10_000 })
+  if (shots) await page.screenshot({ path: join(shots, 'github-pr-create.png') })
+  await createAsk.getByRole('button', { name: 'Run' }).click()
+  for (let i = 0; i < 50 && !ghCalls().includes('pr create --head feat/checkout'); i++) await page.waitForTimeout(100)
+  await createAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  if (!ghCalls().includes('pr create --head feat/checkout --title ')) fail(`no pull request opened from the run's branch: ${ghCalls()}`)
+  else step('a run whose branch has no pull request offers one, asking first with its gh line')
+  // A milestone: v1 holds #12, on fix/login, so the first run is its.
+  const milestonesElement = page.locator('iframe[title="Milestones, GitHub"]')
+  await openFromPalette('Show the milestones', milestonesElement)
+  const milestonesFrame = await (await milestonesElement.elementHandle()).contentFrame()
+  await milestonesFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
+  await milestonesFrame.getByRole('button', { name: /\bv1\b/ }).first().click()
+  const milestoneRuns = await detailFrame
+    .waitForFunction(() => document.getElementById('kind').textContent === 'Milestone' && !document.getElementById('runs-part').hidden && document.getElementById('runs').items.length, null, { timeout: 10_000 })
+    .then(() => detailFrame.evaluate(() => document.getElementById('runs').items.map((i) => i.id)), () => [])
+  if (milestoneRuns.join(',') !== loginRun) fail(`the milestone's runs: ${milestoneRuns} (want ${loginRun})`)
+  else step("a milestone lists the runs on its pull requests' branches")
+  if (shots) await page.screenshot({ path: join(shots, 'github-milestone-runs.png') })
+  // An issue: Start a run from it fills Start a run, in the shop project; nothing is sent.
+  const issuesElement = page.locator('iframe[title="Issues, GitHub"]')
+  await openFromPalette('Show the issues', issuesElement)
+  const issuesFrame = await (await issuesElement.elementHandle()).contentFrame()
+  await issuesFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
+  await issuesFrame.getByRole('button', { name: /Checkout fails on Safari/ }).first().click()
+  await detailFrame.waitForFunction(() => document.getElementById('title').textContent === '#7 Checkout fails on Safari', null, { timeout: 10_000 })
+  await detailFrame.getByRole('button', { name: 'Start a run from this issue' }).click()
+  const goalBox = page.getByPlaceholder(/What should this run do/)
+  for (let i = 0; i < 50 && !(await goalBox.inputValue().catch(() => '')).startsWith('Checkout'); i++) await page.waitForTimeout(100)
+  const goalText = await goalBox.inputValue().catch(() => '')
+  const inShop = await page.locator(`[title="${projectDir}"]`).count()
+  if (!goalText.startsWith('Checkout fails on Safari (#7)') || !inShop) fail(`Start a run from an issue: goal "${goalText.slice(0, 80)}", repository chip ${inShop ? 'shop' : 'not shop'}`)
+  else step('an issue starts a run with its text written in, in the project: the user sends it')
+  if (shots) await page.screenshot({ path: join(shots, 'github-issue-start-run.png') })
+  await goalBox.fill('')
+  await openFromPalette('Show the pull requests', prsElement)
+
   // When gh cannot: signed out, then outside a GitHub repository. The dialogs above gave the focus back to
   // the detail panel; a click in the list panel must still count as a click there (lib/frame-focus.ts).
   writeFileSync(join(ghDir, 'gh-mode'), 'signed-out')

@@ -118,6 +118,11 @@ export async function picked() {
   return found ? value : null
 }
 
+// setWords puts words on an fd-button: on the real button it wraps, or the button would be lost.
+export function setWords(button, words) {
+  ;(button.querySelector('button') ?? button).textContent = words
+}
+
 // showEmpty fills a panel's empty state, with its one action when it has one.
 export function showEmpty(empty, action, state) {
   empty.setAttribute('heading', state.heading)
@@ -125,8 +130,7 @@ export function showEmpty(empty, action, state) {
   empty.hidden = false
   action.hidden = !state.action
   if (state.action) {
-    // fd-button wraps a real button: its words go there, or the button is lost.
-    ;(action.querySelector('button') ?? action).textContent = state.action.label
+    setWords(action, state.action.label)
     action.onclick = () => state.action.run().catch((error) => forge.ui.toast({ title: 'It did not open', description: error.message, lamp: 'red' }))
   }
 }
@@ -147,4 +151,51 @@ export function whenProjectChanges(redo) {
     looked = null
     redo(true)
   })
+}
+
+// ---- Ties to forge (#371): the picked project's runs, found by their branch or by the issues their
+// goal names. Nothing is kept for it: a run started from an issue names it in its goal.
+
+const DONE = new Set(['MERGED', 'PASS', 'ACCEPTED', 'NOCHANGES'])
+const BAD = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'BOUNCED', 'INCOMPLETE', 'CUTOFF'])
+
+// runsHere is the runs of the project at root, the newest first.
+export async function runsHere(root) {
+  const { runs } = await forge.runs.list()
+  return runs.filter((run) => (run.repo_root ?? run.repo) === root).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+}
+
+// issuesNamed is the issue numbers a goal names: #7, not #70 or a#7.
+export function issuesNamed(goal) {
+  return new Set([...(goal ?? '').matchAll(/(?<![\w&#])#(\d{1,8})(?!\d)/g)].map((m) => Number(m[1])))
+}
+
+// runRows is runs as list rows: the goal's first line, the branch, and how far the tasks are.
+export function runRows(runs) {
+  return runs.map((run) => {
+    const counts = Object.entries(run.counts ?? {})
+    const done = counts.filter(([status]) => DONE.has(status)).reduce((sum, [, n]) => sum + n, 0)
+    const bad = counts.some(([status, n]) => BAD.has(status) && n > 0)
+    const running = (run.counts?.RUNNING ?? 0) > 0
+    const lamp = bad ? 'red' : running ? 'amber' : run.task_count && done >= run.task_count ? 'green' : 'off'
+    const goal = (run.goal ?? '').trim().split('\n')[0] || run.run_id || run.key
+    return {
+      id: run.key,
+      title: goal.slice(0, 160),
+      meta: [run.repo_branch, `${done}/${run.task_count} tasks done`, ago(run.updated ? new Date(run.updated * 1000).toISOString() : '')].filter(Boolean).join(' · '),
+      lamp,
+    }
+  })
+}
+
+// showRun picks a run in the app, and shows it there.
+export async function showRun(key) {
+  await forge.selection.pick({ run: key })
+  await forge.ui.open({ panel: 'selected-run' })
+}
+
+// issueGoal is the goal a run from an issue starts with: its title and number, its text, its address.
+export function issueGoal(issue) {
+  const body = (issue.body ?? '').trim()
+  return [`${issue.title} (#${issue.number})`, body, issue.url ? `The GitHub issue: ${issue.url}` : ''].filter(Boolean).join('\n\n').slice(0, 10_000)
 }

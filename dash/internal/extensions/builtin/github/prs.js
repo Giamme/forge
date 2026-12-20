@@ -1,6 +1,7 @@
 // Pull requests: the picked project's, by state, each with the lamp of its checks. Picking one shows it
-// in the detail panel.
-import { LAMP_WORDS, ago, checksLamp, forge, ghState, pick, read, showEmpty, whenProjectChanges } from './github.js'
+// in the detail panel. Above them, the pull request of the run picked in the app, found by its branch,
+// or a way to open one.
+import { LAMP_WORDS, ago, change, checksLamp, forge, ghState, pick, read, runsHere, setWords, showEmpty, whenProjectChanges } from './github.js'
 
 const list = document.getElementById('list')
 const nothing = document.getElementById('nothing')
@@ -42,13 +43,76 @@ async function load(fresh = false) {
   if (!rows.length) showEmpty(empty, action, { heading: `No ${state.value === 'all' ? '' : `${state.value} `}pull requests`, description: 'Pick another state above.' })
 }
 
+// ---- The picked run's pull request (#371)
+
+const runPart = document.getElementById('run-part')
+const runLine = document.getElementById('run-line')
+const runPr = document.getElementById('run-pr')
+const runOpen = document.getElementById('run-open')
+let runShown = null // {run, goal, pr}
+let drawing = 0 // the latest drawRun: an older one that ends later draws nothing
+
+async function drawRun(key) {
+  const mine = ++drawing
+  runShown = null
+  runPart.hidden = true
+  const gh = await ghState()
+  if (!key || !gh.repo) return
+  const run = (await runsHere(gh.project.root).catch(() => [])).find((r) => r.key === key)
+  if (!run || mine !== drawing) return // a run of another project, or one no longer listed
+  const goal = (run.goal ?? '').trim().split('\n')[0] || run.run_id || run.key
+  runPart.hidden = false
+  runPr.hidden = runOpen.hidden = true
+  if (!run.repo_branch) {
+    runLine.textContent = `${goal}: its branch is not known.`
+    return
+  }
+  let found = []
+  try {
+    found = await read('branch-prs', { branch: run.repo_branch })
+  } catch (error) {
+    if (mine !== drawing) return
+    runLine.textContent = `${goal}, on ${run.repo_branch}: its pull request could not be read (${error.message}).`
+    return
+  }
+  if (mine !== drawing) return
+  const pr = found.find((p) => p.state === 'OPEN') ?? found[0]
+  runShown = { run, goal, pr }
+  if (pr) {
+    runLine.textContent = `${goal}, on ${run.repo_branch}:`
+    setWords(runPr, `#${pr.number} ${pr.title}${pr.state === 'OPEN' ? (pr.isDraft ? ' (draft)' : '') : ` (${pr.state.toLowerCase()})`}`)
+    runPr.hidden = false
+  } else {
+    runLine.textContent = `${goal}, on ${run.repo_branch}: no pull request yet.`
+    runOpen.hidden = gh.repo.viewerPermission === 'READ'
+  }
+}
+
+runPr.addEventListener('click', () => runShown?.pr && void pick('pr', runShown.pr.number, runShown.pr.title))
+runOpen.addEventListener('click', async () => {
+  if (!runShown || runShown.pr) return
+  const { run, goal } = runShown
+  const body = [`From the forge run ${run.run_id ?? run.key}.`, (run.goal ?? '').trim()].filter(Boolean).join('\n\n')
+  if (await change('pr-create', { branch: run.repo_branch, title: goal.slice(0, 256), body }, `A pull request from ${run.repo_branch} was opened`)) {
+    await Promise.all([load(), drawRun(run.key)])
+  }
+})
+forge.on('selection.changed', ({ run }) => void drawRun(run))
+
 list.addEventListener('select', (event) => {
   const pr = rows.find((r) => String(r.number) === event.detail.id)
   if (pr) void pick('pr', pr.number, pr.title)
 })
 state.addEventListener('change', () => void load())
-document.getElementById('refresh').addEventListener('click', () => void load(true))
-whenProjectChanges(load)
+document.getElementById('refresh').addEventListener('click', async () => {
+  await load(true)
+  await drawRun((await forge.selection.get()).run)
+})
+whenProjectChanges(async (fresh) => {
+  await load(fresh)
+  await drawRun((await forge.selection.get()).run)
+})
 
 await load()
+await drawRun((await forge.selection.get()).run)
 window.githubReady = true

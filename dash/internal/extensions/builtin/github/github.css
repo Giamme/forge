@@ -54,3 +54,14 @@ textarea {
   font-weight: var(--fd-label-small-weight);
   line-height: var(--fd-label-small-line);
 }
+.section .repo,
+.section .facts {
+  padding: 0;
+}
+.section h2 {
+  margin: 0;
+}
+.run {
+  padding-block: 8px;
+  border-block: 1px solid var(--fd-rule);
+}

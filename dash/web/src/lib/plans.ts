@@ -286,8 +286,13 @@ function draftStore(prefs: PrefsStore): DraftStore {
 }
 
 // writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it.
-export function writeGoal(prefs: PrefsStore, goal: string) {
-  draftStore(prefs).change({ goal })
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string) {
+  draftStore(prefs).change(repo ? { goal, repo } : { goal })
+}
+
+// draftNow is Start a run's draft as it stands.
+export function draftNow(prefs: PrefsStore): Draft {
+  return draftStore(prefs).get()
 }
 
 // useDraft is the goal and settings being written, and the function that changes them.

@@ -21,6 +21,14 @@
       <fd-button id="refresh" size="small" variant="ghost">Refresh</fd-button>
     </fd-toolbar>
     <p id="repo" class="repo" hidden></p>
+    <section id="run-part" class="section run" aria-labelledby="run-heading" hidden>
+      <h2 id="run-heading" class="small">The picked run</h2>
+      <p id="run-line" class="repo"></p>
+      <div class="row">
+        <fd-button id="run-pr" size="small" hidden></fd-button>
+        <fd-button id="run-open" size="small" hidden>Open a pull request…</fd-button>
+      </div>
+    </section>
     <fd-list id="list" label="Pull requests" hidden></fd-list>
     <div id="nothing" hidden>
       <fd-empty id="empty"></fd-empty>

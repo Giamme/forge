@@ -59,7 +59,7 @@ func run(here, mode string, args []string) int {
 		if m := flag("--milestone"); m != "" {
 			return fixture("milestone-issues.json")
 		}
-		return filtered(here, args[0]+"s.json", strings.ToUpper(flag("--state")))
+		return filtered(here, args[0]+"s.json", strings.ToUpper(flag("--state")), flag("--head"))
 	case len(args) >= 3 && (args[0] == "pr" || args[0] == "issue") && args[1] == "view":
 		return fixture(args[0] + "-" + args[2] + ".json")
 	case len(args) >= 3 && args[0] == "pr" && args[1] == "diff":
@@ -88,8 +88,9 @@ func run(here, mode string, args []string) int {
 	return 1
 }
 
-// filtered answers a list fixture with the rows of a state (OPEN, CLOSED, MERGED; ALL or none for every row).
-func filtered(here, name, state string) int {
+// filtered answers a list fixture with the rows of a state (OPEN, CLOSED, MERGED; ALL or none for every
+// row), and of a head branch when one is given.
+func filtered(here, name, state, head string) int {
 	data, err := os.ReadFile(filepath.Join(here, "gh-fixtures", name))
 	if err != nil {
 		return 1
@@ -100,7 +101,7 @@ func filtered(here, name, state string) int {
 	}
 	out := []map[string]any{}
 	for _, row := range rows {
-		if state == "" || state == "ALL" || row["state"] == state {
+		if (state == "" || state == "ALL" || row["state"] == state) && (head == "" || row["headRefName"] == head) {
 			out = append(out, row)
 		}
 	}
