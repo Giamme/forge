@@ -42,6 +42,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import urllib.request
 import zipfile
 
@@ -228,31 +230,91 @@ def _say(text: str) -> None:
     print('forge dash build: %s' % text, file=sys.stderr, flush=True)
 
 
-class _Progress:
-    """How much of a download has come: one line redrawn on a terminal, a line per quarter elsewhere."""
+def _took(seconds: float) -> str:
+    seconds = int(seconds)
+    return '%d s' % seconds if seconds < 60 else '%d min %02d s' % (seconds // 60, seconds % 60)
 
-    def __init__(self, name: str, total: int):
-        self.name, self.total, self.shown = name, total, -1
-        self.live = sys.stderr.isatty()
 
-    def update(self, size: int) -> None:
-        mb = size // 1_000_000
+def _mb(size: float) -> str:
+    return '%.1f' % (size / 1e6) if size < 10e6 else '%d' % round(size / 1e6)
+
+
+class Status:
+    """What one phase is doing, so a slow one never looks stuck. On a terminal: one line redrawn ten times
+    a second, with a spinner, the time it has taken, and a bar or the last line of a program's output;
+    when it ends, a tick (or a cross) and the time. Elsewhere (CI, a log): a line when it starts and one
+    when it ends."""
+
+    def __init__(self, label: str, step: str = '', stream=None):
+        self.label, self.step = label, step
+        self.stream = stream or sys.stderr
+        self.live = bool(getattr(self.stream, 'isatty', lambda: False)()) and not os.environ.get('CI')
+        # Windows' console fonts may lack the spinner's and the marks' glyphs: plain ones there.
+        utf = 'utf' in (getattr(self.stream, 'encoding', '') or '').lower() and os.name != 'nt'
+        self.frames = '\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f' if utf else '-\\|/'
+        self.marks = ('\u2713', '\u2717') if utf else ('ok', 'x')
+        self.bar_full, self.bar_empty = ('\u2588', '\u2591') if utf else ('#', '.')
+        self.detail = ''
+        self.quarter = -1
+        self.started = time.monotonic()
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._thread = None
+
+    def _head(self) -> str:
+        return ('[%s] ' % self.step if self.step else '') + self.label
+
+    def __enter__(self):
+        self.started = time.monotonic()
         if self.live:
-            if mb != self.shown:
-                self.shown = mb
-                of = ' of %d' % round(self.total / 1e6) if self.total else ''
-                sys.stderr.write('\r  %s: %d%s MB' % (self.name, mb, of))
-                sys.stderr.flush()
-        elif self.total:
-            quarter = size * 4 // self.total
-            if quarter > self.shown and quarter < 4:
-                self.shown = quarter
-                _say('%s: %d of %d MB' % (self.name, mb, round(self.total / 1e6)))
+            self._thread = threading.Thread(target=self._spin, daemon=True)
+            self._thread.start()
+        else:
+            _say(self._head() + '...')
+        return self
 
-    def done(self) -> None:
-        if self.live and self.shown >= 0:
-            sys.stderr.write('\n')
-            sys.stderr.flush()
+    def set(self, detail: str) -> None:
+        self.detail = detail
+
+    def bar(self, size: int, total: int) -> None:
+        """A download's progress: a bar when its size is known, else how much has come."""
+        if total:
+            filled = min(20, size * 20 // total)
+            self.detail = '%s%s %s of %s MB' % (self.bar_full * filled, self.bar_empty * (20 - filled), _mb(size), _mb(total))
+            quarter = size * 4 // total
+            if not self.live and 0 < quarter < 4 and quarter > self.quarter:
+                self.quarter = quarter
+                _say('%s: %s of %s MB' % (self.label, _mb(size), _mb(total)))
+        else:
+            self.detail = '%s MB' % _mb(size)
+
+    def _line(self, mark: str) -> str:
+        text = '%s %s \u00b7 %s' % (mark, self._head(), _took(time.monotonic() - self.started))
+        if self.detail:
+            text += ' \u00b7 ' + self.detail
+        width = shutil.get_terminal_size((80, 20)).columns - 1
+        return text[:width].ljust(width)
+
+    def _spin(self) -> None:
+        frame = 0
+        while not self._stop.wait(0.1):
+            with self._lock:
+                self.stream.write('\r' + self._line(self.frames[frame % len(self.frames)]))
+                self.stream.flush()
+            frame += 1
+
+    def __exit__(self, kind, value, traceback):
+        took = _took(time.monotonic() - self.started)
+        if self._thread:
+            self._stop.set()
+            self._thread.join()
+            self.detail = ''
+            line = self._line(self.marks[0 if kind is None else 1]).rstrip()
+            self.stream.write('\r' + line.ljust(shutil.get_terminal_size((80, 20)).columns - 1) + '\n')
+            self.stream.flush()
+        else:
+            _say('%s: %s (%s)' % (self._head(), 'done' if kind is None else 'failed', took))
+        return False
 
 
 def _read(url: str, limit: int = MAX_INDEX) -> bytes:
@@ -379,9 +441,10 @@ def _strip(name: str) -> str | None:
     return '/'.join(parts[1:]) or None
 
 
-def fetch(download: dict, kind: str) -> Path:
+def fetch(download: dict, kind: str, status: Status | None = None) -> Path:
     """Download one toolchain, check its SHA-256, unpack it and put it in place of the one forge kept.
-    Nothing is left behind on a refusal."""
+    Nothing is left behind on a refusal. status, when given, shows the download's bar and the unpacking."""
+    status = status or Status(download['name'])
     root = toolchains()
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='.%s-' % kind, dir=root))
@@ -389,12 +452,12 @@ def fetch(download: dict, kind: str) -> Path:
         archive = work / download['file']
         digest = hashlib.sha256()
         size = 0
-        progress = _Progress(download['file'], download.get('size') or 0)
+        total = int(download.get('size') or 0)
         try:
             with _open(download['url']) as reply, open(archive, 'wb') as out:
                 length = str((getattr(reply, 'headers', None) or {}).get('Content-Length') or '')
-                if not progress.total and length.isdigit():
-                    progress.total = int(length)
+                if length.isdigit():
+                    total = int(length)
                 while True:
                     chunk = reply.read(CHUNK)
                     if not chunk:
@@ -404,18 +467,17 @@ def fetch(download: dict, kind: str) -> Path:
                         raise Refused('%s is larger than any %s: nothing was installed' % (download['file'], download['name']))
                     digest.update(chunk)
                     out.write(chunk)
-                    progress.update(size)
+                    status.bar(size, total)
         except Refused:
             raise
         except Exception as error:  # noqa: BLE001
             raise Refused('cannot download %s (%s): nothing was installed'
                           % (download['file'], str(getattr(error, 'reason', None) or error)[:200])) from None
-        finally:
-            progress.done()
         if not hmac.compare_digest(digest.hexdigest(), download['sha256']):
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (download['file'], download['sha256'], digest.hexdigest()))
         unpacked = work / kind
+        status.set('checked, unpacking')
         unpack(archive, unpacked)
         target = root / kind
         if target.exists():
@@ -431,34 +493,80 @@ def fetch(download: dict, kind: str) -> Path:
 
 # --- The build ----------------------------------------------------------------------------------------
 
-def build(go: str, node_bin: str, system: str, say=print) -> None:
-    """Build the page, forge-dash and forge-dash-window, as `make -C dash` does, with these tools first
-    on PATH. Raises Refused with the step that failed."""
-    env = dict(os.environ)
-    env['PATH'] = os.pathsep.join([os.path.dirname(go), node_bin, env.get('PATH', '')])
-    env.pop('GOTOOLCHAIN', None)  # an older Go fetches the one go.mod names
-    env['CGO_ENABLED'] = '0'
+def build_steps(go: str, node_bin: str, system: str) -> list[tuple[str, list[str], Path]]:
+    """The page, forge-dash and forge-dash-window, as `make -C dash` builds them: (what, argv, folder)."""
     version = INSTALL.forge_version()
-    npm = shutil.which('npm', path=node_bin) or shutil.which('npm', path=env['PATH'])
+    npm = shutil.which('npm', path=node_bin) or shutil.which('npm')
     web = DASH / 'web'
     stamp = web / 'node_modules' / '.package-lock.json'
     steps = []
     if not stamp.exists() or stamp.stat().st_mtime < (web / 'package-lock.json').stat().st_mtime:
-        steps.append(('the page\'s packages (npm ci)', [npm, 'ci'], web))
+        steps.append(('Getting the page\'s packages (npm ci)', [npm, 'ci'], web))
     window_tags = 'production' if system == 'windows' else 'purego production'
     window_ldflags = '-s -w -H windowsgui' if system == 'windows' else '-s -w'
-    steps += [
-        ('the page (npm run build)', [npm, 'run', 'build'], web),
-        ('forge-dash', [go, 'build', '-trimpath', '-ldflags',
-                        '-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=' + version,
-                        '-o', str(DASH / 'bin' / exe(system, 'forge-dash')), '.'], DASH),
-        ('forge-dash-window', [go, 'build', '-trimpath', '-tags', window_tags, '-ldflags', window_ldflags,
-                               '-o', str(DASH / 'bin' / exe(system, 'forge-dash-window')), '.'], DASH / 'window'),
+    return steps + [
+        ('Building the page (npm run build)', [npm, 'run', 'build'], web),
+        ('Building forge-dash (go build)', [go, 'build', '-trimpath', '-ldflags',
+                                            '-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=' + version,
+                                            '-o', str(DASH / 'bin' / exe(system, 'forge-dash')), '.'], DASH),
+        ('Building its window (go build)', [go, 'build', '-trimpath', '-tags', window_tags, '-ldflags', window_ldflags,
+                                            '-o', str(DASH / 'bin' / exe(system, 'forge-dash-window')), '.'], DASH / 'window'),
     ]
-    for what, argv, cwd in steps:
-        say('forge dash build: %s' % what)
+
+
+def build_env(go: str, node_bin: str) -> dict:
+    env = dict(os.environ)
+    env['PATH'] = os.pathsep.join([os.path.dirname(go), node_bin, env.get('PATH', '')])
+    env.pop('GOTOOLCHAIN', None)  # an older Go fetches the one go.mod names
+    env['CGO_ENABLED'] = '0'
+    return env
+
+
+ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+LOG_LINES = 5000
+
+
+def run_step(argv: list[str], cwd: Path, env: dict, status: Status) -> None:
+    """Run one build step. Off a terminal its output goes straight through. On a terminal it is kept, its
+    last line shown on the status line (go build says nothing for minutes otherwise), and printed in
+    full, with a copy in forge's data home, if the step fails."""
+    if not status.live:
         if subprocess.run(argv, cwd=cwd, env=env).returncode != 0:
-            raise Refused('building %s failed (above)' % what)
+            raise Refused('%s failed (above)' % status.label)
+        return
+    lines = []
+    with subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT) as proc:
+        for raw in proc.stdout:
+            text = ANSI.sub('', raw.decode('utf-8', 'replace')).rstrip('\r\n')
+            lines.append(text)
+            del lines[:-LOG_LINES]
+            last = text.split('\r')[-1].strip()
+            if last:
+                status.set(last)
+        code = proc.wait()
+    if code != 0:
+        log = toolchains().parent / 'dash-build.log'
+        try:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            where = ', all of it in %s' % INSTALL._tilde(log)
+        except OSError:
+            where = ''
+        if not any(line.strip() for line in lines):
+            raise Refused('%s failed (exit %d) and printed nothing' % (status.label, code))
+        raise Refused('%s failed; its last lines%s:\n%s' % (status.label, where, '\n'.join(lines[-40:])))
+
+
+def build(go: str, node_bin: str, system: str, first: int = 1, total: int = 0) -> None:
+    """Build the page, forge-dash and forge-dash-window with these tools first on PATH, each step on its
+    own status line, numbered from first of total. Raises Refused with the step that failed."""
+    env = build_env(go, node_bin)
+    steps = build_steps(go, node_bin, system)
+    total = total or len(steps)
+    for number, (what, argv, cwd) in enumerate(steps, first):
+        with Status(what, '%d/%d' % (number, total)) as status:
+            run_step(argv, cwd, env, status)
 
 
 # --- The command --------------------------------------------------------------------------------------
@@ -496,24 +604,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         return 0 if go and node_bin else 1
 
-    plans = []  # (what, do)
+    plans = []  # (what, download)
     try:
         if not go:
-            _say('looking up the newest Go at %s' % place('go'))
-            download = go_download(system, arch)
-            plans.append(('%s %s from %s (%s%s)' % (download['name'], download['version'], place('go'), download['file'],
-                                                     describe_size(download)), lambda d=download: fetch(d, 'go')))
+            with Status('Looking up the newest Go at %s' % place('go')):
+                plans.append(go_download(system, arch))
         if not node_bin:
-            _say('looking up the newest long-term-support Node at %s' % place('node'))
-            download = node_download(system, arch)
-            plans.append(('%s %s from %s (%s)' % (download['name'], download['version'], place('node'), download['file']),
-                          lambda d=download: fetch(d, 'node')))
+            with Status('Looking up the newest long-term-support Node at %s' % place('node')):
+                plans.append(node_download(system, arch))
     except Refused as error:
         print('forge dash build: %s' % error, file=sys.stderr)
         return 1
     packages = package_command(manager) if manager else None
+    steps = len(plans) + (1 if packages else 0) + len(build_steps(go or 'go', node_bin or '', system))
+    number = 0
     if plans or packages:
-        lines = ['Download %s into %s' % (what, INSTALL._tilde(toolchains())) for what, _ in plans]
+        lines = ['Download %s %s from %s (%s%s) into %s' % (d['name'], d['version'], place(d['name'].lower()), d['file'],
+                                                           describe_size(d), INSTALL._tilde(toolchains())) for d in plans]
         if packages:
             lines.append('Install the window\'s libraries: %s' % ' '.join(packages))
         if not args.yes:
@@ -525,14 +632,17 @@ def main(argv: list[str] | None = None) -> int:
                 print('Nothing was downloaded or installed.', file=sys.stderr)
                 return 1
         try:
-            for what, do in plans:
-                print('forge dash build: downloading %s' % what, file=sys.stderr)
-                do()
+            for download in plans:
+                number += 1
+                with Status('Downloading %s %s' % (download['name'], download['version']),
+                            '%d/%d' % (number, steps)) as status:
+                    fetch(download, download['name'].lower(), status)
         except Refused as error:
             print('forge dash build: %s' % error, file=sys.stderr)
             return 1
         if packages:
-            _say('installing the window\'s libraries: %s%s' % (' '.join(packages),
+            number += 1
+            _say('[%d/%d] Installing the window\'s libraries: %s%s' % (number, steps, ' '.join(packages),
                  ' (sudo asks for your password)' if packages[0] == 'sudo' else ''))
             if subprocess.run(packages).returncode != 0:
                 print('forge dash build: the window\'s libraries were not installed: the app will open in a Chrome '
@@ -546,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
               'Chrome window until they are installed' % ', '.join(libraries), file=sys.stderr)
 
     try:
-        build(go, node_bin, system, say=lambda text: print(text, file=sys.stderr))
+        build(go, node_bin, system, number + 1, steps)
     except Refused as error:
         print('forge dash build: %s' % error, file=sys.stderr)
         return 1
