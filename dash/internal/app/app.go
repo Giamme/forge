@@ -171,6 +171,13 @@ func Run(ctx context.Context, cfg Config) error {
 			}
 			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
 		},
+		Events: func(after int64, limit int) (any, error) {
+			center := notes.Load()
+			if center == nil {
+				return nil, errors.New("the run events are not open yet")
+			}
+			return center.Events(after, limit), nil
+		},
 	})
 	if note != "" {
 		logger.Print(note)
@@ -400,7 +407,8 @@ func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch fu
 	}
 	center, note := notify.Open(notify.Options{
 		Path: path, Fetch: fetch, Setting: settings.Bool, DownAfter: 15 * time.Second,
-		Publish: func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
+		Publish:       func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
+		PublishEvents: func(retained, change any) { hub.PublishStream(notify.EventsTopic, retained, change) },
 	})
 	if note != "" {
 		logger.Print(note)

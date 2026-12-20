@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Giamme/forge/dash/internal/notify"
 )
 
 // plain asks for nothing.
@@ -302,5 +304,43 @@ func TestThePageReportsWhatItRefused(t *testing.T) {
 	got := l.one(e.Key, "").Runtime
 	if len(got) != 1 || got[0].Problem != "9 calls at once" || !strings.Contains(got[0].Fix, "8 calls") {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRunEventsAreAskedFromTheStreamWithRuns(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("github", good, goodFiles...)
+	if _, err := l.call(e.Key, "runs.events", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Fatalf("no stream: %v", err)
+	}
+	var asked [][2]int64
+	l.m.opts.Events = func(after int64, limit int) (any, error) {
+		asked = append(asked, [2]int64{after, int64(limit)})
+		return map[string]any{"events": []any{}, "last": 7}, nil
+	}
+	answer, err := l.call(e.Key, "runs.events", `{"after": 5, "limit": 20}`)
+	if err != nil || answer.Result.(map[string]any)["last"] != 7 || len(asked) != 1 || asked[0] != [2]int64{5, 20} {
+		t.Fatalf("%+v %v %v", answer, err, asked)
+	}
+	for _, bad := range []string{`{"after": -1}`, `{"limit": 500}`, `{"after": "x"}`} {
+		if _, err := l.call(e.Key, "runs.events", bad); err == nil || err.Kind != KindInvalid {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	p := l.on("plain", plain, "index.html")
+	if _, err := l.call(p.Key, "runs.events", `{}`); err == nil || err.Kind != KindPermission {
+		t.Fatalf("without runs: %v", err)
+	}
+}
+
+func TestTheTableNamesEachRunEventOfTheStream(t *testing.T) {
+	names := map[string]string{}
+	for _, e := range Bridge.Events {
+		names[e.Name] = e.Permission
+	}
+	for _, name := range notify.EventNames {
+		if permission, ok := names[name]; !ok || permission != "runs" {
+			t.Errorf("the stream's %s is not an event of the bridge with runs (%q, %v)", name, permission, ok)
+		}
 	}
 }

@@ -148,6 +148,8 @@ type Options struct {
 	Data string
 	// Notify puts an extension's notification in the bell (ui.notify); nil, there is none.
 	Notify Notifier
+	// Events answers runs.events: the run events after a number (internal/notify); nil, there are none.
+	Events func(after int64, limit int) (any, error)
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.

@@ -39,6 +39,12 @@ export const METHODS: MethodDef[] = [
   { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: id, name, root' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it: {run, task}' },
+  {
+    name: 'runs.events',
+    permission: 'runs',
+    answers: 'broker',
+    about: 'The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open',
+  },
   { name: 'ui.open', permission: '', answers: 'page', about: "Opens one of its own panels, or an app panel, by id: {panel}" },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
@@ -70,7 +76,18 @@ export const EVENTS: EventDef[] = [
   { name: 'project.changed', permission: 'runs', about: 'The picked project' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
+  // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
+  { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
+  { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },
+  { name: 'task.needs_you', permission: 'runs', about: 'A task asks a question, needs a decision or waits on a person: data {run, project, task, which}' },
+  { name: 'task.failed', permission: 'runs', about: 'A task failed; forge may still retry it: data {run, project, task, status}' },
+  { name: 'run.verification', permission: 'runs', about: "A run's verification failed: data {run, project, goal}" },
+  { name: 'run.review', permission: 'runs', about: 'A final review gave its verdict: data {run, project, verdict}' },
+  { name: 'run.ended', permission: 'runs', about: 'A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}' },
 ]
+
+// RUN_EVENTS are the events of the run-events stream, which a frame with runs gets unasked.
+export const RUN_EVENTS = new Set(['plan.ready', 'task.status', 'task.needs_you', 'task.failed', 'run.verification', 'run.review', 'run.ended'])
 
 // The errors a call can get, by data.kind, with their JSON-RPC codes.
 export const ERRORS = {

@@ -11,7 +11,7 @@
 //
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -254,6 +254,32 @@ try {
   if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
   else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[hidden]') && f.tabIndex === -1))) fail('the background page shows')
   else step('the background page runs hidden, with its hello and the runs')
+
+  // ---- Run events (#387): a task of a demo run asks a question, then the run finishes; the starter's
+  // panel hears both as they come, and runs.events gives them again from the start.
+  const working = runDirs[0]
+  const statusOf = (task) => join(working, 'tasks', task, 'status')
+  const runningTasks = readdirSync(join(working, 'tasks')).filter((task) => existsSync(statusOf(task)) && readFileSync(statusOf(task), 'utf8').trim() === 'RUNNING')
+  if (runningTasks.length === 0) fail('the first demo run has no running task')
+  writeFileSync(statusOf(runningTasks[0]), 'NEEDS_INPUT\n')
+  const asked = await starterFrame
+    .waitForFunction((task) => window.runEvents.some((e) => e.event === 'task.needs_you' && e.data.task === task && e.data.which === 'question'), runningTasks[0], { timeout: 30_000 })
+    .then(() => true, () => false)
+  // Every task that is not over passes, the planned ones with no folder yet too: the run finishes.
+  const planned = readFileSync(join(working, 'tasks.tsv'), 'utf8').split('\n').map((line) => line.split('\t')[0]).filter((id) => id && !id.startsWith('#'))
+  for (const task of planned) {
+    if (existsSync(statusOf(task)) && readFileSync(statusOf(task), 'utf8').trim() === 'PASS') continue
+    mkdirSync(join(working, 'tasks', task), { recursive: true })
+    writeFileSync(statusOf(task), 'PASS\n')
+  }
+  const ended = await starterFrame
+    .waitForFunction(() => window.runEvents.some((e) => e.event === 'run.ended' && e.data.outcome === 'finished'), null, { timeout: 30_000 })
+    .then(() => true, () => false)
+  const caught = await starterFrame.evaluate(() => window.catchUp())
+  if (!asked) fail(`the panel did not hear task.needs_you: ${JSON.stringify(await starterFrame.evaluate(() => window.runEvents))}`)
+  else if (!ended) fail(`the panel did not hear run.ended: ${JSON.stringify(await starterFrame.evaluate(() => window.runEvents))}`)
+  else if (!caught.includes('task.needs_you') || !caught.includes('run.ended') || !caught.includes('task.status')) fail(`runs.events: ${caught}`)
+  else step('a panel hears task.needs_you and run.ended for a demo run, and runs.events catches up')
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
   for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
     for (const mode of ['dark', 'light']) {

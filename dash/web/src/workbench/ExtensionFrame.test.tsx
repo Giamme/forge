@@ -203,3 +203,44 @@ describe('an extension’s bridge', () => {
     expect(open).toHaveBeenLastCalledWith('start-run')
   })
 })
+
+describe('the run events', () => {
+  it('reach a frame whose extension may read the runs, each once, and only the stream’s own', async () => {
+    const withRuns = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
+    syncPanels([withRuns])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />)
+    h.event('extensions', { dir: '/x', extensions: [withRuns] })
+    const ended = { seq: 4, event: 'run.ended', at: 1, data: { run: 'r1', outcome: 'finished', goal: 'Ship it' } }
+    // Before the frame connects: a snapshot, then an event it does not get later.
+    h.event('run-events', { last: 3, events: [] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ev1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    h.event('run-events', { last: 4, events: [ended] })
+    h.event('run-events', { last: 4, events: [ended] }) // the same again: once
+    h.event('run-events', { last: 5, events: [{ seq: 5, event: 'not.an.event', at: 1, data: {} }] })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'run.ended')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard.filter((m) => m.method && m.method !== 'run.ended')).toEqual([])
+    expect(heard.find((m) => m.method === 'run.ended')?.params).toEqual(ended)
+    port.close()
+  })
+
+  it('do not reach a frame without runs', async () => {
+    const h = await renderFrame()
+    h.event('run-events', { last: 0, events: [] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ev2' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: unknown[] = []
+    port.onmessage = (event) => heard.push(event.data)
+    h.event('run-events', { last: 1, events: [{ seq: 1, event: 'run.ended', at: 1, data: { run: 'r1' } }] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard).toEqual([])
+    port.close()
+  })
+})

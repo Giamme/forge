@@ -41,3 +41,8 @@ draw(runs)
 list.current = (await forge.selection.get()).run
 await forge.runs.follow()
 window.starterReady = true
+
+// forge's run events, as they come (Contract 5); the e2e pass reads them here.
+window.runEvents = []
+for (const name of ['task.needs_you', 'run.ended']) forge.on(name, (event) => window.runEvents.push(event))
+window.catchUp = async () => (await forge.runs.events({ after: 0 })).events.map((e) => e.event)

@@ -275,6 +275,29 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 			return nil, callError(KindUnavailable, "%v", err)
 		}
 		return map[string]bool{"told": told}, nil
+	case "runs.events":
+		var p struct {
+			After *int64 `json:"after"`
+			Limit int    `json:"limit"`
+		}
+		if err := params(c.Params, &p); err != nil {
+			return nil, err
+		}
+		after := int64(0)
+		if p.After != nil {
+			after = *p.After
+		}
+		if after < 0 || p.Limit < 0 || p.Limit > 200 {
+			return nil, callError(KindInvalid, "runs.events takes {after, limit}: the number of the last event seen (0 for the start) and up to 200")
+		}
+		if m.opts.Events == nil {
+			return nil, callError(KindUnavailable, "the app has no run events here")
+		}
+		answer, err := m.opts.Events(after, p.Limit)
+		if err != nil {
+			return nil, callError(KindUnavailable, "%v", err)
+		}
+		return answer, nil
 	}
 	return nil, callError(KindUnavailable, "%s comes with a later version of the app", def.Name)
 }

@@ -25,6 +25,7 @@ type run struct {
 	key, goal, repo  string
 	verification     string
 	review, approval string
+	branch           string
 	updated          time.Time
 	tasks            []task
 }
@@ -49,6 +50,10 @@ func list(runs ...run) []byte {
 		if r.approval != "" {
 			item["approval"] = r.approval
 		}
+		if r.branch != "" {
+			item["repo_branch"] = r.branch
+		}
+		item["repo_root"] = r.repo
 		if !r.updated.IsZero() {
 			item["updated"] = float64(r.updated.UnixMilli()) / 1000
 		}
@@ -84,6 +89,7 @@ type fixture struct {
 	forge    *forge
 	settings map[string]bool
 	sent     []sent
+	events   []Events // the changes sent on EventsTopic
 	c        *Center
 }
 
@@ -97,8 +103,9 @@ func newFixture(t *testing.T) *fixture {
 // open starts the center, as the app does at launch.
 func (f *fixture) open() string {
 	c, note := Open(Options{Path: f.path, Fetch: f.forge.fetch, Now: f.clock.Now,
-		Setting: func(key string) (bool, bool) { v, ok := f.settings[key]; return v, ok },
-		Publish: func(retained, change any) { f.sent = append(f.sent, sent{retained.(List), change.(List)}) }})
+		Setting:       func(key string) (bool, bool) { v, ok := f.settings[key]; return v, ok },
+		Publish:       func(retained, change any) { f.sent = append(f.sent, sent{retained.(List), change.(List)}) },
+		PublishEvents: func(_, change any) { f.events = append(f.events, change.(Events)) }})
 	f.c = c
 	return note
 }
@@ -488,5 +495,159 @@ func TestAnExtensionsNoteIsToldOncePerKeyAlsoAcrossARestart(t *testing.T) {
 	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "")
 	if got := len(f.c.List().Notes); got != 2 {
 		t.Fatalf("a note of a kind turned off was listed: %d", got)
+	}
+}
+
+// sentEvents is every run event the center sent since the fixture opened.
+func (f *fixture) sentEvents() []Event {
+	var out []Event
+	for _, e := range f.events {
+		out = append(out, e.Events...)
+	}
+	return out
+}
+
+func TestTheBellAndTheRunEventsAgree(t *testing.T) {
+	f := newFixture(t)
+	f.settings["notifications.task-failed"] = true
+	f.forge.live = true // between tasks, so the failing task is not yet an end
+	plan := run{key: "a1", goal: "Paginate the product search", repo: "/src/catalog", approval: "waiting", updated: t0.Add(-time.Minute),
+		tasks: []task{{"t1", "PENDING", ""}, {"t2", "PENDING", ""}, {"t3", "PENDING", ""}}}
+	var notes []Note
+	notes = append(notes, f.look(plan)...)
+	steps := [][]task{
+		{{"t1", "RUNNING", ""}, {"t2", "PENDING", ""}, {"t3", "PENDING", ""}},
+		{{"t1", "NEEDS_INPUT", ""}, {"t2", "RUNNING", ""}, {"t3", "PENDING", ""}},
+		{{"t1", "RUNNING", ""}, {"t2", "FAIL", ""}, {"t3", "EXTERNAL", ""}},
+		{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}},
+	}
+	for i, tasks := range steps {
+		r := run{key: "a1", goal: plan.goal, repo: plan.repo, branch: "main", tasks: tasks}
+		if i == len(steps)-1 {
+			r.verification, r.review = "FAIL", "PASS"
+		}
+		notes = append(notes, f.look(r)...)
+	}
+	// The bell, oldest first, as the stream has it.
+	byName := map[string]string{PlanReady: EventPlanReady, NeedsYou: EventNeedsYou, TaskFailed: EventTaskFailed,
+		Verification: EventVerification, Review: EventReview, RunEnded: EventRunEnded}
+	var bell, stream []string
+	seen := map[string]bool{}
+	for _, n := range notes {
+		seen[byName[n.Kind]+" "+n.Run+" "+n.Task] = true
+	}
+	for k := range seen {
+		bell = append(bell, k)
+	}
+	all := f.sentEvents()
+	var statuses []string
+	for _, e := range all {
+		task, _ := e.Data["task"].(string)
+		if e.Data["run"] != "a1" || e.Data["project"] != "/src/catalog" {
+			t.Fatalf("an event names its run and project: %+v", e)
+		}
+		if e.Name == EventTaskStatus {
+			statuses = append(statuses, task+" "+e.Data["before"].(string)+">"+e.Data["status"].(string))
+			continue
+		}
+		stream = append(stream, e.Name+" "+e.Data["run"].(string)+" "+task)
+	}
+	sortStrings(bell)
+	sortStrings(stream)
+	if strings.Join(bell, "|") != strings.Join(stream, "|") || len(bell) != 7 {
+		t.Fatalf("the bell %v, the stream %v", bell, stream)
+	}
+	if want := "t1 PENDING>RUNNING|t1 RUNNING>NEEDS_INPUT|t2 PENDING>RUNNING|t1 NEEDS_INPUT>RUNNING|t2 RUNNING>FAIL|t3 PENDING>EXTERNAL|" +
+		"t1 RUNNING>MERGED|t2 FAIL>MERGED|t3 EXTERNAL>MERGED"; strings.Join(statuses, "|") != want {
+		t.Fatalf("task.status: %s", strings.Join(statuses, "|"))
+	}
+	for i, e := range all {
+		if e.Seq != int64(i+1) {
+			t.Fatalf("numbered one by one: %+v", all)
+		}
+		switch e.Name {
+		case EventRunEnded:
+			if e.Data["outcome"] != "finished" || e.Data["branch"] != "main" || e.Data["goal"] != "Paginate the product search" {
+				t.Fatalf("%+v", e)
+			}
+		case EventNeedsYou:
+			if which := e.Data["which"]; (e.Data["task"] == "t1" && which != "question") || (e.Data["task"] == "t3" && which != "person") {
+				t.Fatalf("%+v", e)
+			}
+		case EventPlanReady:
+			if e.Data["tasks"] != 3 {
+				t.Fatalf("%+v", e)
+			}
+		case EventReview:
+			if e.Data["verdict"] != "PASS" {
+				t.Fatalf("%+v", e)
+			}
+		}
+	}
+}
+
+func TestRunEventsIgnoreTheSwitchesAndAreKeptAcrossARestart(t *testing.T) {
+	f := newFixture(t)
+	for _, k := range Kinds {
+		f.settings[SettingPrefix+k.ID] = false
+	}
+	f.look(working("a1", task{"t1", "RUNNING", ""}))
+	if notes := f.look(working("a1", task{"t1", "MERGED", ""})); len(notes) != 0 {
+		t.Fatalf("the bell is off: %+v", notes)
+	}
+	got := f.c.Events(0, 0)
+	if len(got.Events) != 2 || got.Last != 2 || got.Events[0].Name != EventTaskStatus || got.Events[1].Name != EventRunEnded || got.Gap {
+		t.Fatalf("the stream is not: %+v", got)
+	}
+	if len(f.events) == 0 || f.events[len(f.events)-1].Last != 2 {
+		t.Fatalf("sent: %+v", f.events)
+	}
+	// A restart keeps them, and the numbers go on.
+	f.open()
+	f.c.Publish()
+	if last := f.events[len(f.events)-1]; last.Last != 2 || len(last.Events) != 0 {
+		t.Fatalf("a page that subscribes learns the newest number, and no event again: %+v", last)
+	}
+	f.look(working("b2", task{"t1", "RUNNING", ""}))
+	f.look(working("b2", task{"t1", "FAIL", ""}))
+	if got := f.c.Events(2, 0); len(got.Events) != 3 || got.Events[0].Seq != 3 || got.Events[2].Name != EventRunEnded || got.Last != 5 {
+		t.Fatalf("after 2: %+v", got)
+	}
+	if got := f.c.Events(0, 1); len(got.Events) != 1 || got.Events[0].Seq != 1 {
+		t.Fatalf("a page of one: %+v", got)
+	}
+	// Only the newest are kept: a page that comes back too late is told it missed some.
+	f.c.mu.Lock()
+	f.c.state.Events = f.c.state.Events[2:]
+	f.c.mu.Unlock()
+	if got := f.c.Events(0, 0); !got.Gap || len(got.Events) != 3 {
+		t.Fatalf("a gap: %+v", got)
+	}
+	if got := f.c.Events(2, 0); got.Gap {
+		t.Fatalf("no gap after 2: %+v", got)
+	}
+}
+
+func TestOnlyTheNewestRunEventsAreKept(t *testing.T) {
+	f := newFixture(t)
+	f.c.mu.Lock()
+	events := make([]Event, MaxEvents+5)
+	for i := range events {
+		events[i] = Event{Name: EventTaskStatus, Data: map[string]any{}}
+	}
+	f.c.record(events)
+	kept := len(f.c.state.Events)
+	first := f.c.state.Events[0].Seq
+	f.c.mu.Unlock()
+	if kept != MaxEvents || first != 6 {
+		t.Fatalf("kept %d from %d", kept, first)
+	}
+}
+
+func sortStrings(list []string) {
+	for i := 1; i < len(list); i++ {
+		for j := i; j > 0 && list[j] < list[j-1]; j-- {
+			list[j], list[j-1] = list[j-1], list[j]
+		}
 	}
 }

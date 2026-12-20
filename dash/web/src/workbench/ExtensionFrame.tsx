@@ -12,17 +12,20 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { FRAME_SANDBOX, helloFor, readyNonce } from '@/lib/bridge'
-import type { ErrorKind } from '@/lib/bridge-api'
+import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, BridgeHost, type BrokerAnswer } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions, type Extension } from '@/lib/extensions'
-import { useForgeData } from '@/lib/live'
+import { useForgeData, useSocket } from '@/lib/live'
 import { usePrefsStore } from '@/lib/prefs'
 import { usePickedProject, useProjects } from '@/lib/projects'
 import { useCommands } from './context'
 import { BACKGROUND, frameMethods, helloParams, type FrameEnv, type FrameProject } from './extension-methods'
 import type { ExtensionPanelDef } from './registry'
+
+// RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
+const RUN_EVENTS_TOPIC = 'run-events'
 
 // The frames open now, per extension: its status item goes when the last one closes.
 const openFrames = new Map<string, number>()
@@ -215,6 +218,38 @@ function useFrameElement(src: string) {
   return { frame, frameNow, reload }
 }
 
+// RunEvent is one event of the run-events stream (Contract 5), as frames get it.
+export interface RunEvent {
+  seq: number
+  event: string
+  at: number
+  data: Record<string, unknown>
+}
+
+// useRunEvents hands a frame whose extension may read the runs each run event as it comes: the same
+// stream as the bell, numbered, so a page that was not open catches up with runs.events. What came
+// before the frame opened is not sent again.
+function useRunEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
+  const socket = useSocket()
+  useEffect(() => {
+    let seen: number | null = null
+    return socket.subscribe(RUN_EVENTS_TOPIC, (message) => {
+      const { last, events } = (message ?? {}) as { last?: number; events?: RunEvent[] }
+      if (seen === null) {
+        seen = typeof last === 'number' ? last : 0
+        return
+      }
+      const runs = !!latest.current.entry?.manifest?.permissions?.runs
+      for (const e of Array.isArray(events) ? events : []) {
+        if (typeof e?.seq !== 'number' || e.seq <= seen || !RUN_EVENTS.has(e.event)) continue
+        seen = e.seq
+        if (runs) connection.current?.host.emit(e.event, e)
+      }
+      if (typeof last === 'number' && last > seen) seen = last
+    })
+  }, [socket, connection, latest])
+}
+
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the focus is in the frame, not somewhere else in the app.
 function clickedIn(element: HTMLIFrameElement): boolean {
@@ -274,6 +309,7 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
 
   const { connection, listen } = useHello(frameNow, key, env, latest, clickedIn, location)
   useFrameEvents(connection, entry, reload)
+  useRunEvents(connection, latest)
 
   useEffect(() => {
     const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
@@ -328,6 +364,7 @@ function BackgroundFrame({ entry }: { entry: Extension }) {
   )
   const { connection, listen } = useHello(frameNow, key, env, latest, never, 'background')
   useFrameEvents(connection, entry, reload)
+  useRunEvents(connection, latest)
   return (
     <iframe
       ref={frame}
