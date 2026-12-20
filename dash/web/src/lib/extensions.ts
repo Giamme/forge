@@ -93,6 +93,7 @@ export interface Asks {
   actions?: Record<string, ManifestAction> | null
   secrets?: Record<string, ManifestSecret> | null
   on?: ManifestTrigger[] | null
+  tools?: Record<string, ManifestTool> | null
   paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
 }
 
@@ -111,6 +112,15 @@ export interface Manifest {
   secrets?: Record<string, ManifestSecret>
   settings?: Record<string, ManifestSetting>
   on?: ManifestTrigger[]
+  tools?: Record<string, ManifestTool>
+}
+
+// ManifestTool is an action the extension offers an AI in a harness session (X26).
+export interface ManifestTool {
+  action: string
+  title?: string
+  description: string
+  fields?: Record<string, string>
 }
 
 export interface Extension {

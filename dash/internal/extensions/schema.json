@@ -156,6 +156,29 @@
         }
       }
     },
+    "tools": {
+      "description": "Tools an AI may call from a harness session (forge dash mcp, forge dash ext call). Each runs one of the extension's actions under the same permissions; one that changes something asks the user first, in the app.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "description"],
+        "properties": {
+          "action": { "description": "An action of this extension.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "title": { "description": "Its name for people, as the app shows it.", "type": "string", "minLength": 1, "maxLength": 80 },
+          "description": { "description": "What it does and when to use it, for the AI.", "type": "string", "minLength": 1, "maxLength": 1024 },
+          "fields": {
+            "description": "What each of the action's fields means, for the AI.",
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+            "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 512 }
+          }
+        }
+      }
+    },
     "background": { "description": "One hidden page, for watching and notifications.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.html$", "maxLength": 200 },
     "skills": { "description": "Skill folders, offered for install through forge's skills commands.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
   }

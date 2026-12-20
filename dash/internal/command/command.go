@@ -163,6 +163,8 @@ type State struct {
 	Extension string `json:"extension,omitempty"`
 	// Trigger is the run event whose trigger asked for it ("run.ended #12"), for an extension's action.
 	Trigger string `json:"trigger,omitempty"`
+	// Tool is the extension's tool an AI called that asked for it (an extension's action), by its name.
+	Tool string `json:"tool,omitempty"`
 	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
 	// ended well.
 	Plan string `json:"plan,omitempty"`
@@ -225,6 +227,7 @@ type command struct {
 	harness string
 	// An extension's action: its id, its folder ("" for an empty one, made as it starts) and environment,
 	// and whether its key is the red one.
+	tool      string // the extension's tool an AI called that asked for it
 	extension string
 	trigger   string // the run event whose trigger asked for it
 	dir       string
@@ -777,6 +780,7 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
 			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
 			Trigger: c.trigger,
+			Tool:    c.tool,
 		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
 	}
@@ -884,6 +888,7 @@ func (c *command) snapshot(readOnly bool) State {
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
 		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits, Extension: c.extension,
 		Trigger: c.trigger,
+		Tool:    c.tool,
 	}
 	for _, s := range c.steps {
 		state.Steps = append(state.Steps, s.line)

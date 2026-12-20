@@ -62,6 +62,12 @@ commands:
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, and its consent
+  ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
+  ext call TOOL [FIELD=VALUE…]
+                     call a tool through the running app (a VALUE of - is read from the standard
+                     input; --fields JSON; --project DIR): a read answers what it printed; a change
+                     waits until you confirm its exact line in the app (exit 4 when you decline or it
+                     is refused, 1 when its program fails)
   ext dir            print the extensions folder
   ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
                      JSON text
@@ -74,6 +80,9 @@ commands:
                      browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
                      --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
   board schema       print the schemas of board.json and comments.json as one JSON text
+  mcp                serve the extensions' tools to a harness session over MCP, on the standard input
+                     and output (--project DIR, else the folder it starts in): claude mcp add
+                     forge-dash -- forge dash mcp
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
@@ -163,6 +172,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return ext(context.Background(), args[1:], stdout, stderr)
 	case "board":
 		return board(context.Background(), args[1:], stdout, stderr)
+	case "mcp":
+		return mcpMain(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "forge dash: unknown command: %s\n\n%s", args[0], usage)
 	return launcher.ExitUsage

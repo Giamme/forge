@@ -76,6 +76,8 @@ type extensionRequest struct {
 	Fields    json.RawMessage `json:"fields"`
 	// Trigger names the run event whose trigger offered it ("run.ended #12"), for the dialog and the log.
 	Trigger string `json:"trigger,omitempty"`
+	// Tool names the extension's tool an AI called (X26), for the dialog and the log.
+	Tool string `json:"tool,omitempty"`
 }
 
 func extensionKind(body []byte) bool {
@@ -109,6 +111,7 @@ func (r *Runner) prepareExtension(body []byte) (State, error) {
 	c := &command{
 		kind: ExtensionKind, argv: act.Argv, line: Line(act.Shown), timeout: timeout, state: Prepared,
 		dir: act.Dir, env: act.Env, extension: act.Extension, danger: act.Destructive, trigger: oneLine(req.Trigger, 80),
+		tool: oneLine(req.Tool, 80),
 	}
 	c.copy = c.line
 	if act.Stdin != nil {

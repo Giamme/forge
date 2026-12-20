@@ -669,7 +669,10 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			Secrets     map[string]Secret `json:"secrets"`
 			On          []Trigger         `json:"on"`
 			Paths       map[string]string `json:"paths,omitempty"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs})
+			// Tools are what it offers AIs: new ones ask again. Left out when there are none, so the
+			// extensions accepted before tools existed keep their consent.
+			Tools map[string]Tool `json:"tools,omitempty"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools})
 		for _, p := range manifest.Permissions.Programs {
 			if !KnowsVerbs(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)

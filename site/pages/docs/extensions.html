@@ -42,4 +42,9 @@ forge dash ext update                  <span class="c"># a newer commit, when yo
 <h2>Run events, controls and triggers</h2>
 <p>A page hears forge's run events as they happen. With <code>"runs": "control"</code> it may ask for forge's own control commands, each through the confirm dialog. A manifest's <code>on</code> runs an action when an event happens; a change only puts a note in the bell, unless you turn on <strong>Run without asking</strong> for that trigger in that project.</p>
 
+<h2>Tools for your AI</h2>
+<pre>claude mcp add forge-dash -- forge dash mcp   <span class="c"># the extensions' tools, for a harness session</span>
+forge dash ext call tagger__tag name=v1.2.0 commit=4f2a9c1</pre>
+<p>An extension may offer some of its actions to the AI in a harness session as tools. A read answers at once; a change opens the confirm dialog in the app with its exact line, and the AI waits for your answer.</p>
+
 <p>The manifest's fields, the bridge's methods and events, the kit's elements and every command are in <a href="https://github.com/Giamme/forge/blob/main/docs/extensions.md">the extensions guide and reference</a>.</p>

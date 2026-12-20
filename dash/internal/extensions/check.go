@@ -79,6 +79,7 @@ type Manifest struct {
 	Secrets     map[string]Secret  `json:"secrets,omitempty"`
 	Settings    map[string]Setting `json:"settings,omitempty"`
 	On          []Trigger          `json:"on,omitempty"`
+	Tools       map[string]Tool    `json:"tools,omitempty"`
 	Background  string             `json:"background,omitempty"`
 	Skills      []string           `json:"skills,omitempty"`
 }
@@ -459,6 +460,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		}
 	}
 	triggerProblems(m, add)
+	toolProblems(m, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}

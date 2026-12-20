@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -107,6 +108,14 @@ func request(method string, state *State, path string) (*http.Response, error) {
 // goes as JSON, and a JSON answer is decoded into into (when not nil). It returns the status code.
 // `forge dash ext` uses it, so the app that keeps the consent file in memory is the one that changes it.
 func Request(state *State, method, path string, body, into any) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return RequestContext(ctx, state, method, path, body, into)
+}
+
+// RequestContext is Request bounded by ctx alone, for a call that waits for the user (an AI's tool
+// call that changes something waits for the confirm dialog).
+func RequestContext(ctx context.Context, state *State, method, path string, body, into any) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -115,7 +124,7 @@ func Request(state *State, method, path string, body, into any) (int, error) {
 		}
 		reader = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, "http://127.0.0.1:"+strconv.Itoa(state.Port)+path, reader)
+	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:"+strconv.Itoa(state.Port)+path, reader)
 	if err != nil {
 		return 0, err
 	}
@@ -123,7 +132,7 @@ func Request(state *State, method, path string, body, into any) (int, error) {
 	if reader != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	response, err := (&http.Client{Timeout: 30 * time.Second, Transport: client.Transport}).Do(req)
+	response, err := (&http.Client{Transport: client.Transport}).Do(req)
 	if err != nil {
 		return 0, err
 	}

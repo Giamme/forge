@@ -32,5 +32,13 @@
       "cwd": "project"
     }
   },
+  "tools": {
+    "tags": { "action": "tags", "description": "List the project's tags, newest first." },
+    "tag": {
+      "action": "tag",
+      "description": "Tag a commit of the project with a version. The person confirms the exact git line in the app first.",
+      "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash, 7 to 40 hex digits" }
+    }
+  },
   "permissions": { "runs": "read", "programs": ["git"] }
 }

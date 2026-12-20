@@ -27,6 +27,8 @@ type Entry struct {
 	// Trigger is the run event whose trigger ran it ("run.ended #12"), for an extension's action that
 	// ran because of an event (manifest on), asked for or not.
 	Trigger string `json:"trigger,omitempty"`
+	// Tool is the extension's tool an AI called that ran it, by its name.
+	Tool string `json:"tool,omitempty"`
 }
 
 const (

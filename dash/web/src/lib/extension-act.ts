@@ -30,6 +30,45 @@ export function askAction(ask: AskFunction, a: ActAsk) {
   })
 }
 
+// ToolAskMessage is an AI's call of an extension's tool that changes something (X26): the server sends it
+// to the page that runs the background pages, which asks the user, and answers the call with the
+// command the user confirmed ('' when they did not).
+export interface ToolAskMessage {
+  id: string
+  key: string // the extension's key
+  extension: string // its name
+  tool: string // the tool's name, as the AI called it
+  title: string
+  project: string
+  action: string
+  action_title: string
+  destructive?: boolean
+  fields: Record<string, unknown>
+  line: string
+}
+
+// toolAskOf reads a message of the tool-ask topic; null when it is not one.
+export function toolAskOf(message: unknown): ToolAskMessage | null {
+  const m = message as Partial<ToolAskMessage> | null
+  if (!m || typeof m !== 'object') return null
+  const strings = ['id', 'key', 'extension', 'tool', 'action', 'action_title'] as const
+  if (strings.some((k) => typeof m[k] !== 'string' || !m[k])) return null
+  if (typeof m.project !== 'string' || !m.fields || typeof m.fields !== 'object' || Array.isArray(m.fields)) return null
+  return m as ToolAskMessage
+}
+
+// askTool asks the user for an AI's tool call, with the same dialog and line as the extension's own act.
+export function askTool(ask: AskFunction, m: ToolAskMessage, answer: (command: string) => void) {
+  ask({
+    title: `${m.action_title}?`,
+    text: `Your AI asks to run this through ${m.extension}'s tool ${m.tool}${m.project ? ', in its project' : ''}, and waits for your answer. Nothing runs until you confirm.`,
+    action: 'Run',
+    destructive: !!m.destructive,
+    request: { kind: 'extension.act', extension: m.key, project: m.project, action: m.action, fields: m.fields, tool: m.tool },
+    onEnd: (state) => answer(state?.id ?? ''),
+  })
+}
+
 export interface ControlAsk {
   key: string // the extension's key
   extension: string // its name

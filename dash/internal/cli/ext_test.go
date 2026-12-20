@@ -309,7 +309,7 @@ func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, verb := range regexp.MustCompile("forge dash ext ([a-z]+)").FindAllStringSubmatch(string(text), -1) {
-		if !strings.Contains("new check dev add list rm enable disable dir schema", verb[1]) {
+		if !strings.Contains("new check dev add list rm enable disable dir schema tools call", verb[1]) {
 			t.Errorf("the skill names ext %s", verb[1])
 		}
 	}

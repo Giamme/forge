@@ -122,6 +122,7 @@ type Server struct {
 	mux    *http.ServeMux
 	static http.Handler
 	probes atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
+	tools  toolAsks     // tools' changes waiting for the user (tools.go)
 }
 
 // New builds the server's handler tree.
@@ -167,6 +168,9 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
 		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
+		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
+		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
+		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it

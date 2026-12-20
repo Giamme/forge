@@ -41,6 +41,18 @@ describe('the consent card', () => {
     ])
   })
 
+  it('names each tool an AI may call, and whether it asks first', () => {
+    const lines = cardLines({
+      permissions: { programs: ['git'] },
+      actions: { list: { title: 'List the tags', run: ['git', 'tag', '--list'] }, tag: { title: 'Tag a commit', run: ['git', 'tag', '{name}'], changes: true } },
+      tools: { tags: { action: 'list', description: 'x' }, tag: { action: 'tag', title: 'Tag HEAD', description: 'y' } },
+    }).filter((l) => l.kind === 'tool')
+    expect(lines.map((l) => [l.text, l.code])).toEqual([
+      ['Your AI may call Tag HEAD (it asks you first, as the extension does)', 'tag'],
+      ['Your AI may call List the tags (it runs at once)', 'tags'],
+    ])
+  })
+
   it('is empty for an extension that asks for nothing', () => {
     expect(cardLines({ permissions: {}, actions: null, secrets: null, on: null })).toEqual([])
     expect(cardLines(undefined)).toEqual([])

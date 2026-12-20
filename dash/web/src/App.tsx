@@ -24,6 +24,7 @@ import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
 import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { heldByDialog, match } from '@/workbench/keys'
@@ -180,6 +181,7 @@ function LoadedDesk() {
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
       <ExtensionPrompts />
+      {blocker ? null : <ToolAsks />}
     </WorkbenchProvider>
   )
 }

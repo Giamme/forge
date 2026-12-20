@@ -114,6 +114,27 @@ func (h *Hub) PublishStream(topic string, retained, change any) {
 	}
 }
 
+// SendRunner sends data on topic to the page that runs the background pages, when it is subscribed to
+// topic, and to no other page; nothing is kept for pages to come. It says whether a page got it.
+func (h *Hub) SendRunner(topic string, data any) bool {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return false
+	}
+	message, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: raw})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := h.runner
+	if c == nil || !c.topics[topic] {
+		return false
+	}
+	if _, still := h.clients[c]; !still {
+		return false
+	}
+	h.enqueue(c, message)
+	return true
+}
+
 // Forget drops a topic's retained event: the next page to subscribe waits for a fresh one.
 func (h *Hub) Forget(topic string) {
 	h.mu.Lock()

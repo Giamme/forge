@@ -682,18 +682,21 @@ try {
   await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
   const startAsk = page.getByRole('alertdialog')
   const startLine = startAsk.getByText('gh workflow run 102 --ref main --json')
-  if (!(await startLine.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
-    // Say what the page and the broker saw, then try the click once more, told as a step.
+  // A slow machine (macOS in CI) can take a while: the act waits in the kit's queue behind the CI
+  // pages' own reads of gh. A second click would only ask twice.
+  const started = Date.now()
+  if (!(await startLine.waitFor({ timeout: 40_000 }).then(() => true, () => false))) {
     const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')?.runtime ?? []
-    const said = await workflowsFrame.evaluate(() => document.body.innerText.slice(0, 400)).catch(() => '')
-    step(`the workflow's Start… showed no dialog; refusals ${JSON.stringify(runtime.slice(0, 3))}; the frame says ${JSON.stringify(said)}; clicking again`)
-    await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
-    await startLine.waitFor({ timeout: 10_000 })
+    const ref = await workflowsFrame.locator('#ref').inputValue().catch(() => '?')
+    const toasts = await page.locator('[data-sonner-toast]').allInnerTexts().catch(() => [])
+    throw new Error(`the workflow's Start… showed no dialog in 40 s; ref ${JSON.stringify(ref)}; refusals ${JSON.stringify(runtime.slice(0, 3))}; toasts ${JSON.stringify(toasts)}`)
   }
+  const waited = Date.now() - started
+  if (waited > 5_000) step(`the workflow's dialog came after ${Math.round(waited / 1000)} s`)
   if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start-confirm.png') })
   await startAsk.getByRole('button', { name: 'Run' }).click()
   const wantStart = 'workflow run 102 --ref main --json <<< {"version":"1.2.0","channel":"beta","dry_run":"true"}'
-  for (let i = 0; i < 50 && !ghCalls().includes(wantStart); i++) await page.waitForTimeout(100)
+  for (let i = 0; i < 200 && !ghCalls().includes(wantStart); i++) await page.waitForTimeout(100)
   await startAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
   if (!ghCalls().includes(wantStart)) fail(`the workflow start: ${ghCalls().split('\n').filter((l) => l.startsWith('workflow')).join(' | ')}`)
   else step('a workflow starts with its inputs once confirmed, its gh line and inputs shown first')
@@ -742,6 +745,36 @@ try {
     if (!tagged || git('tag', '--list').stdout.trim() !== 'v1.0.0') fail(`the Tagger example: tags ${git('tag', '--list').stdout}`)
     else step('the skill\'s changing example tags a commit once the person confirms the exact line')
     if (shots) await page.screenshot({ path: join(shots, 'skill-example-tagger.png') })
+
+    // Its tools, as an AI in a harness session calls them (X26): forge dash mcp lists them; a call of the
+    // changing one waits for the same dialog, and runs once the person confirms.
+    const mcpLines = [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    ].map((m) => JSON.stringify(m)).join('\n') + '\n'
+    const served = spawnSync(bin, ['mcp', '--project', projectDir], { env, input: mcpLines, encoding: 'utf8', timeout: 30_000 })
+    const listedTools = served.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((m) => m.id === 2)?.result?.tools?.map((t) => t.name) ?? []
+    if (!listedTools.includes('tagger__tag') || !listedTools.includes('tagger__tags')) fail(`forge dash mcp listed ${JSON.stringify(listedTools)}: ${served.stderr}`)
+    else step(`forge dash mcp lists the extensions' tools to a harness: ${listedTools.join(', ')}`)
+    const caller = spawn(bin, ['ext', 'call', 'tagger__tag', 'name=v1.1.0', `commit=${head}`, '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let called = ''
+    caller.stdout.on('data', (chunk) => (called += chunk))
+    const callerEnded = new Promise((done) => caller.on('close', (code) => done(code)))
+    const toolAsk = page.getByRole('alertdialog').filter({ hasText: 'Your AI asks' })
+    const askedTool = await toolAsk.getByText(`git tag v1.1.0 ${head}`).waitFor({ timeout: 15_000 }).then(() => true, () => false)
+    if (!askedTool) {
+      fail('an AI\'s call of a changing tool did not ask in the app')
+      caller.kill()
+    } else {
+      if (shots) await page.screenshot({ path: join(shots, 'tool-confirm.png') })
+      await toolAsk.getByRole('button', { name: 'Run' }).click()
+      await toolAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+    }
+    const callerCode = await Promise.race([callerEnded, new Promise((done) => setTimeout(() => done('timeout'), 20_000))])
+    const answered = (() => { try { return JSON.parse(called) } catch { return {} } })()
+    if (callerCode !== 0 || answered.result?.code !== 0 || !git('tag', '--list').stdout.includes('v1.1.0')) {
+      fail(`the AI's tool call: exit ${callerCode}, ${called.slice(0, 300)}, tags ${git('tag', '--list').stdout}`)
+    } else step('an AI\'s call of a changing tool shows its exact line in the app, and runs once the person confirms')
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
   // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture

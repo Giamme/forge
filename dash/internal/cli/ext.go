@@ -33,7 +33,7 @@ var devEvery = 500 * time.Millisecond
 // None of them allows an extension: that is the card in the app, which a person accepts.
 func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageError(stderr, "ext needs new, check, dev, add, update, index, list, rm, enable, disable, dir or schema")
+		return usageError(stderr, "ext needs new, check, dev, add, update, index, list, rm, enable, disable, tools, call, dir or schema")
 	}
 	verb := args[0]
 	takes := map[string]bool{}
@@ -53,6 +53,11 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		booleans["refresh"] = true
 	case "check":
 		booleans["live"] = true
+	case "tools":
+		takes["project"] = true
+	case "call":
+		takes["project"] = true
+		takes["fields"] = true
 	}
 	flags, positional, err := options(args[1:], takes, booleans)
 	if err != nil {
@@ -134,6 +139,16 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return launcher.ExitUsage
 		}
 		return c.dev(ctx, positional[0])
+	case "tools":
+		if !want(0, "no argument") {
+			return launcher.ExitUsage
+		}
+		return c.tools(ctx, flags["project"])
+	case "call":
+		if len(positional) == 0 {
+			return usageError(stderr, "ext call needs a tool: its name as ext tools lists it")
+		}
+		return c.call(ctx, positional[0], positional[1:], flags["fields"], flags["project"], os.Stdin)
 	}
 	return usageError(stderr, "unknown ext command: %s", verb)
 }

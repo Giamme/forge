@@ -14,6 +14,7 @@ no package to install and no server to run.
 - [Install and update](#install-and-update)
 - [Actions, network, files and secrets](#actions-network-files-and-secrets)
 - [Run events, controls and triggers](#run-events-controls-and-triggers)
+- [Tools for your AI](#tools-for-your-ai)
 - [The kit](#the-kit)
 - [Design boards](#design-boards)
 - [Commands](#commands)
@@ -155,6 +156,35 @@ handed to the extension's pages.
   turn it on, and off again when its command line changes. At most 10 firings an hour per extension;
   an event older than 10 minutes is listed as missed.
 
+## Tools for your AI
+
+An extension may offer some of its actions to the AI in a harness session, as tools:
+
+```json
+"tools": {
+  "tag": { "action": "tag", "description": "Tag a commit with a version.",
+           "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash" } }
+}
+```
+
+```bash
+claude mcp add forge-dash -- forge dash mcp     # once: the harness starts it in the project it works in
+forge dash ext tools                            # what the extensions that are on offer here
+forge dash ext call tagger__tag name=v1.2.0 commit=4f2a9c1
+```
+
+`forge dash mcp` is an MCP server on the standard input and output (protocol 2026-07-28, and the
+versions before it). It holds nothing itself: each call goes to the running app, which checks it
+against the manifest and the card you accepted, as it checks a panel's call. A tool is named
+`<extension id>__<tool>`; its description tells the AI the exact command line it runs.
+
+- A tool that reads runs at once, and is in the command log with its name.
+- A tool that changes something opens the confirm dialog in the app, with its exact line and "Your AI
+  asks", and the call waits for your answer. Nothing runs until you confirm; the AI is told when you
+  decline. Read-only mode refuses it before anything is shown. With no window of the app open, the
+  AI is told to ask you to open one.
+- What an extension offers AIs is on its card: a new tool turns it off until you accept the card again.
+
 ## The kit
 
 Every page can load the app's kit from `~kit/`:
@@ -206,6 +236,9 @@ nothing is sent over it.
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
 | `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project |
+| `forge dash ext call TOOL [FIELD=VALUE…]` | Calls a tool through the running app; a change waits for your confirm (exit 4 when declined or refused) |
+| `forge dash mcp [--project DIR]` | The tools as an MCP server, for a harness |
 | `forge dash ext schema` | The schema, the bridge's methods and the kit's elements, as JSON |
 | `forge dash board new\|check\|shot\|schema` | Design boards |
 
@@ -290,6 +323,12 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `on[].title` | string | yes | not empty; at most 80 characters | What the bell says when it offers the action. |
 | `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
 | `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
+| `tools` | object |  | at most 16 | Tools an AI may call from a harness session (forge dash mcp, forge dash ext call). Each runs one of the extension's actions under the same permissions; one that changes something asks the user first, in the app. |
+| `tools.{name}` | object |  |  |  |
+| `tools.{name}.action` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
+| `tools.{name}.description` | string | yes | not empty; at most 1024 characters | What it does and when to use it, for the AI. |
+| `tools.{name}.fields` | object |  | at most 16 | What each of the action's fields means, for the AI. |
+| `tools.{name}.title` | string |  | not empty; at most 80 characters | Its name for people, as the app shows it. |
 
 ### The bridge's methods
 

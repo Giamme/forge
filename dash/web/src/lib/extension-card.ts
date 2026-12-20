@@ -3,7 +3,7 @@
 // since it was allowed, the lines say what is new and what it no longer asks for.
 import type { Asks, ManifestAction } from './extensions'
 
-export type CardKind = 'runs' | 'control' | 'notify' | 'terminal' | 'program' | 'host' | 'folder' | 'action' | 'secret' | 'trigger'
+export type CardKind = 'runs' | 'control' | 'notify' | 'terminal' | 'program' | 'host' | 'folder' | 'action' | 'secret' | 'trigger' | 'tool'
 
 export interface CardLine {
   key: string // the same thing asked again has the same key, so a difference can be told
@@ -93,6 +93,13 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
       .map(([k, v]) => `${k} is ${v}`)
       .join(' and ')
     lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `When ${t.event}${when ? ` and ${when}` : ''}: ${t.title}`, code: t.act })
+  }
+  // Tools (X26): an AI in a harness session may call these actions; a change still asks you first.
+  for (const [name, tool] of Object.entries(asks?.tools ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const action = asks?.actions?.[tool.action]
+    const title = tool.title ?? action?.title ?? tool.action
+    const how = action?.changes ? 'it asks you first, as the extension does' : 'it runs at once'
+    lines.push({ key: `tool:${name}:${tool.action}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, code: name })
   }
   return lines
 }

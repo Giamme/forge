@@ -96,6 +96,27 @@ the person reads what the extension may do and decides.
 8. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
    to open the Extensions panel, read its card, and accept it. Stop `ext dev` first.
 
+## Tools for an AI
+
+An extension may offer some of its actions as tools, which an AI in a harness session calls through
+`forge dash mcp` (an MCP server: `claude mcp add forge-dash -- forge dash mcp`) or
+`forge dash ext call TOOL FIELD=VALUE…`. Add a `tools` object to the manifest:
+
+```json
+"tools": {
+  "tag": { "action": "tag", "description": "Tag a commit with a version.",
+           "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash" } }
+}
+```
+
+- A tool names one of the extension's actions. The action's permissions, patterns and limits hold.
+- Write `description` for the AI: what it does and when to use it. Describe every field.
+- A tool whose action changes something asks the person first, in the app, with the exact line.
+  Read-only mode refuses it. The AI is told when the person declines.
+- The AI calls it as `<extension id>__<tool>`, for example `tagger__tag`. `forge dash ext tools`
+  lists them.
+- Tools are on the card: adding one turns the extension off until the person accepts the card again.
+
 ## Hard rules
 
 - Never ask for a shell or an interpreter as a program (sh, bash, zsh, cmd, powershell, python,
@@ -116,7 +137,8 @@ Both pass `forge dash ext check` with no problem and no warning. Read them befor
 - [examples/tagger](examples/tagger) has one action that changes something. A panel lists recent
   commits and tags. Its `tag` action (`git tag {name} {commit}`, `changes: true`) has a version
   field held to `^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$` and a commit field held to a hash. The app
-  shows the exact command before it runs. The page handles `cancelled` and read-only mode.
+  shows the exact command before it runs. The page handles `cancelled` and read-only mode. It also
+  offers `tags` and `tag` as tools for an AI.
 
 ## Commands
 
@@ -128,3 +150,4 @@ Both pass `forge dash ext check` with no problem and no warning. Read them befor
 | `forge dash ext dev DIR` | loads the folder in the running app, and reloads on every save, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
+| `forge dash ext tools`, `ext call TOOL FIELD=VALUE…` | the tools the extensions that are on offer, and a call of one |
