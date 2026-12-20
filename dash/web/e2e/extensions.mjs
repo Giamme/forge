@@ -3,7 +3,9 @@
 // app's routes, the data server's, the websocket, its parent, the top window, a new window, a form post,
 // storage, other sites. Each must fail, while its own files and its hello on its own port work. Then the
 // panel floats and moves, and the frame must not reload; it pops out, and the page there must get its
-// hello again.
+// hello again. Then the starter (#363), a panel written by hand with the kit: it lists the demo runs in
+// each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
+// gallery passes axe in a frame, where Ctrl K still opens the app's palette.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -13,9 +15,11 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, ex
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 
 const windows = process.platform === 'win32'
+const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
@@ -34,7 +38,7 @@ if (!existsSync(bin)) {
 
 // A machine of its own, with the hostile extension in the extensions folder.
 const box = realpathSync(mkdtempSync(join(tmpdir(), 'forge-dash-ext-')))
-const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache'].map((name) => [name, join(box, name)]))
+const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache', 'runs'].map((name) => [name, join(box, name)]))
 for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true })
 const env = {
   ...process.env,
@@ -44,6 +48,7 @@ const env = {
   XDG_STATE_HOME: dirs.state,
   XDG_DATA_HOME: dirs.data,
   XDG_CACHE_HOME: dirs.cache,
+  FORGE_RUN_REGISTRY: 'on',
   FORGE_DASH_FORGE: root,
   FORGE_DASH_PORT: '0',
 }
@@ -52,6 +57,13 @@ if (env.USERPROFILE === undefined) delete env.USERPROFILE
 const dash = join(dirs.config, 'forge', 'dash')
 mkdirSync(join(dash, 'extensions'), { recursive: true })
 cpSync(join(here, 'fixtures', 'hostile'), join(dash, 'extensions', 'hostile'), { recursive: true })
+cpSync(join(here, 'fixtures', 'starter'), join(dash, 'extensions', 'starter'), { recursive: true })
+// Three demo runs for the starter to list, registered as forge registers runs (as e2e/pass.mjs does).
+const made = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
+if (made.status !== 0) throw new Error(`demo runs: ${made.stdout}\n${made.stderr}`)
+const runDirs = made.stdout.split(/\r?\n/).filter(Boolean)
+mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
+writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${runDirs.join('\n')}\n`)
 writeFileSync(join(dash, 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true }))
 
 step(`starting ${bin}`)
@@ -173,6 +185,104 @@ try {
     if (again !== 'open') fail(`after popping out, the hello: ${again}`)
     else step('popped out, and connected again')
   }
+
+  // ---- The starter: a hand-written panel lists the runs, in every theme and every place.
+  const shots = process.env.FORGE_DASH_E2E_SHOTS
+  listed = await app('GET', '/app/extensions')
+  const starter = listed.body?.extensions?.find((e) => e.id === 'starter')
+  if ((await app('POST', '/app/extensions/allow', { key: starter?.key, digest: starter?.digest })).status !== 200) throw new Error('the starter was not allowed')
+  const palette = async (command) => {
+    await page.keyboard.press('Control+KeyK')
+    await page.keyboard.type(command)
+    await page.waitForTimeout(200)
+    await page.keyboard.press('Enter')
+  }
+  await page.bringToFront()
+  await page.waitForTimeout(2500) // the list goes out on its topic; the palette then has the panels
+  await palette('Open the Starter runs panel')
+  const starterElement = await page.waitForSelector('iframe[title="Starter runs, Starter"]')
+  const starterFrame = await starterElement.contentFrame()
+  await starterFrame.waitForFunction(() => window.starterReady, null, { timeout: 30_000 })
+  const rows = async (frame) => frame.evaluate(() => document.querySelectorAll('fd-list li').length)
+  if ((await rows(starterFrame)) !== runDirs.length) fail(`the starter lists ${await rows(starterFrame)} runs, ${runDirs.length} were made`)
+  else step(`the starter lists the ${runDirs.length} runs`)
+  const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
+  for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
+    for (const mode of ['dark', 'light']) {
+      await put('theme.palette', theme)
+      await put('theme', mode)
+      const shown = await page
+        .waitForFunction(([p, m]) => document.documentElement.dataset.palette === p && document.documentElement.dataset.theme === m, [theme, mode], { timeout: 10_000 })
+        .then(() => true, () => false)
+      if (!shown) {
+        fail(`the app did not show ${theme}, ${mode}`)
+        continue
+      }
+      const want = await page.evaluate(() => ['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim()))
+      const same = await starterFrame
+        .waitForFunction(
+          ([values, m]) => document.documentElement.dataset.theme === m && ['module', 'ink-2', 'route', 'font-sans'].every((n, i) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim() === values[i]),
+          [want, mode],
+          { timeout: 5_000 },
+        )
+        .then(() => true, () => false)
+      if (!same) fail(`the starter did not take the theme ${theme}, ${mode}`)
+      else step(`the starter in ${theme}, ${mode}`)
+      if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
+    }
+  }
+  await put('theme.palette', 'forge')
+  await put('theme', 'dark')
+
+  // Floating, then in a window of its own: the runs are there each time.
+  await page.locator('.dv-tab', { hasText: 'Starter runs' }).first().click()
+  await page.keyboard.press('Alt+Shift+KeyF')
+  const floated = await page.waitForSelector('.dv-render-overlay-float iframe[title="Starter runs, Starter"]', { timeout: 10_000 }).catch(() => null)
+  if (!floated) fail('the starter did not float')
+  else if ((await rows(starterFrame)) !== runDirs.length) fail('floating, the starter lost its runs')
+  else step('the starter floats, with its runs')
+  if (shots) await page.screenshot({ path: join(shots, 'starter-float.png') })
+  const starterWindow = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)
+  await page.getByRole('button', { name: 'More actions for Starter runs' }).click()
+  await page.getByRole('menuitem', { name: 'Open in its own window' }).click()
+  const window3 = await starterWindow
+  const outFrame = await (await window3?.waitForSelector('iframe[title="Starter runs, Starter"]', { timeout: 15_000 }).catch(() => null))?.contentFrame()
+  const outReady = await outFrame?.waitForFunction(() => window.starterReady, null, { timeout: 30_000 }).then(() => true, () => false)
+  if (!outReady || (await rows(outFrame)) !== runDirs.length) fail('in its own window, the starter did not list the runs')
+  else step('the starter in a window of its own, with its runs')
+  if (shots && window3) await window3.screenshot({ path: join(shots, 'starter-popout.png') })
+  await window3?.close()
+
+  // The kit's gallery: axe finds nothing serious, and Ctrl K in the frame opens the app's palette.
+  await page.bringToFront()
+  await palette('Open the Kit gallery panel')
+  const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
+  await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
+  const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff']
+  const missing = await galleryFrame.evaluate((names) => names.filter((n) => !document.querySelector(n) || !customElements.get(n)), parts)
+  if (missing.length) fail(`the gallery lacks ${missing.join(', ')}`)
+  for (const mode of ['dark', 'light']) {
+    await put('theme', mode)
+    await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
+    await page.waitForTimeout(400) // the keys' colours ease over 100 ms
+    await galleryFrame.evaluate(axe.source)
+    const violations = await galleryFrame.evaluate(async () =>
+      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+    )
+    if (violations.length) fail(`the gallery, ${mode}: axe ${violations.join('; ')}`)
+    else step(`the gallery, ${mode}: axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `gallery-${mode}.png`) })
+  }
+  await put('theme', 'dark')
+  await galleryFrame.click('h1')
+  await page.keyboard.press('Control+KeyK')
+  const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
+  if (!paletteOpen) fail('Ctrl K in a frame did not open the palette')
+  else step('Ctrl K in a frame opens the palette')
+  await page.keyboard.press('Escape')
+
   for (const error of errors) fail(error)
 
   // Turned off, its address answers nothing.

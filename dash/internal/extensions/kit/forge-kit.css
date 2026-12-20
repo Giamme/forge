@@ -1,10 +1,539 @@
-/* forge-kit.css: the dashboard app's look for an extension's pages, served at ./~kit/. The theme's
-   tokens arrive with the hello and on every theme change, as CSS variables on :root. */
+/* forge-kit.css: the dashboard app's look for an extension's pages, served at ./~kit/. forge-kit.js
+   links it by itself; a page may link it in its <head> too, to be styled before the script runs.
+
+   The tokens come first (forge-kit-tokens.css, written from the app's tokens.json): every colour, face,
+   size and shape as a --fd-<name> variable, and the type styles as classes (.text-body, .label-small,
+   .mono-meta ...). The app sets its current theme over them at hello and at each change, so a page that
+   uses only these variables looks like an app panel in every theme. Then the page's ground, focus rings,
+   and the fd-* elements (elements.js). */
+@import url("./forge-kit-tokens.css");
+
 :root {
-  color-scheme: dark light;
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  font: var(--fd-text-body-size) / var(--fd-text-body-line) var(--fd-font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 html,
 body {
   margin: 0;
-  height: 100%;
+  min-height: 100%;
+}
+body {
+  padding: var(--fd-space-3);
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+*,
+::before,
+::after {
+  box-sizing: border-box;
+  border-color: var(--fd-rule);
+}
+:focus-visible {
+  outline: 2px solid var(--fd-route);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--fd-route);
+  color: var(--fd-route-ink);
+}
+a {
+  color: var(--fd-ink);
+  text-underline-offset: 2px;
+}
+a:hover {
+  color: var(--fd-ink-strong);
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 var(--fd-space-2);
+  color: var(--fd-ink-strong);
+}
+h1 {
+  font: var(--fd-text-panel-weight) var(--fd-text-panel-size) / var(--fd-text-panel-line) var(--fd-font-sans);
+}
+h2,
+h3 {
+  font: var(--fd-text-item-weight) var(--fd-text-item-size) / var(--fd-text-item-line) var(--fd-font-sans);
+}
+p {
+  margin: 0 0 var(--fd-space-2);
+}
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--fd-font-mono);
+  font-size: 12px;
+}
+.ink-strong {
+  color: var(--fd-ink-strong);
+}
+.muted {
+  color: var(--fd-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- fd-lamp: a 9px disc for a state; fd-strip: a row of task blocks */
+fd-lamp {
+  display: inline-block;
+  flex: none;
+  width: var(--fd-size-lamp);
+  height: var(--fd-size-lamp);
+  border-radius: 50%;
+  background: var(--fd-lamp-off);
+  vertical-align: middle;
+}
+fd-lamp[state="green"] {
+  background: var(--fd-lamp-green);
+  color: var(--fd-lamp-green);
+  box-shadow: var(--fd-lamp-glow);
+}
+fd-lamp[state="amber"] {
+  background: var(--fd-lamp-amber);
+  color: var(--fd-lamp-amber);
+  box-shadow: var(--fd-lamp-glow);
+}
+fd-lamp[state="red"] {
+  background: var(--fd-lamp-red);
+  color: var(--fd-lamp-red);
+  box-shadow: var(--fd-lamp-glow);
+}
+fd-lamp[state^="hollow-"] {
+  background: transparent;
+  border: 2px solid var(--fd-lamp-off);
+}
+fd-lamp[state="hollow-green"] {
+  border-color: var(--fd-lamp-green);
+}
+fd-lamp[state="hollow-amber"] {
+  border-color: var(--fd-lamp-amber);
+}
+fd-lamp[state="hollow-red"] {
+  border-color: var(--fd-lamp-red);
+}
+fd-lamp[state="route"] {
+  background: var(--fd-route);
+}
+fd-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+}
+fd-strip .fd-blocks {
+  display: inline-flex;
+  gap: 2px;
+}
+fd-strip i {
+  display: block;
+  width: 11px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: var(--fd-lamp-off);
+}
+fd-strip i[data-state="green"] {
+  background: var(--fd-lamp-green);
+}
+fd-strip i[data-state="amber"] {
+  background: var(--fd-lamp-amber);
+}
+fd-strip i[data-state="red"] {
+  background: var(--fd-lamp-red);
+}
+fd-strip i[data-state="route"] {
+  background: var(--fd-route);
+}
+fd-strip i[data-state^="hollow-"] {
+  background: transparent;
+  border: 1.5px solid var(--fd-lamp-off);
+}
+fd-strip i[data-state="hollow-green"] {
+  border-color: var(--fd-lamp-green);
+}
+fd-strip i[data-state="hollow-amber"] {
+  border-color: var(--fd-lamp-amber);
+}
+fd-strip i[data-state="hollow-red"] {
+  border-color: var(--fd-lamp-red);
+}
+fd-strip .fd-count {
+  color: var(--fd-muted);
+}
+
+/* ---- fd-plate: the engraved name plate; fd-badge: a small mark; fd-readout: a value on glass */
+fd-plate {
+  display: inline-block;
+  padding: 2px 7px 1px;
+  border-radius: var(--fd-radius-plate);
+  background: var(--fd-plate);
+  color: var(--fd-plate-ink);
+  white-space: nowrap;
+}
+fd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fd-space-1);
+  padding: 0 6px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-key);
+  color: var(--fd-ink-2);
+  font: 12px / 18px var(--fd-font-mono);
+  white-space: nowrap;
+}
+fd-badge[variant="warn"] {
+  border-color: var(--fd-warn-ink);
+  background: transparent;
+  color: var(--fd-warn-ink);
+}
+fd-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--fd-space-2);
+  padding: 6px 12px;
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-glass);
+  color: var(--fd-glass-ink);
+  font-family: var(--fd-font-mono);
+  font-size: 12px;
+  --fd-lamp-green: var(--fd-glass-green);
+  --fd-lamp-amber: var(--fd-glass-amber);
+  --fd-lamp-red: var(--fd-glass-red);
+  --fd-lamp-off: var(--fd-glass-off);
+}
+fd-readout .fd-label {
+  color: var(--fd-glass-dim);
+}
+fd-readout .fd-unit {
+  color: var(--fd-glass-dim);
+}
+
+/* ---- fd-button: a key cap; variant primary (one per panel), ghost, danger */
+fd-button {
+  display: inline-flex;
+}
+fd-button > button,
+button.fd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--fd-size-key);
+  padding: 0 11px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-key);
+  color: var(--fd-ink);
+  box-shadow: var(--fd-shadow-key);
+  font-family: var(--fd-label-key-face);
+  font-size: var(--fd-label-key-size);
+  font-weight: var(--fd-label-key-weight);
+  line-height: var(--fd-label-key-line);
+  letter-spacing: var(--fd-label-key-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+fd-button > button:hover {
+  background: var(--fd-key-hover);
+}
+fd-button[variant="primary"] > button {
+  border-color: var(--fd-primary-line);
+  background: var(--fd-primary-fill);
+  color: var(--fd-primary-text);
+}
+fd-button[variant="primary"] > button:hover {
+  filter: brightness(0.95);
+}
+fd-button[variant="ghost"] > button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--fd-muted);
+  box-shadow: none;
+}
+fd-button[variant="ghost"] > button:hover {
+  background: var(--fd-key);
+  color: var(--fd-ink);
+}
+fd-button[variant="danger"] > button {
+  border-color: var(--fd-lamp-red);
+  color: var(--fd-alert-ink);
+}
+fd-button[size="small"] > button {
+  height: var(--fd-size-key-small);
+  padding: 0 8px;
+  font-size: 12px;
+}
+fd-button > button:disabled,
+fd-button[variant] > button:disabled {
+  border-color: var(--fd-rule-2);
+  background: transparent;
+  color: var(--fd-muted);
+  box-shadow: none;
+  filter: none;
+  cursor: not-allowed;
+}
+
+/* ---- fd-field: a label over its input, select or textarea, and a line of help or error */
+fd-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-space-1);
+  min-width: 0;
+}
+fd-field > label {
+  color: var(--fd-muted);
+  font-family: var(--fd-label-small-face);
+  font-size: var(--fd-label-small-size);
+  font-weight: var(--fd-label-small-weight);
+  line-height: var(--fd-label-small-line);
+  letter-spacing: var(--fd-label-small-tracking);
+  text-transform: var(--fd-label-small-case);
+}
+fd-field input,
+fd-field select,
+fd-field textarea,
+input.fd-input,
+select.fd-input,
+textarea.fd-input {
+  min-width: 0;
+  min-height: var(--fd-size-key);
+  padding: 4px 9px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  caret-color: var(--fd-lamp-amber);
+  font: inherit;
+}
+fd-field input:focus-visible,
+fd-field select:focus-visible,
+fd-field textarea:focus-visible {
+  border-color: var(--fd-route);
+  outline-offset: 0;
+}
+fd-field [aria-invalid="true"] {
+  border-color: var(--fd-lamp-red);
+}
+fd-field .fd-help {
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+fd-field .fd-error {
+  color: var(--fd-alert-ink);
+  font-size: 12px;
+}
+
+/* ---- fd-toolbar: a row of keys and fields; fd-tabs: tabs over panels */
+fd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fd-space-2);
+  padding-bottom: var(--fd-space-2);
+}
+fd-toolbar > .fd-spacer,
+fd-toolbar > [data-spacer] {
+  flex: 1;
+}
+fd-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+fd-tabs > [role="tablist"] {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--fd-space-1);
+  margin-bottom: var(--fd-space-2);
+  border-bottom: 1px solid var(--fd-rule);
+}
+fd-tabs > [role="tablist"] > button {
+  height: 32px;
+  margin-bottom: -1px;
+  padding: 0 var(--fd-space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: inherit;
+  cursor: default;
+}
+fd-tabs > [role="tablist"] > button:hover {
+  color: var(--fd-ink-strong);
+}
+fd-tabs > [role="tablist"] > button[aria-selected="true"] {
+  border-bottom: var(--fd-tab-mark) solid var(--fd-route);
+  background: var(--fd-tab-active-fill);
+  color: var(--fd-ink-strong);
+  font-weight: var(--fd-tab-active-weight);
+}
+
+/* ---- fd-table and fd-list: rows of things */
+fd-table {
+  display: block;
+  overflow: auto;
+}
+fd-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+fd-table caption {
+  padding-bottom: var(--fd-space-1);
+  color: var(--fd-muted);
+  text-align: left;
+}
+fd-table th {
+  padding: 6px var(--fd-space-2);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-muted);
+  text-align: left;
+  font-family: var(--fd-label-small-face);
+  font-size: var(--fd-label-small-size);
+  font-weight: var(--fd-label-small-weight);
+  letter-spacing: var(--fd-label-small-tracking);
+  text-transform: var(--fd-label-small-case);
+}
+fd-table td {
+  padding: 6px var(--fd-space-2);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+}
+fd-table td[data-mono] {
+  font-family: var(--fd-font-mono);
+  font-size: 12px;
+}
+fd-list {
+  display: block;
+}
+fd-list ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+fd-list li > button {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  width: 100%;
+  min-height: var(--fd-size-row);
+  padding: 4px var(--fd-space-2);
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+fd-list li > button:hover {
+  background: var(--fd-key);
+}
+fd-list li > button[aria-current="true"] {
+  background: var(--fd-module-2);
+  box-shadow: inset 2px 0 0 var(--fd-route);
+}
+fd-list .fd-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fd-text-row-size);
+  font-weight: var(--fd-text-row-weight);
+}
+fd-list .fd-meta {
+  color: var(--fd-muted);
+  font-family: var(--fd-font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---- fd-empty: nothing to show, and why */
+fd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fd-space-2);
+  padding: var(--fd-space-6) var(--fd-space-4);
+}
+fd-empty .fd-title {
+  color: var(--fd-ink-strong);
+  font-size: var(--fd-text-item-size);
+  font-weight: var(--fd-text-item-weight);
+  line-height: var(--fd-text-item-line);
+}
+fd-empty .fd-description {
+  margin: 0;
+  color: var(--fd-ink-2);
+}
+
+/* ---- fd-log: lines a program writes, on glass; fd-diff: a unified diff; fd-markdown: text */
+fd-log,
+fd-diff {
+  display: block;
+  overflow: auto;
+  max-height: 100%;
+  margin: 0;
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-glass);
+  color: var(--fd-glass-ink);
+  font: 12px / 1.5 var(--fd-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+fd-diff {
+  padding: 0;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
+  white-space: pre;
+}
+fd-diff > div {
+  padding: 0 var(--fd-space-3);
+}
+fd-diff > [data-line="add"] {
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+}
+fd-diff > [data-line="del"] {
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+}
+fd-diff > [data-line="hunk"],
+fd-diff > [data-line="file"] {
+  color: var(--fd-muted);
+}
+fd-markdown {
+  display: block;
+  color: var(--fd-ink-2);
+}
+fd-markdown pre {
+  overflow: auto;
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-module-2);
+}
+fd-markdown code {
+  color: var(--fd-ink);
+}
+fd-markdown ul,
+fd-markdown ol {
+  margin: 0 0 var(--fd-space-2);
+  padding-left: var(--fd-space-5);
 }

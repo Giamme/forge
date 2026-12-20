@@ -97,3 +97,97 @@ export function methodDef(name: string): MethodDef | undefined {
 export function apiText(): string {
   return `${JSON.stringify({ version: BRIDGE_API_VERSION, methods: METHODS, events: EVENTS, errors: ERRORS, limits: LIMITS }, null, 2)}\n`
 }
+
+// ---- the kit's copy of the table (internal/extensions/kit/api.js) and its types (forge-kit.d.ts),
+// written by bridge-api.test.ts as api.json is
+
+const camel = (name: string) => name.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase())
+
+// kitApiText is the kit's module of the method and event names.
+export function kitApiText(): string {
+  const methods = METHODS.map((m) => ({ name: m.name, permission: m.permission, ...(m.later ? { later: m.later } : {}) }))
+  return [
+    '// Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.',
+    `export const VERSION = ${BRIDGE_API_VERSION}`,
+    `export const METHODS = ${JSON.stringify(methods)}`,
+    `export const EVENTS = ${JSON.stringify(EVENTS.map((e) => e.name))}`,
+    `export const LIMITS = ${JSON.stringify(LIMITS)}`,
+    '',
+  ].join('\n')
+}
+
+// kitTypesText is forge-kit.d.ts: what an editor (and an AI writing an extension) sees of the kit.
+export function kitTypesText(): string {
+  const doc = (m: MethodDef) =>
+    `  /** ${m.about}.${m.permission ? ` Needs the permission ${m.permission}.` : ''}${m.click ? ' Only after a click or key in the frame.' : ''}${m.later ? ` Comes with ${m.later}: unavailable until then.` : ''} */`
+  const groups = new Map<string, MethodDef[]>()
+  const top: MethodDef[] = []
+  for (const m of METHODS) {
+    const [group, member] = m.name.split('.')
+    if (!member) {
+      if (m.name !== 'hello') top.push(m) // forge.hello is the hello itself; call('hello') asks again
+    }
+    else groups.set(group, [...(groups.get(group) ?? []), m])
+  }
+  const out = [
+    '// Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.',
+    '// The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".',
+    '',
+    `export type Method = ${METHODS.map((m) => `'${m.name}'`).join(' | ')}`,
+    `export type EventName = ${EVENTS.map((e) => `'${e.name}'`).join(' | ')}`,
+    `export type ErrorKind = ${Object.keys(ERRORS).map((k) => `'${k}'`).join(' | ')}`,
+    'export type Params = Record<string, unknown>',
+    "export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'",
+    '',
+    "export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }",
+    'export interface Project { id: string; name: string; root: string }',
+    'export interface Picked { run: string | null; task: string | null }',
+    'export interface Hello {',
+    '  version: number',
+    '  extension: { id: string; name: string; version?: string }',
+    '  panel: string',
+    '  theme: Theme',
+    '  permissions: Record<string, unknown>',
+    '  settings: Record<string, unknown>',
+    '  /** With the permission runs only. */',
+    '  project?: Project | null',
+    '  /** With the permission runs only. */',
+    '  selection?: Picked',
+    '}',
+    '',
+    '/** A call the app refused or could not carry out. */',
+    'export declare class ForgeError extends Error {',
+    '  kind: ErrorKind',
+    '}',
+    '',
+    'export interface Forge {',
+    '  /** The hello: who the page is, the theme, the permissions granted, the settings. */',
+    '  hello: Promise<Hello>',
+    '  /** Any method, by name. */',
+    '  call(method: Method, params?: Params): Promise<any>',
+    '  /** Listens to an event; answers the function that stops listening. */',
+    '  on(event: EventName, listener: (params: any) => void): () => void',
+  ]
+  for (const m of top) {
+    out.push(doc(m))
+    out.push(m.name === 'act' ? '  act(name: string, fields?: Record<string, string>): Promise<any>' : `  ${m.name}(params?: Params): Promise<any>`)
+  }
+  for (const [group, methods] of groups) {
+    out.push(`  ${group}: {`)
+    for (const m of methods) {
+      const member = m.name.split('.')[1]
+      out.push(`  ${doc(m)}`, `    ${member}(params?: Params): Promise<any>`)
+      if (camel(member) !== member) out.push(`  ${doc(m)}`, `    ${camel(member)}(params?: Params): Promise<any>`)
+    }
+    out.push('  }')
+  }
+  out.push(
+    '}',
+    '',
+    'export declare const forge: Forge',
+    '/** The hello and the port, once the app answered; forge uses it. */',
+    'export declare function connect(): Promise<{ hello: Hello; port: MessagePort }>',
+    '',
+  )
+  return out.join('\n')
+}

@@ -1,0 +1,122 @@
+// Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
+// The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
+
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
+export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed'
+export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
+export type Params = Record<string, unknown>
+export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
+
+export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }
+export interface Project { id: string; name: string; root: string }
+export interface Picked { run: string | null; task: string | null }
+export interface Hello {
+  version: number
+  extension: { id: string; name: string; version?: string }
+  panel: string
+  theme: Theme
+  permissions: Record<string, unknown>
+  settings: Record<string, unknown>
+  /** With the permission runs only. */
+  project?: Project | null
+  /** With the permission runs only. */
+  selection?: Picked
+}
+
+/** A call the app refused or could not carry out. */
+export declare class ForgeError extends Error {
+  kind: ErrorKind
+}
+
+export interface Forge {
+  /** The hello: who the page is, the theme, the permissions granted, the settings. */
+  hello: Promise<Hello>
+  /** Any method, by name. */
+  call(method: Method, params?: Params): Promise<any>
+  /** Listens to an event; answers the function that stops listening. */
+  on(event: EventName, listener: (params: any) => void): () => void
+  /** Runs a declared action: {name, fields}. Needs the permission programs. Comes with X9: unavailable until then. */
+  act(name: string, fields?: Record<string, string>): Promise<any>
+  runs: {
+    /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
+    list(params?: Params): Promise<any>
+    /** One run with its tasks: {run}. Needs the permission runs. */
+    get(params?: Params): Promise<any>
+    /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
+    follow(params?: Params): Promise<any>
+  }
+  project: {
+    /** The picked project: id, name, root. Needs the permission runs. */
+    get(params?: Params): Promise<any>
+  }
+  selection: {
+    /** The picked run and task. Needs the permission runs. */
+    get(params?: Params): Promise<any>
+    /** Picks a run, and a task in it: {run, task}. Needs the permission runs. */
+    pick(params?: Params): Promise<any>
+  }
+  ui: {
+    /** Opens one of its own panels, or an app panel, by id: {panel}. */
+    open(params?: Params): Promise<any>
+    /** A toast: {title, description, lamp}. */
+    toast(params?: Params): Promise<any>
+    /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
+    status(params?: Params): Promise<any>
+    /** A notification in the bell, told once per key: {key, title, meta}. Needs the permission notify. */
+    notify(params?: Params): Promise<any>
+    /** Opens Start a run with a goal written in: {goal}; the user sends it. */
+    start_run(params?: Params): Promise<any>
+    /** Opens Start a run with a goal written in: {goal}; the user sends it. */
+    startRun(params?: Params): Promise<any>
+    /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
+    open_url(params?: Params): Promise<any>
+    /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
+    openUrl(params?: Params): Promise<any>
+    /** Copies text: {text}. Only after a click or key in the frame. */
+    copy(params?: Params): Promise<any>
+    /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. */
+    key(params?: Params): Promise<any>
+  }
+  state: {
+    /** This panel's own small state, kept with the layout. */
+    get(params?: Params): Promise<any>
+    /** Keeps this panel's state: {state}, 64 KB at most. */
+    set(params?: Params): Promise<any>
+  }
+  store: {
+    /** A stored value: {key, scope}; scope global (the default) or project. */
+    get(params?: Params): Promise<any>
+    /** Stores a value: {key, value, scope}; 5 MB in all. */
+    set(params?: Params): Promise<any>
+    /** Removes a stored value: {key, scope}. */
+    remove(params?: Params): Promise<any>
+    /** The stored keys: {scope, prefix}. */
+    keys(params?: Params): Promise<any>
+  }
+  settings: {
+    /** The extension's settings, as the user set them or by default. */
+    get(params?: Params): Promise<any>
+  }
+  net: {
+    /** A request to a listed host. Needs the permission hosts. Comes with X11: unavailable until then. */
+    fetch(params?: Params): Promise<any>
+  }
+  files: {
+    /** A declared folder's files. Needs the permission folders. Comes with X20: unavailable until then. */
+    list(params?: Params): Promise<any>
+    /** Reads a file of a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    read(params?: Params): Promise<any>
+    /** Writes a file of a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    write(params?: Params): Promise<any>
+    /** files.changed for a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    watch(params?: Params): Promise<any>
+  }
+  terminal: {
+    /** A terminal panel with a command typed in and not run. Needs the permission terminal. Comes with X9: unavailable until then. */
+    open(params?: Params): Promise<any>
+  }
+}
+
+export declare const forge: Forge
+/** The hello and the port, once the app answered; forge uses it. */
+export declare function connect(): Promise<{ hello: Hello; port: MessagePort }>

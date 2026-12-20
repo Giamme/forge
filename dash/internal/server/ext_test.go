@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
@@ -72,7 +73,10 @@ func newExtLab(t *testing.T) *extLab {
 	if l.hello.Frame == "" || l.other.Frame == "" {
 		t.Fatalf("no frame address: %+v", l.hello)
 	}
-	l.f = newFixture(t, nil, func(o *Options) { o.Extensions = l.manager })
+	l.f = newFixture(t, fstest.MapFS{
+		"index.html": {Data: []byte("<!doctype html><title>app</title>")},
+		"assets/D-DINCondensed-Bold-qtJ6L5W_.woff2": {Data: []byte("wOF2 the font")},
+	}, func(o *Options) { o.Extensions = l.manager })
 	return l
 }
 
@@ -110,6 +114,20 @@ func TestAnExtensionsKeyOpensOnlyItsOwnFiles(t *testing.T) {
 	}
 	if status, _, body := raw(t, l.f, "GET "+base+"~kit/forge-kit.js"); status != 200 || !strings.Contains(body, "export function connect") {
 		t.Fatalf("the kit: %d %s", status, body)
+	}
+	// The app's own fonts, for the kit's stylesheet: by their name, not the build's hashed one.
+	if status, headers, body := raw(t, l.f, "GET "+base+"~kit/fonts/D-DINCondensed-Bold.woff2"); status != 200 || body != "wOF2 the font" || headers.Get("Content-Type") != "font/woff2" {
+		t.Fatalf("the kit's font: %d %q %q", status, headers.Get("Content-Type"), body)
+	}
+	for _, path := range []string{"~kit/fonts/Other.woff2", "~kit/fonts/D-DINCondensed-Bold-qtJ6L5W_.woff2x", "~kit/fonts/*.woff2", "~kit/fonts/index.html"} {
+		if status, _, _ := raw(t, l.f, "GET "+base+path); status != 404 {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+	for _, path := range []string{"~kit/forge-kit.css", "~kit/forge-kit-tokens.css", "~kit/elements.js", "~kit/api.js", "~kit/gallery.js"} {
+		if status, _, _ := raw(t, l.f, "GET "+base+path); status != 200 {
+			t.Errorf("%s: %d", path, status)
+		}
 	}
 	if status, _, _ := raw(t, l.f, "HEAD "+base+"app.js"); status != 200 {
 		t.Fatalf("HEAD: %d", status)

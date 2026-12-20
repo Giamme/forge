@@ -1,0 +1,12 @@
+{
+  "forge_dash_extension": 1,
+  "id": "starter",
+  "name": "Starter",
+  "about": "A hand-written panel that lists forge's runs with the kit, and the kit's gallery.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "runs", "title": "Starter runs", "summary": "Forge's runs, drawn with the kit.", "page": "index.html", "icon": "list", "home": "right" },
+    { "id": "gallery", "title": "Kit gallery", "summary": "Every part of the kit.", "page": "gallery.html", "home": "center" }
+  ],
+  "permissions": { "runs": "read" }
+}

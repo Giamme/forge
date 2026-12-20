@@ -1,13 +1,30 @@
 // forge-kit.js: the dashboard app's kit for an extension's pages, served to every frame at ./~kit/.
 //
-//   import { connect } from './~kit/forge-kit.js'   (from a page at the extension's root)
-//   const { hello, port } = await connect()
+//   import { forge } from './~kit/forge-kit.js'    (from a page at the extension's root)
+//   const hello = await forge.hello
+//   const { runs } = await forge.runs.list()
+//   forge.on('runs.changed', ({ runs }) => draw(runs))
 //
-// The app sends the page one MessagePort with its hello when the page has loaded; everything after
-// goes over that port. A page that loads the kit late asks for the hello again. This first part only
-// connects; the bridge's calls (forge.runs.list, forge.act, forge.store …) build on it.
+// One import gives the page the app's look (forge-kit.css: the theme's tokens as --fd-* variables, the
+// type styles as classes, the fd-* elements of elements.js) and the bridge: a promise per call, events
+// by name. The theme follows the app's: the tokens are set again at each change. A key chord the page
+// does not use (Ctrl K, the layout keys) goes to the app, so the workbench's keys work from the frame.
+// The types are in forge-kit.d.ts; the method table is api.js.
+import { LIMITS, METHODS } from './api.js'
+import './elements.js'
+
+// The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
+const sheet = new URL('./forge-kit.css', import.meta.url).href
+if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === sheet)) {
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = sheet
+  document.head.prepend(link)
+}
+
 let connected
 
+// connect asks the app for the hello and its port, once; forge uses it, and a page rarely needs it.
 export function connect() {
   connected ??= new Promise((resolve) => {
     // One name for this page's request: the app answers it once, however often it is asked.
@@ -37,3 +54,136 @@ export function connect() {
   })
   return connected
 }
+
+// ForgeError is a call the app refused or could not carry out: kind is one of permission, invalid,
+// unavailable, cancelled, too_large, timeout, busy.
+export class ForgeError extends Error {
+  constructor(kind, message) {
+    super(message)
+    this.name = 'ForgeError'
+    this.kind = kind
+  }
+}
+
+// ---- the theme
+
+// applyTheme sets the app's tokens on the page: every --fd-* variable, and whether it is dark or light.
+export function applyTheme(theme) {
+  if (!theme || typeof theme !== 'object') return
+  const root = document.documentElement
+  for (const [name, value] of Object.entries(theme.tokens ?? {})) {
+    if (/^[a-z0-9-]+$/.test(name) && typeof value === 'string') root.style.setProperty(`--fd-${name}`, value)
+  }
+  if (theme.mode === 'dark' || theme.mode === 'light') root.dataset.theme = theme.mode
+  if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
+}
+
+// ---- the bridge
+
+const listeners = new Map()
+const pending = new Map()
+const queue = []
+let port = null
+let next = 0
+let running = 0
+
+function emit(event, params) {
+  for (const listener of [...(listeners.get(event) ?? [])]) {
+    try {
+      listener(params)
+    } catch (error) {
+      console.error(error)
+    }
+  }
+}
+
+function receive(message) {
+  if (!message || message.jsonrpc !== '2.0') return
+  if (message.id !== undefined && pending.has(message.id)) {
+    const { resolve, reject } = pending.get(message.id)
+    pending.delete(message.id)
+    running--
+    pump()
+    if (message.error) reject(new ForgeError(message.error.data?.kind ?? 'unavailable', message.error.message))
+    else resolve(message.result)
+    return
+  }
+  if (typeof message.method === 'string') {
+    if (message.method === 'theme.changed') applyTheme(message.params)
+    emit(message.method, message.params)
+  }
+}
+
+// pump sends queued calls while fewer than the app's limit are on their way: a page that asks for many
+// at once waits instead of being refused.
+function pump() {
+  while (port && running < LIMITS.calls && queue.length) {
+    const { id, method, params } = queue.shift()
+    running++
+    port.postMessage({ jsonrpc: '2.0', id, method, params })
+  }
+}
+
+const ready = connect().then(({ hello, port: given }) => {
+  port = given
+  port.onmessage = (event) => receive(event.data)
+  applyTheme(hello.theme)
+  pump()
+  return hello
+})
+
+function call(method, params = {}, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++next
+    pending.set(id, { resolve, reject })
+    queue.push({ id, method, params })
+    signal?.addEventListener('abort', () => {
+      const queued = queue.findIndex((q) => q.id === id)
+      if (queued >= 0) {
+        queue.splice(queued, 1)
+        pending.delete(id)
+        reject(new ForgeError('cancelled', 'the call was cancelled'))
+      } else if (pending.has(id)) port?.postMessage({ jsonrpc: '2.0', method: 'cancel', params: { id } })
+    })
+    pump()
+  })
+}
+
+function on(event, listener) {
+  if (!listeners.has(event)) listeners.set(event, new Set())
+  listeners.get(event).add(listener)
+  return () => listeners.get(event)?.delete(listener)
+}
+
+const camel = (name) => name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase())
+
+// forge is the bridge: forge.<group>.<method>(params) for each method of the table (forge.ui.toast,
+// forge.store.set ...), with camelCase names beside snake_case ones (forge.ui.startRun), and
+// forge.act(name, fields).
+export const forge = { hello: ready, call, on }
+for (const { name } of METHODS) {
+  const [group, member] = name.split('.')
+  if (!member) {
+    if (name === 'act') forge.act = (action, fields = {}, options) => call('act', { name: action, fields }, options)
+    else if (name !== 'hello') forge[name] = (params, options) => call(name, params, options)
+    continue
+  }
+  forge[group] ??= {}
+  forge[group][member] = (params, options) => call(name, params, options)
+  forge[group][camel(member)] = forge[group][member]
+}
+
+// ---- keys
+
+// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys);
+// typing and the editing chords in a field stay with the page.
+const EDITING = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
+  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key)) return
+  const target = event.target
+  const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  if (editing && !event.altKey && EDITING.has(event.key.toLowerCase())) return
+  event.preventDefault()
+  call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
+})

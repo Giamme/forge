@@ -1,7 +1,8 @@
 // The theme as an extension's frame gets it (hello and theme.changed): every colour token and every
 // shared token (faces, sizes, shapes) as the page shows them now, by the name of its CSS variable
 // without --fd-, and whether the page is dark or light. The kit sets them on the frame's :root (#363).
-import { COLOUR_TOKENS, SHARED_TOKENS } from '@/theme/palettes'
+import { COLOUR_TOKENS, EMPHASIS, SHARED_TOKENS } from '@/theme/palettes'
+import tokens from '@/theme/tokens.json'
 
 export interface FrameTheme {
   mode: 'dark' | 'light'
@@ -9,7 +10,17 @@ export interface FrameTheme {
   tokens: Record<string, string>
 }
 
-const NAMES = [...COLOUR_TOKENS, ...SHARED_TOKENS.filter((t) => t.kind !== 'choice').map((t) => t.name)]
+// Every variable the page's theme sets: the colours, the shared tokens, the spacing steps, and each
+// emphasis choice's variables (primary-fill, tab-mark, lamp-glow ...), which the kit's elements read.
+// The kit's stylesheet defines the same names (a test holds them equal).
+export const FRAME_TOKENS = [
+  ...new Set([
+    ...COLOUR_TOKENS,
+    ...SHARED_TOKENS.filter((t) => t.kind !== 'choice').map((t) => t.name),
+    ...tokens.spacing.tokens.map((t) => t.name),
+    ...EMPHASIS.flatMap((e) => Object.values(e.options).flatMap((o) => Object.keys(o.vars))),
+  ]),
+]
 
 function mode(root: HTMLElement): 'dark' | 'light' {
   const chosen = root.getAttribute('data-theme')
@@ -20,7 +31,7 @@ function mode(root: HTMLElement): 'dark' | 'light' {
 export function frameTheme(root: HTMLElement = document.documentElement): FrameTheme {
   const style = getComputedStyle(root)
   const tokens: Record<string, string> = {}
-  for (const name of NAMES) {
+  for (const name of FRAME_TOKENS) {
     const value = style.getPropertyValue(`--fd-${name}`).trim()
     if (value) tokens[name] = value
   }

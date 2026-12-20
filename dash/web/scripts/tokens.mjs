@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url'
 
 const json = fileURLToPath(new URL('../src/theme/tokens.json', import.meta.url))
 const css = fileURLToPath(new URL('../src/theme/tokens.css', import.meta.url))
+// The extensions' kit (#363) gets its own: the same variables, as a frame starts with them before its
+// hello brings the theme the app shows, and the type styles as classes.
+const kitCss = fileURLToPath(new URL('../../internal/extensions/kit/forge-kit-tokens.css', import.meta.url))
 
 // Where the app finds each font file the tokens name (an alias in vite.config.ts).
 const FONT_DIR = '@forge-ui-static'
@@ -157,6 +160,69 @@ export function render(tokens) {
   return out.join('\n') + '\n'
 }
 
+// renderKit is the kit's token stylesheet: Forge's own values (dark, light where the frame is light),
+// the variables of every other token, and each type style as a class. The kit's script sets the
+// app's current values over them at hello and at each theme change.
+export function renderKit(tokens) {
+  const colors = tokens.color.tokens
+  const out = []
+  const line = (s = '') => out.push(s)
+  const block = (selector, body) => {
+    line(`${selector} {`)
+    for (const b of body) line(`  ${b}`)
+    line('}')
+  }
+  const palette = (theme) => colors.map((c) => `--fd-${c.name}: ${c.value[theme]};`)
+  line('/* Generated from the app\'s tokens.json by dash/web/scripts/tokens.mjs (npm run tokens). Do not edit.')
+  line('   The app sets its current theme over these at hello and at each theme change. */')
+  for (const font of tokens.type.fonts) {
+    block('@font-face', [
+      `font-family: "${font.family}";`,
+      `src: url("./fonts/${font.file.split('/').pop()}") format("woff2");`,
+      `font-weight: ${font.weight};`,
+      'font-style: normal;',
+      'font-display: swap;',
+    ])
+  }
+  block(':root,\n:root[data-theme="dark"]', ['color-scheme: dark;', ...palette('dark')])
+  line('@media (prefers-color-scheme: light) {')
+  line('  :root:not([data-theme]) {')
+  for (const b of ['color-scheme: light;', ...palette('light')]) line(`    ${b}`)
+  line('  }')
+  line('}')
+  block(':root[data-theme="light"]', ['color-scheme: light;', ...palette('light')])
+  block(':root', [
+    ...Object.entries(tokens.type.families).map(([name, value]) => `--fd-font-${name}: ${value};`),
+    ...tokens.spacing.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
+    ...(tokens.emphasis?.tokens ?? []).flatMap((e) => Object.entries(e.options[e.default].vars).map(([name, value]) => `--fd-${name}: ${value};`)),
+  ])
+  for (const group of tokens.type.groups) {
+    for (const s of group.styles) {
+      const face = group.family === 'sans' ? 'var(--fd-font-sans)' : `var(--fd-${s.name}-face)`
+      const body = [
+        `font-family: ${face};`,
+        `font-size: var(--fd-${s.name}-size);`,
+        `line-height: var(--fd-${s.name}-line);`,
+        `font-weight: var(--fd-${s.name}-weight);`,
+        `letter-spacing: var(--fd-${s.name}-tracking);`,
+      ]
+      if (group.family !== 'sans') body.push(`text-transform: var(--fd-${s.name}-case);`)
+      if (group.family === 'mono') body.push('font-variant-numeric: tabular-nums;')
+      block(`.${s.name}`, body)
+    }
+  }
+  return out.join('\n') + '\n'
+}
+
+// kitTokenNames are the variables the kit's stylesheet defines, without --fd-.
+export function kitTokenNames(tokens) {
+  return [...renderKit(tokens).matchAll(/^\s*--fd-([a-z0-9-]+):/gm)].map((m) => m[1]).filter((n, i, all) => all.indexOf(n) === i)
+}
+
 // typeVars are the type styles' variables with their values from tokens.json: [name, value] pairs.
 // A label or mono style may name its own face (s.family) and say whether it is in capitals (s.caps).
 export function typeVars(tokens) {
@@ -178,19 +244,24 @@ export function load() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const want = render(load())
-  if (process.argv.includes('--check')) {
-    let have = ''
-    try {
-      have = readFileSync(css, 'utf8')
-    } catch {
-      // missing counts as stale
+  const tokens = load()
+  for (const [file, want] of [
+    [css, render(tokens)],
+    [kitCss, renderKit(tokens)],
+  ]) {
+    if (process.argv.includes('--check')) {
+      let have = ''
+      try {
+        have = readFileSync(file, 'utf8')
+      } catch {
+        // missing counts as stale
+      }
+      if (have !== want) {
+        console.error(`${file} is not what tokens.json gives: run \`npm run tokens\`.`)
+        process.exit(1)
+      }
+    } else {
+      writeFileSync(file, want)
     }
-    if (have !== want) {
-      console.error('src/theme/tokens.css is not what tokens.json gives: run `npm run tokens`.')
-      process.exit(1)
-    }
-  } else {
-    writeFileSync(css, want)
   }
 }

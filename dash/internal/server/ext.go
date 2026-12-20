@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
@@ -42,6 +43,8 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	var file fs.File
 	var err error
 	switch {
+	case strings.HasPrefix(name, "~kit/fonts/"):
+		file, err = s.kitFont(strings.TrimPrefix(name, "~kit/fonts/"))
 	case strings.HasPrefix(name, "~kit/"):
 		file, err = extensions.Kit.Open(strings.TrimPrefix(name, "~kit/"))
 	case strings.HasPrefix(name, "~"):
@@ -125,4 +128,21 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 // isExtensionRoute says whether the request is for the /ext/ routes.
 func (s *Server) isExtensionRoute(r *http.Request) bool {
 	return s.opts.Extensions != nil && strings.HasPrefix(r.URL.Path, "/ext/")
+}
+
+// fontName is a font the kit's stylesheet names: a bare .woff2 file name.
+var fontName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}\.woff2$`)
+
+// kitFont is one of the app's own fonts for the kit (./fonts/D-DINCondensed-Bold.woff2): the page's
+// build keeps it in assets/ under a hashed name (D-DINCondensed-Bold-<hash>.woff2).
+func (s *Server) kitFont(name string) (fs.File, error) {
+	if s.opts.Static == nil || !fontName.MatchString(name) {
+		return nil, fs.ErrNotExist
+	}
+	stem := strings.TrimSuffix(name, ".woff2")
+	matches, err := fs.Glob(s.opts.Static, "assets/"+stem+"-*.woff2")
+	if err != nil || len(matches) == 0 {
+		return nil, fs.ErrNotExist
+	}
+	return s.opts.Static.Open(matches[0])
 }
