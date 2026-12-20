@@ -108,6 +108,21 @@ if (!link) throw new Error(`forge-dash open printed no link:\n${opened.stdout}\n
 const origin = new URL(link).origin
 const token = new URL(link).searchParams.get('token')
 
+// Run in an ask dialog, then wait for the dialog to take it: its Run key goes (or greys while the change
+// waits its turn). On a macOS runner a click on Run has been lost twice (the dialog still showed Run,
+// enabled, and nothing ran). A second click is safe (the dialog runs a command once) and is told, so
+// a lost click stays in the log.
+async function runIn(dialog, what) {
+  const run = dialog.getByRole('button', { name: 'Run' })
+  await run.click({ timeout: 10_000 })
+  for (let i = 0; i < 30; i++) {
+    if (!(await run.count()) || (await run.isDisabled().catch(() => true))) return
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  step(`  note: ${what}: the first click on Run did not take; clicked again`)
+  await run.click({ timeout: 10_000 }).catch(() => {})
+}
+
 async function app(method, path, body) {
   const response = await fetch(origin + path, {
     method,
@@ -370,7 +385,7 @@ try {
     await answerAsk.getByText('Starter asks to answer a task’s question').waitFor({ timeout: 10_000 })
     await answerAsk.getByText(`forge control retry`).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'extension-control-confirm.png') })
-    await answerAsk.getByRole('button', { name: 'Run' }).click()
+    await runIn(answerAsk, 'answerAsk')
     const answered = await answering
     await answerAsk.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 }).catch(() => {})
     const controlLogged = (await app('GET', '/app/commands')).body?.commands?.find((c) => c.kind === 'control.answer')
@@ -401,7 +416,7 @@ try {
   await confirm.getByText('git init demo').waitFor({ timeout: 10_000 })
   if (!(await confirm.textContent()).includes('Starter asks to run this')) fail(`the confirm dialog: ${await confirm.textContent()}`)
   if (shots) await page.screenshot({ path: join(shots, 'extension-act-confirm.png') })
-  await confirm.getByRole('button', { name: 'Run' }).click()
+  await runIn(confirm, 'confirm')
   const changed = await changing
   if (changed.code !== 0 || !/Initiali[sz]ed empty Git repository/.test(changed.stdout ?? '')) fail(`a change: ${JSON.stringify(changed)}`)
   await confirm.getByRole('button', { name: 'Close' }).click()
@@ -490,7 +505,7 @@ try {
   const mergeAsk = page.getByRole('alertdialog')
   await mergeAsk.getByText('gh pr merge 12 --squash').waitFor({ timeout: 10_000 })
   if (shots) await page.screenshot({ path: join(shots, 'github-merge-confirm.png') })
-  await mergeAsk.getByRole('button', { name: 'Run' }).click()
+  await runIn(mergeAsk, 'mergeAsk')
   // Up to 40 s: on a macOS runner a change has waited that long behind the panels' gh reads.
   for (let i = 0; i < 400 && !ghCalls().includes('pr merge 12 --squash'); i++) await page.waitForTimeout(100)
   await mergeAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
@@ -502,7 +517,7 @@ try {
   if (!(await commentAsk.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
     fail(`a comment did not ask first; dialogs: ${JSON.stringify(await page.getByRole('alertdialog').allInnerTexts())}; the detail panel says ${JSON.stringify((await detailFrame.locator('body').innerText()).slice(0, 300))}`)
   } else {
-    await commentAsk.getByRole('button', { name: 'Run' }).click({ timeout: 10_000 })
+    await runIn(commentAsk, 'commentAsk')
     for (let i = 0; i < 400 && !ghCalls().includes('pr comment 12'); i++) await page.waitForTimeout(100)
     if (!ghCalls().includes('pr comment 12')) fail(`the comment never ran; dialogs: ${JSON.stringify(await page.getByRole('alertdialog').allInnerTexts())}`)
     await commentAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
@@ -530,7 +545,7 @@ try {
   const createAsk = page.getByRole('alertdialog').filter({ hasText: 'gh pr create --head feat/checkout' })
   await createAsk.waitFor({ timeout: 20_000 })
   if (shots) await page.screenshot({ path: join(shots, 'github-pr-create.png') })
-  await createAsk.getByRole('button', { name: 'Run' }).click()
+  await runIn(createAsk, 'createAsk')
   for (let i = 0; i < 400 && !ghCalls().includes('pr create --head feat/checkout'); i++) await page.waitForTimeout(100)
   await createAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
   if (!ghCalls().includes('pr create --head feat/checkout --title ')) fail(`no pull request opened from the run's branch: ${ghCalls()}`)
@@ -653,7 +668,7 @@ try {
   const rerunAsk = page.getByRole('alertdialog')
   await rerunAsk.getByText('gh run rerun 9001 --failed').waitFor({ timeout: 10_000 })
   if (shots) await page.screenshot({ path: join(shots, 'ci-rerun-confirm.png') })
-  await rerunAsk.getByRole('button', { name: 'Run' }).click()
+  await runIn(rerunAsk, 'rerunAsk')
   for (let i = 0; i < 50 && !ghCalls().includes('run rerun 9001 --failed'); i++) await page.waitForTimeout(100)
   await rerunAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
   if (!ghCalls().includes('run rerun 9001 --failed')) fail(`no re-run: ${ghCalls()}`)
@@ -699,7 +714,7 @@ try {
   const waited = Date.now() - started
   if (waited > 5_000) step(`the workflow's dialog came after ${Math.round(waited / 1000)} s`)
   if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start-confirm.png') })
-  await startAsk.getByRole('button', { name: 'Run' }).click()
+  await runIn(startAsk, 'startAsk')
   const wantStart = 'workflow run 102 --ref main --json <<< {"version":"1.2.0","channel":"beta","dry_run":"true"}'
   for (let i = 0; i < 200 && !ghCalls().includes(wantStart); i++) await page.waitForTimeout(100)
   await startAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
@@ -742,7 +757,7 @@ try {
     const asked = page.getByRole('alertdialog')
     await asked.getByText(`git tag v1.0.0 ${head}`).waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'skill-example-confirm.png') })
-    await asked.getByRole('button', { name: 'Run' }).click()
+    await runIn(asked, 'asked')
     await asked.getByRole('button', { name: 'Close' }).click()
     const tagged = await taggerFrame
       .waitForFunction(() => document.getElementById('tags').textContent.includes('v1.0.0'), null, { timeout: 15_000, polling: 100 })
@@ -772,7 +787,7 @@ try {
       caller.kill()
     } else {
       if (shots) await page.screenshot({ path: join(shots, 'tool-confirm.png') })
-      await toolAsk.getByRole('button', { name: 'Run' }).click()
+      await runIn(toolAsk, 'toolAsk')
       await toolAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
     }
     const callerCode = await Promise.race([callerEnded, new Promise((done) => setTimeout(() => done('timeout'), 20_000))])
@@ -1213,7 +1228,7 @@ try {
     await offerAsk.getByText(/GitHub offers to run this after run\.ended #\d+ in its project/).waitFor({ timeout: 10_000 })
     await offerAsk.getByText('gh pr create --head feat/checkout', { exact: false }).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'trigger-offer-confirm.png') })
-    await offerAsk.getByRole('button', { name: 'Run' }).click()
+    await runIn(offerAsk, 'offerAsk')
     let created = false
     for (let i = 0; i < 50 && !created; i++) {
       created = ghCalls().slice(ghBeforeOffer.length).includes('pr create --head feat/checkout')
