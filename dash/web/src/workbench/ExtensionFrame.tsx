@@ -93,6 +93,23 @@ function useLatest(entry: Extension | undefined, project: FrameProject | null, t
   return { latest, onProject }
 }
 
+// The frames of each extension, by its key: a value one of them stores is news to the others
+// (store.changed), so its panels can follow one another (a list and its detail panel).
+const siblings = new Map<string, Set<BridgeHost>>()
+
+function forget(key: string, host: BridgeHost | undefined) {
+  if (!host) return
+  siblings.get(key)?.delete(host)
+  if (siblings.get(key)?.size === 0) siblings.delete(key)
+}
+
+function storeChanged(key: string, from: BridgeHost, params: unknown) {
+  const p = (params && typeof params === 'object' ? params : {}) as { key?: unknown; scope?: unknown }
+  for (const other of siblings.get(key) ?? []) {
+    if (other !== from) other.emit('store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' })
+  }
+}
+
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
 // popout's. A request is answered once: the same page asking again gets nothing new. Dockview moves a
 // panel's frame into a popout's document after telling the panel it moved (where), so the window is
@@ -116,19 +133,25 @@ function useHello(
       const target = element.contentWindow
       const nonce = readyNonce(event.data)
       if (!target || event.source !== target || !nonce || connection.current?.nonce === nonce) return
+      forget(key, connection.current?.host)
       connection.current?.host.close()
       const channel = new MessageChannel()
-      const host = new BridgeHost(channel.port1, {
+      const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
-        broker: (method, params, signal) => {
+        broker: async (method, params, signal) => {
           const now = latest.current
-          return brokerCall(key, now.there && now.project ? now.project.root : '', method, params, signal)
+          const answer = await brokerCall(key, now.there && now.project ? now.project.root : '', method, params, signal)
+          if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
+          return answer
         },
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),
         activated: () => activated(element),
       })
       connection.current = { host, nonce }
+      const mine = siblings.get(key) ?? new Set<BridgeHost>()
+      mine.add(host)
+      siblings.set(key, mine)
       target.postMessage(helloFor(helloParams(env), nonce), '*', [channel.port2])
     }
     view.addEventListener('message', receive)
@@ -148,10 +171,11 @@ function useHello(
 
   useEffect(
     () => () => {
+      forget(key, connection.current?.host)
       connection.current?.host.close()
       connection.current = null
     },
-    [],
+    [key],
   )
   return { connection, listen }
 }

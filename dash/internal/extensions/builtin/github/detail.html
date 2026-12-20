@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>GitHub detail</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <link rel="stylesheet" href="./github.css" />
+    <script type="module" src="./detail.js"></script>
+  </head>
+  <body>
+    <fd-toolbar aria-label="Detail">
+      <fd-plate id="kind">Detail</fd-plate>
+      <span class="fd-spacer"></span>
+      <fd-button id="web" size="small" variant="ghost" hidden>Open on GitHub</fd-button>
+      <fd-button id="refresh" size="small" variant="ghost">Refresh</fd-button>
+    </fd-toolbar>
+    <div id="nothing">
+      <fd-empty id="empty" heading="Nothing picked" description="Pick a pull request, an issue or a milestone in their panels."></fd-empty>
+      <fd-button id="action" hidden></fd-button>
+    </div>
+    <main id="shown" hidden>
+      <div class="section">
+        <h2 id="title" class="title"></h2>
+        <div id="facts" class="facts"></div>
+      </div>
+
+      <section id="checks-part" class="section" aria-labelledby="checks-heading" hidden>
+        <h3 id="checks-heading" class="small">Checks</h3>
+        <fd-list id="checks" label="Checks"></fd-list>
+      </section>
+
+      <section id="reviews-part" class="section" aria-labelledby="reviews-heading" hidden>
+        <h3 id="reviews-heading" class="small">Reviews</h3>
+        <p id="reviews"></p>
+      </section>
+
+      <section id="issues-part" class="section" aria-labelledby="issues-heading" hidden>
+        <h3 id="issues-heading" class="small">Its issues</h3>
+        <fd-list id="issues" label="The milestone's issues"></fd-list>
+      </section>
+
+      <section id="act-part" class="section" aria-labelledby="act-heading" hidden>
+        <h3 id="act-heading" class="small">Change it</h3>
+        <p class="repo">Each change shows its gh command line and runs only once you confirm it.</p>
+        <div class="row" id="state-keys">
+          <select id="how" class="fd-input" aria-label="How to merge">
+            <option value="squash">Squash</option>
+            <option value="merge">Merge commit</option>
+            <option value="rebase">Rebase</option>
+          </select>
+          <fd-button id="merge" size="small" variant="primary">Merge…</fd-button>
+          <fd-button id="ready" size="small">Mark ready…</fd-button>
+          <fd-button id="close" size="small" variant="danger">Close…</fd-button>
+          <fd-button id="reopen" size="small">Reopen…</fd-button>
+        </div>
+        <div class="row">
+          <select id="label" class="fd-input" aria-label="Label to add"><option value="">Add a label…</option></select>
+          <select id="milestone" class="fd-input" aria-label="Milestone to set"><option value="">Set the milestone…</option></select>
+        </div>
+        <form id="assign-form" class="row">
+          <input id="assignee" class="fd-input" aria-label="Assign to (a GitHub login, or @me)" placeholder="Assign to: login or @me" />
+          <fd-button type="submit" size="small">Assign…</fd-button>
+        </form>
+        <form id="review-form" class="row">
+          <input id="reviewer" class="fd-input" aria-label="Ask for a review from (a GitHub login)" placeholder="Ask for a review: login" />
+          <fd-button type="submit" size="small">Ask…</fd-button>
+        </form>
+      </section>
+
+      <section id="talk-part" class="section" aria-labelledby="talk-heading">
+        <h3 id="talk-heading" class="small">Conversation</h3>
+        <fd-markdown id="body"></fd-markdown>
+        <div id="comments"></div>
+        <form id="comment-form" class="section">
+          <fd-field label="Comment" help="Markdown."><textarea id="comment"></textarea></fd-field>
+          <div class="row"><fd-button type="submit" size="small">Comment…</fd-button></div>
+        </form>
+      </section>
+
+      <section id="diff-part" class="section" aria-labelledby="diff-heading" hidden>
+        <h3 id="diff-heading" class="small">Files changed</h3>
+        <div class="row"><fd-button id="show-diff" size="small">Show the changes</fd-button></div>
+        <fd-diff id="diff" aria-label="The pull request's changes" hidden></fd-diff>
+      </section>
+    </main>
+  </body>
+</html>

@@ -163,6 +163,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
+		BuiltIn: extensions.BuiltInFS(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
 		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
 			center := notes.Load()

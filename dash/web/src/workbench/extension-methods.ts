@@ -17,6 +17,7 @@ import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
+import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
 import { actResult, askAction } from '@/lib/extension-act'
 import { brokerCall } from '@/lib/extension-broker'
@@ -297,6 +298,19 @@ export function frameMethods(env: FrameEnv): PageMethods {
         call.signal,
       )
       return { set: set || !!e.secrets_set?.includes(secretName) }
+    },
+
+    // terminal.open: the user's shell, in the picked project, with a line typed in; nothing runs until
+    // the user presses Enter there.
+    'terminal.open': async (params) => {
+      const line = text(params, 'line', 1000)
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(line)) throw new BridgeError('invalid', 'line is one line, with no control character')
+      const title = text(params, 'title', 80, false) || line.split(' ')[0]
+      const info = await openTerminal({ typed: line, dir: env.projectRoot?.() || undefined, title: `${title} · ${name()}` })
+      env.store.openPanel('terminals')
+      showTerminal(info.id)
+      return { id: info.id }
     },
 
     'ui.start_run': (params) => {

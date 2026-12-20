@@ -229,3 +229,34 @@ func TestOnlyInteractiveShellsAreReadFromEtcShells(t *testing.T) {
 		t.Fatalf("a missing file gave %q", got)
 	}
 }
+
+func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
+	m := newTestManager(t, Options{Shell: func() string { return "/bin/sh" }})
+	for _, bad := range []OpenRequest{
+		{Typed: "gh auth login\n"},
+		{Typed: "echo \x1b[201~"},
+		{Typed: "ls", Command: []string{"/bin/sh"}},
+		{Typed: strings.Repeat("x", MaxTyped+1)},
+	} {
+		if _, err := m.Open(bad); err == nil {
+			t.Errorf("%q opened", bad.Typed)
+		}
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	s := open(t, m, OpenRequest{Typed: "touch " + marker})
+	p, _ := attach(t, s, -1)
+	p.waitFor("touch " + marker)
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the typed line ran: %v", err)
+	}
+	typeIn(t, s, "\n") // the user presses Enter
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(marker); err == nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("Enter did not run the typed line")
+}

@@ -2,7 +2,7 @@
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
-export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'store.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -88,7 +88,7 @@ export interface Forge {
   store: {
     /** A stored value: {key, scope}; scope global (the default) or project. */
     get(params?: Params): Promise<any>
-    /** Stores a value: {key, value, scope}; 5 MB in all. */
+    /** Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. */
     set(params?: Params): Promise<any>
     /** Removes a stored value: {key, scope}. */
     remove(params?: Params): Promise<any>
@@ -120,7 +120,7 @@ export interface Forge {
     watch(params?: Params): Promise<any>
   }
   terminal: {
-    /** A terminal panel with a command typed in and not run. Needs the permission terminal. Comes with X12: unavailable until then. */
+    /** Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}. Needs the permission terminal. Only after a click or key in the frame. */
     open(params?: Params): Promise<any>
   }
 }

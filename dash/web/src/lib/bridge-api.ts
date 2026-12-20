@@ -59,7 +59,7 @@ export const METHODS: MethodDef[] = [
   { name: 'state.get', permission: '', answers: 'page', about: "This panel's own small state, kept with the layout" },
   { name: 'state.set', permission: '', answers: 'page', about: "Keeps this panel's state: {state}, 64 KB at most" },
   { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project' },
-  { name: 'store.set', permission: '', answers: 'broker', about: 'Stores a value: {key, value, scope}; 5 MB in all' },
+  { name: 'store.set', permission: '', answers: 'broker', about: 'Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed' },
   { name: 'store.remove', permission: '', answers: 'broker', about: 'Removes a stored value: {key, scope}' },
   { name: 'store.keys', permission: '', answers: 'broker', about: 'The stored keys: {scope, prefix}' },
   { name: 'settings.get', permission: '', answers: 'broker', events: ['settings.changed'], about: "The extension's settings, as the user set them or by default" },
@@ -85,7 +85,13 @@ export const METHODS: MethodDef[] = [
   { name: 'files.read', permission: 'folders', answers: 'broker', later: 'X20', about: 'Reads a file of a declared folder' },
   { name: 'files.write', permission: 'folders', answers: 'broker', later: 'X20', about: 'Writes a file of a declared folder' },
   { name: 'files.watch', permission: 'folders', answers: 'broker', later: 'X20', about: "files.changed for a declared folder" },
-  { name: 'terminal.open', permission: 'terminal', answers: 'page', later: 'X12', about: 'A terminal panel with a command typed in and not run' },
+  {
+    name: 'terminal.open',
+    permission: 'terminal',
+    answers: 'page',
+    click: true,
+    about: 'Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}',
+  },
 ]
 
 export const EVENTS: EventDef[] = [
@@ -95,6 +101,7 @@ export const EVENTS: EventDef[] = [
   { name: 'project.changed', permission: 'runs', about: 'The picked project' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
+  { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
   { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },

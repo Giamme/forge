@@ -130,7 +130,7 @@
       "name": "store.set",
       "permission": "",
       "answers": "broker",
-      "about": "Stores a value: {key, value, scope}; 5 MB in all"
+      "about": "Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed"
     },
     {
       "name": "store.remove",
@@ -212,8 +212,8 @@
       "name": "terminal.open",
       "permission": "terminal",
       "answers": "page",
-      "later": "X12",
-      "about": "A terminal panel with a command typed in and not run"
+      "click": true,
+      "about": "Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}"
     }
   ],
   "events": [
@@ -246,6 +246,11 @@
       "name": "settings.changed",
       "permission": "",
       "about": "The settings, after the user changed them"
+    },
+    {
+      "name": "store.changed",
+      "permission": "",
+      "about": "Another frame of the same extension stored or removed a value: {key, scope}"
     },
     {
       "name": "plan.ready",

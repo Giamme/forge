@@ -3,13 +3,15 @@
 // on the scrim close it; focus stays inside while it is open and returns to what opened it.
 import type * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
+import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
 import { cn } from '@/lib/utils'
 
 function Dialog(props: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
-function DialogContent({ className, children, top, ...props }: DialogPrimitive.Popup.Props & { top?: boolean }) {
+function DialogContent({ className, children, top, finalFocus, ...props }: DialogPrimitive.Popup.Props & { top?: boolean }) {
+  const backTo = useFrameSafeFinalFocus(finalFocus)
   return (
     <DialogPrimitive.Portal data-slot="dialog-portal">
       <DialogPrimitive.Backdrop
@@ -23,6 +25,7 @@ function DialogContent({ className, children, top, ...props }: DialogPrimitive.P
             'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0',
             className,
           )}
+          finalFocus={backTo}
           {...props}
         >
           {children}

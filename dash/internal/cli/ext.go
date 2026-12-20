@@ -154,7 +154,7 @@ func local() (*extensions.Manager, error) {
 		return nil, fmt.Errorf("cannot find the settings folder: %w", err)
 	}
 	prefs := filepath.Join(config, "prefs.json")
-	opts := extensions.Options{Dir: extensions.Dir(prefs), Consent: extensions.ConsentPath(prefs)}
+	opts := extensions.Options{Dir: extensions.Dir(prefs), Consent: extensions.ConsentPath(prefs), BuiltIn: extensions.BuiltInFS()}
 	if state, err := paths.StateDir(); err == nil {
 		opts.Data = filepath.Join(state, "extensions")
 	}
