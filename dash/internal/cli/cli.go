@@ -57,6 +57,15 @@ commands:
   ext dir            print the extensions folder
   ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
                      JSON text
+  board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
+                     board.json, one frame, tokens.css, comments.json
+  board check PATH…  check design boards as the app shows them: problems (exit 5), such as a frame
+                     that loads something from the network or links to no frame, and warnings
+  board shot PATH FRAME
+                     draw a frame of the board to a PNG at its size, with no network, using the
+                     browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
+                     --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
+  board schema       print the schemas of board.json and comments.json as one JSON text
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
@@ -75,10 +84,12 @@ options of theme check:
   --json        print the results as JSON
 options of ext:
   --json        every ext command prints its answer as JSON (dev: one line per save)
+options of board:
+  --json        every board command prints its answer as JSON
 
 Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR is not a run, 4 the app's state or start
-failed, or an ext command could not be done, 5 a theme file or an extension has problems (theme check,
-theme add, ext check, ext add, ext enable), 6 the app has terminals open and was left running (open, stop:
+failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
+theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open and was left running (open, stop:
 answer no, or no terminal to ask on; --force ends them).
 `
 
@@ -142,6 +153,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return theme(args[1:], stdout, stderr)
 	case "ext":
 		return ext(context.Background(), args[1:], stdout, stderr)
+	case "board":
+		return board(context.Background(), args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "forge dash: unknown command: %s\n\n%s", args[0], usage)
 	return launcher.ExitUsage

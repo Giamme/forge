@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Home</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <style>
+      main {
+        max-width: 720px;
+        margin: var(--space-8) auto;
+        display: grid;
+        gap: var(--space-4);
+      }
+      h1 {
+        font-size: var(--text-xl);
+        margin: 0;
+      }
+      p {
+        color: var(--text-quiet);
+        margin: 0;
+      }
+      a.button {
+        justify-self: start;
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius);
+        background: var(--accent);
+        color: var(--accent-text);
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Home</h1>
+      <p>A first screen. Draw the real one here, with the tokens of ../tokens.css.</p>
+      <a class="button" href="home.html">Start</a>
+    </main>
+  </body>
+</html>

@@ -3,6 +3,7 @@ package extensions
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -414,4 +415,47 @@ func distance(a, b string) int {
 		prev = cur
 	}
 	return prev[len(rb)]
+}
+
+// Validator checks a JSON file against a schema written in the subset node reads: the design board's
+// files use it, so their check and the schema `forge dash board schema` prints cannot drift either.
+type Validator struct {
+	root           *node
+	file, printing string
+}
+
+// NewValidator reads schema; its problems name file, and printing, the command that prints the schema.
+func NewValidator(schema []byte, file, printing string) (*Validator, error) {
+	root, err := parseSchema(schema)
+	if err != nil {
+		return nil, err
+	}
+	return &Validator{root: root, file: file, printing: printing}, nil
+}
+
+// Validate says what is wrong with data: not JSON (with its line), or each place the schema refuses.
+// The value is nil when data is not JSON.
+func (v *Validator) Validate(data []byte) (any, []Problem) {
+	value := decode(data)
+	if value == nil {
+		var probe any
+		err := json.Unmarshal(data, &probe)
+		p := Problem{File: v.file, Problem: "it is not JSON"}
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) {
+			p.Line = 1 + bytes.Count(data[:min(int(syntax.Offset), len(data))], []byte("\n"))
+			p.Problem = "it is not JSON: " + syntax.Error()
+		} else if err != nil {
+			p.Problem = "it is not JSON: " + err.Error()
+		}
+		return nil, []Problem{p}
+	}
+	var problems []Problem
+	v.root.validate(value, "", &problems)
+	for i := range problems {
+		problems[i].File = v.file
+		problems[i].Problem = strings.Replace(problems[i].Problem, "of the manifest", "of "+v.file, 1)
+		problems[i].Fix = strings.Replace(problems[i].Fix, "forge dash ext schema", v.printing, 1)
+	}
+	return value, problems
 }

@@ -281,3 +281,13 @@ func TestOnlyAnAddressOfAnotherSiteOpens(t *testing.T) {
 		t.Fatalf("started %q, want %q", f.started, want)
 	}
 }
+
+func TestAShotRunsTheProgramInsideAMacApp(t *testing.T) {
+	c := &Chromium{Name: "Google Chrome", Path: "/Applications/Google Chrome.app"}
+	if got := c.Program("darwin"); got != filepath.Join("/Applications/Google Chrome.app", "Contents", "MacOS", "Google Chrome") {
+		t.Errorf("darwin: %s", got)
+	}
+	if got := (&Chromium{Path: "/usr/bin/chromium"}).Program("linux"); got != "/usr/bin/chromium" {
+		t.Errorf("linux: %s", got)
+	}
+}
