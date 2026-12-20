@@ -84,11 +84,12 @@ describe('an extension’s keys', () => {
 })
 
 describe('an extension’s palette commands', () => {
-  it('open its panels, act only once the app runs actions, and give a key to the first that asks', () => {
+  it('open its panels or act its actions with fixed fields, and give a key to the first that asks', () => {
     const taken = new Map<string, string>()
     const first = commandsOf(extension(), taken)
     expect(first.commands).toEqual([
       expect.objectContaining({ id: 'ext:github:show-prs', title: 'Show pull requests', extension: 'GitHub', open: 'ext.github.prs', keys: 'Alt Shift G' }),
+      expect.objectContaining({ id: 'ext:github:refresh', title: 'Fetch pull requests', act: { action: 'fetch', fields: { state: 'open' } } }),
     ])
     expect(first.problems).toEqual([])
     const other = extension({ key: 'user:ci', id: 'ci', name: 'CI' }, { id: 'ci', name: 'CI', commands: [{ id: 'jobs', title: 'Jobs', open: 'prs', keys: 'Shift+Alt+G' }, { id: 'nowhere', title: 'Nowhere', open: 'missing' }] })
@@ -104,13 +105,14 @@ describe('an extension’s palette commands', () => {
       '/app/layouts': { layouts: [], read_only: false },
       '/api/projects': { projects: [] },
       '/ext/github/KEY/layouts/review.json': LAYOUT,
+      'POST /app/extensions/call': { result: { stdout: '', stderr: '', code: 0 } },
     })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
     await waitFor(() => expect(document.querySelector('.dv-dockview, [class*=dockview]')).not.toBeNull())
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [extension()] } }))
-    await waitFor(() => expect(registry.commands()).toHaveLength(1))
+    await waitFor(() => expect(registry.commands()).toHaveLength(2))
     await waitFor(() => expect(registry.layouts()).toHaveLength(1))
     expect(fetch.mock.calls.some(([path]) => path === '/ext/github/KEY/layouts/review.json')).toBe(true)
 
@@ -136,6 +138,17 @@ describe('an extension’s palette commands', () => {
     const group = within(menu).getByRole('group', { name: 'From extensions' })
     expect(within(group).getByRole('button', { name: /GitHub review/ })).toHaveTextContent('GitHub')
     expect(within(within(menu).getByRole('group', { name: 'Built in' })).queryByText('GitHub review')).toBeNull()
+
+    // An action's command: the broker runs a read at once, with the picked project (none here).
+    fireEvent.keyDown(document.body, { code: 'KeyK', key: 'k', ctrlKey: true })
+    const again = await screen.findByRole('dialog', { name: 'Search or run a command' })
+    fireEvent.change(within(again).getByRole('combobox', { name: 'Search or run a command' }), { target: { value: 'fetch pull requests' } })
+    fireEvent.click(await within(again).findByRole('option', { name: /Fetch pull requests/ }))
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([path]) => path === '/app/extensions/call').map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+        { key: 'user:github', project: '', method: 'act', params: { name: 'fetch', fields: { state: 'open' } } },
+      ]),
+    )
 
     // Off: its commands and layouts go.
     act(() => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [extension({ state: 'off', frame: undefined })] } }))

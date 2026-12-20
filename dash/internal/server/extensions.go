@@ -217,6 +217,7 @@ func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	call.Project = project
+	call.Ctx = r.Context()
 	answer, cerr := s.opts.Extensions.Call(call)
 	if cerr != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})

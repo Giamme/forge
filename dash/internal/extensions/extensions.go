@@ -168,6 +168,8 @@ type Manager struct {
 	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
 	runtime map[string][]Problem
 	storeMu sync.Mutex
+	// reading counts each extension's reads running now (by its Key).
+	reading map[string]int
 }
 
 type record struct {
@@ -216,7 +218,7 @@ func Open(opts Options) (*Manager, string) {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}}
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}}
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
 		return m, ""

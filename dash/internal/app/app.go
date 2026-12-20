@@ -227,7 +227,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 	// Every change the app makes is a command the user saw first.
 	var commandLog *command.Log
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed})
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -375,7 +375,7 @@ func stateFolder(cfg Config) string {
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
 	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
-	locked func() bool) (*command.Log, *command.Runner) {
+	locked func() bool, acts command.Extensions) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -384,7 +384,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	opts := command.Options{
 		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
-		Library: forgeLibrary{fetch: fetch},
+		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -395,6 +395,30 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		opts.Unavailable = "forge was not found"
 	}
 	return commandLog, command.New(opts)
+}
+
+// extensionActs hands the command runner the extensions' actions that change something, made ready by
+// the broker, which checks them as it checks a frame's call.
+type extensionActs struct{ m *extensions.Manager }
+
+func (x extensionActs) PrepareAct(key, project string, params json.RawMessage) (command.ExtensionAct, error) {
+	if project != "" {
+		if info, err := os.Stat(project); !filepath.IsAbs(project) || filepath.Clean(project) != project || err != nil || !info.IsDir() {
+			return command.ExtensionAct{}, &command.Invalid{Detail: "the project is its root folder's absolute path"}
+		}
+	}
+	act, cerr := x.m.PrepareAct(key, project, params)
+	if cerr != nil {
+		if cerr.Kind == extensions.KindUnavailable {
+			return command.ExtensionAct{}, &command.Unavailable{Detail: cerr.Message}
+		}
+		return command.ExtensionAct{}, &command.Invalid{Detail: cerr.Message}
+	}
+	if !act.Changes {
+		return command.ExtensionAct{}, &command.Invalid{Detail: act.Name + " changes nothing: the extension runs it without asking"}
+	}
+	return command.ExtensionAct{Extension: act.Extension, Argv: act.Argv, Shown: act.Shown, Dir: act.Dir, Env: act.Env,
+		Stdin: act.Stdin, Timeout: act.Timeout, Destructive: act.Destructive}, nil
 }
 
 // openNotes opens the notifications, in the state folder (in memory alone without one), and sends the

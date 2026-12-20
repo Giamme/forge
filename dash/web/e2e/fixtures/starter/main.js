@@ -46,3 +46,7 @@ window.starterReady = true
 window.runEvents = []
 for (const name of ['task.needs_you', 'run.ended']) forge.on(name, (event) => window.runEvents.push(event))
 window.catchUp = async () => (await forge.runs.events({ after: 0 })).events.map((e) => e.event)
+
+// The starter's two actions (Contract 3): a read answers at once, a change asks the user first.
+window.actRead = () => forge.act('version')
+window.actChange = () => forge.act('init', { name: 'demo' })

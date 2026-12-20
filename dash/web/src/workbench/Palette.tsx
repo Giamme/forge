@@ -24,6 +24,7 @@ import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
 import { registry, usePanels } from './registry'
+import { usePickedRoot } from '@/lib/extensions'
 import { runExtensionCommand } from './extension-commands'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
@@ -158,6 +159,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const projects = useProjects()[0].value?.projects
   const prefs = usePrefsStore()
   const ask = useAsk()
+  const root = usePickedRoot()
   const [, setTheme] = useTheme()
   const palettes = usePalettes()
   const { controls, again } = useControls(picked.run)
@@ -354,7 +356,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       icon: 'puzzle',
       keys: command.keys,
       words: 'extension',
-      act: (beside) => runExtensionCommand(store, command, beside),
+      act: (beside) => runExtensionCommand(store, command, { ask, project: root }, beside),
     })
   }
 

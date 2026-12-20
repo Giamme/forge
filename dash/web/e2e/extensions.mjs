@@ -280,6 +280,25 @@ try {
   else if (!ended) fail(`the panel did not hear run.ended: ${JSON.stringify(await starterFrame.evaluate(() => window.runEvents))}`)
   else if (!caught.includes('task.needs_you') || !caught.includes('run.ended') || !caught.includes('task.status')) fail(`runs.events: ${caught}`)
   else step('a panel hears task.needs_you and run.ended for a demo run, and runs.events catches up')
+
+  // ---- Declared actions (#367): a read answers at once; a change asks in the confirm dialog, which
+  // shows its exact line and the extension that asked, runs once confirmed, and lands in the command log.
+  const version = await starterFrame.evaluate(() => window.actRead()).catch((error) => ({ error: String(error) }))
+  if (version.code !== 0 || !/^git version/.test(version.stdout ?? '')) fail(`a read action: ${JSON.stringify(version)}`)
+  else step('a read action answers at once with what it printed')
+  const changing = starterFrame.evaluate(() => window.actChange()).catch((error) => ({ error: String(error) }))
+  const confirm = page.getByRole('alertdialog')
+  await confirm.waitFor({ timeout: 10_000 })
+  await confirm.getByText('git init demo').waitFor({ timeout: 10_000 })
+  if (!(await confirm.textContent()).includes('Starter asks to run this')) fail(`the confirm dialog: ${await confirm.textContent()}`)
+  if (shots) await page.screenshot({ path: join(shots, 'extension-act-confirm.png') })
+  await confirm.getByRole('button', { name: 'Run' }).click()
+  const changed = await changing
+  if (changed.code !== 0 || !/Initiali[sz]ed empty Git repository/.test(changed.stdout ?? '')) fail(`a change: ${JSON.stringify(changed)}`)
+  await confirm.getByRole('button', { name: 'Close' }).click()
+  const logged = (await app('GET', '/app/commands')).body?.commands?.find((c) => c.kind === 'extension.act')
+  if (!logged || logged.extension !== 'starter' || logged.line !== 'git init demo' || logged.state !== 'done') fail(`the command log: ${JSON.stringify(logged)}`)
+  else step('a change asks first with its exact line, runs once confirmed, and is in the command log')
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
   for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
     for (const mode of ['dark', 'light']) {

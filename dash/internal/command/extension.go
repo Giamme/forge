@@ -1,0 +1,98 @@
+package command
+
+// An extension's action that changes something (Contract 3 of the extensions plan) runs as one of the
+// app's commands: the confirm dialog shows its exact line and which extension asked, the command log
+// keeps it with the extension's id, and read-only mode refuses it. The extensions' broker checks the
+// call and fills the action's fields (extensions.Manager.PrepareAct); the runner only runs what it
+// was handed, with its own program, folder and environment.
+
+import (
+	"encoding/json"
+	"os"
+	"time"
+)
+
+// ExtensionKind is the command kind of an extension's action.
+const ExtensionKind = "extension.act"
+
+// ExtensionAct is an action made ready by the broker.
+type ExtensionAct struct {
+	Extension   string   // the extension's id, for the dialog and the log
+	Argv        []string // the program's full path, then its arguments
+	Shown       []string // the program's bare name, then its arguments
+	Dir         string   // the folder it runs in; "" for an empty folder of its own
+	Env         []string
+	Stdin       []byte
+	Timeout     time.Duration
+	Destructive bool
+}
+
+// Extensions prepares extensions' actions.
+type Extensions interface {
+	// PrepareAct checks an act call of the extension with key ({name, fields}) and fills the action's
+	// fields; project is the picked project's root. It refuses an action that changes nothing: a read
+	// never needs the dialog.
+	PrepareAct(key, project string, params json.RawMessage) (ExtensionAct, error)
+}
+
+// extensionRequest is a request of kind extension.act.
+type extensionRequest struct {
+	Kind      string          `json:"kind"`
+	Extension string          `json:"extension"` // the extension's key
+	Project   string          `json:"project"`
+	Action    string          `json:"action"`
+	Fields    json.RawMessage `json:"fields"`
+}
+
+func extensionKind(body []byte) bool {
+	var head struct {
+		Kind string `json:"kind"`
+	}
+	return json.Unmarshal(body, &head) == nil && head.Kind == ExtensionKind
+}
+
+func (r *Runner) prepareExtension(body []byte) (State, error) {
+	if r.opts.Extensions == nil {
+		return State{}, &Unavailable{Detail: "this app runs no extension's action"}
+	}
+	var req extensionRequest
+	if err := json.Unmarshal(body, &req); err != nil || req.Extension == "" || req.Action == "" {
+		return State{}, invalid("an extension's action takes {extension, project, action, fields}")
+	}
+	fields := req.Fields
+	if len(fields) == 0 {
+		fields = json.RawMessage("{}")
+	}
+	params, _ := json.Marshal(map[string]any{"name": req.Action, "fields": fields})
+	act, err := r.opts.Extensions.PrepareAct(req.Extension, req.Project, params)
+	if err != nil {
+		return State{}, err
+	}
+	timeout := act.Timeout
+	if r.opts.Timeouts > 0 {
+		timeout = r.opts.Timeouts
+	}
+	c := &command{
+		kind: ExtensionKind, argv: act.Argv, line: Line(act.Shown), timeout: timeout, state: Prepared,
+		dir: act.Dir, env: act.Env, extension: act.Extension, danger: act.Destructive,
+	}
+	c.copy = c.line
+	if act.Stdin != nil {
+		c.stdin = act.Stdin
+		c.input = string(act.Stdin)
+		c.copy = "printf '%s' " + Quote(c.input) + " | " + c.line
+	}
+	return r.keep(c)
+}
+
+// tempRoot is where the empty folders are made: the system's temporary folder ("").
+var tempRoot = ""
+
+// emptyDir is a folder of its own for a command that runs in none: removed once it ended.
+func emptyDir() (string, func(), error) {
+	dir, err := os.MkdirTemp(tempRoot, "forge-dash-act-")
+	if err != nil {
+		return "", func() {}, err
+	}
+	return dir, func() { _ = os.RemoveAll(dir) }, nil
+}

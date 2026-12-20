@@ -20,6 +20,7 @@ import { useExtensions, type Extension } from '@/lib/extensions'
 import { useForgeData, useSocket } from '@/lib/live'
 import { usePrefsStore } from '@/lib/prefs'
 import { usePickedProject, useProjects } from '@/lib/projects'
+import { useAsk } from '@/lib/ask'
 import { useCommands } from './context'
 import { BACKGROUND, frameMethods, helloParams, type FrameEnv, type FrameProject } from './extension-methods'
 import type { ExtensionPanelDef } from './registry'
@@ -271,6 +272,7 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
   const entry = list?.extensions?.find((e) => e.key === key)
   const [project, projectThere] = useFrameProject()
   const { latest, onProject } = useLatest(entry, project, projectThere)
+  const ask = useAsk()
 
   const env = useMemo<FrameEnv>(
     () => ({
@@ -284,9 +286,11 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
       api,
       frame: frameNow,
       project: () => latest.current.project,
+      projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
+      ask,
       onProject,
     }),
-    [key, def.extension, def.panel, data, store, prefs, api, latest, onProject, frameNow],
+    [key, def.extension, def.panel, data, store, prefs, api, latest, onProject, frameNow, ask],
   )
 
   // The frames of the extension open now, for its status item.
@@ -358,6 +362,7 @@ function BackgroundFrame({ entry }: { entry: Extension }) {
       prefs,
       frame: frameNow,
       project: () => latest.current.project,
+      projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       onProject,
     }),
     [key, entry.id, data, store, prefs, latest, onProject, frameNow],

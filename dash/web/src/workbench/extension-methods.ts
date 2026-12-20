@@ -17,6 +17,8 @@ import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
+import type { AskFunction } from '@/lib/ask'
+import { actResult, askAction } from '@/lib/extension-act'
 import { writeGoal } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
@@ -44,6 +46,10 @@ export interface FrameEnv {
   api?: DockviewPanelApi // its panel; none for the background page
   frame: () => HTMLIFrameElement | null
   project: () => FrameProject | null
+  // projectRoot is the root the broker is told: the picked project's, when its folder is there.
+  projectRoot?: () => string
+  // ask opens the confirm dialog (an action that changes something); none, the frame cannot ask.
+  ask?: AskFunction
   // onProject calls listener when the picked project changes; it answers the unsubscribe.
   onProject: (listener: () => void) => () => void
 }
@@ -220,6 +226,35 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const words = text(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
       setStatus({ extension: env.key, name: name(), text: words, lamp: lamp(params) })
       return {}
+    },
+
+    // act reaches the page only for an action that changes something (the broker ran a read itself):
+    // the user is asked in the confirm dialog, which shows the exact line, and the call ends with it.
+    act: (params) => {
+      const name = text(params, 'name', 64)
+      const e = env.extension()
+      const action = e?.manifest?.actions?.[name]
+      const ask = env.ask
+      if (!e || !action) throw new BridgeError('invalid', `there is no action ${JSON.stringify(name)}`)
+      if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
+      const fields = params.fields && typeof params.fields === 'object' && !Array.isArray(params.fields) ? (params.fields as Record<string, unknown>) : {}
+      const project = env.projectRoot?.() ?? ''
+      return new Promise((resolve, reject) => {
+        askAction(ask, {
+          key: env.key,
+          extension: e.name,
+          name,
+          action,
+          project,
+          fields,
+          onEnd: (state) => {
+            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
+            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
+            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
+            else resolve(actResult(state))
+          },
+        })
+      })
     },
 
     'ui.start_run': (params) => {

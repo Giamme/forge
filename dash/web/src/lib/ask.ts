@@ -28,6 +28,9 @@ export interface Ask {
   wait?: boolean
   // onDone is told once the command ended with exit 0.
   onDone?: (state: CommandState) => void
+  // onEnd is told once how it ended, well or not: the change's last state, or undefined when the dialog
+  // closed and it never ran (cancelled, refused, or read-only).
+  onEnd?: (state: CommandState | undefined) => void
   // closeOnDone: the dialog closes once the command ended with exit 0, for a change whose outcome the
   // panel shows itself (New run shows the plan forge made); a failure stays, with its output.
   closeOnDone?: boolean

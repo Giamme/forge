@@ -153,7 +153,7 @@ export class BridgeHost {
     const controller = new AbortController()
     this.calls.set(id, controller)
     running.set(key, (running.get(key) ?? 0) + 1)
-    const timer = setTimeout(() => controller.abort('timeout'), this.options.timeout ?? 30_000)
+    const timer = def?.long ? undefined : setTimeout(() => controller.abort('timeout'), this.options.timeout ?? 30_000)
     try {
       // A method that does not watch the signal still ends with the call.
       const result = await Promise.race([this.run(method, params as Params, controller.signal), whenAborted(controller.signal)])

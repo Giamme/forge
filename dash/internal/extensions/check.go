@@ -373,6 +373,12 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		case !programs[program]:
 			add(at+"/run/0", fmt.Sprintf("%q is not listed in permissions.programs", program), fmt.Sprintf("add %q to permissions.programs", program))
 		}
+		for j, arg := range a.Run {
+			if j > 0 && placeholder.MatchString(arg) && runsWhatItIsGiven(program, a.Run[j-1], arg, a.Run[1]) {
+				add(pointer(at+"/run", j), "a field here makes the program run whatever the field holds",
+					"write this argument out in full: no field after -c, in --exec, --upload-pack or --receive-pack, nor in an alias")
+			}
+		}
 		used := map[string]bool{}
 		for j, arg := range a.Run {
 			for _, match := range placeholder.FindAllStringSubmatch(arg, -1) {
@@ -473,6 +479,26 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		}
 	}
 	return problems
+}
+
+// runsWhatItIsGiven says whether a field in arg, after previous, would let git, gh or glab run a command
+// of the field's choosing: git's -c (also written -cname=value) and its --exec, --upload-pack and
+// --receive-pack options, a configuration, and an alias.
+func runsWhatItIsGiven(program, previous, arg, verb string) bool {
+	switch strings.ToLower(strings.TrimSuffix(program, ".exe")) {
+	case "git", "gh", "glab":
+	default:
+		return false
+	}
+	if verb == "alias" || verb == "config" {
+		return true
+	}
+	for _, option := range []string{"--config-env", "--exec", "--upload-pack", "--receive-pack"} {
+		if previous == option || strings.HasPrefix(arg, option+"=") {
+			return true
+		}
+	}
+	return previous == "-c" || previous == "-u" || (strings.HasPrefix(arg, "-c") && !strings.HasPrefix(arg, "--"))
 }
 
 func refused(program string) bool {

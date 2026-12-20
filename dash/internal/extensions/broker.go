@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -31,6 +32,7 @@ type MethodDef struct {
 	Answers    string   `json:"answers"` // page or broker
 	Click      bool     `json:"click,omitempty"`
 	Events     []string `json:"events,omitempty"`
+	Long       bool     `json:"long,omitempty"` // the page gives it no time limit of its own
 	Later      string   `json:"later,omitempty"`
 	About      string   `json:"about"`
 }
@@ -99,6 +101,8 @@ func callError(kind, format string, args ...any) *CallError {
 
 // Call is one call, as the page hands it on.
 type Call struct {
+	// Ctx ends with the request: a cancelled call stops what it started.
+	Ctx     context.Context `json:"-"`
 	Key     string          `json:"key"`     // the extension's key (Extension.Key)
 	Project string          `json:"project"` // the picked project's root, for scope project
 	Method  string          `json:"method"`
@@ -187,12 +191,35 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 	if def.Answers == "page" {
 		return Answer{Page: true}, nil
 	}
+	if def.Name == "act" {
+		return m.act(e, c)
+	}
 	result, err := m.broker(e, def, c)
 	if err != nil {
 		if err.Kind != KindInvalid && err.Kind != KindTooLarge {
 			return Answer{}, err
 		}
 		return Answer{}, m.refuse(e, c.Method, err, Problem{File: "."})
+	}
+	return Answer{Result: result}, nil
+}
+
+// act runs a read at once, and leaves a change to the page, which asks the user through the command
+// runner (kind extension.act): the runner prepares it again with PrepareAct.
+func (m *Manager) act(e Extension, c Call) (Answer, *CallError) {
+	act, err := m.PrepareAct(e.Key, c.Project, c.Params)
+	if err != nil {
+		if err.Kind == KindInvalid || err.Kind == KindPermission || err.Kind == KindTooLarge {
+			return Answer{}, m.refuse(e, c.Method, err, Problem{File: ManifestName, Field: "/actions", Fix: "call act with an action's name and its fields, as the manifest declares them"})
+		}
+		return Answer{}, err
+	}
+	if act.Changes {
+		return Answer{Page: true}, nil
+	}
+	result, err := m.read(c.Ctx, act)
+	if err != nil {
+		return Answer{}, err
 	}
 	return Answer{Result: result}, nil
 }

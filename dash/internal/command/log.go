@@ -21,6 +21,8 @@ type Entry struct {
 	State  string `json:"state"`
 	Exit   *int   `json:"exit,omitempty"`
 	Millis int64  `json:"ms"`
+	// Extension is the id of the extension whose action it ran (extension.act).
+	Extension string `json:"extension,omitempty"`
 }
 
 const (

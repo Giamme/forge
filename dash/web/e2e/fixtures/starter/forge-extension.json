@@ -2,7 +2,7 @@
   "forge_dash_extension": 1,
   "id": "starter",
   "name": "Starter",
-  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout and a background page.",
+  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, and two actions.",
   "version": "0.1.0",
   "panels": [
     {
@@ -22,7 +22,10 @@
     }
   ],
   "permissions": {
-    "runs": "read"
+    "runs": "read",
+    "programs": [
+      "git"
+    ]
   },
   "commands": [
     {
@@ -35,5 +38,29 @@
   "layouts": [
     "layouts/side.json"
   ],
-  "background": "watch.html"
+  "background": "watch.html",
+  "actions": {
+    "version": {
+      "title": "Read git's version",
+      "run": [
+        "git",
+        "--version"
+      ]
+    },
+    "init": {
+      "title": "Make an empty repository",
+      "run": [
+        "git",
+        "init",
+        "{name}"
+      ],
+      "fields": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "title": "Its folder"
+        }
+      },
+      "changes": true
+    }
+  }
 }

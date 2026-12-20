@@ -35,7 +35,7 @@ export interface Forge {
   call(method: Method, params?: Params): Promise<any>
   /** Listens to an event; answers the function that stops listening. */
   on(event: EventName, listener: (params: any) => void): () => void
-  /** Runs a declared action: {name, fields}. Needs the permission programs. Comes with X9: unavailable until then. */
+  /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>): Promise<any>
   runs: {
     /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
@@ -114,7 +114,7 @@ export interface Forge {
     watch(params?: Params): Promise<any>
   }
   terminal: {
-    /** A terminal panel with a command typed in and not run. Needs the permission terminal. Comes with X9: unavailable until then. */
+    /** A terminal panel with a command typed in and not run. Needs the permission terminal. Comes with X12: unavailable until then. */
     open(params?: Params): Promise<any>
   }
 }

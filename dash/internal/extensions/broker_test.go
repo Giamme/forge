@@ -93,8 +93,8 @@ func TestPageMethodsAreLeftToThePageOnceAllowed(t *testing.T) {
 		}
 	}
 	// What comes later says so, also with its permission.
-	if _, err := l.call(e.Key, "act", `{}`); err == nil || err.Kind != KindUnavailable {
-		t.Errorf("act: %v", err)
+	if _, err := l.call(e.Key, "files.read", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Errorf("files.read: %v", err)
 	}
 	if got := l.one(e.Key, "").Runtime; len(got) != 0 {
 		t.Errorf("runtime problems %+v", got)

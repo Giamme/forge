@@ -19,6 +19,9 @@ export interface MethodDef {
   click?: boolean
   // events: what the frame is sent after it called this method.
   events?: string[]
+  // long: the page gives it no time limit of its own; its own limits hold (an action's timeout, the
+  // user's answer in the confirm dialog).
+  long?: boolean
   later?: string
   about: string
 }
@@ -60,13 +63,20 @@ export const METHODS: MethodDef[] = [
   { name: 'store.remove', permission: '', answers: 'broker', about: 'Removes a stored value: {key, scope}' },
   { name: 'store.keys', permission: '', answers: 'broker', about: 'The stored keys: {scope, prefix}' },
   { name: 'settings.get', permission: '', answers: 'broker', events: ['settings.changed'], about: "The extension's settings, as the user set them or by default" },
-  { name: 'act', permission: 'programs', answers: 'broker', later: 'X9', about: 'Runs a declared action: {name, fields}' },
+  {
+    name: 'act',
+    permission: 'programs',
+    answers: 'broker',
+    long: true,
+    about:
+      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled',
+  },
   { name: 'net.fetch', permission: 'hosts', answers: 'broker', later: 'X11', about: 'A request to a listed host' },
   { name: 'files.list', permission: 'folders', answers: 'broker', later: 'X20', about: "A declared folder's files" },
   { name: 'files.read', permission: 'folders', answers: 'broker', later: 'X20', about: 'Reads a file of a declared folder' },
   { name: 'files.write', permission: 'folders', answers: 'broker', later: 'X20', about: 'Writes a file of a declared folder' },
   { name: 'files.watch', permission: 'folders', answers: 'broker', later: 'X20', about: "files.changed for a declared folder" },
-  { name: 'terminal.open', permission: 'terminal', answers: 'page', later: 'X9', about: 'A terminal panel with a command typed in and not run' },
+  { name: 'terminal.open', permission: 'terminal', answers: 'page', later: 'X12', about: 'A terminal panel with a command typed in and not run' },
 ]
 
 export const EVENTS: EventDef[] = [

@@ -1,7 +1,7 @@
 // An extension's frame (#361, #362): sandboxed, framed from its key's address, told its hello over a
 // port of its own when its kit asks, and deaf to every other window message; then its calls on that
 // port, the broker asked for what needs a permission.
-import { act, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
@@ -242,5 +242,74 @@ describe('the run events', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(heard).toEqual([])
     port.close()
+  })
+})
+
+describe('an extension’s actions', () => {
+  const acting = () =>
+    extension({
+      manifest: {
+        ...extension().manifest!,
+        permissions: { programs: ['gh'] },
+        actions: {
+          list: { title: 'List pull requests', run: ['gh', 'pr', 'list'] },
+          merge: { title: 'Merge the pull request', run: ['gh', 'pr', 'merge', '{number}'], fields: { number: { pattern: '^[0-9]+$' } }, changes: true, destructive: true },
+        },
+      },
+    })
+
+  async function renderActing(routes: Record<string, unknown>) {
+    syncPanels([acting()])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, { routes })
+    h.event('extensions', { dir: '/x', extensions: [acting()] })
+    return h
+  }
+
+  it('answer a read from the broker, and ask the user in the confirm dialog for a change', async () => {
+    const prepared = {
+      id: 'x1',
+      kind: 'extension.act',
+      extension: 'github',
+      line: 'gh pr merge 12',
+      copy: 'gh pr merge 12',
+      state: 'prepared',
+      output: [],
+      prepared: 1,
+      timeout: 30,
+      destructive: true,
+    }
+    const h = await renderActing({
+      'POST /app/extensions/call': (body: { method: string; params: { name: string } }) =>
+        body.params.name === 'list' ? { result: { stdout: '#12 Login\n', stderr: '', code: 0 } } : { page: true },
+      'POST /app/commands': prepared,
+      'POST /app/commands/x1/run': { ...prepared, state: 'running', started: 2 },
+    })
+    const { call } = connect()
+    expect((await call('act', { name: 'list' })).result).toEqual({ stdout: '#12 Login\n', stderr: '', code: 0 })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    const merging = call('act', { name: 'merge', fields: { number: '12' } })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Merge the pull request?')
+    expect(dialog).toHaveTextContent('GitHub asks to run this')
+    expect(await screen.findByText('gh pr merge 12')).toBeInTheDocument()
+    const asked = h.fetch.mock.calls.filter(([path, init]) => path === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(asked).toEqual([{ kind: 'extension.act', extension: 'user:github', project: '', action: 'merge', fields: { number: '12' } }])
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/x1/run')).toBe(true))
+    h.event('command:x1', { ...prepared, state: 'done', exit: 0, started: 2, ended: 3, output: [{ stream: 'out', text: 'Merged #12' }] })
+    expect((await merging).result).toEqual({ stdout: 'Merged #12', stderr: '', code: 0 })
+  })
+
+  it('end with cancelled when the user does not run the change', async () => {
+    await renderActing({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/commands': { id: 'x2', kind: 'extension.act', line: 'gh pr merge 3', copy: 'gh pr merge 3', state: 'prepared', output: [], prepared: 1, timeout: 30 },
+    })
+    const { call } = connect()
+    const merging = call('act', { name: 'merge', fields: { number: '3' } })
+    await screen.findByText('gh pr merge 3')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((await merging).error?.data.kind).toBe('cancelled')
   })
 })

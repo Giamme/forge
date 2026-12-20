@@ -74,6 +74,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     if (!state || !ended(state)) return
     toast.add({ title: `${ask.action}: ${outcome(state)}`, description: linesOf(state)[0], data: { lamp: lampOf(state) } })
     if (succeeded(state)) ask.onDone?.(state)
+    ask.onEnd?.(state)
     onEnd(id)
   }, [state, ask, id, onEnd])
   return null
@@ -164,6 +165,13 @@ function CommandDialog({
       if (ask.closeOnDone) onClose()
     }
   }, [realState, ask, onClose])
+  // onEnd hears once how the change ended, here or, once the dialog closed while it ran, from its watcher.
+  const endTold = useRef(false)
+  useEffect(() => {
+    if (!realState || !ended(realState) || endTold.current) return
+    endTold.current = true
+    ask.onEnd?.(realState)
+  }, [realState, ask])
 
   // The command the action key runs now: the dry run until it ran, then the change.
   const step = ask.dryRun && (!dryState || !ended(dryState)) ? dryState : realState
@@ -199,7 +207,12 @@ function CommandDialog({
 
   const onOpenChange = (open: boolean) => {
     if (open) return
-    if (running) onLeave(running.id, ask) // it goes on; a notice will say how it ended
+    const left = running === realState ? ask : { ...ask, onEnd: undefined }
+    if (running) onLeave(running.id, left) // it goes on; a notice will say how it ended
+    if (!endTold.current && (!running || running !== realState)) {
+      endTold.current = true
+      ask.onEnd?.(undefined) // the change never ran
+    }
     onClose()
   }
 

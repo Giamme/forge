@@ -220,9 +220,16 @@ export function refreshExtensions() {
 }
 
 // syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
+let synced: readonly Extension[] = []
 function syncAll(list: readonly Extension[]) {
+  synced = list
   syncPanels(list)
   syncContributions(list)
+}
+
+// listedExtension is an extension as the list the registry follows has it now.
+export function listedExtension(key: string): Extension | undefined {
+  return synced.find((e) => e.key === key)
 }
 
 // useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension

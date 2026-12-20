@@ -2,7 +2,7 @@
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the rail's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
@@ -13,7 +13,8 @@ import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
-import { useExtensionPanels } from '@/lib/extensions'
+import { useAsk } from '@/lib/ask'
+import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
@@ -31,7 +32,7 @@ import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
-import { extensionCommandFor, runExtensionCommand } from '@/workbench/extension-commands'
+import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
 import { Workbench } from '@/workbench/Workbench'
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
@@ -87,6 +88,13 @@ function LoadedDesk() {
   const connection = useSocketState()
   const runs = useRuns()
   useExtensionPanels() // the panels of the extensions that are on, in the panel registry
+  // Where an extension's key runs its command: the confirm dialog, and the picked project.
+  const ask = useAsk()
+  const root = usePickedRoot()
+  const place = useRef<CommandPlace>({ ask, project: root })
+  useEffect(() => {
+    place.current = { ask, project: root }
+  }, [ask, root])
   const blocker = blockerOf(status)
   const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
   // Counted from the live run list while the data server is up; unknown otherwise.
@@ -106,7 +114,7 @@ function LoadedDesk() {
         const own = extensionCommandFor(event)
         if (!own || heldByDialog(event.target)) return
         event.preventDefault()
-        runExtensionCommand(store, own)
+        runExtensionCommand(store, own, place.current)
         return
       }
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles

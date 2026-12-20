@@ -144,6 +144,9 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 			action(m, "pr-view")["run"] = []any{"bash", "-c", "x"}
 			m["permissions"].(map[string]any)["programs"] = []any{"gh", "bash"}
 		}, "/actions/pr-view/run/0", "runs whatever it is given", ""},
+		{"a field after -c", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "view", "-c", "{number}"} }, "/actions/pr-view/run/4", "run whatever the field holds", "no field after -c"},
+		{"a field in --exec", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "view", "--exec={number}"} }, "/actions/pr-view/run/3", "run whatever the field holds", ""},
+		{"a field in an alias", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "alias", "set", "x", "{number}"} }, "/actions/pr-view/run/4", "run whatever the field holds", ""},
 		{"placeholder not a field", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "view", "{num}", "{number}"} }, "/actions/pr-view/run/3", "{num} is not one of", ""},
 		{"field never used", func(m map[string]any) {
 			action(m, "pr-view")["fields"].(map[string]any)["extra"] = map[string]any{}
