@@ -30,12 +30,14 @@ import argparse
 import ctypes.util
 import hashlib
 import hmac
+import http.client
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -47,7 +49,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / 'dash'
 GO_SITE = 'https://go.dev/dl'
 NODE_SITE = 'https://nodejs.org/dist'
-TIMEOUT_S = 60
+TIMEOUT_S = 60   # a read that waits longer than this is given up
+CONNECT_S = 8    # one address that does not answer within this is passed over for the next
 CHUNK = 1024 * 1024
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_INDEX = 16 * 1024 * 1024
@@ -172,13 +175,84 @@ def place(kind: str) -> str:
     return GO_SITE if kind == 'go' else NODE_SITE
 
 
+def dial(address, timeout=TIMEOUT_S, source_address=None, *_):
+    """socket.create_connection, but each address gets CONNECT_S to answer and the addresses alternate
+    between IPv6 and IPv4. go.dev and nodejs.org list four IPv6 addresses first: where IPv6 is routed but
+    goes nowhere, Python's own way waited the whole read timeout on each, minutes before IPv4 was tried."""
+    host, port = address
+    if not isinstance(timeout, (int, float)):
+        timeout = None  # socket's own default: no read limit
+    infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    first = [info for info in infos if info[0] == infos[0][0]]
+    other = [info for info in infos if info[0] != infos[0][0]]
+    ordered = [info for pair in zip(first, other) for info in pair]
+    ordered += first[len(other):] + other[len(first):]
+    error = None
+    for family, kind, proto, _, at in ordered:
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(min(CONNECT_S, timeout) if timeout is not None else CONNECT_S)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(at)
+            sock.settimeout(timeout)
+            return sock
+        except OSError as failed:
+            error = failed
+            sock.close()
+    raise error or OSError('%s has no address' % host)
+
+
+class _Https(http.client.HTTPSConnection):
+    _create_connection = staticmethod(dial)
+
+
+class _HttpsHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Https, req, context=self._context)
+
+
+_OPENER = urllib.request.build_opener(_HttpsHandler())  # a proxy from the environment still applies
+
+
 def _open(url: str):
     if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', url):
         if not url.startswith('https://'):
             raise Refused('%s is not an https:// address or a folder' % url)
-        return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}),
-                                      timeout=TIMEOUT_S)
+        return _OPENER.open(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}),
+                            timeout=TIMEOUT_S)
     return open(url, 'rb')
+
+
+def _say(text: str) -> None:
+    print('forge dash build: %s' % text, file=sys.stderr, flush=True)
+
+
+class _Progress:
+    """How much of a download has come: one line redrawn on a terminal, a line per quarter elsewhere."""
+
+    def __init__(self, name: str, total: int):
+        self.name, self.total, self.shown = name, total, -1
+        self.live = sys.stderr.isatty()
+
+    def update(self, size: int) -> None:
+        mb = size // 1_000_000
+        if self.live:
+            if mb != self.shown:
+                self.shown = mb
+                of = ' of %d' % round(self.total / 1e6) if self.total else ''
+                sys.stderr.write('\r  %s: %d%s MB' % (self.name, mb, of))
+                sys.stderr.flush()
+        elif self.total:
+            quarter = size * 4 // self.total
+            if quarter > self.shown and quarter < 4:
+                self.shown = quarter
+                _say('%s: %d of %d MB' % (self.name, mb, round(self.total / 1e6)))
+
+    def done(self) -> None:
+        if self.live and self.shown >= 0:
+            sys.stderr.write('\n')
+            sys.stderr.flush()
 
 
 def _read(url: str, limit: int = MAX_INDEX) -> bytes:
@@ -315,8 +389,12 @@ def fetch(download: dict, kind: str) -> Path:
         archive = work / download['file']
         digest = hashlib.sha256()
         size = 0
+        progress = _Progress(download['file'], download.get('size') or 0)
         try:
             with _open(download['url']) as reply, open(archive, 'wb') as out:
+                length = str((getattr(reply, 'headers', None) or {}).get('Content-Length') or '')
+                if not progress.total and length.isdigit():
+                    progress.total = int(length)
                 while True:
                     chunk = reply.read(CHUNK)
                     if not chunk:
@@ -326,11 +404,14 @@ def fetch(download: dict, kind: str) -> Path:
                         raise Refused('%s is larger than any %s: nothing was installed' % (download['file'], download['name']))
                     digest.update(chunk)
                     out.write(chunk)
+                    progress.update(size)
         except Refused:
             raise
         except Exception as error:  # noqa: BLE001
             raise Refused('cannot download %s (%s): nothing was installed'
                           % (download['file'], str(getattr(error, 'reason', None) or error)[:200])) from None
+        finally:
+            progress.done()
         if not hmac.compare_digest(digest.hexdigest(), download['sha256']):
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (download['file'], download['sha256'], digest.hexdigest()))
@@ -418,10 +499,12 @@ def main(argv: list[str] | None = None) -> int:
     plans = []  # (what, do)
     try:
         if not go:
+            _say('looking up the newest Go at %s' % place('go'))
             download = go_download(system, arch)
             plans.append(('%s %s from %s (%s%s)' % (download['name'], download['version'], place('go'), download['file'],
                                                      describe_size(download)), lambda d=download: fetch(d, 'go')))
         if not node_bin:
+            _say('looking up the newest long-term-support Node at %s' % place('node'))
             download = node_download(system, arch)
             plans.append(('%s %s from %s (%s)' % (download['name'], download['version'], place('node'), download['file']),
                           lambda d=download: fetch(d, 'node')))
@@ -449,6 +532,8 @@ def main(argv: list[str] | None = None) -> int:
             print('forge dash build: %s' % error, file=sys.stderr)
             return 1
         if packages:
+            _say('installing the window\'s libraries: %s%s' % (' '.join(packages),
+                 ' (sudo asks for your password)' if packages[0] == 'sudo' else ''))
             if subprocess.run(packages).returncode != 0:
                 print('forge dash build: the window\'s libraries were not installed: the app will open in a Chrome '
                       'window until they are', file=sys.stderr)
