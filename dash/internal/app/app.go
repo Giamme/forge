@@ -155,10 +155,22 @@ func Run(ctx context.Context, cfg Config) error {
 		logger.Print(note)
 	}
 
-	// The extensions: the folder and the consent file beside the settings. Nothing is on without consent.
+	// The extensions: the folder and the consent file beside the settings, their own data in the state
+	// folder. Nothing is on without consent.
+	extData := ""
+	if stateDir != "" {
+		extData = filepath.Join(stateDir, "extensions")
+	}
 	installed, note := extensions.Open(extensions.Options{
-		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()),
+		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
+			center := notes.Load()
+			if center == nil {
+				return false, errors.New("the notifications are not open yet")
+			}
+			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
+		},
 	})
 	if note != "" {
 		logger.Print(note)

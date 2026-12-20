@@ -1,9 +1,11 @@
 // The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
 // runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
 // read-only, the layout when the header's bank does not show it, forge's version (its folder on hover; Settings has both).
+// Between them, the items extensions set (ui.status), each named by its extension on hover.
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { AppStatus, DataServerState } from '@/lib/api'
+import { useStatusItems } from '@/lib/extension-status'
 import { useForgeData, useMismatches } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
 import { ago, useNow } from '@/lib/time'
@@ -73,6 +75,7 @@ export function StatusBar({ connection, status, working, waiting, workbench = tr
       {data && <Freshness />}
       <Mismatches />
       <span className="flex-1" />
+      <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
       {workbench && !onBank && <span>layout: {layout}</span>}
       {forge && (
@@ -86,6 +89,17 @@ export function StatusBar({ connection, status, working, waiting, workbench = tr
       )}
     </footer>
   )
+}
+
+// ExtensionItems are the extensions' status items: text an extension sets, so never more than a line.
+function ExtensionItems() {
+  const items = useStatusItems()
+  return items.map((item) => (
+    <span key={item.extension} data-slot="extension-status" title={item.name} className="inline-flex max-w-64 items-center gap-1.5 truncate">
+      {item.lamp && <Lamp state={item.lamp} decorative />}
+      <span className="truncate">{item.text}</span>
+    </span>
+  ))
 }
 
 // Freshness is when the app last read forge's run list, counted every second.

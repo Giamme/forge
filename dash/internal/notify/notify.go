@@ -39,6 +39,7 @@ const (
 	TaskFailed    = "task-failed"    // a task failed: off until the user turns it on, forge often retries
 	HarnessUpdate = "harness-update" // a newer version of a harness is out
 	DataDown      = "data-down"      // the data server stopped and did not come back at once
+	Extension     = "extension"      // an extension's own notification (ui.notify)
 )
 
 // Kinds are the kinds in the order Settings lists them, each with whether it is on by default.
@@ -47,7 +48,7 @@ var Kinds = []struct {
 	Default bool
 }{
 	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true},
-	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true},
+	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true},
 }
 
 // SettingPrefix is the settings' prefix: notifications.<kind> is true or false.
@@ -82,7 +83,9 @@ type Note struct {
 	Run     string `json:"run,omitempty"`
 	Task    string `json:"task,omitempty"`
 	Harness string `json:"harness,omitempty"`
-	Read    bool   `json:"read"`
+	// Extension: the id of the extension whose note it is (kind extension).
+	Extension string `json:"extension,omitempty"`
+	Read      bool   `json:"read"`
 	// Waiting: a needs-you note whose task still waits; it turns false once the task moves on.
 	Waiting bool `json:"waiting,omitempty"`
 }
@@ -143,7 +146,9 @@ type file struct {
 	Seq     int64              `json:"seq"`
 	Runs    map[string]runMemo `json:"runs"`
 	Harness map[string]string  `json:"harness"` // harness → the newest version already told
-	Notes   []Note             `json:"notes"`
+	// Told: the extensions' keys already told (extension id, a slash, the key), oldest first.
+	Told  []string `json:"told,omitempty"`
+	Notes []Note   `json:"notes"`
 }
 
 // ErrNewer: the file was written by a later forge-dash; it is read and never written over.
@@ -868,6 +873,32 @@ func (c *Center) Updates(ready []Update) {
 		return
 	}
 	c.changed(c.add(notes))
+}
+
+// MaxTold is how many extension keys the center remembers; the oldest are forgotten first.
+const MaxTold = 2000
+
+// ExtensionNote tells an extension's note once per key: false when that key was told before.
+func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	told := id + "/" + key
+	for _, t := range c.state.Told {
+		if t == told {
+			return false
+		}
+	}
+	c.state.Told = append(c.state.Told, told)
+	if len(c.state.Told) > MaxTold {
+		c.state.Told = c.state.Told[len(c.state.Told)-MaxTold:]
+	}
+	if meta == "" {
+		meta = name
+	} else {
+		meta = name + " · " + meta
+	}
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id}}))
+	return true
 }
 
 // DataServer follows the data server's state (dataserver.Status.State): a stop from up that lasts

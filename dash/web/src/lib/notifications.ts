@@ -23,6 +23,7 @@ export const Note = obj('notification', {
   run: optional(str),
   task: optional(str),
   harness: optional(str),
+  extension: optional(str), // the id of the extension whose note it is
   read: bool,
   waiting: optional(bool), // a needs-you note whose task still waits
 })
@@ -46,6 +47,7 @@ export const KIND_LABELS: Record<string, string> = {
   'task-failed': 'A task fails (forge often retries it by itself)',
   'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',
+  extension: 'An extension tells you something',
 }
 
 // The setting of one kind's switch, read by the app (notifications.<kind>).

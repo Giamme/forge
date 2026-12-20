@@ -42,6 +42,11 @@ type Problem struct {
 	Line    int    `json:"line,omitempty"`
 	Problem string `json:"problem"`
 	Fix     string `json:"fix,omitempty"`
+	// A problem found while the extension ran (a call the broker refused) also names the method, how
+	// many times it happened and when it last did (epoch milliseconds).
+	Method string `json:"method,omitempty"`
+	Count  int    `json:"count,omitempty"`
+	At     int64  `json:"at,omitempty"`
 }
 
 func (p Problem) String() string {

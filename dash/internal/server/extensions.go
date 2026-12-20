@@ -19,6 +19,12 @@ import (
 //	                                    was shown; the extension is on
 //	POST /app/extensions/enable         {key, project}: turns an allowed extension on again
 //	POST /app/extensions/disable        {key, project}: turns it off
+//	POST /app/extensions/call           {key, project, method, params}: the broker, for a call a frame
+//	                                    made (the page knows whose frame): {page: true} when the page
+//	                                    carries it out, {result} when the broker did, or {error: {kind,
+//	                                    message}} with 200, as the bridge's own error
+//	POST /app/extensions/report         {key, method, kind, problem}: a call the page refused (busy,
+//	                                    too_large), kept with the broker's refusals
 //
 // Each answers the extension as it is now; changes go out on the "extensions" topic. Read-only mode
 // refuses every change.
@@ -90,4 +96,56 @@ func (s *Server) changeExtension(verb string) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, e)
 	}
+}
+
+// The most a call may carry: the bridge's message limit, and room for the rest.
+const maxCall = 1<<20 + 64<<10
+
+func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
+	var call extensions.Call
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}})
+		return
+	}
+	if json.Unmarshal(body, &call) != nil || call.Key == "" || call.Method == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"})
+		return
+	}
+	project, ok := extensionProject(w, call.Project)
+	if !ok {
+		return
+	}
+	call.Project = project
+	answer, cerr := s.opts.Extensions.Call(call)
+	if cerr != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})
+		return
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Key     string `json:"key"`
+		Method  string `json:"method"`
+		Kind    string `json:"kind"`
+		Problem string `json:"problem"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Problem == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, method, kind, problem}"})
+		return
+	}
+	switch sent.Kind {
+	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission:
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid or permission"})
+		return
+	}
+	if !s.opts.Extensions.Report(sent.Key, sent.Method, sent.Kind, sent.Problem) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": "no extension that is on has that key"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"kept": true})
 }

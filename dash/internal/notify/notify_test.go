@@ -461,3 +461,32 @@ func TestLongWordsAreClipped(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestAnExtensionsNoteIsToldOncePerKeyAlsoAcrossARestart(t *testing.T) {
+	f := newFixture(t)
+	if !f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+		t.Fatal("not told")
+	}
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+		t.Fatal("told twice")
+	}
+	notes := f.c.List().Notes
+	if len(notes) != 1 || notes[0].Kind != Extension || notes[0].Extension != "github" || notes[0].Meta != "GitHub · shop" {
+		t.Fatalf("notes %+v", notes)
+	}
+	if fresh := f.lastFresh(); len(fresh) != 1 {
+		t.Fatalf("fresh %v", fresh)
+	}
+	f.open()
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "again", "") {
+		t.Fatal("told again after a restart")
+	}
+	if !f.c.ExtensionNote("other", "Other", "pr-1", "Same key, another extension", "") {
+		t.Fatal("another extension's key was taken as told")
+	}
+	f.settings[SettingPrefix+Extension] = false
+	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "")
+	if got := len(f.c.List().Notes); got != 2 {
+		t.Fatalf("a note of a kind turned off was listed: %d", got)
+	}
+}

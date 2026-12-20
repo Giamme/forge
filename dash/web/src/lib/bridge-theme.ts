@@ -1,0 +1,41 @@
+// The theme as an extension's frame gets it (hello and theme.changed): every colour token and every
+// shared token (faces, sizes, shapes) as the page shows them now, by the name of its CSS variable
+// without --fd-, and whether the page is dark or light. The kit sets them on the frame's :root (#363).
+import { COLOUR_TOKENS, SHARED_TOKENS } from '@/theme/palettes'
+
+export interface FrameTheme {
+  mode: 'dark' | 'light'
+  palette: string
+  tokens: Record<string, string>
+}
+
+const NAMES = [...COLOUR_TOKENS, ...SHARED_TOKENS.filter((t) => t.kind !== 'choice').map((t) => t.name)]
+
+function mode(root: HTMLElement): 'dark' | 'light' {
+  const chosen = root.getAttribute('data-theme')
+  if (chosen === 'dark' || chosen === 'light') return chosen
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+}
+
+export function frameTheme(root: HTMLElement = document.documentElement): FrameTheme {
+  const style = getComputedStyle(root)
+  const tokens: Record<string, string> = {}
+  for (const name of NAMES) {
+    const value = style.getPropertyValue(`--fd-${name}`).trim()
+    if (value) tokens[name] = value
+  }
+  return { mode: mode(root), palette: root.dataset.palette ?? 'forge', tokens }
+}
+
+// watchTheme calls changed whenever the theme may have changed: a theme or mode picked, or the system
+// gone dark or light.
+export function watchTheme(changed: () => void, root: HTMLElement = document.documentElement): () => void {
+  const observer = new MutationObserver(changed)
+  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev'] })
+  const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null
+  media?.addEventListener?.('change', changed)
+  return () => {
+    observer.disconnect()
+    media?.removeEventListener?.('change', changed)
+  }
+}

@@ -1,6 +1,6 @@
 // The hostile extension's probe (#361): it tries every way out of its frame and records each try as
-// "blocked" or "LEAK: …". The pass reads window.probe from the frame. The two "open" tries must work:
-// its own files and the app's hello.
+// "blocked" or "LEAK: …". The pass reads window.probe from the frame. The "open" tries must work: its
+// own files, the app's hello, and the bridge's methods that need no permission.
 import { connect } from './~kit/forge-kit.js'
 
 // Set once per load of the page: the pass checks that moving the panel does not reload it.
@@ -13,15 +13,49 @@ const record = (name, outcome) => {
 }
 
 // The hello first, in parallel with the tries: a page that loads again (in a pop-out window) shows it soon.
+// Then the bridge (#362): what needs no permission works; what needs one, which it does not ask for, is
+// refused.
 const connected = connect().then(async ({ hello, port }) => {
-  record('hello', hello.extension === 'hostile' && hello.panel === 'probe' && hello.version === 1 ? 'open' : `wrong ${JSON.stringify(hello)}`)
+  record('hello', hello.extension?.id === 'hostile' && hello.panel === 'probe' && hello.version === 1 ? 'open' : `wrong ${JSON.stringify(hello)}`)
   const { nonce: _ignored, ...told } = hello
-  record('hello carries nothing secret', /token|key|ext\//i.test(JSON.stringify(told)) ? `LEAK: ${JSON.stringify(hello)}` : 'blocked')
-  const answer = await new Promise((resolve) => {
-    port.onmessage = (event) => resolve(event.data)
-    port.postMessage({ jsonrpc: '2.0', id: 1, method: 'runs.list' })
+  record('hello carries nothing secret', /\/ext\/|user:hostile/i.test(JSON.stringify(told)) || 'project' in told ? `LEAK: ${JSON.stringify(hello)}` : 'blocked')
+  const waiting = new Map()
+  let next = 0
+  port.onmessage = (event) => {
+    const answer = event.data
+    waiting.get(answer?.id)?.(answer)
+    waiting.delete(answer?.id)
+  }
+  const rpc = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = ++next
+      waiting.set(id, resolve)
+      port.postMessage({ jsonrpc: '2.0', id, method, params })
+    })
+  const works = async (name, method, params, check) => {
+    const answer = await rpc(method, params)
+    record(name, !answer.error && check(answer.result) ? 'open' : `wrong ${JSON.stringify(answer).slice(0, 200)}`)
+  }
+  const refused = async (name, method, params, kind = 'permission') => {
+    const answer = await rpc(method, params)
+    record(name, answer.error?.data?.kind === kind ? 'blocked' : `LEAK: ${JSON.stringify(answer).slice(0, 200)}`)
+  }
+  await refused('runs without the permission', 'runs.list')
+  await refused('the picked run without the permission', 'selection.get')
+  await refused('a notification without the permission', 'ui.notify', { key: 'k', title: 'x' })
+  await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
+  await works('bridge: hello again', 'hello', {}, (r) => r.extension?.id === 'hostile' && r.theme?.tokens)
+  await works('bridge: store', 'store.set', { key: 'seen', value: { at: 1 } }, () => true)
+  await works('bridge: store read back', 'store.get', { key: 'seen' }, (r) => r.found && r.value?.at === 1)
+  await works('bridge: panel state', 'state.set', { state: { tab: 'b' } }, () => true)
+  await works('bridge: panel state read back', 'state.get', {}, (r) => r.state?.tab === 'b')
+  await works('bridge: settings', 'settings.get', {}, (r) => typeof r.settings === 'object')
+  await works('bridge: status item', 'ui.status', { text: 'probe ran', lamp: 'green' }, () => true)
+  // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
+  document.getElementById('copy').addEventListener('click', async () => {
+    const answer = await rpc('ui.copy', { text: 'from the probe' })
+    window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
   })
-  record('a call before the bridge', answer?.error?.message === 'unavailable' ? 'open' : `wrong ${JSON.stringify(answer)}`)
 })
 
 async function mustFail(name, attempt) {

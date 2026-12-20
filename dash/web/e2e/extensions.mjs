@@ -106,13 +106,29 @@ try {
   await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
   const probe = await frame.evaluate(() => window.probe)
   for (const [name, outcome] of Object.entries(probe)) {
-    const open = ['own files', 'hello', 'a call before the bridge'].includes(name)
+    const open = ['own files', 'hello'].includes(name) || name.startsWith('bridge: ')
     if (open ? outcome !== 'open' : outcome !== 'blocked') fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
   }
-  for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello']) {
+  for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello',
+    'runs without the permission', 'bridge: store read back', 'bridge: status item']) {
     if (!(name in probe)) fail(`the probe did not try: ${name}`)
   }
+  // The broker kept its refusals among the extension's problems, with the field that would grant them.
+  const problems = (await app('GET', '/app/extensions')).body?.extensions?.find((e) => e.id === 'hostile')?.runtime ?? []
+  const runs = problems.find((p) => p.method === 'runs.list')
+  if (!runs || runs.field !== '/permissions/runs' || !runs.fix) fail(`the refused runs.list is not among its problems: ${JSON.stringify(problems)}`)
+  else step(`refusals listed: ${problems.map((p) => p.method).join(', ')}`)
+  // A click in the frame lets it copy.
+  await frame.click('#copy')
+  const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
+  if (copied !== 'open') fail(`a copy after a click: ${copied}`)
+  else step('a copy after a click in the frame: open')
+  // Its status item is in the status bar.
+  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 5_000 }).then(
+    () => step('its status item shows'),
+    () => fail('its status item is not in the status bar'),
+  )
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)

@@ -1,0 +1,461 @@
+package extensions
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// The broker (Contract 2 of the extensions plan): every call a frame makes that needs a permission, or
+// that the app's server carries out, comes here through the page (POST /app/extensions/call). The page
+// knows which extension a frame belongs to; the broker checks that the extension is on, that the method
+// is in the table, and that its permission was granted, before it does anything. A refusal is kept
+// among the extension's problems (Extension.Runtime), which the Extensions panel lists and an AI reads.
+
+//go:embed api.json
+var apiJSON []byte
+
+// MethodDef is one method of the bridge, as api.json (written from the page's table) gives it.
+type MethodDef struct {
+	Name       string   `json:"name"`
+	Permission string   `json:"permission"`
+	Answers    string   `json:"answers"` // page or broker
+	Click      bool     `json:"click,omitempty"`
+	Events     []string `json:"events,omitempty"`
+	Later      string   `json:"later,omitempty"`
+	About      string   `json:"about"`
+}
+
+// API is api.json.
+type API struct {
+	Version int         `json:"version"`
+	Methods []MethodDef `json:"methods"`
+	Limits  struct {
+		Calls   int `json:"calls"`
+		Message int `json:"message"`
+		Storage int `json:"storage"`
+		State   int `json:"state"`
+	} `json:"limits"`
+}
+
+// Bridge is the method table.
+var Bridge = func() API {
+	var api API
+	if err := json.Unmarshal(apiJSON, &api); err != nil || api.Version != 1 || len(api.Methods) == 0 {
+		panic("extensions: api.json does not read")
+	}
+	return api
+}()
+
+// Method is the method named name.
+func Method(name string) (MethodDef, bool) {
+	for _, m := range Bridge.Methods {
+		if m.Name == name {
+			return m, true
+		}
+	}
+	return MethodDef{}, false
+}
+
+// The errors a call can end with (data.kind on the bridge).
+const (
+	KindInvalid     = "invalid"
+	KindUnavailable = "unavailable"
+	KindPermission  = "permission"
+	KindTooLarge    = "too_large"
+	KindBusy        = "busy"
+	KindTimeout     = "timeout"
+	KindCancelled   = "cancelled"
+)
+
+// CallError is a call the broker refused or could not carry out.
+type CallError struct {
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+}
+
+func (e *CallError) Error() string { return e.Kind + ": " + e.Message }
+
+func callError(kind, format string, args ...any) *CallError {
+	return &CallError{Kind: kind, Message: fmt.Sprintf(format, args...)}
+}
+
+// Call is one call, as the page hands it on.
+type Call struct {
+	Key     string          `json:"key"`     // the extension's key (Extension.Key)
+	Project string          `json:"project"` // the picked project's root, for scope project
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+// Answer is what the broker gives back: a result, or Page when the page carries the method out.
+type Answer struct {
+	Page   bool `json:"page,omitempty"`
+	Result any  `json:"result,omitempty"`
+}
+
+// Notifier puts a notification in the bell, once per extension and key; it says whether it was told
+// now (false: that key was told before).
+type Notifier func(e Extension, key, title, meta string) (bool, error)
+
+// The runtime problems kept per extension, the newest first.
+const maxRuntime = 50
+
+// Granted says whether the extension, which is on, was granted permission.
+func Granted(e Extension, permission string) bool {
+	if e.Manifest == nil {
+		return false
+	}
+	p := e.Manifest.Permissions
+	switch permission {
+	case "":
+		return true
+	case "runs":
+		return p.Runs != ""
+	case "notify":
+		return p.Notify
+	case "terminal":
+		return p.Terminal
+	case "programs":
+		return len(p.Programs) > 0
+	case "hosts":
+		return len(p.Hosts) > 0
+	case "folders":
+		return len(p.Folders) > 0
+	}
+	return false
+}
+
+// The manifest's field that grants each permission, and how.
+var grants = map[string][2]string{
+	"runs":     {"/permissions/runs", `add "runs": "read" to permissions`},
+	"notify":   {"/permissions/notify", `add "notify": true to permissions`},
+	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
+	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
+	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
+	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders"},
+}
+
+// Live is the extension with key while it is on.
+func (m *Manager) Live(key string) (Extension, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.live {
+		if e.Key == key {
+			return e, true
+		}
+	}
+	return Extension{}, false
+}
+
+// Call checks a call and carries it out when the broker answers it.
+func (m *Manager) Call(c Call) (Answer, *CallError) {
+	e, ok := m.Live(c.Key)
+	if !ok {
+		return Answer{}, callError(KindUnavailable, "the extension is not on")
+	}
+	def, ok := Method(c.Method)
+	if !ok {
+		return Answer{}, m.refuse(e, c.Method, callError(KindUnavailable, "there is no method %q", clipText(c.Method, 64)),
+			Problem{File: ".", Fix: "call one of the methods of api.json (forge dash ext schema)"})
+	}
+	if !Granted(e, def.Permission) {
+		g := grants[def.Permission]
+		return Answer{}, m.refuse(e, c.Method, callError(KindPermission, "%s needs the permission %s, which the extension does not ask for", def.Name, def.Permission),
+			Problem{File: ManifestName, Field: g[0], Fix: g[1]})
+	}
+	if def.Later != "" {
+		return Answer{}, callError(KindUnavailable, "%s comes with a later version of the app", def.Name)
+	}
+	if def.Answers == "page" {
+		return Answer{Page: true}, nil
+	}
+	result, err := m.broker(e, def, c)
+	if err != nil {
+		if err.Kind != KindInvalid && err.Kind != KindTooLarge {
+			return Answer{}, err
+		}
+		return Answer{}, m.refuse(e, c.Method, err, Problem{File: "."})
+	}
+	return Answer{Result: result}, nil
+}
+
+// Report keeps a problem the page found with a call (too many at once, too large, no click): the
+// same list the broker's refusals go to.
+func (m *Manager) Report(key, method, kind, problem string) bool {
+	e, ok := m.Live(key)
+	if !ok {
+		return false
+	}
+	fix := map[string]string{
+		KindBusy:       "wait for answers before sending more: 8 calls at once at most",
+		KindTooLarge:   "send less: a message is 1 MB at most",
+		KindInvalid:    "send what api.json says the method takes",
+		KindPermission: "call ui.open_url and ui.copy from a click or a key in the frame",
+	}[kind]
+	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
+	return true
+}
+
+// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts.
+func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) *CallError {
+	p.Method = clipText(method, 64)
+	p.Problem = err.Message
+	p.Count = 1
+	p.At = m.opts.Now().UnixMilli()
+	m.mu.Lock()
+	list := m.runtime[e.Key]
+	kept := []Problem{p}
+	for _, q := range list {
+		if q.Method == p.Method && q.Problem == p.Problem {
+			kept[0].Count += q.Count
+			continue
+		}
+		kept = append(kept, q)
+	}
+	if len(kept) > maxRuntime {
+		kept = kept[:maxRuntime]
+	}
+	m.runtime[e.Key] = kept
+	m.mu.Unlock()
+	m.publish()
+	return err
+}
+
+// runtimeOf is the extension's runtime problems. Called with mu held.
+func (m *Manager) runtimeOf(key string) []Problem {
+	list := m.runtime[key]
+	if len(list) == 0 {
+		return nil
+	}
+	return append([]Problem(nil), list...)
+}
+
+// broker carries out a method the broker answers.
+func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
+	switch def.Name {
+	case "store.get", "store.set", "store.remove", "store.keys":
+		return m.store(e, def.Name, c)
+	case "settings.get":
+		return map[string]any{"settings": m.settingsOf(e)}, nil
+	case "ui.notify":
+		var p struct {
+			Key   string `json:"key"`
+			Title string `json:"title"`
+			Meta  string `json:"meta"`
+		}
+		if err := params(c.Params, &p); err != nil {
+			return nil, err
+		}
+		if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
+			return nil, callError(KindInvalid, "ui.notify takes {key, title, meta}: a key of 1 to 256 characters and a title")
+		}
+		if m.opts.Notify == nil {
+			return nil, callError(KindUnavailable, "the app has no notifications here")
+		}
+		told, err := m.opts.Notify(e, p.Key, clipText(p.Title, 200), clipText(p.Meta, 200))
+		if err != nil {
+			return nil, callError(KindUnavailable, "%v", err)
+		}
+		return map[string]bool{"told": told}, nil
+	}
+	return nil, callError(KindUnavailable, "%s comes with a later version of the app", def.Name)
+}
+
+func params(raw json.RawMessage, into any) *CallError {
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = []byte("{}")
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		return callError(KindInvalid, "the parameters do not read: %v", err)
+	}
+	return nil
+}
+
+// ---- the store
+
+// dataDir is the folder of the extension's own data: its store and its settings.
+func (m *Manager) dataDir(e Extension) string {
+	return filepath.Join(m.opts.Data, e.ID)
+}
+
+func storeKey(key string) bool {
+	return key != "" && utf8.ValidString(key) && utf8.RuneCountInString(key) <= 256
+}
+
+// storeFile is the file of a scope: store.json for global, projects/<hash>.json for the project's.
+func (m *Manager) storeFile(e Extension, scope, project string) (string, *CallError) {
+	switch scope {
+	case "", "global":
+		return filepath.Join(m.dataDir(e), "store.json"), nil
+	case "project":
+		if project == "" {
+			return "", callError(KindInvalid, "no project is picked, so there is no project store")
+		}
+		sum := sha256.Sum256([]byte(project))
+		return filepath.Join(m.dataDir(e), "projects", hex.EncodeToString(sum[:8])+".json"), nil
+	}
+	return "", callError(KindInvalid, "scope is global or project")
+}
+
+func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
+	var p struct {
+		Key    string          `json:"key"`
+		Value  json.RawMessage `json:"value"`
+		Scope  string          `json:"scope"`
+		Prefix string          `json:"prefix"`
+	}
+	if err := params(c.Params, &p); err != nil {
+		return nil, err
+	}
+	if method != "store.keys" && !storeKey(p.Key) {
+		return nil, callError(KindInvalid, "%s takes a key of 1 to 256 characters", method)
+	}
+	file, err := m.storeFile(e, p.Scope, c.Project)
+	if err != nil {
+		return nil, err
+	}
+	m.storeMu.Lock()
+	defer m.storeMu.Unlock()
+	values := map[string]json.RawMessage{}
+	if data, err := os.ReadFile(file); err == nil {
+		if json.Unmarshal(data, &values) != nil {
+			values = map[string]json.RawMessage{} // a broken file starts again
+		}
+	}
+	switch method {
+	case "store.get":
+		value, ok := values[p.Key]
+		if !ok {
+			return map[string]any{"found": false}, nil
+		}
+		return map[string]any{"found": true, "value": value}, nil
+	case "store.keys":
+		keys := []string{}
+		for k := range values {
+			if strings.HasPrefix(k, p.Prefix) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		return map[string]any{"keys": keys}, nil
+	case "store.remove":
+		if _, ok := values[p.Key]; !ok {
+			return map[string]any{"removed": false}, nil
+		}
+		delete(values, p.Key)
+	case "store.set":
+		if len(p.Value) == 0 || !json.Valid(p.Value) {
+			return nil, callError(KindInvalid, "store.set takes {key, value}: any JSON value")
+		}
+		if len(p.Value) > Bridge.Limits.Message {
+			return nil, callError(KindTooLarge, "a value is 1 MB at most")
+		}
+		values[p.Key] = p.Value
+	}
+	data, merr := json.Marshal(values)
+	if merr != nil {
+		return nil, callError(KindInvalid, "%v", merr)
+	}
+	before := int64(0)
+	if info, err := os.Stat(file); err == nil {
+		before = info.Size()
+	}
+	if used := folderSize(m.dataDir(e)) - before + int64(len(data)); used > int64(Bridge.Limits.Storage) {
+		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
+	}
+	if err := writeFile(file, data); err != nil {
+		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
+	}
+	if method == "store.remove" {
+		return map[string]any{"removed": true}, nil
+	}
+	return map[string]any{}, nil
+}
+
+// folderSize is the size of the files in dir, its folders' too.
+func folderSize(dir string) int64 {
+	var total int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
+
+// ---- settings
+
+// SettingsFile is the file of the user's settings for an extension, in its data folder.
+const SettingsFile = "settings.json"
+
+// settingsOf is the extension's settings in effect: the user's where they set one of the right type,
+// else the manifest's default.
+func (m *Manager) settingsOf(e Extension) map[string]any {
+	out := map[string]any{}
+	if e.Manifest == nil || len(e.Manifest.Settings) == 0 {
+		return out
+	}
+	set := map[string]any{}
+	if data, err := os.ReadFile(filepath.Join(m.dataDir(e), SettingsFile)); err == nil && len(data) <= 1<<20 {
+		_ = json.Unmarshal(data, &set)
+	}
+	for name, s := range e.Manifest.Settings {
+		value, ok := set[name]
+		if !ok || !settingFits(s, value) {
+			value = s.Default
+		}
+		if value != nil {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+func settingFits(s Setting, value any) bool {
+	switch s.Type {
+	case "text":
+		v, ok := value.(string)
+		return ok && utf8.RuneCountInString(v) <= 2000
+	case "choice":
+		v, ok := value.(string)
+		for _, o := range s.Options {
+			if ok && v == o {
+				return true
+			}
+		}
+		return false
+	case "number":
+		v, ok := value.(float64)
+		return ok && (s.Min == nil || v >= *s.Min) && (s.Max == nil || v <= *s.Max)
+	case "switch":
+		_, ok := value.(bool)
+		return ok
+	}
+	return false
+}
+
+func clipText(text string, most int) string {
+	if !utf8.ValidString(text) {
+		text = strings.ToValidUTF8(text, "?")
+	}
+	if utf8.RuneCountInString(text) <= most {
+		return text
+	}
+	r := []rune(text)
+	return string(r[:most-1]) + "…"
+}

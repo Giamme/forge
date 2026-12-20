@@ -18,6 +18,10 @@ export interface ExtensionProblem {
   line?: number
   problem: string
   fix?: string
+  // A call refused while it ran: the method, how many times, and when last (epoch ms).
+  method?: string
+  count?: number
+  at?: number
 }
 
 export interface ManifestPanel {
@@ -38,6 +42,7 @@ export interface Manifest {
   about?: string
   version?: string
   panels?: ManifestPanel[]
+  permissions?: Record<string, unknown>
 }
 
 export interface Extension {
@@ -59,6 +64,8 @@ export interface Extension {
   manifest?: Manifest
   problems: ExtensionProblem[]
   frame?: string // /ext/<id>/<key>/ while it is on
+  settings?: Record<string, unknown> // its settings in effect, while it is on
+  runtime?: ExtensionProblem[] // the calls the broker refused, newest first
 }
 
 export interface ExtensionList {
@@ -84,6 +91,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     minHeight: p.min_height,
     src: e.frame + p.page,
     extensionName: e.name,
+    extensionKey: e.key,
   }))
 }
 

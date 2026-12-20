@@ -126,4 +126,3 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 func (s *Server) isExtensionRoute(r *http.Request) bool {
 	return s.opts.Extensions != nil && strings.HasPrefix(r.URL.Path, "/ext/")
 }
-

@@ -109,6 +109,10 @@ type Extension struct {
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
 	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
 	Frame string `json:"frame,omitempty"`
+	// Settings are its settings in effect, while it is on; Runtime the calls the broker refused since
+	// the app started, newest first.
+	Settings map[string]any `json:"settings,omitempty"`
+	Runtime  []Problem      `json:"runtime,omitempty"`
 
 	fsys fs.FS
 }
@@ -135,6 +139,11 @@ type Options struct {
 	// Publish, when set, is told the list (without a project) whenever it changes.
 	Publish func(List)
 	Now     func() time.Time
+	// Data is the folder of the extensions' own data (their stores and settings), one folder per id;
+	// "" puts it beside the consent file, in extension-data.
+	Data string
+	// Notify puts an extension's notification in the bell (ui.notify); nil, there is none.
+	Notify Notifier
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.
@@ -150,6 +159,9 @@ type Manager struct {
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
 	live map[string]Extension
+	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
+	runtime map[string][]Problem
+	storeMu sync.Mutex
 }
 
 type record struct {
@@ -194,7 +206,11 @@ func Open(opts Options) (*Manager, string) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{}, live: map[string]Extension{}}
+	if opts.Data == "" {
+		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
+	}
+	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
+		live: map[string]Extension{}, runtime: map[string][]Problem{}}
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
 		return m, ""
@@ -600,6 +616,10 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.State = StateOn
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
+	e.Runtime = m.runtimeOf(key)
+	if e.State == StateOn {
+		e.Settings = m.settingsOf(e)
+	}
 	return e
 }
 

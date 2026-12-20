@@ -1,0 +1,149 @@
+// The app's end of the bridge (#362): JSON-RPC over the frame's port, the limits, the broker asked for
+// whatever needs a permission, and the page's refusals reported.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BridgeHost, type BrokerAnswer, type HostOptions, type PageMethods } from './bridge-host'
+
+interface Reply {
+  id?: number | string
+  result?: unknown
+  error?: { code: number; message: string; data: { kind: string } }
+  method?: string
+  params?: unknown
+}
+
+const hosts: BridgeHost[] = []
+afterEach(() => {
+  for (const h of hosts.splice(0)) h.close()
+})
+
+function setup(over: Partial<HostOptions> = {}, methods: PageMethods = {}) {
+  const channel = new MessageChannel()
+  const replies: Reply[] = []
+  channel.port2.onmessage = (event) => replies.push(event.data as Reply)
+  const broker = vi.fn(async (method: string): Promise<BrokerAnswer> => {
+    void method
+    return { page: true }
+  })
+  const report = vi.fn()
+  const host = new BridgeHost(channel.port1, {
+    key: `user:test-${hosts.length}-${Math.random()}`,
+    broker,
+    report,
+    methods: { 'ui.toast': () => ({ shown: true }), 'state.get': () => ({ state: 1 }), 'runs.list': () => ({ runs: [] }), ...methods },
+    activated: () => false,
+    ...over,
+  })
+  hosts.push(host)
+  const send = (message: unknown) => channel.port2.postMessage(message)
+  const call = (id: number | string, method: string, params: unknown = {}) => send({ jsonrpc: '2.0', id, method, params })
+  const answer = async (id: number | string) => {
+    await vi.waitFor(() => expect(replies.some((r) => r.id === id)).toBe(true))
+    return replies.find((r) => r.id === id)!
+  }
+  return { host, replies, broker, report, send, call, answer, port: channel.port2 }
+}
+
+describe('the bridge host', () => {
+  it('answers a workbench method that needs nothing without asking the broker', async () => {
+    const t = setup()
+    t.call(1, 'ui.toast', { title: 'hi' })
+    expect((await t.answer(1)).result).toEqual({ shown: true })
+    expect(t.broker).not.toHaveBeenCalled()
+  })
+
+  it('asks the broker about a method with a permission, and about any name it does not know', async () => {
+    const t = setup({
+      broker: vi.fn(async (method: string): Promise<BrokerAnswer> =>
+        method === 'runs.list' ? { error: { kind: 'permission', message: 'runs.list needs the permission runs' } } : { result: { found: false } },
+      ),
+    })
+    t.call(1, 'runs.list')
+    t.call(2, 'store.get', { key: 'a' })
+    t.call(3, 'no.such')
+    const refused = await t.answer(1)
+    expect(refused.error).toEqual({ code: -32003, message: 'runs.list needs the permission runs', data: { kind: 'permission' } })
+    expect((await t.answer(2)).result).toEqual({ found: false })
+    expect((await t.answer(3)).result).toEqual({ found: false })
+  })
+
+  it('runs a page method the broker allowed, and says so of one still to come', async () => {
+    const t = setup()
+    t.call(1, 'runs.list')
+    expect((await t.answer(1)).result).toEqual({ runs: [] })
+    t.call(2, 'selection.pick', { run: 'r1' })
+    expect((await t.answer(2)).error?.data.kind).toBe('unavailable')
+  })
+
+  it('keeps 8 calls at once per extension, and reports the ninth', async () => {
+    const waiting: (() => void)[] = []
+    const t = setup({}, { 'ui.toast': () => new Promise((resolve) => waiting.push(() => resolve({}))) })
+    for (let id = 1; id <= 9; id++) t.call(id, 'ui.toast', { title: 'x' })
+    const ninth = await t.answer(9)
+    expect(ninth.error?.data.kind).toBe('busy')
+    expect(t.report).toHaveBeenCalledWith('ui.toast', 'busy', expect.stringContaining('8 calls'))
+    for (const done of waiting) done()
+    await t.answer(1)
+    t.call(10, 'ui.toast', { title: 'x' })
+    await vi.waitFor(() => expect(waiting.length).toBe(9))
+  })
+
+  it('refuses a message over 1 MB, and an answer over it', async () => {
+    const t = setup({}, { 'state.get': () => ({ state: 'x'.repeat(1 << 20) }) })
+    t.call(1, 'ui.toast', { title: 'x'.repeat(1 << 20) })
+    expect((await t.answer(1)).error?.data.kind).toBe('too_large')
+    expect(t.report).toHaveBeenCalledWith('ui.toast', 'too_large', expect.any(String))
+    t.call(2, 'state.get')
+    expect((await t.answer(2)).error?.data.kind).toBe('too_large')
+  })
+
+  it('refuses what is not a call', async () => {
+    const t = setup()
+    t.send({ jsonrpc: '1.0', id: 1, method: 'ui.toast' })
+    t.send({ jsonrpc: '2.0', id: 2, method: 'ui.toast', params: [1, 2] })
+    expect((await t.answer(1)).error?.data.kind).toBe('invalid')
+    expect((await t.answer(2)).error?.data.kind).toBe('invalid')
+    // A notification other than cancel, or garbage with no id, gets nothing.
+    t.send({ jsonrpc: '2.0', method: 'ui.toast' })
+    t.send('hello')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(t.replies).toHaveLength(2)
+  })
+
+  it('opens links and copies only after a click in the frame', async () => {
+    let active = false
+    const t = setup({ activated: () => active }, { 'ui.copy': () => ({}) })
+    t.call(1, 'ui.copy', { text: 'x' })
+    expect((await t.answer(1)).error?.data.kind).toBe('permission')
+    active = true
+    t.call(2, 'ui.copy', { text: 'x' })
+    expect((await t.answer(2)).result).toEqual({})
+  })
+
+  it('cancels a call when asked, and ends one that takes too long', async () => {
+    const t = setup({ timeout: 50 }, { 'ui.toast': () => new Promise(() => {}) })
+    t.call('a', 'ui.toast', { title: 'x' })
+    t.send({ jsonrpc: '2.0', method: 'cancel', params: { id: 'a' } })
+    expect((await t.answer('a')).error?.data.kind).toBe('cancelled')
+    t.call('b', 'ui.toast', { title: 'x' })
+    expect((await t.answer('b')).error?.data.kind).toBe('timeout')
+  })
+
+  it('sends events, and undoes what a method kept when it closes', async () => {
+    const undo = vi.fn()
+    const t = setup({}, {
+      'ui.toast': (_params, call) => {
+        call.keep('x', undo)
+        call.emit('theme.changed', { mode: 'dark' })
+        return {}
+      },
+    })
+    t.call(1, 'ui.toast', { title: 'x' })
+    await t.answer(1)
+    expect(t.replies.find((r) => r.method === 'theme.changed')?.params).toEqual({ mode: 'dark' })
+    t.host.close()
+    expect(undo).toHaveBeenCalledTimes(1)
+    t.host.emit('visible.changed', { visible: true })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(t.replies.some((r) => r.method === 'visible.changed')).toBe(false)
+  })
+})

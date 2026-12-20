@@ -17,6 +17,7 @@ export interface ExtensionPanelDef extends PanelDef {
   panel: string // the panel's id inside the extension
   src?: string // its page's address under the extension's frame key (/ext/<id>/<key>/<page>), while it is on
   extensionName?: string // the extension's name, for the frame's title
+  extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
 }
 
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element

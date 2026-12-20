@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
@@ -101,5 +102,72 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	body, _ := json.Marshal(map[string]string{"key": key, "project": project})
 	if status := post("/app/extensions/enable", string(body)); status != 409 {
 		t.Fatalf("enabled a project's extension without its card: %d", status)
+	}
+}
+
+func TestTheBrokerAnswersThroughThePage(t *testing.T) {
+	config, project := t.TempDir(), t.TempDir()
+	prefsPath := filepath.Join(config, "prefs.json")
+	dir := filepath.Join(extensions.Dir(prefsPath), "hello")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "hello", "name": "Hello"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manager, _ := extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
+	hello, _ := manager.Find("user:hello", "")
+	if _, err := manager.Allow(hello.Key, "", hello.Digest); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t, nil, func(o *Options) { o.Extensions = manager; o.Locked = func() bool { return true } })
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	call := func(body string) (int, map[string]any) {
+		t.Helper()
+		response := f.do(t, "POST", "/app/extensions/call", headers, body)
+		data, _ := io.ReadAll(response.Body)
+		var answer map[string]any
+		_ = json.Unmarshal(data, &answer)
+		return response.StatusCode, answer
+	}
+	// The store works in read-only mode too: it is the extension's own, as the app's settings are.
+	status, answer := call(`{"key": "user:hello", "project": "` + project + `", "method": "store.set", "params": {"key": "a", "value": 1, "scope": "project"}}`)
+	if status != 200 || answer["error"] != nil {
+		t.Fatalf("store.set: %d %v", status, answer)
+	}
+	status, answer = call(`{"key": "user:hello", "method": "runs.list"}`)
+	if status != 200 || answer["error"].(map[string]any)["kind"] != "permission" {
+		t.Fatalf("runs.list: %d %v", status, answer)
+	}
+	status, answer = call(`{"key": "user:hello", "method": "ui.toast", "params": {"title": "hi"}}`)
+	if status != 200 || answer["page"] != true {
+		t.Fatalf("ui.toast: %d %v", status, answer)
+	}
+	if status, _ := call(`{"key": "user:hello"}`); status != 400 {
+		t.Fatalf("no method: %d", status)
+	}
+	if status, _ := call(`{"key": "user:hello", "method": "store.get", "project": "relative"}`); status != 400 {
+		t.Fatalf("a relative project: %d", status)
+	}
+	big := `{"key": "user:hello", "method": "store.set", "params": {"key": "a", "value": "` + strings.Repeat("x", 1200<<10) + `"}}`
+	if status, answer := call(big); status != 200 || answer["error"].(map[string]any)["kind"] != "too_large" {
+		t.Fatalf("too large: %d %v", status, answer)
+	}
+	report := func(body string) int {
+		t.Helper()
+		return f.do(t, "POST", "/app/extensions/report", headers, body).StatusCode
+	}
+	if status := report(`{"key": "user:hello", "method": "ui.toast", "kind": "busy", "problem": "9 calls at once"}`); status != 200 {
+		t.Fatalf("report: %d", status)
+	}
+	if status := report(`{"key": "user:hello", "method": "ui.toast", "kind": "whatever", "problem": "x"}`); status != 400 {
+		t.Fatalf("report of another kind: %d", status)
+	}
+	if status := report(`{"key": "user:nobody", "method": "ui.toast", "kind": "busy", "problem": "x"}`); status != 404 {
+		t.Fatalf("report for no extension: %d", status)
+	}
+	e, _ := manager.Find("user:hello", "")
+	if len(e.Runtime) != 2 {
+		t.Fatalf("runtime %+v", e.Runtime)
 	}
 }

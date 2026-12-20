@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { inDesktop } from '@/lib/desktop'
 import { useSocket } from '@/lib/live'
+import { isExtensionPanel, registry } from './registry'
 import {
   askForSystem,
   clearNotes,
@@ -204,6 +205,12 @@ function openNote(store: WorkbenchStore, note: Note) {
       return
     case 'data-down':
       return
+    case 'extension': {
+      // An extension's note opens its first panel, while it is on.
+      const panel = registry.panels().find((p) => isExtensionPanel(p) && p.extension === note.extension)
+      if (panel) store.openPanel(panel.id)
+      return
+    }
   }
   if (!run) return
   if (note.kind === 'review') {

@@ -1,0 +1,270 @@
+// The workbench's own methods of the bridge (Contract 2 of the extensions plan), as one extension
+// frame's BridgeHost runs them: what the frame may read of the app (runs, the picked project and run)
+// and do in it (open a panel, a toast, a status item, Start a run with a goal, a link, a copy, a key),
+// and its panel's own state. The broker has allowed each call that needs a permission before it gets
+// here (lib/bridge-host.ts).
+import type { DockviewPanelApi } from 'dockview-react'
+import { toast } from '@/components/ui/toast'
+import { LAMP_WORDS, type LampState } from '@/components/forge/states'
+import { BRIDGE_VERSION } from '@/lib/bridge'
+import { LIMITS } from '@/lib/bridge-api'
+import { BridgeError, flag, sizeOf, text, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
+import { copyText } from '@/lib/clipboard'
+import { setStatus } from '@/lib/extension-status'
+import type { Extension } from '@/lib/extensions'
+import { RunDetail, RunList } from '@/lib/forge'
+import type { ForgeData } from '@/lib/forgedata'
+import { RUN_KEY } from '@/lib/live'
+import { openOutside } from '@/lib/outside'
+import { writeGoal } from '@/lib/plans'
+import type { PrefsStore } from '@/lib/prefs'
+import type { Shape } from '@/lib/shape'
+import { isPanelId } from './panels'
+import { extensionPanelId, registry } from './registry'
+import type { Picked } from './selection'
+import type { WorkbenchStore } from './store'
+
+// FrameProject is the picked project, as a frame sees it.
+export interface FrameProject {
+  id: string
+  name: string
+  root: string
+}
+
+// FrameEnv is what the methods of one frame reach.
+export interface FrameEnv {
+  key: string // the extension's key
+  id: string // its id
+  panel: string // the panel's id in the extension
+  extension: () => Extension | undefined // as the list has it now
+  data: ForgeData
+  store: WorkbenchStore
+  prefs: PrefsStore
+  api: DockviewPanelApi
+  frame: () => HTMLIFrameElement | null
+  project: () => FrameProject | null
+  // onProject calls listener when the picked project changes; it answers the unsubscribe.
+  onProject: (listener: () => void) => () => void
+}
+
+export interface HelloParams {
+  version: number
+  extension: { id: string; name: string; version?: string }
+  panel: string
+  nonce?: string
+  theme: FrameTheme
+  permissions: Record<string, unknown>
+  settings: Record<string, unknown>
+  project?: FrameProject | null
+  selection?: Picked
+}
+
+const MAX_FOLLOWS = 8
+
+// helloParams is the hello: nothing secret, and the picked project and run only with runs granted.
+export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
+  const e = env.extension()
+  const permissions = (e?.manifest?.permissions ?? {}) as Record<string, unknown>
+  const hello: HelloParams = {
+    version: BRIDGE_VERSION,
+    extension: { id: env.id, name: e?.name ?? env.id, version: e?.version },
+    panel: env.panel,
+    theme: frameTheme(),
+    permissions,
+    settings: e?.settings ?? {},
+  }
+  if (nonce) hello.nonce = nonce
+  if (permissions.runs) {
+    hello.project = env.project()
+    hello.selection = env.store.selection.get()
+  }
+  return hello
+}
+
+// live is a topic's answer once it came: it waits for the first, as a panel shows "loading" until then.
+function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let stop = () => {}
+    const look = () => {
+      const now = data.stream(topic)
+      if (now.loading && now.value === undefined && !now.error) return false
+      queueMicrotask(() => stop())
+      if (now.value !== undefined) resolve(now.value as T)
+      else reject(new BridgeError('unavailable', now.error ?? 'forge did not answer'))
+      return true
+    }
+    stop = data.watch(topic, shape as Shape<unknown>, look)
+    signal.addEventListener('abort', () => {
+      stop()
+      reject(new BridgeError('cancelled', 'the call was cancelled'))
+    })
+    look()
+  })
+}
+
+function runKey(params: Params, name = 'run'): string {
+  const run = params[name]
+  if (typeof run !== 'string' || !RUN_KEY.test(run)) throw new BridgeError('invalid', `${name} is a run's key, as runs.list gives it`)
+  return run
+}
+
+const LAMPS = new Set(Object.keys(LAMP_WORDS))
+
+function lamp(params: Params): LampState | undefined {
+  const value = params.lamp
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string' || !LAMPS.has(value)) throw new BridgeError('invalid', `lamp is one of ${[...LAMPS].join(', ')}`)
+  return value as LampState
+}
+
+const samePick = (a: Picked, b: Picked) => a.run === b.run && a.task === b.task
+
+export function frameMethods(env: FrameEnv): PageMethods {
+  const follows = new Set<string>()
+  const name = () => env.extension()?.name ?? env.id
+
+  return {
+    hello: () => helloParams(env),
+
+    'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
+
+    'runs.get': (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal),
+
+    'runs.follow': (params, call: CallContext) => {
+      const run = params.run === undefined || params.run === null ? null : runKey(params)
+      const on = flag(params, 'on', true)
+      const topic = run ? `run:${run}` : 'runs'
+      if (!on) {
+        follows.delete(topic)
+        call.keep(`follow:${topic}`, null)
+        return { following: [...follows] }
+      }
+      if (!follows.has(topic) && follows.size >= MAX_FOLLOWS) throw new BridgeError('busy', `a frame follows ${MAX_FOLLOWS} at most: stop one first`)
+      follows.add(topic)
+      let last: unknown
+      const send = () => {
+        const now = env.data.stream(topic)
+        if (now.value === undefined || now.value === last) return
+        last = now.value
+        call.emit('runs.changed', run ? { run, detail: now.value } : { runs: (now.value as RunList).runs })
+      }
+      call.keep(`follow:${topic}`, env.data.watch(topic, (run ? RunDetail : RunList) as Shape<unknown>, send))
+      send()
+      return { following: [...follows] }
+    },
+
+    'project.get': (_params, call) => {
+      let last = JSON.stringify(env.project())
+      call.keep(
+        'project',
+        env.onProject(() => {
+          const now = env.project()
+          if (JSON.stringify(now) === last) return
+          last = JSON.stringify(now)
+          call.emit('project.changed', now)
+        }),
+      )
+      return env.project()
+    },
+
+    'selection.get': (_params, call) => {
+      const selection = env.store.selection
+      let last = selection.get()
+      call.keep(
+        'selection',
+        selection.subscribe(() => {
+          const now = selection.get()
+          if (samePick(now, last)) return
+          last = now
+          call.emit('selection.changed', now)
+        }),
+      )
+      return last
+    },
+
+    'selection.pick': (params) => {
+      const run = runKey(params)
+      const task = params.task === undefined || params.task === null ? null : text(params, 'task', 128)
+      env.store.selection.pickRun(run)
+      if (task) env.store.selection.pickTask(task, run)
+      return env.store.selection.get()
+    },
+
+    'ui.open': (params) => {
+      const panel = text(params, 'panel', 128)
+      const own = extensionPanelId(env.id, panel)
+      const id = registry.get(own) ? own : isPanelId(panel) ? panel : null
+      if (!id) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
+      env.store.openPanel(id)
+      return { opened: id }
+    },
+
+    'ui.toast': (params) => {
+      const title = text(params, 'title', 200)
+      const description = text(params, 'description', 400, false)
+      toast.add({ title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
+      return {}
+    },
+
+    'ui.status': (params) => {
+      const words = text(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
+      setStatus({ extension: env.key, name: name(), text: words, lamp: lamp(params) })
+      return {}
+    },
+
+    'ui.start_run': (params) => {
+      writeGoal(env.prefs, text(params, 'goal', 10_000))
+      env.store.openPanel('start-run')
+      return {}
+    },
+
+    'ui.open_url': (params) => {
+      const raw = text(params, 'url', 4096)
+      let url: URL
+      try {
+        url = new URL(raw)
+      } catch {
+        throw new BridgeError('invalid', 'url is an address: https://...')
+      }
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new BridgeError('invalid', 'url is an http or https address')
+      openOutside(url.href)
+      return {}
+    },
+
+    'ui.copy': async (params) => {
+      await copyText(text(params, 'text', LIMITS.message))
+      return {}
+    },
+
+    'ui.key': (params) => {
+      const frame = env.frame()
+      // A key comes only from a frame the user is typing in.
+      if (!frame || frame.ownerDocument.activeElement !== frame) throw new BridgeError('permission', 'ui.key comes only while the frame has the focus')
+      const event = new KeyboardEvent('keydown', {
+        key: text(params, 'key', 32),
+        code: text(params, 'code', 32, false),
+        ctrlKey: flag(params, 'ctrl', false),
+        altKey: flag(params, 'alt', false),
+        shiftKey: flag(params, 'shift', false),
+        metaKey: flag(params, 'meta', false),
+        bubbles: true,
+        cancelable: true,
+      })
+      frame.dispatchEvent(event)
+      return { handled: event.defaultPrevented }
+    },
+
+    'state.get': () => {
+      const state = (env.api.getParameters() as { state?: unknown } | undefined)?.state
+      return { state: state === undefined ? null : state }
+    },
+
+    'state.set': (params) => {
+      if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
+      if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
+      env.api.updateParameters({ ...(env.api.getParameters() ?? {}), state: params.state })
+      return {}
+    },
+  }
+}

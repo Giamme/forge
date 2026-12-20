@@ -1,0 +1,252 @@
+package extensions
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// plain asks for nothing.
+const plain = `{"forge_dash_extension": 1, "id": "plain", "name": "Plain",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "settings": {"mode": {"type": "choice", "title": "Mode", "options": ["a", "b"], "default": "a"}, "n": {"type": "number", "title": "N", "default": 3, "max": 10}}}`
+
+// on puts an extension in the lab's folder and turns it on.
+func (l *lab) on(folder, manifest string, files ...string) Extension {
+	l.t.Helper()
+	writeExtension(l.t, filepath.Join(l.m.Folder(), folder), manifest, files...)
+	e := l.one("user:"+folder, "")
+	if _, err := l.m.Allow(e.Key, "", e.Digest); err != nil {
+		l.t.Fatal(err)
+	}
+	return l.one(e.Key, "")
+}
+
+func (l *lab) call(key, method, params string) (Answer, *CallError) {
+	l.t.Helper()
+	return l.m.Call(Call{Key: key, Project: l.project, Method: method, Params: json.RawMessage(params)})
+}
+
+func TestTheTableIsThePagesAndKnowsEachPermission(t *testing.T) {
+	if Bridge.Limits.Calls != 8 || Bridge.Limits.Message != 1<<20 || Bridge.Limits.Storage != 5<<20 {
+		t.Fatalf("limits %+v", Bridge.Limits)
+	}
+	for _, m := range Bridge.Methods {
+		if m.Permission != "" {
+			if _, ok := grants[m.Permission]; !ok {
+				t.Errorf("%s needs %q, which the broker cannot grant", m.Name, m.Permission)
+			}
+		}
+		if m.Answers != "page" && m.Answers != "broker" {
+			t.Errorf("%s is answered by %q", m.Name, m.Answers)
+		}
+	}
+}
+
+func TestACallWithoutItsPermissionIsRefusedAndListed(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	for _, method := range []string{"runs.list", "selection.pick", "ui.notify", "act", "net.fetch", "files.read", "terminal.open"} {
+		if _, err := l.call(e.Key, method, `{}`); err == nil || err.Kind != KindPermission {
+			t.Errorf("%s: %v", method, err)
+		}
+	}
+	l.call(e.Key, "runs.list", `{}`) // the same refusal again only counts
+	if _, err := l.call(e.Key, "no.such", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Errorf("an unknown method: %v", err)
+	}
+	got := l.one(e.Key, "").Runtime
+	if len(got) != 8 {
+		t.Fatalf("runtime problems %+v", got)
+	}
+	if got[0].Method != "no.such" {
+		t.Errorf("not newest first: %+v", got[0])
+	}
+	var runs Problem
+	for _, p := range got {
+		if p.Method == "runs.list" {
+			runs = p
+		}
+	}
+	if runs.Count != 2 || runs.File != ManifestName || runs.Field != "/permissions/runs" || !strings.Contains(runs.Fix, `"runs": "read"`) || runs.At == 0 {
+		t.Errorf("runs.list's problem %+v", runs)
+	}
+	// The list went out with them.
+	if last := l.told[len(l.told)-1]; len(last.Extensions) != 1 || len(last.Extensions[0].Runtime) != 8 {
+		t.Errorf("told %+v", last)
+	}
+}
+
+func TestPageMethodsAreLeftToThePageOnceAllowed(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("github", good, goodFiles...)
+	for _, method := range []string{"runs.list", "project.get", "selection.pick", "ui.toast", "state.set", "hello"} {
+		answer, err := l.call(e.Key, method, `{}`)
+		if err != nil || !answer.Page {
+			t.Errorf("%s: %+v %v", method, answer, err)
+		}
+	}
+	// What comes later says so, also with its permission.
+	if _, err := l.call(e.Key, "act", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Errorf("act: %v", err)
+	}
+	if got := l.one(e.Key, "").Runtime; len(got) != 0 {
+		t.Errorf("runtime problems %+v", got)
+	}
+}
+
+func TestAnExtensionThatIsOffAnswersNothing(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	if _, err := l.m.SetOn(e.Key, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.call(e.Key, "store.keys", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Fatalf("off: %v", err)
+	}
+	if _, err := l.call("user:nothing", "store.keys", `{}`); err == nil || err.Kind != KindUnavailable {
+		t.Fatalf("unknown: %v", err)
+	}
+}
+
+func TestTheStoreKeepsValuesPerExtensionAndProject(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	must := func(method, params string) map[string]any {
+		t.Helper()
+		answer, err := l.call(e.Key, method, params)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, params, err)
+		}
+		data, _ := json.Marshal(answer.Result)
+		var out map[string]any
+		_ = json.Unmarshal(data, &out)
+		return out
+	}
+	must("store.set", `{"key": "a", "value": {"x": [1, 2]}}`)
+	must("store.set", `{"key": "a", "value": "here", "scope": "project"}`)
+	must("store.set", `{"key": "ab", "value": true}`)
+	if got := must("store.get", `{"key": "a"}`); got["found"] != true || got["value"].(map[string]any)["x"] == nil {
+		t.Errorf("global: %v", got)
+	}
+	if got := must("store.get", `{"key": "a", "scope": "project"}`); got["value"] != "here" {
+		t.Errorf("project: %v", got)
+	}
+	if got := must("store.keys", `{"prefix": "a"}`); len(got["keys"].([]any)) != 2 {
+		t.Errorf("keys: %v", got)
+	}
+	if got := must("store.remove", `{"key": "ab"}`); got["removed"] != true {
+		t.Errorf("remove: %v", got)
+	}
+	if got := must("store.get", `{"key": "ab"}`); got["found"] != false {
+		t.Errorf("removed: %v", got)
+	}
+	// The files are the extension's own, in its data folder, readable by the user alone.
+	info, err := os.Stat(filepath.Join(l.config, "extension-data", "plain", "store.json"))
+	if err != nil || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("store file %v %v", info, err)
+	}
+	// Without a project, there is no project store.
+	if _, err := l.m.Call(Call{Key: e.Key, Method: "store.get", Params: json.RawMessage(`{"key": "a", "scope": "project"}`)}); err == nil || err.Kind != KindInvalid {
+		t.Errorf("no project: %v", err)
+	}
+	for _, bad := range []string{`{"key": ""}`, `{"key": "` + strings.Repeat("k", 257) + `"}`, `{"key": "a", "scope": "other"}`, `[1]`} {
+		if _, err := l.call(e.Key, "store.get", bad); err == nil || err.Kind != KindInvalid {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
+func TestTheStoreHoldsFiveMegabytesAtMost(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	big := `"` + strings.Repeat("x", 900<<10) + `"`
+	n := 0
+	for ; n < 10; n++ {
+		if _, err := l.call(e.Key, "store.set", `{"key": "k`+string(rune('0'+n))+`", "value": `+big+`}`); err != nil {
+			if err.Kind != KindTooLarge {
+				t.Fatalf("%d: %v", n, err)
+			}
+			break
+		}
+	}
+	if n != 5 {
+		t.Fatalf("stored %d values of 900 KB", n)
+	}
+	if _, err := l.call(e.Key, "store.set", `{"key": "huge", "value": "`+strings.Repeat("x", 1<<20+1)+`"}`); err == nil || err.Kind != KindTooLarge {
+		t.Fatalf("a value over 1 MB: %v", err)
+	}
+	// Removing makes room again.
+	if _, err := l.call(e.Key, "store.remove", `{"key": "k0"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.call(e.Key, "store.set", `{"key": "k9", "value": `+big+`}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSettingsAreTheUsersWhereTheyFit(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	if got := e.Settings; got["mode"] != "a" || got["n"] != float64(3) {
+		t.Fatalf("defaults %v", got)
+	}
+	dir := filepath.Join(l.config, "extension-data", "plain")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, SettingsFile), []byte(`{"mode": "b", "n": 50, "other": 1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := l.call(e.Key, "settings.get", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := answer.Result.(map[string]any)["settings"].(map[string]any)
+	if len(got) != 2 || got["mode"] != "b" || got["n"] != float64(3) {
+		t.Fatalf("settings %v", got)
+	}
+}
+
+func TestNotifyIsToldOncePerKey(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("github", good, goodFiles...)
+	var notes []string
+	told := map[string]bool{}
+	l.m.opts.Notify = func(e Extension, key, title, meta string) (bool, error) {
+		if told[key] {
+			return false, nil
+		}
+		told[key] = true
+		notes = append(notes, e.ID+":"+key+":"+title)
+		return true, nil
+	}
+	for range 2 {
+		if _, err := l.call(e.Key, "ui.notify", `{"key": "pr-1", "title": "PR 1 merged"}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(notes) != 1 || notes[0] != "github:pr-1:PR 1 merged" {
+		t.Fatalf("notes %v", notes)
+	}
+	if _, err := l.call(e.Key, "ui.notify", `{"key": "x"}`); err == nil || err.Kind != KindInvalid {
+		t.Fatalf("no title: %v", err)
+	}
+}
+
+func TestThePageReportsWhatItRefused(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	if !l.m.Report(e.Key, "store.set", KindBusy, "9 calls at once") {
+		t.Fatal("not kept")
+	}
+	if l.m.Report("user:nothing", "store.set", KindBusy, "x") {
+		t.Fatal("kept for no extension")
+	}
+	got := l.one(e.Key, "").Runtime
+	if len(got) != 1 || got[0].Problem != "9 calls at once" || !strings.Contains(got[0].Fix, "8 calls") {
+		t.Fatalf("got %+v", got)
+	}
+}
