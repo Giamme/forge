@@ -59,3 +59,8 @@ window.fetchListed = () =>
 window.fetchChange = () =>
   forge.net.fetch({ url: 'https://forge-e2e.invalid/x', method: 'POST', body: '{"a":1}' }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))
 window.secretsSet = async () => (await forge.secrets.status()).set
+
+// A run control (Contract 5): answering a waiting task asks the user first, as the app's own command.
+window.answerTask = (run, task) =>
+  forge.runs.control({ kind: 'control.answer', run, task, text: 'The value date.' }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))
+window.stopRun = (run) => forge.runs.control({ kind: 'control.stop', run }).then((r) => ({ result: r }), (e) => ({ kind: e.kind, message: e.message }))

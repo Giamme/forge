@@ -2,7 +2,7 @@
   "forge_dash_extension": 1,
   "id": "starter",
   "name": "Starter",
-  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, and a host with a secret.",
+  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, a host with a secret, and one run control.",
   "version": "0.1.0",
   "panels": [
     {
@@ -22,7 +22,10 @@
     }
   ],
   "permissions": {
-    "runs": "read",
+    "runs": "control",
+    "controls": [
+      "control.answer"
+    ],
     "programs": [
       "git"
     ],

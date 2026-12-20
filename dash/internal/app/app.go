@@ -422,6 +422,18 @@ func (x extensionActs) PrepareAct(key, project string, params json.RawMessage) (
 		Stdin: act.Stdin, Timeout: act.Timeout, Destructive: act.Destructive}, nil
 }
 
+// AllowControl checks a run control an extension asked for, as the broker checked its call.
+func (x extensionActs) AllowControl(key, kind string) (string, error) {
+	id, cerr := x.m.AllowControl(key, kind)
+	if cerr != nil {
+		if cerr.Kind == extensions.KindUnavailable {
+			return "", &command.Unavailable{Detail: cerr.Message}
+		}
+		return "", &command.Invalid{Detail: cerr.Message}
+	}
+	return id, nil
+}
+
 // openNotes opens the notifications, in the state folder (in memory alone without one), and sends the
 // list a first time so that a page has it at once.
 func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch func(context.Context, string) ([]byte, error),

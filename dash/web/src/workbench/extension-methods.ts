@@ -19,7 +19,7 @@ import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
-import { actResult, askAction } from '@/lib/extension-act'
+import { actResult, askAction, askControl } from '@/lib/extension-act'
 import { brokerCall } from '@/lib/extension-broker'
 import { askFetch, askSecret } from '@/lib/extension-prompts'
 import { writeGoal } from '@/lib/plans'
@@ -250,6 +250,29 @@ export function frameMethods(env: FrameEnv): PageMethods {
           action,
           project,
           fields,
+          onEnd: (state) => {
+            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
+            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
+            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
+            else resolve(actResult(state))
+          },
+        })
+      })
+    },
+
+    // runs.control reaches the page once the broker found the kind on the extension's list.
+    'runs.control': (params) => {
+      const kind = text(params, 'kind', 64)
+      const e = env.extension()
+      const ask = env.ask
+      if (!e) throw new BridgeError('unavailable', 'the extension is not on')
+      if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a run control is asked for from a panel')
+      return new Promise((resolve, reject) => {
+        askControl(ask, {
+          key: env.key,
+          extension: e.name,
+          kind,
+          params,
           onEnd: (state) => {
             if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
             else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))

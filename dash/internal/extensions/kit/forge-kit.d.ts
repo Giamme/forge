@@ -1,7 +1,7 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
 export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'store.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
@@ -46,6 +46,8 @@ export interface Forge {
     follow(params?: Params): Promise<any>
     /** The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open. Needs the permission runs. */
     events(params?: Params): Promise<any>
+    /** Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled. Needs the permission control. */
+    control(params?: Params): Promise<any>
   }
   project: {
     /** The picked project: id, name, root. Needs the permission runs. */

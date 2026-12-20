@@ -9,7 +9,7 @@
 // it answers unavailable.
 
 // The permissions a method can need, as the manifest's permissions name them.
-export type Permission = '' | 'runs' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal'
+export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal'
 
 export interface MethodDef {
   name: string
@@ -47,6 +47,14 @@ export const METHODS: MethodDef[] = [
     permission: 'runs',
     answers: 'broker',
     about: 'The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open',
+  },
+  {
+    name: 'runs.control',
+    permission: 'control',
+    answers: 'broker',
+    long: true,
+    about:
+      "Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled",
   },
   { name: 'ui.open', permission: '', answers: 'page', about: "Opens one of its own panels, or an app panel, by id: {panel}" },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },

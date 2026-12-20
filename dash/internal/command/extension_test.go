@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,53 @@ func (f *fakeActs) PrepareAct(key, project string, params json.RawMessage) (Exte
 		Dir: f.dir, Env: []string{"FAKE_FORGE=echo", "PATH=" + os.Getenv("PATH")}, Stdin: []byte("a body"),
 		Timeout: 30 * time.Second, Destructive: true,
 	}, nil
+}
+
+// AllowControl lets user:github ask to answer a task, and nothing else.
+func (f *fakeActs) AllowControl(key, kind string) (string, error) {
+	f.got = append(f.got, key+" "+kind)
+	if key != "user:github" || kind != "control.answer" {
+		return "", &Invalid{Detail: kind + " is not on the extension's controls list"}
+	}
+	return "github", nil
+}
+
+func TestAnExtensionsRunControlIsTheAppsOwnCommandAndNamesIt(t *testing.T) {
+	acts := &fakeActs{t: t, dir: t.TempDir()}
+	h := newHarness(t, "echo", func(o *Options) { o.Extensions = acts })
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"The value date.","extension":"user:github"}`)
+	if state.Kind != "control.answer" || state.Extension != "github" || !strings.HasPrefix(state.Line, "forge control retry ") || state.State != Prepared {
+		t.Fatalf("%+v", state)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	args, stdin := fakeSaw(t, h.finished(state.ID))
+	if stdin != "The value date." || !slices.Contains(args, "--answer-file") || !slices.Contains(args, "ui") {
+		t.Errorf("forge saw %q, read %q", args, stdin)
+	}
+	entries := h.log.Recent()
+	if len(entries) != 1 || entries[0].Extension != "github" || entries[0].Kind != "control.answer" {
+		t.Fatalf("log %+v", entries)
+	}
+
+	// A kind off its list, another extension, an empty key: refused, nothing prepared.
+	for _, body := range []string{
+		`{"kind":"control.stop","run":"p1","extension":"user:github"}`,
+		`{"kind":"control.answer","run":"p1","task":"t1","text":"x","extension":"user:other"}`,
+		`{"kind":"control.answer","run":"p1","task":"t1","text":"x","extension":""}`,
+	} {
+		var bad *Invalid
+		if _, err := h.runner.Prepare(context.Background(), []byte(body)); !errors.As(err, &bad) {
+			t.Errorf("%s: %v, want refused", body, err)
+		}
+	}
+	// An app with no extensions runs no extension's control.
+	bare := newHarness(t, "echo")
+	var gone *Unavailable
+	if _, err := bare.runner.Prepare(context.Background(), []byte(`{"kind":"control.answer","run":"p1","task":"t1","text":"x","extension":"user:github"}`)); !errors.As(err, &gone) {
+		t.Errorf("no extensions: %v", err)
+	}
 }
 
 func TestAnExtensionsChangeRunsAsTheAppsOwnCommand(t *testing.T) {

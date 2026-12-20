@@ -15,7 +15,7 @@ export interface CardLine {
 }
 
 // The run controls an extension may list, in words (internal/command/kinds.go).
-const CONTROLS: Record<string, string> = {
+export const CONTROLS: Record<string, string> = {
   'control.answer': 'answer a task’s question',
   'control.decide': 'make a task’s decision',
   'control.accept': 'accept a task’s work',

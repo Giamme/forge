@@ -138,6 +138,8 @@ func Granted(e Extension, permission string) bool {
 		return true
 	case "runs":
 		return p.Runs != ""
+	case "control":
+		return p.Runs == RunsControl && len(p.Controls) > 0
 	case "notify":
 		return p.Notify
 	case "terminal":
@@ -155,6 +157,7 @@ func Granted(e Extension, permission string) bool {
 // The manifest's field that grants each permission, and how.
 var grants = map[string][2]string{
 	"runs":     {"/permissions/runs", `add "runs": "read" to permissions`},
+	"control":  {"/permissions/controls", `set "runs": "control" in permissions, and list the commands in permissions.controls`},
 	"notify":   {"/permissions/notify", `add "notify": true to permissions`},
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
@@ -201,6 +204,8 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 		return m.act(e, c)
 	case "net.fetch":
 		return m.fetch(e, c)
+	case "runs.control":
+		return m.control(e, c)
 	}
 	result, err := m.broker(e, def, c)
 	if err != nil {
@@ -243,7 +248,7 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 		KindBusy:       "wait for answers before sending more: 8 calls at once at most",
 		KindTooLarge:   "send less: a message is 1 MB at most",
 		KindInvalid:    "send what api.json says the method takes",
-		KindPermission: "call ui.open_url and ui.copy from a click or a key in the frame",
+		KindPermission: "call it from a click or a key in the frame, as api.json marks the method (click)",
 	}[kind]
 	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
 	return true

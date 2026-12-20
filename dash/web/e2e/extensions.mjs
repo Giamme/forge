@@ -244,7 +244,7 @@ try {
   await extensionsPanel.getByRole('button', { name: /^Starter/ }).click()
   const card = extensionsPanel.getByRole('region', { name: 'Starter asks to' })
   await card.waitFor({ timeout: 10_000 })
-  if (!(await card.textContent()).includes('See forge’s runs')) fail(`the starter's card: ${await card.textContent()}`)
+  if (!(await card.textContent()).includes('See forge’s runs') || !(await card.textContent()).includes('Ask to answer a task’s question')) fail(`the starter's card: ${await card.textContent()}`)
   for (const mode of ['dark', 'light']) {
     await app('PUT', '/app/prefs/theme', mode)
     await page.waitForFunction((m) => document.documentElement.dataset.theme === m, mode)
@@ -299,6 +299,26 @@ try {
   const asked = await starterFrame
     .waitForFunction((task) => window.runEvents.some((e) => e.event === 'task.needs_you' && e.data.task === task && e.data.which === 'question'), runningTasks[0], { timeout: 30_000 })
     .then(() => true, () => false)
+  // A run control (#388): the starter answers the waiting task. The confirm dialog names the extension and
+  // shows forge's own line; once confirmed it runs and the command log keeps the extension's id. A
+  // control off its list is refused.
+  const waiting = await starterFrame.evaluate((task) => window.runEvents.find((e) => e.event === 'task.needs_you' && e.data.task === task)?.data, runningTasks[0])
+  if (waiting) {
+    const answering = starterFrame.evaluate(([run, task]) => window.answerTask(run, task), [waiting.run, waiting.task])
+    const answerAsk = page.getByRole('alertdialog')
+    await answerAsk.getByText('Starter asks to answer a task’s question').waitFor({ timeout: 10_000 })
+    await answerAsk.getByText(`forge control retry`).first().waitFor({ timeout: 10_000 })
+    if (shots) await page.screenshot({ path: join(shots, 'extension-control-confirm.png') })
+    await answerAsk.getByRole('button', { name: 'Run' }).click()
+    const answered = await answering
+    await answerAsk.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 }).catch(() => {})
+    const controlLogged = (await app('GET', '/app/commands')).body?.commands?.find((c) => c.kind === 'control.answer')
+    const stopped = await starterFrame.evaluate((run) => window.stopRun(run), waiting.run)
+    if (!answered.result || !controlLogged || controlLogged.extension !== 'starter' || !controlLogged.line.includes(`retry`)) {
+      fail(`a run control: ${JSON.stringify(answered)}, logged ${JSON.stringify(controlLogged)}`)
+    } else if (stopped.kind !== 'permission') fail(`a control off the list: ${JSON.stringify(stopped)}`)
+    else step('an extension answers a waiting task once the user confirms, logged with its id; a control off its list is refused')
+  }
   // Every task that is not over passes, the planned ones with no folder yet too: the run finishes.
   const planned = readFileSync(join(working, 'tasks.tsv'), 'utf8').split('\n').map((line) => line.split('\t')[0]).filter((id) => id && !id.startsWith('#'))
   for (const task of planned) {

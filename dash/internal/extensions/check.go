@@ -428,6 +428,14 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 				"remove it, or declare an action that runs it: the consent card names every program listed")
 		}
 	}
+	for i, kind := range m.Permissions.Controls {
+		if !ControlKind(kind) {
+			add(pointer("/permissions/controls", i), fmt.Sprintf("%s is not a command an extension may ask for", kind), "use one of "+strings.Join(ControlKinds, ", "))
+		}
+	}
+	if m.Permissions.Runs == RunsControl && len(m.Permissions.Controls) == 0 {
+		add("/permissions/runs", `"runs": "control" with no controls listed`, `list the commands in permissions.controls, or set "runs": "read"`)
+	}
 	if len(m.Permissions.Controls) > 0 && m.Permissions.Runs != RunsControl {
 		add("/permissions/controls", `controls need "runs": "control"`, `set permissions.runs to "control", or remove controls`)
 	}

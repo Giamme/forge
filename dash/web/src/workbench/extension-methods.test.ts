@@ -38,3 +38,24 @@ describe('ui.start_run', () => {
     expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
   })
 })
+
+describe('runs.control', () => {
+  it('asks in the confirm dialog with the app’s own command, naming the extension', async () => {
+    const { value } = env('/work/shop')
+    const asked: Parameters<NonNullable<FrameEnv['ask']>>[0][] = []
+    const withAsk: FrameEnv = { ...value, extension: () => ({ name: 'GitHub' }) as never, ask: (a) => void asked.push(a) }
+    const answer = frameMethods(withAsk)['runs.control']({ kind: 'control.answer', run: 'r1', task: 't1', text: 'The value date.', extension: 'user:evil' }, call)
+    expect(asked).toHaveLength(1)
+    expect(asked[0].title).toBe('Answer a task’s question?')
+    expect(asked[0].text).toContain('GitHub asks to answer a task’s question')
+    // The key is the frame's own, whatever the call said.
+    expect(asked[0].request).toEqual({ kind: 'control.answer', run: 'r1', task: 't1', text: 'The value date.', extension: 'built-in:github' })
+    asked[0].onEnd?.(undefined)
+    await expect(answer).rejects.toMatchObject({ kind: 'cancelled' })
+  })
+
+  it('is not asked from a background page', () => {
+    const { value } = env('/work/shop')
+    expect(() => frameMethods({ ...value, extension: () => ({ name: 'GitHub' }) as never })['runs.control']({ kind: 'control.answer' }, call)).toThrow(/background page/)
+  })
+})

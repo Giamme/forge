@@ -33,6 +33,37 @@ type Extensions interface {
 	// fields; project is the picked project's root. It refuses an action that changes nothing: a read
 	// never needs the dialog.
 	PrepareAct(key, project string, params json.RawMessage) (ExtensionAct, error)
+	// AllowControl checks that the extension with key may ask for a run control of kind (Contract 5),
+	// and answers its id for the dialog and the log.
+	AllowControl(key, kind string) (string, error)
+}
+
+// askedBy takes the extension's key off a control request an extension asked for (runs.control): the
+// kinds take no such field. It answers the request without it, and the extension's id once the
+// extensions allow the kind; "" when no extension asked.
+func (r *Runner) askedBy(body []byte) ([]byte, string, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil || fields["extension"] == nil {
+		return body, "", nil
+	}
+	var key, kind string
+	if json.Unmarshal(fields["extension"], &key) != nil || key == "" {
+		return nil, "", invalid("extension is the key of the extension that asked")
+	}
+	_ = json.Unmarshal(fields["kind"], &kind)
+	if r.opts.Extensions == nil {
+		return nil, "", &Unavailable{Detail: "this app runs no extension's control"}
+	}
+	id, err := r.opts.Extensions.AllowControl(key, kind)
+	if err != nil {
+		return nil, "", err
+	}
+	delete(fields, "extension")
+	rest, err := json.Marshal(fields)
+	if err != nil {
+		return nil, "", invalid("the request must be a JSON object")
+	}
+	return rest, id, nil
 }
 
 // extensionRequest is a request of kind extension.act.

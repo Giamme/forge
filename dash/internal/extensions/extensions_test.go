@@ -164,6 +164,11 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 			m["permissions"].(map[string]any)["runs"] = "control"
 			m["permissions"].(map[string]any)["controls"] = []any{"runs.rm"}
 		}, "/permissions/controls/0", "does not match", ""},
+		{"a control the app does not have", func(m map[string]any) {
+			m["permissions"].(map[string]any)["runs"] = "control"
+			m["permissions"].(map[string]any)["controls"] = []any{"control.answer", "control.nope"}
+		}, "/permissions/controls/1", "is not a command an extension may ask for", "control.answer"},
+		{"control with no controls", func(m map[string]any) { m["permissions"].(map[string]any)["runs"] = "control" }, "/permissions/runs", "no controls listed", `"runs": "read"`},
 		{"trigger on an unknown event", func(m map[string]any) { m["on"].([]any)[0].(map[string]any)["event"] = "run.started" }, "/on/0/event", "must be one of", ""},
 		{"trigger acts an unknown action", func(m map[string]any) { m["on"].([]any)[0].(map[string]any)["act"] = "nope" }, "/on/0/act", `no action "nope"`, ""},
 		{"trigger fills an unknown field", func(m map[string]any) {

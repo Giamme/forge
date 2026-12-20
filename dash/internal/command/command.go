@@ -158,7 +158,8 @@ type State struct {
 	Line string `json:"line"`
 	// Harness is the agent harness a harness command is about.
 	Harness string `json:"harness,omitempty"`
-	// Extension is the id of the extension whose action it is (extension.act).
+	// Extension is the id of the extension whose action it is (extension.act), or that asked for the
+	// run control (runs.control).
 	Extension string `json:"extension,omitempty"`
 	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
 	// ended well.
@@ -316,6 +317,10 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
 	}
+	body, asker, err := r.askedBy(body)
+	if err != nil {
+		return State{}, err
+	}
 	req, spec, err := parse(body)
 	if err != nil {
 		return State{}, err
@@ -352,6 +357,7 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	c := &command{
 		kind: req.Kind, run: run, task: req.Task, argv: argv, timeout: timeout,
 		line: Line(shown), input: built.input, lock: run.Dir, state: Prepared, dryRun: built.dryRun,
+		extension: asker,
 	}
 	if built.input != "" {
 		c.stdin = []byte(built.input)
