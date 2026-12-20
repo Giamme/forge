@@ -34,10 +34,18 @@ type MethodDef struct {
 	About      string   `json:"about"`
 }
 
+// EventDef is one event a frame may hear, and the permission it needs.
+type EventDef struct {
+	Name       string `json:"name"`
+	Permission string `json:"permission"`
+	About      string `json:"about"`
+}
+
 // API is api.json.
 type API struct {
 	Version int         `json:"version"`
 	Methods []MethodDef `json:"methods"`
+	Events  []EventDef  `json:"events"`
 	Limits  struct {
 		Calls   int `json:"calls"`
 		Message int `json:"message"`

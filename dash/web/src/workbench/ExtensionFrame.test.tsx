@@ -98,6 +98,17 @@ describe('an extension’s frame', () => {
     expect(api.setRenderer).toHaveBeenCalledWith('always')
   })
 
+  it('loads its page again when the extension’s files change', async () => {
+    const h = await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const load = vi.spyOn(frame, 'src', 'set')
+    h.event('extensions', { dir: '/x', extensions: [extension({ settings: { state: 'closed' } })] })
+    expect(load).not.toHaveBeenCalled()
+    h.event('extensions', { dir: '/x', extensions: [extension({ hash: 'sha256:saved' })] })
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
+  })
+
   it('gets its hello and a port when its kit asks, and nothing for anyone else', async () => {
     await renderFrame()
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement

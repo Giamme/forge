@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -100,6 +101,39 @@ func request(method string, state *State, path string) (*http.Response, error) {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return client.Do(req)
+}
+
+// Request sends one request to the running app that state names, with its token: body (nil for none)
+// goes as JSON, and a JSON answer is decoded into into (when not nil). It returns the status code.
+// `forge dash ext` uses it, so the app that keeps the consent file in memory is the one that changes it.
+func Request(state *State, method, path string, body, into any) (int, error) {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequest(method, "http://127.0.0.1:"+strconv.Itoa(state.Port)+path, reader)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("X-Forge-Dash-Token", state.Token)
+	if reader != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	response, err := (&http.Client{Timeout: 30 * time.Second, Transport: client.Transport}).Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	if into != nil {
+		if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(into); err != nil {
+			return response.StatusCode, fmt.Errorf("the app's answer does not read: %w", err)
+		}
+	}
+	return response.StatusCode, nil
 }
 
 // Confirm is the health answer of the recorded server when it is alive, answers as this app, and is

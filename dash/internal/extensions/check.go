@@ -407,6 +407,18 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 			}
 		}
 	}
+	ran := map[string]bool{}
+	for _, a := range m.Actions {
+		if len(a.Run) > 0 {
+			ran[a.Run[0]] = true
+		}
+	}
+	for i, p := range m.Permissions.Programs {
+		if !ran[p] && !refused(p) {
+			add(pointer("/permissions/programs", i), fmt.Sprintf("no action runs %q", p),
+				"remove it, or declare an action that runs it: the consent card names every program listed")
+		}
+	}
 	if len(m.Permissions.Controls) > 0 && m.Permissions.Runs != RunsControl {
 		add("/permissions/controls", `controls need "runs": "control"`, `set permissions.runs to "control", or remove controls`)
 	}

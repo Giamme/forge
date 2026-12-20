@@ -19,6 +19,10 @@ import (
 //	                                    was shown; the extension is on
 //	POST /app/extensions/enable         {key, project}: turns an allowed extension on again
 //	POST /app/extensions/disable        {key, project}: turns it off
+//	POST /app/extensions/remove         {key}: deletes an extension of the extensions folder and its
+//	                                    consent (the page asks first; so does `forge dash ext rm`)
+//	POST /app/extensions/dev            {dir, drop}: loads the folder DIR (absolute) as an extension
+//	                                    being written, or stops loading it with drop (`forge dash ext dev`)
 //	POST /app/extensions/call           {key, project, method, params}: the broker, for a call a frame
 //	                                    made (the page knows whose frame): {page: true} when the page
 //	                                    carries it out, {result} when the broker did, or {error: {kind,
@@ -55,9 +59,7 @@ func extensionProject(w http.ResponseWriter, project string) (string, bool) {
 
 func (s *Server) changeExtension(verb string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.readOnly() {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only",
-				"detail": "the app is read-only: turn read-only off in Settings to change extensions"})
+		if s.refuseReadOnly(w) {
 			return
 		}
 		var sent struct {
@@ -96,6 +98,67 @@ func (s *Server) changeExtension(verb string) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, e)
 	}
+}
+
+func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key string `json:"key"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key}"})
+		return
+	}
+	if err := s.opts.Extensions.Remove(sent.Key); err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNotRemoved):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the extension was not removed", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+}
+
+func (s *Server) devExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Dir  string `json:"dir"`
+		Drop bool   `json:"drop"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || !filepath.IsAbs(sent.Dir) || filepath.Clean(sent.Dir) != sent.Dir {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {dir, drop}: dir is the folder's absolute path"})
+		return
+	}
+	if sent.Drop {
+		s.opts.Extensions.DropDev(sent.Dir)
+		writeJSON(w, http.StatusOK, map[string]bool{"dropped": true})
+		return
+	}
+	e, err := s.opts.Extensions.AddDev(sent.Dir)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad folder", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
+	if !s.readOnly() {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only",
+		"detail": "the app is read-only: turn read-only off in Settings to change extensions"})
+	return true
 }
 
 // The most a call may carry: the bridge's message limit, and room for the rest.

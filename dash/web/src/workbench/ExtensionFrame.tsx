@@ -223,6 +223,17 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
     connection.current?.host.emit('settings.changed', { settings: JSON.parse(settings) as unknown })
   }, [settings])
 
+  // A save in the extension's folder (forge dash ext dev, or an edit in place) changes its hash: the
+  // frame loads its page again, and the page asks for a new hello.
+  const hash = entry?.hash
+  const lastHash = useRef(hash)
+  useEffect(() => {
+    const was = lastHash.current
+    if (!hash || hash === was) return
+    lastHash.current = hash
+    if (was && frame.current) frame.current.src = src
+  }, [hash, src])
+
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (
     <iframe

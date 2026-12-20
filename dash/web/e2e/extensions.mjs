@@ -10,8 +10,8 @@
 //   npm run e2e:extensions          after `make -C dash`
 //
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
-import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -282,6 +282,57 @@ try {
   if (!paletteOpen) fail('Ctrl K in a frame did not open the palette')
   else step('Ctrl K in a frame opens the palette')
   await page.keyboard.press('Escape')
+
+  // ---- forge dash ext new, then ext dev: the new extension shows in the app, and a save reloads it.
+  const made = spawnSync(bin, ['ext', 'new', 'Dev board', '--in', join(box, 'work'), '--json'], { env, encoding: 'utf8', timeout: 30_000 })
+  const draft = JSON.parse(made.stdout || '{}').dir
+  if (made.status !== 0 || !draft) throw new Error(`ext new: ${made.status} ${made.stdout} ${made.stderr}`)
+  const checked = spawnSync(bin, ['ext', 'check', draft], { env, encoding: 'utf8', timeout: 30_000 })
+  if (checked.status !== 0) fail(`ext check of a new extension: ${checked.status} ${checked.stdout}`)
+  const dev = spawn(bin, ['ext', 'dev', draft, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  let devOut = ''
+  const devSaid = (n) =>
+    new Promise((done) => {
+      const look = () => (devOut.trim().split('\n').filter(Boolean).length >= n ? done(true) : setTimeout(look, 100))
+      setTimeout(() => done(false), 15_000)
+      look()
+    })
+  dev.stdout.on('data', (chunk) => (devOut += chunk))
+  try {
+    if (!(await devSaid(1))) throw new Error(`ext dev said nothing: ${devOut}`)
+    listed = await app('GET', '/app/extensions')
+    const drafted = listed.body?.extensions?.find((e) => e.key === `dev:${draft}`)
+    if (drafted?.state !== 'consent') throw new Error(`ext dev: ${JSON.stringify(drafted)}`)
+    if ((await app('POST', '/app/extensions/allow', { key: drafted.key, digest: drafted.digest })).status !== 200) throw new Error('the draft was not allowed')
+    // The palette has the panel once the list went out on its topic: try again until it does.
+    let draftElement = null
+    for (let tries = 0; !draftElement && tries < 4; tries++) {
+      await page.waitForTimeout(1500)
+      await page.keyboard.press('Escape')
+      await palette('Open the Dev board panel')
+      draftElement = await page.waitForSelector('iframe[title="Dev board"]', { timeout: 5_000 }).catch(() => null)
+    }
+    if (!draftElement) throw new Error('the Dev board panel did not open from the palette')
+    const draftFrame = await draftElement.contentFrame()
+    await draftFrame.waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 30_000 })
+    step(`ext new, then ext dev: the new extension lists the ${runDirs.length} runs`)
+    const index = join(draft, 'index.html')
+    writeFileSync(index, readFileSync(index, 'utf8').replace('<fd-plate>Runs</fd-plate>', '<fd-plate>Saved runs</fd-plate>'))
+    const reloaded = await draftFrame
+      .waitForFunction(() => [...document.querySelectorAll('fd-plate')].some((p) => p.textContent === 'Saved runs'), null, { timeout: 15_000 })
+      .then(() => true, () => false)
+    if (!reloaded || !(await devSaid(2))) fail(`a save did not reload the panel (ext dev said: ${devOut})`)
+    else step('a save reloads its panel')
+    if (shots) await page.screenshot({ path: join(shots, 'ext-dev.png') })
+  } finally {
+    dev.kill('SIGINT')
+    await new Promise((done) => (dev.exitCode !== null ? done() : dev.once('exit', done)))
+  }
+  if (!windows) {
+    listed = await app('GET', '/app/extensions')
+    if (listed.body?.extensions?.some((e) => e.key === `dev:${draft}`)) fail('ext dev stopped, and the app still loads its folder')
+    else step('ext dev stopped, and the app let the folder go')
+  }
 
   for (const error of errors) fail(error)
 

@@ -103,6 +103,47 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/enable", string(body)); status != 409 {
 		t.Fatalf("enabled a project's extension without its card: %d", status)
 	}
+
+	// dev loads a folder by its absolute path and lets it go; remove deletes only the folder's own.
+	dev := filepath.Join(t.TempDir(), "draft")
+	_ = os.MkdirAll(dev, 0o755)
+	_ = os.WriteFile(filepath.Join(dev, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "draft", "name": "Draft"}`), 0o644)
+	devBody, _ := json.Marshal(map[string]any{"dir": dev})
+	dropBody, _ := json.Marshal(map[string]any{"dir": dev, "drop": true})
+	if status := post("/app/extensions/dev", `{"dir": "relative"}`); status != 400 {
+		t.Fatalf("dev with a relative folder: %d", status)
+	}
+	locked = true
+	for path, body := range map[string]string{"/app/extensions/dev": string(devBody), "/app/extensions/remove": `{"key": "user:hello"}`} {
+		if status := post(path, body); status != 403 {
+			t.Fatalf("read-only %s: %d", path, status)
+		}
+	}
+	locked = false
+	if status := post("/app/extensions/dev", string(devBody)); status != 200 {
+		t.Fatalf("dev: %d", status)
+	}
+	if e, ok := manager.Find("dev:"+dev, ""); !ok || e.State != extensions.StateConsent {
+		t.Fatalf("the dev folder: %v %+v", ok, e)
+	}
+	if status := post("/app/extensions/dev", string(dropBody)); status != 200 {
+		t.Fatalf("drop: %d", status)
+	}
+	if _, ok := manager.Find("dev:"+dev, ""); ok {
+		t.Fatal("the dev folder is still loaded")
+	}
+	if status := post("/app/extensions/remove", string(body)); status == 200 {
+		t.Fatalf("removed a project's extension: %d", status)
+	}
+	if status := post("/app/extensions/remove", `{"key": "user:hello"}`); status != 200 {
+		t.Fatalf("remove: %d", status)
+	}
+	if _, err := os.Stat(filepath.Join(extensions.Dir(prefsPath), "hello")); err == nil {
+		t.Fatal("remove left the folder")
+	}
+	if status := post("/app/extensions/remove", `{"key": "user:hello"}`); status != 404 {
+		t.Fatalf("remove again: %d", status)
+	}
 }
 
 func TestTheBrokerAnswersThroughThePage(t *testing.T) {
