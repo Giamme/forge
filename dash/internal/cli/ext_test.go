@@ -134,6 +134,16 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code, _, errOut := runCLI("ext", "update", "built-in:github"); code != launcher.ExitState || !strings.Contains(errOut, "not installed from a repository") {
 		t.Fatalf("update a built-in one: %d %q", code, errOut)
 	}
+	// A bare name is the index's: an empty index has none.
+	empty := filepath.Join(t.TempDir(), "extensions.json")
+	_ = os.WriteFile(empty, []byte(`{"version": 1, "extensions": []}`), 0o600)
+	t.Setenv(extensions.IndexVariable, empty)
+	if code, _, errOut := runCLI("ext", "add", "nothing"); code != launcher.ExitUsage || !strings.Contains(errOut, "the index has no extension nothing") {
+		t.Fatalf("add from the index: %d %q", code, errOut)
+	}
+	if code, out, _ := runCLI("ext", "index"); code != 0 || !strings.Contains(out, "lists no extension yet") {
+		t.Fatalf("index: %d %q", code, out)
+	}
 	if code, _, _ := runCLI("ext", "update", "--ref", "main"); code != launcher.ExitUsage {
 		t.Fatalf("update --ref with no extension: %d", code)
 	}

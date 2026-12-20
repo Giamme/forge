@@ -138,6 +138,31 @@ describe('the Extensions panel', () => {
     expect(await screen.findByText('Updated to bbbbbbb.')).toBeInTheDocument()
   })
 
+  it('lists the index with what each asks for, and installs one to show its own card', async () => {
+    const commit = 'c'.repeat(40)
+    const index = {
+      url: 'https://raw.githubusercontent.com/Giamme/forge-skills/main/extensions.json',
+      at: '2026-12-20T12:00:00Z',
+      extensions: [
+        { id: 'tagger', name: 'Tagger', about: 'Tags a commit.', repo: 'Giamme/forge', path: 'examples/tagger', commit, license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
+        { id: 'github', name: 'GitHub', repo: 'acme/github', path: '.', commit, installed: 'user:github', current: true },
+      ],
+    }
+    const h = await renderPanel(<ExtensionsPanel />, {
+      routes: { 'GET /app/extensions/index': index, 'POST /app/extensions/install': extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }) },
+    })
+    h.event('extensions', { dir: '/x', extensions: [extension({ state: 'on' })] } satisfies ExtensionList)
+    fireEvent.click(await screen.findByRole('button', { name: 'From the index…' }))
+    const asks = await screen.findByRole('list', { name: 'What Tagger asks for' })
+    expect(asks).toHaveTextContent('git')
+    expect(asks).toHaveTextContent('Asks you first, with its exact command, before: tag')
+    expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
+    expect(screen.getByText('installed')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Install…' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/install')).toEqual([{ id: 'tagger' }]))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'From the index' })).not.toBeInTheDocument())
+  })
+
   it('offers no Remove for one it did not install, and lists the calls it refused', async () => {
     await show([
       extension({

@@ -31,6 +31,9 @@ type Origin struct {
 	Ref    string    `json:"ref,omitempty"`
 	Commit string    `json:"commit"`
 	At     time.Time `json:"at"`
+	// Index is the extension's id in the index (Giamme/forge-skills) when it was installed from
+	// there: its updates follow the commit the index pins.
+	Index string `json:"index,omitempty"`
 }
 
 var (
@@ -38,6 +41,8 @@ var (
 	repoSpec = regexp.MustCompile(`^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})(?:@(.+))?$`)
 	// A ref is a branch, a tag or a commit: no option, no "..", nothing a shell or git reads otherwise.
 	refName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$`)
+	// An extension's id, as the manifest's schema has it.
+	idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	// A commit as git spells it in full.
 	commitName = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 	// The folder inside the repository: plain names, no dot part.
@@ -56,7 +61,7 @@ func ParseRepo(spec string) (Origin, error) {
 	spec = strings.TrimSpace(spec)
 	if m := repoSpec.FindStringSubmatch(spec); m != nil {
 		o := Origin{Repo: m[1] + "/" + strings.TrimSuffix(m[2], ".git"), Ref: m[3]}
-		o.URL = "https://github.com/" + o.Repo + ".git"
+		o.URL = githubURL(o.Repo)
 		return o, checkRef(o.Ref)
 	}
 	address, ref := spec, ""
@@ -293,9 +298,10 @@ func Update(ctx context.Context, folder, ref string, look bool, now time.Time) (
 // ErrNoOrigin says an extension was not installed from a repository.
 var ErrNoOrigin = errors.New("it was not installed from a repository, so there is nothing to update it from")
 
-// Update looks for, or puts in, the newest commit of the ref the extension key was installed from.
+// Update looks for, or puts in, the newest commit of the ref the extension key was installed from (ref,
+// when given, takes its place), or for one from the index, the commit the index pins now.
 // The fetch runs without the manager's lock; the list goes out again once it is in.
-func (m *Manager) Update(ctx context.Context, key string, look bool) (UpdateResult, []Problem, error) {
+func (m *Manager) Update(ctx context.Context, key, ref string, look bool) (UpdateResult, []Problem, error) {
 	m.mu.Lock()
 	e, ok := m.find(key, "")
 	m.mu.Unlock()
@@ -305,7 +311,22 @@ func (m *Manager) Update(ctx context.Context, key string, look bool) (UpdateResu
 	if e.Source != SourceUser || e.Origin == nil || m.opts.Dir == "" || filepath.Dir(e.Dir) != filepath.Clean(m.opts.Dir) {
 		return UpdateResult{}, nil, ErrNoOrigin
 	}
-	r, problems, err := Update(ctx, e.Dir, "", look, m.opts.Now())
+	if e.Origin.Index != "" && ref != "" {
+		return UpdateResult{}, nil, fmt.Errorf("%s follows the commit the index pins; add it from its repository to follow a ref of your own", e.Name)
+	}
+	if e.Origin.Index != "" {
+		// From the index: the commit the index pins now is the one to have.
+		x, err := ReadIndex(ctx, m.opts.Data, true, m.opts.Now())
+		if err != nil {
+			return UpdateResult{}, nil, err
+		}
+		entry, ok := x.Find(e.Origin.Index)
+		if !ok {
+			return UpdateResult{}, nil, fmt.Errorf("%w: the index no longer lists %s", ErrNotInIndex, e.Origin.Index)
+		}
+		ref = entry.Commit
+	}
+	r, problems, err := Update(ctx, e.Dir, ref, look, m.opts.Now())
 	if err == nil && r.Updated {
 		m.publish()
 	}

@@ -151,6 +151,34 @@ export interface ExtensionOrigin {
   ref?: string
   commit: string
   at: string
+  index?: string // its id in the index, when installed from there: updates follow the index's pin
+}
+
+// One extension of the index (Giamme/forge-skills extensions.json; internal/extensions IndexEntry).
+export interface IndexEntry {
+  id: string
+  name?: string
+  about?: string
+  repo: string
+  path: string
+  ref?: string
+  homepage?: string
+  license?: string
+  tags?: string[]
+  version?: string
+  commit: string
+  updated?: string
+  permissions?: Permissions | null
+  changes?: string[]
+  installed?: string // the key of the installed extension with this id
+  current?: boolean // that one is the index's, at the commit the index pins now
+}
+
+export interface ExtensionIndex {
+  url: string
+  extensions: IndexEntry[]
+  at: string
+  note?: string // the index could not be read now: the copy of `at` answers
 }
 
 // What looking for an update found (internal/extensions UpdateResult).

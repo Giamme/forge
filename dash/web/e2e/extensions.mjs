@@ -61,6 +61,8 @@ const env = {
   FORGE_RUN_REGISTRY: 'on',
   FORGE_DASH_FORGE: root,
   FORGE_DASH_PORT: '0',
+  // The index of known extensions (#383): a file of the pass's own, never the network.
+  FORGE_DASH_EXTENSIONS_INDEX: join(box, 'extension-index.json'),
 }
 for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
@@ -288,6 +290,18 @@ try {
     else step(`the Extensions panel and its card, ${mode}: axe finds nothing serious`)
     if (shots) await page.screenshot({ path: join(shots, `extensions-card-${mode}.png`) })
   }
+  // The index (#383): what each extension asks for, before an install.
+  writeFileSync(env.FORGE_DASH_EXTENSIONS_INDEX, JSON.stringify({ version: 1, extensions: [
+    { id: 'tagger', name: 'Tagger', about: 'Tags a recent commit.', repo: 'Giamme/forge', path: 'dash/skills/forge-extension/examples/tagger', commit: 'a'.repeat(40), license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
+  ] }))
+  await extensionsPanel.getByRole('button', { name: 'From the index…' }).click()
+  const indexed = page.getByRole('list', { name: 'What Tagger asks for' })
+  await indexed.waitFor({ timeout: 10_000 })
+  const indexViolations = await axeIn('[data-slot=extension-index]')
+  if (!(await indexed.textContent()).includes('before: tag') || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${indexViolations.join('; ')}`)
+  else step('the index lists what each extension asks for before an install; axe finds nothing serious')
+  if (shots) await page.screenshot({ path: join(shots, 'extension-index.png') })
+  await page.locator('[data-slot=extension-index]').getByRole('button', { name: 'Close' }).click()
   await app('PUT', '/app/prefs/theme', 'dark')
   await card.getByRole('button', { name: 'Allow and turn on' }).click()
   await extensionsPanel.getByText('It is on: its panels are in the palette and the rail.').waitFor({ timeout: 10_000 })

@@ -647,7 +647,9 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.Trust = TrustBuiltIn
 	}
 	if source == SourceUser {
-		e.Origin = ReadOrigin(dir)
+		if e.Origin = ReadOrigin(dir); e.Origin != nil && e.Origin.Index != "" {
+			e.Trust = TrustIndex
+		}
 	}
 	manifest, problems := Check(fsys, dir)
 	e.Problems = problems

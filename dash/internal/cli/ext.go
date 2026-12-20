@@ -33,7 +33,7 @@ var devEvery = 500 * time.Millisecond
 // None of them allows an extension: that is the card in the app, which a person accepts.
 func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageError(stderr, "ext needs new, check, dev, add, update, list, rm, enable, disable, dir or schema")
+		return usageError(stderr, "ext needs new, check, dev, add, update, index, list, rm, enable, disable, dir or schema")
 	}
 	verb := args[0]
 	takes := map[string]bool{}
@@ -49,6 +49,8 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "update":
 		takes["ref"] = true
 		booleans["check"] = true
+	case "index":
+		booleans["refresh"] = true
 	case "check":
 		booleans["live"] = true
 	}
@@ -95,6 +97,11 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return launcher.ExitUsage
 		}
 		return c.add(ctx, positional[0], flags["path"], flags["replace"] == "true")
+	case "index":
+		if !want(0, "no argument") {
+			return launcher.ExitUsage
+		}
+		return c.index(ctx, flags["refresh"] == "true")
 	case "update":
 		if len(positional) > 1 {
 			return usageError(stderr, "ext update takes one extension, or none for every one installed from a repository")
@@ -404,6 +411,9 @@ func sameFolder(a, b string) bool {
 
 func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int {
 	var origin *extensions.Origin
+	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) && !strings.ContainsAny(from, "/\\") && inside == "" && !replace {
+		return c.addFromIndex(ctx, from)
+	}
 	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
 		o, err := extensions.ParseRepo(from)
 		if err != nil {
@@ -462,6 +472,74 @@ func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int
 	return launcher.ExitOK
 }
 
+// addFromIndex installs the index's extension id, at the commit the index pins.
+func (c *extCmd) addFromIndex(ctx context.Context, id string) int {
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	e, problems, err := m.InstallFromIndex(ctx, id)
+	switch {
+	case errors.Is(err, extensions.ErrHasProblems):
+		if c.json {
+			c.emit(map[string]any{"error": "the extension has problems, so it was not added", "problems": problems})
+		} else {
+			c.report(c.stderr, id, checked{Dir: id, Problems: problems, Warnings: []extensions.Problem{}})
+		}
+		return ExitProblems
+	case errors.Is(err, extensions.ErrNotInIndex):
+		return c.fail(launcher.ExitUsage, "there is no folder %s, and the index has no extension %s: forge dash ext index lists it", id, id)
+	case errors.Is(err, extensions.ErrInstalled):
+		return c.fail(launcher.ExitState, "%v; forge dash ext update %s brings it to the index's commit", err, id)
+	case err != nil:
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	if c.json {
+		c.emit(e)
+		return launcher.ExitOK
+	}
+	fmt.Fprintf(c.stdout, "Added %s (%s) from the index: %s at commit %s, in %s.\n", e.Name, e.ID, e.Origin.Repo, extensions.Short(e.Origin.Commit), e.Dir)
+	fmt.Fprintln(c.stdout, "The app shows its card under Extensions; it runs only once the card is accepted.")
+	return launcher.ExitOK
+}
+
+// index lists the index of known extensions.
+func (c *extCmd) index(ctx context.Context, refresh bool) int {
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	x, err := m.Index(ctx, refresh)
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	if c.json {
+		c.emit(x)
+		return launcher.ExitOK
+	}
+	if x.Note != "" {
+		fmt.Fprintf(c.stdout, "The index could not be read now (%s); this is the copy of %s.\n", x.Note, x.At.Local().Format("2 Jan 15:04"))
+	}
+	for _, e := range x.Extensions {
+		mark := ""
+		switch {
+		case e.Current:
+			mark = " (installed)"
+		case e.Installed != "":
+			mark = " (installed, another commit: ext update " + e.ID + ")"
+		}
+		fmt.Fprintf(c.stdout, "%-20s %s%s\n", e.ID, e.Name, mark)
+		fmt.Fprintf(c.stdout, "%-20s %s/%s at %s\n", "", e.Repo, e.Path, extensions.Short(e.Commit))
+		if e.About != "" {
+			fmt.Fprintf(c.stdout, "%-20s %s\n", "", e.About)
+		}
+	}
+	if len(x.Extensions) == 0 {
+		fmt.Fprintln(c.stdout, "The index lists no extension yet.")
+	}
+	return launcher.ExitOK
+}
+
 // update brings extensions installed from a repository to their ref's newest commit: the one named,
 // or every one. With check it only says which have a newer commit.
 func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
@@ -486,10 +564,14 @@ func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
 			}
 		}
 	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
 	results := []extensions.UpdateResult{}
 	failed := false
 	for _, e := range todo {
-		r, problems, err := extensions.Update(ctx, e.Dir, ref, look, time.Now())
+		r, problems, err := m.Update(ctx, e.Key, ref, look)
 		switch {
 		case errors.Is(err, extensions.ErrHasProblems):
 			failed = true

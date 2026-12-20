@@ -25,6 +25,10 @@ import (
 //	POST /app/extensions/update         {key, check}: looks for a newer commit of the ref an extension was
 //	                                    installed from (forge dash ext add owner/repo) and, unless check,
 //	                                    puts it in; one asking for more is off until its card is accepted
+//	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
+//	                                    when installed; kept an hour, and kept to answer when it cannot be read
+//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins; it
+//	                                    is off until the user accepts its card, as any other
 //	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
 //	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
@@ -401,7 +405,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, check}"})
 		return
 	}
-	result, problems, err := s.opts.Extensions.Update(r.Context(), sent.Key, sent.Check)
+	result, problems, err := s.opts.Extensions.Update(r.Context(), sent.Key, "", sent.Check)
 	if err != nil {
 		status := http.StatusBadGateway
 		switch {
@@ -416,4 +420,42 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) extensionIndex(w http.ResponseWriter, r *http.Request) {
+	x, err := s.opts.Extensions.Index(r.Context(), r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the index of extensions could not be read", "detail": err.Error(), "url": x.URL})
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		ID string `json:"id"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.ID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}"})
+		return
+	}
+	e, problems, err := s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	if err != nil {
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, extensions.ErrNotInIndex):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrInstalled):
+			status = http.StatusConflict
+		case errors.Is(err, extensions.ErrHasProblems):
+			status = http.StatusUnprocessableEntity
+		}
+		writeJSON(w, status, map[string]any{"error": "the extension was not installed", "detail": err.Error(), "problems": problems})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
 }

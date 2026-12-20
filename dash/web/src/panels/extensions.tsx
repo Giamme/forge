@@ -2,7 +2,7 @@
 // for the picked one its consent card, its switch, its settings, its problems and Remove. Nothing an
 // extension asks for runs before the user accepts its card here; the card names every permission,
 // each program by its full path and each action by its command line. Read-only mode changes nothing.
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
   AlertDialog,
@@ -34,7 +34,9 @@ import {
   type ExtensionProblem,
   type ExtensionSource,
   type ExtensionState,
+  type ExtensionIndex,
   type ExtensionUpdate,
+  type IndexEntry,
   type FiredRecord,
   type ManifestSetting,
   type TriggerInfo,
@@ -81,6 +83,7 @@ export default function ExtensionsPanel() {
   const extensions = list?.extensions ?? []
   const [picked, setPicked] = useState('')
   const [making, setMaking] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const terminals = useTopic<TerminalList>('terminals')?.sessions
   const current = extensions.find((e) => e.key === picked) ?? extensions.find((e) => e.key === firstPick(extensions))
 
@@ -92,6 +95,16 @@ export default function ExtensionsPanel() {
           <NewExtension
             onClose={() => setMaking(false)}
             onStarted={setPicked}
+          />
+        )}
+        {browsing && (
+          <IndexBrowser
+            readOnly={readOnly}
+            onClose={() => setBrowsing(false)}
+            onInstalled={(key) => {
+              setBrowsing(false)
+              setPicked(key)
+            }}
           />
         )}
         {extensions.length === 0 ? (
@@ -135,6 +148,9 @@ export default function ExtensionsPanel() {
           onClick={() => setMaking(true)}
         >
           New extension…
+        </Button>
+        <Button variant="outline" size="sm" disabled={browsing} onClick={() => setBrowsing(true)}>
+          From the index…
         </Button>
         <span className="min-w-0 flex-1 truncate" title={list.dir}>
           {list.dir}
@@ -339,6 +355,111 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
 // trustOf is the mark a row and its detail show: one added from a repository says so.
 const trustOf = (e: Extension) => (e.trust === 'folder' && e.origin ? 'from a repository' : TRUST[e.trust])
 
+// IndexBrowser lists the index of known extensions (Giamme/forge-skills): what each asks for, as the
+// index read it from its manifest, and Install, which fetches the pinned commit. The extension is then
+// off until its own card, read from the files installed, is accepted.
+function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boolean; onClose: () => void; onInstalled: (key: string) => void }) {
+  const headingId = useId()
+  const [index, setIndex] = useState<ExtensionIndex | null>(null)
+  const [state, setState] = useState<{ busy?: string; error?: string }>({ busy: 'read' })
+  const read = async () => {
+    setState({ busy: 'read' })
+    try {
+      setIndex(await api.get<ExtensionIndex>('/app/extensions/index?refresh=1'))
+      setState({})
+    } catch (error) {
+      setState({ error: message(error) })
+    }
+  }
+  useEffect(() => {
+    let live = true
+    api.get<ExtensionIndex>('/app/extensions/index').then(
+      (found) => {
+        if (!live) return
+        setIndex(found)
+        setState({})
+      },
+      (error: unknown) => live && setState({ error: message(error) }),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const install = async (entry: IndexEntry) => {
+    setState({ busy: entry.id })
+    try {
+      const e = await api.post<Extension>('/app/extensions/install', { id: entry.id })
+      refreshExtensions()
+      onInstalled(e.key)
+    } catch (error) {
+      setState({ error: message(error) })
+    }
+  }
+  const off = readOnly ? 'The app is read-only: it installs no extension.' : undefined
+  return (
+    <section aria-labelledby={headingId} data-slot="extension-index" className="flex flex-col gap-3 border-b border-rule-2 px-3 py-3">
+      <header className="flex flex-wrap items-center gap-2">
+        <h2 id={headingId} className="m-0 text-panel text-ink-strong">
+          From the index
+        </h2>
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={index?.url}>
+          {index?.url}
+        </span>
+        <Button size="sm" variant="ghost" disabled={!!state.busy} onClick={() => void read()}>
+          Read it again
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </header>
+      {state.busy === 'read' && <p className="m-0 text-body text-ink-2">Reading the index.</p>}
+      {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
+      {state.error && (
+        <p role="alert" className="m-0 text-body text-destructive">
+          {state.error}
+        </p>
+      )}
+      {index && index.extensions.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
+      {index && index.extensions.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {index.extensions.map((entry) => (
+            <li key={entry.id} className="flex flex-col gap-1.5 rounded-(--fd-radius-plate) border border-rule-2 bg-module-2 px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-ink-strong">{entry.name || entry.id}</span>
+                {entry.version && <Badge>{entry.version}</Badge>}
+                <span className="mono-meta text-muted-foreground">
+                  {entry.repo}
+                  {entry.path && entry.path !== '.' ? `/${entry.path}` : ''} at {short(entry.commit)}
+                  {entry.license ? ` · ${entry.license}` : ''}
+                </span>
+                <span className="ml-auto" />
+                {entry.current ? (
+                  <span className="mono-meta text-muted-foreground">installed</span>
+                ) : entry.installed ? (
+                  <span className="mono-meta text-muted-foreground">installed, another commit</span>
+                ) : (
+                  <Button size="sm" disabled={!!state.busy || !!off} title={off} onClick={() => void install(entry)}>
+                    {state.busy === entry.id ? 'Installing…' : 'Install…'}
+                  </Button>
+                )}
+              </div>
+              {entry.about && <p className="m-0 text-body text-ink-2">{entry.about}</p>}
+              <ul aria-label={`What ${entry.name || entry.id} asks for`} className="m-0 flex list-disc flex-col gap-0.5 pl-5 text-body text-ink-2">
+                {cardLines({ permissions: entry.permissions ?? {} }).map((line) => (
+                  <li key={line.key}>{line.text}</li>
+                ))}
+                {(entry.changes ?? []).length > 0 && <li>Asks you first, with its exact command, before: {(entry.changes ?? []).join(', ')}</li>}
+                {cardLines({ permissions: entry.permissions ?? {} }).length === 0 && !(entry.changes ?? []).length && <li>Nothing: it shows its panels and nothing else</li>}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="m-0 text-body text-muted-foreground">An install fetches the commit the index pins. Nothing of it runs until you accept its own card.</p>
+    </section>
+  )
+}
+
 const short = (commit: string) => commit.slice(0, 7)
 
 // Origin names the repository and commit an extension came from, and looks for a newer commit of its
@@ -355,7 +476,8 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
       const result = await api.post<ExtensionUpdate>('/app/extensions/update', { key: e.key, check })
       if (check) {
         setFound(result)
-        setSaid(result.to === result.from ? `Up to date: ${origin.ref || 'its default branch'} is still at ${short(result.to)}.` : '')
+        const followed = origin.index ? 'the index' : origin.ref && !/^[0-9a-f]{40}$/.test(origin.ref) ? origin.ref : origin.ref ? 'its pinned commit' : 'its default branch'
+        setSaid(result.to === result.from ? `Up to date: ${followed} is still at ${short(result.to)}.` : '')
       } else {
         setFound(null)
         setSaid(`Updated to ${short(result.to)}.`)
@@ -372,7 +494,8 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
     <div data-slot="extension-origin" className="flex flex-col gap-1">
       <p className="m-0 text-body text-ink-2">
         From <span className="mono-meta text-ink break-all">{origin.repo}{origin.path ? `/${origin.path}` : ''}</span>
-        {origin.ref ? <> at <span className="mono-meta text-ink">{origin.ref}</span></> : null}, commit{' '}
+        {origin.ref && !/^[0-9a-f]{40}$/.test(origin.ref) ? <> at <span className="mono-meta text-ink">{origin.ref}</span></> : null}
+        {origin.index ? ', as the index pins it' : ''}, commit{' '}
         <span className="mono-meta text-ink" title={origin.commit}>
           {short(origin.commit)}
         </span>

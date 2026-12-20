@@ -54,6 +54,8 @@ commands:
   ext add owner/repo[@ref]
                      the same from a git repository (or an https address), pinned to the commit the
                      ref names now (--path DIR: the extension's folder inside the repository)
+  ext add ID         an extension of the index (Giamme/forge-skills, extensions.json), at the commit
+                     the index pins; ext index lists them (--refresh: read it again now)
   ext update [ID]    put in the newest commit of the ref an extension was added from (every one with
                      no ID; --ref REF: another ref; --check: only say which have one); one that asks
                      for more than before is off until its card is accepted again
