@@ -1409,7 +1409,11 @@ Promise.all(tries).then(done)
   const times = (await boardFrame.evaluate(() => window.frameTimes.slice(1))).sort((a, b) => a - b)
   const median = times[Math.floor(times.length / 2)] ?? 999
   const slow = times[Math.floor(times.length * 0.95)] ?? 999
-  if (!times.length || median > 50) fail(`panning and zooming 31 frames: median ${median.toFixed(1)} ms a drawing, 95% under ${slow.toFixed(1)} ms`)
+  // The budget is a drawing every 50 ms at the median (20 a second). macOS runners draw with no GPU on a
+  // shared VM and measured 33, 33, 50 and 66.6 ms on the same code (Windows: 16.7 each time), so they
+  // get 100 ms: still far under what a broken board costs (a whole layout of 31 frames per drawing).
+  const budget = process.platform === 'darwin' ? 100 : 50
+  if (!times.length || median > budget) fail(`panning and zooming 31 frames: median ${median.toFixed(1)} ms a drawing (budget ${budget} ms), 95% under ${slow.toFixed(1)} ms`)
   else step(`panning and zooming 31 live frames: ${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`)
   await boardFrame.getByRole('button', { name: 'Fit' }).click()
 
