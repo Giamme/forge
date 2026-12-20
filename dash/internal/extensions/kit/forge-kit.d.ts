@@ -2,7 +2,7 @@
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.key' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.watch' | 'terminal.open'
-export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'store.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type EventName = 'theme.changed' | 'visible.changed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -112,13 +112,13 @@ export interface Forge {
     ask(params?: Params): Promise<any>
   }
   files: {
-    /** A declared folder's files. Needs the permission folders. Comes with X20: unavailable until then. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. Needs the permission folders. */
     list(params?: Params): Promise<any>
-    /** Reads a file of a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    /** Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params): Promise<any>
-    /** Writes a file of a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    /** Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. Needs the permission folders. */
     write(params?: Params): Promise<any>
-    /** files.changed for a declared folder. Needs the permission folders. Comes with X20: unavailable until then. */
+    /** files.changed when a file of a declared folder comes, changes or goes: {folder}. Needs the permission folders. */
     watch(params?: Params): Promise<any>
   }
   terminal: {

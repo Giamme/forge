@@ -42,7 +42,10 @@ the person reads what the extension may do and decides.
      commands of git, gh and glab that change something, and refuses such an action without
      `changes: true`.
    - `permissions`: everything not listed is refused. That covers `runs` (true, "read" or
-     "control"), `programs`, `hosts` (for `forge.net.fetch`), `notify` and `terminal`.
+     "control"), `programs`, `hosts` (for `forge.net.fetch`), `folders` (for `forge.files.*`),
+     `notify` and `terminal`.
+   - `folders`: folders of the picked project, relative to its root, such as `"design"`. Never a
+     dot folder (.git, .env…) or `.`: the check refuses those.
    - `on` (triggers, needs `runs`): run one of the actions when a run event happens, with no panel
      open. Each has an `event` (plan.ready, task.status, task.needs_you, task.failed,
      run.verification, run.review, run.ended), an optional `when` (event fields that must have
@@ -60,6 +63,11 @@ the person reads what the extension may do and decides.
    - `forge.act(name, fields)` runs a declared action and answers `{stdout, stderr, code,
      truncated}`. A changing action answers once the person confirmed and it ended.
    - `forge.on(event, handler)` listens, for example to `runs.changed` or `project.changed`.
+   - Files of a declared folder, in the picked project: `forge.files.list({folder, deep})`,
+     `forge.files.read({folder, path})` (text, or `data` in base64), `forge.files.write({folder,
+     path, text})` (2 MB at most; no dot files; refused in read-only mode). Call
+     `forge.files.watch({folder})` once, then `forge.on('files.changed', …)` fires within a second
+     of any change. An entry's `href` loads the file in the page, as an image's `src` for example.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
      too_large or cancelled. `cancelled` means the person said no. Show the error. Never leave a
      promise uncaught: the app lists that as a problem.

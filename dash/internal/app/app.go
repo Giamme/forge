@@ -167,6 +167,9 @@ func Run(ctx context.Context, cfg Config) error {
 		BuiltIn: extensions.BuiltInFS(),
 		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		FilesChanged: func(change extensions.FilesChange) {
+			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
+		},
 		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
 			center := notes.Load()
 			if center == nil {

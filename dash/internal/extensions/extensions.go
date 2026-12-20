@@ -156,7 +156,10 @@ type Options struct {
 	BuiltIn fs.FS  // the built-in extensions, one folder each; nil for none
 	// Publish, when set, is told the list (without a project) whenever it changes.
 	Publish func(List)
-	Now     func() time.Time
+	// FilesChanged, when set, is told what came, changed or went in a folder an extension watches
+	// (files.watch); nil: files.watch is unavailable.
+	FilesChanged func(FilesChange)
+	Now          func() time.Time
 	// Data is the folder of the extensions' own data (their stores and settings), one folder per id;
 	// "" puts it beside the consent file, in extension-data.
 	Data string
@@ -195,6 +198,11 @@ type Manager struct {
 	firedOnce map[string]time.Time
 	firedHour map[string][]time.Time
 	fired     map[string][]FiredRecord
+	// The project files: the project each extension's frames were last given (by its Key), the
+	// folders watched, and whether a goroutine looks at them.
+	projectOf map[string]string
+	watches   map[string]*folderWatch
+	watching  bool
 }
 
 type record struct {

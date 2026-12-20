@@ -181,6 +181,11 @@ var grants = map[string][2]string{
 func (m *Manager) Live(key string) (Extension, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.liveLocked(key)
+}
+
+// liveLocked is Live, with mu held.
+func (m *Manager) liveLocked(key string) (Extension, bool) {
 	for _, e := range m.live {
 		if e.Key == key {
 			return e, true
@@ -210,6 +215,9 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 	}
 	if def.Answers == "page" {
 		return Answer{Page: true}, nil
+	}
+	if Granted(e, "folders") {
+		m.sawProject(e.Key, c.Project)
 	}
 	switch def.Name {
 	case "act":
@@ -318,6 +326,10 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 	switch def.Name {
 	case "store.get", "store.set", "store.remove", "store.keys":
 		return m.store(e, def.Name, c)
+	case "files.list", "files.read", "files.write":
+		return m.files(e, def.Name, c)
+	case "files.watch":
+		return m.watch(e, c)
 	case "settings.get":
 		return map[string]any{"settings": m.settingsOf(e)}, nil
 	case "secrets.status":

@@ -246,6 +246,36 @@ describe('the run events', () => {
   })
 })
 
+describe('the files events', () => {
+  it('reach a frame only for its own folders, in the project it shows', async () => {
+    const filing = extension({ manifest: { ...extension().manifest!, permissions: { folders: ['design'] } } })
+    syncPanels([filing])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: { '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] } },
+    })
+    h.event('extensions', { dir: '/x', extensions: [filing] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'fi1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    // The picked project is read before the events come.
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    h.event('extension-files', { key: 'user:other', project: '/src/shop', folder: 'design', paths: ['a.html'] }) // another extension
+    h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
+    h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
+    h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard.filter((m) => m.method === 'files.changed').map((m) => m.params)).toEqual([{ folder: 'design', paths: ['board.json'] }])
+    port.close()
+  })
+})
+
 describe('an extension’s actions', () => {
   const acting = () =>
     extension({

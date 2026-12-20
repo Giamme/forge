@@ -682,6 +682,58 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'skill-example-tagger.png') })
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
+  // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture
+  // of it through ~project, redraws within a second when another program writes a file there, reads a
+  // picked file and writes one of its own.
+  const notesDir = join(projectDir, 'notes')
+  mkdirSync(notesDir, { recursive: true })
+  writeFileSync(join(notesDir, 'a.md'), '# First note\n')
+  writeFileSync(join(notesDir, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#888"/></svg>')
+  cpSync(join(here, 'fixtures', 'notes'), join(dash, 'extensions', 'notes'), { recursive: true })
+  let notes
+  for (let i = 0; i < 50 && !notes; i++) {
+    notes = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'user:notes' && e.state === 'consent')
+    if (!notes) await page.waitForTimeout(200)
+  }
+  if (!notes) fail('the notes fixture did not show')
+  else {
+    await app('POST', '/app/extensions/allow', { key: notes.key, digest: notes.digest })
+    const notesElement = page.locator('iframe[title^="Notes"]')
+    await openFromPalette('Open Notes', notesElement)
+    const notesFrame = await (await notesElement.elementHandle()).contentFrame()
+    const listedNow = () => notesFrame.evaluate(() => window.notesListed ?? '')
+    await notesFrame.waitForFunction(() => window.notesReady, null, { timeout: 15_000, polling: 100 }).catch(() => {})
+    const first = await listedNow()
+    const drawn = await notesFrame
+      .waitForFunction(() => document.getElementById('picture').naturalWidth === 40, null, { timeout: 10_000, polling: 100 })
+      .then(() => true, () => false)
+    if (first !== 'a.md,pic.svg' || !drawn) fail(`the notes frame: listed "${first}", picture ${drawn ? 'drawn' : 'not drawn'}`)
+    else step('a frame lists a folder it declares in the picked project and loads its picture through ~project')
+    const written = Date.now()
+    writeFileSync(join(notesDir, 'b.md'), '# Second note\n')
+    const followed = await notesFrame
+      .waitForFunction(() => window.notesListed?.includes('b.md'), null, { timeout: 5_000, polling: 50 })
+      .then(() => Date.now() - written, () => -1)
+    if (followed < 0 || followed > 1500) fail(`a file written by another program: ${followed < 0 ? 'never shown' : `shown after ${followed} ms`}`)
+    else step(`a file written by another program shows in the frame after ${followed} ms`)
+    await notesFrame.getByRole('button', { name: /a\.md/ }).click()
+    const read = await notesFrame
+      .waitForFunction(() => document.getElementById('text').textContent.includes('First note'), null, { timeout: 10_000, polling: 100 })
+      .then(() => true, () => false)
+    await notesFrame.getByRole('button', { name: 'Write a note' }).click()
+    let wrote = false
+    for (let i = 0; i < 50 && !wrote; i++) {
+      wrote = existsSync(join(notesDir, 'from-the-frame.md'))
+      if (!wrote) await page.waitForTimeout(100)
+    }
+    const relisted = await notesFrame
+      .waitForFunction(() => window.notesListed?.includes('from-the-frame.md'), null, { timeout: 5_000, polling: 100 })
+      .then(() => true, () => false)
+    if (!read || !wrote || !relisted) fail(`the notes frame: read ${read}, wrote ${wrote}, listed its own file ${relisted}`)
+    else step('the frame reads a picked file and writes one of its own into the folder')
+    if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
+    await app('POST', '/app/extensions/disable', { key: notes.key })
+  }
   await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 

@@ -15,6 +15,9 @@ import (
 //
 //	GET /ext/<id>/<key>/<path>        a file of the extension, while it is on
 //	GET /ext/<id>/<key>/~kit/<file>   the app's kit for extension pages
+//	GET /ext/<id>/<key>/~project/<folder>/<path>
+//	                                  a file of a folder the extension lists in permissions.folders, in
+//	                                  the project the app's page last gave its calls (X20)
 //
 // The key is the extension's frame key (extensions.Manager.Frame): 32 random bytes, new at each start,
 // one per extension. It opens that extension's files and the kit, by GET, and nothing else; it is not
@@ -47,8 +50,11 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		file, err = s.kitFont(strings.TrimPrefix(name, "~kit/fonts/"))
 	case strings.HasPrefix(name, "~kit/"):
 		file, err = extensions.Kit.Open(strings.TrimPrefix(name, "~kit/"))
+	case strings.HasPrefix(name, "~project/"):
+		// A file of a folder the extension lists, in the project the page last gave its calls.
+		file, err = s.opts.Extensions.ProjectFile(e, strings.TrimPrefix(name, "~project/"))
 	case strings.HasPrefix(name, "~"):
-		err = fs.ErrNotExist // ~project/ comes with the project files (X20)
+		err = fs.ErrNotExist
 	case e.Dir != "":
 		var real string
 		if real, err = extensions.Inside(e.Dir, name); err == nil {

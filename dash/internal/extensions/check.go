@@ -352,6 +352,12 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 				"declare the program that does the work, such as gh or git")
 		}
 	}
+	for i, f := range m.Permissions.Folders {
+		if DotPart(f) {
+			add(pointer("/permissions/folders", i), fmt.Sprintf("%q is or is inside a dot folder, which files.* never opens (.git, .env and the like stay out of reach)", f),
+				"name a plain folder of the project, such as design or docs/notes")
+		}
+	}
 	hosts := map[string]bool{}
 	for _, h := range m.Permissions.Hosts {
 		hosts[h] = true

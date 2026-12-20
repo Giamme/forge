@@ -89,10 +89,20 @@ export const METHODS: MethodDef[] = [
   },
   { name: 'secrets.status', permission: 'hosts', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
   { name: 'secrets.ask', permission: 'hosts', answers: 'page', click: true, about: 'Opens the app’s dialog where the user types a secret in: {name}; answers {set}' },
-  { name: 'files.list', permission: 'folders', answers: 'broker', later: 'X20', about: "A declared folder's files" },
-  { name: 'files.read', permission: 'folders', answers: 'broker', later: 'X20', about: 'Reads a file of a declared folder' },
-  { name: 'files.write', permission: 'folders', answers: 'broker', later: 'X20', about: 'Writes a file of a declared folder' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', later: 'X20', about: "files.changed for a declared folder" },
+  {
+    name: 'files.list',
+    permission: 'folders',
+    answers: 'broker',
+    about: "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame",
+  },
+  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
+  {
+    name: 'files.write',
+    permission: 'folders',
+    answers: 'broker',
+    about: 'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode',
+  },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}' },
   {
     name: 'terminal.open',
     permission: 'terminal',
@@ -110,6 +120,7 @@ export const EVENTS: EventDef[] = [
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
+  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
   { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },

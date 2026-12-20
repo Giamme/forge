@@ -268,6 +268,24 @@ function useRunEvents(connection: RefObject<Connection | null>, latest: RefObjec
   }, [socket, connection, latest])
 }
 
+// useFileEvents hands a frame files.changed for the folders its extension watches (files.watch, X20),
+// in the project the frame shows: the app's server looks at the folders and tells every page.
+const FILES_TOPIC = 'extension-files'
+function useFileEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
+  const socket = useSocket()
+  useEffect(
+    () =>
+      socket.subscribe(FILES_TOPIC, (message) => {
+        const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
+        const { entry, project } = latest.current
+        if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
+        if (!entry.manifest?.permissions?.folders?.includes(change.folder) || change.project !== (project?.root ?? '')) return
+        connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
+      }),
+    [socket, connection, latest],
+  )
+}
+
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
@@ -329,6 +347,7 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
   const { connection, listen } = useHello(frameNow, key, env, latest, clickedIn, location)
   useFrameEvents(connection, entry, reload)
   useRunEvents(connection, latest)
+  useFileEvents(connection, latest)
 
   useEffect(() => {
     const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
@@ -387,6 +406,7 @@ function BackgroundFrame({ entry, page, panel = BACKGROUND }: { entry: Extension
   const { connection, listen } = useHello(frameNow, key, env, latest, never, 'background')
   useFrameEvents(connection, entry, reload)
   useRunEvents(connection, latest)
+  useFileEvents(connection, latest)
   return (
     <iframe
       ref={frame}
