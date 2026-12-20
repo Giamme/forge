@@ -23,7 +23,7 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
-import { PANELS } from './panels'
+import { usePanels } from './registry'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
 
@@ -151,6 +151,7 @@ const TASK_NOTES: Record<string, string> = {
 }
 
 function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
+  const panels = usePanels()
   const [picked, selection] = useSelection()
   const list = useRuns().value?.runs
   const projects = useProjects()[0].value?.projects
@@ -364,7 +365,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       act: () => store.switchLayout(screen.id),
     })
   }
-  for (const def of PANELS) {
+  for (const def of panels) {
     const index = RAIL_PANELS.indexOf(def)
     const open = store.hasPanel(def.id)
     items.push({

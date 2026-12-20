@@ -5,7 +5,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { api } from '@/lib/api'
 import { arr, bool, int, obj, problemsOf, str, unknown, type Infer } from '@/lib/shape'
-import { isPanelId, PANEL_BY_ID } from './panels'
+import { registry } from './registry'
 
 // PANELS_VERSION is the version of the panel names (panels.ts): raise it, and add the renames to
 // RENAMED, when a panel's id changes.
@@ -148,7 +148,7 @@ export function migrate(
   value: unknown,
   from: number,
   renamed: Record<number, Record<string, string>> = RENAMED,
-  known: (id: string) => boolean = isPanelId,
+  known: (id: string) => boolean = (id) => registry.known(id),
 ): Migrated | null {
   if (!isArrangement(value)) return null
   const arrangement = structuredClone(value)
@@ -166,8 +166,9 @@ export function migrate(
       continue
     }
     state.id = name
-    if (state.contentComponent) state.contentComponent = name
-    if (isPanelId(name)) state.title = PANEL_BY_ID[name].title
+    if (state.contentComponent) state.contentComponent = registry.component(name)
+    const def = registry.get(name)
+    if (def) state.title = def.title
     panels[name] = state
   }
   arrangement.panels = panels

@@ -76,7 +76,7 @@ interface BoundaryState {
 }
 
 // PanelBoundary keeps a panel that fails to the panel: it says what happened and can start again.
-class PanelBoundary extends Component<{ def: PanelDef; children: ReactNode }, BoundaryState> {
+export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNode }, BoundaryState> {
   override state: BoundaryState = { error: null }
 
   static getDerivedStateFromError(error: unknown): BoundaryState {

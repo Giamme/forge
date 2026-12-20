@@ -8,7 +8,8 @@ import type { PrefsStore } from '@/lib/prefs'
 import { showSection, type SectionId } from '@/lib/settings'
 import { LAYOUTS, LAYOUT_BY_ID, build, clearAll, ensureDock, topHeaders, type DockSide } from './layouts'
 import { available, type Command, type Direction } from './keys'
-import { PANELS, PANEL_BY_ID, type PanelId } from './panels'
+import { PANELS, type PanelDef } from './panels'
+import { registry } from './registry'
 import {
   cleanName,
   exportText,
@@ -23,7 +24,7 @@ import {
 } from './saved-layouts'
 import { Selection } from './selection'
 
-export const RAIL_PANELS = PANELS.filter((p) => p.rail)
+export const RAIL_PANELS: readonly PanelDef[] = PANELS.filter((p) => p.rail)
 
 const CURRENT = 'layout.current'
 const working = (layout: string) => `layout.${layout}` // the layout's shape as the user left it
@@ -63,7 +64,7 @@ export class WorkbenchStore {
   private disposables: { dispose(): void }[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
   // A panel asked for before the dock was ready (from the first-launch page): opened once it is.
-  private wanted: PanelId | null = null
+  private wanted: string | null = null
   private loading = false
   // settling: the dock's own events for a layout just laid out (they come a moment later) are not the
   // user's changes; quiet: nor is maximising a panel.
@@ -169,7 +170,7 @@ export class WorkbenchStore {
     return !!LAYOUT_BY_ID[id] || !!this.saved.get(id)
   }
 
-  hasPanel(id: PanelId): boolean {
+  hasPanel(id: string): boolean {
     return !!this.api?.getPanel(id)
   }
 
@@ -484,7 +485,7 @@ export class WorkbenchStore {
 
   // ---- panels and docks
 
-  togglePanel(id: PanelId) {
+  togglePanel(id: string) {
     const panel = this.api?.getPanel(id)
     if (panel) panel.api.close()
     else this.openPanel(id)
@@ -492,7 +493,7 @@ export class WorkbenchStore {
 
   // openPanel shows the panel: where it is, or in its home dock (or the centre) when the layout has
   // no place for it.
-  openPanel(id: PanelId) {
+  openPanel(id: string) {
     const api = this.api
     if (!api) {
       this.wanted = id
@@ -505,24 +506,27 @@ export class WorkbenchStore {
       existing.api.setActive()
       return
     }
-    const def = PANEL_BY_ID[id]
+    const def = registry.get(id)
+    if (!def) return // an extension's panel while the extension is not installed
+    const component = registry.component(id)
     if (def.home === 'center') {
-      api.addPanel({ id, component: id, title: def.title, position: { referenceGroup: this.centreGroup() } })
+      api.addPanel({ id, component, title: def.title, position: { referenceGroup: this.centreGroup() } })
     } else {
       const dock = ensureDock(api, def.home)
       this.showDock(def.home)
-      api.addPanel({ id, component: id, title: def.title, position: { referenceGroup: dock.id } })
+      api.addPanel({ id, component, title: def.title, position: { referenceGroup: dock.id } })
     }
   }
 
   // openPanelBeside shows a centre panel next to the active one (a dock's panel opens in its dock).
-  openPanelBeside(id: PanelId) {
+  openPanelBeside(id: string) {
     const api = this.api
     const active = api?.activePanel
-    if (!api || api.getPanel(id) || PANEL_BY_ID[id].home !== 'center' || !active || active.api.location.type !== 'grid') {
+    const def = registry.get(id)
+    if (!api || !def || api.getPanel(id) || def.home !== 'center' || !active || active.api.location.type !== 'grid') {
       return this.openPanel(id)
     }
-    api.addPanel({ id, component: id, title: PANEL_BY_ID[id].title, position: { referencePanel: active.id, direction: 'right' } })
+    api.addPanel({ id, component: registry.component(id), title: def.title, position: { referencePanel: active.id, direction: 'right' } })
   }
 
   // openRun picks the run and shows it in the Run layout, or in its project's layout (One layout per

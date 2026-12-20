@@ -6,17 +6,20 @@ import { Tip } from '@/components/tooltip-button'
 import { Toggle } from '@/components/ui/toggle'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
+import { usePanels } from './registry'
 import { RAIL_PANELS } from './store'
 
 export function Rail({ waiting = 0 }: { waiting?: number }) {
   const store = useWorkbench()
+  // The app's own rail panels have their number keys; an extension's come after them, without one.
+  const extra = usePanels().filter((def) => def.rail && !RAIL_PANELS.includes(def))
   return (
     <nav aria-label="Panels" data-slot="rail" className="flex w-rail flex-none flex-col items-center gap-1 border-r border-rule bg-desk py-2 box-border">
-      {RAIL_PANELS.map((def, index) => {
+      {[...RAIL_PANELS, ...extra].map((def, index) => {
         const shown = store.hasPanel(def.id)
         const label = def.id === 'needs-you' && waiting > 0 ? `${def.title} panel, ${waiting} waiting` : `${def.title} panel`
         return (
-          <Tip key={def.id} side="right" label={label} shortcut={shortcut({ kind: 'panel', index })}>
+          <Tip key={def.id} side="right" label={label} shortcut={index < RAIL_PANELS.length ? shortcut({ kind: 'panel', index }) : undefined}>
             <Toggle
               size="icon"
               aria-label={label}

@@ -24,7 +24,7 @@ import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
-import { PANELS } from './panels'
+import { usePanels } from './registry'
 import { fileName, NAME_MAX, skippedWords } from './saved-layouts'
 import type { LayoutEntry, WorkbenchStore } from './store'
 
@@ -34,6 +34,7 @@ type Naming = { kind: 'new' } | { kind: 'rename'; id: string; name: string }
 
 export function LayoutsMenu() {
   const store = useWorkbench()
+  const panels = usePanels()
   const [open, setOpen] = useState(false)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null)
@@ -143,7 +144,7 @@ export function LayoutsMenu() {
             Panels in this layout
           </div>
           <div role="group" aria-labelledby="layout-panels-label" className="flex flex-wrap gap-[5px] px-3 pb-3">
-            {PANELS.map((def) => {
+            {panels.map((def) => {
               const on = store.hasPanel(def.id)
               return (
                 <button

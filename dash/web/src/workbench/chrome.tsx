@@ -19,10 +19,10 @@ import {
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useWorkbench } from './context'
 import { available, shortcut } from './keys'
-import { isPanelId, PANEL_BY_ID } from './panels'
+import { registry } from './registry'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
-  const title = api.title ?? (isPanelId(api.id) ? PANEL_BY_ID[api.id].title : api.id)
+  const title = api.title ?? registry.get(api.id)?.title ?? api.id
   return (
     <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
       <span
@@ -54,7 +54,7 @@ export function HeaderActions({ api, containerApi, activePanel, group }: IDockvi
   useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
   const name = activePanel.title ?? activePanel.id
-  const def = isPanelId(activePanel.id) ? PANEL_BY_ID[activePanel.id] : undefined
+  const def = registry.get(activePanel.id)
   const location = api.location.type
   const maximized = activePanel.api.isMaximized()
   const locked = store.locked()
