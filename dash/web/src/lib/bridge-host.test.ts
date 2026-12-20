@@ -128,6 +128,11 @@ describe('the bridge host', () => {
     active = true
     t.call(2, 'ui.copy', { text: 'x' })
     expect((await t.answer(2)).result).toEqual({})
+    // The page hears of a click in another process's frame a moment after the frame's message.
+    active = false
+    t.call(3, 'ui.copy', { text: 'x' })
+    setTimeout(() => (active = true), 60)
+    expect((await t.answer(3)).result).toEqual({})
   })
 
   it('cancels a call when asked, and ends one that takes too long', async () => {

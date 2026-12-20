@@ -38,7 +38,8 @@ if (!existsSync(bin)) {
 }
 
 // A machine of its own, with the hostile extension in the extensions folder.
-const box = realpathSync(mkdtempSync(join(tmpdir(), 'forge-dash-ext-')))
+// native: Windows' short names (RUNNER~1) spelled out, as the app spells the runs' paths.
+const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'forge-dash-ext-')))
 const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache', 'runs'].map((name) => [name, join(box, name)]))
 for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true })
 const env = {
@@ -145,8 +146,10 @@ try {
   const appAddress = page.url()
 
   // Open its panel from the palette, as a person would.
-  await page.keyboard.press('Control+KeyK')
-  await page.keyboard.type('Open the Probe panel')
+  // From the header's button: keys typed before the palette's field has the focus are lost (macOS).
+  await page.getByRole('button', { name: /^Search or run a command/ }).click()
+  await page.getByRole('combobox', { name: 'Search or run a command' }).fill('Open the Probe panel')
+  await page.waitForTimeout(300)
   await page.keyboard.press('Enter')
   const frameElement = await page.waitForSelector('iframe[data-slot=extension-frame]')
   // The palette gives focus back as it fades out: a click in the frame before that loses its focus.
@@ -865,7 +868,9 @@ try {
   await field.fill('kit gallery', { timeout: 5_000 })
   const command = page.getByRole('option', { name: /Show the kit gallery/ })
   const commandText = await command.textContent({ timeout: 5_000 }).catch(() => '')
-  if (!commandText.includes('Starter') || !commandText.includes('Alt Shift K')) fail(`the starter's command in Ctrl K: "${commandText}"`)
+  // macOS names the keys by their signs.
+  const chordText = process.platform === 'darwin' ? '⌥⇧K' : 'Alt Shift K'
+  if (!commandText.includes('Starter') || !commandText.includes(chordText)) fail(`the starter's command in Ctrl K: "${commandText}"`)
   else step('its command shows in Ctrl K, with its key')
   await page.keyboard.press('Escape')
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {})

@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 )
 
@@ -20,6 +21,14 @@ func main() {
 		os.Exit(2)
 	}
 	log := filepath.Join(filepath.Dir(self), "harness-input.log")
+	// A real harness reads its terminal key by key. The terminal's own line editing would hold a typed
+	// line until Enter, and macOS keeps no more than 1024 bytes of it (MAX_CANON): a long first message
+	// would be cut. Where there is no stty (Windows), the console has no such limit.
+	if stty, err := exec.LookPath("stty"); err == nil {
+		cmd := exec.Command(stty, "-icanon", "min", "1", "time", "0")
+		cmd.Stdin = os.Stdin
+		_ = cmd.Run()
+	}
 	fmt.Print("stand-in harness: type a message, Enter sends it\r\n> ")
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Buffer(make([]byte, 64<<10), 1<<20)

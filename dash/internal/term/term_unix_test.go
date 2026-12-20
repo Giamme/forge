@@ -243,7 +243,7 @@ func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
 			t.Errorf("%q opened", bad.Typed)
 		}
 	}
-	marker := filepath.Join(t.TempDir(), "ran")
+	marker := filepath.Join(shortDir(t), "ran")
 	s := open(t, m, OpenRequest{Typed: "touch " + marker})
 	p, _ := attach(t, s, -1)
 	p.waitFor("touch " + marker)
@@ -270,7 +270,7 @@ func TestAPromptAndATypedLineWaitInTheProgramUnsent(t *testing.T) {
 	if _, err := m.Open(OpenRequest{Command: []string{"/bin/sh"}, Prompt: "two\nlines"}); err == nil {
 		t.Fatal("a prompt of two lines opened")
 	}
-	marker := filepath.Join(t.TempDir(), "ran")
+	marker := filepath.Join(shortDir(t), "ran")
 	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Prompt: "touch " + marker})
 	p, _ := attach(t, s, -1)
 	p.waitFor("touch " + marker)
@@ -290,4 +290,16 @@ func TestAPromptAndATypedLineWaitInTheProgramUnsent(t *testing.T) {
 	if err := m.Type("nope", "ls"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Type into no session: %v", err)
 	}
+}
+
+// shortDir is a folder of its own with a short path: a long one (macOS's temp folder) wraps on the
+// terminal's line, and the page then never shows the typed line whole.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }

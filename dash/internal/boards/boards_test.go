@@ -275,8 +275,9 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 		t.Errorf("wrote %q", data)
 	}
 	args, _ := os.ReadFile(argsFile)
+	real, _ := filepath.EvalSymlinks(dir) // macOS's temp folder is behind a link
 	for _, want := range []string{"--headless=new", "--window-size=390,844", "--force-device-scale-factor=2", "--host-resolver-rules=MAP * ~NOTFOUND",
-		"file://" + filepath.ToSlash(filepath.Join(dir, "frames", "home.html"))} {
+		"file://" + filepath.ToSlash(filepath.Join(real, "frames", "home.html"))} {
 		if !strings.Contains(string(args), want+"\n") {
 			t.Errorf("no %s in %s", want, args)
 		}

@@ -212,7 +212,7 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 		return response.StatusCode, answer
 	}
 	// The store works in read-only mode too: it is the extension's own, as the app's settings are.
-	status, answer := call(`{"key": "user:hello", "project": "` + project + `", "method": "store.set", "params": {"key": "a", "value": 1, "scope": "project"}}`)
+	status, answer := call(`{"key": "user:hello", "project": ` + quoted(project) + `, "method": "store.set", "params": {"key": "a", "value": 1, "scope": "project"}}`)
 	if status != 200 || answer["error"] != nil {
 		t.Fatalf("store.set: %d %v", status, answer)
 	}
@@ -272,4 +272,10 @@ func TestNewExtensionStartsADraft(t *testing.T) {
 	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Other"}`).StatusCode; got != 403 {
 		t.Fatalf("read-only: %d", got)
 	}
+}
+
+// quoted is s as a JSON string: a Windows path's backslashes are escaped.
+func quoted(s string) string {
+	data, _ := json.Marshal(s)
+	return string(data)
 }

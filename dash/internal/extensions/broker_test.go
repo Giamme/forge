@@ -145,7 +145,7 @@ func TestTheStoreKeepsValuesPerExtensionAndProject(t *testing.T) {
 	}
 	// The files are the extension's own, in its data folder, readable by the user alone.
 	info, err := os.Stat(filepath.Join(l.config, "extension-data", "plain", "store.json"))
-	if err != nil || info.Mode().Perm()&0o077 != 0 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		t.Fatalf("store file %v %v", info, err)
 	}
 	// Without a project, there is no project store.

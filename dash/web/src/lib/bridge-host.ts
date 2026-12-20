@@ -154,8 +154,12 @@ export class BridgeHost {
       return
     }
     const def = methodDef(method)
-    if (def?.click && !this.options.activated()) {
+    if (def?.click && !(await activatedSoon(this.options.activated))) {
       this.refuse(id, method, 'permission', `${method} came with no click or key in the frame just before`)
+      return
+    }
+    if (def?.click && this.calls.has(id)) {
+      this.refuse(id, method, 'invalid', `the id ${JSON.stringify(id).slice(0, 40)} is in use by a call not answered yet`)
       return
     }
     const controller = new AbortController()
@@ -203,6 +207,19 @@ export class BridgeHost {
       },
       signal,
     })
+  }
+}
+
+// A frame of another process (an extension's, with its opaque origin) tells the page of its click
+// through the browser, and that can reach the page a moment after the frame's own message about it:
+// activatedSoon looks again for a short while before it says no.
+export const ACTIVATION_GRACE = 250
+
+async function activatedSoon(activated: () => boolean): Promise<boolean> {
+  for (let waited = 0; ; waited += 25) {
+    if (activated()) return true
+    if (waited >= ACTIVATION_GRACE) return false
+    await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }
 

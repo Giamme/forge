@@ -344,7 +344,8 @@ func TestAProgramPATHFindsElsewhereIsAskedForAgain(t *testing.T) {
 		t.Fatalf("another program ran: %v", err)
 	}
 	again := l.one(e.Key, l.project)
-	if again.State != StateChanged || !strings.Contains(string(again.Allowed), toolOnce.dir) || !strings.Contains(string(again.Asks), other) {
+	inJSON := func(path string) string { data, _ := json.Marshal(path); return strings.Trim(string(data), `"`) }
+	if again.State != StateChanged || !strings.Contains(string(again.Allowed), inJSON(toolOnce.dir)) || !strings.Contains(string(again.Asks), inJSON(other)) {
 		t.Fatalf("state %s, allowed %s, asks %s", again.State, again.Allowed, again.Asks)
 	}
 }

@@ -637,6 +637,8 @@ func (c *extCmd) dev(ctx context.Context, folder string) int {
 			fmt.Fprintf(c.stdout, "  warning: %s\n", w)
 		}
 	}
+	// The folder as it is before the first load: a save during the first load and check is seen.
+	last := signature(abs)
 	e, err := load()
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
@@ -650,7 +652,6 @@ func (c *extCmd) dev(ctx context.Context, folder string) int {
 	}()
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	last := signature(abs)
 	tick := time.NewTicker(devEvery)
 	defer tick.Stop()
 	for {
