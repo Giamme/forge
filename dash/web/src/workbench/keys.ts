@@ -199,3 +199,10 @@ export function match(event: KeyboardEvent): Command | undefined {
   if (typing && found[1].kind !== 'palette') return undefined
   return found[1]
 }
+
+// heldByDialog says whether a key pressed on target belongs to a dialog that keeps the keys to itself.
+// A floating group of the workbench is a dialog to dockview (role="dialog", aria-modal="false"), but it
+// is part of the workbench: its keys are the workbench's, Float to dock it again included.
+export function heldByDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="dialog"]:not(.dv-resize-container), [role="alertdialog"]')
+}
