@@ -157,7 +157,7 @@ class BuildTests(unittest.TestCase):
     def test_yes_fetches_what_is_missing_then_builds_with_it(self):
         built = []
         with mock.patch.object(BUILD, 'window_libraries_missing', return_value=[]), \
-                mock.patch.object(BUILD, 'build', side_effect=lambda go, node, system, say: built.append((go, node, system))), \
+                mock.patch.object(BUILD, 'build', side_effect=lambda go, node, system, *_: built.append((go, node, system))), \
                 mock.patch('sys.stderr', new_callable=io.StringIO) as said:
             self.assertEqual(BUILD.main(['--yes']), 0, said.getvalue())
         self.assertEqual(built, [(str(self.toolchains / 'go' / 'bin' / 'go'), str(self.toolchains / 'node' / 'bin'), 'linux')])
@@ -172,8 +172,10 @@ class BuildTests(unittest.TestCase):
 
         (self.empty / 'npm').write_text(FAKE_NPM)
         (self.empty / 'npm').chmod(0o755)
-        with mock.patch.object(BUILD.subprocess, 'run', side_effect=run):
-            BUILD.build('/opt/go/bin/go', str(self.empty), 'linux', say=lambda _: None)
+        with mock.patch.object(BUILD.subprocess, 'run', side_effect=run), \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            BUILD.build('/opt/go/bin/go', str(self.empty), 'linux')
+        self.assertIn('[3/3] Building its window (go build): done', said.getvalue())
         steps = [(argv[1:3], cwd.name) for argv, cwd, _ in calls]
         self.assertIn((['run', 'build'], 'web'), steps)
         self.assertEqual(calls[-2][0][0], '/opt/go/bin/go')
@@ -191,6 +193,69 @@ class BuildTests(unittest.TestCase):
                              ['sudo', 'apt-get', 'install', '-y', 'libgtk-4-1', 'libwebkitgtk-6.0-4'])
         with mock.patch.object(BUILD.os, 'geteuid', return_value=0):
             self.assertEqual(BUILD.package_command('dnf')[:2], ['dnf', 'install'])
+
+
+class Terminal(io.StringIO):
+    """A stderr that says it is a terminal."""
+    encoding = 'utf-8'
+
+    def isatty(self):
+        return True
+
+
+class StatusTests(unittest.TestCase):
+    """Each phase shows that it is alive: a slow go.dev, a long download or a quiet go build must never
+    look stuck."""
+
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, {'CI': ''})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_on_a_terminal_the_line_is_redrawn_with_the_time_and_ends_with_a_tick(self):
+        screen = Terminal()
+        with BUILD.Status('Looking up the newest Go at https://go.dev/dl', stream=screen) as status:
+            BUILD.time.sleep(0.35)
+        drawn = screen.getvalue()
+        self.assertGreaterEqual(drawn.count('\r'), 3, 'redrawn while it waits')
+        self.assertIn('Looking up the newest Go at https://go.dev/dl \u00b7 0 s', drawn)
+        self.assertTrue(drawn.rstrip().split('\r')[-1].startswith(status.marks[0] + ' '), drawn[-120:])
+        self.assertTrue(drawn.endswith('\n'))
+
+    def test_a_failed_phase_ends_with_a_cross(self):
+        screen = Terminal()
+        with self.assertRaises(BUILD.Refused):
+            with BUILD.Status('Downloading Go go1.27.5', '1/4', stream=screen) as status:
+                raise BUILD.Refused('cannot download')
+        self.assertIn(status.marks[1] + ' [1/4] Downloading Go go1.27.5', screen.getvalue())
+
+    def test_a_download_shows_a_bar(self):
+        status = BUILD.Status('Downloading Go', stream=Terminal())
+        status.bar(35_400_000, 71_000_000)
+        self.assertEqual(status.detail, status.bar_full * 9 + status.bar_empty * 11 + ' 35 of 71 MB')
+        status.bar(1_200_000, 0)
+        self.assertEqual(status.detail, '1.2 MB')
+
+    def test_off_a_terminal_a_line_at_the_start_and_one_at_the_end(self):
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            with BUILD.Status('Building forge-dash (go build)', '3/5', stream=io.StringIO()):
+                pass
+        self.assertEqual(said.getvalue().splitlines(), [
+            'forge dash build: [3/5] Building forge-dash (go build)...',
+            'forge dash build: [3/5] Building forge-dash (go build): done (0 s)'])
+
+    @unittest.skipIf(os.name == 'nt', 'the step is a shell script')
+    def test_a_quiet_step_shows_its_last_line_and_a_failed_one_prints_its_output(self):
+        tmp = Path(tempfile.mkdtemp(prefix='forge-dash-step-'))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        status = BUILD.Status('Building forge-dash (go build)', stream=Terminal())
+        BUILD.run_step(['sh', '-c', 'echo "go: downloading golang.org/x/sys v0.40.0"; echo'], tmp, dict(os.environ), status)
+        self.assertEqual(status.detail, 'go: downloading golang.org/x/sys v0.40.0')
+        with mock.patch.dict(os.environ, {'XDG_DATA_HOME': str(tmp / 'data')}), \
+                self.assertRaises(BUILD.Refused) as caught:
+            BUILD.run_step(['sh', '-c', 'echo one; echo "main.go:3: undefined: x" >&2; exit 1'], tmp, dict(os.environ), status)
+        self.assertIn('main.go:3: undefined: x', str(caught.exception))
+        self.assertIn('one', (tmp / 'data' / 'forge' / 'dash-build.log').read_text())
 
 
 class DialTests(unittest.TestCase):
