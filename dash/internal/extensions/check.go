@@ -452,6 +452,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 			}
 		}
 	}
+	triggerProblems(m, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}

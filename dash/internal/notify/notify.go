@@ -124,7 +124,10 @@ type Note struct {
 	Harness string `json:"harness,omitempty"`
 	// Extension: the id of the extension whose note it is (kind extension).
 	Extension string `json:"extension,omitempty"`
-	Read      bool   `json:"read"`
+	// Offer: an extension's action that a run event's trigger offers (manifest on), which the bell's
+	// note lets the user review in the confirm dialog. Nothing ran.
+	Offer *Offer `json:"offer,omitempty"`
+	Read  bool   `json:"read"`
 	// Waiting: a needs-you note whose task still waits; it turns false once the task moves on.
 	Waiting bool `json:"waiting,omitempty"`
 }
@@ -1023,7 +1026,44 @@ const MaxTold = 2000
 func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	told := id + "/" + key
+	if !c.tell(id + "/" + key) {
+		return false
+	}
+	if meta == "" {
+		meta = name
+	} else {
+		meta = name + " · " + meta
+	}
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id}}))
+	return true
+}
+
+// Offer is an extension's action a trigger offers: the request of kind extension.act the confirm dialog
+// takes, and the line it would run.
+type Offer struct {
+	Key     string         `json:"key"` // the extension's key
+	Project string         `json:"project,omitempty"`
+	Action  string         `json:"action"`
+	Fields  map[string]any `json:"fields"`
+	Line    string         `json:"line"`
+	Trigger string         `json:"trigger"` // the run event: "run.ended #12"
+}
+
+// ExtensionOffer tells once per key that an extension's trigger offers an action: false when that key
+// was told before.
+func (c *Center) ExtensionOffer(id, name, key, title string, offer Offer) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.tell(id + "/" + key) {
+		return false
+	}
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: name + " · " + offer.Trigger + " · " + offer.Line,
+		Lamp: "hollow-amber", Extension: id, Offer: &offer}}))
+	return true
+}
+
+// tell records a key as told: false when it was told before. Called with mu held.
+func (c *Center) tell(told string) bool {
 	for _, t := range c.state.Told {
 		if t == told {
 			return false
@@ -1033,12 +1073,6 @@ func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
 	if len(c.state.Told) > MaxTold {
 		c.state.Told = c.state.Told[len(c.state.Told)-MaxTold:]
 	}
-	if meta == "" {
-		meta = name
-	} else {
-		meta = name + " · " + meta
-	}
-	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id}}))
 	return true
 }
 

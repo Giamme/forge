@@ -13,16 +13,19 @@ export interface ActAsk {
   action: ManifestAction
   project: string // the picked project's root, or ''
   fields: Record<string, unknown>
+  trigger?: string // the run event whose trigger offers it ("run.ended #12"), for the log
   onEnd: (state: CommandState | undefined) => void
 }
 
 export function askAction(ask: AskFunction, a: ActAsk) {
   ask({
     title: `${a.action.title}?`,
-    text: `${a.extension} asks to run this${a.project ? ' in the picked project' : ''}. Nothing runs until you confirm.`,
+    text: a.trigger
+      ? `${a.extension} offers to run this after ${a.trigger}${a.project ? ' in its project' : ''}. Nothing runs until you confirm.`
+      : `${a.extension} asks to run this${a.project ? ' in the picked project' : ''}. Nothing runs until you confirm.`,
     action: 'Run',
     destructive: !!a.action.destructive,
-    request: { kind: 'extension.act', extension: a.key, project: a.project, action: a.name, fields: a.fields },
+    request: { kind: 'extension.act', extension: a.key, project: a.project, action: a.name, fields: a.fields, ...(a.trigger ? { trigger: a.trigger } : {}) },
     onEnd: a.onEnd,
   })
 }

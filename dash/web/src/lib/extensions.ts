@@ -137,7 +137,40 @@ export interface Extension {
   runtime?: ExtensionProblem[] // the calls the broker refused, newest first
   programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
   secrets_set?: string[] // its secrets the user typed in (names only; a value never leaves the app's server)
+  triggers?: TriggerInfo[] // its triggers (manifest on), with their switches for the picked project
+  fired?: FiredRecord[] // what its triggers did lately, newest first
   unsure?: string[] // programs whose commands the app does not know, so it cannot tell which actions change something
+}
+
+// A trigger as the app lists it for the picked project (internal/extensions TriggerInfo).
+export interface TriggerInfo {
+  index: number // its place in the manifest's on
+  event: string
+  when?: Record<string, string>
+  title: string
+  act: string
+  line: string // the action's command line, with its {fields}
+  changes: boolean
+  auto?: boolean // the user lets it run its change without asking, in this project
+}
+
+// One firing of a trigger (internal/extensions FiredRecord), newest first.
+export interface FiredRecord {
+  at: number
+  event: string
+  seq: number
+  trigger: number
+  title: string
+  outcome: 'ran' | 'offered' | 'missed' | 'limited' | 'read-only' | 'refused' | 'failed'
+  line?: string
+  detail?: string
+}
+
+// setTriggerAuto turns a trigger's "Run without asking" switch on or off in a project: only the user
+// does, from the Extensions panel (no command line can).
+export async function setTriggerAuto(key: string, project: string, index: number, on: boolean): Promise<void> {
+  await api.post('/app/extensions/trigger', { key, project, index, on })
+  refreshExtensions()
 }
 
 export interface ExtensionList {

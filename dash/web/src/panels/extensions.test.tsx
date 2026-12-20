@@ -174,6 +174,33 @@ describe('the Extensions panel', () => {
     await waitFor(() => expect(posted(h, '/app/extensions/secret')[1]).toEqual({ key: 'user:github', project: '', name: 'token', value: '' }))
   })
 
+  it('lists its triggers, lets only the user run a change without asking in the project, and says what they did', async () => {
+    const triggers = [
+      { index: 0, event: 'run.ended', when: { outcome: 'finished' }, title: 'Note the branch', act: 'view', line: 'gh pr view {number}', changes: false },
+      { index: 1, event: 'run.ended', when: { outcome: 'finished' }, title: 'Open a pull request', act: 'create', line: 'gh pr create --head {branch}', changes: true },
+    ]
+    const fired = [
+      { at: Date.now() - 60_000, event: 'run.ended', seq: 12, trigger: 1, title: 'Open a pull request', outcome: 'offered' as const, line: 'gh pr create --head fix/login' },
+      { at: Date.now() - 120_000, event: 'run.ended', seq: 9, trigger: 0, title: 'Note the branch', outcome: 'missed' as const, detail: 'the event was 12m0s old' },
+    ]
+    const e = extension({ state: 'on', triggers, fired })
+    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/trigger': {} } })
+    h.event('extensions', { dir: '/x', extensions: [e] } satisfies ExtensionList)
+    let section = await screen.findByRole('region', { name: 'Triggers' })
+    expect(section).toHaveTextContent('Note the branch on run.ended, outcome finished')
+    expect(section).toHaveTextContent('gh pr view {number}reads: runs at once')
+    const box = within(section).getByRole('checkbox', { name: 'Run without asking in this project' })
+    expect(box).toBeDisabled() // no project picked: the switch is for one project
+    const lately = within(section).getByRole('list', { name: 'What its triggers did lately' })
+    expect(lately).toHaveTextContent('Open a pull requestoffered in the bellrun.ended #12')
+    expect(lately).toHaveTextContent('the event was 12m0s old')
+
+    h.event('extensions', { dir: '/x', project: '/home/me/shop', extensions: [e] } satisfies ExtensionList)
+    section = await screen.findByRole('region', { name: 'Triggers' })
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Run without asking in this project' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/trigger')).toEqual([{ key: 'user:github', project: '/home/me/shop', index: 1, on: true }]))
+  })
+
   it('changes nothing in read-only mode', async () => {
     await show([extension(), extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' })], { read_only: true })
     expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()

@@ -80,6 +80,7 @@ var (
 	ErrStale      = errors.New("the extension changed what it asks for since its card was shown; read the card again")
 	ErrNoConsent  = errors.New("the extension has not been allowed; accept its card first")
 	ErrNotRemoved = errors.New("only an extension in the extensions folder can be removed")
+	ErrNotOn      = errors.New("the extension is not on, or has no trigger there whose action changes something")
 )
 
 // Extension is one extension as the app lists it.
@@ -102,6 +103,10 @@ type Extension struct {
 	// Draft says it was started in the app (New extension): its folder is among the drafts, and
 	// Remove deletes it.
 	Draft bool `json:"draft,omitempty"`
+	// Triggers are its manifest's `on`, with their "without asking" switch in the list's project, and
+	// Fired what they did lately, newest first.
+	Triggers []TriggerInfo `json:"triggers,omitempty"`
+	Fired    []FiredRecord `json:"fired,omitempty"`
 	// Asks is what it asks to do (its permissions, actions, secrets and triggers) and Digest that text's hash:
 	// accepting the card sends the digest back, so a card shown before a change cannot allow the change.
 	// Allowed is what the user accepted, when it differs from Asks, for the card to show the difference.
@@ -186,6 +191,10 @@ type Manager struct {
 	// net is how net.fetch reaches the network; secretMu guards the secrets files.
 	net      netConfig
 	secretMu sync.Mutex
+	// The triggers: what fired for which event, the firings of the last hour, and what each did.
+	firedOnce map[string]time.Time
+	firedHour map[string][]time.Time
+	fired     map[string][]FiredRecord
 }
 
 type record struct {
@@ -198,6 +207,9 @@ type record struct {
 	Allowed json.RawMessage `json:"allowed"`
 	On      bool            `json:"on"`
 	At      time.Time       `json:"at"`
+	// Auto holds the triggers the user lets run without asking: by index and project, the hash of the
+	// trigger and its action as they were then (triggers.go).
+	Auto map[string]string `json:"auto,omitempty"`
 }
 
 type consentFile struct {
@@ -535,6 +547,10 @@ func (m *Manager) scan(project string) []Extension {
 		first[e.ID] = *e
 	}
 	m.track(found, project)
+	for i := range found {
+		found[i].Triggers = m.triggersOf(found[i], project)
+		found[i].Fired = m.firedOf(found[i].Key)
+	}
 	return found
 }
 

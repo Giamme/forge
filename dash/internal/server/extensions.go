@@ -26,6 +26,9 @@ import (
 //	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
 //	                                    app's dialog ("" forgets it); it is never sent back
+//	POST /app/extensions/trigger        {key, project, index, on}: the user's "Run without asking" switch
+//	                                    of the trigger at index (manifest on) in that project; only for
+//	                                    a trigger whose action changes something, and never from the CLI
 //	POST /app/extensions/dev            {dir, drop}: loads the folder DIR (absolute) as an extension
 //	                                    being written, or stops loading it with drop (`forge dash ext dev`)
 //	POST /app/extensions/call           {key, project, method, params, confirmed}: the broker, for a call a frame
@@ -161,6 +164,40 @@ func (s *Server) extensionSettings(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		}
 		writeJSON(w, status, map[string]string{"error": "the settings were not saved", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) extensionTrigger(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string `json:"key"`
+		Project string `json:"project"`
+		Index   *int   `json:"index"`
+		On      *bool  `json:"on"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Index == nil || sent.On == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, index, on}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetAuto(sent.Key, project, *sent.Index, *sent.On)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNotOn):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the switch was not changed", "detail": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, e)

@@ -298,6 +298,17 @@ try {
   else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[hidden]') && f.tabIndex === -1))) fail('the background page shows')
   else step('the background page runs hidden, with its hello and the runs')
 
+  // finishRun passes every task of a demo run that is not over, the planned ones with no folder yet
+  // too: the run finishes.
+  const finishRun = (dir) => {
+    const planned = readFileSync(join(dir, 'tasks.tsv'), 'utf8').split('\n').map((line) => line.split('\t')[0]).filter((id) => id && !id.startsWith('#'))
+    for (const task of planned) {
+      const status = join(dir, 'tasks', task, 'status')
+      if (existsSync(status) && readFileSync(status, 'utf8').trim() === 'PASS') continue
+      mkdirSync(join(dir, 'tasks', task), { recursive: true })
+      writeFileSync(status, 'PASS\n')
+    }
+  }
   // ---- Run events (#387): a task of a demo run asks a question, then the run finishes; the starter's
   // panel hears both as they come, and runs.events gives them again from the start.
   const working = runDirs[0]
@@ -328,13 +339,7 @@ try {
     } else if (stopped.kind !== 'permission') fail(`a control off the list: ${JSON.stringify(stopped)}`)
     else step('an extension answers a waiting task once the user confirms, logged with its id; a control off its list is refused')
   }
-  // Every task that is not over passes, the planned ones with no folder yet too: the run finishes.
-  const planned = readFileSync(join(working, 'tasks.tsv'), 'utf8').split('\n').map((line) => line.split('\t')[0]).filter((id) => id && !id.startsWith('#'))
-  for (const task of planned) {
-    if (existsSync(statusOf(task)) && readFileSync(statusOf(task), 'utf8').trim() === 'PASS') continue
-    mkdirSync(join(working, 'tasks', task), { recursive: true })
-    writeFileSync(statusOf(task), 'PASS\n')
-  }
+  finishRun(working)
   const ended = await starterFrame
     .waitForFunction(() => window.runEvents.some((e) => e.event === 'run.ended' && e.data.outcome === 'finished'), null, { timeout: 30_000 })
     .then(() => true, () => false)
@@ -828,6 +833,11 @@ try {
   const starterPanels = await page.locator('iframe[data-slot=extension-frame][data-extension=starter]').count()
   const more = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), join(box, 'more-runs'), '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
   const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
+  // The second of them runs in the shop project too, for the triggers below.
+  if (moreDirs[1]) {
+    writeFileSync(join(moreDirs[1], 'repo'), `${projectDir}\n`)
+    writeFileSync(join(moreDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/search' }))
+  }
   writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${[...runDirs, ...moreDirs].join('\n')}\n`)
   const counted = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.kind === 'extension' && n.extension === 'starter'))
   let told = []
@@ -841,6 +851,72 @@ try {
   if (starterPanels !== 0) fail(`the starter still had ${starterPanels} panels open`)
   else if (more.status !== 0 || !titles.length || !titles.every((t) => /^\d+ runs now$/.test(t)) || new Set(titles).size !== titles.length) fail(`the bell: ${JSON.stringify(titles)} (${more.stderr})`)
   else step(`with every panel of it closed, its background page told the bell once: ${titles.join(', ')}`)
+
+  // ---- Triggers (#389): with every panel closed, a finished run in the shop project makes the GitHub
+  // extension offer a pull request in the bell, once, and nothing runs; reviewed from the bell, it runs
+  // through the confirm dialog with its gh line, and the command log names the event. With its switch
+  // on in the Extensions panel, the next run's pull request opens without asking, and is logged.
+  await app('POST', '/app/extensions/enable', { key: 'built-in:github' })
+  await page.waitForTimeout(500)
+  const githubPanels = await page.locator('iframe[data-slot=extension-frame][data-extension=github]').count()
+  const ghBeforeOffer = ghCalls()
+  finishRun(runDirs[1])
+  const offers = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.extension === 'github' && n.offer))
+  let offered = []
+  for (let i = 0; i < 100 && offered.length === 0; i++) {
+    offered = await offers()
+    if (offered.length === 0) await page.waitForTimeout(200)
+  }
+  await page.waitForTimeout(2500)
+  offered = await offers()
+  const githubNow = () => app('GET', `/app/extensions?project=${encodeURIComponent(projectDir)}`).then((r) => (r.body?.extensions ?? []).find((e) => e.key === 'built-in:github'))
+  if (githubPanels !== 0) fail(`the GitHub extension had ${githubPanels} panels open`)
+  else if (offered.length !== 1 || offered[0].offer.fields.branch !== 'feat/checkout' || ghCalls() !== ghBeforeOffer) {
+    fail(`the offer: ${JSON.stringify(offered)}, fired ${JSON.stringify((await githubNow())?.fired)}, gh ${ghCalls().slice(ghBeforeOffer.length)}`)
+  } else step(`with every panel closed, a finished run made the GitHub extension offer a pull request in the bell, once, running nothing: ${offered[0].offer.line.slice(0, 60)}…`)
+  if (offered.length) {
+    await page.getByRole('button', { name: /^Notifications/ }).click()
+    await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /Review the command/ }).first().click()
+    const offerAsk = page.getByRole('alertdialog')
+    await offerAsk.getByText(/GitHub offers to run this after run\.ended #\d+ in its project/).waitFor({ timeout: 10_000 })
+    await offerAsk.getByText('gh pr create --head feat/checkout', { exact: false }).first().waitFor({ timeout: 10_000 })
+    if (shots) await page.screenshot({ path: join(shots, 'trigger-offer-confirm.png') })
+    await offerAsk.getByRole('button', { name: 'Run' }).click()
+    let created = false
+    for (let i = 0; i < 50 && !created; i++) {
+      created = ghCalls().slice(ghBeforeOffer.length).includes('pr create --head feat/checkout')
+      if (!created) await page.waitForTimeout(200)
+    }
+    await offerAsk.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 }).catch(() => {})
+    const offerLogged = ((await app('GET', '/app/commands')).body?.commands ?? []).find((c) => c.kind === 'extension.act' && c.extension === 'github' && /^run\.ended #\d+$/.test(c.trigger ?? ''))
+    if (!created || !offerLogged) fail(`the offer reviewed: gh ${ghCalls().slice(ghBeforeOffer.length)}, logged ${JSON.stringify(offerLogged)}`)
+    else step(`reviewed from the bell, it ran once confirmed, logged with its event (${offerLogged.trigger})`)
+  }
+  const extensionsCommand = (await extensionsPanel.count()) ? 'Go to the Extensions panel' : 'Open the Extensions panel'
+  await openFromPalette(extensionsCommand, extensionsPanel.getByRole('button', { name: /^GitHub/ }))
+  await extensionsPanel.getByRole('button', { name: /^GitHub/ }).click()
+  const triggersSection = extensionsPanel.getByRole('region', { name: 'Triggers' })
+  await triggersSection.waitFor({ timeout: 10_000 })
+  await triggersSection.getByRole('checkbox', { name: 'Run without asking in this project' }).click()
+  await page.waitForFunction(() => document.querySelector('[data-slot=extension-triggers] input[type=checkbox]')?.checked, null, { timeout: 10_000 }).catch(() => {})
+  if (shots) await page.screenshot({ path: join(shots, 'extension-triggers.png') })
+  const autoOn = (await githubNow())?.triggers?.[0]?.auto === true
+  const ghBeforeAuto = ghCalls()
+  const offersBefore = (await offers()).length
+  if (moreDirs[1]) finishRun(moreDirs[1])
+  let ranAlone = false
+  for (let i = 0; i < 100 && !ranAlone; i++) {
+    ranAlone = ghCalls().slice(ghBeforeAuto.length).includes('pr create --head feat/search')
+    if (!ranAlone) await page.waitForTimeout(200)
+  }
+  await page.waitForTimeout(1000)
+  const autoLogged = ((await app('GET', '/app/commands')).body?.commands ?? []).filter((c) => c.kind === 'extension.act' && c.extension === 'github' && c.line.includes('feat/search'))
+  const lately = (await githubNow())?.fired ?? []
+  if (!autoOn || !ranAlone || autoLogged.length !== 1 || !autoLogged[0].trigger || (await offers()).length !== offersBefore || lately[0]?.outcome !== 'ran') {
+    fail(`without asking: switch ${autoOn}, gh ${ghCalls().slice(ghBeforeAuto.length)}, logged ${JSON.stringify(autoLogged)}, fired ${JSON.stringify(lately.slice(0, 2))}`)
+  } else step('with its switch on in the Extensions panel, the next finished run opened its pull request without asking, logged with its event')
+  await app('POST', '/app/extensions/trigger', { key: 'built-in:github', project: projectDir, index: 0, on: false })
+  await app('POST', '/app/extensions/disable', { key: 'built-in:github' })
   if (layoutBefore) await page.getByRole('button', { name: layoutBefore, exact: true }).click()
 
   for (const error of errors) fail(error)

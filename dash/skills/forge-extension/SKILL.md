@@ -43,6 +43,15 @@ the person reads what the extension may do and decides.
      `changes: true`.
    - `permissions`: everything not listed is refused. That covers `runs` (true, "read" or
      "control"), `programs`, `hosts` (for `forge.net.fetch`), `notify` and `terminal`.
+   - `on` (triggers, needs `runs`): run one of the actions when a run event happens, with no panel
+     open. Each has an `event` (plan.ready, task.status, task.needs_you, task.failed,
+     run.verification, run.review, run.ended), an optional `when` (event fields that must have
+     these values, such as `{"outcome": "finished"}`), the `act` to run, its `fields`, and a
+     `title`. A field's value may hold `{event.<name>}`, filled from the event (run.ended carries
+     run, project, goal, outcome and branch). A read runs at once. A change is only offered in the
+     app's bell: the person reviews its exact line there, or lets that trigger run it without asking
+     in a project from the Extensions panel. Nothing else can turn that on. The check says which
+     fields each event carries.
 5. **Write the pages.**
    - Each page links `./~kit/forge-kit.css` and loads a module that imports
      `{ forge } from './~kit/forge-kit.js'`. The app serves `~kit/`.

@@ -369,7 +369,7 @@ func TestConsentFollowsWhatTheExtensionAsks(t *testing.T) {
 		t.Fatalf("allow the host: %v %s", err, e.State)
 	}
 	// So does a new trigger, and a control.
-	writeExtension(t, dir, strings.Replace(strings.Replace(good, `"title": "Show the pull request"}]`, `"title": "Show the pull request"}, {"event": "task.failed", "act": "pr-view", "title": "Again"}]`, 1),
+	writeExtension(t, dir, strings.Replace(strings.Replace(good, `"title": "Show the pull request"}]`, `"title": "Show the pull request"}, {"event": "task.failed", "act": "pr-view", "fields": {"number": "7"}, "title": "Again"}]`, 1),
 		`"hosts": ["api.github.com"]`, `"hosts": ["api.github.com", "example.com"]`, 1))
 	if e = l.one("user:github", ""); e.State != StateChanged || !strings.Contains(string(e.Asks), "task.failed") {
 		t.Fatalf("after a new trigger: %s", e.State)

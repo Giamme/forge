@@ -120,9 +120,22 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/settings", `{"key": "user:broken", "values": {}}`); status != 409 {
 		t.Fatalf("settings of a broken one: %d", status)
 	}
+	// The "Run without asking" switch: only for a trigger whose action changes something (hello has none).
+	if status := post("/app/extensions/trigger", `{"key": "user:hello", "index": 0, "on": true}`); status != 409 {
+		t.Fatalf("a switch of no trigger: %d", status)
+	}
+	if status := post("/app/extensions/trigger", `{"key": "user:hello", "index": 0}`); status != 400 {
+		t.Fatalf("a switch with no on: %d", status)
+	}
+	if status := post("/app/extensions/trigger", `{"key": "user:nobody", "index": 0, "on": false}`); status != 404 {
+		t.Fatalf("a switch of no extension: %d", status)
+	}
 	locked = true
 	if status := post("/app/extensions/settings", `{"key": "user:hello", "values": {}}`); status != 403 {
 		t.Fatalf("read-only settings: %d", status)
+	}
+	if status := post("/app/extensions/trigger", `{"key": "user:hello", "index": 0, "on": true}`); status != 403 {
+		t.Fatalf("a read-only switch: %d", status)
 	}
 	locked = false
 	key := "project:" + filepath.Join(project, extensions.ProjectFolder, "board")

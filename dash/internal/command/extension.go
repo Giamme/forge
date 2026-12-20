@@ -9,6 +9,7 @@ package command
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -73,6 +74,8 @@ type extensionRequest struct {
 	Project   string          `json:"project"`
 	Action    string          `json:"action"`
 	Fields    json.RawMessage `json:"fields"`
+	// Trigger names the run event whose trigger offered it ("run.ended #12"), for the dialog and the log.
+	Trigger string `json:"trigger,omitempty"`
 }
 
 func extensionKind(body []byte) bool {
@@ -105,7 +108,7 @@ func (r *Runner) prepareExtension(body []byte) (State, error) {
 	}
 	c := &command{
 		kind: ExtensionKind, argv: act.Argv, line: Line(act.Shown), timeout: timeout, state: Prepared,
-		dir: act.Dir, env: act.Env, extension: act.Extension, danger: act.Destructive,
+		dir: act.Dir, env: act.Env, extension: act.Extension, danger: act.Destructive, trigger: oneLine(req.Trigger, 80),
 	}
 	c.copy = c.line
 	if act.Stdin != nil {
@@ -126,4 +129,13 @@ func emptyDir() (string, func(), error) {
 		return "", func() {}, err
 	}
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// oneLine is text on one line, max runes at most: a label shown in the dialog and kept in the log.
+func oneLine(text string, max int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > max {
+		text = string(r[:max])
+	}
+	return text
 }

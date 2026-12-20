@@ -161,6 +161,8 @@ type State struct {
 	// Extension is the id of the extension whose action it is (extension.act), or that asked for the
 	// run control (runs.control).
 	Extension string `json:"extension,omitempty"`
+	// Trigger is the run event whose trigger asked for it ("run.ended #12"), for an extension's action.
+	Trigger string `json:"trigger,omitempty"`
 	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
 	// ended well.
 	Plan string `json:"plan,omitempty"`
@@ -224,6 +226,7 @@ type command struct {
 	// An extension's action: its id, its folder ("" for an empty one, made as it starts) and environment,
 	// and whether its key is the red one.
 	extension string
+	trigger   string // the run event whose trigger asked for it
 	dir       string
 	env       []string
 	danger    bool
@@ -773,6 +776,7 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		r.opts.Log.Add(Entry{
 			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
 			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
+			Trigger: c.trigger,
 		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
 	}
@@ -879,6 +883,7 @@ func (c *command) snapshot(readOnly bool) State {
 		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: (c.gate != "" && !c.dryRun) || c.danger,
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
 		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits, Extension: c.extension,
+		Trigger: c.trigger,
 	}
 	for _, s := range c.steps {
 		state.Steps = append(state.Steps, s.line)

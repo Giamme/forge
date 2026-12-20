@@ -26,7 +26,18 @@ import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
 import { useContributionProblems } from '@/lib/extension-contributions'
 import { buildingSession, buildPrompt, problemsLine, startDraft, typeInto } from '@/lib/extension-drafts'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
-import { refreshExtensions, useExtensions, type Extension, type ExtensionProblem, type ExtensionSource, type ExtensionState, type ManifestSetting } from '@/lib/extensions'
+import {
+  refreshExtensions,
+  setTriggerAuto,
+  useExtensions,
+  type Extension,
+  type ExtensionProblem,
+  type ExtensionSource,
+  type ExtensionState,
+  type FiredRecord,
+  type ManifestSetting,
+  type TriggerInfo,
+} from '@/lib/extensions'
 import { openHarness, useHarnesses } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { showTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -282,6 +293,8 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
       )}
 
       {(e.state === 'on' || e.state === 'off') && Object.keys(e.manifest?.secrets ?? {}).length > 0 && <Secrets extension={e} scope={scope} off={off} />}
+
+      {(e.state === 'on' || e.state === 'off') && (e.triggers ?? []).length > 0 && <Triggers extension={e} project={project} off={off} />}
 
       <Problems extension={e} building={building} readOnly={readOnly} />
 
@@ -603,6 +616,98 @@ function Secrets({ extension: e, scope, off }: { extension: Extension; scope: st
           )
         })}
       </ul>
+      {failure && (
+        <p role="alert" className="m-0 text-body text-alert-ink">
+          {failure}
+        </p>
+      )}
+    </section>
+  )
+}
+
+// What a firing did, in words.
+const OUTCOMES: Record<FiredRecord['outcome'], { lamp: LampState; word: string }> = {
+  ran: { lamp: 'green', word: 'ran' },
+  offered: { lamp: 'hollow-amber', word: 'offered in the bell' },
+  missed: { lamp: 'off', word: 'missed' },
+  limited: { lamp: 'amber', word: 'held back' },
+  'read-only': { lamp: 'off', word: 'not run: read-only' },
+  refused: { lamp: 'red', word: 'refused' },
+  failed: { lamp: 'red', word: 'failed' },
+}
+
+function whenText(t: TriggerInfo): string {
+  const when = Object.entries(t.when ?? {}).map(([k, v]) => `${k} ${v}`)
+  return when.length ? `${t.event}, ${when.join(', ')}` : t.event
+}
+
+// Triggers lists what the extension does on run events (manifest on), with no panel open, and what its
+// triggers did lately. A trigger whose action changes something offers it in the bell; its switch lets
+// it run without asking, in the picked project only. Only this switch turns that on.
+function Triggers({ extension: e, project, off }: { extension: Extension; project: string; off?: string }) {
+  const id = useId()
+  const now = useNow(30_000)
+  const [failure, setFailure] = useState('')
+  const flip = async (t: TriggerInfo, on: boolean) => {
+    setFailure('')
+    try {
+      await setTriggerAuto(e.key, project, t.index, on)
+    } catch (error) {
+      setFailure(message(error))
+    }
+  }
+  const noSwitch = off ?? (e.state !== 'on' ? 'Turn it on first.' : !project ? 'Pick a project: the switch is for one project.' : undefined)
+  const fired = (e.fired ?? []).slice(0, 10)
+  return (
+    <section aria-labelledby={id} data-slot="extension-triggers" className="flex flex-col gap-2">
+      <h3 id={id} className="m-0 label-small text-muted-foreground">
+        Triggers
+      </h3>
+      <p className="m-0 text-body text-muted-foreground">
+        They fire on run events while the app runs, with no panel open. A read runs at once; a change waits in the bell for you.
+      </p>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {(e.triggers ?? []).map((t) => (
+          <li key={t.index} className="flex flex-col gap-1">
+            <span className="text-body text-ink">
+              {t.title} <span className="mono-meta text-muted-foreground">on {whenText(t)}</span>
+            </span>
+            <code className="break-all mono-meta text-ink-2">{t.line}</code>
+            {t.changes ? (
+              <label className="flex items-center gap-2 text-body text-ink-2" title={noSwitch}>
+                <input
+                  type="checkbox"
+                  checked={!!t.auto}
+                  disabled={!!noSwitch}
+                  onChange={(event) => void flip(t, event.target.checked)}
+                  className="accent-[var(--fd-route)]"
+                />
+                Run without asking in this project
+              </label>
+            ) : (
+              <span className="mono-meta text-muted-foreground">reads: runs at once</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {fired.length > 0 && (
+        <>
+          <h4 className="m-0 label-small text-muted-foreground">Lately</h4>
+          <ul aria-label="What its triggers did lately" className="m-0 flex list-none flex-col gap-1 p-0">
+            {fired.map((f) => (
+              <li key={`${f.at}-${f.seq}-${f.trigger}`} className="flex flex-wrap items-center gap-2 text-body">
+                <Lamp state={OUTCOMES[f.outcome]?.lamp ?? 'off'} decorative />
+                <span className="text-ink">{f.title}</span>
+                <span className="text-ink-2">{OUTCOMES[f.outcome]?.word ?? f.outcome}</span>
+                <span className="mono-meta text-muted-foreground">
+                  {f.event} #{f.seq} · {ago(now - f.at)}
+                </span>
+                {f.detail && <span className="w-full pl-[17px] text-[12px] text-muted-foreground">{f.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {failure && (
         <p role="alert" className="m-0 text-body text-alert-ink">
           {failure}

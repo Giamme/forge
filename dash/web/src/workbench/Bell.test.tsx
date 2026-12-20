@@ -120,6 +120,29 @@ describe('the bell', () => {
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n2'] }))
   })
 
+  it("opens the confirm dialog with a trigger's offered command, and runs nothing before", async () => {
+    const prepared = { id: 'c1', kind: 'extension.act', extension: 'github', trigger: 'run.ended #12', line: 'gh pr create --head fix/login', copy: 'gh pr create --head fix/login', state: 'prepared', output: [], prepared: 1, timeout: 30 }
+    const h = await renderPanel(
+      <Toaster>
+        <Bell />
+      </Toaster>,
+      { routes: { 'POST /app/notifications/read': listOf([]), 'POST /app/commands': prepared } },
+    )
+    const offer = { key: 'built-in:github', project: '/home/me/shop', action: 'pr-create', fields: { branch: 'fix/login' }, line: 'gh pr create --head fix/login', trigger: 'run.ended #12' }
+    h.event('notifications', listOf([note('n5', { kind: 'extension', title: 'Open a pull request', meta: 'GitHub · run.ended #12 · gh pr create --head fix/login', lamp: 'hollow-amber', extension: 'github', offer, run: undefined })]))
+    const pop = await openBell()
+    fireEvent.click(within(pop).getByRole('button', { name: /Open a pull request.*Review the command/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Open a pull request?')
+    expect(dialog).toHaveTextContent('GitHub offers to run this after run.ended #12 in its project')
+    await waitFor(() =>
+      expect(posted(h, '/app/commands')).toEqual([
+        { kind: 'extension.act', extension: 'built-in:github', project: '/home/me/shop', action: 'pr-create', fields: { branch: 'fix/login' }, trigger: 'run.ended #12' },
+      ]),
+    )
+    expect(h.fetch.mock.calls.some(([path]) => String(path).endsWith('/run'))).toBe(false)
+  })
+
   it('tells a note that is new while the page looks as a toast, once', async () => {
     const h = await renderBell()
     const fresh = question('n10', { at: NOW })

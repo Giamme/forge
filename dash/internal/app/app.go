@@ -186,6 +186,17 @@ func Run(ctx context.Context, cfg Config) error {
 		logger.Print(note)
 	}
 
+	// The extensions' triggers: a run event fires them with no page open (X31). The runner and the log
+	// are made below; a batch that comes before waits in the queue.
+	var commands *command.Runner
+	var commandLog *command.Log
+	fired := newTriggers(triggers{
+		m: installed, logger: logger, readOnly: func() bool { return cfg.ReadOnly || locked() },
+		commands: func() *command.Runner { return commands }, log: func() *command.Log { return commandLog },
+		notes:  notes.Load,
+		recent: func() { hub.Publish(command.RecentTopic, commandLog.Recent()) },
+	})
+
 	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
 	if err != nil {
@@ -204,14 +215,13 @@ func Run(ctx context.Context, cfg Config) error {
 	hub.Publish("terminals", server.Terminals(terminals))
 
 	// What needs the user or ended, told once: kept in the state folder, so a restart tells nothing twice.
-	center := openNotes(stateDir, hub, settings, fetch, logger)
+	center := openNotes(stateDir, hub, settings, fetch, logger, fired.events)
 	notes.Store(center)
 	center.DataServer(supervisor.Status().State, "")
 	poller.OnList = center.Runs
 
 	// The agent harnesses on this machine, and their updates. Installing, updating and linking one are
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
-	var commands *command.Runner
 	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, center, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
@@ -229,7 +239,6 @@ func Run(ctx context.Context, cfg Config) error {
 	talks := chatManager(found, hub)
 
 	// Every change the app makes is a command the user saw first.
-	var commandLog *command.Log
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed})
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
@@ -301,10 +310,14 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(5)
+	running.Add(6)
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
+	}()
+	go func() {
+		defer running.Done()
+		fired.run(ctx) // the run events' triggers
 	}()
 	go func() {
 		defer running.Done()
@@ -439,15 +452,18 @@ func (x extensionActs) AllowControl(key, kind string) (string, error) {
 // openNotes opens the notifications, in the state folder (in memory alone without one), and sends the
 // list a first time so that a page has it at once.
 func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch func(context.Context, string) ([]byte, error),
-	logger *log.Logger) *notify.Center {
+	logger *log.Logger, events func(change any)) *notify.Center {
 	path := ""
 	if stateDir != "" {
 		path = filepath.Join(stateDir, "notifications.json")
 	}
 	center, note := notify.Open(notify.Options{
 		Path: path, Fetch: fetch, Setting: settings.Bool, DownAfter: 15 * time.Second,
-		Publish:       func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
-		PublishEvents: func(retained, change any) { hub.PublishStream(notify.EventsTopic, retained, change) },
+		Publish: func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
+		PublishEvents: func(retained, change any) {
+			hub.PublishStream(notify.EventsTopic, retained, change)
+			events(change)
+		},
 	})
 	if note != "" {
 		logger.Print(note)

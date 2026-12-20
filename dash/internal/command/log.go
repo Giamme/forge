@@ -24,6 +24,9 @@ type Entry struct {
 	// Extension is the id of the extension whose action it ran (extension.act), or that asked for the
 	// run control (runs.control).
 	Extension string `json:"extension,omitempty"`
+	// Trigger is the run event whose trigger ran it ("run.ended #12"), for an extension's action that
+	// ran because of an event (manifest on), asked for or not.
+	Trigger string `json:"trigger,omitempty"`
 }
 
 const (
