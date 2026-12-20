@@ -79,7 +79,8 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		return Act{}, callError(KindUnavailable, "the extension is not on")
 	}
 	if !Granted(e, "programs") {
-		return Act{}, callError(KindPermission, "act needs the permission programs, which the extension does not ask for")
+		return Act{}, callError(KindPermission, "act needs the permission programs, which the extension does not ask for").
+			at("/permissions/programs", grants["programs"][1])
 	}
 	var p actParams
 	if err := params(raw, &p); err != nil {
@@ -87,30 +88,30 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 	}
 	a, ok := e.Manifest.Actions[p.Name]
 	if !ok || p.Name == "" {
-		return Act{}, callError(KindInvalid, "there is no action %q in the manifest", clipText(p.Name, 64))
+		return Act{}, NoAction(p.Name)
 	}
 	values := map[string]string{}
 	for name, value := range p.Fields {
 		if _, declared := a.Fields[name]; !declared {
-			return Act{}, callError(KindInvalid, "%s has no field %q", p.Name, clipText(name, 64))
+			return Act{}, NoField(p.Name, name)
 		}
 		text, err := fieldText(value)
 		if err != nil {
-			return Act{}, callError(KindInvalid, "the field %s %v", name, err)
+			return Act{}, callError(KindInvalid, "the field %s %v", name, err).at(pointer("/actions", p.Name)+"/fields/"+name, "send a string, a number or true/false")
 		}
 		values[name] = text
 	}
 	for name, f := range a.Fields {
 		value, given := values[name]
 		if !given {
-			return Act{}, callError(KindInvalid, "%s needs the field %s", p.Name, name)
+			return Act{}, callError(KindInvalid, "%s needs the field %s", p.Name, name).at(pointer("/actions", p.Name)+"/fields", "send every field the action declares, in act's fields")
 		}
 		if name == a.Stdin {
 			if len(value) > MaxStdin {
-				return Act{}, callError(KindTooLarge, "the field %s is piped in, and holds %d KB at most", name, MaxStdin>>10)
+				return Act{}, callError(KindTooLarge, "the field %s is piped in, and holds %d KB at most", name, MaxStdin>>10).at(pointer("/actions", p.Name)+"/stdin", "send less text")
 			}
 			if f.Pattern != "" && !fieldPattern(f.Pattern).MatchString(value) {
-				return Act{}, callError(KindInvalid, "the field %s does not match its pattern %s", name, f.Pattern)
+				return Act{}, patternRefusal(p.Name, name, f.Pattern)
 			}
 			continue
 		}
@@ -119,17 +120,17 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 			pattern = DefaultFieldPattern
 		}
 		if !fieldPattern(pattern).MatchString(value) {
-			return Act{}, callError(KindInvalid, "the field %s does not match its pattern %s", name, pattern)
+			return Act{}, patternRefusal(p.Name, name, pattern)
 		}
 	}
 
 	program := a.Run[0]
 	if refused(program) || !contains(e.Manifest.Permissions.Programs, program) {
-		return Act{}, callError(KindPermission, "%s runs %s, which the extension may not run", p.Name, program)
+		return Act{}, callError(KindPermission, "%s runs %s, which the extension may not run", p.Name, program).at("/permissions/programs", "list "+program+" in permissions.programs; shells and interpreters are never allowed")
 	}
 	full, err := exec.LookPath(program)
 	if err != nil {
-		return Act{}, callError(KindUnavailable, "%s is not installed here: the app finds no %s on PATH", program, program)
+		return Act{}, callError(KindUnavailable, "%s is not installed here: the app finds no %s on PATH", program, program).at("", "say in the panel that "+program+" is needed, when act answers unavailable")
 	}
 	if abs, err := filepath.Abs(full); err == nil {
 		full = abs
@@ -144,7 +145,7 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		if whole := placeholder.FindStringSubmatch(arg); whole != nil && whole[0] == arg {
 			// A field that is a whole argument cannot be an option of the program.
 			if value := values[whole[1]]; strings.HasPrefix(value, "-") {
-				return Act{}, callError(KindInvalid, "the field %s fills a whole argument of %s, so it may not start with -", whole[1], p.Name)
+				return Act{}, callError(KindInvalid, "the field %s fills a whole argument of %s, so it may not start with -", whole[1], p.Name).at(pointer("/actions", p.Name)+"/fields/"+whole[1]+"/pattern", "make the field's pattern refuse a leading -, or put -- before it in run")
 			}
 		}
 		filled := placeholder.ReplaceAllStringFunc(arg, func(match string) string { return values[match[1:len(match)-1]] })
@@ -386,4 +387,22 @@ func (s *cappedStream) Write(p []byte) (int, error) {
 	s.into.Write(p)
 	c.size += len(p)
 	return len(p), nil
+}
+
+// NoAction is the refusal of an act call that names no declared action; the check says the same of
+// a page that calls one.
+func NoAction(name string) *CallError {
+	return callError(KindInvalid, "there is no action %q in the manifest", clipText(name, 64)).
+		at("/actions", "declare the action in the manifest's actions, or call one it declares")
+}
+
+// NoField is the refusal of an act call with a field its action does not declare.
+func NoField(action, field string) *CallError {
+	return callError(KindInvalid, "%s has no field %q", action, clipText(field, 64)).
+		at(pointer("/actions", action)+"/fields", "declare the field in the action's fields, with a pattern, or leave it out")
+}
+
+func patternRefusal(action, field, pattern string) *CallError {
+	return callError(KindInvalid, "the field %s does not match its pattern %s", field, pattern).
+		at(pointer("/actions", action)+"/fields/"+field+"/pattern", "send a value the pattern matches, or widen the pattern to what the action can take")
 }

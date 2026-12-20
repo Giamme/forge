@@ -22,6 +22,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -120,6 +121,7 @@ type Server struct {
 	opts   Options
 	mux    *http.ServeMux
 	static http.Handler
+	probes atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
 }
 
 // New builds the server's handler tree.
@@ -158,8 +160,14 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/settings", s.extensionSettings)
 		s.mux.HandleFunc("POST /app/extensions/secret", s.extensionSecret)
 		s.mux.HandleFunc("POST /app/extensions/dev", s.devExtension)
+		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
+		if opts.Hub != nil {
+			// The probes' snapshot from the start: a page takes the first event it gets as where it
+			// stands, so the first probe must not be that event.
+			opts.Hub.Publish(ProbeTopic, map[string]int64{"last": 0})
+		}
 	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)

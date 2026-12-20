@@ -85,12 +85,24 @@ const (
 	KindBusy        = "busy"
 	KindTimeout     = "timeout"
 	KindCancelled   = "cancelled"
+
+	// KindScript is a script error of a page, kept in the Problems list: no call ends with it.
+	KindScript = "script"
 )
 
 // CallError is a call the broker refused or could not carry out.
 type CallError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
+	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
+	// and what to do. They stay in the Problems list, not in the frame's answer.
+	field, fix string
+}
+
+// at says where the manifest decides the refusal, and how to fix it.
+func (e *CallError) at(field, fix string) *CallError {
+	e.field, e.fix = field, fix
+	return e
 }
 
 func (e *CallError) Error() string { return e.Kind + ": " + e.Message }
@@ -249,6 +261,7 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 		KindTooLarge:   "send less: a message is 1 MB at most",
 		KindInvalid:    "send what api.json says the method takes",
 		KindPermission: "call it from a click or a key in the frame, as api.json marks the method (click)",
+		KindScript:     "fix the page's script there: the error stopped what it was doing",
 	}[kind]
 	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
 	return true
@@ -256,6 +269,18 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 
 // refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts.
 func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) *CallError {
+	if err.field != "" {
+		p.File, p.Field = ManifestName, err.field
+	}
+	if err.fix != "" {
+		p.Fix = err.fix
+	}
+	if p.Fix == "" {
+		p.Fix = defaultFix(method, err.Kind)
+	}
+	if p.File == "" {
+		p.File = "."
+	}
 	p.Method = clipText(method, 64)
 	p.Problem = err.Message
 	p.Count = 1
@@ -602,4 +627,27 @@ func clipText(text string, most int) string {
 	}
 	r := []rune(text)
 	return string(r[:most-1]) + "…"
+}
+
+// defaultFix is what to do about a refusal that names no fix of its own, by its kind.
+func defaultFix(method, kind string) string {
+	about := ""
+	if def, ok := Method(method); ok && def.About != "" {
+		about = ": " + def.About
+	}
+	switch kind {
+	case KindInvalid:
+		return "send what " + method + " takes" + about
+	case KindTooLarge:
+		return "send less: a message is 1 MB at most, a stored value 1 MB, the store 5 MB"
+	case KindBusy:
+		return "wait for answers before sending more: 8 calls at once at most"
+	case KindPermission:
+		return "ask for the permission in the manifest, or do not call " + method
+	case KindUnavailable:
+		return "handle the refusal in the page: " + method + " cannot be answered here now"
+	case KindTimeout:
+		return "expect a slow answer: show that it is on its way, and let the user try again"
+	}
+	return "see " + method + " in api.json (forge dash ext schema)"
 }

@@ -37,7 +37,7 @@ export type PageMethods = Record<string, PageMethod>
 export interface HostOptions {
   key: string // the extension's key: whose frame this is
   broker: (method: string, params: unknown, signal: AbortSignal) => Promise<BrokerAnswer>
-  report: (method: string, kind: ErrorKind, problem: string) => void
+  report: (method: string, kind: ErrorKind | 'script', problem: string) => void
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
   // focus in the frame).
@@ -66,6 +66,7 @@ export class BridgeHost {
   private readonly calls = new Map<string | number, AbortController>()
   private readonly kept = new Map<string, () => void>()
   private closed = false
+  private problems = 0 // script errors told, ten per page at most
 
   constructor(port: MessagePort, options: HostOptions) {
     this.port = port
@@ -121,10 +122,17 @@ export class BridgeHost {
     const method = message.method
     const params = message.params === undefined || message.params === null ? {} : message.params
     if (id === null) {
-      // The one notification a frame sends: cancel {id}.
+      // The notifications a frame sends: cancel {id}, and problem {message, where}, a script error of
+      // its page for the extension's Problems list.
       if (method === 'cancel' && params && typeof params === 'object') {
         const target = (params as Params).id
         if (typeof target === 'string' || typeof target === 'number') this.calls.get(target)?.abort('cancelled')
+      }
+      if (method === 'problem' && params && typeof params === 'object' && this.problems < 10) {
+        this.problems++
+        const { message: said, where } = params as Params
+        const text = `${typeof where === 'string' && where ? `${where.slice(0, 200)}: ` : ''}${typeof said === 'string' ? said.slice(0, 300) : 'an error'}`
+        this.options.report('script', 'script', text)
       }
       return
     }

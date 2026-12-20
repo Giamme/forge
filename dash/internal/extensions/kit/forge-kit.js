@@ -124,11 +124,39 @@ function pump() {
   }
 }
 
+// A script error or a promise nobody caught goes to the app's Problems list for the extension (ten per
+// page at most), so its author, or their AI, sees it without the browser's console.
+const problems = []
+let toldProblems = 0
+
+function tellProblem(message, where) {
+  if (toldProblems >= 10) return
+  toldProblems++
+  problems.push({ message: String(message ?? 'an error').slice(0, 300), where: String(where ?? '').slice(0, 200) })
+  flushProblems()
+}
+
+function flushProblems() {
+  while (port && problems.length) port.postMessage({ jsonrpc: '2.0', method: 'problem', params: problems.shift() })
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : ''
+    tellProblem(event.message, file ? `${file}:${event.lineno}` : '')
+  })
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason
+    tellProblem(`a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}`, '')
+  })
+}
+
 const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
   pump()
+  flushProblems()
   return hello
 })
 

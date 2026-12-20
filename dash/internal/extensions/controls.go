@@ -34,10 +34,11 @@ func (m *Manager) AllowControl(key, kind string) (string, *CallError) {
 		return "", callError(KindPermission, `runs.control needs "runs": "control" and a controls list, which the extension does not ask for`)
 	}
 	if !ControlKind(kind) {
-		return "", callError(KindPermission, "%q is not a command an extension may ask for", clipText(kind, 64))
+		return "", callError(KindPermission, "%q is not a command an extension may ask for", clipText(kind, 64)).
+			at("/permissions/controls", "ask for one of "+strings.Join(ControlKinds, ", "))
 	}
 	if !slices.Contains(e.Manifest.Permissions.Controls, kind) {
-		return "", callError(KindPermission, "%s is not on the extension's controls list", kind)
+		return "", ControlOff(kind)
 	}
 	return e.ID, nil
 }
@@ -57,4 +58,11 @@ func (m *Manager) control(e Extension, c Call) (Answer, *CallError) {
 		return Answer{}, m.refuse(e, c.Method, err, Problem{File: ManifestName, Field: "/permissions/controls", Fix: "list the command in permissions.controls, with \"runs\": \"control\": one of " + strings.Join(ControlKinds, ", ")})
 	}
 	return Answer{Page: true}, nil
+}
+
+// ControlOff is the refusal of a run control the extension does not list; the check says the same of a
+// page that asks for one.
+func ControlOff(kind string) *CallError {
+	return callError(KindPermission, "%s is not on the extension's controls list", kind).
+		at("/permissions/controls", "list "+kind+" in permissions.controls, with \"runs\": \"control\"")
 }

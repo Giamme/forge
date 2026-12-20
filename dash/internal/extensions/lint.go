@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -25,6 +26,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 		line int
 	}
 	first := map[string]use{} // a method's or event's first use
+	var literal []Problem     // calls whose literal arguments the broker would refuse
 	names := usedNames()
 	files := 0
 	_ = fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
@@ -53,6 +55,9 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 		scanner.Buffer(make([]byte, 64<<10), 1<<20)
 		for line := 1; scanner.Scan(); line++ {
 			text := scanner.Text()
+			for _, err := range literalRefusals(m, text) {
+				literal = append(literal, Problem{File: name, Line: line, Problem: err.Message, Fix: err.fix})
+			}
 			for _, n := range names {
 				if _, seen := first[n.name]; !seen && n.pattern.MatchString(text) {
 					first[n.name] = use{name, line}
@@ -61,7 +66,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 		}
 		return nil
 	})
-	warnings := []Problem{}
+	warnings := append([]Problem{}, literal...)
 	used := map[string]bool{}
 	for _, n := range names {
 		at, ok := first[n.name]
@@ -79,6 +84,10 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 		warnings = append(warnings, Problem{File: at.file, Line: at.line,
 			Problem: fmt.Sprintf("it %s %s, which needs the %s permission the manifest does not ask for", kind, n.name, n.permission),
 			Fix:     grants[n.permission][1]})
+	}
+	// runs: "control" grants runs too: asking for controls alone uses it.
+	if used["control"] {
+		used["runs"] = true
 	}
 	// Actions use programs, triggers hear run events and secrets go to hosts, without a method call.
 	if len(m.Actions) > 0 {
@@ -154,4 +163,48 @@ func camelCase(s string) string {
 		}
 	}
 	return strings.Join(parts, "")
+}
+
+// A call written with literal arguments: forge.act('name', {field: …}), forge.runs.control({kind: '…'}),
+// forge.net.fetch({url: 'https://host/…', secret: '…'}). The words are the broker's own refusals.
+var (
+	literalAct     = regexp.MustCompile(`\bforge\.act\(\s*['"]([^'"]{1,128})['"]\s*(?:,\s*\{([^}]*)\})?`)
+	literalControl = regexp.MustCompile(`\bruns\.control\(\s*\{[^}]*\bkind\s*:\s*['"]([^'"]{1,64})['"]`)
+	literalFetch   = regexp.MustCompile(`\bnet\.fetch\(\s*\{([^}]*)\}`)
+	literalURL     = regexp.MustCompile(`\burl\s*:\s*['"\x60]https://([^/'"\x60:?#$]+)`)
+	literalSecret  = regexp.MustCompile(`\bsecret\s*:\s*['"]([^'"]{1,64})['"]`)
+	literalKey     = regexp.MustCompile(`(?:^|,)\s*['"]?([A-Za-z_][A-Za-z0-9_-]*)['"]?\s*:`)
+)
+
+// literalRefusals is what the broker would refuse in one line of a page or script.
+func literalRefusals(m *Manifest, text string) []*CallError {
+	var out []*CallError
+	for _, call := range literalAct.FindAllStringSubmatch(text, -1) {
+		a, ok := m.Actions[call[1]]
+		if !ok {
+			out = append(out, NoAction(call[1]))
+			continue
+		}
+		for _, key := range literalKey.FindAllStringSubmatch(call[2], -1) {
+			if _, declared := a.Fields[key[1]]; !declared {
+				out = append(out, NoField(call[1], key[1]))
+			}
+		}
+	}
+	for _, call := range literalControl.FindAllStringSubmatch(text, -1) {
+		if ControlKind(call[1]) && !slices.Contains(m.Permissions.Controls, call[1]) {
+			out = append(out, ControlOff(call[1]))
+		}
+	}
+	for _, call := range literalFetch.FindAllStringSubmatch(text, -1) {
+		if u := literalURL.FindStringSubmatch(call[1]); u != nil && !slices.Contains(m.Permissions.Hosts, strings.ToLower(u[1])) {
+			out = append(out, HostOff(u[1]))
+		}
+		if s := literalSecret.FindStringSubmatch(call[1]); s != nil {
+			if _, ok := m.Secrets[s[1]]; !ok {
+				out = append(out, NoSecret(s[1]))
+			}
+		}
+	}
+	return out
 }

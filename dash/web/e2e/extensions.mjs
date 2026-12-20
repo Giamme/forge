@@ -116,7 +116,7 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(30_000)
   const errors = []
-  page.on('pageerror', (error) => errors.push(`page error: ${error}`))
+  page.on('pageerror', (error) => String(error).includes('a live check sees this') || errors.push(`page error: ${error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -663,6 +663,34 @@ try {
     if (!reloaded || !(await devSaid(2))) fail(`a save did not reload the panel (ext dev said: ${devOut})`)
     else step('a save reloads its panel')
     if (shots) await page.screenshot({ path: join(shots, 'ext-dev.png') })
+
+    // A script error of its page lands in its Problems; ext check --live loads its panels again, hidden,
+    // and reports the error it met there (exit 5).
+    const thrown = 'e2e: a live check sees this'
+    const main = join(draft, 'main.js')
+    writeFileSync(main, `${readFileSync(main, 'utf8')}\nsetTimeout(() => { throw new Error('${thrown}') })\n`)
+    const metError = async () => {
+      const got = await app('GET', '/app/extensions')
+      return got.body?.extensions?.find((e) => e.key === `dev:${draft}`)?.runtime?.find((p) => p.method === 'script' && p.problem.includes(thrown))
+    }
+    const seenAt = await (async () => {
+      for (let i = 0; i < 100; i++) {
+        const p = await metError()
+        if (p) return p.at
+        await new Promise((done) => setTimeout(done, 150))
+      }
+      return 0
+    })()
+    if (!seenAt) fail('a script error of the page is not among its problems')
+    else step('a script error of its page is among its problems')
+    const live = spawn(bin, ['ext', 'check', '--live', '--json', draft], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let liveOut = ''
+    live.stdout.on('data', (chunk) => (liveOut += chunk))
+    const liveCode = await new Promise((done) => live.once('exit', done))
+    const liveResult = Object.values(JSON.parse(liveOut || '{}'))[0] ?? {}
+    const liveSaw = (liveResult.live ?? []).find((p) => p.method === 'script' && p.problem.includes(thrown))
+    if (liveCode !== 5 || !liveSaw || liveSaw.at <= seenAt || !liveSaw.fix) fail(`ext check --live: ${liveCode} ${liveOut}`)
+    else step('ext check --live loads its panels in the app and reports the error they met (exit 5)')
   } finally {
     dev.kill('SIGINT')
     await new Promise((done) => (dev.exitCode !== null ? done() : dev.once('exit', done)))

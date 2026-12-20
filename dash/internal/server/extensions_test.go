@@ -98,6 +98,19 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/enable", `{"key": "user:hello"}`); status != 200 {
 		t.Fatalf("enable: %d", status)
 	}
+	// A probe needs an extension that is on and has panels; pages start from the snapshot {last: 0}.
+	if status := post("/app/extensions/probe", `{"key": "user:hello"}`); status != 409 {
+		t.Fatalf("probed one with no panel: %d", status)
+	}
+	if status := post("/app/extensions/probe", `{}`); status != 400 {
+		t.Fatalf("probed nothing: %d", status)
+	}
+	f.hub.mu.Lock()
+	snapshot := string(f.hub.retained[ProbeTopic])
+	f.hub.mu.Unlock()
+	if snapshot != `{"last":0}` {
+		t.Fatalf("the probes' snapshot: %q", snapshot)
+	}
 	if status := post("/app/extensions/settings", `{"key": "user:hello", "values": {"x": 1}}`); status != 400 {
 		t.Fatalf("a setting it does not have: %d", status)
 	}

@@ -242,9 +242,9 @@ func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch sent.Kind {
-	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission:
+	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript:
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid or permission"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission or script"})
 		return
 	}
 	if !s.opts.Extensions.Report(sent.Key, sent.Method, sent.Kind, sent.Problem) {
@@ -288,4 +288,37 @@ func (s *Server) extensionSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"key": e.Key, "secrets_set": e.SecretsSet})
+}
+
+// ProbeTopic carries probes: {last, key, seconds}. Each open page loads every panel of the extension
+// with key in hidden frames for that long, so their script errors and refusals reach its Problems list
+// (forge dash ext check --live).
+const ProbeTopic = "extensions-probe"
+
+// ProbeSeconds is how long a probe keeps the panels loaded.
+const ProbeSeconds = 6
+
+// probeExtension asks the open pages to load an extension's panels: {key}. It answers how many pages
+// were asked; with none, nothing loads them.
+func (s *Server) probeExtension(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Key string `json:"key"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key}"})
+		return
+	}
+	if e, ok := s.opts.Extensions.Live(sent.Key); !ok || len(e.Manifest.Panels) == 0 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "not on", "detail": "the extension is not on, or has no panel: accept its card first"})
+		return
+	}
+	pages := 0
+	if s.opts.Hub != nil {
+		pages = s.opts.Hub.Subscribed()[ProbeTopic]
+		last := s.probes.Add(1)
+		s.opts.Hub.PublishStream(ProbeTopic, map[string]int64{"last": last},
+			map[string]any{"last": last, "key": sent.Key, "seconds": ProbeSeconds})
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"pages": pages, "seconds": ProbeSeconds})
 }

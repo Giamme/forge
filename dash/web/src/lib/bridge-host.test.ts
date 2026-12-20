@@ -109,6 +109,17 @@ describe('the bridge host', () => {
     expect(t.replies).toHaveLength(2)
   })
 
+  it('reports a script error of the page, ten at most, and answers nothing', async () => {
+    const t = setup()
+    t.send({ jsonrpc: '2.0', method: 'problem', params: { message: 'x is not defined', where: 'main.js:4' } })
+    for (let i = 0; i < 12; i++) t.send({ jsonrpc: '2.0', method: 'problem', params: { message: `boom ${i}` } })
+    await vi.waitFor(() => expect(t.report).toHaveBeenCalledTimes(10))
+    expect(t.report).toHaveBeenNthCalledWith(1, 'script', 'script', 'main.js:4: x is not defined')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(t.report).toHaveBeenCalledTimes(10)
+    expect(t.replies).toHaveLength(0)
+  })
+
   it('opens links and copies only after a click in the frame', async () => {
     let active = false
     const t = setup({ activated: () => active }, { 'ui.copy': () => ({}) })

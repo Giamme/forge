@@ -155,10 +155,10 @@ func (m *Manager) PrepareFetch(e Extension, raw json.RawMessage) (Fetch, *CallEr
 	if p.Secret != "" {
 		s, ok := e.Manifest.Secrets[p.Secret]
 		if !ok {
-			return Fetch{}, callError(KindInvalid, "there is no secret %q in the manifest", clipText(p.Secret, 64))
+			return Fetch{}, NoSecret(p.Secret)
 		}
 		if !slices.Contains(s.Hosts, u.Hostname()) {
-			return Fetch{}, callError(KindPermission, "the secret %s goes only to %s", p.Secret, strings.Join(s.Hosts, ", "))
+			return Fetch{}, callError(KindPermission, "the secret %s goes only to %s", p.Secret, strings.Join(s.Hosts, ", ")).at(pointer("/secrets", p.Secret)+"/hosts", "send it to one of its hosts, or list this host in its hosts")
 		}
 		secret = s
 	}
@@ -167,9 +167,9 @@ func (m *Manager) PrepareFetch(e Extension, raw json.RawMessage) (Fetch, *CallEr
 		case !headerName(name):
 			return Fetch{}, callError(KindInvalid, "%q is not a header name", clipText(name, 64))
 		case ForbiddenHeader(name):
-			return Fetch{}, callError(KindPermission, "the app sets the header %s itself, or never", name)
+			return Fetch{}, callError(KindPermission, "the app sets the header %s itself, or never", name).at("", "leave the header out")
 		case secret.Header != "" && strings.EqualFold(name, secret.Header):
-			return Fetch{}, callError(KindInvalid, "the secret %s fills the header %s", p.Secret, secret.Header)
+			return Fetch{}, callError(KindInvalid, "the secret %s fills the header %s", p.Secret, secret.Header).at("", "leave that header out: the app fills it with the secret")
 		case len(value) > 8<<10 || strings.ContainsAny(value, "\r\n\x00"):
 			return Fetch{}, callError(KindInvalid, "the header %s holds one line of 8 KB at most", name)
 		}
@@ -177,7 +177,7 @@ func (m *Manager) PrepareFetch(e Extension, raw json.RawMessage) (Fetch, *CallEr
 	}
 	if p.Body != nil {
 		if !f.Changes {
-			return Fetch{}, callError(KindInvalid, "a %s request has no body", f.Method)
+			return Fetch{}, callError(KindInvalid, "a %s request has no body", f.Method).at("", "send the body with POST, PUT or PATCH, or leave it out")
 		}
 		if len(*p.Body) > MaxFetchSend {
 			return Fetch{}, callError(KindTooLarge, "a request's body is %d KB at most", MaxFetchSend>>10)
@@ -207,17 +207,17 @@ func (m *Manager) listedURL(e Extension, raw string) (*url.URL, *CallError) {
 		return nil, callError(KindInvalid, "url is an address: https://host/path")
 	}
 	if u.Scheme != "https" {
-		return nil, callError(KindPermission, "an extension reaches the network over https only")
+		return nil, callError(KindPermission, "an extension reaches the network over https only").at("", "use an https address")
 	}
 	if u.User != nil {
 		return nil, callError(KindInvalid, "url has no user name or password: a secret goes in a header")
 	}
 	if port := u.Port(); port != "" && port != "443" {
-		return nil, callError(KindPermission, "an extension reaches the default port only, not %s", port)
+		return nil, callError(KindPermission, "an extension reaches the default port only, not %s", port).at("", "use the host's https address on port 443")
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if !slices.Contains(e.Manifest.Permissions.Hosts, host) {
-		return nil, callError(KindPermission, "%s is not one of the hosts the extension lists", clipText(host, 253))
+		return nil, HostOff(host)
 	}
 	u.Host = host
 	u.Fragment = ""
@@ -529,4 +529,17 @@ func (m *Manager) SetSecret(key, project, name, value string) (Extension, error)
 	m.mu.Unlock()
 	m.publish()
 	return e, nil
+}
+
+// HostOff is the refusal of a request to a host the manifest does not list; the check says the same of
+// a page that fetches one.
+func HostOff(host string) *CallError {
+	return callError(KindPermission, "%s is not one of the hosts the extension lists", clipText(host, 253)).
+		at("/permissions/hosts", "list the host in permissions.hosts, or reach one it lists")
+}
+
+// NoSecret is the refusal of a request with a secret the manifest does not declare.
+func NoSecret(name string) *CallError {
+	return callError(KindInvalid, "there is no secret %q in the manifest", clipText(name, 64)).
+		at("/secrets", "declare the secret in the manifest's secrets, with its header and hosts")
 }

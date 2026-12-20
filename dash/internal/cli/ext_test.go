@@ -63,6 +63,10 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code, out, _ := runCLI("ext", "check", made.Dir); code != 0 || !strings.Contains(out, `an extension the app takes (github-viewer, "GitHub viewer")`) {
 		t.Fatalf("check: %d %q", code, out)
 	}
+	// --live with no app running says why it saw nothing, and is not a pass.
+	if code, out, _ := runCLI("ext", "check", "--live", made.Dir); code != launcher.ExitState || !strings.Contains(out, "in the app: the app is not running") {
+		t.Fatalf("check --live without the app: %d %q", code, out)
+	}
 	if code, _, errOut := runCLI("ext", "new", "GitHub viewer", "--in", work); code != launcher.ExitState || !strings.Contains(errOut, "not empty") {
 		t.Fatalf("new over it: %d %q", code, errOut)
 	}

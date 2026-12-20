@@ -46,6 +46,8 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["project"] = true
 	case "add":
 		booleans["replace"] = true
+	case "check":
+		booleans["live"] = true
 	}
 	flags, positional, err := options(args[1:], takes, booleans)
 	if err != nil {
@@ -84,7 +86,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if len(positional) == 0 {
 			return usageError(stderr, "ext check needs a folder")
 		}
-		return c.check(positional)
+		return c.check(ctx, positional, flags["live"] == "true")
 	case "add":
 		if !want(1, "one folder") {
 			return launcher.ExitUsage
@@ -236,6 +238,10 @@ type checked struct {
 	Dir      string               `json:"dir"`
 	Problems []extensions.Problem `json:"problems"`
 	Warnings []extensions.Problem `json:"warnings"`
+	// Live, with --live: what its panels met in the running app (script errors, refusals), and why
+	// nothing could be seen when that is so.
+	Live     []extensions.Problem `json:"live,omitempty"`
+	LiveNote string               `json:"live_note,omitempty"`
 }
 
 // checkFolder checks the extension in path: its folder, or its forge-extension.json.
@@ -265,13 +271,20 @@ func checkFolder(path string) checked {
 	return r
 }
 
-func (c *extCmd) check(paths []string) int {
+func (c *extCmd) check(ctx context.Context, paths []string, live bool) int {
 	code := launcher.ExitOK
 	results := map[string]checked{}
 	for _, path := range paths {
 		r := checkFolder(path)
+		if live && r.OK {
+			r.Live, r.LiveNote = liveProblems(ctx, r.Dir)
+			r.OK = len(r.Live) == 0
+		}
 		if !r.OK {
 			code = ExitProblems
+		} else if r.LiveNote != "" && code == launcher.ExitOK {
+			// Asked to look in the app and could not: not a pass.
+			code = launcher.ExitState
 		}
 		results[path] = r
 		if !c.json {
@@ -296,6 +309,81 @@ func (c *extCmd) report(out io.Writer, path string, r checked) {
 	for _, w := range r.Warnings {
 		fmt.Fprintf(out, "  warning: %s\n", w)
 	}
+	for _, p := range r.Live {
+		fmt.Fprintf(out, "  in the app: %s\n", p)
+	}
+	if r.LiveNote != "" {
+		fmt.Fprintf(out, "  in the app: %s\n", r.LiveNote)
+	}
+}
+
+// liveProblems loads the panels of the extension in dir in the running app (a probe: each open page
+// loads them hidden for a few seconds), and answers what they met there: script errors and refusals,
+// as the Extensions panel lists them. The note says why nothing could be seen.
+func liveProblems(ctx context.Context, dir string) ([]extensions.Problem, string) {
+	app := running()
+	if app == nil {
+		return nil, "the app is not running: start it with forge dash, then check again with --live"
+	}
+	list, err := installed("")
+	if err != nil {
+		return nil, err.Error()
+	}
+	var found *extensions.Extension
+	for i, e := range list.Extensions {
+		if e.Dir != "" && sameFolder(e.Dir, dir) {
+			found = &list.Extensions[i]
+			break
+		}
+	}
+	if found == nil {
+		return nil, "the app has no extension from this folder: forge dash ext dev " + dir + " shows it there"
+	}
+	if found.State != extensions.StateOn {
+		return nil, fmt.Sprintf("it is %s in the app: accept its card in the Extensions panel, then check again", found.State)
+	}
+	started := time.Now().UnixMilli()
+	var probed struct {
+		Pages   int `json:"pages"`
+		Seconds int `json:"seconds"`
+	}
+	status, err := launcher.Request(app, http.MethodPost, "/app/extensions/probe", map[string]string{"key": found.Key}, &probed)
+	if err != nil || status != http.StatusOK {
+		return nil, fmt.Sprintf("the app did not load its panels (%d %v)", status, err)
+	}
+	if probed.Pages == 0 {
+		return nil, "no page of the app is open, so nothing loaded its panels: open the app, then check again"
+	}
+	select {
+	case <-ctx.Done():
+		return nil, "stopped"
+	case <-time.After(time.Duration(probed.Seconds)*time.Second + 500*time.Millisecond):
+	}
+	list, err = installed("")
+	if err != nil {
+		return nil, err.Error()
+	}
+	var met []extensions.Problem
+	for _, e := range list.Extensions {
+		if e.Key != found.Key {
+			continue
+		}
+		for _, p := range e.Runtime {
+			if p.At >= started {
+				met = append(met, p)
+			}
+		}
+	}
+	return met, ""
+}
+
+func sameFolder(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return os.SameFile(ia, ib)
 }
 
 // repoName looks like owner/repo[@ref], which add takes once installing from a repository is there.

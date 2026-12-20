@@ -9,7 +9,7 @@
 // the workbench's methods (extension-methods.ts) do the rest. Theme, visibility, settings, project and
 // selection changes go to the frame as events. An extension's background page (BackgroundFrames) is the
 // same, hidden, with no panel.
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { FRAME_SANDBOX, helloFor, readyNonce } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
@@ -32,14 +32,17 @@ const RUN_EVENTS_TOPIC = 'run-events'
 // The frames open now, per extension: its status item goes when the last one closes.
 const openFrames = new Map<string, number>()
 
-// The page's own refusals are reported once in a while, not at every call of a frame that loops.
+// The page's own refusals are reported once in a while, not at every call of a frame that loops. A
+// script error goes each time: each is its own, and a page tells ten at most (BridgeHost).
 const reported = new Map<string, number>()
 
-function report(key: string, method: string, kind: ErrorKind, problem: string) {
-  const at = `${key} ${method} ${kind}`
-  const now = Date.now()
-  if ((reported.get(at) ?? 0) > now - 5000) return
-  reported.set(at, now)
+function report(key: string, method: string, kind: ErrorKind | 'script', problem: string) {
+  if (kind !== 'script') {
+    const at = `${key} ${method} ${kind}`
+    const now = Date.now()
+    if ((reported.get(at) ?? 0) > now - 5000) return
+    reported.set(at, now)
+  }
   void fetch('/app/extensions/report', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -355,8 +358,10 @@ const never = () => false
 
 // BackgroundFrame is an extension's one hidden page (manifest background): it watches and tells, through
 // the same bridge as a panel's page, with no panel and no panel state. It runs while the extension is on.
-function BackgroundFrame({ entry }: { entry: Extension }) {
-  const src = `${entry.frame}${entry.manifest?.background ?? ''}`
+// A probe (forge dash ext check --live) loads each panel's page the same way, hidden, with its panel's
+// name, for a few seconds.
+function BackgroundFrame({ entry, page, panel = BACKGROUND }: { entry: Extension; page?: string; panel?: string }) {
+  const src = `${entry.frame}${page ?? entry.manifest?.background ?? ''}`
   const { frame, frameNow, reload } = useFrameElement(src)
   const data = useForgeData()
   const store = useCommands()
@@ -368,7 +373,7 @@ function BackgroundFrame({ entry }: { entry: Extension }) {
     () => ({
       key,
       id: entry.id,
-      panel: BACKGROUND,
+      panel,
       extension: () => latest.current.entry,
       data,
       store,
@@ -378,7 +383,7 @@ function BackgroundFrame({ entry }: { entry: Extension }) {
       projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       onProject,
     }),
-    [key, entry.id, data, store, prefs, latest, onProject, frameNow],
+    [key, entry.id, panel, data, store, prefs, latest, onProject, frameNow],
   )
   const { connection, listen } = useHello(frameNow, key, env, latest, never, 'background')
   useFrameEvents(connection, entry, reload)
@@ -386,9 +391,9 @@ function BackgroundFrame({ entry }: { entry: Extension }) {
   return (
     <iframe
       ref={frame}
-      data-slot="extension-background"
+      data-slot={panel === BACKGROUND ? 'extension-background' : 'extension-probe'}
       data-extension={entry.id}
-      title={`${entry.name}, background`}
+      title={panel === BACKGROUND ? `${entry.name}, background` : `${entry.name}, ${panel} (a check)`}
       src={src}
       sandbox={FRAME_SANDBOX}
       allow=""
@@ -409,6 +414,46 @@ export function BackgroundFrames() {
     <div hidden data-slot="extension-backgrounds">
       {pages.map((e) => (
         <BackgroundFrame key={e.key} entry={e} />
+      ))}
+    </div>
+  )
+}
+
+const PROBE_TOPIC = 'extensions-probe'
+
+// ProbeFrames loads every panel of an extension in hidden frames when forge dash ext check --live asks
+// (POST /app/extensions/probe), for the seconds it names: the pages' script errors and refusals reach
+// the extension's Problems list, which the command then reads.
+export function ProbeFrames() {
+  const socket = useSocket()
+  const list = useExtensions()
+  const [probe, setProbe] = useState<{ key: string; at: number } | null>(null)
+  useEffect(() => {
+    let seen: number | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = socket.subscribe(PROBE_TOPIC, (message) => {
+      const { last, key, seconds } = (message ?? {}) as { last?: number; key?: unknown; seconds?: unknown }
+      if (seen === null || typeof key !== 'string') {
+        if (typeof last === 'number') seen = last
+        return
+      }
+      if (typeof last !== 'number' || last <= seen) return
+      seen = last
+      setProbe({ key, at: last })
+      clearTimeout(timer)
+      timer = setTimeout(() => setProbe(null), Math.min(30, typeof seconds === 'number' ? seconds : 6) * 1000)
+    })
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [socket])
+  const entry = probe ? (list?.extensions ?? []).find((e) => e.key === probe.key && e.state === 'on' && e.frame) : undefined
+  if (!probe || !entry) return null
+  return (
+    <div hidden data-slot="extension-probes">
+      {(entry.manifest?.panels ?? []).map((p) => (
+        <BackgroundFrame key={`${probe.at}:${p.id}`} entry={entry} page={p.page} panel={p.id} />
       ))}
     </div>
   )
