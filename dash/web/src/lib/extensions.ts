@@ -93,6 +93,7 @@ export interface Asks {
   actions?: Record<string, ManifestAction> | null
   secrets?: Record<string, ManifestSecret> | null
   on?: ManifestTrigger[] | null
+  paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
 }
 
 export interface Manifest {
@@ -134,6 +135,7 @@ export interface Extension {
   settings?: Record<string, unknown> // its settings in effect, while it is on
   runtime?: ExtensionProblem[] // the calls the broker refused, newest first
   programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
+  unsure?: string[] // programs whose commands the app does not know, so it cannot tell which actions change something
 }
 
 export interface ExtensionList {

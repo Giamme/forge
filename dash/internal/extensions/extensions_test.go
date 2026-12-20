@@ -179,6 +179,15 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		}, "/settings/state/options", "needs its options", ""},
 		{"wrong type", func(m map[string]any) { m["panels"] = "prs" }, "/panels", "must be a list, not text", ""},
 		{"timeout too long", func(m map[string]any) { action(m, "comment")["timeout"] = 9999 }, "/actions/comment/timeout", "above 600", ""},
+		{"a mislabelled read", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "merge", "{number}"} }, "/actions/pr-view/run",
+			`pr-view runs "gh pr merge", which changes something`, `"changes": true`},
+		{"a field picks the verb", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "{number}"} }, "/actions/pr-view/run",
+			"a field picks what gh does", "one action per command"},
+		{"a token printed", func(m map[string]any) {
+			action(m, "comment")["run"] = []any{"gh", "auth", "token"}
+			action(m, "comment")["fields"] = map[string]any{}
+			delete(action(m, "comment"), "stdin")
+		}, "/actions/comment/run", `runs "gh auth token", which prints a sign-in token`, ""},
 		{"duplicate program", func(m map[string]any) { m["permissions"].(map[string]any)["programs"] = []any{"gh", "gh"} }, "/permissions/programs", "are the same", ""},
 	}
 	for _, c := range cases {

@@ -82,7 +82,7 @@
           },
           "stdin": { "description": "A field piped in as text, 64 KB at most.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
           "cwd": { "enum": ["project", "none"] },
-          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it.", "type": "boolean" },
+          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
           "destructive": { "type": "boolean" },
           "timeout": { "description": "Seconds.", "type": "integer", "minimum": 1, "maximum": 600 }
         }

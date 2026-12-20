@@ -98,6 +98,16 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Problem: fmt.Sprintf("it asks for %s, and no page or script seems to use it", permission),
 			Fix:     "remove it, so the consent card does not ask for it for nothing"})
 	}
+	// The app knows the commands of git, gh and glab; for any other program it takes the manifest's
+	// word on which actions change something, and its card says so.
+	for i, p := range m.Permissions.Programs {
+		if KnowsVerbs(p) || refused(p) {
+			continue
+		}
+		warnings = append(warnings, Problem{File: ManifestName, Field: pointer("/permissions/programs", i),
+			Problem: fmt.Sprintf("the app does not know %s's commands, so it cannot tell which actions change something", p),
+			Fix:     `mark each action that changes something with "changes": true; the consent card tells the user the app cannot check it`})
+	}
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
 }

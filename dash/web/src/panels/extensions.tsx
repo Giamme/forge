@@ -175,7 +175,7 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
       </header>
 
       {e.state === 'consent' && (
-        <Card title={`${e.name} asks to`} lines={cardLines(e.asks, e.programs)} empty="It asks for nothing: it shows its panels and nothing else.">
+        <Card title={`${e.name} asks to`} lines={cardLines(e.asks, e.programs, e.unsure)} empty="It asks for nothing: it shows its panels and nothing else.">
           <p className="m-0 text-body text-muted-foreground">Nothing of it runs until you allow it. You can turn it off or remove it at any time.</p>
           <div>
             <Button disabled={busy || !!off} title={off} onClick={() => run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })}>
@@ -185,7 +185,7 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
         </Card>
       )}
       {e.state === 'changed' && (
-        <Card title={`${e.name} now asks for something else`} lines={cardDiff(e.allowed, e.asks, e.programs)}>
+        <Card title={`${e.name} now asks for something else`} lines={cardDiff(e.allowed, e.asks, e.programs, e.unsure)}>
           <p className="m-0 text-body text-muted-foreground">It stays off until you allow the change.</p>
           <div>
             <Button disabled={busy || !!off} title={off} onClick={() => run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })}>
@@ -212,7 +212,7 @@ function Detail({ extension: e, readOnly, project }: { extension: Extension; rea
           {e.files_changed && <p className="m-0 text-body text-muted-foreground">Its files changed since you allowed it; what it asks for is the same.</p>}
           <details>
             <summary className="cursor-pointer label-small text-muted-foreground">What you allowed</summary>
-            <Lines lines={cardLines(e.asks, e.programs)} empty="Nothing: it shows its panels and nothing else." />
+            <Lines lines={cardLines(e.asks, e.programs, e.unsure)} empty="Nothing: it shows its panels and nothing else." />
           </details>
         </div>
       )}

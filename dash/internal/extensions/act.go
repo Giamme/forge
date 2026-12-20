@@ -131,6 +131,14 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 	if err != nil {
 		return Act{}, callError(KindUnavailable, "%s is not installed here: the app finds no %s on PATH", program, program)
 	}
+	if abs, err := filepath.Abs(full); err == nil {
+		full = abs
+	}
+	if allowed := e.Programs[program]; full != allowed {
+		// PATH finds another program than the one on the card the user accepted: the next look at
+		// the extensions turns it off and shows the card again.
+		return Act{}, callError(KindPermission, "%s is now %s, not %s that was allowed: accept the extension's card again", program, full, allowed)
+	}
 	args := make([]string, 0, len(a.Run)-1)
 	for j, arg := range a.Run[1:] {
 		if whole := placeholder.FindStringSubmatch(arg); whole != nil && whole[0] == arg {

@@ -50,8 +50,11 @@ export function commandLine(action: ManifestAction, programs?: Record<string, st
   return action.stdin ? `${line} < {${action.stdin}}` : line
 }
 
-// cardLines is what an extension asks for, one line per thing the user allows.
-export function cardLines(asks: Asks | undefined, programs?: Record<string, string>): CardLine[] {
+// cardLines is what an extension asks for, one line per thing the user allows. A program's full path is
+// the one the card was made with (asks.paths), else programs. For a program in unsure the app does not
+// know its commands, so the card says it cannot tell which of the actions change something.
+export function cardLines(asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = []): CardLine[] {
+  programs = asks?.paths ?? programs
   const lines: CardLine[] = []
   const p = asks?.permissions ?? {}
   if (p.runs === 'control') {
@@ -66,12 +69,11 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   if (p.terminal) lines.push({ key: 'terminal', kind: 'terminal', text: 'Open terminals in the app' })
   for (const program of p.programs ?? []) {
     const full = programs?.[program]
-    lines.push({
-      key: `program:${program}`,
-      kind: 'program',
-      text: full === '' ? `Run ${program}, which is not on PATH here` : `Run ${program}, only as its actions below say`,
-      code: full || program,
-    })
+    let text = full === '' ? `Run ${program}, which is not on PATH here` : `Run ${program}, only as its actions below say`
+    if (unsure.includes(program)) {
+      text += `. The app does not know ${program}’s commands, so it cannot tell which of them change something: it asks you first only for the ones the extension marks`
+    }
+    lines.push({ key: `program:${program}:${full ?? ''}`, kind: 'program', text, code: full || program })
   }
   for (const host of p.hosts ?? []) lines.push({ key: `host:${host}`, kind: 'host', text: `Reach ${host} over https`, code: `https://${host}` })
   for (const folder of p.folders ?? []) lines.push({ key: `folder:${folder}`, kind: 'folder', text: `Read and write ${folder} in the picked project`, code: folder })
@@ -97,9 +99,9 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
 
 // cardDiff is the card of an extension that asks for something else than what was allowed: every line
 // it asks for now, the new ones marked, and what it no longer asks for at the end.
-export function cardDiff(allowed: Asks | undefined, asks: Asks | undefined, programs?: Record<string, string>): CardLine[] {
-  const before = cardLines(allowed, programs)
-  const now = cardLines(asks, programs)
+export function cardDiff(allowed: Asks | undefined, asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = []): CardLine[] {
+  const before = cardLines(allowed, programs, unsure)
+  const now = cardLines(asks, programs, unsure)
   const had = new Set(before.map((l) => `${l.key}\n${l.text}`))
   const has = new Set(now.map((l) => `${l.key}\n${l.text}`))
   return [

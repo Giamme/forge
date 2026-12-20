@@ -115,8 +115,12 @@ type Extension struct {
 	Settings map[string]any `json:"settings,omitempty"`
 	Runtime  []Problem      `json:"runtime,omitempty"`
 	// Programs are the programs it may run, each with the full path PATH gives it now ("" when PATH
-	// has none): the consent card shows the path, so the user sees which program is meant.
+	// has none): the consent card shows the path, so the user sees which program is meant, and the
+	// path is part of what the user allows.
 	Programs map[string]string `json:"programs,omitempty"`
+	// Unsure are the programs whose commands the app does not know, so it cannot tell which of the
+	// extension's actions change something: it asks first only for those the extension marks.
+	Unsure []string `json:"unsure,omitempty"`
 
 	fsys fs.FS
 }
@@ -592,12 +596,21 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	}
 	if manifest != nil {
 		e.ID, e.Name, e.About, e.Version = manifest.ID, manifest.Name, manifest.About, manifest.Release
+		// The programs' full paths are part of what the user allows: a program PATH finds elsewhere
+		// later is another program, and the card is shown again.
+		e.Programs = programPaths(manifest.Permissions.Programs)
 		asks, _ := json.Marshal(struct {
 			Permissions Permissions       `json:"permissions"`
 			Actions     map[string]Action `json:"actions"`
 			Secrets     map[string]Secret `json:"secrets"`
 			On          []Trigger         `json:"on"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On})
+			Paths       map[string]string `json:"paths,omitempty"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs})
+		for _, p := range manifest.Permissions.Programs {
+			if !KnowsVerbs(p) && !refused(p) {
+				e.Unsure = append(e.Unsure, p)
+			}
+		}
 		sum := sha256.Sum256(asks)
 		e.Asks, e.Digest = asks, hex.EncodeToString(sum[:])
 		if len(e.Problems) == 0 {
@@ -625,9 +638,6 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
 	e.Runtime = m.runtimeOf(key)
-	if e.Manifest != nil {
-		e.Programs = programPaths(e.Manifest.Permissions.Programs)
-	}
 	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
 	}

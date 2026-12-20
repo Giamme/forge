@@ -314,3 +314,37 @@ func TestOnlyTheAppsOwnSettingsAreLeftOut(t *testing.T) {
 		t.Fatalf("%s", got)
 	}
 }
+
+func TestAProgramPATHFindsElsewhereIsAskedForAgain(t *testing.T) {
+	toolPath(t)
+	l := newLab(t, nil)
+	e := l.on("acting", acting, "index.html")
+	if want := filepath.Join(toolOnce.dir, tool); !strings.HasPrefix(e.Programs[tool], want) {
+		t.Fatalf("the card shows %q, not %s", e.Programs[tool], want)
+	}
+	if strings.Join(e.Unsure, ",") != tool {
+		t.Fatalf("the app does not know forge-test-tool's commands: unsure %v", e.Unsure)
+	}
+	if _, err := l.act(e.Key, `{"name": "fail"}`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another forge-test-tool comes first on PATH: it is not the program the user allowed.
+	other := t.TempDir()
+	name := filepath.Base(e.Programs[tool])
+	data, err := os.ReadFile(e.Programs[tool])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, name), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", other+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, err := l.act(e.Key, `{"name": "fail"}`); err == nil || err.Kind != KindPermission || !strings.Contains(err.Message, "accept the extension's card again") {
+		t.Fatalf("another program ran: %v", err)
+	}
+	again := l.one(e.Key, l.project)
+	if again.State != StateChanged || !strings.Contains(string(again.Allowed), toolOnce.dir) || !strings.Contains(string(again.Asks), other) {
+		t.Fatalf("state %s, allowed %s, asks %s", again.State, again.Allowed, again.Asks)
+	}
+}

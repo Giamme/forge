@@ -62,6 +62,26 @@ describe('the consent card', () => {
     ])
   })
 
+  it('shows a program PATH now finds elsewhere as a new line, with its actions', () => {
+    const allowed: Asks = { permissions: { programs: ['gh'] }, actions: { view: asks.actions!.view }, paths: { gh: '/usr/bin/gh' } }
+    const now: Asks = { ...allowed, paths: { gh: '/home/me/bin/gh' } }
+    const lines = cardDiff(allowed, now, { gh: '/home/me/bin/gh' })
+    expect(lines.map((l) => [l.change ?? '', l.code])).toEqual([
+      ['new', '/home/me/bin/gh'],
+      ['new', '/home/me/bin/gh pr view {number} --json title'],
+      ['gone', '/usr/bin/gh'],
+      ['gone', '/usr/bin/gh pr view {number} --json title'],
+    ])
+  })
+
+  it('says when the app cannot tell which actions of a program change something', () => {
+    const lines = cardLines({ permissions: { programs: ['gh', 'jq'] }, paths: { gh: '/usr/bin/gh', jq: '/usr/bin/jq' } }, undefined, ['jq'])
+    expect(lines.map((l) => l.text)).toEqual([
+      'Run gh, only as its actions below say',
+      'Run jq, only as its actions below say. The app does not know jq’s commands, so it cannot tell which of them change something: it asks you first only for the ones the extension marks',
+    ])
+  })
+
   it('writes an argument a shell would split in quotes', () => {
     expect(commandLine({ title: 't', run: ['git', 'log', '--format=%h %s', ''] })).toBe("git log '--format=%h %s' ''")
   })

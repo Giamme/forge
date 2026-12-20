@@ -379,6 +379,9 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 					"write this argument out in full: no field after -c, in --exec, --upload-pack or --receive-pack, nor in an alias")
 			}
 		}
+		if problem, fix := verbProblem(name, a); problem != "" {
+			add(at+"/run", problem, fix)
+		}
 		used := map[string]bool{}
 		for j, arg := range a.Run {
 			for _, match := range placeholder.FindAllStringSubmatch(arg, -1) {
