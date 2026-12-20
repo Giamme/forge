@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tagger</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <fd-toolbar aria-label="Recent commits">
+      <fd-plate>Recent commits</fd-plate>
+      <span class="fd-spacer"></span>
+      <fd-button id="again" size="small">Read again</fd-button>
+    </fd-toolbar>
+    <fd-list id="commits" label="The project's recent commits"></fd-list>
+    <fd-empty id="none" heading="No project picked" description="Pick a project in the Projects panel." hidden></fd-empty>
+
+    <form id="form">
+      <fd-field label="Version" help="Like v1.2.0. The app shows the exact git command and asks before it runs.">
+        <input id="name" name="name" autocomplete="off" spellcheck="false" />
+      </fd-field>
+      <fd-toolbar aria-label="Tag">
+        <span class="fd-spacer"></span>
+        <fd-button id="tag" variant="primary" disabled>Tag the picked commit…</fd-button>
+      </fd-toolbar>
+    </form>
+
+    <fd-toolbar aria-label="Tags">
+      <fd-plate>Tags</fd-plate>
+    </fd-toolbar>
+    <fd-log id="tags" aria-label="The project's tags, the newest first"></fd-log>
+  </body>
+</html>

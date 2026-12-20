@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -255,5 +256,35 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	}
 	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK {
 		t.Fatalf("dev printed %q", out.String())
+	}
+}
+
+// The forge-extension skill's worked examples pass the check with no problem and no warning, and the
+// skill names only verbs that exist.
+func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
+	sandbox(t)
+	skill := filepath.Join("..", "..", "skills", "forge-extension")
+	examples, _ := filepath.Glob(filepath.Join(skill, "examples", "*"))
+	if len(examples) < 2 {
+		t.Fatalf("examples: %v", examples)
+	}
+	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, examples...)...)
+	var checks map[string]checked
+	if code != 0 || json.Unmarshal([]byte(out), &checks) != nil {
+		t.Fatalf("check: %d %s", code, out)
+	}
+	for path, r := range checks {
+		if !r.OK || len(r.Warnings) > 0 {
+			t.Errorf("%s: %+v", path, r)
+		}
+	}
+	text, err := os.ReadFile(filepath.Join(skill, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range regexp.MustCompile("forge dash ext ([a-z]+)").FindAllStringSubmatch(string(text), -1) {
+		if !strings.Contains("new check dev add list rm enable disable dir schema", verb[1]) {
+			t.Errorf("the skill names ext %s", verb[1])
+		}
 	}
 }

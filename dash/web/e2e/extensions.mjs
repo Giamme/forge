@@ -524,6 +524,52 @@ try {
   if (!notRepo) fail('no "Not a GitHub repository"')
   else step('signed out, it offers gh auth login typed in a terminal; outside a GitHub repository, it says so')
   rmSync(join(ghDir, 'gh-mode'))
+
+  // ---- The forge-extension skill's worked examples (#373), added as a person would, on a real
+  // repository: Branches lists its branches; Tagger tags a commit once the person confirms the line.
+  const git = (...args) => spawnSync('git', ['-C', projectDir, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', ...args], { env, encoding: 'utf8', timeout: 30_000 })
+  git('init', '-q', '-b', 'main')
+  git('commit', '-q', '--allow-empty', '-m', 'first')
+  git('commit', '-q', '--allow-empty', '-m', 'second')
+  const head = git('rev-parse', '--short', 'HEAD').stdout.trim()
+  const examples = join(root, 'dash', 'skills', 'forge-extension', 'examples')
+  for (const name of ['branches', 'tagger']) cpSync(join(examples, name), join(dash, 'extensions', name), { recursive: true })
+  let added = []
+  for (let i = 0; i < 50 && added.length < 2; i++) {
+    added = ((await app('GET', '/app/extensions')).body?.extensions ?? []).filter((e) => ['user:branches', 'user:tagger'].includes(e.key) && e.state === 'consent')
+    if (added.length < 2) await page.waitForTimeout(200)
+  }
+  for (const e of added) await app('POST', '/app/extensions/allow', { key: e.key, digest: e.digest })
+  if (added.length < 2) fail(`the skill's examples did not show: ${JSON.stringify(added.map((e) => e.key))}`)
+  else {
+    const branchesElement = page.locator('iframe[title="Branches"]')
+    await openFromPalette('Open Branches', branchesElement)
+    const branchesFrame = await (await branchesElement.elementHandle()).contentFrame()
+    const listed = await branchesFrame
+      .waitForFunction(() => document.getElementById('branches').items?.map((i) => i.id).join(','), null, { timeout: 15_000, polling: 100 })
+      .then((h) => h.jsonValue(), () => '')
+    if (listed !== 'main') fail(`the Branches example lists: ${listed || 'nothing'} (${await branchesFrame.locator('#none').getAttribute('heading')})`)
+    else step('the skill\'s read-only example lists the branches of the picked project')
+    const taggerElement = page.locator('iframe[title="Tagger"]')
+    await openFromPalette('Open Tagger', taggerElement)
+    const taggerFrame = await (await taggerElement.elementHandle()).contentFrame()
+    await taggerFrame.waitForFunction(() => document.getElementById('commits').items?.length === 2, null, { timeout: 15_000, polling: 100 })
+    await taggerFrame.getByRole('button', { name: /second/ }).click()
+    await taggerFrame.locator('#name').fill('v1.0.0')
+    await taggerFrame.getByRole('button', { name: 'Tag the picked commit…' }).click()
+    const asked = page.getByRole('alertdialog')
+    await asked.getByText(`git tag v1.0.0 ${head}`).waitFor({ timeout: 10_000 })
+    if (shots) await page.screenshot({ path: join(shots, 'skill-example-confirm.png') })
+    await asked.getByRole('button', { name: 'Run' }).click()
+    await asked.getByRole('button', { name: 'Close' }).click()
+    const tagged = await taggerFrame
+      .waitForFunction(() => document.getElementById('tags').textContent.includes('v1.0.0'), null, { timeout: 15_000, polling: 100 })
+      .then(() => true, () => false)
+    if (!tagged || git('tag', '--list').stdout.trim() !== 'v1.0.0') fail(`the Tagger example: tags ${git('tag', '--list').stdout}`)
+    else step('the skill\'s changing example tags a commit once the person confirms the exact line')
+    if (shots) await page.screenshot({ path: join(shots, 'skill-example-tagger.png') })
+    for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
+  }
   await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
