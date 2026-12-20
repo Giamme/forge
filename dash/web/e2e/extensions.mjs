@@ -120,6 +120,8 @@ async function app(method, path, body) {
 // Every connection the browser tries to another host goes to this proxy, which refuses it and writes it
 // down: the pass fails on any (the app and its extensions reach no other host by themselves).
 const proxied = []
+// Chrome's own services (sign-in, updates) are the browser's, not the app's: told, not failed.
+const own = (line) => /CONNECT [^ ]*\b(google\.com|googleapis\.com|gstatic\.com|gvt1\.com|googleusercontent\.com):443 /.test(line)
 const proxy = createServer((socket) => {
   socket.once('data', (data) => {
     proxied.push(`${((Date.now() - started) / 1000).toFixed(1)}s ${String(data).split('\r\n')[0]}`)
@@ -1278,8 +1280,6 @@ try {
 }
 
 proxy.close()
-// Chrome's own services (sign-in, updates) are the browser's, not the app's: told, not failed.
-const own = (line) => /CONNECT [^ ]*\b(google\.com|googleapis\.com|gstatic\.com|gvt1\.com|googleusercontent\.com):443 /.test(line)
 const others = proxied.filter((line) => !own(line))
 if (others.length) fail(`the browser tried to reach other hosts: ${others.join(' | ')}`)
 else step(`the browser tried to reach no other host, the whole pass long${proxied.length ? ` (Chrome's own services: ${proxied.length})` : ''}`)
@@ -1480,7 +1480,11 @@ Promise.all(tries).then(done)
   // Chrome's connection predictor may open a connection to the link's host as the navigation starts,
   // before the board's rule stops it (a known limit: the host name goes out, nothing is sent). Only
   // that is let through here; anything else the browser tries still fails the pass at its end.
-  const predicted = proxied.splice(proxiedBefore)
+  // Chrome's own services may call home in the same half second (content-autofill.googleapis.com was
+  // seen on macOS): those stay in the list, told at the end like the rest of the pass's.
+  const after = proxied.splice(proxiedBefore)
+  proxied.push(...after.filter(own))
+  const predicted = after.filter((line) => !own(line))
   if (predicted.some((line) => !/ CONNECT example\.invalid:443 /.test(line))) fail(`a link out of the board: the browser tried ${predicted.join(' | ')}`)
   else if (predicted.length) step(`a link out of the board: Chrome's predictor opened a connection to example.invalid:443 and sent nothing (${predicted.length})`)
   const out = await left()
