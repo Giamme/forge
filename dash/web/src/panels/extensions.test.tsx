@@ -1,0 +1,151 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Extension, ExtensionList } from '@/lib/extensions'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import ExtensionsPanel from './extensions'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const manifest = {
+  forge_dash_extension: 1,
+  id: 'github',
+  name: 'GitHub',
+  permissions: { runs: 'read' as const, programs: ['gh'] },
+  actions: { view: { title: 'View a pull request', run: ['gh', 'pr', 'view', '{number}'] } },
+  settings: {
+    state: { type: 'choice' as const, title: 'Show', options: ['open', 'closed'], default: 'open' },
+    limit: { type: 'number' as const, title: 'How many', default: 30, min: 1, max: 100 },
+    drafts: { type: 'switch' as const, title: 'Drafts', default: false },
+  },
+}
+
+function extension(over: Partial<Extension> = {}): Extension {
+  return {
+    key: 'user:github',
+    id: 'github',
+    name: 'GitHub',
+    version: '0.1.0',
+    source: 'user',
+    trust: 'folder',
+    dir: '/home/me/.config/forge/dash/extensions/github',
+    state: 'consent',
+    hash: 'sha256:x',
+    digest: 'abc',
+    asks: { permissions: manifest.permissions, actions: manifest.actions },
+    programs: { gh: '/usr/bin/gh' },
+    manifest,
+    problems: [],
+    ...over,
+  }
+}
+
+async function show(list: Extension[], status?: { read_only: boolean }): Promise<PanelHarness> {
+  const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/allow': {}, 'POST /app/extensions/settings': {} } })
+  if (status) h.event('status', status)
+  h.event('extensions', { dir: '/home/me/.config/forge/dash/extensions', extensions: list } satisfies ExtensionList)
+  return h
+}
+
+function posted(h: PanelHarness, path: string): unknown[] {
+  return h.fetch.mock.calls.filter(([p, init]) => p === path && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+}
+
+describe('the Extensions panel', () => {
+  it('lists each by where it comes from, and opens on the one that waits for an OK', async () => {
+    await show([
+      extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' }),
+      extension(),
+      extension({ key: 'dev:/w/draft', id: 'draft', name: 'Draft', source: 'dev', state: 'problems', problems: [{ file: 'forge-extension.json', field: '/name', problem: 'it is missing', fix: 'add a name' }] }),
+    ])
+    const nav = screen.getByRole('navigation', { name: 'Extensions' })
+    expect(within(nav).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Being written (forge dash ext dev)', 'Yours'])
+    expect(within(nav).getByRole('button', { name: /GitHub/ })).toHaveAttribute('aria-current', 'true')
+    expect(within(nav).getByRole('button', { name: /Draft/ })).toHaveTextContent('has problems')
+
+    // The card: each permission, the program's full path, each action's command line.
+    const card = screen.getByRole('region', { name: 'GitHub asks to' })
+    expect(card).toHaveTextContent('See forge’s runs, their tasks and the picked project')
+    expect(within(card).getByText('/usr/bin/gh')).toBeInTheDocument()
+    expect(within(card).getByText('/usr/bin/gh pr view {number}')).toBeInTheDocument()
+
+    fireEvent.click(within(nav).getByRole('button', { name: /Draft/ }))
+    expect(screen.getByText(/It has problems, so it cannot run/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('/name it is missing')
+  })
+
+  it('allows one with the digest of the card the user read', async () => {
+    const h = await show([extension()])
+    fireEvent.click(screen.getByRole('button', { name: 'Allow and turn on' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/allow')).toEqual([{ key: 'user:github', project: '', digest: 'abc' }]))
+  })
+
+  it('shows what an extension asks for that is new since it was allowed', async () => {
+    await show([
+      extension({
+        state: 'changed',
+        allowed: { permissions: { runs: 'read' } },
+        asks: { permissions: { runs: 'read', programs: ['gh'] }, actions: manifest.actions },
+      }),
+    ])
+    const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
+    expect(within(card).getAllByText('new')).toHaveLength(2)
+    expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
+  })
+
+  it('turns one off, and keeps its settings', async () => {
+    const h = await show([extension({ state: 'on', settings: { state: 'open', limit: 30, drafts: false } })])
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/disable')).toEqual([{ key: 'user:github', project: '' }]))
+
+    const form = screen.getByRole('form', { name: 'Settings' })
+    fireEvent.change(within(form).getByLabelText('Show'), { target: { value: 'closed' } })
+    fireEvent.change(within(form).getByLabelText('How many'), { target: { value: '12' } })
+    fireEvent.click(within(form).getByLabelText('Drafts'))
+    fireEvent.click(within(form).getByRole('button', { name: 'Save settings' }))
+    await waitFor(() =>
+      expect(posted(h, '/app/extensions/settings')).toEqual([{ key: 'user:github', project: '', values: { state: 'closed', limit: 12, drafts: true } }]),
+    )
+    expect(await within(form).findByRole('status')).toHaveTextContent('Saved')
+  })
+
+  it('removes one only after asking, and names its folder', async () => {
+    const h = await show([extension({ state: 'off' })])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('/home/me/.config/forge/dash/extensions/github')
+    expect(posted(h, '/app/extensions/remove')).toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/remove')).toEqual([{ key: 'user:github' }]))
+  })
+
+  it('offers no Remove for one it did not install, and lists the calls it refused', async () => {
+    await show([
+      extension({
+        source: 'built-in',
+        trust: 'built-in',
+        state: 'on',
+        runtime: [{ file: 'forge-extension.json', field: '/permissions/notify', problem: 'ui.notify needs the notify permission', method: 'ui.notify', count: 3, at: Date.now() }],
+      }),
+    ])
+    expect(screen.queryByRole('button', { name: 'Remove…' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('ui.notify ui.notify needs the notify permission · 3 times, last now')
+  })
+
+  it('changes nothing in read-only mode', async () => {
+    await show([extension(), extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' })], { read_only: true })
+    expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /CI/ }))
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  })
+
+  it('says how to make one when there is none', async () => {
+    await show([])
+    expect(screen.getByText('No extensions yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy: forge dash ext new NAME' })).toBeInTheDocument()
+  })
+})

@@ -103,6 +103,15 @@ export const PANELS = [
     load: () => import('@/panels/agents'),
   }),
   panel({
+    id: 'extensions',
+    title: 'Extensions',
+    icon: 'puzzle',
+    home: 'center',
+    rail: true,
+    summary: 'The extensions the app found: what each asks to do, your OK, its settings and its problems.',
+    load: () => import('@/panels/extensions'),
+  }),
+  panel({
     id: 'worktrees',
     title: 'Worktrees',
     icon: 'branch',

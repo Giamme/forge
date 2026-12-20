@@ -21,6 +21,8 @@ import (
 //	POST /app/extensions/disable        {key, project}: turns it off
 //	POST /app/extensions/remove         {key}: deletes an extension of the extensions folder and its
 //	                                    consent (the page asks first; so does `forge dash ext rm`)
+//	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
+//	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/dev            {dir, drop}: loads the folder DIR (absolute) as an extension
 //	                                    being written, or stops loading it with drop (`forge dash ext dev`)
 //	POST /app/extensions/call           {key, project, method, params}: the broker, for a call a frame
@@ -124,6 +126,41 @@ func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+}
+
+func (s *Server) extensionSettings(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string         `json:"key"`
+		Project string         `json:"project"`
+		Values  map[string]any `json:"values"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Values == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, values}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetSettings(sent.Key, project, sent.Values)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrSetting):
+			status = http.StatusBadRequest
+		case errors.Is(err, extensions.ErrNoConsent), errors.Is(err, extensions.ErrProblems):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the settings were not saved", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
 }
 
 func (s *Server) devExtension(w http.ResponseWriter, r *http.Request) {

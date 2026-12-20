@@ -44,6 +44,7 @@ describe('the panel registry', () => {
       'harnesses',
       'skills',
       'agents',
+      'extensions',
       'worktrees',
       'disk',
       'harness',

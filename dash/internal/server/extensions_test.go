@@ -98,6 +98,20 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/enable", `{"key": "user:hello"}`); status != 200 {
 		t.Fatalf("enable: %d", status)
 	}
+	if status := post("/app/extensions/settings", `{"key": "user:hello", "values": {"x": 1}}`); status != 400 {
+		t.Fatalf("a setting it does not have: %d", status)
+	}
+	if status := post("/app/extensions/settings", `{"key": "user:hello", "values": {}}`); status != 200 {
+		t.Fatalf("settings: %d", status)
+	}
+	if status := post("/app/extensions/settings", `{"key": "user:broken", "values": {}}`); status != 409 {
+		t.Fatalf("settings of a broken one: %d", status)
+	}
+	locked = true
+	if status := post("/app/extensions/settings", `{"key": "user:hello", "values": {}}`); status != 403 {
+		t.Fatalf("read-only settings: %d", status)
+	}
+	locked = false
 	key := "project:" + filepath.Join(project, extensions.ProjectFolder, "board")
 	body, _ := json.Marshal(map[string]string{"key": key, "project": project})
 	if status := post("/app/extensions/enable", string(body)); status != 409 {

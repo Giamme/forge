@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { cardDiff, cardLines, commandLine } from './extension-card'
+import type { Asks } from './extensions'
+
+const asks: Asks = {
+  permissions: { runs: true, notify: true, programs: ['gh', 'glab'], hosts: ['api.github.com'], folders: ['docs'] },
+  actions: {
+    view: { title: 'View a pull request', run: ['gh', 'pr', 'view', '{number}', '--json', 'title'] },
+    comment: { title: 'Comment', run: ['gh', 'pr', 'comment', '{number}', '--body-file', '-'], stdin: 'body', changes: true, cwd: 'project' },
+    close: { title: 'Close it', run: ['glab', 'mr', 'close', "it's {n}"], changes: true, destructive: true, cwd: 'none' },
+  },
+  secrets: { token: { title: 'A token', header: 'Authorization', prefix: 'Bearer ', hosts: ['api.github.com'] } },
+  on: [{ event: 'run.ended', when: { outcome: 'done' }, act: 'view', title: 'Show the pull request' }],
+}
+const programs = { gh: '/usr/bin/gh', glab: '' }
+
+describe('the consent card', () => {
+  it('says each thing it asks for, programs by their full path, actions by their command line', () => {
+    const lines = cardLines(asks, programs)
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? '', l.tone ?? ''])).toEqual([
+      ['runs', 'See forge’s runs, their tasks and the picked project', '', ''],
+      ['notify', 'Put notifications in the bell', '', ''],
+      ['program', 'Run gh, only as its actions below say', '/usr/bin/gh', ''],
+      ['program', 'Run glab, which is not on PATH here', 'glab', ''],
+      ['host', 'Reach api.github.com over https', 'https://api.github.com', ''],
+      ['folder', 'Read and write docs in the picked project', 'docs', ''],
+      ['action', 'Close it: asks you first, with this line, in an empty folder', "glab mr close 'it'\\''s {n}'", 'destructive'],
+      ['action', 'Comment: asks you first, with this line, in the picked project', '/usr/bin/gh pr comment {number} --body-file - < {body}', 'changes'],
+      ['action', 'View a pull request: runs at once, in the picked project', '/usr/bin/gh pr view {number} --json title', 'reads'],
+      ['secret', 'Keep a secret, A token, that you type in; it goes only in the Authorization header to api.github.com', '', ''],
+      ['trigger', 'When run.ended and outcome is done: Show the pull request', 'view', ''],
+    ])
+  })
+
+  it('names run control and each control in words', () => {
+    const lines = cardLines({ permissions: { runs: 'control', controls: ['control.answer', 'handoff.note'] } })
+    expect(lines.map((l) => l.text)).toEqual([
+      'See forge’s runs and the picked project, and ask to control runs: each control opens the confirm dialog first',
+      'Ask to answer a task’s question',
+      'Ask to write a note to a run’s handoff',
+    ])
+  })
+
+  it('is empty for an extension that asks for nothing', () => {
+    expect(cardLines({ permissions: {}, actions: null, secrets: null, on: null })).toEqual([])
+    expect(cardLines(undefined)).toEqual([])
+  })
+
+  it('marks what is new since it was allowed, and what it no longer asks for', () => {
+    const allowed: Asks = { permissions: { runs: true, programs: ['gh'] }, actions: { view: asks.actions!.view } }
+    const now: Asks = {
+      permissions: { runs: true, programs: ['gh', 'git'] },
+      actions: { view: { ...asks.actions!.view, changes: true } },
+    }
+    const lines = cardDiff(allowed, now, { gh: '/usr/bin/gh', git: '/usr/bin/git' })
+    expect(lines.map((l) => [l.change ?? '', l.text])).toEqual([
+      ['', 'See forge’s runs, their tasks and the picked project'],
+      ['', 'Run gh, only as its actions below say'],
+      ['new', 'Run git, only as its actions below say'],
+      ['new', 'View a pull request: asks you first, with this line, in the picked project'],
+      ['gone', 'View a pull request: runs at once, in the picked project'],
+    ])
+  })
+
+  it('writes an argument a shell would split in quotes', () => {
+    expect(commandLine({ title: 't', run: ['git', 'log', '--format=%h %s', ''] })).toBe("git log '--format=%h %s' ''")
+  })
+})

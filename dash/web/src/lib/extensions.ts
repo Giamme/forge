@@ -2,9 +2,11 @@
 // folder being written and in the picked project, each with its state, problems and, while it is on,
 // the address its pages are served under. The "extensions" topic carries the list; its panels go into
 // the panel registry (workbench/registry.ts) while the extension is on, and out when it is not.
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { ICON_NAMES, type IconName } from '@/components/icon-paths'
+import { api } from './api'
 import { useTopic } from './live'
+import { usePickedProject, useProjects } from './projects'
 import { registry, type ExtensionPanelDef } from '@/workbench/registry'
 import type { Home } from '@/workbench/panels'
 
@@ -35,6 +37,63 @@ export interface ManifestPanel {
   min_height?: number
 }
 
+// An action: a declared command line, {field} filled from the call (Contract 3).
+export interface ManifestAction {
+  title: string
+  run: string[]
+  fields?: Record<string, { pattern?: string; title?: string }>
+  stdin?: string
+  cwd?: 'project' | 'none'
+  changes?: boolean
+  destructive?: boolean
+  timeout?: number
+}
+
+// A setting: one entry of the form the Extensions panel draws.
+export interface ManifestSetting {
+  type: 'text' | 'number' | 'choice' | 'switch'
+  title: string
+  help?: string
+  default?: unknown
+  options?: string[]
+  min?: number
+  max?: number
+}
+
+export interface ManifestSecret {
+  title: string
+  header: string
+  prefix?: string
+  hosts: string[]
+}
+
+// A trigger: what to do when a run event happens (Contract 5).
+export interface ManifestTrigger {
+  event: string
+  when?: Record<string, string>
+  act: string
+  fields?: Record<string, string>
+  title: string
+}
+
+export interface Permissions {
+  runs?: 'read' | 'control' | boolean | ''
+  controls?: string[]
+  notify?: boolean
+  terminal?: boolean
+  programs?: string[]
+  hosts?: string[]
+  folders?: string[]
+}
+
+// Asks is what an extension asks to do, as its consent card shows it; the digest is its hash.
+export interface Asks {
+  permissions?: Permissions | null
+  actions?: Record<string, ManifestAction> | null
+  secrets?: Record<string, ManifestSecret> | null
+  on?: ManifestTrigger[] | null
+}
+
 export interface Manifest {
   forge_dash_extension: number
   id: string
@@ -42,7 +101,12 @@ export interface Manifest {
   about?: string
   version?: string
   panels?: ManifestPanel[]
-  permissions?: Record<string, unknown>
+  commands?: { id: string; title: string; open?: string; act?: string }[]
+  actions?: Record<string, ManifestAction>
+  permissions?: Permissions
+  secrets?: Record<string, ManifestSecret>
+  settings?: Record<string, ManifestSetting>
+  on?: ManifestTrigger[]
 }
 
 export interface Extension {
@@ -58,14 +122,15 @@ export interface Extension {
   state: ExtensionState
   hash: string
   files_changed?: boolean
-  asks?: unknown
+  asks?: Asks
   digest?: string
-  allowed?: unknown
+  allowed?: Asks // what the user accepted, when the extension asks for something else now
   manifest?: Manifest
   problems: ExtensionProblem[]
   frame?: string // /ext/<id>/<key>/ while it is on
   settings?: Record<string, unknown> // its settings in effect, while it is on
   runtime?: ExtensionProblem[] // the calls the broker refused, newest first
+  programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
 }
 
 export interface ExtensionList {
@@ -112,15 +177,73 @@ export function syncPanels(list: readonly Extension[]) {
   for (const id of now) shown.add(id)
 }
 
-// useExtensions is the list the "extensions" topic carries; undefined until it arrives.
-export function useExtensions(): ExtensionList | undefined {
-  return useTopic<ExtensionList>('extensions')
+// The topic carries the list without a project's own extensions. The app's root (useExtensionPanels)
+// reads the list with the picked project's each time the topic changes, and keeps it here for every
+// reader; with no project picked, or before that read came back, the topic's list is the list.
+let withProject: ExtensionList | null = null
+const listeners = new Set<() => void>()
+
+function keepWithProject(list: ExtensionList | null) {
+  withProject = list
+  for (const listener of [...listeners]) listener()
 }
 
-// useExtensionPanels keeps the registry's extension panels in step with the list.
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+// useExtensions is the list of extensions, the picked project's own included; undefined until the
+// topic's arrives.
+export function useExtensions(): ExtensionList | undefined {
+  const topic = useTopic<ExtensionList>('extensions')
+  const list = useSyncExternalStore(subscribe, () => withProject)
+  return topic && list ? list : topic
+}
+
+// usePickedRoot is the picked project's root folder, while it is there.
+export function usePickedRoot(): string {
+  const [projects] = useProjects()
+  const rows = projects.value?.projects
+  const [picked] = usePickedProject(rows)
+  const row = rows?.find((p) => p.id === picked)
+  return row?.exists && row.root ? row.root : ''
+}
+
+// refreshExtensions reads the list again now, after a change the page made.
+let refresh: () => void = () => {}
+export function refreshExtensions() {
+  refresh()
+}
+
+// useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
+// panels in step with it. The app's root calls it once.
 export function useExtensionPanels() {
-  const list = useExtensions()
+  const topic = useTopic<ExtensionList>('extensions')
+  const root = usePickedRoot()
   useEffect(() => {
-    if (list) syncPanels(list.extensions ?? [])
-  }, [list])
+    if (!topic) return
+    if (!root) {
+      keepWithProject(null)
+      syncPanels(topic.extensions ?? [])
+      return
+    }
+    if (!withProject) syncPanels(topic.extensions ?? [])
+    let live = true
+    const read = () =>
+      api.get<ExtensionList>(`/app/extensions?project=${encodeURIComponent(root)}`).then(
+        (list) => {
+          if (!live) return
+          keepWithProject(list)
+          syncPanels(list.extensions ?? [])
+        },
+        () => {},
+      )
+    refresh = () => void read()
+    void read()
+    return () => {
+      live = false
+      refresh = () => {}
+    }
+  }, [topic, root])
 }

@@ -2,8 +2,10 @@ package extensions
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -207,6 +209,58 @@ func TestSettingsAreTheUsersWhereTheyFit(t *testing.T) {
 	got := answer.Result.(map[string]any)["settings"].(map[string]any)
 	if len(got) != 2 || got["mode"] != "b" || got["n"] != float64(3) {
 		t.Fatalf("settings %v", got)
+	}
+}
+
+func TestTheUsersSettingsAreKeptWhenTheyFit(t *testing.T) {
+	l := newLab(t, nil)
+	writeExtension(t, filepath.Join(l.m.Folder(), "waiting"), strings.Replace(plain, `"plain"`, `"waiting"`, 1), "index.html")
+	if _, err := l.m.SetSettings("user:waiting", "", map[string]any{"mode": "b"}); !errors.Is(err, ErrNoConsent) {
+		t.Fatalf("settings before consent: %v", err)
+	}
+	e := l.on("plain", plain, "index.html")
+	for _, bad := range []map[string]any{{"mode": "z"}, {"n": float64(11)}, {"n": "3"}, {"other": true}} {
+		if _, err := l.m.SetSettings(e.Key, "", bad); !errors.Is(err, ErrSetting) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	e, err := l.m.SetSettings(e.Key, "", map[string]any{"mode": "b", "n": float64(7)})
+	if err != nil || e.Settings["mode"] != "b" || e.Settings["n"] != float64(7) {
+		t.Fatalf("set: %v %v", err, e.Settings)
+	}
+	// Off, the form still shows them; a value left out goes back to its default.
+	if _, err := l.m.SetOn(e.Key, "", false); err != nil {
+		t.Fatal(err)
+	}
+	e, err = l.m.SetSettings(e.Key, "", map[string]any{"n": float64(1)})
+	if err != nil || e.State != StateOff || e.Settings["mode"] != "a" || e.Settings["n"] != float64(1) {
+		t.Fatalf("set while off: %v %s %v", err, e.State, e.Settings)
+	}
+	if _, err := l.m.SetSettings("user:nope", "", map[string]any{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a missing one: %v", err)
+	}
+}
+
+func TestTheCardGetsEachProgramsFullPath(t *testing.T) {
+	bin := t.TempDir()
+	name := "forge-test-gh"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	l := newLab(t, nil)
+	manifest := strings.NewReplacer(`"gh", "pr"`, `"forge-test-gh", "pr"`, `"programs": ["gh"]`, `"programs": ["forge-test-gh", "glab"]`).Replace(good)
+	manifest = strings.Replace(manifest, `["forge-test-gh", "pr", "comment"`, `["glab", "pr", "comment"`, 1)
+	writeExtension(t, filepath.Join(l.m.Folder(), "github"), manifest, goodFiles...)
+	e := l.one("user:github", "")
+	if len(e.Problems) > 0 {
+		t.Fatalf("problems %v", e.Problems)
+	}
+	if e.Programs["forge-test-gh"] != filepath.Join(bin, name) || e.Programs["glab"] != "" || len(e.Programs) != 2 {
+		t.Fatalf("programs %v", e.Programs)
 	}
 }
 

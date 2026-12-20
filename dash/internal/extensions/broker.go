@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -432,6 +433,72 @@ func (m *Manager) settingsOf(e Extension) map[string]any {
 		}
 	}
 	return out
+}
+
+// ErrSetting is SetSettings' error for a value its setting does not take.
+var ErrSetting = errors.New("a value does not fit its setting")
+
+// SetSettings keeps the user's settings for an allowed extension (on or off), from the form the app
+// draws from its manifest: every value must fit its setting, and names it does not have are refused.
+// A value left out goes back to its default.
+func (m *Manager) SetSettings(key, project string, values map[string]any) (Extension, error) {
+	m.mu.Lock()
+	e, ok := m.find(key, project)
+	m.mu.Unlock()
+	if !ok {
+		return Extension{}, ErrNotFound
+	}
+	if e.State != StateOn && e.State != StateOff {
+		return e, ErrNoConsent
+	}
+	if e.Manifest == nil {
+		return e, ErrProblems
+	}
+	for _, name := range sortedKeys(values) {
+		s, ok := e.Manifest.Settings[name]
+		if !ok {
+			return e, fmt.Errorf("%w: it has no setting %q", ErrSetting, name)
+		}
+		if !settingFits(s, values[name]) {
+			return e, fmt.Errorf("%w: %q takes %s", ErrSetting, s.Title, settingWords(s))
+		}
+	}
+	data, err := json.MarshalIndent(values, "", "  ")
+	if err != nil {
+		return e, err
+	}
+	dir := m.dataDir(e)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return e, err
+	}
+	if err := writeFile(filepath.Join(dir, SettingsFile), append(data, '\n')); err != nil {
+		return e, err
+	}
+	m.mu.Lock()
+	e, _ = m.find(key, project)
+	m.mu.Unlock()
+	m.publish()
+	return e, nil
+}
+
+func settingWords(s Setting) string {
+	switch s.Type {
+	case "choice":
+		return "one of " + strings.Join(s.Options, ", ")
+	case "number":
+		switch {
+		case s.Min != nil && s.Max != nil:
+			return fmt.Sprintf("a number from %g to %g", *s.Min, *s.Max)
+		case s.Min != nil:
+			return fmt.Sprintf("a number of at least %g", *s.Min)
+		case s.Max != nil:
+			return fmt.Sprintf("a number of at most %g", *s.Max)
+		}
+		return "a number"
+	case "switch":
+		return "true or false"
+	}
+	return "text of 2,000 characters at most"
 }
 
 func settingFits(s Setting, value any) bool {

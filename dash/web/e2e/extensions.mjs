@@ -188,17 +188,56 @@ try {
 
   // ---- The starter: a hand-written panel lists the runs, in every theme and every place.
   const shots = process.env.FORGE_DASH_E2E_SHOTS
-  listed = await app('GET', '/app/extensions')
-  const starter = listed.body?.extensions?.find((e) => e.id === 'starter')
-  if ((await app('POST', '/app/extensions/allow', { key: starter?.key, digest: starter?.digest })).status !== 200) throw new Error('the starter was not allowed')
   const palette = async (command) => {
     await page.keyboard.press('Control+KeyK')
-    await page.keyboard.type(command)
+    // Filled once the palette is there: keys typed before its field has the focus are lost.
+    const field = page.locator('input[aria-label="Search or run a command"]')
+    await field.fill(command, { timeout: 5_000 })
     await page.waitForTimeout(200)
-    await page.keyboard.press('Enter')
+    await field.press('Enter')
   }
+  const axeIn = async (selector) => {
+    await page.evaluate(axe.source)
+    return page.evaluate(
+      async (where) =>
+        (await window.axe.run(document.querySelector(where), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+          .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+          .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+      selector,
+    )
+  }
+  // openFromPalette runs a palette command until what it opens shows: a panel the list just brought
+  // is in the palette a moment later, and a key pressed while a frame goes away can be lost.
+  const openFromPalette = async (command, shows) => {
+    for (let tries = 0; tries < 4; tries++) {
+      await page.keyboard.press('Escape')
+      await palette(command)
+      if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) return
+    }
+    throw new Error(`${command} did not open`)
+  }
+  // The starter is allowed from the Extensions panel, on its card, as a person would.
   await page.bringToFront()
-  await page.waitForTimeout(2500) // the list goes out on its topic; the palette then has the panels
+  const extensionsPanel = page.locator('[data-slot=extensions]')
+  await openFromPalette('Open the Extensions panel', extensionsPanel)
+  await extensionsPanel.getByRole('button', { name: /^Starter/ }).click()
+  const card = extensionsPanel.getByRole('region', { name: 'Starter asks to' })
+  await card.waitFor({ timeout: 10_000 })
+  if (!(await card.textContent()).includes('See forge’s runs')) fail(`the starter's card: ${await card.textContent()}`)
+  for (const mode of ['dark', 'light']) {
+    await app('PUT', '/app/prefs/theme', mode)
+    await page.waitForFunction((m) => document.documentElement.dataset.theme === m, mode)
+    await page.waitForTimeout(400)
+    const violations = await axeIn('[data-slot=extensions]')
+    if (violations.length) fail(`the Extensions panel and its card, ${mode}: axe ${violations.join('; ')}`)
+    else step(`the Extensions panel and its card, ${mode}: axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `extensions-card-${mode}.png`) })
+  }
+  await app('PUT', '/app/prefs/theme', 'dark')
+  await card.getByRole('button', { name: 'Allow and turn on' }).click()
+  await extensionsPanel.getByText('It is on: its panels are in the palette and the rail.').waitFor({ timeout: 10_000 })
+  step('the starter allowed on its card')
+  await page.waitForTimeout(1000) // the list goes out on its topic; the palette then has the panels
   await palette('Open the Starter runs panel')
   const starterElement = await page.waitForSelector('iframe[title="Starter runs, Starter"]')
   const starterFrame = await starterElement.contentFrame()
@@ -304,16 +343,8 @@ try {
     const drafted = listed.body?.extensions?.find((e) => e.key === `dev:${draft}`)
     if (drafted?.state !== 'consent') throw new Error(`ext dev: ${JSON.stringify(drafted)}`)
     if ((await app('POST', '/app/extensions/allow', { key: drafted.key, digest: drafted.digest })).status !== 200) throw new Error('the draft was not allowed')
-    // The palette has the panel once the list went out on its topic: try again until it does.
-    let draftElement = null
-    for (let tries = 0; !draftElement && tries < 4; tries++) {
-      await page.waitForTimeout(1500)
-      await page.keyboard.press('Escape')
-      await palette('Open the Dev board panel')
-      draftElement = await page.waitForSelector('iframe[title="Dev board"]', { timeout: 5_000 }).catch(() => null)
-    }
-    if (!draftElement) throw new Error('the Dev board panel did not open from the palette')
-    const draftFrame = await draftElement.contentFrame()
+    await openFromPalette('Open the Dev board panel', page.locator('iframe[title="Dev board"]'))
+    const draftFrame = await (await page.waitForSelector('iframe[title="Dev board"]')).contentFrame()
     await draftFrame.waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 30_000 })
     step(`ext new, then ext dev: the new extension lists the ${runDirs.length} runs`)
     const index = join(draft, 'index.html')
@@ -336,13 +367,27 @@ try {
 
   for (const error of errors) fail(error)
 
-  // Turned off, its address answers nothing.
+  // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
   const frameAddress = origin + hostile.frame + 'index.html'
   if ((await fetch(frameAddress)).status !== 200) fail('its page is not served while it is on')
-  await app('POST', '/app/extensions/disable', { key: hostile.key })
+  await page.bringToFront()
+  await openFromPalette('Go to the Extensions panel', extensionsPanel.getByRole('button', { name: /^Hostile/ }))
+  await extensionsPanel.getByRole('button', { name: /^Hostile/ }).click()
+  await extensionsPanel.getByRole('button', { name: 'Turn off' }).click()
+  await extensionsPanel.getByText('It is off: nothing of it runs.').waitFor({ timeout: 10_000 })
   if ((await fetch(frameAddress)).status !== 404) fail('its page is still served after it was turned off')
   listed = await app('GET', '/app/extensions')
   if (listed.body?.extensions?.find((e) => e.id === 'hostile')?.frame) fail('the list still gives an address after it was turned off')
+  else step('turned off in the Extensions panel: its address answers nothing')
+  await extensionsPanel.getByRole('button', { name: 'Remove…' }).click()
+  const removeDialog = page.getByRole('alertdialog')
+  await removeDialog.waitFor()
+  if (shots) await page.screenshot({ path: join(shots, 'extensions-remove.png') })
+  await removeDialog.getByRole('button', { name: 'Remove', exact: true }).click()
+  await page.waitForFunction(() => !document.querySelector('[data-slot=extensions] nav button[aria-current]')?.textContent?.startsWith('Hostile'), null, { timeout: 10_000 }).catch(() => {})
+  listed = await app('GET', '/app/extensions')
+  if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
+  else step('removed in the Extensions panel, folder and all')
 } catch (error) {
   fail(`the pass stopped: ${error.stack ?? error}`)
 } finally {

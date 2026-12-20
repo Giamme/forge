@@ -26,6 +26,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -113,6 +114,9 @@ type Extension struct {
 	// the app started, newest first.
 	Settings map[string]any `json:"settings,omitempty"`
 	Runtime  []Problem      `json:"runtime,omitempty"`
+	// Programs are the programs it may run, each with the full path PATH gives it now ("" when PATH
+	// has none): the consent card shows the path, so the user sees which program is meant.
+	Programs map[string]string `json:"programs,omitempty"`
 
 	fsys fs.FS
 }
@@ -617,10 +621,31 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
 	e.Runtime = m.runtimeOf(key)
-	if e.State == StateOn {
+	if e.Manifest != nil {
+		e.Programs = programPaths(e.Manifest.Permissions.Programs)
+	}
+	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
 	}
 	return e
+}
+
+// programPaths finds each program on PATH.
+func programPaths(programs []string) map[string]string {
+	if len(programs) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(programs))
+	for _, p := range programs {
+		full, err := exec.LookPath(p)
+		if err != nil {
+			full = ""
+		} else if abs, err := filepath.Abs(full); err == nil {
+			full = abs
+		}
+		out[p] = full
+	}
+	return out
 }
 
 // hash is the hash of the extension's files: names, links and contents, dot files left out. It is
