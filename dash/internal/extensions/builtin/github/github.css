@@ -65,3 +65,8 @@ textarea {
   padding-block: 8px;
   border-block: 1px solid var(--fd-rule);
 }
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

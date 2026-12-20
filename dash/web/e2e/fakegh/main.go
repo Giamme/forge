@@ -66,12 +66,23 @@ func run(here, mode string, args []string) int {
 		return fixture("pr-" + args[2] + ".diff")
 	case len(args) >= 2 && args[0] == "api" && strings.HasSuffix(strings.Split(args[1], "?")[0], "/milestones"):
 		return fixture("milestones.json")
+	// The CI extension's reads (#377): workflows, runs (a branch's too), a run, a job's log.
+	case len(args) >= 2 && args[0] == "workflow" && args[1] == "list":
+		return fixture("workflows.json")
+	case len(args) >= 3 && args[0] == "workflow" && args[1] == "view":
+		return fixture("workflow-" + args[2] + ".yml")
+	case len(args) >= 2 && args[0] == "run" && args[1] == "list":
+		return runsOn(here, flag("--branch"))
+	case len(args) >= 3 && args[0] == "run" && args[1] == "view" && args[2] == "--job":
+		return fixture("job-" + flag("--job") + ".log")
+	case len(args) >= 3 && args[0] == "run" && args[1] == "view":
+		return fixture("run-" + args[2] + ".json")
 	case words == "label list --limit 200 --json name,color,description":
 		return fixture("labels.json")
-	case len(args) >= 2 && (args[0] == "pr" || args[0] == "issue"):
+	case len(args) >= 2 && (args[0] == "pr" || args[0] == "issue" || args[0] == "run" || args[0] == "workflow"):
 		// A change: kept for the pass to read, with what came in on stdin.
 		line := words
-		if flag("--body-file") == "-" {
+		if flag("--body-file") == "-" || (args[0] == "workflow" && args[1] == "run") {
 			body, _ := io.ReadAll(os.Stdin)
 			line += " <<< " + strings.ReplaceAll(string(body), "\n", "\\n")
 		}
@@ -106,5 +117,26 @@ func filtered(here, name, state, head string) int {
 		}
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(out)
+	return 0
+}
+
+// runsOn answers the CI runs, those of a branch only when one is given.
+func runsOn(here, branch string) int {
+	data, err := os.ReadFile(filepath.Join(here, "gh-fixtures", "runs.json"))
+	if err != nil {
+		return 1
+	}
+	var runs []map[string]any
+	if json.Unmarshal(data, &runs) != nil {
+		return 1
+	}
+	kept := []map[string]any{}
+	for _, r := range runs {
+		if branch == "" || r["headBranch"] == branch {
+			kept = append(kept, r)
+		}
+	}
+	out, _ := json.Marshal(kept)
+	os.Stdout.Write(out)
 	return 0
 }

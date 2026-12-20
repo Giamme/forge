@@ -539,6 +539,104 @@ try {
   else step('signed out, it offers gh auth login typed in a terminal; outside a GitHub repository, it says so')
   rmSync(join(ghDir, 'gh-mode'))
 
+  // ---- The CI extension (#377), built in: runs with their lamps and the picked forge run's branch; a
+  // failed job's log, and a forge run to fix it written in; a re-run asked first; a watched run tells
+  // the bell once; a workflow started with its inputs, asked first. All through the stand-in gh.
+  const ci = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')
+  if (!ci || ci.state !== 'consent') fail(`the CI extension before its card: ${JSON.stringify(ci && { state: ci.state, problems: ci.problems })}`)
+  await app('POST', '/app/extensions/allow', { key: ci.key, digest: ci.digest })
+  await page.waitForTimeout(1000)
+  const ciRunsElement = page.locator('iframe[title="CI runs, CI"]')
+  await openFromPalette('Show the CI runs', ciRunsElement)
+  const ciRunsFrame = await (await ciRunsElement.elementHandle()).contentFrame()
+  await ciRunsFrame.waitForFunction(() => window.ciReady, null, { timeout: 30_000, polling: 100 })
+  const ciRows = await ciRunsFrame.evaluate(() => document.getElementById('list').items.map((i) => `${i.id}:${i.lamp}`).join(','))
+  const ciBranch = await ciRunsFrame
+    .waitForFunction(() => !document.getElementById('branch-part').hidden && document.getElementById('branch-list').items.map((i) => i.id).join(','), null, { timeout: 10_000, polling: 100 })
+    .then((h) => h.jsonValue(), () => '')
+  if (ciRows !== '9001:red,9002:amber,9003:green,9004:green') fail(`the CI runs: ${ciRows}`)
+  else if (ciBranch !== '9002') fail(`the picked forge run's CI runs: "${ciBranch}"`)
+  else step("the CI extension lists the workflow runs with their lamps, and the picked forge run's branch's beside it")
+  if (shots) await page.screenshot({ path: join(shots, 'ci-runs.png') })
+  // A failed run: its failed job's log, and a forge run to fix it, written in for the user to send.
+  const ciRunElement = page.locator('iframe[title="CI run, CI"]')
+  await ciRunsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '9001' } })))
+  await ciRunElement.waitFor({ timeout: 10_000 })
+  const ciRunFrame = await (await ciRunElement.elementHandle()).contentFrame()
+  await ciRunFrame.waitForFunction(() => window.ciRun === '9001' && !document.getElementById('job-part').hidden, null, { timeout: 15_000, polling: 100 })
+  await ciRunFrame.getByRole('button', { name: "Show the failed steps' log" }).click()
+  const ciLog = await ciRunFrame
+    .waitForFunction(() => !document.getElementById('log').hidden && document.getElementById('log').textContent, null, { timeout: 10_000, polling: 100 })
+    .then((h) => h.jsonValue(), () => '')
+  if (!ciLog.includes('TestLoginKeepsTheNextPage')) fail(`the failed job's log: ${ciLog.slice(0, 200)}`)
+  else step("a failed run shows its jobs and steps with lamps, and the failed job's log")
+  if (shots) await page.screenshot({ path: join(shots, 'ci-run-failed-log.png') })
+  for (const [frame, name] of [[ciRunsFrame, 'CI runs'], [ciRunFrame, 'CI run']]) {
+    await frame.evaluate(axe.source)
+    const violations = await frame.evaluate(async () =>
+      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+    )
+    if (violations.length) fail(`${name}: axe ${violations.join('; ')}`)
+    else step(`${name}: axe finds nothing serious`)
+  }
+  await ciRunFrame.getByRole('button', { name: 'Start a run to fix it' }).click()
+  const fixBox = page.getByPlaceholder(/What should this run do/)
+  for (let i = 0; i < 50 && !(await fixBox.inputValue().catch(() => '')).startsWith('Fix the failing'); i++) await page.waitForTimeout(100)
+  const fixText = await fixBox.inputValue().catch(() => '')
+  if (!fixText.startsWith('Fix the failing CI job "unit (ubuntu)" of the workflow "Tests" on the branch fix/login.') || !fixText.includes('redirected to / instead of /cart')) {
+    fail(`a run to fix the job: "${fixText.slice(0, 200)}"`)
+  } else step('a failed job becomes the goal of a new forge run, written in for the user to send')
+  await fixBox.fill('')
+  await openFromPalette('Show the picked CI run', ciRunElement)
+  await ciRunFrame.getByRole('button', { name: 'Re-run failed jobs…' }).click()
+  const rerunAsk = page.getByRole('alertdialog')
+  await rerunAsk.getByText('gh run rerun 9001 --failed').waitFor({ timeout: 10_000 })
+  if (shots) await page.screenshot({ path: join(shots, 'ci-rerun-confirm.png') })
+  await rerunAsk.getByRole('button', { name: 'Run' }).click()
+  for (let i = 0; i < 50 && !ghCalls().includes('run rerun 9001 --failed'); i++) await page.waitForTimeout(100)
+  await rerunAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  if (!ghCalls().includes('run rerun 9001 --failed')) fail(`no re-run: ${ghCalls()}`)
+  else step('re-running the failed jobs asks first with its gh line, and runs once confirmed')
+  // A running run, watched: once it ended, the bell tells it once.
+  await ciRunsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '9002' } })))
+  await ciRunFrame.waitForFunction(() => window.ciRun === '9002', null, { timeout: 15_000, polling: 100 })
+  const ended9002 = JSON.parse(readFileSync(join(ghDir, 'gh-fixtures', 'run-9002.json'), 'utf8'))
+  writeFileSync(join(ghDir, 'gh-fixtures', 'run-9002.json'), JSON.stringify({ ...ended9002, status: 'completed', conclusion: 'success', updatedAt: '2026-12-20T09:14:00Z' }))
+  await ciRunFrame.getByRole('button', { name: 'Tell me when it ends' }).click()
+  const ciNotes = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.extension === 'ci'))
+  let ciTold = []
+  for (let i = 0; i < 100 && ciTold.length === 0; i++) {
+    ciTold = await ciNotes()
+    if (ciTold.length === 0) await page.waitForTimeout(200)
+  }
+  await page.waitForTimeout(1500)
+  ciTold = await ciNotes()
+  if (ciTold.length !== 1 || ciTold[0].title !== 'Tests passed: Add the checkout page') fail(`the watched run's note: ${JSON.stringify(ciTold.map((n) => n.title))}`)
+  else step(`a watched run that ends tells the bell once: ${ciTold[0].title}`)
+  // A workflow started by hand, with its inputs, asked first; the inputs go in on gh's input.
+  const workflowsElement = page.locator('iframe[title="Workflows, CI"]')
+  await openFromPalette('Show the workflows', workflowsElement)
+  const workflowsFrame = await (await workflowsElement.elementHandle()).contentFrame()
+  await workflowsFrame.waitForFunction(() => window.ciReady, null, { timeout: 30_000, polling: 100 })
+  await workflowsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '102' } })))
+  await workflowsFrame.locator('#start').waitFor({ timeout: 10_000 })
+  await workflowsFrame.getByLabel('version (needed)').fill('1.2.0')
+  await workflowsFrame.getByLabel('channel').selectOption('beta')
+  if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start.png') })
+  await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
+  const startAsk = page.getByRole('alertdialog')
+  await startAsk.getByText('gh workflow run 102 --ref main --json').waitFor({ timeout: 10_000 })
+  if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start-confirm.png') })
+  await startAsk.getByRole('button', { name: 'Run' }).click()
+  const wantStart = 'workflow run 102 --ref main --json <<< {"version":"1.2.0","channel":"beta","dry_run":"true"}'
+  for (let i = 0; i < 50 && !ghCalls().includes(wantStart); i++) await page.waitForTimeout(100)
+  await startAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  if (!ghCalls().includes(wantStart)) fail(`the workflow start: ${ghCalls().split('\n').filter((l) => l.startsWith('workflow')).join(' | ')}`)
+  else step('a workflow starts with its inputs once confirmed, its gh line and inputs shown first')
+  await app('POST', '/app/extensions/disable', { key: ci.key })
+
   // ---- The forge-extension skill's worked examples (#373), added as a person would, on a real
   // repository: Branches lists its branches; Tagger tags a commit once the person confirms the line.
   const git = (...args) => spawnSync('git', ['-C', projectDir, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', ...args], { env, encoding: 'utf8', timeout: 30_000 })

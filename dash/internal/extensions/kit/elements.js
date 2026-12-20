@@ -329,8 +329,8 @@ define(
           'button',
           { type: 'button', 'aria-current': item.id === this._current ? 'true' : undefined },
           item.lamp ? el('fd-lamp', { state: item.lamp }) : null,
-          el('span', { className: 'fd-title', text: item.title ?? '' }),
-          item.meta ? el('span', { className: 'fd-meta', text: item.meta }) : null,
+          el('span', { className: 'fd-title', text: item.title ?? '', title: item.title || undefined }),
+          item.meta ? el('span', { className: 'fd-meta', text: item.meta, title: item.meta }) : null,
         )
         button.addEventListener('click', () => {
           this.current = item.id

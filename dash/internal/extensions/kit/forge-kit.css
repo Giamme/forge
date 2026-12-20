@@ -448,7 +448,8 @@ fd-list li > button[aria-current="true"] {
   box-shadow: inset 2px 0 0 var(--fd-route);
 }
 fd-list .fd-title {
-  flex: 1;
+  /* At least half the row: a long meta line is cut, not the title. */
+  flex: 1 0 50%;
   min-width: 0;
   overflow: hidden;
   color: var(--fd-ink-strong);
@@ -458,9 +459,13 @@ fd-list .fd-title {
   font-weight: var(--fd-text-row-weight);
 }
 fd-list .fd-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--fd-muted);
   font-family: var(--fd-font-mono);
   font-size: 12px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
