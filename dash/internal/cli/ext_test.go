@@ -118,8 +118,24 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 		t.Fatal("rm left the folder")
 	}
 
-	if code, _, errOut := runCLI("ext", "add", "owner/repo"); code != launcher.ExitUsage || !strings.Contains(errOut, "clone it") {
-		t.Fatalf("add a repository: %d %q", code, errOut)
+	// A repository is named plainly, and fetched only then (the extensions package tests fetching).
+	if code, _, errOut := runCLI("ext", "add", "owner/repo@--upload-pack=x"); code != launcher.ExitUsage || !strings.Contains(errOut, "not a branch") {
+		t.Fatalf("add a repository with an option for its ref: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "add", "owner/repo", "--path", "../up"); code != launcher.ExitUsage || !strings.Contains(errOut, "--path") {
+		t.Fatalf("add with a path out of the repository: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "add", made.Dir, "--path", "x"); code != launcher.ExitUsage || !strings.Contains(errOut, "--path is for a repository") {
+		t.Fatalf("add a folder with --path: %d %q", code, errOut)
+	}
+	if code, out, _ := runCLI("ext", "update"); code != 0 || !strings.Contains(out, "No extension here was installed from a repository") {
+		t.Fatalf("update with none from a repository: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "update", "built-in:github"); code != launcher.ExitState || !strings.Contains(errOut, "not installed from a repository") {
+		t.Fatalf("update a built-in one: %d %q", code, errOut)
+	}
+	if code, _, _ := runCLI("ext", "update", "--ref", "main"); code != launcher.ExitUsage {
+		t.Fatalf("update --ref with no extension: %d", code)
 	}
 	if code, _, errOut := runCLI("ext", "dev", made.Dir); code != launcher.ExitNotRunning || !strings.Contains(errOut, "forge dash open") {
 		t.Fatalf("dev with no app: %d %q", code, errOut)

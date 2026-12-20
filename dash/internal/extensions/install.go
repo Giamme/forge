@@ -3,6 +3,7 @@ package extensions
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,8 @@ type Installed struct {
 	Skipped []string `json:"skipped,omitempty"`
 	// Replaced says an extension with the same id was there and is now replaced.
 	Replaced bool `json:"replaced,omitempty"`
+	// Origin is the repository and commit it came from, when it came from one.
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 // Install copies the extension in the folder from into the extensions folder dir, as dir/<its id>. It
@@ -37,6 +40,11 @@ type Installed struct {
 // replace lets it take the place of an installed one with the same id. Nothing is allowed: the app
 // shows the extension's card, and it runs only once the card is accepted.
 func Install(from, dir string, replace bool) (Installed, []Problem, error) {
+	return install(from, dir, replace, nil)
+}
+
+// install copies the extension in from into dir, with origin written beside its manifest when given.
+func install(from, dir string, replace bool, origin *Origin) (Installed, []Problem, error) {
 	abs, err := filepath.Abs(from)
 	if err != nil {
 		return Installed{}, nil, err
@@ -72,6 +80,13 @@ func Install(from, dir string, replace bool) (Installed, []Problem, error) {
 	defer os.RemoveAll(tmp)
 	if err := copyTree(abs, tmp, &done); err != nil {
 		return done, nil, err
+	}
+	if origin != nil {
+		data, _ := json.MarshalIndent(origin, "", "  ")
+		if err := os.WriteFile(filepath.Join(tmp, OriginName), append(data, '\n'), 0o600); err != nil {
+			return done, nil, err
+		}
+		done.Origin = origin
 	}
 	if there {
 		old := filepath.Join(dir, ".removing-"+manifest.ID+"-"+randomHex(6))

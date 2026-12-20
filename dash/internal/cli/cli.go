@@ -51,6 +51,12 @@ commands:
                      Ctrl C (it still needs its card in the app once)
   ext add PATH       check an extension and copy it into the extensions folder (--replace: over one
                      with the same id); the app shows its card, and it runs once that is accepted
+  ext add owner/repo[@ref]
+                     the same from a git repository (or an https address), pinned to the commit the
+                     ref names now (--path DIR: the extension's folder inside the repository)
+  ext update [ID]    put in the newest commit of the ref an extension was added from (every one with
+                     no ID; --ref REF: another ref; --check: only say which have one); one that asks
+                     for more than before is off until its card is accepted again
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, and its consent

@@ -22,6 +22,9 @@ import (
 //	POST /app/extensions/disable        {key, project}: turns it off
 //	POST /app/extensions/remove         {key}: deletes an extension of the extensions folder and its
 //	                                    consent (the page asks first; so does `forge dash ext rm`)
+//	POST /app/extensions/update         {key, check}: looks for a newer commit of the ref an extension was
+//	                                    installed from (forge dash ext add owner/repo) and, unless check,
+//	                                    puts it in; one asking for more is off until its card is accepted
 //	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
 //	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
@@ -383,4 +386,34 @@ func (s *Server) newExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key   string `json:"key"`
+		Check bool   `json:"check"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, check}"})
+		return
+	}
+	result, problems, err := s.opts.Extensions.Update(r.Context(), sent.Key, sent.Check)
+	if err != nil {
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNoOrigin):
+			status = http.StatusConflict
+		case errors.Is(err, extensions.ErrHasProblems):
+			status = http.StatusUnprocessableEntity
+		}
+		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": err.Error(), "problems": problems})
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

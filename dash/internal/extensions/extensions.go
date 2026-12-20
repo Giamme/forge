@@ -103,6 +103,9 @@ type Extension struct {
 	// Draft says it was started in the app (New extension): its folder is among the drafts, and
 	// Remove deletes it.
 	Draft bool `json:"draft,omitempty"`
+	// Origin is the repository and commit an installed extension came from (forge dash ext add
+	// owner/repo); nil for one copied from a folder.
+	Origin *Origin `json:"origin,omitempty"`
 	// Triggers are its manifest's `on`, with their "without asking" switch in the list's project, and
 	// Fired what they did lately, newest first.
 	Triggers []TriggerInfo `json:"triggers,omitempty"`
@@ -642,6 +645,9 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	e := Extension{Key: key, Source: source, Dir: dir, Project: project, Trust: TrustFolder, fsys: fsys}
 	if source == SourceBuiltIn {
 		e.Trust = TrustBuiltIn
+	}
+	if source == SourceUser {
+		e.Origin = ReadOrigin(dir)
 	}
 	manifest, problems := Check(fsys, dir)
 	e.Problems = problems

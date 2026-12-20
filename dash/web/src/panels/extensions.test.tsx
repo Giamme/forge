@@ -123,6 +123,21 @@ describe('the Extensions panel', () => {
     await waitFor(() => expect(posted(h, '/app/extensions/remove')).toEqual([{ key: 'user:github' }]))
   })
 
+  it('names the repository and commit it came from, and puts in a newer one only when asked', async () => {
+    const from = 'a'.repeat(40)
+    const to = 'b'.repeat(40)
+    const origin = { repo: 'acme/board', url: 'https://github.com/acme/board.git', ref: 'main', commit: from, at: '2026-12-20T12:00:00Z' }
+    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/update': { id: 'github', repo: 'acme/board', ref: 'main', from, to, updated: false } } })
+    h.event('extensions', { dir: '/x', extensions: [extension({ state: 'on', origin })] } satisfies ExtensionList)
+    expect(await screen.findByText('acme/board')).toBeInTheDocument()
+    expect(screen.getByText('aaaaaaa')).toHaveAttribute('title', from)
+    fireEvent.click(screen.getByRole('button', { name: 'Look for an update' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/update')).toEqual([{ key: 'user:github', check: true }]))
+    fireEvent.click(await screen.findByRole('button', { name: 'Update to bbbbbbb' }))
+    await waitFor(() => expect(posted(h, '/app/extensions/update')).toEqual([{ key: 'user:github', check: true }, { key: 'user:github', check: false }]))
+    expect(await screen.findByText('Updated to bbbbbbb.')).toBeInTheDocument()
+  })
+
   it('offers no Remove for one it did not install, and lists the calls it refused', async () => {
     await show([
       extension({

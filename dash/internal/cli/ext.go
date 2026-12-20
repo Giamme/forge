@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -34,7 +33,7 @@ var devEvery = 500 * time.Millisecond
 // None of them allows an extension: that is the card in the app, which a person accepts.
 func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageError(stderr, "ext needs new, check, dev, add, list, rm, enable, disable, dir or schema")
+		return usageError(stderr, "ext needs new, check, dev, add, update, list, rm, enable, disable, dir or schema")
 	}
 	verb := args[0]
 	takes := map[string]bool{}
@@ -46,6 +45,10 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["project"] = true
 	case "add":
 		booleans["replace"] = true
+		takes["path"] = true
+	case "update":
+		takes["ref"] = true
+		booleans["check"] = true
 	case "check":
 		booleans["live"] = true
 	}
@@ -88,10 +91,22 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return c.check(ctx, positional, flags["live"] == "true")
 	case "add":
-		if !want(1, "one folder") {
+		if !want(1, "one folder, or a repository: owner/repo[@ref]") {
 			return launcher.ExitUsage
 		}
-		return c.add(positional[0], flags["replace"] == "true")
+		return c.add(ctx, positional[0], flags["path"], flags["replace"] == "true")
+	case "update":
+		if len(positional) > 1 {
+			return usageError(stderr, "ext update takes one extension, or none for every one installed from a repository")
+		}
+		name := ""
+		if len(positional) == 1 {
+			name = positional[0]
+		}
+		if flags["ref"] != "" && name == "" {
+			return usageError(stderr, "ext update --ref needs the extension it is for")
+		}
+		return c.update(ctx, name, flags["ref"], flags["check"] == "true")
 	case "list":
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
@@ -387,21 +402,32 @@ func sameFolder(a, b string) bool {
 	return os.SameFile(ia, ib)
 }
 
-// repoName looks like owner/repo[@ref], which add takes once installing from a repository is there.
-var repoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+(@[^\s]+)?$`)
-
-func (c *extCmd) add(from string, replace bool) int {
+func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int {
+	var origin *extensions.Origin
 	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
-		if repoName.MatchString(from) {
-			return c.fail(launcher.ExitUsage, "there is no folder %s; installing from a repository is not there yet: clone it and add its folder", from)
+		o, err := extensions.ParseRepo(from)
+		if err != nil {
+			return c.fail(launcher.ExitUsage, "there is no folder %s, and it is %v", from, err)
 		}
-		return c.fail(launcher.ExitUsage, "there is no folder %s", from)
+		if err := extensions.CheckPath(inside); err != nil {
+			return c.fail(launcher.ExitUsage, "--path: %v", err)
+		}
+		o.Path = inside
+		origin = &o
+	} else if inside != "" {
+		return c.fail(launcher.ExitUsage, "--path is for a repository; give the folder itself")
 	}
 	list, err := installed("")
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}
-	done, problems, err := extensions.Install(from, list.Dir, replace)
+	var done extensions.Installed
+	var problems []extensions.Problem
+	if origin != nil {
+		done, problems, err = extensions.AddFromRepo(ctx, *origin, list.Dir, replace, time.Now())
+	} else {
+		done, problems, err = extensions.Install(from, list.Dir, replace)
+	}
 	if errors.Is(err, extensions.ErrHasProblems) {
 		r := checked{Dir: from, Problems: problems, Warnings: []extensions.Problem{}}
 		if c.json {
@@ -426,10 +452,74 @@ func (c *extCmd) add(from string, replace bool) int {
 		verb = "Replaced"
 	}
 	fmt.Fprintf(c.stdout, "%s %s (%s) in %s: %d files.\n", verb, done.Name, done.ID, done.Dir, done.Files)
+	if done.Origin != nil {
+		fmt.Fprintf(c.stdout, "From %s at commit %s; forge dash ext update %s looks for a newer one.\n", done.Origin.Repo, extensions.Short(done.Origin.Commit), done.ID)
+	}
 	if len(done.Skipped) > 0 {
 		fmt.Fprintf(c.stdout, "Left out (dot files and links): %s.\n", strings.Join(done.Skipped, ", "))
 	}
 	fmt.Fprintln(c.stdout, "The app shows its card under Extensions; it runs only once the card is accepted.")
+	return launcher.ExitOK
+}
+
+// update brings extensions installed from a repository to their ref's newest commit: the one named,
+// or every one. With check it only says which have a newer commit.
+func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
+	list, err := installed("")
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	var todo []extensions.Extension
+	if name != "" {
+		e, err := find(list, name)
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		if e.Source != extensions.SourceUser || e.Origin == nil {
+			return c.fail(launcher.ExitState, "%s was not installed from a repository, so there is nothing to update it from", e.Name)
+		}
+		todo = append(todo, e)
+	} else {
+		for _, e := range list.Extensions {
+			if e.Source == extensions.SourceUser && e.Origin != nil {
+				todo = append(todo, e)
+			}
+		}
+	}
+	results := []extensions.UpdateResult{}
+	failed := false
+	for _, e := range todo {
+		r, problems, err := extensions.Update(ctx, e.Dir, ref, look, time.Now())
+		switch {
+		case errors.Is(err, extensions.ErrHasProblems):
+			failed = true
+			fmt.Fprintf(c.stderr, "forge dash: %s at %s has problems, so it was not updated:\n", e.Name, extensions.Short(r.To))
+			for _, p := range problems {
+				fmt.Fprintf(c.stderr, "  %s\n", p)
+			}
+		case err != nil:
+			failed = true
+			fmt.Fprintf(c.stderr, "forge dash: %s: %v\n", e.Name, err)
+		case c.json:
+		case r.From == r.To:
+			fmt.Fprintf(c.stdout, "%s is up to date (%s at %s).\n", e.Name, r.Repo, extensions.Short(r.To))
+		case look:
+			fmt.Fprintf(c.stdout, "%s has a newer commit: %s, after %s. forge dash ext update %s puts it in.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), e.ID)
+		default:
+			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). If it asks for more than before, it is off until its card is accepted again in the app's Extensions.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From))
+		}
+		if err == nil {
+			results = append(results, r)
+		}
+	}
+	if c.json {
+		c.emit(map[string]any{"updates": results})
+	} else if len(todo) == 0 {
+		fmt.Fprintln(c.stdout, "No extension here was installed from a repository.")
+	}
+	if failed {
+		return launcher.ExitState
+	}
 	return launcher.ExitOK
 }
 
@@ -467,6 +557,9 @@ func (c *extCmd) list(project string) int {
 		}
 		fmt.Fprintln(c.stdout, line)
 		fmt.Fprintf(c.stdout, "  %-9s %-20s %s, %s\n", "", "", e.Key, e.Source)
+		if e.Origin != nil {
+			fmt.Fprintf(c.stdout, "  %-9s %-20s from %s at %s\n", "", "", e.Origin.Repo, extensions.Short(e.Origin.Commit))
+		}
 	}
 	return launcher.ExitOK
 }

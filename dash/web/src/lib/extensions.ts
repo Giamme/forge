@@ -127,6 +127,7 @@ export interface Extension {
   hash: string
   files_changed?: boolean
   draft?: boolean // started in the app (New extension): Remove deletes its folder
+  origin?: ExtensionOrigin // the repository and commit it was installed from (forge dash ext add owner/repo)
   asks?: Asks
   digest?: string
   allowed?: Asks // what the user accepted, when the extension asks for something else now
@@ -140,6 +141,26 @@ export interface Extension {
   triggers?: TriggerInfo[] // its triggers (manifest on), with their switches for the picked project
   fired?: FiredRecord[] // what its triggers did lately, newest first
   unsure?: string[] // programs whose commands the app does not know, so it cannot tell which actions change something
+}
+
+// Where an installed extension came from (internal/extensions Origin).
+export interface ExtensionOrigin {
+  repo: string
+  url: string
+  path?: string
+  ref?: string
+  commit: string
+  at: string
+}
+
+// What looking for an update found (internal/extensions UpdateResult).
+export interface ExtensionUpdate {
+  id: string
+  repo: string
+  ref?: string
+  from: string
+  to: string
+  updated: boolean
 }
 
 // A trigger as the app lists it for the picked project (internal/extensions TriggerInfo).

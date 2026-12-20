@@ -34,6 +34,7 @@ import {
   type ExtensionProblem,
   type ExtensionSource,
   type ExtensionState,
+  type ExtensionUpdate,
   type FiredRecord,
   type ManifestSetting,
   type TriggerInfo,
@@ -149,7 +150,7 @@ export default function ExtensionsPanel() {
 
 function Row({ extension: e, current, onPick }: { extension: Extension; current: boolean; onPick: () => void }) {
   const state = STATES[e.state]
-  const meta = [e.id || e.key, e.version, TRUST[e.trust]].filter(Boolean).join(' · ')
+  const meta = [e.id || e.key, e.version, trustOf(e)].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
@@ -205,10 +206,11 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
             {e.name}
           </h2>
           {e.version && <Badge>{e.version}</Badge>}
-          <Badge variant="label">{TRUST[e.trust]}</Badge>
+          <Badge variant="label">{trustOf(e)}</Badge>
         </div>
         {e.about && <p className="m-0 text-body text-ink-2">{e.about}</p>}
         {e.dir && <p className="m-0 break-all mono-meta text-muted-foreground">{e.dir}</p>}
+        {e.origin && <Origin extension={e} off={off} />}
         {building && (
           <p className="m-0 flex flex-wrap items-center gap-2 text-body text-ink-2">
             <Lamp state="amber" decorative />
@@ -331,6 +333,69 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
         </div>
       )}
     </section>
+  )
+}
+
+// trustOf is the mark a row and its detail show: one added from a repository says so.
+const trustOf = (e: Extension) => (e.trust === 'folder' && e.origin ? 'from a repository' : TRUST[e.trust])
+
+const short = (commit: string) => commit.slice(0, 7)
+
+// Origin names the repository and commit an extension came from, and looks for a newer commit of its
+// ref. Putting one in is the user's click; one that asks for more is off until its card is accepted.
+function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
+  const origin = e.origin!
+  const [found, setFound] = useState<ExtensionUpdate | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState('')
+  const post = async (check: boolean) => {
+    setBusy(true)
+    setSaid('')
+    try {
+      const result = await api.post<ExtensionUpdate>('/app/extensions/update', { key: e.key, check })
+      if (check) {
+        setFound(result)
+        setSaid(result.to === result.from ? `Up to date: ${origin.ref || 'its default branch'} is still at ${short(result.to)}.` : '')
+      } else {
+        setFound(null)
+        setSaid(`Updated to ${short(result.to)}.`)
+        refreshExtensions()
+      }
+    } catch (error) {
+      setSaid(message(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const newer = found && found.to !== found.from ? found : null
+  return (
+    <div data-slot="extension-origin" className="flex flex-col gap-1">
+      <p className="m-0 text-body text-ink-2">
+        From <span className="mono-meta text-ink break-all">{origin.repo}{origin.path ? `/${origin.path}` : ''}</span>
+        {origin.ref ? <> at <span className="mono-meta text-ink">{origin.ref}</span></> : null}, commit{' '}
+        <span className="mono-meta text-ink" title={origin.commit}>
+          {short(origin.commit)}
+        </span>
+        .
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {newer ? (
+          <Button size="sm" disabled={busy || !!off} title={off} onClick={() => void post(false)}>
+            Update to {short(newer.to)}
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" disabled={busy || !!off} title={off} onClick={() => void post(true)}>
+            Look for an update
+          </Button>
+        )}
+        {newer && <span className="text-body text-ink-2">A newer commit is there. If it asks for more than now, it stays off until you accept the difference.</span>}
+        {said && (
+          <span role="status" className="text-body text-ink-2">
+            {said}
+          </span>
+        )}
+      </div>
+    </div>
   )
 }
 

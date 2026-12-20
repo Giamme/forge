@@ -154,12 +154,15 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 		t.Fatalf("dev with a relative folder: %d", status)
 	}
 	locked = true
-	for path, body := range map[string]string{"/app/extensions/dev": string(devBody), "/app/extensions/remove": `{"key": "user:hello"}`} {
+	for path, body := range map[string]string{"/app/extensions/dev": string(devBody), "/app/extensions/remove": `{"key": "user:hello"}`, "/app/extensions/update": `{"key": "user:hello", "check": true}`} {
 		if status := post(path, body); status != 403 {
 			t.Fatalf("read-only %s: %d", path, status)
 		}
 	}
 	locked = false
+	if status := post("/app/extensions/update", `{"key": "user:hello", "check": true}`); status != 409 {
+		t.Fatalf("update one copied from a folder: %d", status)
+	}
 	if status := post("/app/extensions/dev", string(devBody)); status != 200 {
 		t.Fatalf("dev: %d", status)
 	}
