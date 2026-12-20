@@ -604,3 +604,48 @@ func TestALinkToAnotherSiteOpensInTheUsersBrowser(t *testing.T) {
 		t.Fatalf("opened %q", opened)
 	}
 }
+
+// One page runs the extensions' background pages: the oldest subscribed; when it leaves, the next.
+func TestOnePageRunsTheBackgroundPages(t *testing.T) {
+	f := newFixture(t, nil)
+	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}}
+	open := func() *websocket.Conn {
+		conn, _, err := dial(t, f, headers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		if hello := read(t, conn); hello.Type != "hello" {
+			t.Fatalf("first message %+v", hello)
+		}
+		send(t, conn, envelope{Type: "subscribe", Topics: []string{RunnerTopic}})
+		return conn
+	}
+	role := func(conn *websocket.Conn) string {
+		event := read(t, conn)
+		if event.Topic != RunnerTopic {
+			t.Fatalf("event %+v", event)
+		}
+		return string(event.Data)
+	}
+	first := open()
+	if got := role(first); got != `{"on":true}` {
+		t.Fatalf("the first page: %s", got)
+	}
+	second := open()
+	if got := role(second); got != `{"on":false}` {
+		t.Fatalf("the second page: %s", got)
+	}
+	third := open()
+	if got := role(third); got != `{"on":false}` {
+		t.Fatalf("the third page: %s", got)
+	}
+	first.CloseNow()
+	if got := role(second); got != `{"on":true}` {
+		t.Fatalf("after the first left, the second: %s", got)
+	}
+	send(t, second, envelope{Type: "unsubscribe", Topics: []string{RunnerTopic}})
+	if got := role(third); got != `{"on":true}` {
+		t.Fatalf("after the second stopped, the third: %s", got)
+	}
+}

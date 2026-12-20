@@ -31,7 +31,8 @@
     ],
     "hosts": [
       "forge-e2e.invalid"
-    ]
+    ],
+    "notify": true
   },
   "commands": [
     {

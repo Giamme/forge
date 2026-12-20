@@ -136,6 +136,8 @@ try {
   await page.keyboard.type('Open the Probe panel')
   await page.keyboard.press('Enter')
   const frameElement = await page.waitForSelector('iframe[data-slot=extension-frame]')
+  // The palette gives focus back as it fades out: a click in the frame before that loses its focus.
+  await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
   await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
@@ -234,7 +236,8 @@ try {
   const openFromPalette = async (command, shows) => {
     for (let tries = 0; tries < 4; tries++) {
       await page.keyboard.press('Escape')
-      await palette(command)
+      // A key pressed while the focused frame goes away is lost, and the palette does not open: again.
+      if (!(await palette(command).then(() => true, () => false))) continue
       if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
         // A click while the palette still fades out lands on it, not on what it opened.
         await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
@@ -806,6 +809,39 @@ try {
     if (listed.body?.extensions?.some((e) => e.key === `dev:${draft}`)) fail('ext dev stopped, and the app still loads its folder')
     else step('ext dev stopped, and the app let the folder go')
   }
+
+  // ---- Background pages (#376): of the app's windows, one runs them; with every panel of the
+  // extension closed, a run added tells the bell once (ui.notify, once per key).
+  const second = await context.newPage()
+  await second.goto(link)
+  await second.waitForSelector('[data-slot=header]')
+  await page.waitForTimeout(2000)
+  const backgroundsHere = await page.locator('iframe[title="Starter, background"]').count()
+  const backgroundsThere = await second.locator('iframe[title="Starter, background"]').count()
+  if (backgroundsHere !== 1 || backgroundsThere !== 0) fail(`background pages: ${backgroundsHere} in the first window, ${backgroundsThere} in the second`)
+  else step('two windows of the app run one background page, in the window opened first')
+  await second.close()
+  await page.bringToFront()
+  const layoutBefore = await page.locator('button[aria-label$=" layout"][aria-pressed="true"]').first().getAttribute('aria-label')
+  await page.getByRole('button', { name: 'Terminals layout' }).click()
+  await page.waitForTimeout(500)
+  const starterPanels = await page.locator('iframe[data-slot=extension-frame][data-extension=starter]').count()
+  const more = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), join(box, 'more-runs'), '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
+  const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
+  writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${[...runDirs, ...moreDirs].join('\n')}\n`)
+  const counted = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.kind === 'extension' && n.extension === 'starter'))
+  let told = []
+  for (let i = 0; i < 100 && told.length === 0; i++) {
+    told = await counted()
+    if (told.length === 0) await page.waitForTimeout(200)
+  }
+  await page.waitForTimeout(2500)
+  told = await counted()
+  const titles = told.map((n) => n.title)
+  if (starterPanels !== 0) fail(`the starter still had ${starterPanels} panels open`)
+  else if (more.status !== 0 || !titles.length || !titles.every((t) => /^\d+ runs now$/.test(t)) || new Set(titles).size !== titles.length) fail(`the bell: ${JSON.stringify(titles)} (${more.stderr})`)
+  else step(`with every panel of it closed, its background page told the bell once: ${titles.join(', ')}`)
+  if (layoutBefore) await page.getByRole('button', { name: layoutBefore, exact: true }).click()
 
   for (const error of errors) fail(error)
 

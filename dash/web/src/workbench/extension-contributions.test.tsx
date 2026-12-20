@@ -168,6 +168,11 @@ describe('an extension’s background page', () => {
   it('is a hidden sandboxed frame while the extension is on, with a hello and no panel state', async () => {
     const h = await renderPanel(<BackgroundFrames />)
     h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    // Only the page the app names the runner runs it.
+    h.event('background-runner', { on: false })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(document.querySelector('[data-slot="extension-background"]')).toBeNull()
+    h.event('background-runner', { on: true })
     const frame = (await screen.findByTitle('GitHub, background')) as HTMLIFrameElement
     expect(frame.closest('[hidden]')).not.toBeNull()
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
@@ -189,6 +194,15 @@ describe('an extension’s background page', () => {
     port.close()
 
     h.event('extensions', { dir: '/x', extensions: [extension({ state: 'off', frame: undefined }, { background: 'watch.html' })] })
+    await waitFor(() => expect(document.querySelector('[data-slot="extension-background"]')).toBeNull())
+  })
+
+  it('stops in a page that is no longer the runner', async () => {
+    const h = await renderPanel(<BackgroundFrames />)
+    h.event('background-runner', { on: true })
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    await screen.findByTitle('GitHub, background')
+    h.event('background-runner', { on: false })
     await waitFor(() => expect(document.querySelector('[data-slot="extension-background"]')).toBeNull())
   })
 })

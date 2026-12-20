@@ -18,7 +18,8 @@ import { brokerCall } from '@/lib/extension-broker'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions, type Extension } from '@/lib/extensions'
-import { useForgeData, useSocket } from '@/lib/live'
+import { lastInputIn, watchInput } from '@/lib/frame-input'
+import { useForgeData, useSocket, useTopic } from '@/lib/live'
 import { usePrefsStore } from '@/lib/prefs'
 import { usePickedProject, useProjects } from '@/lib/projects'
 import { useAsk } from '@/lib/ask'
@@ -268,14 +269,12 @@ function useRunEvents(connection: RefObject<Connection | null>, latest: RefObjec
 }
 
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
-// frame's parents), and the focus is in the frame, not somewhere else in the app.
+// frame's parents), and the user's last input went to the frame, not somewhere else in the app
+// (lib/frame-input.ts).
 function clickedIn(element: HTMLIFrameElement): boolean {
-  return (
-    !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive &&
-    element.isConnected &&
-    element.ownerDocument.activeElement === element
-  )
+  return !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive && element.isConnected && lastInputIn(element)
 }
+if (typeof window !== 'undefined') watchInput()
 
 export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi }) {
   const { frame, frameNow, reload } = useFrameElement(src)
@@ -405,11 +404,17 @@ function BackgroundFrame({ entry, page, panel = BACKGROUND }: { entry: Extension
   )
 }
 
-// BackgroundFrames holds the background page of each extension that is on and has one.
+// RUNNER_TOPIC says whether this page runs the background pages: of the app's open pages (windows, tabs)
+// the server names one, so each background page runs once (internal/server/hub.go).
+const RUNNER_TOPIC = 'background-runner'
+
+// BackgroundFrames holds the background page of each extension that is on and has one, in the one page
+// the app names their runner.
 export function BackgroundFrames() {
   const list = useExtensions()
+  const runner = useTopic<{ on?: boolean }>(RUNNER_TOPIC)?.on === true
   const pages = (list?.extensions ?? []).filter((e) => e.state === 'on' && e.frame && e.manifest?.background)
-  if (pages.length === 0) return null
+  if (!runner || pages.length === 0) return null
   return (
     <div hidden data-slot="extension-backgrounds">
       {pages.map((e) => (
