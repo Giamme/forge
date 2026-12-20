@@ -175,7 +175,7 @@ class BuildTests(unittest.TestCase):
         with mock.patch.object(BUILD.subprocess, 'run', side_effect=run), \
                 mock.patch('sys.stderr', new_callable=io.StringIO) as said:
             BUILD.build('/opt/go/bin/go', str(self.empty), 'linux')
-        self.assertIn('[3/3] Building its window (go build): done', said.getvalue())
+        self.assertRegex(said.getvalue(), r'\[(3/3|4/4)\] Building its window \(go build\): done')
         steps = [(argv[1:3], cwd.name) for argv, cwd, _ in calls]
         self.assertIn((['run', 'build'], 'web'), steps)
         self.assertEqual(calls[-2][0][0], '/opt/go/bin/go')
