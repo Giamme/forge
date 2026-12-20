@@ -233,3 +233,46 @@ cd ui && python3 -m unittest tests.test_server       # forge-ui's token tests
 cd tests && python3 -m unittest test_dash            # the app's binary: logs, ps, the data server
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...  # in dash/, where vuln.go.dev is reachable
 ```
+
+## Addendum: extensions (milestone V)
+
+Extensions add code the user did not write to the app: panels from a folder, a repository or the index,
+and a repository's own `.forge/extensions`. The threat is that code: an extension that tries to get the
+token, run a program or reach a host it did not declare, change something without asking, read files
+outside its folders, or turn itself on. The guide is [docs/extensions.md](../docs/extensions.md).
+
+| Check | How it holds | Tests |
+|---|---|---|
+| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes made at each start of the app. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing` |
+| The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers, objects, forms or base. | `TestTheExtensionRoutesHaveTheirOwnHeaders` |
+| The broker | The server checks every call: the extension is on, the method is known, the manifest grants it. A refusal is answered as an error, listed on the extension with its field and fix, and never reaches the program, host or file. | `TestACallWithoutItsPermissionIsRefusedAndListed`, `TestEveryRefusalIsAProblemWithAFix` |
+| Actions | Only declared command lines run, as an argument list with no shell. The program is a bare name in `permissions.programs`; shells, interpreters, `env`, `xargs`, `sudo`, `ssh` and the like are refused. A field fills one whole argument, matches its pattern and never starts with `-`; `git -c`, `--exec` and aliases are refused. A command that prints a sign-in token (`gh auth token`, `gh auth status -t`, `git credential`, a token from `glab config`) is never run. The environment is a short list, without `SSH_AUTH_SOCK` or anything of the app's. A changing verb of `git`, `gh` or `glab` must be declared `changes: true`. | `TestAnActCallIsCheckedAgainstItsAction`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt`, `TestTheAppTellsWhichCommandsChangeSomething`, `TestAReadEndsWithItsTimeAndItsOutputIsCapped` |
+| Changes ask first | A changing action, a non-GET fetch, a run control and a trigger's changing action go to the page's confirm dialog with the exact command line, and into the command log with the extension's id. Read-only mode refuses each of them in the server. | `TestAChangeIsLeftToTheConfirmDialog`, `TestAChangeIsAskedForAndReadOnlyRefusesIt`, `TestARunControlOnTheListIsLeftToTheConfirmDialog` |
+| A program found elsewhere | The card shows each program's full path; that path is part of what the user accepted. When `PATH` finds the program somewhere else, the card is shown again, and an action never runs a path other than the accepted one. | `TestAProgramPATHFindsElsewhereIsAskedForAgain`, `TestTheCardGetsEachProgramsFullPath` |
+| The network | `net.fetch` reaches only listed hosts, over https on the default port. The app's own transport dials the address it checked: never loopback, private, link-local, multicast, shared or unspecified (NAT64 addresses are read as the IPv4 they carry), so DNS cannot be turned against the check. A redirect is followed only to a listed host. Answers are capped at 960 KB and 30 s. | `TestAFetchReachesOnlyAListedHostOverHTTPS`, `TestPublicAddresses` |
+| Secrets | Typed into a box the app owns, kept in a file only the user can read (0600), filled into the named header on requests to the secret's hosts only, dropped on a redirect to another host, taken out of every answer, never returned to a page, forgotten when the extension is removed. | `TestASecretGoesOnlyInItsHeaderToItsHostsAndNeverComesBack` |
+| Project files | Only inside the listed folders of the picked project, never a dot folder or a dot file, never through a link out of the folder; writes are a temporary file and a rename, and read-only mode refuses them. `~project/` answers carry a stricter sandbox: no `connect-src`, scripts only from the listed folders, and the extension's page may frame only them. | `TestFilesStayInsideTheirFolderLinksIncluded`, `TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt`, `TestAProjectFileIsServedInASandboxOfItsOwn` |
+| Consent | Each extension is off until the user accepts its card in the page. Consent is kept as a digest of what it asks (permissions, programs with their paths, actions, secrets, controls, triggers); any change to it turns the extension off until a card showing the difference is accepted. No command and no route an extension can reach accepts a card or turns on a trigger's Run without asking; `ext enable` refuses an extension with no consent. A repository's own extension is offered, never on; consent is per clone. A broken consent file turns everything off. | `TestNothingIsOnWithoutConsent`, `TestConsentFollowsWhatTheExtensionAsks`, `TestTheControlsAreInTheDigest`, `TestAProjectsConsentIsForThatClone`, `TestABrokenConsentFileTurnsEverythingOff`, `TestTheExtensionsRoutesKeepConsentAndReadOnly` |
+| Triggers | A read runs; a change only puts a note in the bell, unless the user turns on Run without asking for that trigger in that project, in the page. A changed command line turns it off. At most 10 firings an hour per extension, each event once; one older than 10 minutes is listed as missed. Never in read-only mode. | `TestAnEventFiresItsTriggersOnceWithinTheLimits`, `TestOnlyTheUserLetsAChangeRunWithoutAskingAndAChangedLineTurnsItOff`, `TestAChangeRunsWithoutAskingOnlyWithTheSwitchAndNeverReadOnly` |
+| Installing from a repository | `git` fetches one commit over https only (`protocol.allow=never` but https), with no hooks, no credential helper, no askpass, no fsmonitor, no submodules, no LFS smudge and no system config, then drops `.git`. The install is checked and copied without dot files or links, and pinned to the fetched commit; an update that asks for more is off until its card is accepted. An index install follows the index's pin, never a newer commit upstream. | `TestAnExtensionComesFromARepositoryPinnedToACommit`, `TestARepositoryIsNamedPlainly`, `TestAnUpdateThatAsksForMoreIsOffUntilItsCardIsAccepted`, `TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex`, `TestInstallCopiesACheckedExtension` |
+
+The e2e (`npm run e2e:extensions`, on the three systems in CI) loads a hostile extension that tries
+each way out (the app's routes and websocket with and without credentials, the cookie, local storage,
+`window.parent` and `top`, navigating the top window, a pop-up, another site, a frame and a form post of
+its own, methods it was not granted, a link with no click) and fails on any that works. The design board's
+step frames a probe page that tries eight ways out of a board frame, behind a proxy that fails on any
+host but Chrome's own services.
+
+**Known limit.** Full Chrome's predictor may open a connection (a DNS lookup and a TLS handshake) to
+the host of an outside link in a board frame, before `frame-src` blocks the navigation itself. Nothing
+is sent over it. The board's README says so.
+
+**Accepted, by design.**
+- A user who accepts a card lets the extension do what the card says, including changes, each asked
+  first. The card is the trust decision, as installing a program is.
+- An extension's own pages may load anything from its own folder, including inline styles; its scripts
+  run with no access to the app beyond the bridge.
+- `files.write` inside a listed folder asks nothing: the card names the folder. Read-only mode
+  refuses it.
+- The index is a list of pins kept in a public repository by its maintainers; it is a convenience,
+  not a review, and the card still shows everything before anything runs.

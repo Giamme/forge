@@ -1,0 +1,45 @@
+<!--
+title: Extensions of the dashboard app
+description: Panels of your own in the dashboard app: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and a design board come built in.
+source: docs/extensions.md
+station: plan,approve,build,review,merge
+side: the dashboard app
+-->
+<h1>Extensions of the dashboard app</h1>
+<p class="lede">The dashboard app takes extensions: panels of your own beside the app's, which read forge's runs, run the commands they declare and tell the bell when something happens. An extension is a folder with a <code>forge-extension.json</code> and plain web files: no build step, no package, no server.</p>
+
+<h2>What an extension may do</h2>
+<p>Every extension is off until you accept its card in the <strong>Extensions</strong> panel. The card says what it reads, each program it runs with its full path, each host it reaches, each folder of the project it reads or writes, and each action as its exact command line. No command, and no extension, can accept the card for you.</p>
+<dl class="terms">
+  <dt>No token</dt><dd>Its panels run in sandboxed frames served from an address that opens only its own files, and talk to the app through one message channel. The app's server checks every call against the manifest and what you accepted.</dd>
+  <dt>Changes ask first</dt><dd>Anything that changes something opens the app's confirm dialog with the exact command, and lands in the command log with the extension's name. Read-only mode refuses every change.</dd>
+  <dt>Asking for more turns it off</dt><dd>When an update or your own edit asks for a new permission, program, host, folder or action, the extension stays off until you accept a card that shows only the difference.</dd>
+  <dt>A repository's own</dt><dd>An extension a repository carries in <code>.forge/extensions</code> is offered when you pick that project, never turned on: cloning a repository never runs its code.</dd>
+</dl>
+
+<h2>Built in</h2>
+<dl class="terms">
+  <dt>GitHub</dt><dd>The project's pull requests, issues and milestones through <code>gh</code>, which you are already signed in to; merge, comment and close ask first. It offers a pull request when a run on a branch ends.</dd>
+  <dt>CI</dt><dd>Workflow runs, their jobs, steps and logs, and the workflows; a failed job becomes the goal of a new run.</dd>
+  <dt>Design board</dt><dd>The project's boards in <code>design/boards/</code>: plain HTML frames on a canvas, a prototype mode that follows their links, and notes you pin for an AI. <code>forge dash board new|check|shot</code> and the <code>forge-design-board</code> skill give an AI the whole loop.</dd>
+</dl>
+
+<h2>Make one, or have your AI make one</h2>
+<pre>forge dash ext new my-panel     <span class="c"># a starter that passes the check</span>
+forge dash ext dev my-panel     <span class="c"># load it in the running app; it reloads on every save</span>
+forge dash ext check my-panel   <span class="c"># each problem with its field and how to fix it</span></pre>
+<p>In the Extensions panel, <strong>New extension…</strong> asks for a sentence of what it should do and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
+
+<h2>Install and update</h2>
+<pre>forge dash ext add owner/repo@v1.2.0   <span class="c"># pinned to the commit the ref names now</span>
+forge dash ext add tagger              <span class="c"># an extension of the index</span>
+forge dash ext update                  <span class="c"># a newer commit, when you ask</span></pre>
+<p>An install never turns anything on. The index is a section of Giamme/forge-skills, checked and pinned by its workflows; the panel lists it under <strong>From the index…</strong> with what each one asks for.</p>
+
+<h2>Actions, network, files and secrets</h2>
+<p>An extension runs no program of its own choosing: it declares actions, each a command line with fields that match patterns, run with no shell. Shells and interpreters are refused. <code>net.fetch</code> reaches only listed hosts over https, never a private address. Project files are reached only in the folders it lists, never in a dot folder or through a link. A secret is typed into a box the app owns and never handed to the extension's pages.</p>
+
+<h2>Run events, controls and triggers</h2>
+<p>A page hears forge's run events as they happen. With <code>"runs": "control"</code> it may ask for forge's own control commands, each through the confirm dialog. A manifest's <code>on</code> runs an action when an event happens; a change only puts a note in the bell, unless you turn on <strong>Run without asking</strong> for that trigger in that project.</p>
+
+<p>The manifest's fields, the bridge's methods and events, the kit's elements and every command are in <a href="https://github.com/Giamme/forge/blob/main/docs/extensions.md">the extensions guide and reference</a>.</p>

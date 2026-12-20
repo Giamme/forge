@@ -286,6 +286,13 @@ changed.
 | **Housekeeping** | worktrees, each with the safe next step, and where the disk space goes |
 | **Settings** | the app's settings, and forge's own configuration (`forge config`) |
 
+## Extensions
+
+Panels of your own beside the app's: GitHub, CI and a design board come built in, and
+`forge dash ext new` (or **New extension…** in the Extensions panel, with your AI) starts one. Each is
+off until you accept its card, never gets the app's token, and asks before any change with the exact
+command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
+
 ## Notifications
 
 The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a
