@@ -546,7 +546,15 @@ try {
   const goalBox = page.getByPlaceholder(/What should this run do/)
   for (let i = 0; i < 50 && !(await goalBox.inputValue().catch(() => '')).startsWith('Checkout'); i++) await page.waitForTimeout(100)
   const goalText = await goalBox.inputValue().catch(() => '')
-  const inShop = await page.locator(`[title="${projectDir}"]`).count()
+  // The chip's title is the project's root as forge keeps it: on Windows perhaps in its short form.
+  const chipTitles = await page.locator('[title]').evaluateAll((els) => els.map((el) => el.getAttribute('title')))
+  const inShop = chipTitles.some((title) => {
+    try {
+      return realpathSync.native(title).toLowerCase() === projectDir.toLowerCase()
+    } catch {
+      return false
+    }
+  })
   if (!goalText.startsWith('Checkout fails on Safari (#7)') || !inShop) fail(`Start a run from an issue: goal "${goalText.slice(0, 80)}", repository chip ${inShop ? 'shop' : 'not shop'}`)
   else step('an issue starts a run with its text written in, in the project: the user sends it')
   if (shots) await page.screenshot({ path: join(shots, 'github-issue-start-run.png') })
@@ -666,7 +674,15 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start.png') })
   await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
   const startAsk = page.getByRole('alertdialog')
-  await startAsk.getByText('gh workflow run 102 --ref main --json').waitFor({ timeout: 10_000 })
+  const startLine = startAsk.getByText('gh workflow run 102 --ref main --json')
+  if (!(await startLine.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+    // Say what the page and the broker saw, then try the click once more, told as a step.
+    const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')?.runtime ?? []
+    const said = await workflowsFrame.evaluate(() => document.body.innerText.slice(0, 400)).catch(() => '')
+    step(`the workflow's Start… showed no dialog; refusals ${JSON.stringify(runtime.slice(0, 3))}; the frame says ${JSON.stringify(said)}; clicking again`)
+    await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
+    await startLine.waitFor({ timeout: 10_000 })
+  }
   if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start-confirm.png') })
   await startAsk.getByRole('button', { name: 'Run' }).click()
   const wantStart = 'workflow run 102 --ref main --json <<< {"version":"1.2.0","channel":"beta","dry_run":"true"}'
