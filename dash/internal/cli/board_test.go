@@ -2,13 +2,18 @@ package cli
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/launcher"
+	"github.com/Giamme/forge/dash/skills"
 )
 
 func TestBoardCommands(t *testing.T) {
@@ -61,5 +66,56 @@ func TestBoardCommands(t *testing.T) {
 	}
 	if code, _, _ := runCLI("board", "shot", made.Dir); code != launcher.ExitUsage {
 		t.Fatalf("shot with no frame: %d", code)
+	}
+}
+
+// The forge-design-board skill's steps, as a fresh session would run them: every command it names
+// exists, and new, an added frame, check, shot and a note marked done end with a clean check.
+func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
+	sandbox(t)
+	skill, err := fs.ReadFile(skills.DesignBoard(), "SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile("forge dash board ([a-z]+)").FindAllStringSubmatch(string(skill), -1) {
+		if !slices.Contains([]string{"schema", "new", "check", "shot"}, m[1]) {
+			t.Errorf("the skill names forge dash board %s, which is no command", m[1])
+		}
+	}
+	work := t.TempDir()
+	if code, _, errOut := runCLI("board", "new", "Sign in", "--in", work); code != 0 {
+		t.Fatalf("new: %d %s", code, errOut)
+	}
+	dir := filepath.Join(work, "sign-in")
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("frames/sign-in.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in</title>
+<link rel="stylesheet" href="../tokens.css"></head><body><h1>Sign in</h1><a href="home.html">Sign in</a></body></html>`)
+	write("board.json", `{"forge_design_board": 1, "name": "Sign in", "tokens": "tokens.css", "start": "sign-in", "frames": [
+	  {"id": "sign-in", "title": "Sign in", "file": "frames/sign-in.html", "x": 0, "y": 0, "width": 1280, "height": 800},
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 1400, "y": 0, "width": 1280, "height": 800}]}`)
+	write("comments.json", `{"forge_design_comments": 1, "comments": [
+	  {"id": "n1", "frame": "sign-in", "x": 640, "y": 446, "text": "Add a link to reset the password.", "by": "person", "done": true,
+	   "answer": "Added it under the password."}]}`)
+	if code, out, _ := runCLI("board", "check", dir); code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("check: %d %s", code, out)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// shot, with a stand-in browser that writes a picture where it is asked to.
+	program := filepath.Join(t.TempDir(), "chrome")
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --screenshot=*) printf 'PNG' > \"${a#--screenshot=}\";; esac; done\n"
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(browser.ChromeVariable, program)
+	code, out, errOut := runCLI("board", "shot", dir, "sign-in", "--json")
+	if code != 0 || !strings.Contains(out, filepath.Join(dir, ".shots", "sign-in.png")) {
+		t.Fatalf("shot: %d %s %s", code, out, errOut)
 	}
 }

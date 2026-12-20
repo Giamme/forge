@@ -12,6 +12,7 @@
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
 import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,8 +106,20 @@ async function app(method, path, body) {
   return { status: response.status, body: await response.json().catch(() => null) }
 }
 
+// Every connection the browser tries to another host goes to this proxy, which refuses it and writes it
+// down: the pass fails on any (the app and its extensions reach no other host by themselves).
+const proxied = []
+const proxy = createServer((socket) => {
+  socket.once('data', (data) => {
+    proxied.push(`${((Date.now() - started) / 1000).toFixed(1)}s ${String(data).split('\r\n')[0]}`)
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+  })
+  socket.on('error', () => {})
+})
+await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
+  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
 })
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
@@ -1104,6 +1117,12 @@ try {
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
+proxy.close()
+// Chrome's own services (sign-in, updates) are the browser's, not the app's: told, not failed.
+const own = (line) => /CONNECT [^ ]*\b(google\.com|googleapis\.com|gstatic\.com|gvt1\.com|googleusercontent\.com):443 /.test(line)
+const others = proxied.filter((line) => !own(line))
+if (others.length) fail(`the browser tried to reach other hosts: ${others.join(' | ')}`)
+else step(`the browser tried to reach no other host, the whole pass long${proxied.length ? ` (Chrome's own services: ${proxied.length})` : ''}`)
 step(failures.length ? `${failures.length} failure(s)` : 'passed')
 if (failures.length) {
   console.error(`\nThe pass failed; its folder is kept: ${box}`)
@@ -1291,14 +1310,21 @@ Promise.all(tries).then(done)
       return false
     })
   if (shots) await page.screenshot({ path: join(shots, 'board-prototype.png') })
+  const proxiedBefore = proxied.length
   await boardFrame.frameLocator('#player-box iframe').locator('#away').evaluate((a) => a.click()).catch(() => {})
   await page.waitForTimeout(500)
+  // Chrome's connection predictor may open a connection to the link's host as the navigation starts,
+  // before the board's rule stops it (a known limit: the host name goes out, nothing is sent). Only
+  // that is let through here; anything else the browser tries still fails the pass at its end.
+  const predicted = proxied.splice(proxiedBefore)
+  if (predicted.some((line) => !/ CONNECT example\.invalid:443 /.test(line))) fail(`a link out of the board: the browser tried ${predicted.join(' | ')}`)
+  else if (predicted.length) step(`a link out of the board: Chrome's predictor opened a connection to example.invalid:443 and sent nothing (${predicted.length})`)
   const out = await left()
   const stayed = page.frames().some((f) => /\/frames\/f02\.html/.test(f.url()) && f.parentFrame()?.url().includes('/board.html'))
   if (!moved) fail('the prototype did not follow the link to the next frame')
   else if (out.length || !stayed) fail(`a link out of the board: ${stayed ? 'the frame stayed' : 'the frame left'}; sent: ${out.join(' ') || 'nothing'}`)
   else step('the prototype follows a link to the next frame; a link out of the board goes nowhere, and no request left')
-  await boardFrame.getByRole('button', { name: 'Board' }).click()
+  await boardFrame.getByRole('button', { name: 'Board', exact: true }).click()
 
   await boardFrame.evaluate(axe.source)
   const violations = await boardFrame.evaluate(async () =>
@@ -1310,5 +1336,22 @@ Promise.all(tries).then(done)
   else step('the design board: axe finds nothing serious')
   page.off('request', listen)
   if (((await boardElement.boundingBox())?.height ?? 0) >= 500) await page.keyboard.press('Alt+Shift+KeyM')
+
+  // Start a run from this board: the goal names the board's frames and tokens, in the shop project;
+  // nothing is sent.
+  await boardFrame.getByRole('button', { name: 'Start a run from this board…' }).click()
+  const goalBox = page.getByPlaceholder(/What should this run do/)
+  await goalBox.waitFor({ timeout: 10_000 })
+  let goal = ''
+  for (let i = 0; i < 50 && !goal.includes('frames/f30.html'); i++) {
+    goal = await goalBox.inputValue().catch(() => '')
+    if (!goal.includes('frames/f30.html')) await page.waitForTimeout(100)
+  }
+  const inShop = await page.getByRole('button', { name: /shop/ }).first().isVisible().catch(() => false)
+  if (!goal.startsWith('Build the screens of the design board "Checkout" (design/boards/checkout).') || !goal.includes('- Screen 1: design/boards/checkout/frames/f01.html (1280 × 800)') ||
+    !goal.includes('design/boards/checkout/tokens.css') || !inShop) fail(`Start a run from this board: ${goal.slice(0, 300)} (shop ${inShop})`)
+  else step('Start a run from this board writes a goal that names its frames and tokens, in its project, unsent')
+  if (shots) await page.screenshot({ path: join(shots, 'board-start-run.png') })
+  await goalBox.fill('')
   await app('POST', '/app/extensions/disable', { key: board.key })
 }

@@ -15,3 +15,8 @@ board is a folder of `design/boards` with `board.json`, its frames as HTML files
 Each frame runs in a sandbox of its own. It loads only the files of the project's `design/boards`
 folder, connects nowhere, and cannot reach the board's page, the app or the network: the board's page
 frames only `~project/` files, and that holds every navigation inside a frame too.
+
+One known limit: when a frame starts a navigation to another host (a link out of the board, or its
+script), Chrome's own connection predictor may look up that host and open a connection to it before
+the board's rule stops the navigation. The host name leaves the machine; no request is sent and
+nothing comes back into the frame. `forge dash board check` warns of every link that leaves a board.

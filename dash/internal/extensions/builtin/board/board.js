@@ -557,6 +557,32 @@ $('note-delete').addEventListener('click', async () => {
   if (await changeComments((list) => list.splice(0, list.length, ...list.filter((n) => n.id !== id)), 'The delete')) hideNote()
 })
 
+// ---- Start a run from this board: the goal names the board's files, its frames and its open notes;
+// the person reads it in Start a run, changes it if they like, and sends it.
+
+function boardGoal(board, model, comments) {
+  const at = `${FOLDER}/${board}`
+  const lines = [`Build the screens of the design board "${model.name || board}" (${at}).`]
+  if (model.about) lines.push('', String(model.about))
+  lines.push('', `Its frames are the reference, one HTML page each in ${at}/frames, in the order of the flow:`)
+  for (const f of model.frames) lines.push(`- ${f.title || f.id}: ${at}/${f.file} (${f.width} × ${f.height})${f.note ? `, ${f.note}` : ''}`)
+  if (model.tokens) lines.push('', `The design tokens are in ${at}/${model.tokens}: use the same values.`)
+  const open = comments.filter((c) => !c.done)
+  if (open.length) {
+    lines.push('', 'Notes still open on the board (comments.json):')
+    for (const c of open) lines.push(`- On ${frameOf(c.frame)?.title ?? c.frame}: ${String(c.text ?? '').replace(/\s+/g, ' ').slice(0, 300)}`)
+  }
+  lines.push('', 'Match the frames: their layout, words and states. They are pictures of the product, not code to copy.')
+  let goal = lines.join('\n')
+  if (goal.length > 9000) goal = `${goal.slice(0, 8990)}…`
+  return goal
+}
+
+$('start-run').addEventListener('click', () => {
+  if (!shown.model) return
+  forge.ui.startRun({ goal: boardGoal(shown.board, shown.model, shown.comments) }).catch((error) => toast('Start a run did not open', error))
+})
+
 // ---- following the folder: a frame saved by the AI redraws, a note it marks done shows done
 
 let changed = new Set()
