@@ -1,0 +1,417 @@
+package extensions
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// node is the part of JSON Schema that schema.json uses: the check reads the schema itself, so the
+// schema `forge dash ext schema` prints and the rules the app keeps cannot drift apart. A keyword the
+// schema uses and this list lacks fails the package's tests (TestSchemaUsesOnlyKnownKeywords).
+type node struct {
+	Schema               string           `json:"$schema"`
+	ID                   string           `json:"$id"`
+	Title                string           `json:"title"`
+	Description          string           `json:"description"`
+	Type                 json.RawMessage  `json:"type"`
+	Properties           map[string]*node `json:"properties"`
+	Required             []string         `json:"required"`
+	AdditionalProperties json.RawMessage  `json:"additionalProperties"`
+	PropertyNames        *node            `json:"propertyNames"`
+	MaxProperties        *int             `json:"maxProperties"`
+	Items                *node            `json:"items"`
+	MinItems             *int             `json:"minItems"`
+	MaxItems             *int             `json:"maxItems"`
+	UniqueItems          bool             `json:"uniqueItems"`
+	Pattern              string           `json:"pattern"`
+	MinLength            *int             `json:"minLength"`
+	MaxLength            *int             `json:"maxLength"`
+	Enum                 []any            `json:"enum"`
+	Const                json.RawMessage  `json:"const"`
+	Minimum              *float64         `json:"minimum"`
+	Maximum              *float64         `json:"maximum"`
+
+	types      []string
+	additional *node // additionalProperties as a schema
+	closed     bool  // additionalProperties: false
+	pattern    *regexp.Regexp
+	constant   any
+}
+
+// knownKeywords are the keywords node reads.
+var knownKeywords = map[string]bool{
+	"$schema": true, "$id": true, "title": true, "description": true, "type": true, "properties": true,
+	"required": true, "additionalProperties": true, "propertyNames": true, "maxProperties": true,
+	"items": true, "minItems": true, "maxItems": true, "uniqueItems": true, "pattern": true,
+	"minLength": true, "maxLength": true, "enum": true, "const": true, "minimum": true, "maximum": true,
+}
+
+func parseSchema(data []byte) (*node, error) {
+	var root node
+	if err := json.Unmarshal(data, &root); err != nil {
+		return nil, fmt.Errorf("the manifest schema does not read: %w", err)
+	}
+	if err := root.prepare(); err != nil {
+		return nil, err
+	}
+	return &root, nil
+}
+
+func (n *node) prepare() error {
+	if len(n.Type) > 0 {
+		var one string
+		if json.Unmarshal(n.Type, &one) == nil {
+			n.types = []string{one}
+		} else if err := json.Unmarshal(n.Type, &n.types); err != nil {
+			return fmt.Errorf("type: %w", err)
+		}
+	}
+	if len(n.AdditionalProperties) > 0 {
+		var allowed bool
+		if json.Unmarshal(n.AdditionalProperties, &allowed) == nil {
+			n.closed = !allowed
+		} else {
+			n.additional = &node{}
+			if err := json.Unmarshal(n.AdditionalProperties, n.additional); err != nil {
+				return fmt.Errorf("additionalProperties: %w", err)
+			}
+		}
+	}
+	if n.Pattern != "" {
+		re, err := regexp.Compile(n.Pattern)
+		if err != nil {
+			return fmt.Errorf("pattern %q: %w", n.Pattern, err)
+		}
+		n.pattern = re
+	}
+	if len(n.Const) > 0 {
+		n.constant = decode(n.Const)
+	}
+	for i, v := range n.Enum {
+		raw, _ := json.Marshal(v)
+		n.Enum[i] = decode(raw)
+	}
+	for _, child := range []*node{n.additional, n.PropertyNames, n.Items} {
+		if child != nil {
+			if err := child.prepare(); err != nil {
+				return err
+			}
+		}
+	}
+	for _, child := range n.Properties {
+		if err := child.prepare(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// decode reads JSON with numbers kept as json.Number, so 1 and 1.0 and 1e0 compare as numbers.
+func decode(raw []byte) any {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return nil
+	}
+	return v
+}
+
+// pointer extends a JSON pointer (RFC 6901) by one step.
+func pointer(base string, step any) string {
+	s := fmt.Sprint(step)
+	s = strings.ReplaceAll(s, "~", "~0")
+	s = strings.ReplaceAll(s, "/", "~1")
+	return base + "/" + s
+}
+
+// validate adds to problems what is wrong with v at path.
+func (n *node) validate(v any, path string, problems *[]Problem) {
+	add := func(problem, fix string) {
+		*problems = append(*problems, Problem{File: ManifestName, Field: path, Problem: problem, Fix: fix})
+	}
+	if len(n.types) > 0 && !hasType(v, n.types) {
+		add(fmt.Sprintf("it must be %s, not %s", typeWords(n.types), kindOf(v)), "")
+		return
+	}
+	if n.constant != nil && !equal(v, n.constant) {
+		raw, _ := json.Marshal(n.constant)
+		add(fmt.Sprintf("it must be %s", raw), fmt.Sprintf("set it to %s", raw))
+		return
+	}
+	if len(n.Enum) > 0 {
+		found := false
+		for _, e := range n.Enum {
+			found = found || equal(v, e)
+		}
+		if !found {
+			words := make([]string, len(n.Enum))
+			for i, e := range n.Enum {
+				raw, _ := json.Marshal(e)
+				words[i] = string(raw)
+			}
+			add("it must be one of "+strings.Join(words, ", "), "")
+			return
+		}
+	}
+	switch value := v.(type) {
+	case string:
+		length := utf8.RuneCountInString(value)
+		if n.MinLength != nil && length < *n.MinLength {
+			if *n.MinLength == 1 {
+				add("it is empty", "write some text")
+			} else {
+				add(fmt.Sprintf("it is shorter than %d characters", *n.MinLength), "")
+			}
+		}
+		if n.MaxLength != nil && length > *n.MaxLength {
+			add(fmt.Sprintf("it is longer than %d characters", *n.MaxLength), "shorten it")
+		}
+		if n.pattern != nil && !n.pattern.MatchString(value) {
+			add(fmt.Sprintf("%q does not match %s", value, n.Pattern), patternFix(n.Pattern))
+		}
+	case json.Number:
+		f, err := value.Float64()
+		if err != nil {
+			add("it is not a number", "")
+			return
+		}
+		if n.Minimum != nil && f < *n.Minimum {
+			add(fmt.Sprintf("it is below %g", *n.Minimum), "")
+		}
+		if n.Maximum != nil && f > *n.Maximum {
+			add(fmt.Sprintf("it is above %g", *n.Maximum), "")
+		}
+	case []any:
+		if n.MinItems != nil && len(value) < *n.MinItems {
+			add(fmt.Sprintf("it needs at least %d entries", *n.MinItems), "")
+		}
+		if n.MaxItems != nil && len(value) > *n.MaxItems {
+			add(fmt.Sprintf("it has %d entries; %d is the most", len(value), *n.MaxItems), "")
+		}
+		if n.UniqueItems {
+			for i := range value {
+				for j := 0; j < i; j++ {
+					if equal(value[i], value[j]) {
+						add(fmt.Sprintf("entries %d and %d are the same", j, i), "remove one of them")
+					}
+				}
+			}
+		}
+		if n.Items != nil {
+			for i, item := range value {
+				n.Items.validate(item, pointer(path, i), problems)
+			}
+		}
+	case map[string]any:
+		for _, key := range n.Required {
+			if _, ok := value[key]; !ok {
+				child := n.Properties[key]
+				fix := fmt.Sprintf("add %q", key)
+				if child != nil && child.Description != "" {
+					fix += ": " + strings.TrimSuffix(child.Description, ".")
+				}
+				*problems = append(*problems, Problem{File: ManifestName, Field: pointer(path, key), Problem: "it is missing", Fix: fix})
+			}
+		}
+		if n.MaxProperties != nil && len(value) > *n.MaxProperties {
+			add(fmt.Sprintf("it has %d entries; %d is the most", len(value), *n.MaxProperties), "")
+		}
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			at := pointer(path, key)
+			if n.PropertyNames != nil && n.PropertyNames.pattern != nil && !n.PropertyNames.pattern.MatchString(key) {
+				*problems = append(*problems, Problem{File: ManifestName, Field: at,
+					Problem: fmt.Sprintf("the name %q does not match %s", key, n.PropertyNames.Pattern), Fix: patternFix(n.PropertyNames.Pattern)})
+				continue
+			}
+			if child, ok := n.Properties[key]; ok {
+				child.validate(value[key], at, problems)
+				continue
+			}
+			if n.additional != nil {
+				n.additional.validate(value[key], at, problems)
+				continue
+			}
+			if n.closed {
+				fix := "remove it: every field not in the schema is refused (forge dash ext schema)"
+				if near := nearest(key, n.Properties); near != "" {
+					fix = fmt.Sprintf("did you mean %q? Otherwise remove it (forge dash ext schema lists every field)", near)
+				}
+				*problems = append(*problems, Problem{File: ManifestName, Field: at, Problem: "it is not a field of " + where(path), Fix: fix})
+			}
+		}
+	}
+}
+
+func where(path string) string {
+	if path == "" {
+		return "the manifest"
+	}
+	return path
+}
+
+func hasType(v any, types []string) bool {
+	for _, t := range types {
+		switch t {
+		case "object":
+			if _, ok := v.(map[string]any); ok {
+				return true
+			}
+		case "array":
+			if _, ok := v.([]any); ok {
+				return true
+			}
+		case "string":
+			if _, ok := v.(string); ok {
+				return true
+			}
+		case "boolean":
+			if _, ok := v.(bool); ok {
+				return true
+			}
+		case "null":
+			if v == nil {
+				return true
+			}
+		case "number":
+			if _, ok := v.(json.Number); ok {
+				return true
+			}
+		case "integer":
+			if n, ok := v.(json.Number); ok {
+				if f, err := n.Float64(); err == nil && f == math.Trunc(f) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func kindOf(v any) string {
+	switch v.(type) {
+	case map[string]any:
+		return "an object"
+	case []any:
+		return "a list"
+	case string:
+		return "text"
+	case bool:
+		return "true or false"
+	case json.Number:
+		return "a number"
+	case nil:
+		return "null"
+	}
+	return "something else"
+}
+
+func typeWords(types []string) string {
+	words := make([]string, len(types))
+	for i, t := range types {
+		switch t {
+		case "object":
+			words[i] = "an object"
+		case "array":
+			words[i] = "a list"
+		case "string":
+			words[i] = "text"
+		case "boolean":
+			words[i] = "true or false"
+		case "integer":
+			words[i] = "a whole number"
+		case "number":
+			words[i] = "a number"
+		default:
+			words[i] = t
+		}
+	}
+	return strings.Join(words, " or ")
+}
+
+// equal compares two decoded JSON values; numbers compare by value.
+func equal(a, b any) bool {
+	if x, ok := a.(json.Number); ok {
+		y, ok := b.(json.Number)
+		if !ok {
+			return false
+		}
+		fx, ex := x.Float64()
+		fy, ey := y.Float64()
+		return ex == nil && ey == nil && fx == fy
+	}
+	ra, _ := json.Marshal(a)
+	rb, _ := json.Marshal(b)
+	return bytes.Equal(ra, rb)
+}
+
+// patternFix says in words what the schema's common patterns want.
+func patternFix(pattern string) string {
+	switch pattern {
+	case `^[a-z][a-z0-9-]{1,31}$`:
+		return "use 2 to 32 lower-case letters, digits and '-', starting with a letter"
+	case `^[a-z][a-z0-9-]{0,31}$`:
+		return "use 1 to 32 lower-case letters, digits and '-', starting with a letter"
+	case `^[a-z][a-z0-9_]{0,31}$`:
+		return "use 1 to 32 lower-case letters, digits and '_', starting with a letter"
+	case `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`:
+		return "name an .html file inside the extension's folder, with '/' between folders"
+	case `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`:
+		return "name a .json file inside the extension's folder, with '/' between folders"
+	case `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`:
+		return "name a path relative to the folder, with '/' between folders and no '..'"
+	case `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`:
+		return "write a host name only, in lower case, such as api.example.com: no scheme, port or path"
+	case `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`:
+		return "write the program's bare name, such as gh: no path"
+	}
+	return ""
+}
+
+// nearest is the known field closest to key, when it is close enough to be a misspelling.
+func nearest(key string, known map[string]*node) string {
+	names := make([]string, 0, len(known))
+	for name := range known {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	best, bestDistance := "", 3
+	for _, name := range names {
+		if d := distance(strings.ToLower(key), name); d < bestDistance {
+			best, bestDistance = name, d
+		}
+	}
+	return best
+}
+
+func distance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
+}

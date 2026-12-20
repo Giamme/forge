@@ -1,0 +1,105 @@
+package server
+
+import (
+	"encoding/json"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Giamme/forge/dash/internal/extensions"
+)
+
+type extensionsAnswer struct {
+	Dir        string                 `json:"dir"`
+	Project    string                 `json:"project"`
+	Extensions []extensions.Extension `json:"extensions"`
+	ReadOnly   bool                   `json:"read_only"`
+}
+
+func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
+	config, project := t.TempDir(), t.TempDir()
+	prefsPath := filepath.Join(config, "prefs.json")
+	for dir, manifest := range map[string]string{
+		filepath.Join(extensions.Dir(prefsPath), "hello"):         `{"forge_dash_extension": 1, "id": "hello", "name": "<b>Hello</b>"}`,
+		filepath.Join(project, extensions.ProjectFolder, "board"): `{"forge_dash_extension": 1, "id": "board", "name": "Board"}`,
+		filepath.Join(extensions.Dir(prefsPath), "broken"):        `{"forge_dash_extension": 1, "id": "broken"}`,
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, extensions.ManifestName), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager, _ := extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
+	locked := false
+	f := newFixture(t, nil, func(o *Options) { o.Extensions = manager; o.Locked = func() bool { return locked } })
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	list := func(query string) extensionsAnswer {
+		t.Helper()
+		response := f.do(t, "GET", "/app/extensions"+query, headers, "")
+		data, _ := io.ReadAll(response.Body)
+		var answer extensionsAnswer
+		if response.StatusCode != 200 || json.Unmarshal(data, &answer) != nil {
+			t.Fatalf("GET: %d %s", response.StatusCode, data)
+		}
+		return answer
+	}
+	got := list("?project=" + url.QueryEscape(project))
+	states := map[string]string{}
+	for _, e := range got.Extensions {
+		states[e.ID] = e.State
+	}
+	if len(got.Extensions) != 3 || states["hello"] != extensions.StateConsent || states["board"] != extensions.StateConsent ||
+		states["broken"] != extensions.StateProblems || got.Dir != extensions.Dir(prefsPath) {
+		t.Fatalf("listed %+v", got)
+	}
+	if response := f.do(t, "GET", "/app/extensions?project=relative/dir", headers, ""); response.StatusCode != 400 {
+		t.Fatalf("a relative project: %d", response.StatusCode)
+	}
+
+	hello, _ := manager.Find("user:hello", "")
+	post := func(path, body string) int {
+		t.Helper()
+		return f.do(t, "POST", path, headers, body).StatusCode
+	}
+	if status := post("/app/extensions/allow", `{"key": "user:hello", "digest": "old"}`); status != 409 {
+		t.Fatalf("allowed with a stale card: %d", status)
+	}
+	if status := post("/app/extensions/allow", `{"key": "user:broken", "digest": ""}`); status != 409 {
+		t.Fatalf("allowed a broken one: %d", status)
+	}
+	if status := post("/app/extensions/allow", `{"key": "user:nope", "digest": ""}`); status != 404 {
+		t.Fatalf("allowed a missing one: %d", status)
+	}
+	locked = true
+	if status := post("/app/extensions/allow", `{"key": "user:hello", "digest": "`+hello.Digest+`"}`); status != 403 {
+		t.Fatalf("read-only allowed: %d", status)
+	}
+	if !list("").ReadOnly {
+		t.Fatal("the list does not say read-only")
+	}
+	locked = false
+	if status := post("/app/extensions/allow", `{"key": "user:hello", "digest": "`+hello.Digest+`"}`); status != 200 {
+		t.Fatalf("allow: %d", status)
+	}
+	if e, _ := manager.Find("user:hello", ""); e.State != extensions.StateOn {
+		t.Fatalf("after allow: %s", e.State)
+	}
+	if status := post("/app/extensions/disable", `{"key": "user:hello"}`); status != 200 {
+		t.Fatalf("disable: %d", status)
+	}
+	if e, _ := manager.Find("user:hello", ""); e.State != extensions.StateOff {
+		t.Fatalf("after disable: %s", e.State)
+	}
+	if status := post("/app/extensions/enable", `{"key": "user:hello"}`); status != 200 {
+		t.Fatalf("enable: %d", status)
+	}
+	key := "project:" + filepath.Join(project, extensions.ProjectFolder, "board")
+	body, _ := json.Marshal(map[string]string{"key": key, "project": project})
+	if status := post("/app/extensions/enable", string(body)); status != 409 {
+		t.Fatalf("enabled a project's extension without its card: %d", status)
+	}
+}

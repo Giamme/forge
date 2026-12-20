@@ -29,6 +29,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/chats"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/notify"
@@ -104,6 +105,9 @@ type Options struct {
 	// ThemesDir is the themes folder beside the settings: GET /app/themes/files lists the theme files in
 	// it (themes.Schema.List), which Settings, Themes offers to add. Reading changes nothing.
 	ThemesDir string
+	// Extensions serves /app/extensions (extensions.go): the extensions found, their state and consent.
+	// The list goes out on the "extensions" topic.
+	Extensions *extensions.Manager
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -144,6 +148,12 @@ func New(opts Options) *Server {
 	}
 	if opts.ThemesDir != "" {
 		s.mux.HandleFunc("GET /app/themes/files", s.themeFiles)
+	}
+	if opts.Extensions != nil {
+		s.mux.HandleFunc("GET /app/extensions", s.listExtensions)
+		s.mux.HandleFunc("POST /app/extensions/allow", s.changeExtension("allow"))
+		s.mux.HandleFunc("POST /app/extensions/enable", s.changeExtension("enable"))
+		s.mux.HandleFunc("POST /app/extensions/disable", s.changeExtension("disable"))
 	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)

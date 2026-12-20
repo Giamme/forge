@@ -29,6 +29,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/clipboard"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
@@ -154,6 +155,15 @@ func Run(ctx context.Context, cfg Config) error {
 		logger.Print(note)
 	}
 
+	// The extensions: the folder and the consent file beside the settings. Nothing is on without consent.
+	installed, note := extensions.Open(extensions.Options{
+		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()),
+		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+	})
+	if note != "" {
+		logger.Print(note)
+	}
+
 	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
 	if err != nil {
@@ -260,6 +270,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Downloads:  paths.DownloadsDir,
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
+		Extensions: installed,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -268,7 +279,11 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(4)
+	running.Add(5)
+	go func() {
+		defer running.Done()
+		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
+	}()
 	go func() {
 		defer running.Done()
 		center.Run(ctx) // looks at each run list the poller reads
