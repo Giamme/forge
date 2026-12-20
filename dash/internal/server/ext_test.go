@@ -39,6 +39,8 @@ func newExtLab(t *testing.T) *extLab {
 		"hello/notes.exe":                  `not served`,
 		"other/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "other", "name": "Other", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`,
 		"other/index.html":                 `<!doctype html><title>other</title>`,
+		"filer/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "filer", "name": "Filer", "panels": [{"id": "main", "title": "Main", "page": "index.html"}], "permissions": {"folders": ["design"]}}`,
+		"filer/index.html":                 `<!doctype html><title>filer</title>`,
 	}
 	for name, text := range files {
 		path := filepath.Join(extensions.Dir(prefsPath), filepath.FromSlash(name))
@@ -59,7 +61,7 @@ func newExtLab(t *testing.T) *extLab {
 		}
 	}
 	l.manager, _ = extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
-	for _, key := range []string{"user:hello", "user:other"} {
+	for _, key := range []string{"user:hello", "user:other", "user:filer"} {
 		e, _ := l.manager.Find(key, "")
 		if _, err := l.manager.Allow(key, "", e.Digest); err != nil {
 			t.Fatal(err)
@@ -147,7 +149,7 @@ func TestAnExtensionsKeyOpensOnlyItsOwnFiles(t *testing.T) {
 		base + "notes.exe",                       // a file type not served
 		base + "leak.json",                       // a link out of the folder
 		base + forgeExtensionPath(),              // the manifest is served (json), but nothing outside
-		base + "~project/docs/a.md",              // project files are not served yet
+		base + "~project/docs/a.md",              // a folder it does not list
 		base,                                     // the folder itself
 		"/ext/hello/" + helloKey,                 // no path
 	} {
@@ -224,3 +226,50 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 }
 
 func newReader(conn net.Conn) *bufio.Reader { return bufio.NewReader(conn) }
+
+func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
+	l := newExtLab(t)
+	filer, _ := l.manager.Find("user:filer", "")
+	project := t.TempDir()
+	for name, text := range map[string]string{"design/home.html": "<p>home</p>", "design/.hidden.html": "no", "src/main.go": "package main"} {
+		path := filepath.Join(project, filepath.FromSlash(name))
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Nothing until the page has named its project in a call.
+	if status, _, _ := raw(t, l.f, "GET "+filer.Frame+"~project/design/home.html"); status != 404 {
+		t.Fatalf("before a call: %d", status)
+	}
+	if _, err := l.manager.Call(extensions.Call{Key: filer.Key, Project: project, Method: "files.list", Params: []byte(`{"folder": "design"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	status, headers, body := raw(t, l.f, "GET "+filer.Frame+"~project/design/home.html")
+	if status != 200 || body != "<p>home</p>" {
+		t.Fatalf("the project's file: %d %q", status, body)
+	}
+	origin := "http://127.0.0.1:" + strconv.Itoa(l.f.port)
+	folders := origin + filer.Frame + "~project/"
+	csp := headers.Get("Content-Security-Policy")
+	for _, want := range []string{"sandbox allow-scripts;", "default-src 'none'", "script-src " + folders + " 'unsafe-inline';", "connect-src 'none'",
+		"frame-src " + folders + ";", "form-action 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %s", want, csp)
+		}
+	}
+	// Not the extension's own files, its kit or the app: only its project folders.
+	if strings.Contains(csp, "allow-forms") || strings.Contains(csp, "script-src "+origin+filer.Frame+" ") || strings.Contains(csp, "'self'") {
+		t.Errorf("CSP: %s", csp)
+	}
+	for _, path := range []string{"~project/design/.hidden.html", "~project/src/main.go", "~project/design/../src/main.go", "~project/design/missing.html"} {
+		if status, _, _ := raw(t, l.f, "GET "+filer.Frame+path); status != 404 {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+	// The extension's page may frame its project files, and nothing else.
+	_, headers, _ = raw(t, l.f, "GET "+filer.Frame+"index.html")
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+";") {
+		t.Errorf("the page's CSP: %s", csp)
+	}
+}

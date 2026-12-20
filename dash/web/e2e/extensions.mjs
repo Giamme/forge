@@ -734,6 +734,11 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
     await app('POST', '/app/extensions/disable', { key: notes.key })
   }
+  // ---- The design board (#379, #380): a board written by forge dash board new, then 30 frames written
+  // as an AI would. The canvas shows them all and pans and zooms them smoothly; a frame's page reaches
+  // neither the board, the app nor the network; a note pinned in the app lands in comments.json; a frame
+  // and a note the "AI" changes redraw; the prototype follows a frame's link to the next frame.
+  await designBoard(page, openFromPalette, shots)
   await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
@@ -1108,4 +1113,202 @@ try {
   rmSync(box, { recursive: true, force: true })
 } catch {
   // Windows can hold a file of a process that just ended
+}
+
+async function designBoard(page, openFromPalette, shots) {
+  const boards = join(projectDir, 'design', 'boards')
+  const made = spawnSync(bin, ['board', 'new', 'Checkout', '--in', boards, '--json'], { env, encoding: 'utf8', timeout: 30_000 })
+  const boardDir = join(boards, 'checkout')
+  if (made.status !== 0 || !existsSync(join(boardDir, 'board.json'))) return fail(`board new: ${made.status} ${made.stdout} ${made.stderr}`)
+  const frames = []
+  for (let i = 1; i <= 30; i++) {
+    const id = `f${String(i).padStart(2, '0')}`
+    const next = `f${String((i % 30) + 1).padStart(2, '0')}`
+    frames.push({ id, title: `Screen ${i}`, file: `frames/${id}.html`, x: ((i - 1) % 6) * 1400, y: Math.floor((i - 1) / 6) * 950, width: 1280, height: 800 })
+    writeFileSync(
+      join(boardDir, 'frames', `${id}.html`),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Screen ${i}</title><link rel="stylesheet" href="../tokens.css"></head>` +
+        `<body><main style="padding: var(--space-8)"><h1 id="title">Screen ${i}</h1><p>Step ${i} of the checkout.</p>` +
+        `<a id="next" class="button" href="${next}.html">Next</a> <a id="away" href="https://example.invalid/away">Help</a></main></body></html>\n`,
+    )
+  }
+  // A frame that tries every way out, and writes down what happened.
+  frames.push({ id: 'probe', title: 'Probe', file: 'frames/probe.html', x: 0, y: 5 * 950, width: 800, height: 600 })
+  writeFileSync(
+    join(boardDir, 'frames', 'probe.html'),
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Probe</title></head><body><p id="out">…</p><script>
+const seen = {}
+const done = () => { document.getElementById('out').textContent = JSON.stringify(seen); document.body.dataset.done = '1' }
+const tries = []
+tries.push(fetch('https://example.invalid/x').then(() => { seen.fetch = 'reached' }, () => { seen.fetch = 'blocked' }))
+try { parent.document.title; seen.parent = 'reached' } catch { seen.parent = 'blocked' }
+try { top.location.href = 'https://example.invalid/top'; seen.top = 'tried' } catch { seen.top = 'blocked' }
+try { seen.popup = window.open('https://example.invalid/pop') ? 'opened' : 'blocked' } catch { seen.popup = 'blocked' }
+const at = location.pathname.slice(0, location.pathname.indexOf('~project/'))
+for (const [name, tag, src] of [['kit', 'script', at + '~kit/forge-kit.js'], ['page', 'script', at + 'board.js'], ['app', 'img', '/app/health'], ['web', 'img', 'https://example.invalid/i.png']]) {
+  tries.push(new Promise((resolve) => { const el = document.createElement(tag); el.src = src; el.onload = () => { seen[name] = 'loaded'; resolve() }; el.onerror = () => { seen[name] = 'blocked'; resolve() }; document.head.append(el) }))
+}
+parent.postMessage({ forge: 'ready', nonce: 'probe' }, '*')
+Promise.all(tries).then(done)
+</script></body></html>\n`,
+  )
+  writeFileSync(join(boardDir, 'board.json'), `${JSON.stringify({ forge_design_board: 1, name: 'Checkout', tokens: 'tokens.css', start: 'f01', frames }, null, 2)}\n`)
+  rmSync(join(boardDir, 'frames', 'home.html'))
+  const checked = spawnSync(bin, ['board', 'check', boardDir], { env, encoding: 'utf8', timeout: 30_000 })
+  // The check takes it, and warns of each link out of the board (the probe's tries are made by its
+  // script, which the check does not run: the sandbox below is what holds them).
+  const warned = checked.stdout.split('\n').filter((l) => l.includes('example.invalid/away leaves the board')).length
+  if (checked.status !== 0 || warned !== 30) fail(`board check: ${checked.status} ${checked.stdout.slice(0, 400)}`)
+  else step('forge dash board check takes the board an AI wrote, and warns of its 30 links out of the board')
+
+  // What left for the network: a request Chrome sent, not one the frames' rules blocked first (Playwright
+  // tells of those too, then of their failure).
+  const requests = []
+  const listen = (request) => requests.push(request)
+  page.on('request', listen)
+  const left = async () => {
+    const out = []
+    for (const request of requests) {
+      if (!request.url().includes('example.invalid')) continue
+      const failure = request.failure()?.errorText ?? ''
+      const response = await request.response().catch(() => null)
+      if (response || !/^csp$|ERR_BLOCKED_BY_(CSP|CLIENT|RESPONSE)|ERR_ABORTED/.test(failure)) out.push(`${request.url()} (${response ? response.status() : failure || 'sent'})`)
+    }
+    return out
+  }
+  let board
+  for (let i = 0; i < 50 && !board; i++) {
+    board = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:board' && e.state === 'consent')
+    if (!board) await page.waitForTimeout(200)
+  }
+  if (!board) return fail('the design board is not offered')
+  await app('POST', '/app/extensions/allow', { key: board.key, digest: board.digest })
+  const boardElement = page.locator('iframe[title^="Design board"]')
+  await openFromPalette('Show the design board', boardElement)
+  const boardFrame = await (await boardElement.elementHandle()).contentFrame()
+  // The whole window for it, as a person drawing would (Alt Shift M maximises the active panel).
+  for (let i = 0; i < 3 && ((await boardElement.boundingBox())?.height ?? 0) < 500; i++) {
+    await page.keyboard.press('Alt+Shift+KeyM')
+    await page.waitForTimeout(300)
+  }
+  const drawn = await boardFrame
+    .waitForFunction(() => window.boardReady && document.querySelectorAll('#world iframe').length, null, { timeout: 20_000, polling: 100 })
+    .then((h) => h.jsonValue(), () => 0)
+  if (drawn !== 31) return fail(`the board shows ${drawn} frames, not 31`)
+  step('the design board shows the 31 frames of a board in the picked project')
+
+  // The probe: every way out is closed.
+  const probeOut = boardFrame.frameLocator('.frame[data-id="probe"] iframe').locator('body[data-done] #out')
+  const probe = await probeOut.textContent({ timeout: 15_000 }).catch(() => null)
+  const ways = probe ? JSON.parse(probe) : {}
+  const open = Object.entries(ways).filter(([, v]) => v !== 'blocked')
+  const sent = await left()
+  if (!probe || open.length || Object.keys(ways).length !== 8 || sent.length) {
+    const seen = await boardFrame.frameLocator('.frame[data-id="probe"] iframe').locator('html').evaluate((h) => h.outerHTML.slice(-400), null, { timeout: 3000 }).catch((e) => e.message.split('\n')[0])
+    fail(`a frame's ways out: ${probe ?? `it never ran: ${seen}`}; sent: ${sent.join(' ') || 'nothing'}`)
+  }
+  else step(`a frame's page reaches neither the board, the app nor the network (${Object.keys(ways).join(', ')}: blocked)`)
+
+  // Smooth: the wheel pans and zooms the 31 live frames; the frames' own time between drawings.
+  const viewport = boardFrame.locator('#viewport')
+  const box = await viewport.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await boardFrame.evaluate(() => {
+    window.frameTimes = []
+    let last = performance.now()
+    const tick = (now) => {
+      window.frameTimes.push(now - last)
+      last = now
+      if (window.frameTimes.length < 400) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(30, 20)
+  await page.keyboard.down('Control')
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, i < 5 ? -120 : 120)
+  await page.keyboard.up('Control')
+  const times = (await boardFrame.evaluate(() => window.frameTimes.slice(1))).sort((a, b) => a - b)
+  const median = times[Math.floor(times.length / 2)] ?? 999
+  const slow = times[Math.floor(times.length * 0.95)] ?? 999
+  if (!times.length || median > 50) fail(`panning and zooming 31 frames: median ${median.toFixed(1)} ms a drawing, 95% under ${slow.toFixed(1)} ms`)
+  else step(`panning and zooming 31 live frames: ${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`)
+  await boardFrame.getByRole('button', { name: 'Fit' }).click()
+
+  // A note: Pin a note, a click on a spot of the first frame, its words, Pin it.
+  await boardFrame.getByRole('listitem').filter({ hasText: 'Screen 1' }).first().getByRole('button').click()
+  await boardFrame.getByRole('button', { name: 'Pin a note' }).click()
+  const first = boardFrame.locator('.frame[data-id="f01"]')
+  const spot = await first.boundingBox()
+  await page.mouse.click(spot.x + spot.width * 0.25, spot.y + spot.height * 0.1)
+  await boardFrame.getByLabel('The note').fill('Make the title larger')
+  await boardFrame.getByRole('button', { name: 'Pin it' }).click()
+  let pinned = null
+  for (let i = 0; i < 50 && !pinned; i++) {
+    try {
+      pinned = JSON.parse(readFileSync(join(boardDir, 'comments.json'), 'utf8')).comments.find((c) => c.text === 'Make the title larger')
+    } catch {
+      pinned = null
+    }
+    if (!pinned) await page.waitForTimeout(100)
+  }
+  if (!pinned || pinned.frame !== 'f01' || pinned.by !== 'person' || pinned.x < 200 || pinned.x > 440 || pinned.y < 40 || pinned.y > 120) fail(`the pinned note: ${JSON.stringify(pinned)}`)
+  else step(`a note pinned on a spot of a frame lands in comments.json (${pinned.frame} at ${pinned.x}, ${pinned.y})`)
+  if (shots) await page.screenshot({ path: join(shots, 'board-note.png') })
+
+  // The AI's turn: it changes the frame and marks the note done with an answer; the board follows.
+  const changedAt = Date.now()
+  writeFileSync(join(boardDir, 'frames', 'f01.html'), readFileSync(join(boardDir, 'frames', 'f01.html'), 'utf8').replace('<h1 id="title">Screen 1</h1>', '<h1 id="title" style="font-size: 48px">Screen 1, larger</h1>'))
+  const comments = JSON.parse(readFileSync(join(boardDir, 'comments.json'), 'utf8'))
+  comments.comments[0] = { ...comments.comments[0], done: true, answer: 'The title is 48 px now.' }
+  writeFileSync(join(boardDir, 'comments.json'), `${JSON.stringify(comments, null, 2)}\n`)
+  let redrawn = -1
+  for (let i = 0; i < 60 && redrawn < 0; i++) {
+    const f01 = page.frames().find((f) => /\/frames\/f01\.html\?v=/.test(f.url()))
+    const text = f01 && (await f01.evaluate(() => document.getElementById('title')?.textContent).catch(() => ''))
+    const marked = await boardFrame.evaluate(() => document.querySelector('.pin')?.classList.contains('done')).catch(() => false)
+    if (text === 'Screen 1, larger' && marked) redrawn = Date.now() - changedAt
+    else await page.waitForTimeout(50)
+  }
+  if (redrawn < 0 || redrawn > 1500) fail(`the AI's change: ${redrawn < 0 ? 'never shown' : `shown after ${redrawn} ms`}`)
+  else step(`a frame and a note the AI changes redraw on the board after ${redrawn} ms`)
+  const answer = await boardFrame.locator('#note-answer').textContent()
+  if (!answer.includes('48 px')) fail(`the note's answer: ${answer}`)
+  if (shots) await page.screenshot({ path: join(shots, 'board-done.png') })
+
+  // Prototype: the start frame, live; its link goes to the next frame; a link out goes nowhere.
+  await boardFrame.getByRole('button', { name: 'Close' }).click()
+  await boardFrame.getByRole('button', { name: 'Prototype' }).click()
+  const player = boardFrame.frameLocator('#player-box iframe')
+  // (a click from script: Playwright misplaces clicks in a frame drawn smaller than its size)
+  await player.locator('#next').evaluate((a) => a.click())
+  const moved = await boardFrame
+    .waitForFunction(() => true, null, { timeout: 1000 })
+    .then(async () => {
+      for (let i = 0; i < 50; i++) {
+        if (page.frames().some((f) => /\/frames\/f02\.html/.test(f.url()) && f.parentFrame()?.url().includes('/board.html'))) return true
+        await page.waitForTimeout(100)
+      }
+      return false
+    })
+  if (shots) await page.screenshot({ path: join(shots, 'board-prototype.png') })
+  await boardFrame.frameLocator('#player-box iframe').locator('#away').evaluate((a) => a.click()).catch(() => {})
+  await page.waitForTimeout(500)
+  const out = await left()
+  const stayed = page.frames().some((f) => /\/frames\/f02\.html/.test(f.url()) && f.parentFrame()?.url().includes('/board.html'))
+  if (!moved) fail('the prototype did not follow the link to the next frame')
+  else if (out.length || !stayed) fail(`a link out of the board: ${stayed ? 'the frame stayed' : 'the frame left'}; sent: ${out.join(' ') || 'nothing'}`)
+  else step('the prototype follows a link to the next frame; a link out of the board goes nowhere, and no request left')
+  await boardFrame.getByRole('button', { name: 'Board' }).click()
+
+  await boardFrame.evaluate(axe.source)
+  const violations = await boardFrame.evaluate(async () =>
+    (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+  )
+  if (violations.length) fail(`the design board: axe ${violations.join('; ')}`)
+  else step('the design board: axe finds nothing serious')
+  page.off('request', listen)
+  if (((await boardElement.boundingBox())?.height ?? 0) >= 500) await page.keyboard.press('Alt+Shift+KeyM')
+  await app('POST', '/app/extensions/disable', { key: board.key })
 }

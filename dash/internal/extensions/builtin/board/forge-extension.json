@@ -1,0 +1,12 @@
+{
+  "forge_dash_extension": 1,
+  "id": "board",
+  "name": "Design board",
+  "about": "The picked project's design boards, from its design/boards folder: each frame a live page on a canvas you pan and zoom, a prototype mode that follows the frames' links, and notes you pin on a frame for an AI to read. The frames run in a sandbox of their own, with no network.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "board", "title": "Design board", "summary": "The picked project's design boards: frames on a canvas, a prototype, pinned notes.", "page": "board.html", "icon": "layout", "home": "center", "rail": true }
+  ],
+  "commands": [{ "id": "board", "title": "Show the design board", "open": "board" }],
+  "permissions": { "runs": "read", "folders": ["design/boards"] }
+}

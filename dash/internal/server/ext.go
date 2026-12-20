@@ -52,6 +52,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		file, err = extensions.Kit.Open(strings.TrimPrefix(name, "~kit/"))
 	case strings.HasPrefix(name, "~project/"):
 		// A file of a folder the extension lists, in the project the page last gave its calls.
+		projectHeaders(w, r, "/ext/"+id+"/"+key+"/~project/")
 		file, err = s.opts.Extensions.ProjectFile(e, strings.TrimPrefix(name, "~project/"))
 	case strings.HasPrefix(name, "~"):
 		err = fs.ErrNotExist
@@ -116,9 +117,15 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 	if base != "" {
 		self = origin + base
 	}
+	// A page may frame only the files of its project folders (~project/), and every navigation of such a
+	// frame, its own included, must stay there: the embedder's frame-src holds it.
+	frames := "'none'"
+	if base != "" {
+		frames = self + "~project/"
+	}
 	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'none'; script-src "+self+
 		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+"; media-src "+self+" blob:"+
-		"; connect-src "+self+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"+
+		"; connect-src "+self+"; frame-src "+frames+"; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"+
 		"; frame-ancestors "+origin)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -129,6 +136,22 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), "+
 		"bluetooth=(), display-capture=(), fullscreen=(), clipboard-read=(), clipboard-write=()")
 	h.Set("Cache-Control", "no-store")
+}
+
+// projectHeaders are a project file's: a page of the project (a design board's frame) runs in a sandbox
+// of its own, loads only files of the extension's project folders (its inline scripts and styles too,
+// as a mock-up's are), connects nowhere, and cannot reach the extension's page, its kit or the app.
+// It has no frame-ancestors: its parent is the extension's page, whose origin is opaque and matches no
+// source, so the 32-byte key alone guards who frames it, as it guards who loads it.
+func projectHeaders(w http.ResponseWriter, r *http.Request, base string) {
+	host := r.Host
+	if host == "" {
+		host = Host
+	}
+	folders := "http://" + host + base
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src "+folders+" 'unsafe-inline'"+
+		"; style-src "+folders+" 'unsafe-inline'; img-src "+folders+" data: blob:; font-src "+folders+" data:; media-src "+folders+" blob:"+
+		"; connect-src 'none'; frame-src "+folders+"; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
 }
 
 // isExtensionRoute says whether the request is for the /ext/ routes.
