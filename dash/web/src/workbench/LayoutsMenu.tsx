@@ -24,7 +24,7 @@ import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
-import { usePanels } from './registry'
+import { registry, usePanels } from './registry'
 import { fileName, NAME_MAX, skippedWords } from './saved-layouts'
 import type { LayoutEntry, WorkbenchStore } from './store'
 
@@ -40,8 +40,9 @@ export function LayoutsMenu() {
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const bank = store.layouts()
-  const builtIn = bank.filter((l) => !l.user)
+  const builtIn = bank.filter((l) => !l.user && !l.extension)
   const yours = bank.filter((l) => l.user)
+  const extensions = bank.filter((l) => l.extension)
   const current = store.layout
   const own = store.saved.get(current)
   const readOnly = store.saved.readOnly
@@ -98,13 +99,20 @@ export function LayoutsMenu() {
               <p className="m-0 px-3 pb-1.5 text-[12px] text-muted-foreground">None yet. Save as new keeps this arrangement as one of yours.</p>
             )}
           </Section>
+          {extensions.length > 0 && (
+            <Section label="From extensions">
+              {extensions.map((layout) => (
+                <LayoutRow key={layout.id} store={store} layout={layout} index={bank.indexOf(layout)} />
+              ))}
+            </Section>
+          )}
           <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-rule-2 px-3 py-2.5">
             {own ? (
               <Button disabled={readOnly || !changed} onClick={() => void save()}>
                 Save
               </Button>
             ) : (
-              <Tip label="A built-in layout keeps its shape by itself: Save as new makes one of yours">
+              <Tip label={`${registry.layout(current) ? 'An extension’s layout' : 'A built-in layout'} keeps its shape by itself: Save as new makes one of yours`}>
                 <Button disabled focusableWhenDisabled>
                   Save
                 </Button>
@@ -230,6 +238,7 @@ function LayoutRow({ store, layout, index }: { store: WorkbenchStore; layout: La
     >
       <Lamp state={on ? 'route' : 'off'} decorative />
       <span className={cn('min-w-0 flex-1 truncate', on && 'font-semibold')}>{layout.name}</span>
+      {layout.extension && <span className="max-w-28 truncate mono-meta text-muted-foreground">{layout.extension}</span>}
       {store.isChanged(layout.id) && <span className="text-[11px] text-lamp-amber">Changed</span>}
       {keys && <span className="mono-meta text-muted-foreground">{keys}</span>}
     </button>

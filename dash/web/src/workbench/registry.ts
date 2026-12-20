@@ -4,6 +4,7 @@
 // component, which finds its panel here by id, so a saved layout keeps an extension panel even while
 // its extension is not installed (the panel says so).
 import { useSyncExternalStore } from 'react'
+import type { ExtensionCommand, ExtensionLayout } from '@/lib/extension-contributions'
 import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef } from './panels'
 
 // EXTENSION_COMPONENT is the dock component of every extension panel.
@@ -52,6 +53,28 @@ class PanelRegistry {
   private extensions = new Map<string, ExtensionPanelDef[]>()
   private all: readonly PanelDef[] = PANELS
   private listeners = new Set<() => void>()
+  // What the extensions that are on add besides panels (lib/extension-contributions.ts).
+  private extensionCommands: readonly ExtensionCommand[] = []
+  private extensionLayouts: readonly ExtensionLayout[] = []
+
+  setCommands(commands: readonly ExtensionCommand[]) {
+    if (JSON.stringify(commands) === JSON.stringify(this.extensionCommands)) return
+    this.extensionCommands = commands
+    this.changed()
+  }
+
+  setLayouts(layouts: readonly ExtensionLayout[]) {
+    if (JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
+    this.extensionLayouts = layouts
+    this.changed()
+  }
+
+  // commands are the extensions' palette commands; layouts their layouts for the bank.
+  commands = (): readonly ExtensionCommand[] => this.extensionCommands
+  layouts = (): readonly ExtensionLayout[] => this.extensionLayouts
+  layout(id: string): ExtensionLayout | undefined {
+    return this.extensionLayouts.find((l) => l.id === id)
+  }
 
   // setExtension puts an extension's panels in the registry, in place of the ones it had; an empty
   // list takes them out. A panel whose id is not of an extension's shape is left out.
@@ -64,10 +87,12 @@ class PanelRegistry {
     this.changed()
   }
 
-  // clear takes every extension's panels out.
+  // clear takes every extension's panels, commands and layouts out.
   clear() {
-    if (!this.extensions.size) return
+    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length) return
     this.extensions.clear()
+    this.extensionCommands = []
+    this.extensionLayouts = []
     this.changed()
   }
 

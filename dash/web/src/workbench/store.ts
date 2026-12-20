@@ -41,6 +41,7 @@ export interface LayoutEntry {
   id: string
   name: string
   user?: true // one of the user's own
+  extension?: string // an extension's, by its name
 }
 
 // The run fields One layout per project needs: its project is its repository.
@@ -81,6 +82,8 @@ export class WorkbenchStore {
     this.selection = new Selection(prefs)
     this.saved = saved
     saved.subscribe(() => this.savedChanged())
+    // An extension's layouts join the bank while it is on.
+    registry.subscribe(() => this.changed())
     // Another window can lock the panels: this one follows.
     prefs.subscribe(() => {
       if (this.api && this.lockApplied !== this.locked()) {
@@ -151,6 +154,7 @@ export class WorkbenchStore {
     return [
       ...LAYOUTS.filter((l) => l.bank !== false).map(({ id, name }) => ({ id, name })),
       ...this.saved.list().map(({ id, name }): LayoutEntry => ({ id, name, user: true })),
+      ...registry.layouts().map(({ id, name, extension }): LayoutEntry => ({ id, name, extension })),
     ]
   }
 
@@ -162,12 +166,12 @@ export class WorkbenchStore {
 
   // layoutName is the name of a layout, of the bank's or not.
   layoutName(id: string): string {
-    return LAYOUT_BY_ID[id]?.name ?? this.saved.get(id)?.name ?? id
+    return LAYOUT_BY_ID[id]?.name ?? this.saved.get(id)?.name ?? registry.layout(id)?.name ?? id
   }
 
   // known: a built-in layout, or one of the user's that the app keeps.
   known(id: string): boolean {
-    return !!LAYOUT_BY_ID[id] || !!this.saved.get(id)
+    return !!LAYOUT_BY_ID[id] || !!this.saved.get(id) || !!registry.layout(id)
   }
 
   hasPanel(id: string): boolean {
@@ -202,7 +206,7 @@ export class WorkbenchStore {
   // the user's to its saved shape.
   resetLayout() {
     if (!this.api) return
-    const own = this.saved.get(this.layout)
+    const own = this.saved.get(this.layout) ?? registry.layout(this.layout)
     if (own) {
       this.restore(this.layout, false)
     } else {
@@ -240,6 +244,8 @@ export class WorkbenchStore {
       if (fromWorking && shape && typeof shape === 'object') sources.push([shape, versionOf(shape)])
       const own = this.saved.get(id)
       if (own) sources.push([own.arrangement, own.panels])
+      const extension = registry.layout(id)
+      if (extension) sources.push([structuredClone(extension.arrangement), extension.panels])
       let restored = false
       for (const [json, version] of sources) {
         const migrated = migrate(json, version)

@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ICON_NAMES, type IconName } from '@/components/icon-paths'
 import { api } from './api'
+import { syncContributions } from './extension-contributions'
 import { useTopic } from './live'
 import { usePickedProject, useProjects } from './projects'
 import { registry, type ExtensionPanelDef } from '@/workbench/registry'
@@ -101,7 +102,9 @@ export interface Manifest {
   about?: string
   version?: string
   panels?: ManifestPanel[]
-  commands?: { id: string; title: string; open?: string; act?: string }[]
+  commands?: { id: string; title: string; open?: string; act?: string; fields?: Record<string, string>; keys?: string }[]
+  layouts?: string[]
+  background?: string
   actions?: Record<string, ManifestAction>
   permissions?: Permissions
   secrets?: Record<string, ManifestSecret>
@@ -216,6 +219,12 @@ export function refreshExtensions() {
   refresh()
 }
 
+// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
+function syncAll(list: readonly Extension[]) {
+  syncPanels(list)
+  syncContributions(list)
+}
+
 // useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
 // panels in step with it. The app's root calls it once.
 export function useExtensionPanels() {
@@ -225,17 +234,17 @@ export function useExtensionPanels() {
     if (!topic) return
     if (!root) {
       keepWithProject(null)
-      syncPanels(topic.extensions ?? [])
+      syncAll(topic.extensions ?? [])
       return
     }
-    if (!withProject) syncPanels(topic.extensions ?? [])
+    if (!withProject) syncAll(topic.extensions ?? [])
     let live = true
     const read = () =>
       api.get<ExtensionList>(`/app/extensions?project=${encodeURIComponent(root)}`).then(
         (list) => {
           if (!live) return
           keepWithProject(list)
-          syncPanels(list.extensions ?? [])
+          syncAll(list.extensions ?? [])
         },
         () => {},
       )

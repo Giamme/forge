@@ -7,8 +7,9 @@
 // and nothing the frame sends on the window is read but that one request, and only from this frame.
 // Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a permission,
 // the workbench's methods (extension-methods.ts) do the rest. Theme, visibility, settings, project and
-// selection changes go to the frame as events.
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+// selection changes go to the frame as events. An extension's background page (BackgroundFrames) is the
+// same, hidden, with no panel.
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { FRAME_SANDBOX, helloFor, readyNonce } from '@/lib/bridge'
 import type { ErrorKind } from '@/lib/bridge-api'
@@ -20,7 +21,7 @@ import { useForgeData } from '@/lib/live'
 import { usePrefsStore } from '@/lib/prefs'
 import { usePickedProject, useProjects } from '@/lib/projects'
 import { useCommands } from './context'
-import { frameMethods, helloParams, type FrameEnv, type FrameProject } from './extension-methods'
+import { BACKGROUND, frameMethods, helloParams, type FrameEnv, type FrameProject } from './extension-methods'
 import type { ExtensionPanelDef } from './registry'
 
 // The frames open now, per extension: its status item goes when the last one closes.
@@ -76,10 +77,156 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
-export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi }) {
-  const frame = useRef<HTMLIFrameElement>(null)
-  const connection = useRef<{ host: BridgeHost; nonce: string } | null>(null)
+type Connection = { host: BridgeHost; nonce: string }
+type Latest = { entry?: Extension; project: FrameProject | null; there: boolean }
+
+// useLatest keeps what the methods read as this render saw it last, and tells the frame's listeners
+// when the picked project changes.
+function useLatest(entry: Extension | undefined, project: FrameProject | null, there: boolean) {
+  const latest = useRef<Latest>({ project: null, there: false })
+  const projectListeners = useRef(new Set<() => void>())
+  useEffect(() => {
+    latest.current = { entry, project, there }
+  }, [entry, project, there])
+  useEffect(() => {
+    for (const listener of [...projectListeners.current]) listener()
+  }, [project])
+  const onProject = useCallback((listener: () => void) => {
+    projectListeners.current.add(listener)
+    return () => {
+      projectListeners.current.delete(listener)
+    }
+  }, [])
+  return { latest, onProject }
+}
+
+// useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
+// popout's. A request is answered once: the same page asking again gets nothing new. Dockview moves a
+// panel's frame into a popout's document after telling the panel it moved (where), so the window is
+// looked for again now and then while mounted.
+function useHello(
+  frameNow: () => HTMLIFrameElement | null,
+  key: string,
+  env: FrameEnv,
+  latest: RefObject<Latest>,
+  activated: (element: HTMLIFrameElement) => boolean,
+  where: string,
+) {
+  const connection = useRef<Connection | null>(null)
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
+
+  const listen = useCallback(() => {
+    const element = frameNow()
+    const view = element?.ownerDocument.defaultView
+    if (!element || !view || listening.current.has(view)) return
+    const receive = (event: MessageEvent) => {
+      const target = element.contentWindow
+      const nonce = readyNonce(event.data)
+      if (!target || event.source !== target || !nonce || connection.current?.nonce === nonce) return
+      connection.current?.host.close()
+      const channel = new MessageChannel()
+      const host = new BridgeHost(channel.port1, {
+        key,
+        broker: (method, params, signal) => {
+          const now = latest.current
+          return broker(key, now.there && now.project ? now.project.root : '', method, params, signal)
+        },
+        report: (method, kind, problem) => report(key, method, kind, problem),
+        methods: frameMethods(env),
+        activated: () => activated(element),
+      })
+      connection.current = { host, nonce }
+      target.postMessage(helloFor(helloParams(env), nonce), '*', [channel.port2])
+    }
+    view.addEventListener('message', receive)
+    listening.current.set(view, receive)
+  }, [frameNow, key, env, latest, activated])
+
+  useEffect(() => {
+    const views = listening.current
+    listen()
+    const looking = window.setInterval(listen, 500)
+    return () => {
+      window.clearInterval(looking)
+      for (const [view, receive] of views) view.removeEventListener('message', receive)
+      views.clear()
+    }
+  }, [listen, where])
+
+  useEffect(
+    () => () => {
+      connection.current?.host.close()
+      connection.current = null
+    },
+    [],
+  )
+  return { connection, listen }
+}
+
+// useFrameEvents sends what a frame gets unasked: theme.changed, and settings.changed after the user
+// changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
+// hash: the frame loads its page again (reload), and the page asks for a new hello.
+function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
+  useEffect(() => {
+    let last = JSON.stringify(frameTheme())
+    let pending = 0
+    const stop = watchTheme(() => {
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => {
+        const theme = frameTheme()
+        const text = JSON.stringify(theme)
+        if (text === last) return
+        last = text
+        connection.current?.host.emit('theme.changed', theme)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(pending)
+      stop()
+    }
+  }, [connection])
+
+  const settings = JSON.stringify(entry?.settings ?? {})
+  const lastSettings = useRef(settings)
+  useEffect(() => {
+    if (settings === lastSettings.current) return
+    lastSettings.current = settings
+    connection.current?.host.emit('settings.changed', { settings: JSON.parse(settings) as unknown })
+  }, [settings, connection])
+
+  const hash = entry?.hash
+  const lastHash = useRef(hash)
+  useEffect(() => {
+    const was = lastHash.current
+    if (!hash || hash === was) return
+    lastHash.current = hash
+    if (was) reload()
+  }, [hash, reload])
+}
+
+// useFrameElement is the frame's element, a getter for it, and reload, which loads its page again.
+function useFrameElement(src: string) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const frameNow = useCallback(() => frame.current, [])
+  const reload = useCallback(() => {
+    const element = frame.current
+    if (element) element.src = src
+  }, [src])
+  return { frame, frameNow, reload }
+}
+
+// The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
+// frame's parents), and the focus is in the frame, not somewhere else in the app.
+function clickedIn(element: HTMLIFrameElement): boolean {
+  return (
+    !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive &&
+    element.isConnected &&
+    element.ownerDocument.activeElement === element
+  )
+}
+
+export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi }) {
+  const { frame, frameNow, reload } = useFrameElement(src)
   const location = useLocation(api)
   const data = useForgeData()
   const store = useCommands()
@@ -88,16 +235,7 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
   const key = def.extensionKey ?? ''
   const entry = list?.extensions?.find((e) => e.key === key)
   const [project, projectThere] = useFrameProject()
-
-  // What the methods read is what this render saw last.
-  const latest = useRef<{ entry?: Extension; project: FrameProject | null; there: boolean }>({ project: null, there: false })
-  const projectListeners = useRef(new Set<() => void>())
-  useEffect(() => {
-    latest.current = { entry, project, there: projectThere }
-  }, [entry, project, projectThere])
-  useEffect(() => {
-    for (const listener of [...projectListeners.current]) listener()
-  }, [project])
+  const { latest, onProject } = useLatest(entry, project, projectThere)
 
   const env = useMemo<FrameEnv>(
     () => ({
@@ -109,14 +247,11 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
       store,
       prefs,
       api,
-      frame: () => frame.current,
+      frame: frameNow,
       project: () => latest.current.project,
-      onProject: (listener) => {
-        projectListeners.current.add(listener)
-        return () => projectListeners.current.delete(listener)
-      },
+      onProject,
     }),
-    [key, def.extension, def.panel, data, store, prefs, api],
+    [key, def.extension, def.panel, data, store, prefs, api, latest, onProject, frameNow],
   )
 
   // The frames of the extension open now, for its status item.
@@ -137,102 +272,13 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
     if (api.renderer !== 'always') api.setRenderer('always')
   }, [api])
 
-  // listen hears the kit's request for the hello in the window the frame is in: the app's, or a
-  // popout's. A request is answered once: the same page asking again gets nothing new.
-  const listen = useCallback(() => {
-    const element = frame.current
-    const view = element?.ownerDocument.defaultView
-    if (!element || !view || listening.current.has(view)) return
-    const receive = (event: MessageEvent) => {
-      const target = element.contentWindow
-      const nonce = readyNonce(event.data)
-      if (!target || event.source !== target || !nonce || connection.current?.nonce === nonce) return
-      connection.current?.host.close()
-      const channel = new MessageChannel()
-      const host = new BridgeHost(channel.port1, {
-        key,
-        broker: (method, params, signal) => {
-          const now = latest.current
-          return broker(key, now.there && now.project ? now.project.root : '', method, params, signal)
-        },
-        report: (method, kind, problem) => report(key, method, kind, problem),
-        methods: frameMethods(env),
-        // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
-        // frame's parents), and the focus is in the frame, not somewhere else in the app.
-        activated: () =>
-          !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive &&
-          !!element.isConnected &&
-          element.ownerDocument.activeElement === element,
-      })
-      connection.current = { host, nonce }
-      target.postMessage(helloFor(helloParams(env), nonce), '*', [channel.port2])
-    }
-    view.addEventListener('message', receive)
-    listening.current.set(view, receive)
-  }, [key, env])
+  const { connection, listen } = useHello(frameNow, key, env, latest, clickedIn, location)
+  useFrameEvents(connection, entry, reload)
 
-  // Dockview moves the frame into a popout's document after telling the panel it moved: look for a new
-  // window now and then while mounted.
   useEffect(() => {
-    const views = listening.current
-    listen()
-    const looking = window.setInterval(listen, 500)
-    return () => {
-      window.clearInterval(looking)
-      for (const [view, receive] of views) view.removeEventListener('message', receive)
-      views.clear()
-    }
-  }, [listen, location])
-
-  useEffect(
-    () => () => {
-      connection.current?.host.close()
-      connection.current = null
-    },
-    [],
-  )
-
-  // The events the frame gets unasked: the theme and whether it shows.
-  useEffect(() => {
-    let last = JSON.stringify(frameTheme())
-    let pending = 0
-    const stop = watchTheme(() => {
-      cancelAnimationFrame(pending)
-      pending = requestAnimationFrame(() => {
-        const theme = frameTheme()
-        const text = JSON.stringify(theme)
-        if (text === last) return
-        last = text
-        connection.current?.host.emit('theme.changed', theme)
-      })
-    })
     const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
-    return () => {
-      cancelAnimationFrame(pending)
-      stop()
-      visibility.dispose()
-    }
-  }, [api])
-
-  // settings.changed, after the user changed them.
-  const settings = JSON.stringify(entry?.settings ?? {})
-  const lastSettings = useRef(settings)
-  useEffect(() => {
-    if (settings === lastSettings.current) return
-    lastSettings.current = settings
-    connection.current?.host.emit('settings.changed', { settings: JSON.parse(settings) as unknown })
-  }, [settings])
-
-  // A save in the extension's folder (forge dash ext dev, or an edit in place) changes its hash: the
-  // frame loads its page again, and the page asks for a new hello.
-  const hash = entry?.hash
-  const lastHash = useRef(hash)
-  useEffect(() => {
-    const was = lastHash.current
-    if (!hash || hash === was) return
-    lastHash.current = hash
-    if (was && frame.current) frame.current.src = src
-  }, [hash, src])
+    return () => visibility.dispose()
+  }, [api, connection])
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (
@@ -248,5 +294,67 @@ export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src:
       onLoad={listen}
       className="block h-full w-full border-0 bg-transparent"
     />
+  )
+}
+
+// A background page is never clicked: what needs the user's click is refused there.
+const never = () => false
+
+// BackgroundFrame is an extension's one hidden page (manifest background): it watches and tells, through
+// the same bridge as a panel's page, with no panel and no panel state. It runs while the extension is on.
+function BackgroundFrame({ entry }: { entry: Extension }) {
+  const src = `${entry.frame}${entry.manifest?.background ?? ''}`
+  const { frame, frameNow, reload } = useFrameElement(src)
+  const data = useForgeData()
+  const store = useCommands()
+  const prefs = usePrefsStore()
+  const [project, projectThere] = useFrameProject()
+  const { latest, onProject } = useLatest(entry, project, projectThere)
+  const key = entry.key
+  const env = useMemo<FrameEnv>(
+    () => ({
+      key,
+      id: entry.id,
+      panel: BACKGROUND,
+      extension: () => latest.current.entry,
+      data,
+      store,
+      prefs,
+      frame: frameNow,
+      project: () => latest.current.project,
+      onProject,
+    }),
+    [key, entry.id, data, store, prefs, latest, onProject, frameNow],
+  )
+  const { connection, listen } = useHello(frameNow, key, env, latest, never, 'background')
+  useFrameEvents(connection, entry, reload)
+  return (
+    <iframe
+      ref={frame}
+      data-slot="extension-background"
+      data-extension={entry.id}
+      title={`${entry.name}, background`}
+      src={src}
+      sandbox={FRAME_SANDBOX}
+      allow=""
+      referrerPolicy="no-referrer"
+      tabIndex={-1}
+      aria-hidden
+      onLoad={listen}
+    />
+  )
+}
+
+// BackgroundFrames holds the background page of each extension that is on and has one.
+export function BackgroundFrames() {
+  const list = useExtensions()
+  const pages = (list?.extensions ?? []).filter((e) => e.state === 'on' && e.frame && e.manifest?.background)
+  if (pages.length === 0) return null
+  return (
+    <div hidden data-slot="extension-backgrounds">
+      {pages.map((e) => (
+        <BackgroundFrame key={e.key} entry={e} />
+      ))}
+    </div>
   )
 }

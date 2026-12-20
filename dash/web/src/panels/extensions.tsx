@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api, RequestError } from '@/lib/api'
 import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
+import { useContributionProblems } from '@/lib/extension-contributions'
 import { refreshExtensions, useExtensions, type Extension, type ExtensionProblem, type ExtensionSource, type ExtensionState, type ManifestSetting } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
@@ -406,8 +407,14 @@ function Problems({ extension: e }: { extension: Extension }) {
   const now = useNow(60_000)
   const found = e.problems ?? []
   const refused = e.runtime ?? []
-  if (!found.length && !refused.length) return null
-  const text = [...found, ...refused].map(problemText).join('\n')
+  const given = useContributionProblems(e.key)
+  // What it asks the app for and does not get: it runs without them.
+  const notGiven = [
+    ...given.keys.map((k) => ({ at: `keys ${k.keys}`, problem: `${k.command}: ${k.problem}` })),
+    ...given.layouts.map((l) => ({ at: 'layouts', problem: l })),
+  ]
+  if (!found.length && !refused.length && !notGiven.length) return null
+  const text = [...[...found, ...refused].map(problemText), ...notGiven.map((n) => `${n.at}: ${n.problem}`)].join('\n')
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
@@ -441,6 +448,14 @@ function Problems({ extension: e }: { extension: Extension }) {
                 {p.at ? `, last ${ago(now - p.at)}` : ''}
               </span>
               {p.fix && <span className="block text-muted-foreground">{p.fix}</span>}
+            </span>
+          </li>
+        ))}
+        {notGiven.map((n, i) => (
+          <li key={`n${i}`} className="flex gap-2 text-body text-ink">
+            <Lamp state="hollow-amber" decorative className="mt-1.5" />
+            <span>
+              <span className="mono-meta text-ink-2">{n.at}</span> {n.problem}
             </span>
           </li>
         ))}

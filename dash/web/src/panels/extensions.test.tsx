@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncContributions } from '@/lib/extension-contributions'
 import type { Extension, ExtensionList } from '@/lib/extensions'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import ExtensionsPanel from './extensions'
@@ -132,6 +133,20 @@ describe('the Extensions panel', () => {
     ])
     expect(screen.queryByRole('button', { name: 'Remove…' })).toBeNull()
     expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('ui.notify ui.notify needs the notify permission · 3 times, last now')
+  })
+
+  it('lists a key it may not take among its problems, and it runs without it', async () => {
+    const on = extension({
+      state: 'on',
+      frame: '/ext/github/KEY/',
+      manifest: { ...manifest, panels: [{ id: 'prs', title: 'Pull requests', page: 'prs.html' }], commands: [{ id: 'prs', title: 'Show pull requests', open: 'prs', keys: 'Alt+Shift+N' }] },
+    })
+    syncContributions([on])
+    await show([on])
+    const problems = screen.getByRole('region', { name: 'Problems' })
+    expect(problems).toHaveTextContent('keys Alt+Shift+N Show pull requests: Alt Shift N is the app’s own')
+    syncContributions([])
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Problems' })).toBeNull())
   })
 
   it('changes nothing in read-only mode', async () => {

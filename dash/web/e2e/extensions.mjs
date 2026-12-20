@@ -245,6 +245,15 @@ try {
   const rows = async (frame) => frame.evaluate(() => document.querySelectorAll('fd-list li').length)
   if ((await rows(starterFrame)) !== runDirs.length) fail(`the starter lists ${await rows(starterFrame)} runs, ${runDirs.length} were made`)
   else step(`the starter lists the ${runDirs.length} runs`)
+
+  // ---- What it adds besides panels (#366): a hidden background page, a command with a key, a layout.
+  const background = await page
+    .waitForSelector('iframe[title="Starter, background"]', { state: 'attached', timeout: 15_000 })
+    .then((element) => element.contentFrame(), () => null)
+  const watched = await background?.waitForFunction(() => window.backgroundReady, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null)
+  if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
+  else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[hidden]') && f.tabIndex === -1))) fail('the background page shows')
+  else step('the background page runs hidden, with its hello and the runs')
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
   for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
     for (const mode of ['dark', 'light']) {
@@ -294,7 +303,17 @@ try {
 
   // The kit's gallery: axe finds nothing serious, and Ctrl K in the frame opens the app's palette.
   await page.bringToFront()
-  await palette('Open the Kit gallery panel')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+KeyK')
+  const field = page.locator('input[aria-label="Search or run a command"]')
+  await field.fill('kit gallery', { timeout: 5_000 })
+  const command = page.getByRole('option', { name: /Show the kit gallery/ })
+  const commandText = await command.textContent({ timeout: 5_000 }).catch(() => '')
+  if (!commandText.includes('Starter') || !commandText.includes('Alt Shift K')) fail(`the starter's command in Ctrl K: "${commandText}"`)
+  else step('its command shows in Ctrl K, with its key')
+  await page.keyboard.press('Escape')
+  await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {})
+  await page.keyboard.press('Alt+Shift+KeyK')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
   const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff']
@@ -321,6 +340,21 @@ try {
   if (!paletteOpen) fail('Ctrl K in a frame did not open the palette')
   else step('Ctrl K in a frame opens the palette')
   await page.keyboard.press('Escape')
+
+  // Its layout is in the layout bank, under From extensions, and loads its panel beside the app's.
+  const before = await page.locator('button[aria-label$=" layout"][aria-pressed="true"]').first().getAttribute('aria-label')
+  await page.getByRole('button', { name: 'Layouts and panels' }).click()
+  const layoutsMenu = page.getByRole('dialog', { name: 'Layouts and panels' })
+  const fromExtensions = layoutsMenu.getByRole('group', { name: 'From extensions' })
+  await fromExtensions.getByRole('button', { name: /Starter side by side/ }).click({ timeout: 10_000 })
+  const laidOut = await page
+    .waitForFunction(() => document.querySelector('iframe[title="Starter runs, Starter"]') && document.querySelector('[data-slot=runs-panel]'), null, { timeout: 10_000 })
+    .then(() => true, () => false)
+  if (!laidOut) fail('the starter\'s layout did not load its panels')
+  else step('its layout is under From extensions, and loads its panels')
+  if (shots) await page.screenshot({ path: join(shots, 'extension-layout.png') })
+  await page.keyboard.press('Escape')
+  if (before) await page.getByRole('button', { name: before, exact: true }).click()
 
   // ---- forge dash ext new, then ext dev: the new extension shows in the app, and a save reloads it.
   const made = spawnSync(bin, ['ext', 'new', 'Dev board', '--in', join(box, 'work'), '--json'], { env, encoding: 'utf8', timeout: 30_000 })

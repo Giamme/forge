@@ -23,7 +23,8 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
-import { usePanels } from './registry'
+import { registry, usePanels } from './registry'
+import { runExtensionCommand } from './extension-commands'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
 
@@ -340,6 +341,20 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
         void prefs.set('projects.picked', project.id)
         store.switchLayout('projects')
       },
+    })
+  }
+
+  // The extensions' commands: open one of their panels, or act one of their actions (X8).
+  for (const command of registry.commands()) {
+    items.push({
+      id: command.id,
+      group: 'Commands',
+      title: command.title,
+      meta: command.extension,
+      icon: 'puzzle',
+      keys: command.keys,
+      words: 'extension',
+      act: (beside) => runExtensionCommand(store, command, beside),
     })
   }
 

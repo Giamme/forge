@@ -21,6 +21,7 @@ import { AppGone } from '@/workbench/AppGone'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
+import { BackgroundFrames } from '@/workbench/ExtensionFrame'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
 import { heldByDialog, match } from '@/workbench/keys'
@@ -30,6 +31,7 @@ import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
+import { extensionCommandFor, runExtensionCommand } from '@/workbench/extension-commands'
 import { Workbench } from '@/workbench/Workbench'
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
@@ -99,7 +101,14 @@ function LoadedDesk() {
     const root = document.documentElement
     const onKey = (event: KeyboardEvent) => {
       const command = match(event)
-      if (!command) return
+      if (!command) {
+        // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
+        const own = extensionCommandFor(event)
+        if (!own || heldByDialog(event.target)) return
+        event.preventDefault()
+        runExtensionCommand(store, own)
+        return
+      }
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
@@ -159,6 +168,7 @@ function LoadedDesk() {
       </div>
       <Palette />
       <KeysSheet />
+      {blocker ? null : <BackgroundFrames />}
     </WorkbenchProvider>
   )
 }

@@ -41,7 +41,7 @@ export interface FrameEnv {
   data: ForgeData
   store: WorkbenchStore
   prefs: PrefsStore
-  api: DockviewPanelApi
+  api?: DockviewPanelApi // its panel; none for the background page
   frame: () => HTMLIFrameElement | null
   project: () => FrameProject | null
   // onProject calls listener when the picked project changes; it answers the unsubscribe.
@@ -61,6 +61,15 @@ export interface HelloParams {
 }
 
 const MAX_FOLLOWS = 8
+
+// BACKGROUND is the panel name a background page's hello carries.
+export const BACKGROUND = 'background'
+
+// panelOf is the frame's panel: a background page has none, so no panel state either.
+function panelOf(env: FrameEnv): DockviewPanelApi {
+  if (!env.api) throw new BridgeError('unavailable', 'a background page has no panel state: keep it in the store')
+  return env.api
+}
 
 // helloParams is the hello: nothing secret, and the picked project and run only with runs granted.
 export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
@@ -256,14 +265,16 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'state.get': () => {
-      const state = (env.api.getParameters() as { state?: unknown } | undefined)?.state
+      const api = panelOf(env)
+      const state = (api.getParameters() as { state?: unknown } | undefined)?.state
       return { state: state === undefined ? null : state }
     },
 
     'state.set': (params) => {
+      const api = panelOf(env)
       if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
       if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
-      env.api.updateParameters({ ...(env.api.getParameters() ?? {}), state: params.state })
+      api.updateParameters({ ...(api.getParameters() ?? {}), state: params.state })
       return {}
     },
   }
