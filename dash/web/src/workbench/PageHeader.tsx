@@ -164,6 +164,10 @@ export function PageHeader() {
                 <Icon name="save" size={14} />
                 Save as a workspace…
               </DropdownMenuItem>
+              <DropdownMenuItem disabled={!store.canAddBarView()} onClick={() => store.setBarDialog({ mode: 'add', fromPage: true })}>
+                <Icon name="pin" size={14} />
+                Pin to the bar…
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() =>
                   void copyText(here).then(

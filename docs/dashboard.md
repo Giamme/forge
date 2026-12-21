@@ -156,7 +156,15 @@ Down the left edge, the **area bar**: **New run** at the top, then the seven are
 **Projects**, **Terminals**, **Library**, **Extensions**, **Workspaces**), and the bell and **Settings**
 at the foot. A tile goes to its area, where you last were in it; a second click goes to the area's
 first page. Names show in a tooltip with the key; **Names on the bar** (off unless you turn it on)
-puts them under the icons. Beside the bar, the **sidebar** lists the open area's items: the runs by
+puts them under the icons.
+
+Below the areas sit **your own views**: **+** (or **Pin to the bar** in a page's menu) adds one, with a
+name, what it opens (a workspace, the page as it is, the page's address, a run filter such as **Runs
+that need me**, or a project) and an icon from 28 of the app's own. A view opens the same address every
+time; the first two take Ctrl 8 and Ctrl 9. Drag one to move it; a right click (or the menu key) renames
+it, changes its icon, moves it or takes it off the bar, which deletes nothing it opens.
+
+Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
 workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
 with Ctrl B (Home has none).
@@ -220,6 +228,7 @@ terminal keeps every Ctrl key for the shell.
 | ? | every key, outside a text field |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Ctrl 1..7, or Alt Shift 1..7 | go to an area of the bar |
+| Ctrl 8, Ctrl 9 | open your first two views on the bar |
 | Ctrl B or Alt Shift L | show or hide the sidebar |
 | Ctrl J or Alt Shift J | show or hide the drawer |
 | Alt Shift R | show or hide the detail pane |

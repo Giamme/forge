@@ -1,5 +1,5 @@
 // The area bar (Z4): 48 px down the left edge, icons only. New run at the top, the seven areas (Ctrl 1
-// to 7), room for the user's own views, then notifications and Settings at the foot. A tile goes to an
+// to 7), the user's own views (Z25, BarViews.tsx), then notifications and Settings at the foot. A tile goes to an
 // area: where the user last was in it, or its root when it is already open. It never moves or closes a
 // panel. The open area is a filled tile with a 1 px ring. Names show in a tooltip with the key, and under
 // the icons when the user turns "Names on the bar" on (off by default). The arrow keys move between tiles.
@@ -9,6 +9,7 @@ import { Plate } from '@/components/forge/plate'
 import { Tip } from '@/components/tooltip-button'
 import { cn } from '@/lib/utils'
 import { BAR_TILE } from './bar-tile'
+import { BarViewTiles } from './BarViews'
 import { Bell } from './Bell'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
@@ -97,6 +98,7 @@ export function AreaBar({ waiting = 0 }: { waiting?: number }) {
       </Tip>
       {BAR_AREAS.map((def, index) => tile(def, index))}
       <span aria-hidden="true" className="mt-1.5 mb-1 h-px w-6 flex-none bg-rule-2" />
+      <BarViewTiles labels={labels} />
       <span className="flex-1" />
       <Bell bar />
       {tile(settings)}

@@ -11,6 +11,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
+import { filterKey } from '@/lib/runfilter'
 import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
@@ -57,6 +58,7 @@ import {
   uniqueName,
 } from './saved-layouts'
 import { Selection } from './selection'
+import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, runFilterOf, type BarView } from './bar-views'
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, takesFocus } from './panel-focus'
@@ -176,6 +178,7 @@ export class WorkbenchStore {
   paletteOpen = false
   keysOpen = false
   movedOpen = false // the "What moved" sheet, asked for again
+  barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -457,6 +460,9 @@ export class WorkbenchStore {
       if (task !== this.selection.get().task) this.selection.pickTask(task, run)
     }
     if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
+    // A run filter the address names (a view on the bar): laid on All runs as the address opens.
+    const shows = r.page.id === 'runs/all' ? runFilterOf(a.query.show) : null
+    if (shows) void this.prefs.set(filterKey(r.key), shows)
     if (r.page.id === 'workspaces' && r.params.workspace) {
       const { run: shows, project: in_ } = a.query
       if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
@@ -838,7 +844,7 @@ export class WorkbenchStore {
 
   // saveAsWorkspace makes a workspace of the user's from this page as it is, and goes to it. The page
   // keeps its arrangement.
-  async saveAsWorkspace(name: string): Promise<string> {
+  async saveAsWorkspace(name: string, go = true): Promise<string> {
     const arrangement = this.arrangement()
     if (!arrangement) throw new Error('The workbench is not ready.')
     const id = newLayoutId()
@@ -846,7 +852,7 @@ export class WorkbenchStore {
     await this.saved.put(id, cleanName(name), shape)
     this.saveNow()
     void this.prefs.set(working(`workspace:${id}`), { ...shape, [VERSION_KEY]: PANELS_VERSION })
-    this.go(`#/workspaces/${id}`)
+    if (go) this.go(`#/workspaces/${id}`)
     return id
   }
 
@@ -1743,6 +1749,68 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // barViews are the user's own views on the bar, in bar order (Z25).
+  barViews(): BarView[] {
+    return barViewsOf(this.prefs.get(BAR_VIEWS_KEY))
+  }
+
+  private setBarViews(views: BarView[]) {
+    void this.prefs.set(BAR_VIEWS_KEY, views)
+    this.changed()
+  }
+
+  canAddBarView(): boolean {
+    return this.barViews().length < MAX_BAR_VIEWS
+  }
+
+  addBarView(view: Omit<BarView, 'id'>): string {
+    const id = newViewId()
+    this.setBarViews([...this.barViews(), { ...view, name: view.name.replace(/\s+/g, ' ').trim(), id }].slice(0, MAX_BAR_VIEWS))
+    return id
+  }
+
+  editBarView(id: string, change: Partial<Pick<BarView, 'name' | 'icon'>>) {
+    const name = change.name?.replace(/\s+/g, ' ').trim()
+    this.setBarViews(this.barViews().map((v) => (v.id === id ? { ...v, ...change, ...(name ? { name } : {}) } : v)))
+  }
+
+  // moveBarView puts a view at index (in bar order).
+  moveBarView(id: string, index: number) {
+    const views = this.barViews()
+    const from = views.findIndex((v) => v.id === id)
+    if (from < 0) return
+    const [view] = views.splice(from, 1)
+    views.splice(Math.max(0, Math.min(views.length, index)), 0, view)
+    this.setBarViews(views)
+  }
+
+  // removeBarView takes a view off the bar, with Undo; what it opens stays.
+  removeBarView(id: string) {
+    const views = this.barViews()
+    const at = views.findIndex((v) => v.id === id)
+    if (at < 0) return
+    const view = views[at]
+    this.setBarViews(views.filter((v) => v.id !== id))
+    toast.add({
+      title: `Took ${view.name} off the bar`,
+      description: 'What it opened is still there.',
+      actionProps: {
+        children: 'Undo',
+        onClick: () => {
+          const now = this.barViews().filter((v) => v.id !== id)
+          now.splice(Math.min(at, now.length), 0, view)
+          this.setBarViews(now)
+        },
+      },
+    })
+  }
+
+  // openBarView goes to a view's address.
+  openBarView(id: string) {
+    const view = this.barViews().find((v) => v.id === id)
+    if (view) this.go(view.address)
+  }
+
   // ---- docks
 
   private showDock(side: DockSide) {
@@ -1790,6 +1858,20 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  setBarDialog(dialog: WorkbenchStore['barDialog']) {
+    this.barDialog = dialog
+    if (dialog) this.paletteOpen = this.keysOpen = false
+    this.changed()
+  }
+
+  // viewName is the name a view of the page shown takes at first: its item's, else its title.
+  viewName(): string {
+    const r = this.resolved
+    if (!r) return ''
+    if (r.page.id === 'workspaces' && r.params.workspace) return this.workspaceName(r.params.workspace)
+    return r.tab && r.tabs.length > 1 ? `${r.page.title} ${r.tab.title}` : r.page.title
+  }
+
   setMoved(open: boolean) {
     if (this.movedOpen === open) return
     this.movedOpen = open
@@ -1818,8 +1900,11 @@ export class WorkbenchStore {
         if (area) this.goArea(area.id)
         return
       }
-      case 'view':
-        return // the user's own views on the bar come with Z25
+      case 'view': {
+        const view = this.barViews()[command.index]
+        if (view) this.go(view.address)
+        return
+      }
       case 'region':
         return this.toggleRegion(command.region)
       case 'new-run':
