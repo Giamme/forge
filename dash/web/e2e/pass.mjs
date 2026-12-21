@@ -307,23 +307,45 @@ try {
   // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
   await page.locator('[data-slot=home]').getByRole('link', { name: firstLine.slice(0, 40) }).first().click()
-  await page.getByRole('tab', { name: 'Finish line' }).waitFor()
+  await page.getByRole('tab', { name: 'Controls' }).waitFor()
   if (!(await page.evaluate(() => window.location.hash)).startsWith(`#/runs/${picked.key}/`)) fail(`the run opened at ${await page.evaluate(() => window.location.hash)}`)
   const detail = await page.evaluate(async (key) => (await (await fetch(`/api/runs/${key}`)).json()), picked.key)
   const task = detail.tasks?.[0]?.id
   if (task) await page.getByText(task, { exact: true }).first().waitFor()
   await brokenPanels('the Run page')
 
-  // --- Back goes to Home, Forward to the run again. ---
+  // --- From the bar to a task's diff in three clicks (Home's link was the first), no panel moving. ---
+  if (task) {
+    step(`a task's diff in three clicks: ${task}`)
+    const arranged = await page.evaluate(() => [...document.querySelectorAll('.dv-groupview')].map((g) => g.getBoundingClientRect()).map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}`).join(' '))
+    await page.locator(`[data-slot=tasks-panel] [data-row="${task}"]`).first().click()
+    await page.getByRole('tab', { name: 'Changes' }).click()
+    const reached = await page
+      .waitForFunction((t) => window.location.hash.includes('/changes') && window.location.hash.includes(`task=${t}`) && !!document.querySelector('[data-slot=run-changes] [data-slot=diff]'), task, { timeout: 10_000 })
+      .then(() => true, () => false)
+    const after = await page.evaluate(() => [...document.querySelectorAll('.dv-groupview')].map((g) => g.getBoundingClientRect()).map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}`).join(' '))
+    if (!reached) fail(`the task's diff did not show: at ${await page.evaluate(() => window.location.hash)}`)
+    else if (after !== arranged) fail(`a panel moved on the way to the diff: ${arranged} became ${after}`)
+    else step(`the diff of ${task} shows, and nothing moved`)
+    await page.getByRole('tab', { name: 'Tasks' }).click()
+  }
+
+  // --- Back walks the tabs seen to Home, Forward goes to the run again. ---
   step('going Back and Forward')
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await page.waitForFunction(() => window.location.hash === '#/home')
+  const walked = []
+  for (let i = 0; i < 6 && (await page.evaluate(() => window.location.hash)) !== '#/home'; i++) {
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForTimeout(150)
+    walked.push(await page.evaluate(() => window.location.hash))
+  }
+  if (walked[walked.length - 1] !== '#/home') fail(`Back did not reach Home: ${walked.join(' ← ')}`)
+  else step(`Back: ${walked.join(' ← ')}`)
   await page.getByRole('button', { name: 'Forward', exact: true }).click()
   await page.waitForFunction((key) => window.location.hash.startsWith(`#/runs/${key}/`), picked.key)
 
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
   step('opening a confirm dialog')
-  await page.getByRole('tab', { name: 'Finish line' }).click()
+  await page.getByRole('tab', { name: 'Controls' }).click()
   await page.getByRole('button', { name: 'Handoff', exact: true }).click()
   await page.getByPlaceholder('What the next session should know').fill('A note from the end-to-end pass')
   const addNote = page.getByRole('button', { name: 'Add note' })

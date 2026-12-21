@@ -284,6 +284,16 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   return (
     <>
       <SideRow href="#/runs/all" label="All runs" icon="list" current={r?.page.id === 'runs/all'} meta={all ? String(all.length) : undefined} />
+      <SideRow
+        href="#/runs/all"
+        label="Filter the runs"
+        icon="filter"
+        indent
+        onOpen={() => {
+          store.go('#/runs/all')
+          store.openPanel('run-filters')
+        }}
+      />
       {!all ? (
         <Say>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
       ) : (

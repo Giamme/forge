@@ -110,7 +110,7 @@ describe('addresses (Z1)', () => {
   it('names the tab in front, and the picked run and task, in place of the address', () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
-    m.api.getPanel('diff')!.api.setActive()
+    m.api.getPanel('run-changes')!.api.setActive()
     expect(hash()).toBe('#/runs/k1/changes')
     m.store.selection.pickTask('t2', 'k1')
     expect(parse(hash())?.query).toEqual({ task: 't2' })
@@ -216,6 +216,20 @@ describe('the placement contract', () => {
     expect(m.store.shows('skills')).toBe(true)
   })
 
+  it('rule 2: a panel a tab draws inside it opens that tab, here or on its page', () => {
+    const m = mount()
+    m.store.selection.pickRun('k1')
+    m.store.openPanel('diff')
+    expect(hash()).toBe('#/runs/k1/changes')
+    expect(m.store.shows('run-changes')).toBe(true)
+    expect(m.store.shows('diff')).toBe(true)
+    expect(m.store.hasPanel('diff')).toBe(false)
+    m.store.openPanel('finish-line')
+    expect(hash()).toBe('#/runs/k1/controls')
+    expect(m.store.shows('finish-line')).toBe(true)
+    expect(m.store.hasPanel('finish-line')).toBe(false)
+  })
+
   it('rule 3: a pick that nothing on screen would show opens the item', () => {
     const m = mount()
     m.store.go('#/home')
@@ -238,16 +252,16 @@ describe('the placement contract', () => {
   it('rule 5: a closed panel comes back where it was, and Undo brings it back', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
-    const group = m.api.getPanel('files')!.group.id
-    m.api.getPanel('files')!.api.close()
+    const group = m.api.getPanel('change-log')!.group.id
+    m.api.getPanel('change-log')!.api.close()
     await settled()
     expect(m.store.canUndoClose()).toBe(true)
     m.store.undoClose()
-    expect(m.api.getPanel('files')!.group.id).toBe(group)
-    m.api.getPanel('files')!.api.close()
+    expect(m.api.getPanel('change-log')!.group.id).toBe(group)
+    m.api.getPanel('change-log')!.api.close()
     await settled()
-    m.store.openPanel('files')
-    expect(where(m.api, 'files')).toBe('right')
+    m.store.openPanel('change-log')
+    expect(where(m.api, 'change-log')).toBe('right')
   })
 
   it('rule 6: every view has an address, and an address shows the same view every time', async () => {
@@ -355,7 +369,7 @@ describe('arrangements (Z3)', () => {
   it('does not count a tab picked or a region hidden as a change', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
-    m.api.getPanel('diff')!.api.setActive()
+    m.api.getPanel('run-changes')!.api.setActive()
     m.store.toggleRegion('drawer')
     await settled()
     expect(m.store.isChanged()).toBe(false)

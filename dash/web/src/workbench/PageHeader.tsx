@@ -42,6 +42,7 @@ import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PanelActions } from './chrome'
+import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
@@ -183,6 +184,7 @@ export function PageHeader() {
         <WindowControls />
       </div>
       <PageTabs store={store} />
+      {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
     </div>
   )

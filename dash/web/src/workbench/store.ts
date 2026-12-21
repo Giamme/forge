@@ -440,6 +440,9 @@ export class WorkbenchStore {
   // shows: a panel in front of its group, with its region open.
   shows(id: string): boolean {
     const panel = this.api?.getPanel(id)
+    // A panel a tab draws inside it shows when that tab does.
+    const holder = !panel && this.resolved?.tabs.find((t) => t.holds?.includes(id))
+    if (holder) return this.shows(holder.panel)
     if (!panel || !panel.api.isVisible) return false
     const location = panel.api.location
     return location.type !== 'edge' || this.dockVisible(location.position as DockSide)
@@ -841,7 +844,7 @@ export class WorkbenchStore {
   // openPanel shows a panel and never closes or moves one: where it is on this page; else, when a main
   // panel belongs to another page, that page; else on this page where it was when it closed, or in its
   // role's region.
-  openPanel(id: string) {
+  openPanel(id: string): void {
     const api = this.api
     if (!api) {
       this.wanted = id
@@ -849,6 +852,9 @@ export class WorkbenchStore {
     }
     const r = this.resolved
     if (api.getPanel(id)) return this.reveal(id)
+    // A panel a tab draws inside it (the diff in Changes): that tab.
+    const holder = r?.tabs.find((t) => t.holds?.includes(id))
+    if (holder) return this.openPanel(holder.panel)
     const def = registry.get(id)
     if (!def) return // a panel no one adds now: an extension that is off or gone
     const own = pageOfPanel(id)
@@ -860,7 +866,8 @@ export class WorkbenchStore {
       const params = this.paramsFor(page, id)
       if (params) {
         this.go(pageAddress(page, params, own.tab?.id ?? (page.id === 'extensions/panel' ? params.panel : null)))
-        if (api.getPanel(id)) return this.reveal(id)
+        const shown = own.tab?.panel ?? id
+        if (api.getPanel(shown)) return this.reveal(shown)
       }
     }
     this.addHere(id)

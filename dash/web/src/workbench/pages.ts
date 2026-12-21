@@ -46,6 +46,7 @@ export interface PageTab {
   title: string
   panel: string
   extension?: true // an extension's tab: after the divider
+  holds?: string[] // panels the tab's panel draws inside it (Changes: the diff and the files): opening one opens the tab
 }
 
 export interface PageDef {
@@ -66,7 +67,7 @@ export interface PageDef {
 }
 
 // tab writes a page tab.
-const tab = (id: string, title: string, panel: string): PageTab => ({ id, title, panel })
+const tab = (id: string, title: string, panel: string, holds?: string[]): PageTab => (holds ? { id, title, panel, holds } : { id, title, panel })
 
 export const PAGES: readonly PageDef[] = [
   {
@@ -99,7 +100,7 @@ export const PAGES: readonly PageDef[] = [
     title: 'All runs',
     match: '/runs/all/:tab?',
     tabs: [tab('table', 'Table', 'every-run'), tab('cloud', 'Cloud', 'run-cloud')],
-    detail: ['selected-run'],
+    detail: ['selected-run', 'run-filters'],
     drawer: ['terminals'],
   },
   {
@@ -111,13 +112,12 @@ export const PAGES: readonly PageDef[] = [
     tabs: [
       tab('tasks', 'Tasks', 'tasks'),
       tab('map', 'Map', 'run-map'),
-      tab('changes', 'Changes', 'diff'),
+      tab('changes', 'Changes', 'run-changes', ['diff', 'files']),
       tab('verification', 'Verification', 'verification'),
       tab('conversation', 'Conversation', 'conversation'),
-      tab('controls', 'Controls', 'controls'),
-      tab('finish', 'Finish line', 'finish-line'),
+      tab('controls', 'Controls', 'run-controls', ['controls', 'finish-line']),
     ],
-    detail: ['inspector', 'task-controls', 'change-log', 'files'],
+    detail: ['inspector', 'task-controls', 'change-log'],
     drawer: ['session', 'terminals'],
     drawerOpen: true,
   },
@@ -312,7 +312,7 @@ const HOME_PANELS = ['home']
 // the page shown, in their role's region.
 export function pageOfPanel(id: string): { page: PageDef; tab: PageTab | null } | null {
   for (const page of PAGES) {
-    const t = page.tabs.find((t) => t.panel === id)
+    const t = page.tabs.find((t) => t.panel === id || t.holds?.includes(id))
     if (t) return { page, tab: t }
   }
   for (const page of PAGES) if (page.detail?.includes(id) || (page.build && HOME_PANELS.includes(id))) return { page, tab: null }
