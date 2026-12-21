@@ -51,41 +51,43 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
   const tiles = store.tilesHere().length
   return (
     <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-2 border-t border-rule px-2.5">
-      <div role="tablist" aria-label="Views" data-slot="page-tabs" className="flex min-h-9 min-w-0 flex-[1_1_200px] items-center gap-0.5 overflow-x-auto">
-        {views.map((view) => {
-          const on = view.id === current?.id
-          const href = format(pageAddress(PAGE_BY_ID.terminals, { view: view.id }))
-          return (
-            <a
-              key={view.id}
-              href={href}
-              role="tab"
-              aria-selected={on}
-              aria-current={on ? 'page' : undefined}
-              data-tab={view.id}
-              tabIndex={on ? 0 : -1}
-              onClick={(event) => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                event.preventDefault()
-                store.go(href)
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-                event.preventDefault()
-                const tabs = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
-                const at = tabs.indexOf(event.currentTarget)
-                tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]?.focus()
-              }}
-              className={cn(
-                'inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 border-0 border-b-2 border-transparent px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
-                on && 'border-b-route text-ink-strong',
-              )}
-            >
-              {view.follows && <Icon name="pulse" size={12} />}
-              {view.name}
-            </a>
-          )
-        })}
+      <div className="flex min-h-9 min-w-0 flex-[1_1_200px] items-center gap-0.5">
+        <div role="tablist" aria-label="Views" data-slot="page-tabs" className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+          {views.map((view) => {
+            const on = view.id === current?.id
+            const href = format(pageAddress(PAGE_BY_ID.terminals, { view: view.id }))
+            return (
+              <a
+                key={view.id}
+                href={href}
+                role="tab"
+                aria-selected={on}
+                aria-current={on ? 'page' : undefined}
+                data-tab={view.id}
+                tabIndex={on ? 0 : -1}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  store.go(href)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+                  event.preventDefault()
+                  const tabs = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
+                  const at = tabs.indexOf(event.currentTarget)
+                  tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]?.focus()
+                }}
+                className={cn(
+                  'inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 border-0 border-b-2 border-transparent px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
+                  on && 'border-b-route text-ink-strong',
+                )}
+              >
+                {view.follows && <Icon name="pulse" size={12} />}
+                {view.name}
+              </a>
+            )
+          })}
+        </div>
         <Tip label="New view: an empty one">
           <Button variant="ghost" size="icon-sm" aria-label="New view" onClick={() => setAsking({ kind: 'new' })}>
             <Icon name="plus" size={14} />

@@ -400,6 +400,53 @@ try {
   }
   await brokenPanels('the Terminals area')
 
+  // --- Twelve tiles in one view (Z20): each typed into, then retiled; no keystroke lost, none blank. ---
+  step('twelve terminal tiles')
+  const opened = await page.evaluate(async () => {
+    const ids = []
+    for (let i = 0; i < 11; i++) {
+      const res = await fetch('/app/terminals', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: `tile ${i + 2}` }) })
+      if (res.status !== 201 && res.status !== 200) return { error: `${res.status} ${await res.text()}` }
+      ids.push((await res.json()).id)
+    }
+    return { ids }
+  })
+  if (opened.error) fail(`the app opened no terminal: ${opened.error}`)
+  const sidebar = page.getByRole('complementary', { name: 'Terminals sidebar' })
+  for (let i = 0; i < 11; i++) {
+    const row = sidebar.getByRole('region', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
+    await row.click()
+  }
+  // Each one, from the sidebar: its tile in front with the keys; what is typed comes back. A tile that
+  // is a tab behind another is not in the page until it is in front: the sidebar lists them all.
+  const rows = sidebar.getByRole('region', { name: 'In this view' }).getByRole('link')
+  const tiles = await rows.count()
+  if (tiles !== 12) fail(`the view holds ${tiles} tiles, not 12`)
+  for (let i = 0; i < 12; i++) {
+    await rows.nth(i).click()
+    await page.waitForTimeout(150)
+    const word = windows ? `echo tile-${i}` : `echo tile-$((${i}+100))`
+    const want = windows ? `tile-${i}` : `tile-${i + 100}`
+    await page.keyboard.type(word)
+    await page.keyboard.press('Enter')
+    const answered = await page
+      .waitForFunction((w) => [...document.querySelectorAll('.xterm-rows > div')].some((row) => row.textContent.trim() === w), want, { timeout: 15_000 })
+      .then(() => true, () => false)
+    if (!answered) fail(`tile ${i + 1} did not answer ${want}`)
+  }
+  for (const preset of ['Two by two', 'Three columns', 'One large, two stacked']) {
+    await page.getByRole('button', { name: preset }).click()
+    await page.waitForTimeout(400)
+    const blank = await page.$$eval('[data-slot="terminal-tile"]', (all) =>
+      all.filter((tile) => tile.getBoundingClientRect().width > 0 && !tile.querySelector('.xterm-rows')?.textContent?.trim()).length,
+    )
+    if (blank) fail(`${blank} tile(s) blank after ${preset}`)
+  }
+  await axeCheck('the Terminals view with twelve tiles')
+  await page.evaluate(async (ids) => {
+    for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
+  }, opened.ids ?? [])
+
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
   const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])

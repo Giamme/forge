@@ -28,7 +28,7 @@ import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
-import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf } from './tiles'
+import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf, tileId } from './tiles'
 import type { WorkbenchStore } from './store'
 
 const MIN = 200
@@ -424,7 +424,10 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
   const here = store.tilesHere()
   const focused = terminalOf(store.activePanel()?.id ?? '')
   const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness)
-  const inView = here.map((id) => sessionOf(list, id)).filter((t): t is TerminalInfo => !!t && fits(t))
+  // A tile whose terminal is gone (ended elsewhere, or the app restarted) is still in the view.
+  const inView = here
+    .map((id) => ({ id, session: sessionOf(list, id), title: store.api?.getPanel(tileId(id))?.title ?? id }))
+    .filter(({ session, title }) => (session ? fits(session) : matches(filter, title)))
   const sessions = (list?.sessions ?? []).filter((t) => !here.includes(t.id) && fits(t))
   const other = sessions.filter((t) => t.running)
   const ended = sessions.filter((t) => !t.running && endedToday(t))
@@ -455,7 +458,17 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
   return (
     <>
       <SideGroup id="terminals.view" title="In this view" count={inView.length}>
-        {inView.length ? inView.map((t) => row(t, `tile ${here.indexOf(t.id) + 1}`, { current: t.id === focused, tiled: true })) : <Say>No tile yet. New terminal, or drag a session here.</Say>}
+        {inView.length ? (
+          inView.map(({ id, session, title }) =>
+            session ? (
+              row(session, `tile ${here.indexOf(id) + 1}`, { current: id === focused, tiled: true })
+            ) : (
+              <SideRow key={id} href={href} label={title} lamp="off" lampLabel="gone" meta="gone" current={id === focused} onOpen={() => store.focusTile(id)} />
+            ),
+          )
+        ) : (
+          <Say>No tile yet. New terminal, or drag a session here.</Say>
+        )}
       </SideGroup>
       {other.length > 0 && (
         <SideGroup id="terminals.other" title="Other sessions" count={other.length}>

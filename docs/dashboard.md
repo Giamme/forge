@@ -192,7 +192,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 | **Runs: a run** | a strip with the run and its stage (Goal, Plan, Approval, Work, Review, Shipped); the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with the finish line); the inspector, this task and the change log; the session and terminals below |
 | **New run** | the steps Describe (the form, or talk it through first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: a project** | a strip with the folder, the branch and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; triage; terminals |
-| **Terminals** | the terminals |
+| **Terminals** | views (Scratch, and your own), each tiling its terminals; the sidebar lists the tiles in the view, the other sessions and those that ended today |
 | **Library** | Models, Skills, Agents and Harnesses, each with its tabs and detail; the sidebar counts harness updates that are ready |
 | **Extensions** | Views (each extension's panels) or Manage (each extension's page, with where it shows) |
 | **Settings** | the app, forge's configuration, harness defaults and storage |
@@ -282,10 +282,30 @@ sends nothing.
 
 The app runs terminals itself: a shell, or a harness session in the folder you pick. A terminal
 keeps running when the page reloads (it keeps its newest 2 MB of output), and ends, with everything
-it started, when you close it or stop the app. Keys go to the terminal, except the app's Alt+Shift
+it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
 Ctrl or Cmd and a click opens a link. Settings has the shell, the text size, how many lines each
 terminal keeps, and a screen reader mode.
+
+The **Terminals** area tiles terminals. Each one is a tile you can drag, split, put as a tab of
+another, float or pop out, like any panel. A new terminal (**+** in the sidebar, or **Split right** and
+**Split down** on a tile) takes half of the tile in focus while both halves stay at least 320 by 160
+pixels, and opens as a tab of it after that. Alt+Shift and an arrow moves the keys to the next tile.
+Closing a tile takes the terminal off the view and leaves it running; **End the terminal** in a
+tile's menu ends it, and asks first while it runs. A tile whose terminal ended, or is gone after the
+app restarted, offers **Start again** as it was started.
+
+The area's tabs are views: **Scratch**, and the ones you make, rename, duplicate or delete. Each view
+keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a view's terminals out at
+once, in their order: one tile, two columns, two rows, two by two, one large with two stacked, or three
+columns, each with Undo. **Follow a run** (or **Follow in Terminals** on a run's page) makes a view
+whose tiles are the run's tasks at work, each showing its session with the line to steer it; a task
+that stops dims, and **Hide ended** hides it. The sidebar lists the tiles in the view, the other
+sessions with the view that holds each, and those that ended today; drag a session onto the view to
+tile it there.
+
+On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
+in Terminals** to move it to a view.
 
 ## Harnesses
 
