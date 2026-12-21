@@ -24,6 +24,16 @@ export const ROLE_OF_HOME: Record<Home, Role> = { center: 'main', right: 'detail
 
 export interface PanelProps {
   def: PanelDef
+  // instance is the panel's own key and parameters, for a panel of a kind with instances (Z19).
+  instance?: PanelInstance
+}
+
+// A panel instance (Z19): one of many panels of one kind, with an id of its own, <kind>:<key>, and its
+// own parameters, title and lamp, which an arrangement keeps with it.
+export interface PanelInstance {
+  id: string
+  key: string
+  params: Record<string, unknown>
 }
 
 export interface PanelDef {
@@ -37,6 +47,9 @@ export interface PanelDef {
   summary: string // what it shows, for its empty state and the layouts menu
   load?: () => Promise<{ default: ComponentType<PanelProps> }> // its body; none yet: a placeholder
   minHeight?: number // its group's least height, tab bar included: the window shrinks the others first
+  // instances: a kind of panel opened many times over, each <id>:<key> (a terminal tile). The kind
+  // itself is never a panel of its own: Add panel and the palette offer its instances' own ways in.
+  instances?: true
 }
 
 function panel<const Id extends string>(def: Omit<PanelDef, 'id' | 'closable' | 'needsRun'> & Partial<PanelDef> & { id: Id }) {
@@ -84,6 +97,17 @@ export const PANELS = [
     closable: true,
     summary: 'Shells and harness sessions, inside the app.',
     load: () => import('@/panels/terminals'),
+  }),
+  panel({
+    // A terminal tile of a Terminals view (Z20): terminal:<id>, one per terminal.
+    id: 'terminal',
+    title: 'Terminal',
+    icon: 'term',
+    role: 'main',
+    closable: true,
+    instances: true,
+    summary: 'One terminal, as a tile of a Terminals view.',
+    load: () => import('@/panels/terminal-tile'),
   }),
   panel({
     id: 'models',

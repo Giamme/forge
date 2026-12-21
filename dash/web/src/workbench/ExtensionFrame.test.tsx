@@ -75,7 +75,7 @@ describe('the extensions’ panels', () => {
     expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', role: 'main', icon: 'blocks' })
     syncPanels([extension({ state: 'off', frame: undefined })])
     expect(registry.get('ext.github.prs')).toBeUndefined()
-    expect(registry.panels()).toEqual(PANELS)
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
   })
 })
 

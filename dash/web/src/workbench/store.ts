@@ -40,7 +40,7 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { extensionOf, isExtensionPanel, registry } from './registry'
+import { extensionOf, instanceId, isExtensionPanel, registry } from './registry'
 import {
   cleanName,
   exportText,
@@ -79,6 +79,14 @@ const BAR_LABELS = 'bar.labels'
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
+
+// InstanceOptions are what a new panel instance starts with, and where it goes (openInstance).
+export interface InstanceOptions {
+  title?: string
+  params?: Record<string, unknown>
+  beside?: string // the panel it opens beside
+  direction?: 'right' | 'below' | 'left' | 'above' | 'within'
+}
 // An arrangement carries the version of the panel names it was made with, and its tabs group.
 const VERSION_KEY = 'forge_panels'
 const TABS_KEY = 'forge_tabs'
@@ -917,6 +925,32 @@ export class WorkbenchStore {
       }
     }
     this.addHere(id)
+  }
+
+  // openInstance shows a panel instance (Z19), <kind>:<key>: the one on the page, else a new one with
+  // its title and parameters, beside the panel named (split that way, or as a tab of its group), else
+  // where it was when it closed here, else in its kind's region. It answers the instance's id.
+  openInstance(kind: string, key: string, { title, params, beside, direction = 'right' }: InstanceOptions = {}): string {
+    const id = instanceId(kind, key)
+    const api = this.api
+    if (!api || !registry.get(id)) return id
+    const panel = api.getPanel(id)
+    if (panel) {
+      if (params) panel.api.updateParameters(params)
+      this.reveal(id)
+      return id
+    }
+    const extra = { ...(title ? { title } : {}), ...(params ? { params } : {}) }
+    const next = beside && api.getPanel(beside)
+    if (next) addPanel(api, id, { referencePanel: beside, direction: direction === 'within' ? 'within' : direction }, extra)
+    else {
+      this.addHere(id)
+      const added = api.getPanel(id)
+      if (title) added?.api.setTitle(title)
+      if (params) added?.api.updateParameters(params)
+    }
+    this.reveal(id)
+    return id
   }
 
   // openHere shows a panel on the page shown, never on another: what an extension's panel opens of its

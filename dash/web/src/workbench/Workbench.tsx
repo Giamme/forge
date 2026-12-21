@@ -18,7 +18,7 @@ const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> =
   ...Object.fromEntries(
     PANELS.map((def) => {
       const Lazy = def.load ? lazy(def.load) : null
-      const Body = ({ api }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} /> : <Placeholder def={def} />)
+      const Body = ({ api, params }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />)
       Body.displayName = `Panel(${def.id})`
       return [def.id, Body]
     }),

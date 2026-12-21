@@ -50,9 +50,25 @@ export function extensionOf(id: string): { extension: string; panel: string } | 
   return match ? { extension: match[1], panel: match[2] } : null
 }
 
+// A panel instance's id is <kind>:<key> (Z19): terminal:<id> for a terminal tile, and milestone W's
+// extension instances ext.<extension>.<panel>:<key>. The key is plain: letters, digits, . _ -.
+const INSTANCE_ID = /^(.+):([A-Za-z0-9._-]{1,64})$/
+
+// instanceOf is the kind and key an instance's id names, or null for a panel that is no instance.
+export function instanceOf(id: string): { kind: string; key: string } | null {
+  const match = INSTANCE_ID.exec(id)
+  return match ? { kind: match[1], key: match[2] } : null
+}
+
+// instanceId names an instance of a kind of panel.
+export function instanceId(kind: string, key: string): string {
+  return `${kind}:${key}`
+}
+
 class PanelRegistry {
   private extensions = new Map<string, ExtensionPanelDef[]>()
-  private all: readonly PanelDef[] = PANELS
+  // The kinds of instances (Z19) are no panels of their own: their instances are.
+  private all: readonly PanelDef[] = PANELS.filter((p) => !p.instances)
   private listeners = new Set<() => void>()
   // What the extensions that are on add besides panels (lib/extension-contributions.ts).
   private extensionCommands: readonly ExtensionCommand[] = []
@@ -100,21 +116,32 @@ class PanelRegistry {
   // panels is every panel: the app's own first, in their order, then the extensions', by extension.
   panels = (): readonly PanelDef[] => this.all
 
-  // get is the panel with this id, or undefined (an extension that is not installed).
+  // get is the panel with this id, or undefined (an extension that is not installed). An instance is
+  // its kind's panel under its own id.
   get(id: string): PanelDef | undefined {
-    if (isPanelId(id)) return PANEL_BY_ID[id]
+    if (isPanelId(id)) return PANEL_BY_ID[id].instances ? undefined : PANEL_BY_ID[id]
     const ext = extensionOf(id)
-    return ext ? this.extensions.get(ext.extension)?.find((p) => p.id === id) : undefined
+    if (ext) return this.extensions.get(ext.extension)?.find((p) => p.id === id)
+    const instance = instanceOf(id)
+    const kind = instance && isPanelId(instance.kind) ? PANEL_BY_ID[instance.kind] : undefined
+    return kind?.instances ? { ...kind, id } : undefined
   }
 
-  // known says whether a layout may hold a panel with this id: one of the app's, or any extension's.
+  // known says whether a layout may hold a panel with this id: one of the app's, any extension's, or an
+  // instance of a kind that has them.
   known(id: string): boolean {
-    return isPanelId(id) || isExtensionPanelId(id)
+    if (isPanelId(id)) return !PANEL_BY_ID[id].instances
+    if (isExtensionPanelId(id)) return true
+    const instance = instanceOf(id)
+    return !!instance && isPanelId(instance.kind) && !!PANEL_BY_ID[instance.kind].instances
   }
 
-  // component is the dock component that draws the panel.
+  // component is the dock component that draws the panel: an instance's is its kind's.
   component(id: string): string {
-    return isPanelId(id) ? id : EXTENSION_COMPONENT
+    if (isPanelId(id)) return id
+    const instance = instanceOf(id)
+    if (instance && isPanelId(instance.kind)) return instance.kind
+    return EXTENSION_COMPONENT
   }
 
   subscribe = (listener: () => void) => {
@@ -125,7 +152,7 @@ class PanelRegistry {
   }
 
   private changed() {
-    this.all = [...PANELS, ...[...this.extensions.keys()].sort().flatMap((key) => this.extensions.get(key) ?? [])]
+    this.all = [...PANELS.filter((p) => !p.instances), ...[...this.extensions.keys()].sort().flatMap((key) => this.extensions.get(key) ?? [])]
     for (const listener of this.listeners) listener()
   }
 }

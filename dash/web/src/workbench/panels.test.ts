@@ -41,6 +41,7 @@ describe('the panel registry', () => {
       'runs',
       'projects',
       'terminals',
+      'terminal',
       'models',
       'harnesses',
       'skills',

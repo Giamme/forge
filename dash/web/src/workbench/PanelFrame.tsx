@@ -8,18 +8,22 @@ import { useRun } from '@/lib/live'
 import { useSelection } from './context'
 import { PickRun } from './PickInPlace'
 import type { PanelDef, PanelProps } from './panels'
+import { instanceOf } from './registry'
 
-export function PanelFrame({ def, Body, api }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi }) {
+export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi; params?: Record<string, unknown> }) {
   useLeastHeight(def, api)
+  // An instance (Z19) is told its own key and parameters.
+  const key = def.instances && api ? instanceOf(api.id)?.key : undefined
+  const instance = key && api ? { id: api.id, key, params: params ?? {} } : undefined
   return (
     <PanelBoundary def={def}>
       <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
         {def.needsRun ? (
           <RunGate def={def}>
-            <Body def={def} />
+            <Body def={def} instance={instance} />
           </RunGate>
         ) : (
-          <Body def={def} />
+          <Body def={def} instance={instance} />
         )}
       </Suspense>
     </PanelBoundary>

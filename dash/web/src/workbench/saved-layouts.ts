@@ -168,8 +168,9 @@ export function migrate(
     state.id = name
     if (state.contentComponent) state.contentComponent = registry.component(name)
     if (rendererOf(registry.component(name)) === 'always') state.renderer = 'always'
+    // A panel takes its kind's title as it is now; an instance keeps its own (a terminal's name).
     const def = registry.get(name)
-    if (def) state.title = def.title
+    if (def && !(def.instances && typeof state.title === 'string')) state.title = def.title
     panels[name] = state
   }
   arrangement.panels = panels
