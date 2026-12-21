@@ -1,0 +1,361 @@
+// The extensions (internal/extensions): what the app found in its extensions folder, built in, in a
+// folder being written and in the picked project, each with its state, problems and, while it is on,
+// the address its pages are served under. The "extensions" topic carries the list; its panels go into
+// the panel registry (workbench/registry.ts) while the extension is on, and out when it is not.
+import { useEffect, useSyncExternalStore } from 'react'
+import { ICON_NAMES, type IconName } from '@/components/icon-paths'
+import { api } from './api'
+import { syncContributions } from './extension-contributions'
+import { useTopic } from './live'
+import { usePickedProject, useProjects } from './projects'
+import { registry, type ExtensionPanelDef } from '@/workbench/registry'
+import type { Home } from '@/workbench/panels'
+
+export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
+export type ExtensionSource = 'dev' | 'built-in' | 'user' | 'project'
+
+// A Problem is one thing wrong with an extension, as `forge dash ext check --json` gives it.
+export interface ExtensionProblem {
+  file: string
+  field?: string // a JSON pointer into the file
+  line?: number
+  problem: string
+  fix?: string
+  // A call refused while it ran: the method, how many times, and when last (epoch ms).
+  method?: string
+  count?: number
+  at?: number
+}
+
+export interface ManifestPanel {
+  id: string
+  title: string
+  summary?: string
+  page: string
+  icon?: string
+  home?: Home
+  rail?: boolean
+  min_height?: number
+}
+
+// An action: a declared command line, {field} filled from the call (Contract 3).
+export interface ManifestAction {
+  title: string
+  run: string[]
+  fields?: Record<string, { pattern?: string; title?: string }>
+  stdin?: string
+  cwd?: 'project' | 'none'
+  changes?: boolean
+  destructive?: boolean
+  timeout?: number
+}
+
+// A setting: one entry of the form the Extensions panel draws.
+export interface ManifestSetting {
+  type: 'text' | 'number' | 'choice' | 'switch'
+  title: string
+  help?: string
+  default?: unknown
+  options?: string[]
+  min?: number
+  max?: number
+}
+
+export interface ManifestSecret {
+  title: string
+  header: string
+  prefix?: string
+  hosts: string[]
+}
+
+// A trigger: what to do when a run event happens (Contract 5).
+export interface ManifestTrigger {
+  event: string
+  when?: Record<string, string>
+  act: string
+  fields?: Record<string, string>
+  title: string
+}
+
+export interface Permissions {
+  runs?: 'read' | 'control' | boolean | ''
+  controls?: string[]
+  notify?: boolean
+  terminal?: boolean
+  programs?: string[]
+  hosts?: string[]
+  folders?: string[]
+}
+
+// Asks is what an extension asks to do, as its consent card shows it; the digest is its hash.
+export interface Asks {
+  permissions?: Permissions | null
+  actions?: Record<string, ManifestAction> | null
+  secrets?: Record<string, ManifestSecret> | null
+  on?: ManifestTrigger[] | null
+  tools?: Record<string, ManifestTool> | null
+  paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
+}
+
+export interface Manifest {
+  forge_dash_extension: number
+  id: string
+  name: string
+  about?: string
+  version?: string
+  panels?: ManifestPanel[]
+  commands?: { id: string; title: string; open?: string; act?: string; fields?: Record<string, string>; keys?: string }[]
+  layouts?: string[]
+  background?: string
+  actions?: Record<string, ManifestAction>
+  permissions?: Permissions
+  secrets?: Record<string, ManifestSecret>
+  settings?: Record<string, ManifestSetting>
+  on?: ManifestTrigger[]
+  tools?: Record<string, ManifestTool>
+}
+
+// ManifestTool is an action the extension offers an AI in a harness session (X26).
+export interface ManifestTool {
+  action: string
+  title?: string
+  description: string
+  fields?: Record<string, string>
+}
+
+export interface Extension {
+  key: string
+  id: string
+  name: string
+  about?: string
+  version?: string
+  source: ExtensionSource
+  trust: 'built-in' | 'index' | 'folder'
+  dir?: string
+  project?: string
+  state: ExtensionState
+  hash: string
+  files_changed?: boolean
+  draft?: boolean // started in the app (New extension): Remove deletes its folder
+  origin?: ExtensionOrigin // the repository and commit it was installed from (forge dash ext add owner/repo)
+  asks?: Asks
+  digest?: string
+  allowed?: Asks // what the user accepted, when the extension asks for something else now
+  manifest?: Manifest
+  problems: ExtensionProblem[]
+  frame?: string // /ext/<id>/<key>/ while it is on
+  settings?: Record<string, unknown> // its settings in effect, while it is on
+  runtime?: ExtensionProblem[] // the calls the broker refused, newest first
+  programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
+  secrets_set?: string[] // its secrets the user typed in (names only; a value never leaves the app's server)
+  triggers?: TriggerInfo[] // its triggers (manifest on), with their switches for the picked project
+  fired?: FiredRecord[] // what its triggers did lately, newest first
+  unsure?: string[] // programs whose commands the app does not know, so it cannot tell which actions change something
+}
+
+// Where an installed extension came from (internal/extensions Origin).
+export interface ExtensionOrigin {
+  repo: string
+  url: string
+  path?: string
+  ref?: string
+  commit: string
+  at: string
+  index?: string // its id in the index, when installed from there: updates follow the index's pin
+}
+
+// One extension of the index (Giamme/forge-skills extensions.json; internal/extensions IndexEntry).
+export interface IndexEntry {
+  id: string
+  name?: string
+  about?: string
+  repo: string
+  path: string
+  ref?: string
+  homepage?: string
+  license?: string
+  tags?: string[]
+  version?: string
+  commit: string
+  updated?: string
+  permissions?: Permissions | null
+  changes?: string[]
+  installed?: string // the key of the installed extension with this id
+  current?: boolean // that one is the index's, at the commit the index pins now
+}
+
+export interface ExtensionIndex {
+  url: string
+  extensions: IndexEntry[]
+  at: string
+  note?: string // the index could not be read now: the copy of `at` answers
+}
+
+// What looking for an update found (internal/extensions UpdateResult).
+export interface ExtensionUpdate {
+  id: string
+  repo: string
+  ref?: string
+  from: string
+  to: string
+  updated: boolean
+}
+
+// A trigger as the app lists it for the picked project (internal/extensions TriggerInfo).
+export interface TriggerInfo {
+  index: number // its place in the manifest's on
+  event: string
+  when?: Record<string, string>
+  title: string
+  act: string
+  line: string // the action's command line, with its {fields}
+  changes: boolean
+  auto?: boolean // the user lets it run its change without asking, in this project
+}
+
+// One firing of a trigger (internal/extensions FiredRecord), newest first.
+export interface FiredRecord {
+  at: number
+  event: string
+  seq: number
+  trigger: number
+  title: string
+  outcome: 'ran' | 'offered' | 'missed' | 'limited' | 'read-only' | 'refused' | 'failed'
+  line?: string
+  detail?: string
+}
+
+// setTriggerAuto turns a trigger's "Run without asking" switch on or off in a project: only the user
+// does, from the Extensions panel (no command line can).
+export async function setTriggerAuto(key: string, project: string, index: number, on: boolean): Promise<void> {
+  await api.post('/app/extensions/trigger', { key, project, index, on })
+  refreshExtensions()
+}
+
+export interface ExtensionList {
+  dir: string
+  project?: string
+  extensions: Extension[]
+}
+
+const ICONS = new Set<string>(ICON_NAMES)
+
+// panelsOf is an extension's panels as the registry takes them: none unless it is on.
+export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'id'>[] {
+  if (e.state !== 'on' || !e.frame || !e.manifest) return []
+  return (e.manifest.panels ?? []).map((p) => ({
+    panel: p.id,
+    title: p.title,
+    summary: p.summary ?? '',
+    icon: (p.icon && ICONS.has(p.icon) ? p.icon : 'blocks') as IconName,
+    home: p.home ?? 'center',
+    rail: !!p.rail,
+    closable: false,
+    needsRun: false,
+    minHeight: p.min_height,
+    src: e.frame + p.page,
+    extensionName: e.name,
+    extensionKey: e.key,
+  }))
+}
+
+// shown are the extensions whose panels syncPanels put in the registry.
+const shown = new Set<string>()
+
+// syncPanels puts the panels of the extensions that are on in the registry, and takes out the rest.
+export function syncPanels(list: readonly Extension[]) {
+  const now = new Set<string>()
+  for (const e of list) {
+    const panels = panelsOf(e)
+    if (!panels.length || now.has(e.id)) continue
+    now.add(e.id)
+    registry.setExtension(e.id, panels)
+  }
+  for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
+  shown.clear()
+  for (const id of now) shown.add(id)
+}
+
+// The topic carries the list without a project's own extensions. The app's root (useExtensionPanels)
+// reads the list with the picked project's each time the topic changes, and keeps it here for every
+// reader; with no project picked, or before that read came back, the topic's list is the list.
+let withProject: ExtensionList | null = null
+const listeners = new Set<() => void>()
+
+function keepWithProject(list: ExtensionList | null) {
+  withProject = list
+  for (const listener of [...listeners]) listener()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+// useExtensions is the list of extensions, the picked project's own included; undefined until the
+// topic's arrives.
+export function useExtensions(): ExtensionList | undefined {
+  const topic = useTopic<ExtensionList>('extensions')
+  const list = useSyncExternalStore(subscribe, () => withProject)
+  return topic && list ? list : topic
+}
+
+// usePickedRoot is the picked project's root folder, while it is there.
+export function usePickedRoot(): string {
+  const [projects] = useProjects()
+  const rows = projects.value?.projects
+  const [picked] = usePickedProject(rows)
+  const row = rows?.find((p) => p.id === picked)
+  return row?.exists && row.root ? row.root : ''
+}
+
+// refreshExtensions reads the list again now, after a change the page made.
+let refresh: () => void = () => {}
+export function refreshExtensions() {
+  refresh()
+}
+
+// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
+let synced: readonly Extension[] = []
+function syncAll(list: readonly Extension[]) {
+  synced = list
+  syncPanels(list)
+  syncContributions(list)
+}
+
+// listedExtension is an extension as the list the registry follows has it now.
+export function listedExtension(key: string): Extension | undefined {
+  return synced.find((e) => e.key === key)
+}
+
+// useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
+// panels in step with it. The app's root calls it once.
+export function useExtensionPanels() {
+  const topic = useTopic<ExtensionList>('extensions')
+  const root = usePickedRoot()
+  useEffect(() => {
+    if (!topic) return
+    if (!root) {
+      keepWithProject(null)
+      syncAll(topic.extensions ?? [])
+      return
+    }
+    if (!withProject) syncAll(topic.extensions ?? [])
+    let live = true
+    const read = () =>
+      api.get<ExtensionList>(`/app/extensions?project=${encodeURIComponent(root)}`).then(
+        (list) => {
+          if (!live) return
+          keepWithProject(list)
+          syncAll(list.extensions ?? [])
+        },
+        () => {},
+      )
+    refresh = () => void read()
+    void read()
+    return () => {
+      live = false
+      refresh = () => {}
+    }
+  }, [topic, root])
+}

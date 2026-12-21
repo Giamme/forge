@@ -9,7 +9,7 @@ import { LAMP_STATES } from '@/components/forge/states'
 import { api } from './api'
 import { desktop } from './desktop'
 import { useTopic } from './live'
-import { arr, bool, int, obj, optional, problemsOf, str, type Infer } from './shape'
+import { arr, bool, int, obj, optional, problemsOf, rec, str, unknown, type Infer } from './shape'
 
 export const TOPIC = 'notifications'
 
@@ -23,6 +23,18 @@ export const Note = obj('notification', {
   run: optional(str),
   task: optional(str),
   harness: optional(str),
+  extension: optional(str), // the id of the extension whose note it is
+  // An action a run event's trigger offers: the bell opens the confirm dialog with it. Nothing ran.
+  offer: optional(
+    obj('offer', {
+      key: str, // the extension's key
+      project: optional(str),
+      action: str,
+      fields: rec(unknown),
+      line: str,
+      trigger: str, // the run event: "run.ended #12"
+    }),
+  ),
   read: bool,
   waiting: optional(bool), // a needs-you note whose task still waits
 })
@@ -46,6 +58,7 @@ export const KIND_LABELS: Record<string, string> = {
   'task-failed': 'A task fails (forge often retries it by itself)',
   'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',
+  extension: 'An extension tells you something',
 }
 
 // The setting of one kind's switch, read by the app (notifications.<kind>).

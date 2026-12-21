@@ -1,0 +1,111 @@
+{
+  "about": "The kit's parts: custom elements a page writes in its HTML after importing ./~kit/forge-kit.js. They draw in the page's own DOM with the app's tokens; text is always set as text. lib/kit.test.ts holds this list to elements.js.",
+  "components": [
+    {
+      "tag": "fd-lamp",
+      "about": "A state, with its word for a screen reader. Green is done, amber running, red failed; hollow means waiting on a person.",
+      "attributes": {
+        "state": "off, green, amber, red, hollow-green, hollow-amber, hollow-red or route",
+        "label": "the word a screen reader says (default: the state's word)"
+      },
+      "example": "<fd-lamp state=\"green\" label=\"merged\"></fd-lamp>"
+    },
+    {
+      "tag": "fd-strip",
+      "about": "A run's tasks as a row of blocks, with their count for a screen reader.",
+      "attributes": {
+        "states": "the lamps' states, separated by spaces or commas",
+        "label": "what a screen reader says (default: the count and the states)"
+      },
+      "example": "<fd-strip states=\"green green amber off\"></fd-strip>"
+    },
+    {
+      "tag": "fd-plate",
+      "about": "The engraved name plate a panel's heading wears.",
+      "example": "<fd-plate>Runs</fd-plate>"
+    },
+    {
+      "tag": "fd-readout",
+      "about": "A value on glass, with its label and unit.",
+      "attributes": { "label": "what the value is", "value": "the value", "unit": "its unit" },
+      "example": "<fd-readout label=\"cost\" value=\"1.20\" unit=\"USD\"></fd-readout>"
+    },
+    {
+      "tag": "fd-badge",
+      "about": "A small mark beside a title.",
+      "attributes": { "variant": "warn for a warning; none for a plain mark" },
+      "example": "<fd-badge>p1</fd-badge>"
+    },
+    {
+      "tag": "fd-button",
+      "about": "A button (a real <button> inside). One primary button per panel.",
+      "attributes": {
+        "variant": "primary, ghost or danger; none for the plain key",
+        "size": "small",
+        "disabled": "present when it cannot be pressed",
+        "label": "its accessible name when its text is only an icon",
+        "pressed": "true or false, for a button that stays down",
+        "type": "submit inside a form; button otherwise"
+      },
+      "properties": { "disabled": "true or false" },
+      "example": "<fd-button variant=\"primary\">Approve</fd-button>"
+    },
+    {
+      "tag": "fd-field",
+      "about": "A labelled field around one input, select or textarea, with help and an error tied to it.",
+      "attributes": { "label": "the field's label", "help": "a line under it", "error": "what is wrong with the value" },
+      "example": "<fd-field label=\"Branch\" help=\"The branch to compare\"><input></fd-field>"
+    },
+    {
+      "tag": "fd-toolbar",
+      "about": "A row of controls at a panel's top; a <span class=\"fd-spacer\"></span> pushes the rest to the end.",
+      "example": "<fd-toolbar aria-label=\"Runs\"><fd-plate>Runs</fd-plate><span class=\"fd-spacer\"></span><fd-button size=\"small\">Refresh</fd-button></fd-toolbar>"
+    },
+    {
+      "tag": "fd-tabs",
+      "about": "Tabs over the sections inside it, each named by data-tab; arrow keys move between them.",
+      "attributes": { "label": "the tab list's accessible name" },
+      "events": { "change": "detail {index, tab}: another tab was chosen" },
+      "example": "<fd-tabs label=\"Pull requests\"><section data-tab=\"Open\">…</section><section data-tab=\"Closed\">…</section></fd-tabs>"
+    },
+    {
+      "tag": "fd-table",
+      "about": "A table of rows, set from script.",
+      "attributes": { "label": "its caption" },
+      "properties": { "columns": "[{key, title, mono}]", "rows": "[{<key>: value, …}]" },
+      "example": "<fd-table label=\"Checks\"></fd-table>"
+    },
+    {
+      "tag": "fd-list",
+      "about": "A list to pick from, with a lamp and a line of meta per item; arrow keys move, Enter picks.",
+      "attributes": { "label": "its accessible name" },
+      "properties": { "items": "[{id, title, meta, lamp}]", "current": "the picked item's id" },
+      "events": { "select": "detail {id, item}: an item was picked" },
+      "example": "<fd-list label=\"Runs\"></fd-list>"
+    },
+    {
+      "tag": "fd-empty",
+      "about": "What a panel shows when it has nothing to show, and what to do about it.",
+      "attributes": { "heading": "the one line", "description": "what to do next" },
+      "example": "<fd-empty heading=\"No runs yet\" description=\"Start one with Start a run.\"></fd-empty>"
+    },
+    {
+      "tag": "fd-log",
+      "about": "A log that follows its end and keeps its last 2,000 lines.",
+      "methods": { "append(...texts)": "add text, split into lines", "clear()": "empty it" },
+      "example": "<fd-log aria-label=\"Output\"></fd-log>"
+    },
+    {
+      "tag": "fd-diff",
+      "about": "A unified diff, with added, removed, hunk and file lines marked.",
+      "properties": { "text": "the diff" },
+      "example": "<fd-diff aria-label=\"Changes\"></fd-diff>"
+    },
+    {
+      "tag": "fd-markdown",
+      "about": "Markdown as safe text: headings, lists, code, emphasis and https links, which open in the user's browser through the app.",
+      "properties": { "text": "the markdown" },
+      "example": "<fd-markdown></fd-markdown>"
+    }
+  ]
+}

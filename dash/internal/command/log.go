@@ -21,6 +21,14 @@ type Entry struct {
 	State  string `json:"state"`
 	Exit   *int   `json:"exit,omitempty"`
 	Millis int64  `json:"ms"`
+	// Extension is the id of the extension whose action it ran (extension.act), or that asked for the
+	// run control (runs.control).
+	Extension string `json:"extension,omitempty"`
+	// Trigger is the run event whose trigger ran it ("run.ended #12"), for an extension's action that
+	// ran because of an event (manifest on), asked for or not.
+	Trigger string `json:"trigger,omitempty"`
+	// Tool is the extension's tool an AI called that ran it, by its name.
+	Tool string `json:"tool,omitempty"`
 }
 
 const (

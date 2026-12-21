@@ -22,6 +22,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/chats"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/notify"
@@ -104,6 +106,9 @@ type Options struct {
 	// ThemesDir is the themes folder beside the settings: GET /app/themes/files lists the theme files in
 	// it (themes.Schema.List), which Settings, Themes offers to add. Reading changes nothing.
 	ThemesDir string
+	// Extensions serves /app/extensions (extensions.go): the extensions found, their state and consent.
+	// The list goes out on the "extensions" topic.
+	Extensions *extensions.Manager
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -116,6 +121,8 @@ type Server struct {
 	opts   Options
 	mux    *http.ServeMux
 	static http.Handler
+	probes atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
+	tools  toolAsks     // tools' changes waiting for the user (tools.go)
 }
 
 // New builds the server's handler tree.
@@ -145,6 +152,32 @@ func New(opts Options) *Server {
 	if opts.ThemesDir != "" {
 		s.mux.HandleFunc("GET /app/themes/files", s.themeFiles)
 	}
+	if opts.Extensions != nil {
+		s.mux.HandleFunc("GET /app/extensions", s.listExtensions)
+		s.mux.HandleFunc("POST /app/extensions/allow", s.changeExtension("allow"))
+		s.mux.HandleFunc("POST /app/extensions/enable", s.changeExtension("enable"))
+		s.mux.HandleFunc("POST /app/extensions/disable", s.changeExtension("disable"))
+		s.mux.HandleFunc("POST /app/extensions/remove", s.removeExtension)
+		s.mux.HandleFunc("POST /app/extensions/update", s.updateExtension)
+		s.mux.HandleFunc("GET /app/extensions/index", s.extensionIndex)
+		s.mux.HandleFunc("POST /app/extensions/install", s.installExtension)
+		s.mux.HandleFunc("POST /app/extensions/settings", s.extensionSettings)
+		s.mux.HandleFunc("POST /app/extensions/trigger", s.extensionTrigger)
+		s.mux.HandleFunc("POST /app/extensions/secret", s.extensionSecret)
+		s.mux.HandleFunc("POST /app/extensions/dev", s.devExtension)
+		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
+		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
+		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
+		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
+		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
+		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
+		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
+		if opts.Hub != nil {
+			// The probes' snapshot from the start: a page takes the first event it gets as where it
+			// stands, so the first probe must not be that event.
+			opts.Hub.Publish(ProbeTopic, map[string]int64{"last": 0})
+		}
+	}
 	if opts.Hub != nil {
 		s.mux.Handle("GET /app/ws", opts.Hub)
 	}
@@ -160,6 +193,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/terminals/shells", s.listShells)
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
+		s.mux.HandleFunc("POST /app/terminals/{id}/type", s.typeTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	if opts.Commands != nil {
@@ -246,7 +280,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	s.headers(recorder, r)
-	if s.checks(recorder, r) {
+	switch {
+	case s.isExtensionRoute(r):
+		// An extension's frame: the key in the address, not the token (ext.go).
+		if hostAllowed(r.Host) {
+			s.serveExtension(recorder, r)
+		} else {
+			refuse(recorder, r, http.StatusForbidden, "This address is not the dashboard app's.")
+		}
+	case s.checks(recorder, r):
 		s.mux.ServeHTTP(recorder, r)
 	}
 	if s.opts.LogRequests {

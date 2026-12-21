@@ -36,6 +36,7 @@ export interface OpenTerminal {
   command?: string[]
   dir?: string
   title?: string
+  typed?: string // one line typed into the user's shell, not run (an extension's terminal.open)
   cols?: number
   rows?: number
 }

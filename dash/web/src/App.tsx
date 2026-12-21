@@ -2,7 +2,7 @@
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the rail's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
@@ -13,6 +13,8 @@ import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
+import { useAsk } from '@/lib/ask'
+import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
@@ -20,15 +22,19 @@ import { AppGone } from '@/workbench/AppGone'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
+import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
+import { ExtensionPrompts } from '@/components/extension-prompts'
+import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { Header } from '@/workbench/Header'
-import { match } from '@/workbench/keys'
+import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { Palette } from '@/workbench/Palette'
 import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
+import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
 import { Workbench } from '@/workbench/Workbench'
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
@@ -83,6 +89,14 @@ function LoadedDesk() {
   const status = useAppStatus()
   const connection = useSocketState()
   const runs = useRuns()
+  useExtensionPanels() // the panels of the extensions that are on, in the panel registry
+  // Where an extension's key runs its command: the confirm dialog, and the picked project.
+  const ask = useAsk()
+  const root = usePickedRoot()
+  const place = useRef<CommandPlace>({ ask, project: root })
+  useEffect(() => {
+    place.current = { ask, project: root }
+  }, [ask, root])
   const blocker = blockerOf(status)
   const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
   // Counted from the live run list while the data server is up; unknown otherwise.
@@ -97,11 +111,17 @@ function LoadedDesk() {
     const root = document.documentElement
     const onKey = (event: KeyboardEvent) => {
       const command = match(event)
-      if (!command) return
+      if (!command) {
+        // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
+        const own = extensionCommandFor(event)
+        if (!own || heldByDialog(event.target)) return
+        event.preventDefault()
+        runExtensionCommand(store, own, place.current)
+        return
+      }
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
-      const inDialog = event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')
-      if (inDialog && command.kind !== 'palette') return
+      if (heldByDialog(event.target) && command.kind !== 'palette') return
       event.preventDefault()
       root.dataset.keyboard = 'on'
       store.run(command)
@@ -154,10 +174,14 @@ function LoadedDesk() {
             </>
           )}
         </div>
-        <StatusBar connection={connection} status={status} working={working} waiting={waiting} workbench={!blocker} />
+        <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
       </div>
       <Palette />
       <KeysSheet />
+      {blocker ? null : <BackgroundFrames />}
+      {blocker ? null : <ProbeFrames />}
+      <ExtensionPrompts />
+      {blocker ? null : <ToolAsks />}
     </WorkbenchProvider>
   )
 }

@@ -199,3 +199,21 @@ export function match(event: KeyboardEvent): Command | undefined {
   if (typing && found[1].kind !== 'palette') return undefined
   return found[1]
 }
+
+// takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's
+// key never takes it.
+export function takenByApp(chord: Chord): boolean {
+  return [...KEYMAP, ...ALIASES].some(([c]) => !c.key && c.code === chord.code && !!c.ctrl === !!chord.ctrl && !!c.alt === !!chord.alt && !!c.shift === !!chord.shift)
+}
+
+// pressed says whether a key press is the chord.
+export function pressed(event: KeyboardEvent, chord: Chord): boolean {
+  return chord.code === event.code && !!chord.ctrl === (event.ctrlKey || event.metaKey) && !!chord.alt === event.altKey && !!chord.shift === event.shiftKey
+}
+
+// heldByDialog says whether a key pressed on target belongs to a dialog that keeps the keys to itself.
+// A floating group of the workbench is a dialog to dockview (role="dialog", aria-modal="false"), but it
+// is part of the workbench: its keys are the workbench's, Float to dock it again included.
+export function heldByDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="dialog"]:not(.dv-resize-container), [role="alertdialog"]')
+}

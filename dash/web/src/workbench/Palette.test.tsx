@@ -112,8 +112,11 @@ describe('the command palette', () => {
       if (!name) continue // a layout key with no layout of the user's on it yet
       type(input, name)
       const options = await within(dialog).findAllByRole('option')
+      // A panel with a layout or screen of its name (Skills, Harnesses...) is that one result: Enter goes
+      // to the place, so the result carries the place's key, not the panel's.
+      const place = command.kind === 'panel' && options.some((o) => new RegExp(`(Switch to|Open) the ${name} (layout|screen)`).test(o.textContent ?? ''))
       expect(
-        options.some((o) => o.textContent?.includes(name) && o.textContent?.includes(keys!)),
+        options.some((o) => o.textContent?.includes(name) && (place || o.textContent?.includes(keys!))),
         `${name} (${keys})`,
       ).toBe(true)
     }
@@ -128,6 +131,15 @@ describe('the command palette', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
     expect(document.querySelector('[data-slot=panel-tab]')).not.toBeNull()
     expect([...document.querySelectorAll('[data-slot=panel-tab]')].map((t) => t.textContent)).toContain('Worktrees')
+  })
+
+  it('gives one result per name: the Skills screen, which opens its panel beside on Ctrl Enter', async () => {
+    await renderApp()
+    const { dialog, input } = await openPalette()
+    type(input, 'skills')
+    const options = await within(dialog).findAllByRole('option')
+    const skills = options.filter((o) => /\bSkills (screen|panel)\b/.test(o.textContent ?? ''))
+    expect(skills.map((o) => o.textContent)).toEqual([expect.stringContaining('Open the Skills screen')])
   })
 
   it('lets no key act while the user types, and shows the keyboard map on ?', async () => {

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { render } from '../../scripts/tokens.mjs'
+import { render, renderKit } from '../../scripts/tokens.mjs'
 import { lowPairs } from './contrast'
 import { BUILT_IN, colours } from './palettes'
 import tokens from './tokens.json'
@@ -41,6 +41,10 @@ function offenders(pattern: RegExp, skip: (path: string) => boolean = () => fals
 describe('tokens', () => {
   it('tokens.css is what tokens.json gives (npm run tokens writes it)', () => {
     expect(readFileSync(join(WEB, 'src/theme/tokens.css'), 'utf8')).toBe(render(tokens))
+  })
+
+  it("the extensions' kit has the same tokens (npm run tokens writes them)", () => {
+    expect(readFileSync(join(WEB, '../internal/extensions/kit/forge-kit-tokens.css'), 'utf8')).toBe(renderKit(tokens))
   })
 
   it('has every colour in both themes', () => {

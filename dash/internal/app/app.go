@@ -29,6 +29,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/clipboard"
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/dataserver"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/layouts"
@@ -40,6 +41,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/server"
 	"github.com/Giamme/forge/dash/internal/term"
 	"github.com/Giamme/forge/dash/internal/themes"
+	"github.com/Giamme/forge/dash/skills"
 	"github.com/Giamme/forge/dash/web"
 )
 
@@ -154,6 +156,50 @@ func Run(ctx context.Context, cfg Config) error {
 		logger.Print(note)
 	}
 
+	// The extensions: the folder and the consent file beside the settings, their own data in the state
+	// folder. Nothing is on without consent.
+	extData := ""
+	if stateDir != "" {
+		extData = filepath.Join(stateDir, "extensions")
+	}
+	installed, note := extensions.Open(extensions.Options{
+		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
+		BuiltIn: extensions.BuiltInFS(),
+		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
+		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		FilesChanged: func(change extensions.FilesChange) {
+			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
+		},
+		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
+			center := notes.Load()
+			if center == nil {
+				return false, errors.New("the notifications are not open yet")
+			}
+			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
+		},
+		Events: func(after int64, limit int) (any, error) {
+			center := notes.Load()
+			if center == nil {
+				return nil, errors.New("the run events are not open yet")
+			}
+			return center.Events(after, limit), nil
+		},
+	})
+	if note != "" {
+		logger.Print(note)
+	}
+
+	// The extensions' triggers: a run event fires them with no page open (X31). The runner and the log
+	// are made below; a batch that comes before waits in the queue.
+	var commands *command.Runner
+	var commandLog *command.Log
+	fired := newTriggers(triggers{
+		m: installed, logger: logger, readOnly: func() bool { return cfg.ReadOnly || locked() },
+		commands: func() *command.Runner { return commands }, log: func() *command.Log { return commandLog },
+		notes:  notes.Load,
+		recent: func() { hub.Publish(command.RecentTopic, commandLog.Recent()) },
+	})
+
 	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
 	if err != nil {
@@ -172,14 +218,13 @@ func Run(ctx context.Context, cfg Config) error {
 	hub.Publish("terminals", server.Terminals(terminals))
 
 	// What needs the user or ended, told once: kept in the state folder, so a restart tells nothing twice.
-	center := openNotes(stateDir, hub, settings, fetch, logger)
+	center := openNotes(stateDir, hub, settings, fetch, logger, fired.events)
 	notes.Store(center)
 	center.DataServer(supervisor.Status().State, "")
 	poller.OnList = center.Runs
 
 	// The agent harnesses on this machine, and their updates. Installing, updating and linking one are
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
-	var commands *command.Runner
 	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, center, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
@@ -197,8 +242,7 @@ func Run(ctx context.Context, cfg Config) error {
 	talks := chatManager(found, hub)
 
 	// Every change the app makes is a command the user saw first.
-	var commandLog *command.Log
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed})
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -260,6 +304,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Downloads:  paths.DownloadsDir,
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
+		Extensions: installed,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -268,7 +313,15 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(4)
+	running.Add(6)
+	go func() {
+		defer running.Done()
+		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
+	}()
+	go func() {
+		defer running.Done()
+		fired.run(ctx) // the run events' triggers
+	}()
 	go func() {
 		defer running.Done()
 		center.Run(ctx) // looks at each run list the poller reads
@@ -341,7 +394,7 @@ func stateFolder(cfg Config) string {
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
 	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
-	locked func() bool) (*command.Log, *command.Runner) {
+	locked func() bool, acts command.Extensions) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -350,7 +403,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	opts := command.Options{
 		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
-		Library: forgeLibrary{fetch: fetch},
+		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -363,10 +416,46 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	return commandLog, command.New(opts)
 }
 
+// extensionActs hands the command runner the extensions' actions that change something, made ready by
+// the broker, which checks them as it checks a frame's call.
+type extensionActs struct{ m *extensions.Manager }
+
+func (x extensionActs) PrepareAct(key, project string, params json.RawMessage) (command.ExtensionAct, error) {
+	if project != "" {
+		if info, err := os.Stat(project); !filepath.IsAbs(project) || filepath.Clean(project) != project || err != nil || !info.IsDir() {
+			return command.ExtensionAct{}, &command.Invalid{Detail: "the project is its root folder's absolute path"}
+		}
+	}
+	act, cerr := x.m.PrepareAct(key, project, params)
+	if cerr != nil {
+		if cerr.Kind == extensions.KindUnavailable {
+			return command.ExtensionAct{}, &command.Unavailable{Detail: cerr.Message}
+		}
+		return command.ExtensionAct{}, &command.Invalid{Detail: cerr.Message}
+	}
+	if !act.Changes {
+		return command.ExtensionAct{}, &command.Invalid{Detail: act.Name + " changes nothing: the extension runs it without asking"}
+	}
+	return command.ExtensionAct{Extension: act.Extension, Argv: act.Argv, Shown: act.Shown, Dir: act.Dir, Env: act.Env,
+		Stdin: act.Stdin, Timeout: act.Timeout, Destructive: act.Destructive}, nil
+}
+
+// AllowControl checks a run control an extension asked for, as the broker checked its call.
+func (x extensionActs) AllowControl(key, kind string) (string, error) {
+	id, cerr := x.m.AllowControl(key, kind)
+	if cerr != nil {
+		if cerr.Kind == extensions.KindUnavailable {
+			return "", &command.Unavailable{Detail: cerr.Message}
+		}
+		return "", &command.Invalid{Detail: cerr.Message}
+	}
+	return id, nil
+}
+
 // openNotes opens the notifications, in the state folder (in memory alone without one), and sends the
 // list a first time so that a page has it at once.
 func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch func(context.Context, string) ([]byte, error),
-	logger *log.Logger) *notify.Center {
+	logger *log.Logger, events func(change any)) *notify.Center {
 	path := ""
 	if stateDir != "" {
 		path = filepath.Join(stateDir, "notifications.json")
@@ -374,6 +463,10 @@ func openNotes(stateDir string, hub *server.Hub, settings *prefs.Store, fetch fu
 	center, note := notify.Open(notify.Options{
 		Path: path, Fetch: fetch, Setting: settings.Bool, DownAfter: 15 * time.Second,
 		Publish: func(retained, change any) { hub.PublishStream(notify.Topic, retained, change) },
+		PublishEvents: func(retained, change any) {
+			hub.PublishStream(notify.EventsTopic, retained, change)
+			events(change)
+		},
 	})
 	if note != "" {
 		logger.Print(note)

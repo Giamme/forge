@@ -125,7 +125,8 @@ func (p *page) until(what string, done func() bool) {
 
 func (p *page) waitFor(text string) {
 	p.t.Helper()
-	p.until(text, func() bool { return strings.Contains(p.out.String(), text) })
+	// A line editor that wraps a long line on its own (macOS's bash 3.2) writes " \r" where it wraps.
+	p.until(text, func() bool { return strings.Contains(strings.ReplaceAll(p.out.String(), " \r", ""), text) })
 }
 
 func (p *page) waitExit() int {

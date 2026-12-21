@@ -53,7 +53,8 @@ async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown)
 describe('the confirm dialog', () => {
   it('shows the exact command, runs it once on confirm and follows its output', async () => {
     const onDone = vi.fn()
-    const h = await open({ ...threshold, onDone }, {
+    const onEnd = vi.fn()
+    const h = await open({ ...threshold, onDone, onEnd }, {
       'POST /app/commands': command(),
       'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
     })
@@ -70,15 +71,21 @@ describe('the confirm dialog', () => {
     h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3, output: [{ stream: 'out', text: 'set qa-threshold = P1 (was P2)' }] }))
     expect(await screen.findByText('Done')).toBeInTheDocument()
     expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onEnd.mock.calls[0][0]).toMatchObject({ state: 'done', exit: 0 })
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     expect(runs(h)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(onEnd).toHaveBeenCalledTimes(1) // told once
   })
 
   it('says in a toast how a command ended when its dialog was closed while it ran', async () => {
     const onDone = vi.fn()
+    const onEnd = vi.fn()
     const h = await renderPanel(
       <Toaster>
-        <Asker ask={{ ...threshold, onDone }} />
+        <Asker ask={{ ...threshold, onDone, onEnd }} />
       </Toaster>,
       { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
     )
@@ -98,10 +105,13 @@ describe('the confirm dialog', () => {
     expect(await screen.findByText('Apply: Failed: exit 2', undefined, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getByText('forge control set /runs/p1 qa-threshold P1 --actor ui')).toBeInTheDocument()
     expect(onDone).not.toHaveBeenCalled() // a failure changes nothing the panel shows
+    expect(onEnd).toHaveBeenCalledTimes(1) // its watcher tells how it ended
+    expect(onEnd.mock.calls[0][0]).toMatchObject({ state: 'failed', exit: 2 })
   })
 
   it('runs nothing on Cancel or Escape', async () => {
-    const h = await open(threshold, { 'POST /app/commands': command() })
+    const onEnd = vi.fn()
+    const h = await open({ ...threshold, onEnd }, { 'POST /app/commands': command() })
     await screen.findByText(threshold.request.kind === 'control.set' ? /qa-threshold P1/ : /x/)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -111,6 +121,7 @@ describe('the confirm dialog', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(runs(h)).toEqual([])
+    expect(onEnd.mock.calls).toEqual([[undefined], [undefined]]) // each time: it never ran
   })
 
   it('runs a dry run first, shows its report, then asks again before the change', async () => {

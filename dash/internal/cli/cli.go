@@ -41,6 +41,48 @@ commands:
   theme add FILE     check a theme file and copy it into the themes folder, where Settings, Themes
                      offers it
   theme dir          print the themes folder
+  ext new NAME       write a starter extension in a new folder NAME's id (--in DIR: inside DIR): a
+                     manifest, a panel that lists the runs, one action that reads
+  ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
+                     pages' code (a method whose permission is not asked for, a permission not used);
+                     --live: also load its panels in the running app and report what they met (exit 4
+                     when it could not)
+  ext dev PATH       load the folder in the running app and reload its panels on every save, until
+                     Ctrl C (it still needs its card in the app once)
+  ext add PATH       check an extension and copy it into the extensions folder (--replace: over one
+                     with the same id); the app shows its card, and it runs once that is accepted
+  ext add owner/repo[@ref]
+                     the same from a git repository (or an https address), pinned to the commit the
+                     ref names now (--path DIR: the extension's folder inside the repository)
+  ext add ID         an extension of the index (Giamme/forge-skills, extensions.json), at the commit
+                     the index pins; ext index lists them (--refresh: read it again now)
+  ext update [ID]    put in the newest commit of the ref an extension was added from (every one with
+                     no ID; --ref REF: another ref; --check: only say which have one); one that asks
+                     for more than before is off until its card is accepted again
+  ext list           the extensions, their state and key (--project DIR: with that project's own)
+  ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
+  ext rm ID          delete an extension of the extensions folder, and its consent
+  ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
+  ext call TOOL [FIELD=VALUE…]
+                     call a tool through the running app (a VALUE of - is read from the standard
+                     input; --fields JSON; --project DIR): a read answers what it printed; a change
+                     waits until you confirm its exact line in the app (exit 4 when you decline or it
+                     is refused, 1 when its program fails)
+  ext dir            print the extensions folder
+  ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
+                     JSON text
+  board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
+                     board.json, one frame, tokens.css, comments.json
+  board check PATH…  check design boards as the app shows them: problems (exit 5), such as a frame
+                     that loads something from the network or links to no frame, and warnings
+  board shot PATH FRAME
+                     draw a frame of the board to a PNG at its size, with no network, using the
+                     browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
+                     --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
+  board schema       print the schemas of board.json and comments.json as one JSON text
+  mcp                serve the extensions' tools to a harness session over MCP, on the standard input
+                     and output (--project DIR, else the folder it starts in): claude mcp add
+                     forge-dash -- forge dash mcp
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
@@ -57,10 +99,15 @@ options of status:
   --json        print the answer as JSON
 options of theme check:
   --json        print the results as JSON
+options of ext:
+  --json        every ext command prints its answer as JSON (dev: one line per save)
+options of board:
+  --json        every board command prints its answer as JSON
 
-Exit codes: 0 done, 1 not running (status), 2 usage, 3 DIR is not a run, 4 the app's state or start failed,
-5 a theme file has problems (theme check, theme add), 6 the app has terminals open and was left running
-(open, stop: answer no, or no terminal to ask on; --force ends them).
+Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR is not a run, 4 the app's state or start
+failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
+theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open and was left running (open, stop:
+answer no, or no terminal to ask on; --force ends them).
 `
 
 // serveUsage is serve's own help: the launcher runs it, people run open.
@@ -121,6 +168,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return serve(args[1:], stdout, stderr)
 	case "theme":
 		return theme(args[1:], stdout, stderr)
+	case "ext":
+		return ext(context.Background(), args[1:], stdout, stderr)
+	case "board":
+		return board(context.Background(), args[1:], stdout, stderr)
+	case "mcp":
+		return mcpMain(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "forge dash: unknown command: %s\n\n%s", args[0], usage)
 	return launcher.ExitUsage

@@ -29,6 +29,7 @@ import {
   STEER_QUEUE,
 } from '@/lib/transcript'
 import { useSelection } from '@/workbench/context'
+import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
 const enc = encodeURIComponent
@@ -47,7 +48,7 @@ export default function SessionPanel() {
   const run = live.value
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
   if (!picked.task) {
-    return <Note>Pick a task in Tasks or on the Run map, and what its dwarf and its reviewer say shows here, with a line to steer it.</Note>
+    return <PickTask run={run} what="Session" />
   }
   const task = run.tasks.find((t) => t.id === picked.task)
   if (!task) return <Note>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Note>

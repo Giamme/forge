@@ -1,0 +1,404 @@
+// The workbench's own methods of the bridge (Contract 2 of the extensions plan), as one extension
+// frame's BridgeHost runs them: what the frame may read of the app (runs, the picked project and run)
+// and do in it (open a panel, a toast, a status item, Start a run with a goal, a link, a copy, a key),
+// and its panel's own state. The broker has allowed each call that needs a permission before it gets
+// here (lib/bridge-host.ts).
+import type { DockviewPanelApi } from 'dockview-react'
+import { toast } from '@/components/ui/toast'
+import { LAMP_WORDS, type LampState } from '@/components/forge/states'
+import { BRIDGE_VERSION } from '@/lib/bridge'
+import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
+import { BridgeError, flag, sizeOf, text, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
+import { copyText } from '@/lib/clipboard'
+import { setStatus } from '@/lib/extension-status'
+import type { Extension } from '@/lib/extensions'
+import { RunDetail, RunList } from '@/lib/forge'
+import type { ForgeData } from '@/lib/forgedata'
+import { RUN_KEY } from '@/lib/live'
+import { openOutside } from '@/lib/outside'
+import { openTerminal, showTerminal } from '@/lib/terminals'
+import type { AskFunction } from '@/lib/ask'
+import { actResult, askAction, askControl } from '@/lib/extension-act'
+import { brokerCall } from '@/lib/extension-broker'
+import { askFetch, askSecret } from '@/lib/extension-prompts'
+import { writeGoal } from '@/lib/plans'
+import type { PrefsStore } from '@/lib/prefs'
+import type { Shape } from '@/lib/shape'
+import { isPanelId } from './panels'
+import { extensionPanelId, registry } from './registry'
+import { leaveFrame } from './frame-tab'
+import type { Picked } from './selection'
+import type { WorkbenchStore } from './store'
+
+// FrameProject is the picked project, as a frame sees it.
+export interface FrameProject {
+  id: string
+  name: string
+  root: string
+}
+
+// FrameEnv is what the methods of one frame reach.
+export interface FrameEnv {
+  key: string // the extension's key
+  id: string // its id
+  panel: string // the panel's id in the extension
+  extension: () => Extension | undefined // as the list has it now
+  data: ForgeData
+  store: WorkbenchStore
+  prefs: PrefsStore
+  api?: DockviewPanelApi // its panel; none for the background page
+  frame: () => HTMLIFrameElement | null
+  project: () => FrameProject | null
+  // projectRoot is the root the broker is told: the picked project's, when its folder is there.
+  projectRoot?: () => string
+  // ask opens the confirm dialog (an action that changes something); none, the frame cannot ask.
+  ask?: AskFunction
+  // onProject calls listener when the picked project changes; it answers the unsubscribe.
+  onProject: (listener: () => void) => () => void
+}
+
+export interface HelloParams {
+  version: number
+  extension: { id: string; name: string; version?: string }
+  panel: string
+  nonce?: string
+  theme: FrameTheme
+  permissions: Record<string, unknown>
+  settings: Record<string, unknown>
+  project?: FrameProject | null
+  selection?: Picked
+}
+
+const MAX_FOLLOWS = 8
+
+// BACKGROUND is the panel name a background page's hello carries.
+export const BACKGROUND = 'background'
+
+// panelOf is the frame's panel: a background page has none, so no panel state either.
+function panelOf(env: FrameEnv): DockviewPanelApi {
+  if (!env.api) throw new BridgeError('unavailable', 'a background page has no panel state: keep it in the store')
+  return env.api
+}
+
+// helloParams is the hello: nothing secret, and the picked project and run only with runs granted.
+export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
+  const e = env.extension()
+  const permissions = (e?.manifest?.permissions ?? {}) as Record<string, unknown>
+  const hello: HelloParams = {
+    version: BRIDGE_VERSION,
+    extension: { id: env.id, name: e?.name ?? env.id, version: e?.version },
+    panel: env.panel,
+    theme: frameTheme(),
+    permissions,
+    settings: e?.settings ?? {},
+  }
+  if (nonce) hello.nonce = nonce
+  if (permissions.runs) {
+    hello.project = env.project()
+    hello.selection = env.store.selection.get()
+  }
+  return hello
+}
+
+// live is a topic's answer once it came: it waits for the first, as a panel shows "loading" until then.
+function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let stop = () => {}
+    const look = () => {
+      const now = data.stream(topic)
+      if (now.loading && now.value === undefined && !now.error) return false
+      queueMicrotask(() => stop())
+      if (now.value !== undefined) resolve(now.value as T)
+      else reject(new BridgeError('unavailable', now.error ?? 'forge did not answer'))
+      return true
+    }
+    stop = data.watch(topic, shape as Shape<unknown>, look)
+    signal.addEventListener('abort', () => {
+      stop()
+      reject(new BridgeError('cancelled', 'the call was cancelled'))
+    })
+    look()
+  })
+}
+
+function runKey(params: Params, name = 'run'): string {
+  const run = params[name]
+  if (typeof run !== 'string' || !RUN_KEY.test(run)) throw new BridgeError('invalid', `${name} is a run's key, as runs.list gives it`)
+  return run
+}
+
+const LAMPS = new Set(Object.keys(LAMP_WORDS))
+
+function lamp(params: Params): LampState | undefined {
+  const value = params.lamp
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string' || !LAMPS.has(value)) throw new BridgeError('invalid', `lamp is one of ${[...LAMPS].join(', ')}`)
+  return value as LampState
+}
+
+const samePick = (a: Picked, b: Picked) => a.run === b.run && a.task === b.task
+
+export function frameMethods(env: FrameEnv): PageMethods {
+  const follows = new Set<string>()
+  const name = () => env.extension()?.name ?? env.id
+
+  return {
+    hello: () => helloParams(env),
+
+    'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
+
+    'runs.get': (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal),
+
+    'runs.follow': (params, call: CallContext) => {
+      const run = params.run === undefined || params.run === null ? null : runKey(params)
+      const on = flag(params, 'on', true)
+      const topic = run ? `run:${run}` : 'runs'
+      if (!on) {
+        follows.delete(topic)
+        call.keep(`follow:${topic}`, null)
+        return { following: [...follows] }
+      }
+      if (!follows.has(topic) && follows.size >= MAX_FOLLOWS) throw new BridgeError('busy', `a frame follows ${MAX_FOLLOWS} at most: stop one first`)
+      follows.add(topic)
+      let last: unknown
+      const send = () => {
+        const now = env.data.stream(topic)
+        if (now.value === undefined || now.value === last) return
+        last = now.value
+        call.emit('runs.changed', run ? { run, detail: now.value } : { runs: (now.value as RunList).runs })
+      }
+      call.keep(`follow:${topic}`, env.data.watch(topic, (run ? RunDetail : RunList) as Shape<unknown>, send))
+      send()
+      return { following: [...follows] }
+    },
+
+    'project.get': (_params, call) => {
+      let last = JSON.stringify(env.project())
+      call.keep(
+        'project',
+        env.onProject(() => {
+          const now = env.project()
+          if (JSON.stringify(now) === last) return
+          last = JSON.stringify(now)
+          call.emit('project.changed', now)
+        }),
+      )
+      return env.project()
+    },
+
+    'selection.get': (_params, call) => {
+      const selection = env.store.selection
+      let last = selection.get()
+      call.keep(
+        'selection',
+        selection.subscribe(() => {
+          const now = selection.get()
+          if (samePick(now, last)) return
+          last = now
+          call.emit('selection.changed', now)
+        }),
+      )
+      return last
+    },
+
+    'selection.pick': (params) => {
+      const run = runKey(params)
+      const task = params.task === undefined || params.task === null ? null : text(params, 'task', 128)
+      env.store.selection.pickRun(run)
+      if (task) env.store.selection.pickTask(task, run)
+      return env.store.selection.get()
+    },
+
+    'ui.open': (params) => {
+      const panel = text(params, 'panel', 128)
+      const own = extensionPanelId(env.id, panel)
+      const id = registry.get(own) ? own : isPanelId(panel) ? panel : null
+      if (!id) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
+      env.store.openPanel(id)
+      return { opened: id }
+    },
+
+    'ui.toast': (params) => {
+      const title = text(params, 'title', 200)
+      const description = text(params, 'description', 400, false)
+      toast.add({ title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
+      return {}
+    },
+
+    'ui.status': (params) => {
+      const words = text(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
+      setStatus({ extension: env.key, name: name(), text: words, lamp: lamp(params) })
+      return {}
+    },
+
+    // act reaches the page only for an action that changes something (the broker ran a read itself):
+    // the user is asked in the confirm dialog, which shows the exact line, and the call ends with it.
+    act: (params) => {
+      const name = text(params, 'name', 64)
+      const e = env.extension()
+      const action = e?.manifest?.actions?.[name]
+      const ask = env.ask
+      if (!e || !action) throw new BridgeError('invalid', `there is no action ${JSON.stringify(name)}`)
+      if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
+      const fields = params.fields && typeof params.fields === 'object' && !Array.isArray(params.fields) ? (params.fields as Record<string, unknown>) : {}
+      const project = env.projectRoot?.() ?? ''
+      return new Promise((resolve, reject) => {
+        askAction(ask, {
+          key: env.key,
+          extension: e.name,
+          name,
+          action,
+          project,
+          fields,
+          onEnd: (state) => {
+            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
+            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
+            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
+            else resolve(actResult(state))
+          },
+        })
+      })
+    },
+
+    // runs.control reaches the page once the broker found the kind on the extension's list.
+    'runs.control': (params) => {
+      const kind = text(params, 'kind', 64)
+      const e = env.extension()
+      const ask = env.ask
+      if (!e) throw new BridgeError('unavailable', 'the extension is not on')
+      if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a run control is asked for from a panel')
+      return new Promise((resolve, reject) => {
+        askControl(ask, {
+          key: env.key,
+          extension: e.name,
+          kind,
+          params,
+          onEnd: (state) => {
+            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
+            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
+            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
+            else resolve(actResult(state))
+          },
+        })
+      })
+    },
+
+    // net.fetch reaches the page only for a request that changes something (the broker sent a read
+    // itself): the user sees it in the app's dialog, and the page sends it again, confirmed.
+    'net.fetch': async (params, call) => {
+      const e = env.extension()
+      if (!e) throw new BridgeError('unavailable', 'the extension is not on')
+      if (!env.ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
+      const method = text(params, 'method', 8).toUpperCase()
+      const url = text(params, 'url', 8192)
+      const body = typeof params.body === 'string' ? params.body : undefined
+      const secretName = typeof params.secret === 'string' ? params.secret : ''
+      const secret = secretName ? (e.manifest?.secrets?.[secretName]?.title ?? secretName) : undefined
+      const sent = await askFetch({ extension: e.name, method, url, body, secret }, call.signal)
+      if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
+      const answer = await brokerCall(env.key, env.projectRoot?.() ?? '', 'net.fetch', params, call.signal, true)
+      if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? (answer.error.kind as ErrorKind) : 'unavailable', answer.error.message)
+      return answer.result
+    },
+
+    // secrets.ask opens the app's box for one of its secrets; the frame learns only whether one is kept.
+    'secrets.ask': async (params, call) => {
+      const e = env.extension()
+      const secretName = text(params, 'name', 64)
+      const secret = e?.manifest?.secrets?.[secretName]
+      if (!e || !secret) throw new BridgeError('invalid', `there is no secret ${JSON.stringify(secretName)} in the manifest`)
+      const set = await askSecret(
+        {
+          extension: e.name,
+          key: env.key,
+          project: e.project ?? '',
+          name: secretName,
+          title: secret.title,
+          header: secret.header,
+          hosts: secret.hosts,
+          set: !!e.secrets_set?.includes(secretName),
+        },
+        call.signal,
+      )
+      return { set: set || !!e.secrets_set?.includes(secretName) }
+    },
+
+    // terminal.open: the user's shell, in the picked project, with a line typed in; nothing runs until
+    // the user presses Enter there.
+    'terminal.open': async (params) => {
+      const line = text(params, 'line', 1000)
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(line)) throw new BridgeError('invalid', 'line is one line, with no control character')
+      const title = text(params, 'title', 80, false) || line.split(' ')[0]
+      const info = await openTerminal({ typed: line, dir: env.projectRoot?.() || undefined, title: `${title} · ${name()}` })
+      env.store.openPanel('terminals')
+      showTerminal(info.id)
+      return { id: info.id }
+    },
+
+    'ui.start_run': (params) => {
+      // In the frame's project, the one its panels show: the user still sees both, and sends.
+      writeGoal(env.prefs, text(params, 'goal', 10_000), env.projectRoot?.() || undefined)
+      env.store.openPanel('start-run')
+      return {}
+    },
+
+    'ui.open_url': (params) => {
+      const raw = text(params, 'url', 4096)
+      let url: URL
+      try {
+        url = new URL(raw)
+      } catch {
+        throw new BridgeError('invalid', 'url is an address: https://...')
+      }
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new BridgeError('invalid', 'url is an http or https address')
+      openOutside(url.href)
+      return {}
+    },
+
+    'ui.copy': async (params) => {
+      await copyText(text(params, 'text', LIMITS.message))
+      return {}
+    },
+
+    'ui.key': (params) => {
+      const frame = env.frame()
+      // A key comes only from a frame the user is typing in.
+      if (!frame || frame.ownerDocument.activeElement !== frame) throw new BridgeError('permission', 'ui.key comes only while the frame has the focus')
+      const key = text(params, 'key', 32)
+      const [ctrl, alt, shift, meta] = (['ctrl', 'alt', 'shift', 'meta'] as const).map((name) => flag(params, name, false))
+      // A Tab at either end of the page goes on through the app's page, from where the frame shows.
+      if (key === 'Tab' && !ctrl && !alt && !meta) {
+        const dock = env.store.api
+        return { handled: !!dock && leaveFrame(dock, frame, shift) }
+      }
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code: text(params, 'code', 32, false),
+        ctrlKey: ctrl,
+        altKey: alt,
+        shiftKey: shift,
+        metaKey: meta,
+        bubbles: true,
+        cancelable: true,
+      })
+      frame.dispatchEvent(event)
+      return { handled: event.defaultPrevented }
+    },
+
+    'state.get': () => {
+      const api = panelOf(env)
+      const state = (api.getParameters() as { state?: unknown } | undefined)?.state
+      return { state: state === undefined ? null : state }
+    },
+
+    'state.set': (params) => {
+      const api = panelOf(env)
+      if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
+      if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
+      api.updateParameters({ ...(api.getParameters() ?? {}), state: params.state })
+      return {}
+    },
+  }
+}

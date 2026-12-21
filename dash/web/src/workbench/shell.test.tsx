@@ -53,6 +53,26 @@ describe('the layout bank', () => {
     expect(screen.queryByText('layout: Run')).not.toBeInTheDocument() // the bank shows it
   })
 
+  it('names the screen that is on, a screen outside the bank too', () => {
+    const m = renderShell()
+    act(() => m.store.switchLayout('settings'))
+    const bank = screen.getByRole('group', { name: 'Layout' })
+    expect(within(bank).getByRole('button', { name: 'Settings screen' })).toHaveAttribute('aria-pressed', 'true')
+    act(() => m.store.switchLayout('home'))
+    expect(within(bank).queryByRole('button', { name: 'Settings screen' })).toBeNull()
+  })
+
+  it('marks a reshaped layout Changed, and Reset puts it back', async () => {
+    const m = renderShell()
+    expect(screen.queryByText('Changed')).toBeNull()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0))) // the layout's own events pass
+    act(() => m.api.getPanel('projects')!.api.close())
+    await waitFor(() => expect(screen.getByText('Changed')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(where(m.api, 'projects')).toBe('right')
+    expect(screen.queryByText('Changed')).toBeNull()
+  })
+
   it('follows a layout switched from the keyboard', () => {
     const m = renderShell()
     act(() => m.store.run({ kind: 'layout', index: 3 }))
@@ -81,17 +101,32 @@ describe('the dock toggles', () => {
 })
 
 describe('the rail', () => {
-  it('shows which panels are in the layout, and opens and closes them', async () => {
+  it('shows a panel and never closes it: one in view carries the mark', async () => {
     const m = renderShell()
     const rail = screen.getByRole('navigation', { name: 'Panels' })
-    expect(within(rail).getByRole('button', { name: 'Runs panel' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(rail).getByRole('button', { name: 'Runs panel' })).toHaveAttribute('aria-current', 'true')
     const disk = within(rail).getByRole('button', { name: 'Disk panel' })
-    expect(disk).toHaveAttribute('aria-pressed', 'false')
+    expect(disk).not.toHaveAttribute('aria-current')
     await userEvent.click(disk)
     expect(where(m.api, 'disk')).toBe('right')
-    expect(disk).toHaveAttribute('aria-pressed', 'true')
+    expect(disk).toHaveAttribute('aria-current', 'true')
     await userEvent.click(disk)
-    expect(m.api.getPanel('disk')).toBeUndefined()
+    expect(where(m.api, 'disk')).toBe('right')
+    // Harnesses behind Disk in the right dock: a click brings it to the front, and Disk stays.
+    await userEvent.click(within(rail).getByRole('button', { name: 'Harnesses panel' }))
+    expect(m.api.getPanel('harnesses')?.api.isVisible).toBe(true)
+    expect(where(m.api, 'disk')).toBe('right')
+  })
+
+  it("shows each panel's name under its icon once the user turns the names on", () => {
+    const m = renderShell()
+    const rail = screen.getByRole('navigation', { name: 'Panels' })
+    expect(within(rail).queryByText('Worktrees')).toBeNull()
+    act(() => m.store.setRailLabels(true))
+    expect(within(rail).getByText('Worktrees')).toBeInTheDocument()
+    act(() => m.store.setRailLabels(false))
+    expect(within(rail).queryByText('Worktrees')).toBeNull()
+    expect(within(rail).getByRole('button', { name: 'Worktrees panel' })).toBeInTheDocument()
   })
 
   it('says how many things wait in Needs you', () => {
@@ -120,7 +155,7 @@ describe('names and tooltips', () => {
   it('shows the shortcut of a rail key in its tooltip', async () => {
     renderShell()
     await userEvent.hover(screen.getByRole('button', { name: 'Runs panel' }))
-    await waitFor(() => expect(tooltip()).toHaveTextContent('Runs panelCtrl Alt 2'))
+    await waitFor(() => expect(tooltip()).toHaveTextContent('Show the Runs panelCtrl Alt 2'))
   })
 })
 

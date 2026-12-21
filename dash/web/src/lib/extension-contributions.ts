@@ -1,0 +1,185 @@
+// What an extension adds to the app besides its panels (X8, Contract 1): palette commands that open one
+// of its panels or act one of its actions with fixed fields, a key for a command (never one of the
+// app's), and layouts for the layout bank, in the app's layout export format. They come and go with the
+// extension: only one that is on adds anything.
+import { useSyncExternalStore } from 'react'
+import type { SerializedDockview } from 'dockview-react'
+import { describe, takenByApp, type Chord } from '@/workbench/keys'
+import { registry, extensionPanelId } from '@/workbench/registry'
+import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
+import { methodDef } from './bridge-api'
+import type { Extension } from './extensions'
+
+export interface ExtensionCommand {
+  id: string // ext:<extension>:<command>
+  title: string
+  extension: string // its name, shown beside the title
+  extensionKey: string
+  open?: string // the panel's id in the workbench
+  act?: { action: string; fields: Record<string, string> }
+  chord?: Chord
+  keys?: string // the chord as the app writes it
+}
+
+export interface ExtensionLayout {
+  id: string // x-<extension>-<n>
+  name: string
+  extension: string
+  panels: number
+  arrangement: SerializedDockview
+}
+
+// A key an extension asks for, and why it was not given, for its Problems.
+export interface KeyProblem {
+  command: string
+  keys: string
+  problem: string
+}
+
+const MODIFIERS: Record<string, keyof Omit<Chord, 'code' | 'key'>> = {
+  ctrl: 'ctrl',
+  control: 'ctrl',
+  cmd: 'ctrl',
+  command: 'ctrl',
+  mod: 'ctrl',
+  meta: 'ctrl',
+  alt: 'alt',
+  option: 'alt',
+  opt: 'alt',
+  shift: 'shift',
+}
+
+// parseChord reads a key as a manifest writes it ("Alt+Shift+G", "Ctrl Alt 7"). It takes Alt, with
+// Shift or Ctrl: the browser and the app keep the rest, and a key without Alt would take typing.
+export function parseChord(text: string): Chord | string {
+  const parts = text
+    .split(/[+\s]+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const key = parts.pop()
+  const chord: Chord = { code: '' }
+  for (const part of parts) {
+    const modifier = MODIFIERS[part.toLowerCase()]
+    if (!modifier) return `“${part}” is not a modifier: write Ctrl, Alt or Shift`
+    chord[modifier] = true
+  }
+  if (!key) return 'it names no key'
+  if (/^[a-z]$/i.test(key)) chord.code = `Key${key.toUpperCase()}`
+  else if (/^[0-9]$/.test(key)) chord.code = `Digit${key}`
+  else return `“${key}” is not a key an extension may take: a letter or a digit`
+  if (!chord.alt || !(chord.shift || chord.ctrl)) return 'a key of an extension takes Alt, with Shift or Ctrl'
+  if (takenByApp(chord)) return `${describe(chord, false)} is the app’s own`
+  return chord
+}
+
+// actsNow says whether the app runs actions yet: act is answered once its issue is done.
+function actsNow(): boolean {
+  const act = methodDef('act')
+  return !!act && !act.later
+}
+
+// commandsOf is an extension's palette commands, with the keys it may have and the problems of the
+// ones it may not; taken holds the keys of the extensions before it.
+export function commandsOf(e: Extension, taken: Map<string, string>): { commands: ExtensionCommand[]; problems: KeyProblem[] } {
+  const commands: ExtensionCommand[] = []
+  const problems: KeyProblem[] = []
+  if (e.state !== 'on' || !e.manifest) return { commands, problems }
+  const panels = new Set((e.manifest.panels ?? []).map((p) => p.id))
+  for (const c of e.manifest.commands ?? []) {
+    const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key }
+    if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
+    else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
+    else continue
+    if (c.keys) {
+      const chord = parseChord(c.keys)
+      const name = typeof chord === 'string' ? '' : describe(chord, false)
+      if (typeof chord === 'string') problems.push({ command: c.title, keys: c.keys, problem: chord })
+      else if (taken.has(name)) problems.push({ command: c.title, keys: c.keys, problem: `${name} is ${taken.get(name)}’s already` })
+      else {
+        taken.set(name, e.name)
+        command.chord = chord
+        command.keys = describe(chord)
+      }
+    }
+    commands.push(command)
+  }
+  return { commands, problems }
+}
+
+// Layout files read, by extension key, hash and file: read again only when the extension's files change.
+const read = new Map<string, Promise<ExtensionLayout | string>>()
+
+async function readLayout(e: Extension, path: string, index: number): Promise<ExtensionLayout | string> {
+  const cacheKey = `${e.key}\n${e.hash}\n${path}`
+  let found = read.get(cacheKey)
+  if (!found) {
+    found = (async () => {
+      const response = await fetch(`${e.frame}${path}`, { headers: { Accept: 'application/json' } })
+      if (!response.ok) return `${path} did not load (${response.status})`
+      const file = readLayoutFile(await response.text())
+      if (typeof file === 'string') return `${path}: ${file}`
+      return { id: `x-${e.id}-${index + 1}`, name: file.name, extension: e.name, panels: PANELS_VERSION, arrangement: file.arrangement }
+    })().catch((error: unknown) => `${path} did not load: ${String(error)}`)
+    read.set(cacheKey, found)
+  }
+  return found
+}
+
+// layoutProblems are what went wrong reading each extension's layouts, by its key.
+const layoutProblems = new Map<string, string[]>()
+const keyProblems = new Map<string, KeyProblem[]>()
+
+export function problemsOf(key: string): { keys: KeyProblem[]; layouts: string[] } {
+  return { keys: keyProblems.get(key) ?? [], layouts: layoutProblems.get(key) ?? [] }
+}
+
+// Each sync tells the registry's listeners; seen counts them, so a render reads problemsOf again.
+let seen = 0
+const counted = () => seen
+
+// useContributionProblems is problemsOf(key), kept current.
+export function useContributionProblems(key: string): { keys: KeyProblem[]; layouts: string[] } {
+  useSyncExternalStore(subscribeCounting, counted)
+  return problemsOf(key)
+}
+
+function subscribeCounting(listener: () => void) {
+  return registry.subscribe(() => {
+    seen++
+    listener()
+  })
+}
+
+let generation = 0
+
+// syncContributions puts the commands and layouts of the extensions that are on in the registry, and
+// takes out the rest. Layout files are read in the background; a later list wins over an earlier one.
+export function syncContributions(list: readonly Extension[]) {
+  const now = ++generation
+  const taken = new Map<string, string>()
+  const on = list.filter((e) => e.state === 'on' && e.manifest && e.frame)
+  keyProblems.clear()
+  const commands: ExtensionCommand[] = []
+  for (const e of on) {
+    const got = commandsOf(e, taken)
+    commands.push(...got.commands)
+    if (got.problems.length) keyProblems.set(e.key, got.problems)
+  }
+  registry.setCommands(commands)
+  void Promise.all(
+    on.map(async (e) => {
+      const results = await Promise.all((e.manifest!.layouts ?? []).map((path, i) => readLayout(e, path, i)))
+      return { e, results }
+    }),
+  ).then((all) => {
+    if (now !== generation) return
+    layoutProblems.clear()
+    const layouts: ExtensionLayout[] = []
+    for (const { e, results } of all) {
+      const problems = results.filter((r): r is string => typeof r === 'string')
+      if (problems.length) layoutProblems.set(e.key, problems)
+      layouts.push(...results.filter((r): r is ExtensionLayout => typeof r !== 'string'))
+    }
+    registry.setLayouts(layouts)
+  })
+}

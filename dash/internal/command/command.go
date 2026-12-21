@@ -137,6 +137,8 @@ type Options struct {
 	// Library finds the projects and worktrees the library commands act on (library.go); nil: forge's
 	// data cannot be read, and those commands are refused.
 	Library Library
+	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
+	Extensions Extensions
 }
 
 // Segment is output from one stream, in order with the others.
@@ -156,6 +158,13 @@ type State struct {
 	Line string `json:"line"`
 	// Harness is the agent harness a harness command is about.
 	Harness string `json:"harness,omitempty"`
+	// Extension is the id of the extension whose action it is (extension.act), or that asked for the
+	// run control (runs.control).
+	Extension string `json:"extension,omitempty"`
+	// Trigger is the run event whose trigger asked for it ("run.ended #12"), for an extension's action.
+	Trigger string `json:"trigger,omitempty"`
+	// Tool is the extension's tool an AI called that asked for it (an extension's action), by its name.
+	Tool string `json:"tool,omitempty"`
 	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
 	// ended well.
 	Plan string `json:"plan,omitempty"`
@@ -216,13 +225,22 @@ type command struct {
 	gate    string // its dry run's key (a dry run), or the dry run it needs (a destructive command)
 	dryRun  bool
 	harness string
-	plan    string // the plan a run.* command acts on, or made
-	steps   []step // a command of several steps (a harness command); nil: argv alone
-	step    int
-	idle    bool     // it waits until nothing uses its harness
-	waits   []string // what it waits for
-	cancel  chan struct{}
-	stood   chan struct{} // closed once the waiter is done: the command ran, or ended without running
+	// An extension's action: its id, its folder ("" for an empty one, made as it starts) and environment,
+	// and whether its key is the red one.
+	tool      string // the extension's tool an AI called that asked for it
+	extension string
+	trigger   string // the run event whose trigger asked for it
+	dir       string
+	env       []string
+	danger    bool
+	cleanup   func() // removes the empty folder it ran in
+	plan      string // the plan a run.* command acts on, or made
+	steps     []step // a command of several steps (a harness command); nil: argv alone
+	step      int
+	idle      bool     // it waits until nothing uses its harness
+	waits     []string // what it waits for
+	cancel    chan struct{}
+	stood     chan struct{} // closed once the waiter is done: the command ran, or ended without running
 
 	state    string
 	exit     *int
@@ -290,6 +308,9 @@ func (r *Runner) readOnly() bool {
 // Prepare checks a request, builds its command and keeps it for Start. Nothing runs. The answer is the
 // command as the dialog shows it; its topic carries the same.
 func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
+	if extensionKind(body) {
+		return r.prepareExtension(body)
+	}
 	if kind, ok := harnessKind(body); ok {
 		return r.prepareHarness(kind, body)
 	}
@@ -301,6 +322,10 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	}
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
+	}
+	body, asker, err := r.askedBy(body)
+	if err != nil {
+		return State{}, err
 	}
 	req, spec, err := parse(body)
 	if err != nil {
@@ -338,6 +363,7 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	c := &command{
 		kind: req.Kind, run: run, task: req.Task, argv: argv, timeout: timeout,
 		line: Line(shown), input: built.input, lock: run.Dir, state: Prepared, dryRun: built.dryRun,
+		extension: asker,
 	}
 	if built.input != "" {
 		c.stdin = []byte(built.input)
@@ -491,6 +517,20 @@ func (r *Runner) launch(c *command) error {
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = r.opts.Dir
+	if c.kind == ExtensionKind {
+		env = c.env
+		cmd.Dir = c.dir
+		if cmd.Dir == "" {
+			dir, cleanup, err := emptyDir()
+			if err != nil {
+				return fmt.Errorf("no folder to run it in: %w", err)
+			}
+			cmd.Dir = dir
+			r.mu.Lock()
+			c.cleanup = cleanup
+			r.mu.Unlock()
+		}
+	}
 	cmd.Env = env
 	if c.stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.stdin)
@@ -704,6 +744,10 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		delete(r.busy, c.lock)
 		c.locked = false
 	}
+	if c.cleanup != nil {
+		c.cleanup()
+		c.cleanup = nil
+	}
 	if c.gate != "" && c.dryRun && c.state == Done {
 		r.dryRuns[c.gate] = c.ended
 	}
@@ -734,7 +778,9 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		}
 		r.opts.Log.Add(Entry{
 			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
-			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(),
+			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
+			Trigger: c.trigger,
+			Tool:    c.tool,
 		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
 	}
@@ -838,9 +884,11 @@ func (c *command) snapshot(readOnly bool) State {
 	state := State{
 		ID: c.id, Kind: c.kind, Run: c.run.Key, Task: c.task, Line: c.line, Input: c.input, Copy: c.copy,
 		State: c.state, Exit: c.exit, Dropped: c.dropped, Detail: c.detail, Prepared: c.prepared.UnixMilli(),
-		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: c.gate != "" && !c.dryRun,
+		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: (c.gate != "" && !c.dryRun) || c.danger,
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
-		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits,
+		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits, Extension: c.extension,
+		Trigger: c.trigger,
+		Tool:    c.tool,
 	}
 	for _, s := range c.steps {
 		state.Steps = append(state.Steps, s.line)

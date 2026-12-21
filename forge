@@ -222,7 +222,7 @@ case "${1:-}" in
           # Help works without the app, like every command's (tests/test_skill.py asks each one).
           printf '%s\n' 'usage: forge dash <command> [options]' '' \
             'The dashboard app: forge'"'"'s runs, terminals and harnesses in one local workbench. It is optional;' \
-            'forge works the same without it. Its commands: open [DIR], status, stop, theme; install fetches it, build builds it.' '' \
+            'forge works the same without it. Its commands: open [DIR], status, stop, theme, ext; install fetches it, build builds it.' '' \
             "It is not installed${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}: $dash_how."
           exit 0
           ;;

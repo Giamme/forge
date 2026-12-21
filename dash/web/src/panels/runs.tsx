@@ -33,6 +33,9 @@ export default function RunsPanel() {
   const older = useMemo(() => (scope === 'active' ? orderRuns(all ?? [], 'all', text, now).length - list.length : 0), [all, scope, text, now, list])
   const pick = useCallback((key: string) => selection.pickRun(key), [selection])
   const open = useCallback((key: string) => commands.openRun(key), [commands])
+  // A click shows the run: it picks it where a panel on screen follows the pick (Tasks on Run), and opens
+  // it where none does (Home), so a click is never a pick that shows nothing.
+  const click = useCallback((key: string) => (commands.showsRun() ? pick(key) : open(key)), [commands, pick, open])
 
   return (
     <div data-slot="runs-panel" className="flex h-full min-h-0 flex-col">
@@ -82,7 +85,7 @@ export default function RunsPanel() {
             </EmptyDescription>
           </Empty>
         ) : (
-          <RunListbox label="Runs" runs={list} picked={picked.run} now={now} onPick={pick} onOpen={open} />
+          <RunListbox label="Runs" runs={list} picked={picked.run} now={now} onPick={pick} onOpen={open} onClick={click} />
         )}
       </div>
     </div>

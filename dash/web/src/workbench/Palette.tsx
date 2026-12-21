@@ -23,7 +23,9 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
-import { PANELS } from './panels'
+import { registry, usePanels } from './registry'
+import { usePickedRoot } from '@/lib/extensions'
+import { runExtensionCommand } from './extension-commands'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { RAIL_PANELS, type WorkbenchStore } from './store'
 
@@ -151,11 +153,13 @@ const TASK_NOTES: Record<string, string> = {
 }
 
 function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
+  const panels = usePanels()
   const [picked, selection] = useSelection()
   const list = useRuns().value?.runs
   const projects = useProjects()[0].value?.projects
   const prefs = usePrefsStore()
   const ask = useAsk()
+  const root = usePickedRoot()
   const [, setTheme] = useTheme()
   const palettes = usePalettes()
   const { controls, again } = useControls(picked.run)
@@ -275,7 +279,25 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       act: () => store.run(command),
     })
   }
+  if (store.canUndoClose()) {
+    items.push({
+      id: 'command:undo-close',
+      group: 'Commands',
+      title: 'Reopen the panel just closed',
+      words: 'undo close',
+      icon: 'refresh',
+      act: () => store.undoClose(),
+    })
+  }
   items.push(
+    {
+      id: 'command:rail-labels',
+      group: 'Commands',
+      title: store.railLabels() ? 'Hide the names on the rail' : 'Show the names on the rail',
+      words: 'labels icons',
+      icon: 'list',
+      act: () => store.setRailLabels(!store.railLabels()),
+    },
     {
       id: 'command:reset-layout',
       group: 'Commands',
@@ -342,29 +364,44 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     })
   }
 
-  // Panels and layouts: the layouts of the bank (and the user's own), the screens, then every panel.
-  store.layouts().forEach((layout, index) =>
+  // The extensions' commands: open one of their panels, or act one of their actions (X8).
+  for (const command of registry.commands()) {
+    items.push({
+      id: command.id,
+      group: 'Commands',
+      title: command.title,
+      meta: command.extension,
+      icon: 'puzzle',
+      keys: command.keys,
+      words: 'extension',
+      act: (beside) => runExtensionCommand(store, command, { ask, project: root }, beside),
+    })
+  }
+
+  // Panels and layouts: the layouts of the bank (and the user's own), the screens, then every panel. One
+  // result per name: a layout or screen that has a panel of its name (Skills, Harnesses...) is the one
+  // result for both; Enter goes to the place, Ctrl Enter opens the panel beside.
+  const byName = new Map(panels.map((def) => [def.title.toLowerCase(), def]))
+  const merged = new Set<string>()
+  const place = (layout: { id: string; name: string }, title: string, keys?: string) => {
+    const def = byName.get(layout.name.toLowerCase())
+    if (def) merged.add(def.id)
     items.push({
       id: `layout:${layout.id}`,
       group: 'Panels and layouts',
-      title: `Switch to the ${layout.name} layout`,
-      icon: 'layout',
+      title,
+      meta: def ? 'Ctrl Enter: the panel beside' : undefined,
+      icon: def?.icon ?? 'layout',
       lamp: layout.id === store.layout ? 'route' : undefined,
-      keys: index < 9 ? shortcut({ kind: 'layout', index }) : undefined,
-      act: () => store.switchLayout(layout.id),
-    }),
-  )
-  for (const screen of store.screens()) {
-    items.push({
-      id: `layout:${screen.id}`,
-      group: 'Panels and layouts',
-      title: `Open the ${screen.name} screen`,
-      icon: 'layout',
-      lamp: screen.id === store.layout ? 'route' : undefined,
-      act: () => store.switchLayout(screen.id),
+      keys,
+      words: def ? 'panel screen layout' : undefined,
+      act: (beside) => (beside && def ? store.openPanelBeside(def.id) : store.switchLayout(layout.id)),
     })
   }
-  for (const def of PANELS) {
+  store.layouts().forEach((layout, index) => place(layout, `Switch to the ${layout.name} layout`, index < 9 ? shortcut({ kind: 'layout', index }) : undefined))
+  for (const screen of store.screens()) place(screen, `Open the ${screen.name} screen`)
+  for (const def of panels) {
+    if (merged.has(def.id)) continue
     const index = RAIL_PANELS.indexOf(def)
     const open = store.hasPanel(def.id)
     items.push({

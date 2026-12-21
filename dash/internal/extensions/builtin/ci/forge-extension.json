@@ -1,0 +1,112 @@
+{
+  "forge_dash_extension": 1,
+  "id": "ci",
+  "name": "CI",
+  "about": "The picked project's GitHub Actions workflows and runs, through the gh you signed in to: their jobs and logs, re-runs, cancels and starts, each asked first. The app holds no GitHub token.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "runs", "title": "CI runs", "summary": "The repository's workflow runs, with lamps; the picked forge run's branch.", "page": "runs.html", "icon": "play", "home": "right", "rail": true },
+    { "id": "workflows", "title": "Workflows", "summary": "The repository's workflows: start one, turn one on or off.", "page": "workflows.html", "icon": "list", "home": "right" },
+    { "id": "job", "title": "CI run", "summary": "The picked CI run: its jobs, their steps and a job's log.", "page": "job.html", "icon": "inspect", "home": "center" }
+  ],
+  "commands": [
+    { "id": "runs", "title": "Show the CI runs", "open": "runs" },
+    { "id": "workflows", "title": "Show the workflows", "open": "workflows" },
+    { "id": "job", "title": "Show the picked CI run", "open": "job" }
+  ],
+  "background": "watch.html",
+  "permissions": { "runs": "read", "programs": ["gh"], "notify": true, "terminal": true },
+  "actions": {
+    "signed-in": { "title": "See whether gh is signed in", "run": ["gh", "auth", "status"], "cwd": "none" },
+    "repo": { "title": "Read the project's repository", "run": ["gh", "repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"], "cwd": "project" },
+    "workflows": {
+      "title": "List the workflows",
+      "run": ["gh", "workflow", "list", "--all", "--limit", "100", "--json", "id,name,path,state"],
+      "cwd": "project"
+    },
+    "workflow-yaml": {
+      "title": "Read a workflow's file",
+      "run": ["gh", "workflow", "view", "{workflow}", "--yaml"],
+      "fields": { "workflow": { "pattern": "^[0-9]{1,12}$", "title": "Workflow" } },
+      "cwd": "project"
+    },
+    "runs": {
+      "title": "List the workflow runs",
+      "run": ["gh", "run", "list", "--limit", "100", "--json", "databaseId,number,displayTitle,workflowName,workflowDatabaseId,headBranch,event,status,conclusion,createdAt,startedAt,updatedAt,url,attempt"],
+      "cwd": "project"
+    },
+    "branch-runs": {
+      "title": "List a branch's workflow runs",
+      "run": ["gh", "run", "list", "--branch", "{branch}", "--limit", "50", "--json", "databaseId,number,displayTitle,workflowName,workflowDatabaseId,headBranch,event,status,conclusion,createdAt,startedAt,updatedAt,url,attempt"],
+      "fields": { "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", "title": "Branch" } },
+      "cwd": "project"
+    },
+    "run": {
+      "title": "Show a workflow run with its jobs",
+      "run": ["gh", "run", "view", "{run}", "--json", "databaseId,number,displayTitle,workflowName,headBranch,headSha,event,status,conclusion,createdAt,startedAt,updatedAt,url,attempt,jobs"],
+      "fields": { "run": { "pattern": "^[0-9]{1,15}$", "title": "Run" } },
+      "cwd": "project"
+    },
+    "run-state": {
+      "title": "Read whether a workflow run ended",
+      "run": ["gh", "run", "view", "{run}", "--json", "databaseId,displayTitle,workflowName,headBranch,status,conclusion,attempt,url"],
+      "fields": { "run": { "pattern": "^[0-9]{1,15}$", "title": "Run" } },
+      "cwd": "project"
+    },
+    "job-log": {
+      "title": "Read a job's log",
+      "run": ["gh", "run", "view", "--job", "{job}", "--log"],
+      "fields": { "job": { "pattern": "^[0-9]{1,15}$", "title": "Job" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "job-log-failed": {
+      "title": "Read the failed steps of a job's log",
+      "run": ["gh", "run", "view", "--job", "{job}", "--log-failed"],
+      "fields": { "job": { "pattern": "^[0-9]{1,15}$", "title": "Job" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "rerun-failed": {
+      "title": "Re-run a workflow run's failed jobs",
+      "run": ["gh", "run", "rerun", "{run}", "--failed"],
+      "fields": { "run": { "pattern": "^[0-9]{1,15}$", "title": "Run" } },
+      "changes": true, "cwd": "project"
+    },
+    "rerun": {
+      "title": "Re-run every job of a workflow run",
+      "run": ["gh", "run", "rerun", "{run}"],
+      "fields": { "run": { "pattern": "^[0-9]{1,15}$", "title": "Run" } },
+      "changes": true, "cwd": "project"
+    },
+    "cancel": {
+      "title": "Cancel a workflow run",
+      "run": ["gh", "run", "cancel", "{run}"],
+      "fields": { "run": { "pattern": "^[0-9]{1,15}$", "title": "Run" } },
+      "changes": true, "destructive": true, "cwd": "project"
+    },
+    "dispatch": {
+      "title": "Start a workflow",
+      "run": ["gh", "workflow", "run", "{workflow}", "--ref", "{ref}", "--json"],
+      "stdin": "inputs",
+      "fields": {
+        "workflow": { "pattern": "^[0-9]{1,12}$", "title": "Workflow" },
+        "ref": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", "title": "Branch or tag" },
+        "inputs": { "pattern": "^\\{[\\s\\S]*\\}$", "title": "Inputs, as JSON" }
+      },
+      "changes": true, "cwd": "project"
+    },
+    "enable": {
+      "title": "Turn a workflow on",
+      "run": ["gh", "workflow", "enable", "{workflow}"],
+      "fields": { "workflow": { "pattern": "^[0-9]{1,12}$", "title": "Workflow" } },
+      "changes": true, "cwd": "project"
+    },
+    "disable": {
+      "title": "Turn a workflow off",
+      "run": ["gh", "workflow", "disable", "{workflow}"],
+      "fields": { "workflow": { "pattern": "^[0-9]{1,12}$", "title": "Workflow" } },
+      "changes": true, "cwd": "project"
+    }
+  }
+}

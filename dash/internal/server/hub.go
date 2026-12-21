@@ -21,6 +21,10 @@ import (
 //	page → server  {"type":"visibility","hidden":true}          the page's tab was hidden (false: shown)
 //	server → page  {"type":"event","topic":"status","data":{...}}
 //
+// RunnerTopic is the one topic whose event differs per page: {"on":true} goes to the page that runs the
+// extensions' background pages, {"on":false} to the others. Of the pages subscribed to it, the one
+// connected first is the runner; when it leaves, the next oldest takes over and is told.
+//
 // A stream topic (PublishStream) keeps a snapshot for pages that subscribe later and sends the pages
 // already subscribed only the change: the live run data (internal/live) is sent that way.
 //
@@ -39,7 +43,12 @@ type Hub struct {
 	retained map[string]json.RawMessage
 	closed   bool
 	wg       sync.WaitGroup
+	joined   int64   // clients connected so far: each client's seq
+	runner   *client // the page that runs the background pages (RunnerTopic)
 }
+
+// RunnerTopic tells each page whether it runs the extensions' background pages: {"on": bool}.
+const RunnerTopic = "background-runner"
 
 type envelope struct {
 	Type   string          `json:"type"`
@@ -55,6 +64,7 @@ type client struct {
 	topics map[string]bool // guarded by the hub's mu
 	hidden bool            // the page's tab is hidden; guarded by the hub's mu
 	cancel context.CancelFunc
+	seq    int64 // the order it connected in
 }
 
 // NewHub returns an empty hub.
@@ -102,6 +112,27 @@ func (h *Hub) PublishStream(topic string, retained, change any) {
 			h.enqueue(c, message)
 		}
 	}
+}
+
+// SendRunner sends data on topic to the page that runs the background pages, when it is subscribed to
+// topic, and to no other page; nothing is kept for pages to come. It says whether a page got it.
+func (h *Hub) SendRunner(topic string, data any) bool {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return false
+	}
+	message, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: raw})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := h.runner
+	if c == nil || !c.topics[topic] {
+		return false
+	}
+	if _, still := h.clients[c]; !still {
+		return false
+	}
+	h.enqueue(c, message)
+	return true
 }
 
 // Forget drops a topic's retained event: the next page to subscribe waits for a fresh one.
@@ -173,6 +204,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close(websocket.StatusGoingAway, "the app is stopping")
 		return
 	}
+	h.joined++
+	c.seq = h.joined
 	h.clients[c] = struct{}{}
 	h.wg.Add(1)
 	if h.Hello != nil {
@@ -184,6 +217,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		h.mu.Lock()
 		delete(h.clients, c)
+		h.elect()
 		onVisibility := h.OnVisibility
 		h.mu.Unlock()
 		cancel()
@@ -222,6 +256,12 @@ func (h *Hub) read(ctx context.Context, c *client) {
 				}
 				c.topics[topic] = true
 				subscribed = append(subscribed, topic)
+				if topic == RunnerTopic {
+					if !h.elect() {
+						h.tellRunner(c, c == h.runner)
+					}
+					continue
+				}
 				if raw, ok := h.retained[topic]; ok {
 					event, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: raw})
 					h.enqueue(c, event)
@@ -230,6 +270,9 @@ func (h *Hub) read(ctx context.Context, c *client) {
 		case "unsubscribe":
 			for _, topic := range message.Topics {
 				delete(c.topics, topic)
+				if topic == RunnerTopic {
+					h.elect()
+				}
 			}
 		case "visibility":
 			if message.Hidden != nil && c.hidden != *message.Hidden {
@@ -320,4 +363,39 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// elect names the runner of the background pages: the oldest page subscribed to RunnerTopic. When it
+// changes, the page that stops (if it is still there) and the page that starts are told; elect says
+// whether it changed. Called with mu held.
+func (h *Hub) elect() bool {
+	var next *client
+	for c := range h.clients {
+		if c.topics[RunnerTopic] && (next == nil || c.seq < next.seq) {
+			next = c
+		}
+	}
+	if next == h.runner {
+		return false
+	}
+	if old := h.runner; old != nil {
+		if _, still := h.clients[old]; still && old.topics[RunnerTopic] {
+			h.tellRunner(old, false)
+		}
+	}
+	h.runner = next
+	if next != nil {
+		h.tellRunner(next, true)
+	}
+	return true
+}
+
+// tellRunner sends c its role. Called with mu held.
+func (h *Hub) tellRunner(c *client, on bool) {
+	data := json.RawMessage(`{"on":false}`)
+	if on {
+		data = json.RawMessage(`{"on":true}`)
+	}
+	message, _ := json.Marshal(envelope{Type: "event", Topic: RunnerTopic, Data: data})
+	h.enqueue(c, message)
 }

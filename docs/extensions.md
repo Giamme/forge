@@ -1,0 +1,405 @@
+# Extensions of the dashboard app
+
+The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, which read
+forge's runs, run the commands they declare, and tell the bell when something happens. Three come
+built in (GitHub, CI and a design board); you can make your own in a few minutes, or have your AI
+make one.
+
+An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
+no package to install and no server to run.
+
+- [What an extension may do](#what-an-extension-may-do)
+- [The built-in extensions](#the-built-in-extensions)
+- [Make one](#make-one)
+- [Install and update](#install-and-update)
+- [Actions, network, files and secrets](#actions-network-files-and-secrets)
+- [Run events, controls and triggers](#run-events-controls-and-triggers)
+- [Tools for your AI](#tools-for-your-ai)
+- [The kit](#the-kit)
+- [Design boards](#design-boards)
+- [Commands](#commands)
+- [Reference](#reference)
+
+## What an extension may do
+
+Every extension is off until you accept its card in the app's **Extensions** panel. The card says, in
+plain words, what it reads, each program it runs (with the full path your `PATH` gives it), each host
+it reaches, each folder of the project it reads or writes, and each of its actions as the exact
+command line. Accepting the card is the only way to turn an extension on: no command, and no
+extension, can do it for you.
+
+These hold for every extension, built in or not:
+
+- **It never gets the app's token.** Its panels run in sandboxed frames, served from an address that
+  opens only that extension's own files. They talk to the app through one message channel, and the
+  app's server checks every call against the manifest and what you accepted.
+- **Anything that changes something asks first**, showing the exact command, in the same dialog as
+  the app's own commands. It lands in the command log with the extension's name.
+- **Read-only mode refuses every change.**
+- **A change to what it asks for turns it off.** When an update, or your own edit, asks for a new
+  permission, program, host, folder or action, the extension stays off until you accept a card that
+  shows only the difference.
+- **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
+  project is picked, never turned on: cloning a repository never runs its code.
+
+## The built-in extensions
+
+| Extension | What it shows | What it runs |
+|---|---|---|
+| **GitHub** | The picked project's pull requests, issues and milestones, a detail panel with checks, the conversation and the changes; the picked forge run's pull request, the runs on a milestone's branches; Start a run from an issue | `gh`, which you are already signed in to. Merge, comment, close and open a pull request ask first. It offers a pull request when a run on a branch finishes (in the bell) |
+| **CI** | Workflow runs with their lamps, a run's jobs, steps and logs, the workflows with their state; a failed job becomes the goal of a new run | `gh`. Re-run, cancel, start with inputs, turn a workflow on or off ask first. A watched run tells the bell when it ends |
+| **Design board** | The project's design boards (`design/boards/`): frames on a canvas you pan and zoom, a prototype mode that follows their links, notes you pin for an AI | Nothing: it reads and writes the board's files |
+
+The app holds no GitHub token anywhere: both GitHub extensions go through `gh`.
+
+## Make one
+
+```bash
+forge dash ext new my-panel        # a starter: a manifest, a panel that lists the runs, one action that reads
+forge dash ext dev my-panel        # load it in the running app; its panels reload on every save
+forge dash ext check my-panel      # what is wrong, each problem with the field and how to fix it
+```
+
+`dev` keeps the folder loaded until you stop it. The app shows the extension's card once; accept it
+and its panels are in the palette and the rail. Each save reloads them. A change to what it asks for
+shows the card again.
+
+### With your AI
+
+In the Extensions panel, **New extension…** asks for a name and a sentence of what it should do, and
+which of your AI CLIs builds it. The app writes the starter and the `forge-extension` skill into a new
+folder, loads it, and opens a terminal with that CLI there, the description typed in for you to send.
+When the panel meets a problem, **Send to the AI** types it into that session, again for you to send.
+For an AI elsewhere, the app copies the prompt instead.
+
+`forge dash ext schema` prints the manifest's schema, the bridge's methods and the kit's elements as
+one JSON text, which is what an AI reads. `forge dash ext check --live` also loads each panel in the
+running app and reports what its pages met, so an AI can check its own work.
+
+## Install and update
+
+```bash
+forge dash ext add ./my-panel                      # a folder: copied into the extensions folder
+forge dash ext add owner/repo@v1.2.0               # a repository, at the commit the ref names now
+forge dash ext add owner/repo --path extensions/x  # a folder inside a repository
+forge dash ext add tagger                          # an extension of the index
+forge dash ext index                               # what the index has
+forge dash ext update                              # bring each one to its ref's newest commit
+```
+
+An install never turns anything on: the extension waits for its card. One from a repository is
+pinned to the commit its ref named at the install; `ext update` (or **Look for an update** in its
+panel) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
+asks for more is off until you accept the difference. One from the index follows the commit the
+index pins, never a newer one upstream.
+
+The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
+The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
+served to its pages.
+
+**The index** is a section of [Giamme/forge-skills](https://github.com/Giamme/forge-skills)
+(`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
+Extensions panel lists it under **From the index…**, with what each extension asks for. To list
+yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
+
+The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
+prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
+on one whose card you have not accepted.
+
+## Actions, network, files and secrets
+
+An extension runs no program of its own choosing. It declares **actions**, each a command line with
+fields:
+
+```json
+"permissions": { "programs": ["git"] },
+"actions": {
+  "branches": { "title": "Read the project's branches", "run": ["git", "branch", "--list", "{pattern}"],
+                "fields": { "pattern": { "pattern": "^[a-z0-9/*-]{1,40}$" } }, "cwd": "project" },
+  "tag": { "title": "Tag a commit", "run": ["git", "tag", "{name}", "{commit}"], "changes": true }
+}
+```
+
+- The program is a bare name listed in `permissions.programs`. Shells and interpreters (`sh`, `bash`,
+  `cmd`, `powershell`, `python`, `node` and the like), `env`, `xargs`, `sudo` and `ssh` are refused.
+- A field fills a whole argument, matches its pattern (by default letters, digits and `._/@:+=,-`),
+  and may not start with `-`. Arguments go to the program as a list: there is no shell.
+- An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
+  `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
+  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `NO_COLOR=1`,
+  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's.
+
+**Network.** `net.fetch` reaches only the hosts in `permissions.hosts`, over https on the default
+port, never a loopback, private or link-local address, and follows a redirect only to a listed host.
+A request that is not a GET or HEAD asks first.
+
+**Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
+listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
+out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own.
+
+**Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
+only you can read, filled into the header the manifest names on requests to its hosts, and never
+handed to the extension's pages.
+
+## Run events, controls and triggers
+
+- **Events.** With `"runs": true`, a page hears forge's run events as they happen
+  (`forge.on('run.ended', fn)`): a plan to approve, a task's status, a task that needs you, a failed
+  verification, a review's verdict, a run that ended. `runs.events` catches up on what it missed.
+- **Controls.** `"runs": "control"` with a `controls` list (`control.answer`, `control.retry` and the
+  like) lets an extension ask for forge's own control commands; each opens the confirm dialog with the
+  exact `forge` line.
+- **Triggers.** A manifest's `on` runs an action when an event happens, with no panel open. A read
+  runs at once. A change only puts a note in the bell, which opens the confirm dialog. In the
+  Extensions panel, a changing trigger has a **Run without asking** switch per project, off until you
+  turn it on, and off again when its command line changes. At most 10 firings an hour per extension;
+  an event older than 10 minutes is listed as missed.
+
+## Tools for your AI
+
+An extension may offer some of its actions to the AI in a harness session, as tools:
+
+```json
+"tools": {
+  "tag": { "action": "tag", "description": "Tag a commit with a version.",
+           "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash" } }
+}
+```
+
+```bash
+claude mcp add forge-dash -- forge dash mcp     # once: the harness starts it in the project it works in
+forge dash ext tools                            # what the extensions that are on offer here
+forge dash ext call tagger__tag name=v1.2.0 commit=4f2a9c1
+```
+
+`forge dash mcp` is an MCP server on the standard input and output (protocol 2026-07-28, and the
+versions before it). It holds nothing itself: each call goes to the running app, which checks it
+against the manifest and the card you accepted, as it checks a panel's call. A tool is named
+`<extension id>__<tool>`; its description tells the AI the exact command line it runs.
+
+- A tool that reads runs at once, and is in the command log with its name.
+- A tool that changes something opens the confirm dialog in the app, with its exact line and "Your AI
+  asks", and the call waits for your answer. Nothing runs until you confirm; the AI is told when you
+  decline. Read-only mode refuses it before anything is shown. With no window of the app open, the
+  AI is told to ask you to open one.
+- What an extension offers AIs is on its card: a new tool turns it off until you accept the card again.
+
+## The kit
+
+Every page can load the app's kit from `~kit/`:
+
+```html
+<link rel="stylesheet" href="./~kit/forge-kit.css">
+<script type="module">
+  import { forge } from './~kit/forge-kit.js'
+  const { runs } = await forge.runs.list()
+</script>
+```
+
+It brings the theme's tokens (the page follows the app's theme, light and dark), a client for every
+bridge method, and elements that look like the app's own: `fd-lamp`, `fd-button`, `fd-list`,
+`fd-table`, `fd-log`, `fd-diff`, `fd-markdown`, `fd-empty` and the rest (`forge dash ext schema` lists
+them). Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab
+goes through a panel's page where the panel shows: from its tab into its first control, and on past its
+last one to the rest of the app.
+
+## Design boards
+
+A design board is a folder of plain HTML frames with a `board.json`, in the project
+(`design/boards/<board>/`), that an AI draws and you comment on:
+
+```bash
+forge dash board new checkout        # board.json, one frame, tokens.css, comments.json
+forge dash board check design/boards/checkout
+forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
+```
+
+The Design board extension shows the frames on a canvas, follows their links in prototype mode, and
+keeps the notes you pin in `comments.json` for the AI. **Start a run from this board…** fills Start a
+run with the board's frames, tokens and open notes. The `forge-design-board` skill tells an AI the
+whole loop: draw, check, take a picture, read the notes, mark them done.
+
+A board's frames load nothing from the network and reach neither the board, the app nor each other.
+One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host of a
+link to an outside page that a frame's user clicks, before the app blocks the navigation itself;
+nothing is sent over it.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `forge dash ext new NAME [--in DIR]` | Writes a starter extension |
+| `forge dash ext check PATH… [--live]` | The check, with each problem's field and fix (exit 5 on problems) |
+| `forge dash ext dev PATH` | Loads a folder in the running app and reloads it on every save |
+| `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
+| `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
+| `forge dash ext index [--refresh]` | Lists the index |
+| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project |
+| `forge dash ext call TOOL [FIELD=VALUE…]` | Calls a tool through the running app; a change waits for your confirm (exit 4 when declined or refused) |
+| `forge dash mcp [--project DIR]` | The tools as an MCP server, for a harness |
+| `forge dash ext schema` | The schema, the bridge's methods and the kit's elements, as JSON |
+| `forge dash board new\|check\|shot\|schema` | Design boards |
+
+Every command takes `--json`.
+
+## Reference
+
+<!-- reference: written from dash/internal/extensions/schema.json and api.json; UPDATE_DOCS=1 go test ./internal/extensions rewrites it -->
+
+### The manifest's fields
+
+Every field of `forge-extension.json`. A field not listed here is a problem, not a warning. `[]` is each item of a list, `{name}` each entry of an object.
+
+| Field | Type | Needed | Rule | What it is |
+|---|---|---|---|---|
+| `forge_dash_extension` | constant | yes | `1` | The contract's version. |
+| `id` | string | yes | `^[a-z][a-z0-9-]{1,31}$` | Unique among installed extensions. Panel ids become ext.&lt;id>.&lt;panel>. |
+| `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
+| `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |
+| `version` | string |  | `^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$` |  |
+| `panels` | list |  | at most 32 |  |
+| `panels[]` | object |  |  |  |
+| `panels[].home` | one of the values |  | `left`, `right`, `bottom`, `center` | Where it opens when the layout has no place for it. |
+| `panels[].icon` | string |  | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
+| `panels[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
+| `panels[].min_height` | integer |  | from 0; up to 600 |  |
+| `panels[].page` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | An HTML file inside the folder. |
+| `panels[].rail` | boolean |  |  | Listed on the rail. |
+| `panels[].summary` | string |  | at most 200 characters | What it shows, for its empty state and the layouts menu. |
+| `panels[].title` | string | yes | not empty; at most 40 characters |  |
+| `commands` | list |  | at most 64 |  |
+| `commands[]` | object |  |  |  |
+| `commands[].act` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension to act, with fixed fields. |
+| `commands[].fields` | object |  | at most 16 |  |
+| `commands[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
+| `commands[].keys` | string |  | at most 32 characters | A key chord; it never overrides an app shortcut. |
+| `commands[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel of this extension to open. |
+| `commands[].title` | string | yes | not empty; at most 80 characters |  |
+| `layouts` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`; at most 16 | Files in the app's layout export format (forge_dash_layout: 1). |
+| `background` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | One hidden page, for watching and notifications. |
+| `settings` | object |  | at most 32 | A flat form the app draws in Settings. |
+| `settings.{name}` | object |  |  |  |
+| `settings.{name}.default` | string or number or boolean |  |  |  |
+| `settings.{name}.help` | string |  | at most 200 characters |  |
+| `settings.{name}.max` | number |  |  |  |
+| `settings.{name}.min` | number |  |  |  |
+| `settings.{name}.options` | list of string |  | at most 32 |  |
+| `settings.{name}.title` | string | yes | not empty; at most 80 characters |  |
+| `settings.{name}.type` | one of the values | yes | `text`, `number`, `choice`, `switch` |  |
+| `permissions` | object |  |  | Everything not listed is refused. |
+| `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
+| `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
+| `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
+| `permissions.notify` | boolean |  |  |  |
+| `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
+| `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
+| `permissions.terminal` | boolean |  |  |  |
+| `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
+| `actions.{name}` | object |  |  |  |
+| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
+| `actions.{name}.cwd` | one of the values |  | `project`, `none` |  |
+| `actions.{name}.destructive` | boolean |  |  |  |
+| `actions.{name}.fields` | object |  | at most 16 |  |
+| `actions.{name}.fields.{name}` | object |  |  |  |
+| `actions.{name}.fields.{name}.pattern` | string |  | at most 256 characters |  |
+| `actions.{name}.fields.{name}.title` | string |  | at most 80 characters |  |
+| `actions.{name}.run` | list of string | yes | at most 64 | run[0] is a bare program name listed in permissions.programs; {name} is filled from a field. |
+| `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
+| `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
+| `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
+| `secrets` | object |  | at most 8 | Named secrets: the header each fills and the hosts it may go to. A secret never reaches a frame. |
+| `secrets.{name}` | object |  |  |  |
+| `secrets.{name}.header` | string | yes | `^[A-Za-z][A-Za-z0-9-]{0,63}$` |  |
+| `secrets.{name}.hosts` | list of string | yes | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 8 |  |
+| `secrets.{name}.prefix` | string |  | at most 32 characters | Text before the secret in the header, such as 'Bearer '. |
+| `secrets.{name}.title` | string | yes | not empty; at most 80 characters |  |
+| `on` | list |  | at most 16 | Triggers: what to do when a run event happens. The app fires them with no frame open; an action that changes something only offers itself in the bell. |
+| `on[]` | object |  |  |  |
+| `on[].act` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
+| `on[].event` | one of the values | yes | `plan.ready`, `task.status`, `task.needs_you`, `task.failed`, `run.verification`, `run.review`, `run.ended` |  |
+| `on[].fields` | object |  | at most 16 | The action's fields: literals, or {event.&lt;name>} from the event. |
+| `on[].title` | string | yes | not empty; at most 80 characters | What the bell says when it offers the action. |
+| `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
+| `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
+| `tools` | object |  | at most 16 | Tools an AI may call from a harness session (forge dash mcp, forge dash ext call). Each runs one of the extension's actions under the same permissions; one that changes something asks the user first, in the app. |
+| `tools.{name}` | object |  |  |  |
+| `tools.{name}.action` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
+| `tools.{name}.description` | string | yes | not empty; at most 1024 characters | What it does and when to use it, for the AI. |
+| `tools.{name}.fields` | object |  | at most 16 | What each of the action's fields means, for the AI. |
+| `tools.{name}.title` | string |  | not empty; at most 80 characters | Its name for people, as the app shows it. |
+
+### The bridge's methods
+
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before.
+
+| Method | Permission | Answered by | What it does |
+|---|---|---|---|
+| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
+| `runs.get` | runs | the page | One run with its tasks: {run} |
+| `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
+| `project.get` | runs | the page | The picked project: id, name, root |
+| `selection.get` | runs | the page | The picked run and task |
+| `selection.pick` | runs | the page | Picks a run, and a task in it: {run, task} |
+| `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
+| `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
+| `ui.open` | none | the page | Opens one of its own panels, or an app panel, by id: {panel} |
+| `ui.toast` | none | the page | A toast: {title, description, lamp} |
+| `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
+| `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta} |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
+| `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
+| `ui.copy` | none, after a click | the page | Copies text: {text} |
+| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
+| `state.get` | none | the page | This panel's own small state, kept with the layout |
+| `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
+| `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |
+| `store.set` | none | the app's server | Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed |
+| `store.remove` | none | the app's server | Removes a stored value: {key, scope} |
+| `store.keys` | none | the app's server | The stored keys: {scope, prefix} |
+| `settings.get` | none | the app's server | The extension's settings, as the user set them or by default |
+| `act` | programs | the app's server | Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled |
+| `net.fetch` | hosts | the app's server | A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64} |
+| `secrets.status` | hosts | the app's server | Which of its secrets the user typed in: answers {set: [names]} |
+| `secrets.ask` | hosts, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame |
+| `files.read` | folders | the app's server | Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
+| `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode |
+| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder} |
+| `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
+
+### The bridge's events
+
+| Event | Permission | What it carries |
+|---|---|---|
+| `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
+| `visible.changed` | none | The panel was shown or hidden: {visible} |
+| `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
+| `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
+| `project.changed` | runs | The picked project |
+| `selection.changed` | runs | The picked run and task |
+| `settings.changed` | none | The settings, after the user changed them |
+| `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
+| `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
+| `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
+| `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
+| `task.needs_you` | runs | A task asks a question, needs a decision or waits on a person: data {run, project, task, which} |
+| `task.failed` | runs | A task failed; forge may still retry it: data {run, project, task, status} |
+| `run.verification` | runs | A run's verification failed: data {run, project, goal} |
+| `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
+| `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch} |
+
+### Errors and limits
+
+A refused call answers a JSON-RPC error whose `data.kind` is one of: `busy` (-32007), `cancelled` (-32004), `invalid` (-32602), `permission` (-32003), `timeout` (-32006), `too_large` (-32005), `unavailable` (-32601).
+
+| Limit | Value |
+|---|---|
+| calls | 8 calls at once per extension |
+| message | 1 MB |
+| state | 64 KB |
+| storage | 5 MB |
+
+<!-- end of the written reference -->

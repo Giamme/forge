@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, KEY_GROUPS, KEYMAP, match, sameCommand, words, type Command } from './keys'
+import { chordFor, describe as describeChord, heldByDialog, KEY_GROUPS, KEYMAP, match, sameCommand, words, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement) {
   const event = new KeyboardEvent('keydown', {
@@ -140,5 +140,21 @@ describe('the interface size keys', () => {
     expect(press('NumpadSubtract')).toEqual({ kind: 'zoom', by: -1 })
     expect(press('Minus')).toEqual({ kind: 'zoom', by: -1 })
     expect(press('Digit0')).toEqual({ kind: 'zoom', by: 0 })
+  })
+})
+
+describe('keys in a dialog', () => {
+  it('stay in a dialog, but not in a floating panel, which dockview marks as one', () => {
+    document.body.innerHTML = `
+      <div role="dialog"><button id="in-dialog"></button></div>
+      <div role="alertdialog"><button id="in-alert"></button></div>
+      <div class="dv-resize-container" role="dialog" aria-modal="false"><div id="floating-tab" class="dv-tab"></div></div>
+      <button id="outside"></button>`
+    expect(heldByDialog(document.getElementById('in-dialog'))).toBe(true)
+    expect(heldByDialog(document.getElementById('in-alert'))).toBe(true)
+    expect(heldByDialog(document.getElementById('floating-tab'))).toBe(false)
+    expect(heldByDialog(document.getElementById('outside'))).toBe(false)
+    expect(heldByDialog(window)).toBe(false)
+    document.body.innerHTML = ''
   })
 })

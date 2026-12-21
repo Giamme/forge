@@ -29,6 +29,41 @@ import (
 // Topic is the hub topic of the list.
 const Topic = "notifications"
 
+// EventsTopic is the hub topic of the run events (Contract 5 of the extensions plan): its snapshot
+// is {last}, the newest event's number; a change is {last, events}, the events that are new.
+const EventsTopic = "run-events"
+
+// The run events. One stream feeds the bell and the extensions: each note about a run comes with its
+// event, whatever the user's switches say, and the stream has task.status besides.
+const (
+	EventPlanReady    = "plan.ready"       // run, goal, project, tasks
+	EventTaskStatus   = "task.status"      // run, task, status, before
+	EventNeedsYou     = "task.needs_you"   // run, task, which: question, decision or person
+	EventTaskFailed   = "task.failed"      // run, task, status
+	EventVerification = "run.verification" // run, goal
+	EventReview       = "run.review"       // run, verdict: PASS or FAIL
+	EventRunEnded     = "run.ended"        // run, goal, outcome: finished, failed or stopped; branch
+)
+
+// EventNames are the run events, in the order the plan lists them.
+var EventNames = []string{EventPlanReady, EventTaskStatus, EventNeedsYou, EventTaskFailed, EventVerification, EventReview, EventRunEnded}
+
+// Event is one run event. Its number only grows, also across restarts: it is kept in the file.
+type Event struct {
+	Seq  int64          `json:"seq"`
+	Name string         `json:"event"`
+	At   int64          `json:"at"` // when it happened, epoch milliseconds, as the note's at
+	Data map[string]any `json:"data"`
+}
+
+// Events is an answer of Events: those after a number, and the newest number. Gap says some that
+// came after it are no longer kept.
+type Events struct {
+	Events []Event `json:"events"`
+	Last   int64   `json:"last"`
+	Gap    bool    `json:"gap,omitempty"`
+}
+
 // The kinds of notification. Each has a switch, the setting notifications.<kind>.
 const (
 	NeedsYou      = "needs-you"      // a task asks a question, needs a decision, or waits on a person
@@ -39,6 +74,7 @@ const (
 	TaskFailed    = "task-failed"    // a task failed: off until the user turns it on, forge often retries
 	HarnessUpdate = "harness-update" // a newer version of a harness is out
 	DataDown      = "data-down"      // the data server stopped and did not come back at once
+	Extension     = "extension"      // an extension's own notification (ui.notify)
 )
 
 // Kinds are the kinds in the order Settings lists them, each with whether it is on by default.
@@ -47,7 +83,7 @@ var Kinds = []struct {
 	Default bool
 }{
 	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true},
-	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true},
+	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true},
 }
 
 // SettingPrefix is the settings' prefix: notifications.<kind> is true or false.
@@ -58,6 +94,10 @@ const Version = 1
 
 const (
 	MaxNotes = 200
+	// MaxEvents: the run events kept, for a page that catches up (runs.events).
+	MaxEvents = 1000
+	// EventsPage: the most events one answer of Events gives.
+	EventsPage = 200
 	// Fresh: a note about something older than this goes to the list with no toast and no system
 	// notification (what ended while the app was closed, say).
 	Fresh = 10 * time.Minute
@@ -82,7 +122,12 @@ type Note struct {
 	Run     string `json:"run,omitempty"`
 	Task    string `json:"task,omitempty"`
 	Harness string `json:"harness,omitempty"`
-	Read    bool   `json:"read"`
+	// Extension: the id of the extension whose note it is (kind extension).
+	Extension string `json:"extension,omitempty"`
+	// Offer: an extension's action that a run event's trigger offers (manifest on), which the bell's
+	// note lets the user review in the confirm dialog. Nothing ran.
+	Offer *Offer `json:"offer,omitempty"`
+	Read  bool   `json:"read"`
 	// Waiting: a needs-you note whose task still waits; it turns false once the task moves on.
 	Waiting bool `json:"waiting,omitempty"`
 }
@@ -120,6 +165,8 @@ type Options struct {
 	// Publish sends the list: retained for pages that subscribe from now on, change to those
 	// subscribed already (hub.PublishStream).
 	Publish func(retained, change any)
+	// PublishEvents sends the run events the same way, on EventsTopic.
+	PublishEvents func(retained, change any)
 	// Setting is the user's setting, when there is one (prefs: a JSON true or false).
 	Setting func(key string) (value, ok bool)
 	Now     func() time.Time
@@ -143,7 +190,12 @@ type file struct {
 	Seq     int64              `json:"seq"`
 	Runs    map[string]runMemo `json:"runs"`
 	Harness map[string]string  `json:"harness"` // harness → the newest version already told
-	Notes   []Note             `json:"notes"`
+	// Told: the extensions' keys already told (extension id, a slash, the key), oldest first.
+	Told  []string `json:"told,omitempty"`
+	Notes []Note   `json:"notes"`
+	// The run events kept, oldest first, and the newest event's number.
+	EventSeq int64   `json:"event_seq,omitempty"`
+	Events   []Event `json:"events,omitempty"`
 }
 
 // ErrNewer: the file was written by a later forge-dash; it is read and never written over.
@@ -172,6 +224,9 @@ func Open(opts Options) (*Center, string) {
 	}
 	if opts.Publish == nil {
 		opts.Publish = func(any, any) {}
+	}
+	if opts.PublishEvents == nil {
+		opts.PublishEvents = func(any, any) {}
 	}
 	if opts.Setting == nil {
 		opts.Setting = func(string) (bool, bool) { return false, false }
@@ -252,8 +307,57 @@ func (c *Center) list(fresh []string) List {
 func (c *Center) Publish() {
 	c.mu.Lock()
 	list := c.list(nil)
+	last := c.state.EventSeq
 	c.mu.Unlock()
 	c.opts.Publish(list, list)
+	c.opts.PublishEvents(Events{Events: []Event{}, Last: last}, Events{Events: []Event{}, Last: last})
+}
+
+// Events are the run events after the number after, limit at most (EventsPage when 0 or more), and the
+// newest number. 0 is the start of the stream.
+func (c *Center) Events(after int64, limit int) Events {
+	if limit <= 0 || limit > EventsPage {
+		limit = EventsPage
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := Events{Events: []Event{}, Last: c.state.EventSeq}
+	kept := c.state.Events
+	if after < 0 {
+		after = 0
+	}
+	if len(kept) > 0 && after < kept[0].Seq-1 {
+		out.Gap = true
+	} else if len(kept) == 0 && after < c.state.EventSeq {
+		out.Gap = true
+	}
+	for _, e := range kept {
+		if e.Seq <= after {
+			continue
+		}
+		if len(out.Events) == limit {
+			break
+		}
+		out.Events = append(out.Events, e)
+	}
+	return out
+}
+
+// record numbers new events and keeps them. Called with mu held.
+func (c *Center) record(events []Event) []Event {
+	now := c.opts.Now().UnixMilli()
+	for i := range events {
+		c.state.EventSeq++
+		events[i].Seq = c.state.EventSeq
+		if events[i].At <= 0 || events[i].At > now {
+			events[i].At = now
+		}
+	}
+	c.state.Events = append(c.state.Events, events...)
+	if extra := len(c.state.Events) - MaxEvents; extra > 0 {
+		c.state.Events = append([]Event(nil), c.state.Events[extra:]...)
+	}
+	return events
 }
 
 // changed saves the file and sends the list, with the notes worth telling at once. Called with mu held.
@@ -414,6 +518,7 @@ type summary struct {
 	Verification string         `json:"verification_status"`
 	FinalReview  string         `json:"final_review"`
 	Approval     string         `json:"approval"`
+	RepoBranch   string         `json:"repo_branch"`
 	Tasks        []struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -498,6 +603,7 @@ func (c *Center) look(ctx context.Context, body []byte) {
 	now := c.opts.Now()
 	today := now.Unix() / 86400
 	var notes []Note
+	var events []Event
 	var answered [][2]string // run, task: a needs-you note's task moved on
 	memos := map[string]runMemo{}
 	c.mu.Lock()
@@ -521,11 +627,14 @@ func (c *Center) look(ctx context.Context, body []byte) {
 			// A run seen for the first time is only where its story starts, unless it is a new plan.
 			if run.Approval == "waiting" && now.Sub(runTime(run, now)) <= NewPlan {
 				notes = append(notes, planNote(run, now))
+				events = append(events, planEvent(run, now))
 			}
 		} else {
 			var told []Note
-			told, answered = c.compare(ctx, run, before, &after, now, answered)
+			var happened []Event
+			told, happened, answered = c.compare(ctx, run, before, &after, now, answered)
 			notes = append(notes, told...)
+			events = append(events, happened...)
 		}
 		if !reflect.DeepEqual(before, after) {
 			memos[run.Key] = after
@@ -551,19 +660,32 @@ func (c *Center) look(ctx context.Context, body []byte) {
 			}
 		}
 	}
-	if len(notes) == 0 && !dirty {
+	if len(notes) == 0 && len(events) == 0 && !dirty {
 		return
 	}
+	events = c.record(events)
 	fresh := c.add(notes)
 	c.changed(fresh)
+	if len(events) > 0 {
+		last := c.state.EventSeq
+		c.opts.PublishEvents(Events{Events: []Event{}, Last: last}, Events{Events: events, Last: last})
+	}
 }
 
 // compare tells what changed in a run the center knew. after may keep its state as before: a run that
 // stopped working while its scheduler still runs is only between tasks, and is looked at again.
 func (c *Center) compare(ctx context.Context, run summary, before runMemo, after *runMemo, now time.Time,
-	answered [][2]string) ([]Note, [][2]string) {
+	answered [][2]string) ([]Note, []Event, [][2]string) {
 	var notes []Note
+	var events []Event
 	at := runTime(run, now).UnixMilli()
+	happened := func(name string, data map[string]any) {
+		data["run"] = run.Key
+		if run.RepoRoot != "" {
+			data["project"] = run.RepoRoot
+		}
+		events = append(events, Event{Name: name, At: at, Data: data})
+	}
 	var read *detail
 	tried := false
 	readOnce := func() *detail { // one read of the run's detail at most, and only when a note needs it
@@ -587,22 +709,26 @@ func (c *Center) compare(ctx context.Context, run summary, before runMemo, after
 		if waitingStatus[was] && !waitingStatus[task.Status] {
 			answered = append(answered, [2]string{run.Key, task.ID})
 		}
+		happened(EventTaskStatus, map[string]any{"task": task.ID, "status": task.Status, "before": was})
 		switch {
-		case waitingStatus[task.Status] && c.On(NeedsYou):
+		case waitingStatus[task.Status]:
 			var d *detail
-			if task.Status != "EXTERNAL" {
-				d = readOnce() // the question's words
+			if task.Status != "EXTERNAL" && c.On(NeedsYou) {
+				d = readOnce() // the question's words, for the note alone
 			}
 			notes = append(notes, needsNote(run, task.ID, task.Title, task.Status, d, at))
-		case failingStatus[task.Status] && c.On(TaskFailed):
+			happened(EventNeedsYou, map[string]any{"task": task.ID, "which": needsWhich[task.Status]})
+		case failingStatus[task.Status]:
 			notes = append(notes, Note{Kind: TaskFailed, Title: task.ID + " " + failedWords(task.Status),
 				Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
+			happened(EventTaskFailed, map[string]any{"task": task.ID, "status": task.Status})
 		}
 	}
 
 	if after.Verification == "FAIL" && before.Verification != "FAIL" {
 		notes = append(notes, Note{Kind: Verification, Title: "Verification failed: " + goalOf(run), Meta: repoName(run),
 			Lamp: "red", At: at, Run: run.Key})
+		happened(EventVerification, map[string]any{"goal": goalOf(run)})
 	}
 	if (after.Review == "PASS" || after.Review == "FAIL") && before.Review != after.Review {
 		word, lamp := "passed", "green"
@@ -611,14 +737,25 @@ func (c *Center) compare(ctx context.Context, run summary, before runMemo, after
 		}
 		notes = append(notes, Note{Kind: Review, Title: "Final review " + word + ": " + goalOf(run), Meta: repoName(run),
 			Lamp: lamp, At: at, Run: run.Key})
+		happened(EventReview, map[string]any{"verdict": after.Review})
 	}
 	if after.Approval == "waiting" && before.Approval != "waiting" {
 		notes = append(notes, planNote(run, now))
+		plan := planEvent(run, now)
+		happened(plan.Name, plan.Data)
+	}
+	ended := func(state string) {
+		notes = append(notes, endNote(run, state, at))
+		data := map[string]any{"goal": goalOf(run), "outcome": state}
+		if run.RepoBranch != "" {
+			data["branch"] = run.RepoBranch
+		}
+		happened(EventRunEnded, data)
 	}
 
 	switch is := after.State; {
 	case is == "finished" && before.State != "finished":
-		notes = append(notes, endNote(run, is, at))
+		ended(is)
 	case (is == "failed" || is == "stopped") && endsFrom[before.State]:
 		// Nothing works now, but the scheduler may only be between tasks: told once it has gone.
 		c.mu.Lock()
@@ -639,9 +776,21 @@ func (c *Center) compare(ctx context.Context, run summary, before runMemo, after
 		c.mu.Lock()
 		delete(c.checked, run.Key)
 		c.mu.Unlock()
-		notes = append(notes, endNote(run, is, at))
+		ended(is)
 	}
-	return notes, answered
+	return notes, events, answered
+}
+
+// needsWhich is what a waiting task waits for, as task.needs_you says it.
+var needsWhich = map[string]string{"NEEDS_INPUT": "question", "NEEDS_DECISION": "decision", "EXTERNAL": "person"}
+
+// planEvent is plan.ready for a run: its goal, project and number of tasks.
+func planEvent(run summary, now time.Time) Event {
+	data := map[string]any{"run": run.Key, "goal": goalOf(run), "tasks": max(run.TaskCount, len(run.Tasks))}
+	if run.RepoRoot != "" {
+		data["project"] = run.RepoRoot
+	}
+	return Event{Name: EventPlanReady, At: runTime(run, now).UnixMilli(), Data: data}
 }
 
 // detail reads a run's detail, or nil when it cannot.
@@ -868,6 +1017,63 @@ func (c *Center) Updates(ready []Update) {
 		return
 	}
 	c.changed(c.add(notes))
+}
+
+// MaxTold is how many extension keys the center remembers; the oldest are forgotten first.
+const MaxTold = 2000
+
+// ExtensionNote tells an extension's note once per key: false when that key was told before.
+func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.tell(id + "/" + key) {
+		return false
+	}
+	if meta == "" {
+		meta = name
+	} else {
+		meta = name + " · " + meta
+	}
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id}}))
+	return true
+}
+
+// Offer is an extension's action a trigger offers: the request of kind extension.act the confirm dialog
+// takes, and the line it would run.
+type Offer struct {
+	Key     string         `json:"key"` // the extension's key
+	Project string         `json:"project,omitempty"`
+	Action  string         `json:"action"`
+	Fields  map[string]any `json:"fields"`
+	Line    string         `json:"line"`
+	Trigger string         `json:"trigger"` // the run event: "run.ended #12"
+}
+
+// ExtensionOffer tells once per key that an extension's trigger offers an action: false when that key
+// was told before.
+func (c *Center) ExtensionOffer(id, name, key, title string, offer Offer) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.tell(id + "/" + key) {
+		return false
+	}
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: name + " · " + offer.Trigger + " · " + offer.Line,
+		Lamp: "hollow-amber", Extension: id, Offer: &offer}}))
+	return true
+}
+
+// tell records a key as told: false when it was told before. Called with mu held.
+func (c *Center) tell(told string) bool {
+	for _, t := range c.state.Told {
+		if t == told {
+			return false
+		}
+	}
+	c.state.Told = append(c.state.Told, told)
+	if len(c.state.Told) > MaxTold {
+		c.state.Told = c.state.Told[len(c.state.Told)-MaxTold:]
+	}
+	return true
 }
 
 // DataServer follows the data server's state (dataserver.Status.State): a stop from up that lasts

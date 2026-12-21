@@ -154,3 +154,14 @@
 [data-slot='panel-actions'] {
   transition: opacity 120ms;
 }
+
+/* Panels drawn over their group (renderer 'always': an extension's frame, which would reload if its
+   element moved) are placed by dockview from getBoundingClientRect, which measures the zoomed page
+   (#root's zoom, the interface size) while the box it writes is zoomed again. The box undoes the
+   zoom, so it lands where measured; the panel's body inside takes it back. */
+.dv-render-overlay {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+.dv-render-overlay > * {
+  zoom: var(--fd-zoom, 0.9);
+}

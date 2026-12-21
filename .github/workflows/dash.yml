@@ -69,6 +69,19 @@ jobs:
       - name: End-to-end pass
         working-directory: dash/web
         run: npm run e2e
+      - name: Extensions' end-to-end pass (a hostile extension, the starter, GitHub, CI, the design board, keyboard)
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
+        run: npm run e2e:extensions
+      - name: Keep the extensions' pass's pictures of its failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ext-failures-${{ runner.os }}
+          path: ${{ runner.temp }}/ext-failures
+          retention-days: 7
+          if-no-files-found: ignore
       - name: What the app's window needs (GTK 4, WebKitGTK 6.0) and a desktop to show it on
         timeout-minutes: 8
         run: |
@@ -126,6 +139,19 @@ jobs:
         env:
           FORGE_DASH_E2E_THEMES: dark
         run: npm run e2e
+      - name: Extensions' end-to-end pass (a hostile extension, the starter, GitHub, CI, the design board, keyboard)
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
+        run: npm run e2e:extensions
+      - name: Keep the extensions' pass's pictures of its failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ext-failures-${{ runner.os }}
+          path: ${{ runner.temp }}/ext-failures
+          retention-days: 7
+          if-no-files-found: ignore
       - name: The app's window
         run: dash/window/smoke.sh "$RUNNER_TEMP/window"
       - name: Keep the window's screenshot and log

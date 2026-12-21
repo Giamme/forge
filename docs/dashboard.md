@@ -153,8 +153,16 @@ workbench's place, says where it looked, and gives the commands that fix it.
 ## The workbench
 
 The header holds the layout bank, the command field (Ctrl K), **New run**, the dock switches, the
-layouts menu, the bell and the settings. The rail on the left opens and closes any panel of the
-current layout, and the status bar says whether the app and forge's data are live.
+layouts menu, the bell and the settings. The bank names the screen that is on, a screen such as
+Settings or Review too, and a layout you reshaped shows **Changed** with **Reset** beside it (Reset can
+be undone from its notice). The rail on the left shows any
+panel of the current layout: where it is, or where it was when it closed there. It never closes or
+moves one. Closing a panel offers **Undo**, and the palette's **Reopen the panel just closed** does
+the same. The status bar says whether the app and forge's data are live.
+
+A click on a run in Runs shows it: on a layout where a panel follows the picked run (Tasks on Run) it
+picks it there, and on Home, where none does, it opens the run. A panel that waits for a pick (a run,
+a task) lists what there is to pick, in place.
 
 Panels sit in the centre grid and in the left, right and bottom docks. Drag a panel's tab to move it,
 to split a group, or out of the grid to float it; a panel's menu lists the tabs of its group (when
@@ -172,7 +180,8 @@ The layouts menu holds them, then the screens (New run, Chat, Review, Projects, 
 Housekeeping and Settings), then your own: **Save** keeps the current arrangement, **Save as new**
 makes a layout of your own, and **Reset**, **Rename** and **Delete** do what they say. A layout
 exports to a file and imports from one. **One layout per project** opens a run in the layout you last
-used for its repository, and **Lock panels in place** stops a drag, a resize or a float.
+used for its repository, **Lock panels in place** (off unless you turn it on) stops a drag, a resize
+or a float, and **Names on the rail** (off unless you turn it on) puts each panel's name under its icon.
 
 Every docking action has a key. Alt+Shift is the app's own modifier (Option+Shift on a Mac), so the
 browser keeps its own keys:
@@ -183,7 +192,7 @@ browser keeps its own keys:
 | ? | every key, outside a text field |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Alt Shift 1..9 | switch to a layout |
-| Ctrl Alt 1..9, 0 | show or hide a rail panel |
+| Ctrl Alt 1..9, 0 | show a rail panel |
 | Alt Shift L / J / R | show or hide the left, bottom or right dock |
 | Alt Shift ← → ↑ ↓ | focus the next panel that way; with Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
@@ -285,6 +294,13 @@ changed.
 | **Agents** | named agents, their editor, and a check of each |
 | **Housekeeping** | worktrees, each with the safe next step, and where the disk space goes |
 | **Settings** | the app's settings, and forge's own configuration (`forge config`) |
+
+## Extensions
+
+Panels of your own beside the app's: GitHub, CI and a design board come built in, and
+`forge dash ext new` (or **New extension…** in the Extensions panel, with your AI) starts one. Each is
+off until you accept its card, never gets the app's token, and asks before any change with the exact
+command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
 
 ## Notifications
 

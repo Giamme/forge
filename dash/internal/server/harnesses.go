@@ -74,6 +74,8 @@ func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
 		Model string `json:"model"` // a registry alias; empty: the harness's own default
 		Cols  int    `json:"cols"`
 		Rows  int    `json:"rows"`
+		// Typed is a first message typed into the session once it started, for the user to send.
+		Typed string `json:"typed"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err == nil && len(body) > 0 {
@@ -93,5 +95,5 @@ func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": "the terminal did not open", "detail": err.Error()})
 		return
 	}
-	s.open(w, term.OpenRequest{Command: argv, Dir: req.Dir, Title: title, Cols: req.Cols, Rows: req.Rows})
+	s.open(w, term.OpenRequest{Command: argv, Dir: req.Dir, Title: title, Cols: req.Cols, Rows: req.Rows, Prompt: req.Typed})
 }

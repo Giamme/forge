@@ -6,18 +6,25 @@ import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { PanelFrame } from './PanelFrame'
+import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
 import { Placeholder } from './Placeholder'
+import { EXTENSION_COMPONENT } from './registry'
+import { listenForTab } from './frame-tab'
 
-// The dock's component table: one component per panel id. A panel's code loads when it first opens.
-const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = Object.fromEntries(
-  PANELS.map((def) => {
-    const Lazy = def.load ? lazy(def.load) : null
-    const Body = ({ api }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} /> : <Placeholder def={def} />)
-    Body.displayName = `Panel(${def.id})`
-    return [def.id, Body]
-  }),
-)
+// The dock's component table: one component per panel of the app's own, and one that draws every
+// extension's panel (it finds the panel in the registry by id). A panel's code loads when it first opens.
+const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = {
+  ...Object.fromEntries(
+    PANELS.map((def) => {
+      const Lazy = def.load ? lazy(def.load) : null
+      const Body = ({ api }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} /> : <Placeholder def={def} />)
+      Body.displayName = `Panel(${def.id})`
+      return [def.id, Body]
+    }),
+  ),
+  [EXTENSION_COMPONENT]: ExtensionPanel,
+}
 
 const THEME: DockviewTheme = {
   name: 'forge',
@@ -86,6 +93,8 @@ export function Workbench() {
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
   // the store saves the layout while it can still be read and never uses a disposed dock.
   useLayoutEffect(() => () => store.detach(), [store])
+  // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
+  useEffect(() => listenForTab(document, () => store.api), [store])
   return (
     <div className="h-full w-full" onClickCapture={keepDocksOpen}>
       <DockviewReact

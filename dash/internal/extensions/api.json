@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "methods": [
+    {
+      "name": "hello",
+      "permission": "",
+      "answers": "page",
+      "about": "The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted"
+    },
+    {
+      "name": "runs.list",
+      "permission": "runs",
+      "answers": "page",
+      "about": "Forge's runs, as the app's own panels read them"
+    },
+    {
+      "name": "runs.get",
+      "permission": "runs",
+      "answers": "page",
+      "about": "One run with its tasks: {run}"
+    },
+    {
+      "name": "runs.follow",
+      "permission": "runs",
+      "answers": "page",
+      "events": [
+        "runs.changed"
+      ],
+      "about": "runs.changed for the list, or for one run with {run}; {on: false} stops it"
+    },
+    {
+      "name": "project.get",
+      "permission": "runs",
+      "answers": "page",
+      "events": [
+        "project.changed"
+      ],
+      "about": "The picked project: id, name, root"
+    },
+    {
+      "name": "selection.get",
+      "permission": "runs",
+      "answers": "page",
+      "events": [
+        "selection.changed"
+      ],
+      "about": "The picked run and task"
+    },
+    {
+      "name": "selection.pick",
+      "permission": "runs",
+      "answers": "page",
+      "about": "Picks a run, and a task in it: {run, task}"
+    },
+    {
+      "name": "runs.events",
+      "permission": "runs",
+      "answers": "broker",
+      "about": "The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open"
+    },
+    {
+      "name": "runs.control",
+      "permission": "control",
+      "answers": "broker",
+      "long": true,
+      "about": "Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled"
+    },
+    {
+      "name": "ui.open",
+      "permission": "",
+      "answers": "page",
+      "about": "Opens one of its own panels, or an app panel, by id: {panel}"
+    },
+    {
+      "name": "ui.toast",
+      "permission": "",
+      "answers": "page",
+      "about": "A toast: {title, description, lamp}"
+    },
+    {
+      "name": "ui.status",
+      "permission": "",
+      "answers": "page",
+      "about": "The extension's status bar item: {text, lamp}; an empty text takes it away"
+    },
+    {
+      "name": "ui.notify",
+      "permission": "notify",
+      "answers": "broker",
+      "about": "A notification in the bell, told once per key: {key, title, meta}"
+    },
+    {
+      "name": "ui.start_run",
+      "permission": "",
+      "answers": "page",
+      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it"
+    },
+    {
+      "name": "ui.open_url",
+      "permission": "",
+      "answers": "page",
+      "click": true,
+      "about": "Opens an http or https address in the browser: {url}"
+    },
+    {
+      "name": "ui.copy",
+      "permission": "",
+      "answers": "page",
+      "click": true,
+      "about": "Copies text: {text}"
+    },
+    {
+      "name": "ui.key",
+      "permission": "",
+      "answers": "page",
+      "about": "Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app"
+    },
+    {
+      "name": "state.get",
+      "permission": "",
+      "answers": "page",
+      "about": "This panel's own small state, kept with the layout"
+    },
+    {
+      "name": "state.set",
+      "permission": "",
+      "answers": "page",
+      "about": "Keeps this panel's state: {state}, 64 KB at most"
+    },
+    {
+      "name": "store.get",
+      "permission": "",
+      "answers": "broker",
+      "about": "A stored value: {key, scope}; scope global (the default) or project"
+    },
+    {
+      "name": "store.set",
+      "permission": "",
+      "answers": "broker",
+      "about": "Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed"
+    },
+    {
+      "name": "store.remove",
+      "permission": "",
+      "answers": "broker",
+      "about": "Removes a stored value: {key, scope}"
+    },
+    {
+      "name": "store.keys",
+      "permission": "",
+      "answers": "broker",
+      "about": "The stored keys: {scope, prefix}"
+    },
+    {
+      "name": "settings.get",
+      "permission": "",
+      "answers": "broker",
+      "events": [
+        "settings.changed"
+      ],
+      "about": "The extension's settings, as the user set them or by default"
+    },
+    {
+      "name": "act",
+      "permission": "programs",
+      "answers": "broker",
+      "long": true,
+      "about": "Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled"
+    },
+    {
+      "name": "net.fetch",
+      "permission": "hosts",
+      "answers": "broker",
+      "long": true,
+      "about": "A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}"
+    },
+    {
+      "name": "secrets.status",
+      "permission": "hosts",
+      "answers": "broker",
+      "about": "Which of its secrets the user typed in: answers {set: [names]}"
+    },
+    {
+      "name": "secrets.ask",
+      "permission": "hosts",
+      "answers": "page",
+      "click": true,
+      "about": "Opens the app’s dialog where the user types a secret in: {name}; answers {set}"
+    },
+    {
+      "name": "files.list",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame"
+    },
+    {
+      "name": "files.read",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most"
+    },
+    {
+      "name": "files.write",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode"
+    },
+    {
+      "name": "files.watch",
+      "permission": "folders",
+      "answers": "broker",
+      "events": [
+        "files.changed"
+      ],
+      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}"
+    },
+    {
+      "name": "terminal.open",
+      "permission": "terminal",
+      "answers": "page",
+      "click": true,
+      "about": "Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}"
+    }
+  ],
+  "events": [
+    {
+      "name": "theme.changed",
+      "permission": "",
+      "about": "The theme again, after the user changed it or the system went dark or light"
+    },
+    {
+      "name": "visible.changed",
+      "permission": "",
+      "about": "The panel was shown or hidden: {visible}"
+    },
+    {
+      "name": "focus.entered",
+      "permission": "",
+      "about": "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control"
+    },
+    {
+      "name": "runs.changed",
+      "permission": "runs",
+      "about": "The run list, or the run followed: {runs} or {run, detail}"
+    },
+    {
+      "name": "project.changed",
+      "permission": "runs",
+      "about": "The picked project"
+    },
+    {
+      "name": "selection.changed",
+      "permission": "runs",
+      "about": "The picked run and task"
+    },
+    {
+      "name": "settings.changed",
+      "permission": "",
+      "about": "The settings, after the user changed them"
+    },
+    {
+      "name": "store.changed",
+      "permission": "",
+      "about": "Another frame of the same extension stored or removed a value: {key, scope}"
+    },
+    {
+      "name": "files.changed",
+      "permission": "folders",
+      "about": "Files of a watched folder came, changed or went: {folder, paths}"
+    },
+    {
+      "name": "plan.ready",
+      "permission": "runs",
+      "about": "A plan waits for its approval: data {run, goal, project, tasks}"
+    },
+    {
+      "name": "task.status",
+      "permission": "runs",
+      "about": "A task's status changed: data {run, project, task, status, before}"
+    },
+    {
+      "name": "task.needs_you",
+      "permission": "runs",
+      "about": "A task asks a question, needs a decision or waits on a person: data {run, project, task, which}"
+    },
+    {
+      "name": "task.failed",
+      "permission": "runs",
+      "about": "A task failed; forge may still retry it: data {run, project, task, status}"
+    },
+    {
+      "name": "run.verification",
+      "permission": "runs",
+      "about": "A run's verification failed: data {run, project, goal}"
+    },
+    {
+      "name": "run.review",
+      "permission": "runs",
+      "about": "A final review gave its verdict: data {run, project, verdict}"
+    },
+    {
+      "name": "run.ended",
+      "permission": "runs",
+      "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}"
+    }
+  ],
+  "errors": {
+    "invalid": -32602,
+    "unavailable": -32601,
+    "permission": -32003,
+    "cancelled": -32004,
+    "too_large": -32005,
+    "timeout": -32006,
+    "busy": -32007
+  },
+  "limits": {
+    "calls": 8,
+    "message": 1048576,
+    "storage": 5242880,
+    "state": 65536
+  }
+}

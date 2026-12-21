@@ -72,7 +72,7 @@ export function useStream<T>(topic: string | null, shape: Shape<T>): Live<T> {
 }
 
 // The run keys the app follows (internal/live): forge's registry keys.
-const RUN_KEY = /^[A-Za-z0-9_-]{1,64}$/
+export const RUN_KEY = /^[A-Za-z0-9_-]{1,64}$/
 const NOT_A_RUN: Live<never> = Object.freeze({ loading: false, error: 'not found' })
 
 // useRuns is forge's run list, live.

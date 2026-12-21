@@ -1,0 +1,160 @@
+{
+  "forge_dash_extension": 1,
+  "id": "github",
+  "name": "GitHub",
+  "about": "Pull requests, issues and milestones of the picked project's GitHub repository, through the gh you signed in to: the app holds no GitHub token.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "prs", "title": "Pull requests", "summary": "The repository's pull requests, with their checks.", "page": "prs.html", "icon": "pull-request", "home": "right", "rail": true },
+    { "id": "issues", "title": "Issues", "summary": "The repository's issues; a new one.", "page": "issues.html", "icon": "list", "home": "right" },
+    { "id": "milestones", "title": "Milestones", "summary": "The repository's milestones and how far each is.", "page": "milestones.html", "icon": "target", "home": "right" },
+    { "id": "detail", "title": "GitHub detail", "summary": "The pull request, issue or milestone picked in the other panels.", "page": "detail.html", "icon": "inspect", "home": "center" }
+  ],
+  "commands": [
+    { "id": "prs", "title": "Show the pull requests", "open": "prs" },
+    { "id": "issues", "title": "Show the issues", "open": "issues" },
+    { "id": "milestones", "title": "Show the milestones", "open": "milestones" }
+  ],
+  "permissions": { "runs": "read", "programs": ["gh"], "terminal": true },
+  "actions": {
+    "signed-in": { "title": "See whether gh is signed in", "run": ["gh", "auth", "status"], "cwd": "none" },
+    "repo": { "title": "Read the project's repository", "run": ["gh", "repo", "view", "--json", "nameWithOwner,url,description,defaultBranchRef,viewerPermission"], "cwd": "project" },
+    "prs": {
+      "title": "List pull requests",
+      "run": ["gh", "pr", "list", "--state", "{state}", "--limit", "100", "--json", "number,title,author,headRefName,isDraft,state,updatedAt,reviewDecision,statusCheckRollup,labels,milestone,url"],
+      "fields": { "state": { "pattern": "^(open|closed|merged|all)$" } },
+      "cwd": "project"
+    },
+    "pr": {
+      "title": "Show a pull request",
+      "run": ["gh", "pr", "view", "{number}", "--json", "number,title,body,author,state,isDraft,headRefName,baseRefName,mergeable,reviewDecision,reviewRequests,reviews,comments,statusCheckRollup,labels,assignees,milestone,url,additions,deletions,changedFiles"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
+      "cwd": "project"
+    },
+    "branch-prs": {
+      "title": "Find a branch's pull request",
+      "run": ["gh", "pr", "list", "--head", "{branch}", "--state", "all", "--limit", "5", "--json", "number,title,state,isDraft,headRefName,url"],
+      "fields": { "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$" } },
+      "cwd": "project"
+    },
+    "pr-diff": { "title": "Show a pull request's changes", "run": ["gh", "pr", "diff", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "cwd": "project" },
+    "issues": {
+      "title": "List issues",
+      "run": ["gh", "issue", "list", "--state", "{state}", "--limit", "100", "--json", "number,title,author,state,labels,milestone,assignees,updatedAt,url"],
+      "fields": { "state": { "pattern": "^(open|closed|all)$" } },
+      "cwd": "project"
+    },
+    "milestone-issues": {
+      "title": "List a milestone's issues",
+      "run": ["gh", "issue", "list", "--milestone", "{milestone}", "--state", "all", "--limit", "200", "--json", "number,title,state,assignees,url"],
+      "fields": { "milestone": { "pattern": "^[^\\n\\r]{1,100}$" } },
+      "cwd": "project"
+    },
+    "issue": {
+      "title": "Show an issue",
+      "run": ["gh", "issue", "view", "{number}", "--json", "number,title,body,author,state,labels,assignees,milestone,comments,url"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
+      "cwd": "project"
+    },
+    "milestones": {
+      "title": "List milestones",
+      "run": ["gh", "api", "repos/{repo}/milestones?state=all&per_page=100"],
+      "fields": { "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" } },
+      "cwd": "project"
+    },
+    "labels": { "title": "List labels", "run": ["gh", "label", "list", "--limit", "200", "--json", "name,color,description"], "cwd": "project" },
+
+    "pr-merge": {
+      "title": "Merge the pull request",
+      "run": ["gh", "pr", "merge", "{number}", "--{how}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" } },
+      "changes": true, "cwd": "project", "timeout": 120
+    },
+    "pr-create": {
+      "title": "Open a pull request from a run's branch",
+      "run": ["gh", "pr", "create", "--head", "{branch}", "--title", "{title}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", "title": "Branch" },
+        "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
+      },
+      "changes": true, "cwd": "project"
+    },
+    "pr-ready": { "title": "Mark the pull request ready for review", "run": ["gh", "pr", "ready", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
+    "pr-close": { "title": "Close the pull request", "run": ["gh", "pr", "close", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
+    "pr-reopen": { "title": "Reopen the pull request", "run": ["gh", "pr", "reopen", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
+    "pr-comment": {
+      "title": "Comment on the pull request",
+      "run": ["gh", "pr", "comment", "{number}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" } },
+      "changes": true, "cwd": "project"
+    },
+    "pr-review": {
+      "title": "Ask for a review",
+      "run": ["gh", "pr", "edit", "{number}", "--add-reviewer", "{who}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(/[A-Za-z0-9._-]{1,100})?$", "title": "Reviewer" } },
+      "changes": true, "cwd": "project"
+    },
+    "pr-label": {
+      "title": "Add a label to the pull request",
+      "run": ["gh", "pr", "edit", "{number}", "--add-label", "{label}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "label": { "pattern": "^[^,\\n\\r]{1,50}$", "title": "Label" } },
+      "changes": true, "cwd": "project"
+    },
+    "pr-assign": {
+      "title": "Assign the pull request",
+      "run": ["gh", "pr", "edit", "{number}", "--add-assignee", "{who}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^(@me|[A-Za-z0-9][A-Za-z0-9-]{0,38})$", "title": "Assignee" } },
+      "changes": true, "cwd": "project"
+    },
+    "pr-milestone": {
+      "title": "Set the pull request's milestone",
+      "run": ["gh", "pr", "edit", "{number}", "--milestone", "{milestone}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "milestone": { "pattern": "^[^\\n\\r]{1,100}$", "title": "Milestone" } },
+      "changes": true, "cwd": "project"
+    },
+    "issue-create": {
+      "title": "Open a new issue",
+      "run": ["gh", "issue", "create", "--title", "{title}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": { "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" }, "body": { "pattern": "^[\\s\\S]*$", "title": "Description" } },
+      "changes": true, "cwd": "project"
+    },
+    "issue-close": { "title": "Close the issue", "run": ["gh", "issue", "close", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
+    "issue-reopen": { "title": "Reopen the issue", "run": ["gh", "issue", "reopen", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
+    "issue-comment": {
+      "title": "Comment on the issue",
+      "run": ["gh", "issue", "comment", "{number}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" } },
+      "changes": true, "cwd": "project"
+    },
+    "issue-label": {
+      "title": "Add a label to the issue",
+      "run": ["gh", "issue", "edit", "{number}", "--add-label", "{label}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "label": { "pattern": "^[^,\\n\\r]{1,50}$", "title": "Label" } },
+      "changes": true, "cwd": "project"
+    },
+    "issue-assign": {
+      "title": "Assign the issue",
+      "run": ["gh", "issue", "edit", "{number}", "--add-assignee", "{who}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^(@me|[A-Za-z0-9][A-Za-z0-9-]{0,38})$", "title": "Assignee" } },
+      "changes": true, "cwd": "project"
+    },
+    "issue-milestone": {
+      "title": "Set the issue's milestone",
+      "run": ["gh", "issue", "edit", "{number}", "--milestone", "{milestone}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "milestone": { "pattern": "^[^\\n\\r]{1,100}$", "title": "Milestone" } },
+      "changes": true, "cwd": "project"
+    }
+  },
+  "on": [
+    {
+      "event": "run.ended", "when": { "outcome": "finished" }, "act": "pr-create",
+      "fields": { "branch": "{event.branch}", "title": "{event.goal}", "body": "Opened from the forge dashboard after run {event.run} finished." },
+      "title": "Open a pull request for the run's branch"
+    }
+  ]
+}

@@ -5,7 +5,8 @@ import type { DockviewPanelApi } from 'dockview-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
-import { useCommands, useSelection } from './context'
+import { useSelection } from './context'
+import { PickRun } from './PickInPlace'
 import type { PanelDef, PanelProps } from './panels'
 
 export function PanelFrame({ def, Body, api }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi }) {
@@ -39,31 +40,19 @@ function useLeastHeight(def: PanelDef, api: DockviewPanelApi | undefined) {
   }, [api, def.minHeight])
 }
 
-// RunGate shows its panel once a run is picked, and says why not otherwise.
+// RunGate shows its panel once a run is picked; until then it offers the latest runs to pick, in place.
 function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
-  const [picked, selection] = useSelection()
+  const [picked] = useSelection()
   const run = useRun(picked.run)
-  const commands = useCommands()
   if (!picked.run || run.error === 'not found') {
     return (
       <div data-slot="run-gate" className="h-full overflow-auto">
         <Empty>
           <EmptyTitle>{picked.run ? 'This run is gone' : 'No run picked'}</EmptyTitle>
-          <EmptyDescription>
-            {picked.run
-              ? 'forge no longer lists the run this panel showed: it was deleted, or its folder moved.'
-              : `Pick a run in Runs or Every run, and ${def.title} shows it here.`}
-          </EmptyDescription>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (picked.run) selection.pickRun(null)
-              commands.openPanel('runs')
-            }}
-          >
-            Open Runs
-          </Button>
+          {picked.run && (
+            <EmptyDescription>forge no longer lists the run this panel showed: it was deleted, or its folder moved.</EmptyDescription>
+          )}
+          <PickRun what={def.title} />
         </Empty>
       </div>
     )
@@ -76,7 +65,7 @@ interface BoundaryState {
 }
 
 // PanelBoundary keeps a panel that fails to the panel: it says what happened and can start again.
-class PanelBoundary extends Component<{ def: PanelDef; children: ReactNode }, BoundaryState> {
+export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNode }, BoundaryState> {
   override state: BoundaryState = { error: null }
 
   static getDerivedStateFromError(error: unknown): BoundaryState {

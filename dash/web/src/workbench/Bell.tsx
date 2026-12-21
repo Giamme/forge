@@ -10,8 +10,12 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useAsk, type AskFunction } from '@/lib/ask'
 import { inDesktop } from '@/lib/desktop'
+import { askAction } from '@/lib/extension-act'
+import { listedExtension } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
+import { isExtensionPanel, registry } from './registry'
 import {
   askForSystem,
   clearNotes,
@@ -47,6 +51,7 @@ const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 export function Bell() {
   const list = useNotifications()
   const store = useWorkbench()
+  const ask = useAsk()
   const now = useNow(30_000)
   const [open, setOpen] = useState(false)
   const [show, setShow] = useState<Show>('all')
@@ -57,7 +62,7 @@ export function Bell() {
   const needsYou = notes.filter(waitsOnYou)
   const shown = show === 'all' ? notes : needsYou
 
-  useAnnounce(store)
+  useAnnounce(store, ask)
   useTitleCount(unread)
 
   const readAll = () => void markRead('all').catch(() => {}) // the next list says it again
@@ -72,7 +77,7 @@ export function Bell() {
   }
   const pick = (note: Note) => {
     setOpen(false)
-    openNote(store, note)
+    openNote(store, note, ask)
   }
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
 
@@ -183,6 +188,7 @@ function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: nu
           {fresh && <span className="sr-only">Unread: </span>}
           <span className={cn('block font-semibold', fresh ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
           {meta && <span className="block truncate mono-meta text-muted-foreground">{meta}</span>}
+          {note.offer && <span className="block text-[12px] text-route">Review the command…</span>}
         </span>
         <span className="shrink-0 mono-meta text-muted-foreground">{since(note.at, now)}</span>
       </button>
@@ -191,8 +197,8 @@ function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: nu
 }
 
 // openNote shows what a note is about: the task that waits (in Needs you), the run, its plan, the
-// harness. Opening it reads it.
-function openNote(store: WorkbenchStore, note: Note) {
+// harness; an extension's offer opens the confirm dialog with its command. Opening it reads it.
+function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
   if (!note.read) void markRead([note.id]).catch(() => {})
   const run = note.run
   switch (note.kind) {
@@ -204,6 +210,16 @@ function openNote(store: WorkbenchStore, note: Note) {
       return
     case 'data-down':
       return
+    case 'extension': {
+      if (note.offer) {
+        reviewOffer(ask, note, note.offer)
+        return
+      }
+      // An extension's note opens its first panel, while it is on.
+      const panel = registry.panels().find((p) => isExtensionPanel(p) && p.extension === note.extension)
+      if (panel) store.openPanel(panel.id)
+      return
+    }
   }
   if (!run) return
   if (note.kind === 'review') {
@@ -217,9 +233,25 @@ function openNote(store: WorkbenchStore, note: Note) {
   if (note.kind === 'verification') store.openPanel('verification')
 }
 
+// reviewOffer asks the user for an action a run event's trigger offered (Contract 5): the confirm
+// dialog shows the line the broker prepares again now, and the log keeps the event it came from.
+function reviewOffer(ask: AskFunction, note: Note, offer: NonNullable<Note['offer']>) {
+  const e = listedExtension(offer.key)
+  askAction(ask, {
+    key: offer.key,
+    extension: e?.name ?? note.meta?.split(' · ')[0] ?? 'An extension',
+    name: offer.action,
+    action: e?.manifest?.actions?.[offer.action] ?? { title: note.title, run: [] },
+    project: offer.project ?? '',
+    fields: offer.fields,
+    trigger: offer.trigger,
+    onEnd: () => {},
+  })
+}
+
 // useAnnounce tells each fresh note once: a toast while the page is in front, a system notification
 // while it is not (when the user chose them and the browser allows them).
-function useAnnounce(store: WorkbenchStore) {
+function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
   const socket = useSocket()
   const prefs = usePrefsStore()
   useEffect(
@@ -231,7 +263,7 @@ function useAnnounce(store: WorkbenchStore) {
         for (const note of fresh) told.add(note.id)
         const inFront = document.visibilityState === 'visible' && document.hasFocus()
         if (!inFront && prefs.get(SYSTEM_KEY) === true && systemPermission() === 'granted') {
-          for (const note of fresh) system(store, note)
+          for (const note of fresh) system(store, note, ask)
         }
         if (document.visibilityState === 'visible') {
           for (const note of fresh.slice(0, MOST_TOASTS)) {
@@ -239,23 +271,23 @@ function useAnnounce(store: WorkbenchStore) {
               title: note.title,
               description: note.meta,
               data: { lamp: lampOf(note) },
-              actionProps: note.kind === 'data-down' ? undefined : { children: 'Show', onClick: () => openNote(store, note) },
+              actionProps: note.kind === 'data-down' ? undefined : { children: note.offer ? 'Review' : 'Show', onClick: () => openNote(store, note, ask) },
             })
           }
           const more = fresh.length - MOST_TOASTS
           if (more > 0) toast.add({ title: `${more} more in the bell`, data: { lamp: 'off' } })
         }
       }),
-    [socket, prefs, store],
+    [socket, prefs, store, ask],
   )
 }
 
-function system(store: WorkbenchStore, note: Note) {
+function system(store: WorkbenchStore, note: Note, ask: AskFunction) {
   try {
     const shown = new Notification(note.title, { body: note.meta ?? '', tag: note.id, icon: '/favicon.svg' })
     shown.onclick = () => {
       window.focus()
-      openNote(store, note)
+      openNote(store, note, ask)
       shown.close()
     }
   } catch {

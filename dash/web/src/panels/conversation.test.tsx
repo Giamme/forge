@@ -112,9 +112,11 @@ const rows = () => within(events()).getAllByRole('listitem', { hidden: true })
 const visible = () => rows().filter((row) => !row.hidden)
 
 describe('Conversation', () => {
-  it('asks for a task to be picked', async () => {
+  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
     await panel(null)
-    expect(await screen.findByText(/Pick a task in Tasks or on the Run map/)).toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
+    await userEvent.click(within(list).getByText('tests'))
+    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
   })
 
   it("shows each thing the step at work said and did, its thinking folded, its edits' files", async () => {

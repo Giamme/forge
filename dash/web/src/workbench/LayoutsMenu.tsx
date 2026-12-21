@@ -24,7 +24,7 @@ import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
-import { PANELS } from './panels'
+import { registry, usePanels } from './registry'
 import { fileName, NAME_MAX, skippedWords } from './saved-layouts'
 import type { LayoutEntry, WorkbenchStore } from './store'
 
@@ -34,13 +34,15 @@ type Naming = { kind: 'new' } | { kind: 'rename'; id: string; name: string }
 
 export function LayoutsMenu() {
   const store = useWorkbench()
+  const panels = usePanels()
   const [open, setOpen] = useState(false)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const bank = store.layouts()
-  const builtIn = bank.filter((l) => !l.user)
+  const builtIn = bank.filter((l) => !l.user && !l.extension)
   const yours = bank.filter((l) => l.user)
+  const extensions = bank.filter((l) => l.extension)
   const current = store.layout
   const own = store.saved.get(current)
   const readOnly = store.saved.readOnly
@@ -97,13 +99,20 @@ export function LayoutsMenu() {
               <p className="m-0 px-3 pb-1.5 text-[12px] text-muted-foreground">None yet. Save as new keeps this arrangement as one of yours.</p>
             )}
           </Section>
+          {extensions.length > 0 && (
+            <Section label="From extensions">
+              {extensions.map((layout) => (
+                <LayoutRow key={layout.id} store={store} layout={layout} index={bank.indexOf(layout)} />
+              ))}
+            </Section>
+          )}
           <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-rule-2 px-3 py-2.5">
             {own ? (
               <Button disabled={readOnly || !changed} onClick={() => void save()}>
                 Save
               </Button>
             ) : (
-              <Tip label="A built-in layout keeps its shape by itself: Save as new makes one of yours">
+              <Tip label={`${registry.layout(current) ? 'An extension’s layout' : 'A built-in layout'} keeps its shape by itself: Save as new makes one of yours`}>
                 <Button disabled focusableWhenDisabled>
                   Save
                 </Button>
@@ -139,11 +148,12 @@ export function LayoutsMenu() {
             first
           />
           <OnOff label="Lock panels in place" hint="No dragging, resizing or moving panels." on={store.locked()} onChange={(on) => store.setLocked(on)} />
+          <OnOff label="Names on the rail" hint="Each panel's name under its icon." on={store.railLabels()} onChange={(on) => store.setRailLabels(on)} />
           <div className="border-t border-rule-2 px-3 pt-2.5 pb-1.5 label-small text-muted-foreground" id="layout-panels-label">
             Panels in this layout
           </div>
           <div role="group" aria-labelledby="layout-panels-label" className="flex flex-wrap gap-[5px] px-3 pb-3">
-            {PANELS.map((def) => {
+            {panels.map((def) => {
               const on = store.hasPanel(def.id)
               return (
                 <button
@@ -229,6 +239,7 @@ function LayoutRow({ store, layout, index }: { store: WorkbenchStore; layout: La
     >
       <Lamp state={on ? 'route' : 'off'} decorative />
       <span className={cn('min-w-0 flex-1 truncate', on && 'font-semibold')}>{layout.name}</span>
+      {layout.extension && <span className="max-w-28 truncate mono-meta text-muted-foreground">{layout.extension}</span>}
       {store.isChanged(layout.id) && <span className="text-[11px] text-lamp-amber">Changed</span>}
       {keys && <span className="mono-meta text-muted-foreground">{keys}</span>}
     </button>

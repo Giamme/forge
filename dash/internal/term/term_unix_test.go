@@ -3,6 +3,7 @@
 package term
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -228,4 +229,77 @@ func TestOnlyInteractiveShellsAreReadFromEtcShells(t *testing.T) {
 	if got := etcShells(filepath.Join(t.TempDir(), "none")); got != nil {
 		t.Fatalf("a missing file gave %q", got)
 	}
+}
+
+func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
+	m := newTestManager(t, Options{Shell: func() string { return "/bin/sh" }})
+	for _, bad := range []OpenRequest{
+		{Typed: "gh auth login\n"},
+		{Typed: "echo \x1b[201~"},
+		{Typed: "ls", Command: []string{"/bin/sh"}},
+		{Typed: strings.Repeat("x", MaxTyped+1)},
+	} {
+		if _, err := m.Open(bad); err == nil {
+			t.Errorf("%q opened", bad.Typed)
+		}
+	}
+	marker := filepath.Join(shortDir(t), "ran")
+	s := open(t, m, OpenRequest{Typed: "touch " + marker})
+	p, _ := attach(t, s, -1)
+	p.waitFor("touch " + marker)
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the typed line ran: %v", err)
+	}
+	typeIn(t, s, "\n") // the user presses Enter
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(marker); err == nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("Enter did not run the typed line")
+}
+
+// A harness session's first message (Prompt) and a line typed later (Type) wait in the program unsent.
+func TestAPromptAndATypedLineWaitInTheProgramUnsent(t *testing.T) {
+	promptDelay = 100 * time.Millisecond
+	t.Cleanup(func() { promptDelay = 2 * time.Second })
+	m := newTestManager(t, Options{})
+	if _, err := m.Open(OpenRequest{Command: []string{"/bin/sh"}, Prompt: "two\nlines"}); err == nil {
+		t.Fatal("a prompt of two lines opened")
+	}
+	marker := filepath.Join(shortDir(t), "ran")
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Prompt: "touch " + marker})
+	p, _ := attach(t, s, -1)
+	p.waitFor("touch " + marker)
+	if err := m.Type(s.Info().ID, " && echo typed-too"); err != nil {
+		t.Fatal(err)
+	}
+	p.waitFor("typed-too")
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the prompt ran: %v", err)
+	}
+	for text, want := range map[string]error{"ls\n": ErrNotTyped, "": ErrNotTyped} {
+		if err := m.Type(s.Info().ID, text); !errors.Is(err, want) {
+			t.Errorf("Type %q: %v", text, err)
+		}
+	}
+	if err := m.Type("nope", "ls"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Type into no session: %v", err)
+	}
+}
+
+// shortDir is a folder of its own with a short path: a long one (macOS's temp folder) wraps on the
+// terminal's line, and the page then never shows the typed line whole.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }

@@ -1,6 +1,7 @@
 // The workbench on a real dockview (C1): layouts, docks, tabs, floating, maximising, and saving and
 // restoring an arrangement.
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { exportText, type SavedLayout } from './saved-layouts'
 import { RAIL_PANELS } from './store'
@@ -119,11 +120,17 @@ describe('layouts', () => {
     warn.mockRestore()
   })
 
-  it('resets a layout', () => {
+  it('resets a layout, and undoes the reset', () => {
     const m = mount()
     m.api.getPanel('runs')!.api.close()
+    const add = vi.spyOn(toast, 'add')
     m.store.resetLayout()
     expect(where(m.api, 'runs')).toBe('grid')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Reset Home' }))
+    ;(add.mock.lastCall![0].actionProps!.onClick as () => void)()
+    expect(m.api.getPanel('runs')).toBeUndefined()
+    expect(where(m.api, 'start-run')).toBe('grid')
+    add.mockRestore()
   })
 })
 
@@ -151,6 +158,71 @@ describe('docks', () => {
     expect(api.getPanel('disk')?.api.isActive).toBe(true)
     store.togglePanel('disk')
     expect(api.getPanel('disk')).toBeUndefined()
+  })
+
+  it('brings a closed panel back where it was, not to its home', () => {
+    const m = mount({ 'layout.current': 'run' })
+    expect(where(m.api, 'runs')).toBe('left') // its home is the centre
+    m.api.getPanel('runs')!.api.close()
+    m.store.openPanel('runs')
+    expect(where(m.api, 'runs')).toBe('left')
+    expect(m.api.getPanel('runs')?.group).toBe(m.api.getPanel('needs-you')?.group)
+  })
+
+  it('brings back a panel that was alone in its group beside the group it sat next to', () => {
+    const m = mount()
+    const runs = m.api.getPanel('runs')!
+    m.api.getPanel('start-run')!.api.close()
+    expect(m.api.groups.filter((g) => g.api.location.type === 'grid')).toHaveLength(1)
+    m.store.openPanel('start-run')
+    const back = m.api.getPanel('start-run')!
+    expect(where(m.api, 'start-run')).toBe('grid')
+    expect(back.group).not.toBe(runs.group)
+    // Above Runs, as it was: the same column of the grid, Start a run first.
+    const column = (m.api.toJSON().grid.root.data as { data: { type: string; data: { views: string[] } }[] }[])[0].data
+    expect(column.map((leaf) => leaf.data.views)).toEqual([['start-run'], ['runs']])
+  })
+
+  it('keeps where a closed panel was over a restart, per layout', () => {
+    let m = mount({ 'layout.current': 'run' })
+    m.api.getPanel('runs')!.api.close()
+    m = restart(m)
+    m.store.openPanel('runs')
+    expect(where(m.api, 'runs')).toBe('left')
+    m.store.resetLayout()
+    m.api.getPanel('inspector')!.api.close()
+    m.store.switchLayout('terminals')
+    m.store.openPanel('inspector')
+    expect(where(m.api, 'inspector')).toBe('right') // its home: Terminals never had it
+  })
+
+  it('undoes a close: the panel comes back where it was', () => {
+    const m = mount({ 'layout.current': 'run' })
+    const add = vi.spyOn(toast, 'add')
+    m.api.getPanel('change-log')!.api.close()
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Closed Change log', actionProps: expect.objectContaining({ children: 'Undo' }) }))
+    expect(m.store.canUndoClose()).toBe(true)
+    ;(add.mock.lastCall![0].actionProps!.onClick as () => void)()
+    expect(where(m.api, 'change-log')).toBe('right')
+    expect(m.store.canUndoClose()).toBe(false)
+    add.mockRestore()
+  })
+
+  it('does not count a layout laid out as panels closed', () => {
+    const m = mount()
+    const add = vi.spyOn(toast, 'add')
+    m.store.switchLayout('run')
+    m.store.switchLayout('home')
+    expect(add).not.toHaveBeenCalled()
+    expect(m.store.canUndoClose()).toBe(false)
+    add.mockRestore()
+  })
+
+  it('says whether a panel on screen follows the picked run', () => {
+    const m = mount()
+    expect(m.store.showsRun()).toBe(false) // Home
+    m.store.switchLayout('run')
+    expect(m.store.showsRun()).toBe(true) // Tasks
   })
 
   it('shows a hidden dock when one of its panels is asked for', () => {

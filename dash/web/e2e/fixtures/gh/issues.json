@@ -1,0 +1,4 @@
+[
+  {"number":7,"title":"Checkout fails on Safari","author":{"login":"ada"},"state":"OPEN","labels":[{"name":"bug"}],"milestone":{"title":"v1"},"assignees":[{"login":"ada"}],"updatedAt":"2026-12-20T08:00:00Z","url":"https://github.com/e2e/shop/issues/7"},
+  {"number":5,"title":"Write the README","author":{"login":"grace"},"state":"CLOSED","labels":[],"milestone":null,"assignees":[],"updatedAt":"2026-12-01T08:00:00Z","url":"https://github.com/e2e/shop/issues/5"}
+]

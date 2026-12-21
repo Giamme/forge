@@ -19,6 +19,7 @@ import (
 //	GET    /app/terminals              {"sessions":[...],"max":16}; the "terminals" topic carries the same
 //	POST   /app/terminals              {"command":[...],"dir":"...","title":"...","cols":80,"rows":24} → 201, the session
 //	DELETE /app/terminals/{id}         ends the session and every process it started
+//	POST   /app/terminals/{id}/type    {"text":"..."}: typed in, not sent (one line)
 //	GET    /app/terminals/{id}/stream  a websocket to one session; ?from=<offset> picks up where a page stopped
 //
 // The stream carries the terminal's bytes as they are, in binary messages, and JSON text messages
@@ -284,4 +285,33 @@ func (s *Server) sendJSON(ctx context.Context, conn *websocket.Conn, message str
 		return false
 	}
 	return s.send(ctx, conn, websocket.MessageText, data)
+}
+
+// typeTerminal types a line into a terminal and sends nothing: {text}, one line (term.TypedLine). The
+// page's Send to the AI uses it for an extension's problems.
+func (s *Server) typeTerminal(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Text string `json:"text"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {text}"})
+		return
+	}
+	if s.readOnly() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": term.ErrReadOnly.Error()})
+		return
+	}
+	switch err := s.opts.Terminals.Type(r.PathValue("id"), sent.Text); {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]bool{"typed": true})
+	case errors.Is(err, term.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": err.Error()})
+	case errors.Is(err, term.ErrReadOnly):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": err.Error()})
+	case errors.Is(err, term.ErrNotTyped):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": err.Error()})
+	default:
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "not typed", "detail": err.Error()})
+	}
 }

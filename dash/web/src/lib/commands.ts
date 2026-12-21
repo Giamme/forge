@@ -8,6 +8,8 @@ import { useSocket } from './live'
 
 // A request names a kind and that kind's fields (internal/command/kinds.go lists them).
 export type CommandRequest =
+  // An extension's action that changes something (internal/command/extension.go): the broker checks it.
+  | { kind: 'extension.act'; extension: string; project: string; action: string; fields: Record<string, unknown>; trigger?: string; tool?: string }
   | { kind: 'control.set'; run: string; key: string; value: string; task?: string }
   | { kind: 'control.drain' | 'control.resume'; run: string }
   | { kind: 'control.stop'; run: string; now?: boolean }
@@ -109,6 +111,9 @@ export interface CommandState {
   task?: string
   line: string // what runs, quoted for a shell: the dialog's "Will run" (a command of several steps: one line each)
   harness?: string // the agent harness a harness command is about
+  extension?: string // the id of the extension whose action it is
+  trigger?: string // the run event whose trigger offered it: "run.ended #12"
+  tool?: string // the extension's tool an AI called that asked for it: "branches__tag"
   plan?: string // the plan a New run command acts on; run.plan's: the plan it made, once it ended well
   steps?: string[] // a command of several steps: their lines, each run once the one before ended well
   step?: number // the step running now, from 0
