@@ -291,15 +291,26 @@ async function tabTo(selector, max = 80) {
   return false
 }
 
-// arrangement is where the page's groups sit, as text: two arrangements are the same when it is.
-function arrangement() {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('.dv-groupview')]
-      .map((g) => g.getBoundingClientRect())
-      .filter((r) => r.width > 0 && r.height > 0)
-      .map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`)
-      .join(' '),
-  )
+// arrangement is where the page's groups sit, as text: two arrangements are the same when it is. It
+// waits for the dock to settle (the same twice, 250 ms apart): just after a region shows or hides, the
+// groups can still hold their old sizes, past the window's edge (macOS on CI).
+async function arrangement() {
+  const read = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.dv-groupview')]
+        .map((g) => g.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`)
+        .join(' '),
+    )
+  let last = await read()
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(250)
+    const now = await read()
+    if (now === last) return now
+    last = now
+  }
+  return last
 }
 
 // regionsOpen opens the page's detail pane and drawer, so that their panels show too.
