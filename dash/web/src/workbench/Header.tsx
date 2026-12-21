@@ -108,7 +108,7 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
             </ToggleGroup>
             {changed && (
               <span data-slot="layout-changed" className="flex items-center gap-1">
-                <span className="label-small text-lamp-amber">Changed</span>
+                <span className="label-small text-warn-ink">Changed</span>
                 <Tip label={`Put ${store.layoutName(store.layout)} back as it ${store.saved.get(store.layout) ? 'was saved' : 'comes'}`}>
                   <Button variant="ghost" size="sm" onClick={() => store.resetLayout()}>
                     Reset
