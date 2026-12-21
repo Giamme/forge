@@ -22,6 +22,7 @@ import { RUN_STATES, runState } from '@/lib/status'
 import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { format } from './address'
+import { AreaEmpty } from './AreaEmpty'
 import { useWorkbench } from './context'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
@@ -355,6 +356,8 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
       />
       {!all ? (
         <Say>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
+      ) : !all.length ? (
+        <AreaEmpty area="runs" compact />
       ) : (
         RUN_GROUPS.map((group) => {
           const rows = shown
@@ -437,7 +440,7 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   const tab = r?.page.id === 'projects/project' ? (r.tab?.id ?? null) : null
   const page = PAGE_BY_ID['projects/project']
   if (!projects) return <Say>{list.loading ? 'Reading the projects.' : 'No projects to list.'}</Say>
-  if (!projects.length) return <Say>No project yet. A project is a repository forge ran in: start a run and it shows here.</Say>
+  if (!projects.length) return <AreaEmpty area="projects" compact />
   const sorted = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).filter((p) => matches(filter, p.name, p.root))
   return (
     <SideGroup id="projects.all" title="Projects" count={sorted.length}>
@@ -632,7 +635,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
     byExtension.set(def.extension, entry)
   }
   const shown = [...byExtension.entries()].filter(([id, e]) => (e.panels.length || blocks.some((b) => b.extension === id)) && matches(filter, e.name, ...e.panels.map((p) => p.title)))
-  if (!shown.length) return <Say>{filter ? 'No view is named so.' : 'No extension that is on shows a view.'}</Say>
+  if (!shown.length) return filter ? <Say>No view is named so.</Say> : <AreaEmpty area="extensions" compact />
   return (
     <>
       {shown.map(([id, e]) => (

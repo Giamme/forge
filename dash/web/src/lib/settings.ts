@@ -20,7 +20,7 @@ export const SECTIONS = [
   { id: 'notifications', title: 'Notifications', words: ['Tell me when', 'System notifications'] },
   { id: 'layouts', title: 'Layouts', words: ['One layout per project', 'Lock the panels'] },
   { id: 'keyboard', title: 'Keyboard', words: ['Keys', 'Shortcuts'] },
-  { id: 'about', title: 'About', words: ['forge version', 'Where forge is', 'First-launch setup', 'Quit'] },
+  { id: 'about', title: 'About', words: ['forge version', 'Where forge is', 'First-launch setup', 'Tour', 'What moved', 'Quit'] },
 ] as const
 
 // SETTING_WORDS are the names of the settings in Settings' other tabs, by tab.

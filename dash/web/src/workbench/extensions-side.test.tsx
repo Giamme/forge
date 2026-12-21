@@ -84,8 +84,10 @@ describe('the Extensions sidebar', () => {
     expect(within(side).getByRole('region', { name: 'Installed' })).toBeInTheDocument()
   })
 
-  it('says so when no extension that is on shows a view', () => {
+  it('says so when no extension that is on shows a view, and how to get one', () => {
     const { side } = sidebar('#/extensions/github/prs', [])
-    expect(side).toHaveTextContent('No extension that is on shows a view.')
+    expect(side).toHaveTextContent('No extension shows a view yet')
+    expect(within(side).getByRole('link', { name: 'Manage extensions' })).toHaveAttribute('href', '#/extensions/manage')
+    expect(within(side).getByRole('link', { name: 'From the index' })).toHaveAttribute('href', '#/extensions/manage?get=index')
   })
 })

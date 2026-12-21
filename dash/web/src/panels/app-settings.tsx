@@ -31,8 +31,9 @@ import { ThemeSettings } from './theme-settings'
 import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { ForgeAbout } from '@/workbench/AppMenu'
 import { SystemNotifications } from '@/workbench/Bell'
-import { useWorkbench } from '@/workbench/context'
+import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
+import { tour } from '@/workbench/tour'
 import { useHarnessSettings } from './harness-logic'
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
@@ -370,15 +371,22 @@ function Keyboard() {
   )
 }
 
-// About: forge, where it was found, the first-launch setup again, and Quit.
+// About: forge, where it was found, the first-launch setup, the tour and what moved again, and Quit.
 function About() {
   const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
+  const commands = useCommands()
   return (
     <Section id="about">
       <ForgeAbout />
       <span className="flex flex-wrap gap-1.5">
         <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
           The first-launch setup
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => tour.start()}>
+          Take the tour
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => commands.setMoved(true)}>
+          What moved
         </Button>
         <Button variant="outline" size="sm" onClick={() => askQuit()}>
           Quit the app…

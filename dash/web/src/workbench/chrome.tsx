@@ -166,6 +166,20 @@ export function Watermark({ group }: IWatermarkPanelProps) {
   const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
   if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
+  // Workspaces (Z29): the area with none picked, and a workspace with nothing in it yet.
+  if (!dock && store.resolved?.page.id === 'workspaces') {
+    const picked = !!store.resolved.params.workspace
+    return (
+      <Empty className="h-full justify-center" data-area="workspaces">
+        <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
+        <EmptyDescription>
+          {picked
+            ? 'Add panel in the page header puts any panel here, and a tab dragged in from another page stays. What you arrange is kept under its name.'
+            : "A workspace is a page of your own: any panels, anywhere, kept under a name. Pick one in the sidebar, make one with its New workspace key, or keep any page as one with Save as a workspace in the page's menu."}
+        </EmptyDescription>
+      </Empty>
+    )
+  }
   return (
     <Empty className="h-full justify-center">
       <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>
