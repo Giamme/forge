@@ -71,6 +71,11 @@
   border-color: var(--fd-route);
 }
 
+/* A terminal tile with the keys (Z20): a 1 px ring, the route's colour, never a coloured edge. */
+.dockview-theme-forge .dv-groupview.dv-active-group:has(.dv-content-container [data-slot='terminal-tile']) {
+  border-color: var(--fd-route);
+}
+
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-rule);
   padding-left: 2px;

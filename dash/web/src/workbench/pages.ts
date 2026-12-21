@@ -64,6 +64,8 @@ export interface PageDef {
   // build lays out the main area when it is not a row of tabs (Home); the tabs group is the group of
   // the panel it returns.
   build?: (api: DockviewApi) => string
+  // tiles: the main area is tiles, each group with its own header, and no tabs group (Terminals).
+  tiles?: true
 }
 
 // tab writes a page tab.
@@ -136,7 +138,9 @@ export const PAGES: readonly PageDef[] = [
     area: 'terminals',
     title: 'Terminals',
     match: '/terminals/:view?',
-    tabs: [tab('terminals', 'Terminals', 'terminals')],
+    // Each terminal is a tile of the view (Z20): terminal:<id> panel instances, no tabs of the page.
+    tabs: [],
+    tiles: true,
   },
   {
     id: 'library/models',
@@ -288,11 +292,15 @@ export function scopedTabs(scope: Scope): PageTab[] {
 // isExtensionTab says whether a tab id in an address names an extension's tab.
 export const isExtensionTab = (id: string) => /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(id)
 
-// keyOf is the key a page's arrangement is kept under: the page's id, except an extension's panel page
-// and a workspace, each of which is a page of its own.
+// The Terminals view an address that names none shows (Z21 lets the user make more).
+export const TERMINALS_VIEW = 'scratch'
+
+// keyOf is the key a page's arrangement is kept under: the page's id, except an extension's panel page,
+// a workspace and a Terminals view, each of which is a page of its own.
 export function keyOf(page: PageDef, params: Record<string, string>): string {
   if (page.id === 'extensions/panel') return `ext:${params.extension}`
   if (page.id === 'workspaces') return params.workspace ? `workspace:${params.workspace}` : 'workspaces'
+  if (page.id === 'terminals') return `terminals/${params.view || TERMINALS_VIEW}`
   return page.id
 }
 

@@ -2,6 +2,7 @@
 // opened on decides where that goes (pages.ts): the main area, the detail pane, the drawer. The
 // workbench loads a panel's code (its file in src/panels) the first time it opens. Adding a panel is one
 // file there and one entry here.
+import type { DockviewPanelApi } from 'dockview-react'
 import type { ComponentType } from 'react'
 import type { IconName } from '@/components/icons'
 
@@ -26,6 +27,8 @@ export interface PanelProps {
   def: PanelDef
   // instance is the panel's own key and parameters, for a panel of a kind with instances (Z19).
   instance?: PanelInstance
+  // api is the panel's own in the dock, for a panel that follows where it is (a terminal tile).
+  api?: DockviewPanelApi
 }
 
 // A panel instance (Z19): one of many panels of one kind, with an id of its own, <kind>:<key>, and its

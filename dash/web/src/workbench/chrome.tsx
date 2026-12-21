@@ -20,6 +20,8 @@ import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useWorkbench } from './context'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
+import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
+import { isTile } from './tiles'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const title = api.title ?? registry.get(api.id)?.title ?? api.id
@@ -31,6 +33,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
       >
         <Icon name="grip" size={12} />
       </span>
+      {isTile(api.id) && <TileLamp panel={api.id} />}
       <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
         {title}
       </span>
@@ -65,11 +68,13 @@ export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: I
   const maximized = activePanel.api.isMaximized()
   const locked = store.locked()
   const tabs = tabsHere ? activePanel.group.panels : []
+  const tile = isTile(activePanel.id)
   return (
-    <div data-slot="panel-actions" className="flex h-full items-center gap-1 pr-1.5 pl-1">
+    <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
+      {tile && <TileKeys panel={activePanel} />}
       {def?.closable && (
-        <Tip label={`Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
-          <Button variant="ghost" size="icon-sm" aria-label={`Close ${name}`} onClick={() => activePanel.api.close()}>
+        <Tip label={tile ? `Take ${name} off this view: it keeps running` : `Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
+          <Button variant="ghost" size="icon-sm" aria-label={tile ? `Take ${name} off this view` : `Close ${name}`} onClick={() => activePanel.api.close()}>
             <Icon name="close" size={14} />
           </Button>
         </Tip>
@@ -124,6 +129,7 @@ export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: I
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          {tile && <TileMenuItem panel={activePanel} />}
           <DropdownMenuItem disabled={locked} onClick={() => activePanel.api.close()}>
             Close
             <DropdownMenuShortcut>{shortcut({ kind: 'close' })}</DropdownMenuShortcut>
@@ -148,7 +154,9 @@ export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: I
 }
 
 export function Watermark({ group }: IWatermarkPanelProps) {
+  const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
+  if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
   return (
     <Empty className="h-full justify-center">
       <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>

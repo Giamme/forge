@@ -11,7 +11,7 @@
 // the session list beside them, in a wide panel, groups forge's agents at work, the terminals opened here
 // and those that ended. Another panel can ask for a terminal to be shown (showTerminal).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ import {
   onShowTerminal,
   openTerminal,
   SCROLLBACK_KEY,
+  terminalLamp,
   terminalShown,
   wantedTerminal,
   type OpenTerminal,
@@ -47,10 +48,7 @@ import { Launcher, SessionList } from './terminal-launcher'
 import { AREAS, gridFor, loadView, MAX_PANES, SHELL, VIEW_KEY, type Launch, type View } from './terminal-parts'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
-function lampOf(session: TerminalInfo): { state: LampState; word: string } {
-  if (session.running) return { state: 'off', word: 'running' }
-  return session.exit_code === 0 ? { state: 'green', word: 'ended' } : { state: 'red', word: `ended with exit ${session.exit_code ?? '?'}` }
-}
+const lampOf = terminalLamp
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)

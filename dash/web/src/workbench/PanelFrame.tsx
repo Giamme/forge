@@ -20,10 +20,10 @@ export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: Co
       <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
         {def.needsRun ? (
           <RunGate def={def}>
-            <Body def={def} instance={instance} />
+            <Body def={def} instance={instance} api={api} />
           </RunGate>
         ) : (
-          <Body def={def} instance={instance} />
+          <Body def={def} instance={instance} api={api} />
         )}
       </Suspense>
     </PanelBoundary>

@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
 import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
+import { noteOpened, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
@@ -54,6 +55,8 @@ import {
 } from './saved-layouts'
 import { Selection } from './selection'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
+import { focusPanel, takesFocus } from './panel-focus'
+import { launchOf, splitOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
 
 // working is the setting that keeps a page's arrangement as the user left it. A setting's name takes only
 // a-z, digits, dot, dash and underscore, 64 at most (internal/prefs): a page key's other signs become dots,
@@ -140,6 +143,8 @@ export class WorkbenchStore {
   private loading = false
   private settling = false
   private quiet = false
+  // silent: a panel taken out by the app itself (a tile whose terminal ended): no Undo, no place kept.
+  private silent = false
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
@@ -195,7 +200,7 @@ export class WorkbenchStore {
         this.closing = []
       }),
       api.onDidRemovePanel((panel) => {
-        if (!this.loading) this.closing.push({ id: panel.id, title: panel.title ?? panel.id, place: this.before.get(panel.id) })
+        if (!this.loading && !this.silent) this.closing.push({ id: panel.id, title: panel.title ?? panel.id, place: this.before.get(panel.id) })
         this.hideEmptyDocks()
         changed()
       }),
@@ -607,7 +612,7 @@ export class WorkbenchStore {
   // page's first tab, else the first grid group.
   private guessTabsGroup(r: Resolved): string | null {
     const api = this.api
-    if (!api) return null
+    if (!api || r.page.tiles) return null
     for (const t of r.tabs) {
       const panel = api.getPanel(t.panel)
       if (panel && panel.api.location.type === 'grid') return panel.group.id
@@ -978,6 +983,67 @@ export class WorkbenchStore {
     }
   }
 
+  // ---- terminal tiles (Z20)
+
+  // openTile shows a terminal as a tile of the view: the tile there, else where it was when it closed
+  // here, else beside the tile named or the one in focus (splitOf), and gives it the keys.
+  openTile(info: TerminalInfo, { beside, prefer, launch, focus = true }: { beside?: string; prefer?: 'right' | 'below'; launch?: TerminalLaunch; focus?: boolean } = {}): string {
+    const id = tileId(info.id)
+    noteOpened(info)
+    const api = this.api
+    if (!api) return id
+    if (api.getPanel(id)) {
+      this.reveal(id)
+    } else {
+      const options: InstanceOptions = { title: info.title, params: { launch: launch ?? launchOf(info) } }
+      const next = beside ? api.getPanel(beside) : this.placeOf(id) ? undefined : this.focusedTile()
+      if (next && next.api.location.type === 'grid') {
+        const split = splitOf({ width: next.group.width, height: next.group.height }, prefer)
+        options.beside = next.id
+        options.direction = split
+      }
+      this.openInstance(TILE_KIND, info.id, options)
+    }
+    if (focus) focusPanel(id)
+    return id
+  }
+
+  // focusedTile is the panel in focus in the main area, else the one in front of its first group.
+  private focusedTile(): IDockviewPanel | undefined {
+    const api = this.api
+    const active = api?.activePanel
+    if (active && active.api.location.type === 'grid') return active
+    return this.gridGroups()[0]?.activePanel ?? undefined
+  }
+
+  // replaceTile puts a new terminal in a tile's place (Start again), and takes the old tile out.
+  replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
+    const api = this.api
+    const old = api?.getPanel(panel)
+    if (!api || !old) return this.openTile(info, { launch })
+    noteOpened(info)
+    const index = old.group.panels.indexOf(old)
+    const id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
+    const added = api.getPanel(id)
+    if (added && added.group.id === old.group.id) added.api.moveTo({ group: old.group, position: 'center', index })
+    this.removeQuietly(panel)
+    added?.api.setActive()
+    focusPanel(id)
+    return id
+  }
+
+  // removeQuietly takes a panel out with no Undo: the app's own doing, not the user's.
+  removeQuietly(panel: string) {
+    const found = this.api?.getPanel(panel)
+    if (!found) return
+    this.silent = true
+    try {
+      found.api.close()
+    } finally {
+      this.silent = false
+    }
+  }
+
   // add adds a panel; while openHere places it, its group does not become the active one.
   private add(api: DockviewApi, id: string, position?: Parameters<typeof addPanel>[2], extra: object = {}) {
     return addPanel(api, id, position, this.inactive ? { ...extra, inactive: true } : extra)
@@ -1036,7 +1102,7 @@ export class WorkbenchStore {
     if (group && group.api.location.type === 'grid') this.add(api, id, { referenceGroup: group.id })
     else {
       const panel = this.add(api, id, { referenceGroup: this.centreGroup() })
-      if (!this.tabsGroup) this.tabsGroup = panel.group.id
+      if (!this.tabsGroup && !this.resolved?.page.tiles) this.tabsGroup = panel.group.id
       this.applyTabsHeader()
     }
   }
@@ -1388,6 +1454,12 @@ export class WorkbenchStore {
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return
+    // A panel that takes the keys its own way (a terminal tile): there.
+    const active = group.activePanel
+    if (active && takesFocus(active.id)) {
+      focusPanel(active.id)
+      return
+    }
     if (group.id === this.tabsGroup) {
       document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]')?.focus()
       return
