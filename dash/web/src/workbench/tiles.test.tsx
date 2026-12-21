@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { createElement, useImperativeHandle } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalInfo, TerminalList } from '@/lib/terminals'
+import { showTerminal, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import TerminalTile from '@/panels/terminal-tile'
 import type { TerminalViewProps } from '@/panels/terminal-view'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -155,6 +155,26 @@ describe('tiles on the Terminals page', () => {
   })
 })
 
+describe('terminals asked for from elsewhere (Z23)', () => {
+  it('takes a terminal another panel asks for as a tile, on the Terminals page', () => {
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    showTerminal('t5')
+    m.store.openPanel('terminals')
+    expect(m.api.getPanel(tileId('t5'))).toBeDefined()
+    expect(m.api.getPanel('terminals')).toBeUndefined()
+    expect(wantedTerminal()).toBeNull()
+  })
+
+  it('moves a terminal to the Terminals page from another page', () => {
+    mounted = mountWorkbench({}, [], '#/home')
+    const m = mounted
+    m.store.openInTerminals(info('t1'))
+    expect(window.location.hash).toBe('#/terminals/scratch')
+    expect(m.api.getPanel(tileId('t1'))?.title).toBe('shell t1')
+  })
+})
+
 // renderTile draws a tile's body, its tab and its header's keys around a real dock, with the app's
 // terminals on the socket.
 async function renderTile(sessions: TerminalInfo[], routes: Record<string, unknown> = {}) {
@@ -243,6 +263,30 @@ describe('a tile', () => {
     expect(screen.getByText('This terminal is gone')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close the tile' })).toBeInTheDocument()
+  })
+
+  it('takes its name and launch record from the list when it was opened by id', async () => {
+    const { m } = await renderTile([info('t1', { title: 'zsh' })])
+    act(() => {
+      m.store.openTile('x42', { focus: false })
+    })
+    const panel = m.api.getPanel(tileId('x42'))!
+    expect(panel.title).toBe('Terminal')
+    render(
+      <Providers socket={fakeSocket()} prefs={m.prefs}>
+        <WorkbenchProvider store={m.store}>
+          <TerminalTile def={PANEL_BY_ID.terminal} instance={{ id: panel.id, key: 'x42', params: panel.params ?? {} }} api={panel.api} />
+        </WorkbenchProvider>
+      </Providers>,
+    )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'terminals', data: list([info('t1', { title: 'zsh' }), info('x42', { title: 'bash' })]) }))
+    await waitFor(() => expect(panel.title).toBe('bash'))
+    expect(panel.params).toMatchObject({ launch: { command: ['/bin/bash'], dir: '/home/me/code/payments-api', title: 'bash' } })
   })
 
   it('takes the keys from the focus keys, in its terminal', async () => {

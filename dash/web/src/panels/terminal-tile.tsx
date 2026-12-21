@@ -35,7 +35,7 @@ import {
 import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme'
 import { useWorkbench } from '@/workbench/context'
 import { onPanelFocus } from '@/workbench/panel-focus'
-import type { PanelProps } from '@/workbench/panels'
+import { PANEL_BY_ID, type PanelProps } from '@/workbench/panels'
 import { isLaunch, launchOf, onAskToEnd, startTerminal, type TerminalLaunch } from '@/workbench/tiles'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
@@ -58,6 +58,13 @@ export default function TerminalTile({ instance, api }: PanelProps) {
   const session = id ? sessionOf(list, id) : undefined
   const launch: TerminalLaunch | undefined = isLaunch(instance?.params.launch) ? instance.params.launch : session ? launchOf(session) : undefined
   const shown = !!session
+
+  // A tile opened by the terminal's id alone takes its name and launch record once the list has it.
+  useEffect(() => {
+    if (!api || !session) return
+    if (api.title === PANEL_BY_ID.terminal.title && session.title) api.setTitle(session.title)
+    if (!isLaunch(instance?.params.launch)) api.updateParameters({ ...(instance?.params ?? {}), launch: launchOf(session) })
+  }, [api, session, instance?.params])
 
   // The direction keys and a new tile give the keys to the terminal, not to the tab.
   useEffect(() => (panel && shown ? onPanelFocus(panel, () => handle.current?.focus()) : undefined), [panel, shown])

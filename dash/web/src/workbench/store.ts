@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
 import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
-import { noteOpened, type TerminalInfo } from '@/lib/terminals'
+import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
@@ -936,6 +936,15 @@ export class WorkbenchStore {
       return
     }
     const r = this.resolved
+    // On the Terminals page a terminal another panel asks for (showTerminal) is a tile, not the drawer's.
+    if (id === 'terminals' && r?.page.tiles) {
+      const asked = wantedTerminal()
+      if (asked) {
+        terminalShown(asked)
+        this.openTile(asked)
+        return
+      }
+    }
     if (api.getPanel(id)) return this.reveal(id)
     // A panel a tab draws inside it (the diff in Changes): that tab.
     const holder = r?.tabs.find((t) => t.holds?.includes(id))
@@ -1013,25 +1022,38 @@ export class WorkbenchStore {
 
   // openTile shows a terminal as a tile of the view: the tile there, else where it was when it closed
   // here, else beside the tile named or the one in focus (splitOf), and gives it the keys.
-  openTile(info: TerminalInfo, { beside, prefer, launch, focus = true }: { beside?: string; prefer?: 'right' | 'below'; launch?: TerminalLaunch; focus?: boolean } = {}): string {
-    const id = tileId(info.id)
-    noteOpened(info)
+  // A terminal named by its id alone (showTerminal) takes its title and launch record from the list,
+  // once its tile has it.
+  openTile(
+    info: TerminalInfo | string,
+    { beside, prefer, launch, focus = true }: { beside?: string; prefer?: 'right' | 'below'; launch?: TerminalLaunch; focus?: boolean } = {},
+  ): string {
+    const terminal = typeof info === 'string' ? info : info.id
+    const id = tileId(terminal)
+    if (typeof info !== 'string') noteOpened(info)
     const api = this.api
     if (!api) return id
     if (api.getPanel(id)) {
       this.reveal(id)
     } else {
-      const options: InstanceOptions = { title: info.title, params: { launch: launch ?? launchOf(info) } }
+      const options: InstanceOptions =
+        typeof info === 'string' ? (launch ? { params: { launch } } : {}) : { title: info.title, params: { launch: launch ?? launchOf(info) } }
       const next = beside ? api.getPanel(beside) : this.placeOf(id) ? undefined : this.focusedTile()
       if (next && next.api.location.type === 'grid') {
         const split = splitOf({ width: next.group.width, height: next.group.height }, prefer)
         options.beside = next.id
         options.direction = split
       }
-      this.openInstance(TILE_KIND, info.id, options)
+      this.openInstance(TILE_KIND, terminal, options)
     }
     if (focus) focusPanel(id)
     return id
+  }
+
+  // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there.
+  openInTerminals(info: TerminalInfo) {
+    if (!this.resolved?.page.tiles) this.goArea('terminals')
+    this.openTile(info)
   }
 
   // focusedTile is the panel in focus in the main area, else the one in front of its first group.
