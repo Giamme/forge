@@ -36,6 +36,7 @@ import { WindowControls } from '@/workbench/WindowControls'
 import { Plate } from '@/components/forge/plate'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
+import { WhatMoved } from '@/workbench/WhatMoved'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
@@ -193,6 +194,7 @@ function LoadedDesk() {
       )}
       <Palette />
       <KeysSheet />
+      <WhatMoved />
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
       <ExtensionPrompts />

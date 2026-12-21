@@ -175,6 +175,7 @@ export class WorkbenchStore {
   private moving = false // the move from today's shell is under way (or done)
   paletteOpen = false
   keysOpen = false
+  movedOpen = false // the "What moved" sheet, asked for again
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -1786,6 +1787,13 @@ export class WorkbenchStore {
     if (this.paletteOpen === open) return
     this.paletteOpen = open
     if (open) this.keysOpen = false
+    this.changed()
+  }
+
+  setMoved(open: boolean) {
+    if (this.movedOpen === open) return
+    this.movedOpen = open
+    if (open) this.paletteOpen = this.keysOpen = false
     this.changed()
   }
 

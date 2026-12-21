@@ -76,12 +76,14 @@ export function NewWorkspaceKey({ store }: { store: WorkbenchStore }) {
               From a template
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
-              <DropdownMenuLabel>Laid out as one of the app's layouts</DropdownMenuLabel>
-              {TEMPLATES.map((t) => (
-                <DropdownMenuItem key={t.id} onClick={() => setNaming({ kind: 'template', template: t.id, name: t.name })}>
-                  {t.name}
-                </DropdownMenuItem>
-              ))}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Laid out as one of the app's layouts</DropdownMenuLabel>
+                {TEMPLATES.map((t) => (
+                  <DropdownMenuItem key={t.id} onClick={() => setNaming({ kind: 'template', template: t.id, name: t.name })}>
+                    {t.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem onClick={() => file.current?.click()}>

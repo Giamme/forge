@@ -1,0 +1,99 @@
+// The Workspaces area's controls (Z24) and the "What moved" sheet (Z29), on a real workbench.
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { mountWorkbench, type Mounted } from '@/test/workbench'
+import { WorkbenchProvider } from './context'
+import { MOVED_KEY } from './migrate-v1'
+import { PageHeader } from './PageHeader'
+import { Sidebar } from './Sidebar'
+import { WhatMoved } from './WhatMoved'
+
+let mounted: Mounted | undefined
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  vi.unstubAllGlobals()
+})
+
+function renderShell(values: Record<string, unknown> = {}, hash = '') {
+  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] }, '/api/runs': { runs: [] } })
+  mounted = mountWorkbench(values, [], hash)
+  const m = mounted
+  render(
+    <Providers socket={fakeSocket()} prefs={m.prefs}>
+      <WorkbenchProvider store={m.store}>
+        <Sidebar />
+        <PageHeader />
+        <WhatMoved />
+      </WorkbenchProvider>
+    </Providers>,
+  )
+  return m
+}
+
+describe('New workspace', () => {
+  it('makes a blank one under the name given, and goes to it', async () => {
+    const user = userEvent.setup()
+    const m = renderShell({}, '#/workspaces')
+    await user.click(screen.getByRole('button', { name: 'New workspace' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Blank…' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'New workspace' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Night watch')
+    await user.click(within(dialog).getByRole('button', { name: 'Make the workspace' }))
+    await waitFor(() => expect(m.store.page()?.id).toBe('workspaces'))
+    const id = m.store.workspaceShown()!
+    expect([...m.layouts.values()].map((l) => l.name)).toEqual(['Night watch'])
+    expect(window.location.hash).toBe(`#/workspaces/${id}`)
+    expect(await screen.findByRole('link', { name: 'Night watch' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it("lists today's layouts as templates", async () => {
+    const user = userEvent.setup()
+    renderShell({}, '#/workspaces')
+    await user.click(screen.getByRole('button', { name: 'New workspace' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'From a template' }))
+    await screen.findByRole('menuitem', { name: 'Review' })
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    expect(names).toEqual(expect.arrayContaining(['Home', 'Run', 'Review', 'Terminals', 'Harnesses']))
+  })
+})
+
+describe("a workspace's row", () => {
+  it('has Shows and its menu: Rename, Duplicate, Keep as it is now (once changed), Export, Delete', async () => {
+    const user = userEvent.setup()
+    const m = renderShell()
+    await act(() => m.store.newWorkspace('Desk', { template: 'run' }))
+    expect(screen.getByRole('button', { name: /^Shows/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More for the workspace Desk' }))
+    const items = (await screen.findAllByRole('menuitem')).map((item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'])
+    expect(items).toEqual([
+      ['Rename…', false],
+      ['Duplicate…', false],
+      ['Keep as it is now', true],
+      ['Export…', false],
+      ['Delete', false],
+    ])
+  })
+})
+
+describe('What moved', () => {
+  it('shows once after the move, with each thing at its new address', async () => {
+    const user = userEvent.setup()
+    const m = renderShell({ [MOVED_KEY]: { at: 1797000000, layouts: [{ from: 'Run', name: 'Run', address: '#/workspaces/u-wasrun' }] } })
+    const sheet = await screen.findByRole('dialog', { name: 'What moved' })
+    expect(within(sheet).getByRole('link', { name: 'Workspaces › Run' })).toHaveAttribute('href', '#/workspaces/u-wasrun')
+    expect(within(sheet).getByRole('link', { name: 'Settings › Storage' })).toHaveAttribute('href', '#/settings/storage')
+    await user.click(within(sheet).getByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull())
+    expect(m.prefs.get(MOVED_KEY)).toMatchObject({ seen: true })
+    act(() => m.store.setMoved(true))
+    expect(await screen.findByRole('dialog', { name: 'What moved' })).toBeInTheDocument()
+  })
+
+  it('does not show for a user new to the app', () => {
+    renderShell()
+    expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull()
+  })
+})
