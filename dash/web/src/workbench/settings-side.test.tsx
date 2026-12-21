@@ -42,7 +42,7 @@ describe('the Settings sidebar', () => {
       'Harness updates',
       'Terminals',
       'Notifications',
-      'Layouts',
+      'Pages',
       'Keyboard',
       'About',
       'forge configuration',

@@ -92,7 +92,7 @@ describe('the app settings', () => {
     ]) {
       expect(screen.getByText(key)).toBeInTheDocument()
     }
-    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Layouts', 'Keyboard', 'About']) {
+    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Pages', 'Keyboard', 'About']) {
       expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
     }
   })
@@ -172,14 +172,15 @@ describe('the app settings', () => {
     await waitFor(() => expect(h.saved.get('notifications.task-failed')).toBe(true))
   })
 
-  it('locks the layout and keeps one per project through the workbench', async () => {
-    const h = await renderSettings()
-    const locked = vi.spyOn(h.store, 'setLocked')
+  it('keeps one arrangement per project, and lists the locked pages with Unlock', async () => {
+    const h = await renderSettings({ 'layouts.locked': { 'runs/run': true, 'workspace:u-gone12345': false } })
     const perProject = vi.spyOn(h.store, 'setPerProject')
-    fireEvent.click(screen.getByRole('checkbox', { name: /Lock the panels where they are/ }))
-    fireEvent.click(screen.getByRole('checkbox', { name: /One layout per project/ }))
-    expect(locked).toHaveBeenCalledWith(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: /One arrangement per project/ }))
     expect(perProject).toHaveBeenCalledWith(true)
+    const unlock = screen.getByRole('button', { name: 'Unlock Run' })
+    fireEvent.click(unlock)
+    await waitFor(() => expect(h.saved.get('layouts.locked')).toEqual({ 'workspace:u-gone12345': false }))
+    expect(await screen.findByText(/No page is locked/)).toBeInTheDocument()
   })
 
   it('brings a section the nav asks for into view', async () => {

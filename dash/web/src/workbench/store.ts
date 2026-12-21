@@ -1147,6 +1147,35 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // lockedKeys are the pages that are locked, by their arrangement's key, with their names.
+  lockedKeys(): { key: string; name: string }[] {
+    return Object.keys(this.lockedPages())
+      .filter((key) => this.lockedPages()[key] === true)
+      .map((key) => ({ key, name: this.keyName(key) }))
+  }
+
+  unlock(key: string) {
+    const all = { ...this.lockedPages() }
+    if (!(key in all)) return
+    delete all[key]
+    void this.prefs.set(LOCKED, all)
+    if (key === this.key) this.applyLock()
+    this.changed()
+  }
+
+  // keyName is the name of the page an arrangement's key is of: "Run", a workspace's, "Terminals: Scratch".
+  keyName(key: string): string {
+    const [page, project] = key.split('@')
+    const of = project ? ` (${project})` : ''
+    if (page.startsWith('workspace:')) return this.workspaceName(page.slice('workspace:'.length)) + of
+    if (page.startsWith('terminals/')) {
+      const view = this.terminalViews().find((v) => v.id === page.slice('terminals/'.length))
+      return `Terminals: ${view?.name ?? page.slice('terminals/'.length)}`
+    }
+    if (page.startsWith('ext:')) return `${page.slice(4)} (extension)`
+    return (PAGE_BY_ID[page as keyof typeof PAGE_BY_ID]?.title ?? page) + of
+  }
+
   private applyLock() {
     const on = this.locked()
     this.lockApplied = on

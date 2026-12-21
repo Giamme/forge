@@ -36,6 +36,7 @@ import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GalleryGrid } from './GalleryGrid'
+import { ShellPreview } from './ShellPreview'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -370,6 +371,9 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
         </div>
       </Section>
 
+      <Section title="Shell: the area bar, the sidebar and the page header">
+        <ShellPreview />
+      </Section>
       <Section title="Icons">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-x-4 gap-y-2.5">
           {ICON_NAMES.map((name) => (

@@ -1,6 +1,6 @@
 // What an extension adds to the app besides its panels (X8, Contract 1): palette commands that open one
 // of its panels or act one of its actions with fixed fields, a key for a command (never one of the
-// app's), and layouts for the layout bank, in the app's layout export format. They come and go with the
+// app's), and layouts, which are workspaces, in the app's layout export format. They come and go with the
 // extension: only one that is on adds anything.
 import { useSyncExternalStore } from 'react'
 import type { SerializedDockview } from 'dockview-react'

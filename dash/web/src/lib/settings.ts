@@ -18,7 +18,7 @@ export const SECTIONS = [
   { id: 'harness-updates', title: 'Harness updates', words: ['Look for updates', 'Install them'] },
   { id: 'terminals', title: 'Terminals', words: ['Shell', 'Text size', 'Scrollback', 'Screen readers'] },
   { id: 'notifications', title: 'Notifications', words: ['Tell me when', 'System notifications'] },
-  { id: 'layouts', title: 'Layouts', words: ['One layout per project', 'Lock the panels'] },
+  { id: 'layouts', title: 'Pages', words: ['One arrangement per project', 'Locked pages', 'Unlock'] },
   { id: 'keyboard', title: 'Keyboard', words: ['Keys', 'Shortcuts'] },
   { id: 'about', title: 'About', words: ['forge version', 'Where forge is', 'First-launch setup', 'Quit'] },
 ] as const

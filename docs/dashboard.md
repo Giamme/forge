@@ -391,7 +391,7 @@ cannot.
 Settings has: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
 by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
 (read-only), Harness updates (daily checks or none; when to update), Terminals, Notifications,
-Layouts, Keyboard (every key), About (which forge the app found, the first-launch setup again, and
+Pages (one arrangement per project; the locked pages, each with Unlock), Keyboard (every key), About (which forge the app found, the first-launch setup again, and
 Quit), forge's configuration, harness defaults and storage. Each has an address
 (`#/settings/<section>`), and the sidebar's filter finds a setting by its name. The app keeps its
 settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
