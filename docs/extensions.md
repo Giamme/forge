@@ -81,7 +81,7 @@ workspaces with where it shows, and a switch hides any one of them.
 
 ### With your AI
 
-In the Extensions panel, **New extension…** asks for a name and a sentence of what it should do, and
+In the Extensions area, **New extension…** asks for a name and a sentence of what it should do, and
 which of your AI CLIs builds it. The app writes the starter and the `forge-extension` skill into a new
 folder, loads it, and opens a terminal with that CLI there, the description typed in for you to send.
 When the panel meets a problem, **Send to the AI** types it into that session, again for you to send.
@@ -114,7 +114,7 @@ served to its pages.
 
 **The index** is a section of [Giamme/forge-skills](https://github.com/Giamme/forge-skills)
 (`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
-Extensions panel lists it under **From the index…**, with what each extension asks for. To list
+Extensions area lists it under **From the index…**, with what each extension asks for. To list
 yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
@@ -167,7 +167,7 @@ handed to the extension's pages.
   exact `forge` line.
 - **Triggers.** A manifest's `on` runs an action when an event happens, with no panel open. A read
   runs at once. A change only puts a note in the bell, which opens the confirm dialog. In the
-  Extensions panel, a changing trigger has a **Run without asking** switch per project, off until you
+  Extensions area, a changing trigger has a **Run without asking** switch per project, off until you
   turn it on, and off again when its command line changes. At most 10 firings an hour per extension;
   an event older than 10 minutes is listed as missed.
 
