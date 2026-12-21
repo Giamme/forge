@@ -174,7 +174,7 @@ function LoadedDesk() {
             </>
           )}
         </div>
-        <StatusBar connection={connection} status={status} working={working} waiting={waiting} workbench={!blocker} />
+        <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
       </div>
       <Palette />
       <KeysSheet />

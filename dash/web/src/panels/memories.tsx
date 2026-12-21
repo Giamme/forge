@@ -21,6 +21,7 @@ import {
 } from '@/lib/projects'
 import { cn } from '@/lib/utils'
 import { Bar, Choices, Foot, Label, Say } from './library-parts'
+import { NoProject } from '@/workbench/PickInPlace'
 
 type Category = 'all' | 'verify' | 'trap' | 'finding'
 
@@ -37,7 +38,7 @@ export default function MemoriesPanel() {
   const onDisk = detail.value?.checkouts.some((c) => c.exists) ?? true
   const changed = () => setVersion((n) => n + 1)
 
-  if (!id) return <Say busy={projects.loading}>Pick a project in Projects: what forge learned there shows here.</Say>
+  if (!id) return <NoProject busy={projects.loading} />
   const count = (c: Category) => (c === 'all' ? learnings.length : learnings.filter((l) => l.category === c).length)
 
   return (

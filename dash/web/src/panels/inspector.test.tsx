@@ -163,6 +163,6 @@ describe('Inspector', () => {
   it('asks for a task when none is picked', async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: null } } })
     m.send('run:k1', run())
-    expect(screen.getByText(/Pick a task in Tasks/)).toBeInTheDocument()
+    expect(within(screen.getAllByRole('list', { name: 'Tasks to pick' })[0]).getAllByRole('button').length).toBeGreaterThan(0)
   })
 })

@@ -44,6 +44,7 @@ import { cn } from '@/lib/utils'
 import { useCommands, useConvoPick, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
 import { Bar, Choices, Model, Say } from './library-parts'
+import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
 const enc = encodeURIComponent
@@ -88,6 +89,7 @@ export default function ConversationPanel() {
   const run = live.value
   if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
   const target = targetOf(run, picked, pick)
+  if (!picked.task && typeof target === 'string') return <PickTask run={run} what="Conversation" />
   if (typeof target === 'string') return <Say>{target}</Say>
   const choose = (execution: string) => selection.pickConvo({ run: run.key, task: target.task?.id ?? null, execution })
   return (

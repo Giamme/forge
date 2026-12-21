@@ -35,6 +35,7 @@ import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
+import { PickTask } from '@/workbench/PickInPlace'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
@@ -67,7 +68,7 @@ export default function InspectorPanel() {
         ) : node ? (
           <SubtaskTab node={node} onOpen={() => selection.pickRun(node.run)} />
         ) : (
-          <Hint>Pick a task in Tasks, and its attempts, findings and checks show here.</Hint>
+          <PickTask run={run} what="Inspector" />
         )}
       </TabsPanel>
       <TabsPanel value="run">
@@ -79,7 +80,7 @@ export default function InspectorPanel() {
           }}
         />
       </TabsPanel>
-      <TabsPanel value="prompts">{task ? <PromptsTab run={run} task={task} /> : <Hint>Pick a task to see the prompts its steps were given.</Hint>}</TabsPanel>
+      <TabsPanel value="prompts">{task ? <PromptsTab run={run} task={task} /> : <PickTask run={run} what="Prompts" />}</TabsPanel>
     </Tabs>
   )
 }
@@ -91,10 +92,6 @@ function findNode(run: RunDetail, id: string | null): DecompositionNode | undefi
     if (node) return node
   }
   return undefined
-}
-
-function Hint({ children }: { children: ReactNode }) {
-  return <p className="m-0 px-3 py-3 text-body text-muted-foreground">{children}</p>
 }
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {

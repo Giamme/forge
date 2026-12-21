@@ -23,6 +23,7 @@ import {
 } from '@/lib/projects'
 import { obj, bool, optional, str } from '@/lib/shape'
 import { Bar, Label, Say } from './library-parts'
+import { NoProject } from '@/workbench/PickInPlace'
 
 const SpecCheck = obj('spec check', { ok: bool, error: optional(str) })
 
@@ -40,7 +41,7 @@ export default function TriagePanel() {
   if (live !== running && triage.value) setRunning(live)
   const changed = () => setVersion((n) => n + 1)
 
-  if (!id) return <Say busy={projects.loading}>Pick a project in Projects to triage its findings.</Say>
+  if (!id) return <NoProject busy={projects.loading} />
   const proposals = triage.value?.proposals?.proposals ?? []
   const number = String(state?.triage ?? triage.value?.proposals?.triage ?? '')
 

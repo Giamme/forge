@@ -25,14 +25,10 @@ export interface StatusBarProps {
   status?: AppStatus
   working?: number // runs at work; undefined while unknown
   waiting?: number // tasks that wait for you; undefined while unknown
-  workbench?: boolean // false while a page says why there is no workbench: no layout to name
 }
 
-export function StatusBar({ connection, status, working, waiting, workbench = true }: StatusBarProps) {
+export function StatusBar({ connection, status, working, waiting }: StatusBarProps) {
   const store = useWorkbench()
-  const layout = store.layoutName(store.layout)
-  // The header's bank shows the layout when it is one of its keys; a screen or a tenth layout is named here.
-  const onBank = store.layouts().slice(0, 9).some((l) => l.id === store.layout)
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
   const data = status && forge?.state === 'found' ? DATA[status.data_server.state] : undefined
@@ -77,7 +73,6 @@ export function StatusBar({ connection, status, working, waiting, workbench = tr
       <span className="flex-1" />
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
-      {workbench && !onBank && <span>layout: {layout}</span>}
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'

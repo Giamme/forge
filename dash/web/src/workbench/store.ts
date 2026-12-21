@@ -31,6 +31,8 @@ const working = (layout: string) => `layout.${layout}` // the layout's shape as 
 const CHANGED = 'layouts.changed' // the layouts whose shape is not the one saved (or built in) any more
 const LOCKED = 'layouts.locked'
 const PER_PROJECT = 'layouts.perProject'
+const PLACES = 'layouts.places' // layout → panel → where it was when it closed, so it comes back there
+const RAIL_LABELS = 'rail.labels'
 const BY_PROJECT = 'layouts.byProject' // project → the layout its runs open in
 // The layouts One layout per project remembers: those that show a run, the user's own among them.
 const RUN_LAYOUTS = new Set(['run', 'review'])
@@ -53,6 +55,14 @@ export interface RunProject {
 
 const POSITION: Record<Direction, 'left' | 'right' | 'top' | 'bottom'> = { left: 'left', right: 'right', up: 'top', down: 'bottom' }
 
+// Place is where a panel was in a layout when it closed: a dock and its place among the dock's tabs, a
+// group of the centre grid (and, should that group be gone, the panel it sat beside and its size), or
+// floating over the workbench.
+export type Place =
+  | { at: 'edge'; side: DockSide; index: number }
+  | { at: 'grid'; group: string; index: number; beside?: { panel: string; direction: 'left' | 'right' | 'above' | 'below' }; width?: number; height?: number }
+  | { at: 'floating' }
+
 export class WorkbenchStore {
   api: DockviewApi | null = null
   layout = 'home'
@@ -73,6 +83,12 @@ export class WorkbenchStore {
   private quiet = false
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
+  // Where each panel is, taken just before the dock changes, so a panel that closes is known by where it
+  // was; the panels a change closed, until it ends; the last close the user can undo.
+  private before = new Map<string, Place>()
+  private closing: { id: string; title: string; place: Place | undefined }[] = []
+  private lastClosed: { layout: string; ids: string[] } | null = null
+  private resizing = false // the user drags a sash or a floating panel's edge
   // The command palette and the keys sheet (#309).
   paletteOpen = false
   keysOpen = false
@@ -100,7 +116,9 @@ export class WorkbenchStore {
     const changed = () => this.changed()
     this.disposables = [
       api.onDidLayoutChange((event: LayoutChangeEvent) => {
-        if (event.reasons.has('structure') || event.reasons.has('geometry')) this.markChanged()
+        // A size counts as the user's change only while they drag a sash or a floating panel's edge: the
+        // window's own resizing, and the sizes a layout settles into after it is laid out, are not.
+        if (event.reasons.has('structure') || (event.reasons.has('geometry') && this.resizing)) this.markChanged()
         changed()
         this.scheduleSave()
       }),
@@ -111,9 +129,21 @@ export class WorkbenchStore {
         queueMicrotask(() => (this.quiet = false))
         changed()
       }),
-      api.onDidRemovePanel(() => {
+      api.onWillMutateLayout(() => {
+        if (!this.loading) this.before = this.places()
+        this.closing = []
+      }),
+      api.onDidRemovePanel((panel) => {
+        if (!this.loading) this.closing.push({ id: panel.id, title: panel.title ?? panel.id, place: this.before.get(panel.id) })
         this.hideEmptyDocks()
         changed()
+      }),
+      api.onDidMutateLayout(() => this.closed()),
+      listen(window, 'pointerdown', (event) => {
+        if ((event.target as Element | null)?.closest?.('.dv-sash, [class*="dv-resize-handle-"]')) this.resizing = true
+      }),
+      listen(window, 'pointerup', () => {
+        if (this.resizing) setTimeout(() => (this.resizing = false), 150)
       }),
     ]
     this.lockApplied = null
@@ -203,22 +233,57 @@ export class WorkbenchStore {
   }
 
   // resetLayout brings the current layout back to what it was: a built-in one to its definition, one of
-  // the user's to its saved shape.
+  // the user's to its saved shape. Undo in its notice puts the arrangement it replaced back.
   resetLayout() {
     if (!this.api) return
-    const own = this.saved.get(this.layout) ?? registry.layout(this.layout)
+    const layout = this.layout
+    const before = this.arrangement()
+    const wasChanged = this.isChanged(layout)
+    const own = this.saved.get(layout) ?? registry.layout(layout)
     if (own) {
-      this.restore(this.layout, false)
+      this.restore(layout, false)
     } else {
       this.loading = true
       try {
-        build(this.api, LAYOUT_BY_ID[this.layout] ?? LAYOUTS[0])
+        build(this.api, LAYOUT_BY_ID[layout] ?? LAYOUTS[0])
       } finally {
         this.loading = false
       }
       this.settle()
     }
-    this.clearChanged(this.layout)
+    this.clearChanged(layout)
+    this.forgetPlaces(layout)
+    this.lastClosed = null
+    this.saveNow()
+    this.changed()
+    if (before) {
+      toast.add({
+        title: `Reset ${this.layoutName(layout)}`,
+        actionProps: { children: 'Undo', onClick: () => this.undoReset(layout, before, wasChanged) },
+      })
+    }
+  }
+
+  // undoReset puts back the arrangement a reset replaced, while its layout is still on.
+  private undoReset(layout: string, arrangement: SerializedDockview, wasChanged: boolean) {
+    const api = this.api
+    if (!api || this.layout !== layout) return
+    this.loading = true
+    try {
+      clearAll(api)
+      api.fromJSON(arrangement)
+      topHeaders(api)
+    } catch (error) {
+      console.warn(`The ${this.layoutName(layout)} layout did not come back as it was.`, error)
+    } finally {
+      this.loading = false
+    }
+    this.hideEmptyDocks()
+    this.settle()
+    if (wasChanged) {
+      const list = this.changedLayouts()
+      if (!list.includes(layout)) void this.prefs.set(CHANGED, [...list, layout])
+    }
     this.saveNow()
     this.changed()
   }
@@ -375,6 +440,7 @@ export class WorkbenchStore {
 
   private forget(id: string) {
     void this.prefs.set(working(id), undefined)
+    this.forgetPlaces(id)
     this.clearChanged(id)
     const map = this.byProject()
     const kept = Object.fromEntries(Object.entries(map).filter(([, layout]) => layout !== id))
@@ -491,14 +557,16 @@ export class WorkbenchStore {
 
   // ---- panels and docks
 
+  // togglePanel shows the panel, or closes it when the layout has it: the Layouts menu's chips, which
+  // arrange the layout. The rail and the palette only show a panel (openPanel).
   togglePanel(id: string) {
     const panel = this.api?.getPanel(id)
     if (panel) panel.api.close()
     else this.openPanel(id)
   }
 
-  // openPanel shows the panel: where it is, or in its home dock (or the centre) when the layout has
-  // no place for it.
+  // openPanel shows the panel, and never closes or moves one: where it is; else where it was when it
+  // closed in this layout; else in its home dock (or the centre) when the layout has no place for it.
   openPanel(id: string) {
     const api = this.api
     if (!api) {
@@ -515,13 +583,183 @@ export class WorkbenchStore {
     const def = registry.get(id)
     if (!def) return // an extension's panel while the extension is not installed
     const component = registry.component(id)
+    const base = { id, component, title: def.title, renderer: rendererOf(component) }
+    if (this.reopen(base, this.placeOf(id))) return
     if (def.home === 'center') {
-      api.addPanel({ id, component, title: def.title, renderer: rendererOf(component), position: { referenceGroup: this.centreGroup() } })
+      api.addPanel({ ...base, position: { referenceGroup: this.centreGroup() } })
     } else {
       const dock = ensureDock(api, def.home)
       this.showDock(def.home)
-      api.addPanel({ id, component, title: def.title, renderer: rendererOf(component), position: { referenceGroup: dock.id } })
+      api.addPanel({ ...base, position: { referenceGroup: dock.id } })
     }
+  }
+
+  // reopen adds a panel back where it was, when that place is still there to go back to.
+  private reopen(base: { id: string; component: string; title: string; renderer: ReturnType<typeof rendererOf> }, place: Place | undefined): boolean {
+    const api = this.api
+    if (!api || !place) return false
+    if (place.at === 'edge') {
+      const dock = ensureDock(api, place.side)
+      this.showDock(place.side)
+      api.addPanel({ ...base, position: { referenceGroup: dock.id, index: Math.min(place.index, api.getGroup(dock.id)?.panels.length ?? 0) } })
+      return true
+    }
+    if (place.at === 'floating') {
+      api.addPanel({ ...base, floating: { width: 480, height: 360, position: { top: 80, left: 120 } } })
+      return true
+    }
+    const group = api.getGroup(place.group)
+    if (group && group.api.location.type === 'grid') {
+      api.addPanel({ ...base, position: { referenceGroup: group.id, index: Math.min(place.index, group.panels.length) } })
+      return true
+    }
+    const beside = place.beside && api.getPanel(place.beside.panel)
+    if (place.beside && beside && beside.api.location.type === 'grid') {
+      api.addPanel({
+        ...base,
+        position: { referencePanel: beside.id, direction: place.beside.direction },
+        ...(place.beside.direction === 'left' || place.beside.direction === 'right' ? { initialWidth: place.width } : { initialHeight: place.height }),
+      })
+      return true
+    }
+    return false
+  }
+
+  // places is where every panel of the dock is now.
+  private places(): Map<string, Place> {
+    const out = new Map<string, Place>()
+    const api = this.api
+    if (!api) return out
+    const besides = this.besides()
+    for (const group of api.groups) {
+      const location = group.api.location
+      let place: (index: number) => Place
+      if (location.type === 'edge') {
+        const side = location.position as DockSide
+        place = (index) => ({ at: 'edge', side, index })
+      } else if (location.type === 'floating') {
+        place = () => ({ at: 'floating' })
+      } else if (location.type === 'grid') {
+        const beside = besides.get(group.id)
+        const width = Math.round(group.width) || undefined
+        const height = Math.round(group.height) || undefined
+        place = (index) => ({ at: 'grid', group: group.id, index, ...(beside && { beside }), ...(width && { width }), ...(height && { height }) })
+      } else {
+        continue // a popped-out window: the panel comes back to its home
+      }
+      group.panels.forEach((panel, index) => out.set(panel.id, place(index)))
+    }
+    return out
+  }
+
+  // besides is, for each group of the centre grid, a panel of a group next to it and on which side of
+  // that panel the group is: read from the grid's tree, so it holds without the page's geometry.
+  private besides(): Map<string, NonNullable<Extract<Place, { at: 'grid' }>['beside']>> {
+    const out = new Map<string, NonNullable<Extract<Place, { at: 'grid' }>['beside']>>()
+    const grid = this.api?.toJSON().grid
+    if (!grid) return out
+    type Node = { type: 'leaf'; data: { id: string; views: string[]; activeView?: string } } | { type: 'branch'; data: Node[] }
+    const panelOf = (node: Node): string | undefined =>
+      node.type === 'leaf' ? (node.data.activeView ?? node.data.views[0]) : node.data.map(panelOf).find(Boolean)
+    // A branch's children run across (horizontal) or down; each level turns the other way.
+    const walk = (node: Node, across: boolean) => {
+      if (node.type !== 'branch') return
+      node.data.forEach((child, index) => {
+        const before = node.data[index - 1]
+        const after = node.data[index + 1]
+        const next = before ?? after
+        const panel = next && panelOf(next)
+        if (child.type === 'leaf' && panel) {
+          const direction = before ? (across ? 'right' : 'below') : across ? 'left' : 'above'
+          out.set(child.data.id, { panel, direction })
+        }
+        walk(child, !across)
+      })
+    }
+    walk(grid.root as unknown as Node, grid.orientation === 'HORIZONTAL')
+    return out
+  }
+
+  // closed follows a change of the dock that closed panels: where each was is kept for this layout, and
+  // the user can undo the close.
+  private closed() {
+    const closing = this.closing
+    this.closing = []
+    if (!closing.length || this.loading || !this.api) return
+    const all = this.allPlaces()
+    const mine = { ...(all[this.layout] ?? {}) }
+    for (const { id, place } of closing) {
+      if (place) mine[id] = place
+    }
+    void this.prefs.set(PLACES, { ...all, [this.layout]: mine })
+    const ids = closing.map((c) => c.id)
+    this.lastClosed = { layout: this.layout, ids }
+    const title = closing.length === 1 ? `Closed ${closing[0].title}` : `Closed ${closing.length} panels`
+    toast.add({
+      title,
+      description: closing.length > 1 ? closing.map((c) => c.title).join(', ') : undefined,
+      actionProps: { children: 'Undo', onClick: () => this.undoClose() },
+    })
+    this.changed()
+  }
+
+  // canUndoClose: the panels closed last in this layout are still closed.
+  canUndoClose(): boolean {
+    const last = this.lastClosed
+    return !!last && last.layout === this.layout && last.ids.some((id) => !this.hasPanel(id))
+  }
+
+  // undoClose opens the panels closed last again, where they were.
+  undoClose() {
+    const last = this.lastClosed
+    if (!last || last.layout !== this.layout) return
+    this.lastClosed = null
+    for (const id of last.ids) this.openPanel(id)
+    this.changed()
+  }
+
+  private allPlaces(): Record<string, Record<string, Place>> {
+    const value = this.prefs.get(PLACES)
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Record<string, Place>>) : {}
+  }
+
+  // placeOf is where panel id was when it last closed in the current layout.
+  private placeOf(id: string): Place | undefined {
+    const place = this.allPlaces()[this.layout]?.[id]
+    return place && typeof place === 'object' && typeof (place as { at?: unknown }).at === 'string' ? place : undefined
+  }
+
+  private forgetPlaces(layout: string) {
+    const all = this.allPlaces()
+    if (!(layout in all)) return
+    const rest = { ...all }
+    delete rest[layout]
+    void this.prefs.set(PLACES, rest)
+  }
+
+  // ---- the rail
+
+  // railLabels: the rail shows each panel's name under its icon (off unless the user turns them on).
+  railLabels(): boolean {
+    return this.prefs.get(RAIL_LABELS) === true
+  }
+
+  setRailLabels(on: boolean) {
+    void this.prefs.set(RAIL_LABELS, on)
+    this.changed()
+  }
+
+  // shows: a panel the layout shows now, in front of its group and with its dock open.
+  shows(id: string): boolean {
+    const panel = this.api?.getPanel(id)
+    if (!panel || !panel.api.isVisible) return false
+    const location = panel.api.location
+    return location.type !== 'edge' || this.dockVisible(location.position as DockSide)
+  }
+
+  // showsRun: the layout shows a panel that follows the picked run, so picking one shows it.
+  showsRun(): boolean {
+    return !!this.api?.panels.some((panel) => registry.get(panel.id)?.needsRun && this.shows(panel.id))
   }
 
   // openPanelBeside shows a centre panel next to the active one (a dock's panel opens in its dock).
@@ -655,7 +893,7 @@ export class WorkbenchStore {
       }
       case 'panel': {
         const def = RAIL_PANELS[command.index]
-        if (def) this.togglePanel(def.id)
+        if (def) this.openPanel(def.id)
         return
       }
       case 'dock':
@@ -748,6 +986,12 @@ export class WorkbenchStore {
     const group = api.getGroup(dock.id) as DockviewGroupPanel | undefined
     if (group) panel.api.moveTo({ group, position: 'center' })
   }
+}
+
+// listen adds a listener that is taken away on dispose.
+function listen<K extends keyof WindowEventMap>(target: Window, type: K, handler: (event: WindowEventMap[K]) => void): { dispose(): void } {
+  target.addEventListener(type, handler, true)
+  return { dispose: () => target.removeEventListener(type, handler, true) }
 }
 
 // versionOf is the version of the panel names a working copy was made with (1 before they said).

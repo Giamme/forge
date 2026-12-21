@@ -35,6 +35,7 @@ import { useRead } from '@/lib/live'
 import { taskLook } from '@/lib/status'
 import { useSelection } from '@/workbench/context'
 import { Bank, ControlsGate, Labelled, Note, SetField, Spec, Why } from './controls-parts'
+import { PickTask } from '@/workbench/PickInPlace'
 
 export default function TaskControlsPanel() {
   const [picked] = useSelection()
@@ -44,7 +45,7 @@ export default function TaskControlsPanel() {
       <ControlsGate data={data}>
         {(controls, run) => {
           const task = run.tasks.find((t) => t.id === picked.task)
-          if (!picked.task) return <Note>Pick a task in Tasks, and its controls show here.</Note>
+          if (!picked.task) return <PickTask run={run} what="This task" />
           if (!task || !controls.tasks[task.id]) {
             return <Note>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Note>
           }

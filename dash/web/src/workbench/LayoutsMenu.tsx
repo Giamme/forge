@@ -148,6 +148,7 @@ export function LayoutsMenu() {
             first
           />
           <OnOff label="Lock panels in place" hint="No dragging, resizing or moving panels." on={store.locked()} onChange={(on) => store.setLocked(on)} />
+          <OnOff label="Names on the rail" hint="Each panel's name under its icon." on={store.railLabels()} onChange={(on) => store.setRailLabels(on)} />
           <div className="border-t border-rule-2 px-3 pt-2.5 pb-1.5 label-small text-muted-foreground" id="layout-panels-label">
             Panels in this layout
           </div>

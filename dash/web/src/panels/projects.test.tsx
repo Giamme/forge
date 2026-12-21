@@ -112,7 +112,7 @@ describe('Findings', () => {
     expect(within(rows()[0]).getByText('3×')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^All/ }))
     expect(rows()).toHaveLength(4)
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'P0' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Severity' }), { target: { value: 'P0' } })
     expect(rows()).toHaveLength(1)
     expect(within(rows()[0]).getByText('Fixed')).toBeInTheDocument()
   })
