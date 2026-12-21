@@ -116,7 +116,8 @@ async function runIn(dialog, what) {
   const run = dialog.getByRole('button', { name: 'Run' })
   await run.click({ timeout: 10_000 })
   for (let i = 0; i < 30; i++) {
-    if (!(await run.count()) || (await run.isDisabled().catch(() => true))) return
+    // One look that never waits: isDisabled() waits up to 30 s for a button that went between two looks.
+    if (await run.evaluateAll((buttons) => buttons.every((button) => button.disabled))) return
     await new Promise((done) => setTimeout(done, 100))
   }
   step(`  note: ${what}: the first click on Run did not take; clicked again`)
@@ -699,17 +700,59 @@ try {
   await workflowsFrame.getByLabel('version (needed)').fill('1.2.0')
   await workflowsFrame.getByLabel('channel').selectOption('beta')
   if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start.png') })
-  await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
+  // What happened is told when no dialog comes: whether the click reached the form, and the CI
+  // extension's calls since, each with how long it took (or "open" when it has not answered).
+  await workflowsFrame.evaluate(() =>
+    document.getElementById('start').addEventListener('submit', () => {
+      window.e2eSubmitted = (window.e2eSubmitted ?? 0) + 1
+    }),
+  )
+  const ciCalls = new Map()
+  const seeCall = (request) => {
+    if (!request.url().endsWith('/app/extensions/call')) return
+    let body
+    try {
+      body = request.postDataJSON()
+    } catch {
+      body = null // not JSON: not a call of the bridge
+    }
+    if (body?.key === 'built-in:ci') ciCalls.set(request, { method: body.method, action: body.params?.action, at: Date.now() })
+  }
+  const callDone = (request) => {
+    const call = ciCalls.get(request)
+    if (call) call.took = Date.now() - call.at
+  }
+  page.on('request', seeCall)
+  page.on('requestfinished', callDone)
+  page.on('requestfailed', callDone)
+  const submitted = () => workflowsFrame.evaluate(() => window.e2eSubmitted ?? 0).catch(() => -1)
   const startAsk = page.getByRole('alertdialog')
   const startLine = startAsk.getByText('gh workflow run 102 --ref main --json')
-  // A slow machine (macOS in CI) can take a while: the act waits in the kit's queue behind the CI
-  // pages' own reads of gh. A second click would only ask twice.
   const started = Date.now()
-  if (!(await startLine.waitFor({ timeout: 40_000 }).then(() => true, () => false))) {
+  await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
+  // A slow machine (macOS in CI) can take a while: the act waits in the kit's queue behind the CI
+  // pages' own reads of gh, so a click the form saw is never made twice (it would ask twice). A click
+  // the form never saw is made again, once.
+  let shown = await startLine.waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  if (!shown && (await submitted()) === 0) {
+    step('  note: the click on Start… never reached the form; clicked again')
+    await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
+  }
+  if (!shown) shown = await startLine.waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  page.off('request', seeCall)
+  page.off('requestfinished', callDone)
+  page.off('requestfailed', callDone)
+  if (!shown) {
     const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')?.runtime ?? []
     const ref = await workflowsFrame.locator('#ref').inputValue().catch(() => '?')
     const toasts = await page.locator('[data-sonner-toast]').allInnerTexts().catch(() => [])
-    throw new Error(`the workflow's Start… showed no dialog in 40 s; ref ${JSON.stringify(ref)}; refusals ${JSON.stringify(runtime.slice(0, 3))}; toasts ${JSON.stringify(toasts)}`)
+    const calls = [...ciCalls.values()].map((c) => `${c.method}${c.action ? ' ' + c.action : ''} +${((c.at - started) / 1000).toFixed(1)}s ${c.took === undefined ? 'open' : c.took + 'ms'}`)
+    const dialogs = await page.getByRole('alertdialog').allInnerTexts().catch(() => [])
+    throw new Error(
+      `the workflow's Start… showed no dialog in 40 s; the form saw ${await submitted()} click(s); ref ${JSON.stringify(ref)}; ` +
+        `refusals ${JSON.stringify(runtime.slice(0, 3))}; toasts ${JSON.stringify(toasts)}; dialogs ${JSON.stringify(dialogs.map((d) => d.slice(0, 80)))}; ` +
+        `the CI extension's calls ${JSON.stringify(calls)}`,
+    )
   }
   const waited = Date.now() - started
   if (waited > 5_000) step(`the workflow's dialog came after ${Math.round(waited / 1000)} s`)
