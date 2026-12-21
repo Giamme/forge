@@ -116,7 +116,8 @@ async function runIn(dialog, what) {
   const run = dialog.getByRole('button', { name: 'Run' })
   await run.click({ timeout: 10_000 })
   for (let i = 0; i < 30; i++) {
-    if (!(await run.count()) || (await run.isDisabled().catch(() => true))) return
+    // One look that never waits: isDisabled() waits up to 30 s for a button that went between two looks.
+    if (await run.evaluateAll((buttons) => buttons.every((button) => button.disabled))) return
     await new Promise((done) => setTimeout(done, 100))
   }
   step(`  note: ${what}: the first click on Run did not take; clicked again`)
