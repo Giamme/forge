@@ -357,11 +357,10 @@ function Layouts() {
 }
 
 function Keyboard() {
-  const store = useWorkbench()
   return (
     <Section id="keyboard">
-      <Note>The keys are the same in every layout; ? shows them anywhere.</Note>
-      <KeyboardMap store={store} />
+      <Note>The keys are the same on every page; ? shows them anywhere.</Note>
+      <KeyboardMap />
     </Section>
   )
 }

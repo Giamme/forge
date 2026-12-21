@@ -335,7 +335,7 @@ function LogAround({ run, view, lane, line }: { run: RunDetail; view: VerifyView
       {got.lines.map((text, i) => {
         const n = got.first_line + i
         return (
-          <div key={n} aria-current={n === line || undefined} className={cn('flex', n === line && 'bg-module-2 text-ink-strong shadow-[inset_2px_0_0_var(--color-lamp-red)]')}>
+          <div key={n} aria-current={n === line || undefined} className={cn('flex', n === line && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--color-lamp-red)]')}>
             <span aria-hidden className="w-12 flex-none pr-2 text-right text-muted-foreground select-none">{n}</span>
             <span className="min-w-0 flex-1 pr-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>
           </div>

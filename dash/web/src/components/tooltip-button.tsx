@@ -1,4 +1,4 @@
-// A control with its name and shortcut in a tooltip: icon buttons in the header, the rail and panel
+// A control with its name and shortcut in a tooltip: icon buttons in the page header, the area bar and panel
 // headers. The name is also the button's accessible name.
 import type * as React from 'react'
 import { Kbd } from '@/components/ui/kbd'

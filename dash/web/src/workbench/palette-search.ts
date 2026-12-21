@@ -4,10 +4,10 @@
 import type { IconName } from '@/components/icons'
 import type { LampState } from '@/components/forge/states'
 
-export type PaletteGroup = 'Tasks' | 'Commands' | 'Runs' | 'Projects' | 'Panels and layouts'
+export type PaletteGroup = 'Tasks' | 'Commands' | 'Runs' | 'Projects' | 'Places'
 
 // The groups in the order board 19 shows them.
-export const GROUPS: PaletteGroup[] = ['Tasks', 'Commands', 'Runs', 'Projects', 'Panels and layouts']
+export const GROUPS: PaletteGroup[] = ['Tasks', 'Commands', 'Runs', 'Projects', 'Places']
 
 export interface PaletteItem {
   id: string // unique among the results

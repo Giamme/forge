@@ -3,8 +3,8 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
-import { available, IN_PALETTE, KEY_GROUPS, KEYMAP, shortcut, words, type Command } from './keys'
-import { RAIL_PANELS, type WorkbenchStore } from './store'
+import { available, describe, IN_PALETTE, KEY_GROUPS, KEYMAP, sameCommand, words, type Command } from './keys'
+import { BAR_AREAS } from './pages'
 
 export function KeysSheet() {
   const store = useWorkbench()
@@ -16,7 +16,7 @@ export function KeysSheet() {
           <DialogDescription>No key acts while you type in a field; in a terminal only the workbench's own keys do.</DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto px-4 py-3">
-          <KeyboardMap store={store} />
+          <KeyboardMap />
         </div>
       </DialogContent>
     </Dialog>
@@ -28,31 +28,40 @@ interface Row {
   keys: string
 }
 
-// rowsOf is a group of the keyboard map as rows: the bank's layouts and the rail's panels by name.
-function rowsOf(store: WorkbenchStore, kinds: Command['kind'][]): Row[] {
+// rowsOf is a group of the keyboard map as rows: the areas by name, and Back and Forward (the
+// browser's own keys).
+function rowsOf(kinds: Command['kind'][]): Row[] {
   const rows: Row[] = []
   for (const kind of kinds) {
-    if (kind === 'layout') {
-      store
-        .layouts()
-        .slice(0, 9)
-        .forEach((layout, index) => rows.push({ what: `The ${layout.name} layout`, keys: shortcut({ kind: 'layout', index }) ?? '' }))
+    if (kind === 'area') {
+      BAR_AREAS.forEach((area, index) => rows.push({ what: area.title, keys: chordsOf({ kind: 'area', index }) }))
       continue
     }
-    if (kind === 'panel') {
-      RAIL_PANELS.forEach((def, index) => {
-        const keys = shortcut({ kind: 'panel', index })
-        if (keys) rows.push({ what: `Show or hide ${def.title}`, keys })
-      })
+    if (kind === 'view') {
+      for (const index of [0, 1]) rows.push({ what: `Your view ${index + 1} on the bar`, keys: chordsOf({ kind: 'view', index }) })
       continue
     }
-    for (const [, command] of KEYMAP) if (command.kind === kind && available(command)) rows.push({ what: words(command), keys: shortcut(command) ?? '' })
+    const seen = new Set<string>()
+    for (const [, command] of KEYMAP) {
+      const id = JSON.stringify(command)
+      if (command.kind !== kind || !available(command) || seen.has(id)) continue
+      seen.add(id)
+      rows.push({ what: words(command), keys: chordsOf(command) })
+    }
   }
+  if (kinds.includes('area')) rows.push({ what: 'Back', keys: 'Alt ←' }, { what: 'Forward', keys: 'Alt →' })
   return rows
 }
 
-export function KeyboardMap({ store }: { store: WorkbenchStore }) {
-  const groups = [...KEY_GROUPS.map((g) => ({ title: g.title, rows: rowsOf(store, g.kinds) })), { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys, what })) }]
+// chordsOf is every chord of a command, the one tooltips show first: "Ctrl 1 or Alt Shift 1".
+function chordsOf(command: Command): string {
+  return KEYMAP.filter(([, c]) => sameCommand(c, command))
+    .map(([chord]) => describe(chord))
+    .join(' or ')
+}
+
+export function KeyboardMap() {
+  const groups = [...KEY_GROUPS.map((g) => ({ title: g.title, rows: rowsOf(g.kinds) })), { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys, what })) }]
   return (
     <div className="grid gap-x-6 gap-y-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
       {groups.map((group) => (

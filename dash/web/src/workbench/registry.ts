@@ -1,5 +1,5 @@
 // The panel registry: the app's own panels (PANELS, typed and fixed) and the panels extensions add,
-// in one list that the rail, the layouts menu, the palette, saved layouts and the workbench read. An
+// in one list that the sidebar, the palette, the pages, saved workspaces and the workbench read. An
 // extension panel's id is `ext.<extension>.<panel>`; its dock component is the one 'extension'
 // component, which finds its panel here by id, so a saved layout keeps an extension panel even while
 // its extension is not installed (the panel says so).
@@ -19,6 +19,7 @@ export interface ExtensionPanelDef extends PanelDef {
   src?: string // its page's address under the extension's frame key (/ext/<id>/<key>/<page>), while it is on
   extensionName?: string // the extension's name, for the frame's title
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
+  rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
 }
 
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element

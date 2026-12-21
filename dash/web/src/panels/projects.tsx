@@ -75,7 +75,7 @@ function ProjectItem({ project, now, picked, onPick, onOpen }: { project: Projec
         }}
         className={cn(
           'flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-          picked && 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]',
+          picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
         )}
         title={project.root}
       >

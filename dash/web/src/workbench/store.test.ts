@@ -1,501 +1,459 @@
-// The workbench on a real dockview (C1): layouts, docks, tabs, floating, maximising, and saving and
-// restoring an arrangement.
+// The workbench store on a real dockview (Z1 to Z10): every view at an address, pages built from their
+// roles, one arrangement per page, the regions, and the placement contract's ten rules, one test each.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
-import { exportText, type SavedLayout } from './saved-layouts'
-import { RAIL_PANELS } from './store'
+import { format, parse } from './address'
+import { PAGES, resolve } from './pages'
+import { registry } from './registry'
+import type { SavedLayout } from './saved-layouts'
+import { working } from './store'
 
 let mounted: Mounted | undefined
 afterEach(() => {
   mounted?.unmount()
   mounted = undefined
+  registry.clear()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
-function mount(values: Record<string, unknown> = {}, layouts: SavedLayout[] = []) {
-  mounted = mountWorkbench(values, layouts)
+function mount(values: Record<string, unknown> = {}, layouts: SavedLayout[] = [], hash = '') {
+  mounted = mountWorkbench(values, layouts, hash)
+  mounted.store.setRuns([
+    { key: 'k1', repo: 'shop', repo_root: '/src/shop' },
+    { key: 'k2', repo: 'shop', repo_root: '/src/shop' },
+    { key: 'k3', repo: 'site', repo_root: '/src/site' },
+  ])
   return mounted
 }
 
-// restart unmounts the workbench and mounts it again on what the app kept: the settings and the layouts.
+// restart unmounts the workbench and mounts it again on what the app kept, at the address it showed.
 function restart(m: Mounted): Mounted {
+  const hash = window.location.hash
   m.unmount() // saves the arrangement, as closing the page does
   mounted = undefined
-  return mount(Object.fromEntries(m.saved), [...m.layouts.values()])
+  return mount(Object.fromEntries(m.saved), [...m.layouts.values()], hash)
 }
 
-// firstLeaf is the first group of a grid, as dockview writes it.
-function firstLeaf(node: unknown): { views: string[] } {
-  const n = node as { type: string; data: unknown }
-  return n.type === 'leaf' ? (n.data as { views: string[] }) : firstLeaf((n.data as unknown[])[0])
+// settled lets the dock's own events for a change arrive (they come in a microtask), and the history's
+// (jsdom sends popstate in a task).
+const settled = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// shape is the arrangement as the user sees it: which panel is where, in which order; not which one has
+// the focus, nor the order dockview happened to list the panels in.
+function shape(m: Mounted): string {
+  const json = m.api.toJSON() as unknown as Record<string, unknown>
+  return JSON.stringify(json, (key, value) => {
+    if (key === 'activeView' || key === 'activeGroup' || key === 'id') return undefined
+    if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+    return value
+  })
 }
 
-// settled lets the dock's own events for a change arrive (they come in a microtask).
-const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+const hash = () => window.location.hash
 
-const arrangement = (m: Mounted) =>
-  m.api.panels
-    .map((panel) => `${panel.id}@${where(m.api, panel.id)}`)
-    .sort()
-    .join(' ')
-
-describe('layouts', () => {
-  it('lays out Home from its definition: the centre, and the three docks with their tabs on top', () => {
-    const { api, store } = mount()
-    expect(store.layout).toBe('home')
-    expect(arrangement(mounted!)).toBe(
-      'harnesses@right needs-you@left projects@right runs@grid start-run@grid terminals@bottom',
-    )
-    for (const side of ['left', 'right', 'bottom'] as const) {
-      expect(api.getEdgeGroup(side)?.getHeaderPosition()).toBe('top')
-      expect(store.dockVisible(side)).toBe(true)
-    }
-    expect(api.getPanel('needs-you')?.api.isActive).toBe(true)
-  })
-
-  it('lays out the Review screen of board 11: the finish line above the diff, verification and files on the right', () => {
+describe('addresses (Z1)', () => {
+  it('opens the bare app at Home and writes the address', () => {
     const m = mount()
-    expect(m.store.screens().map((screen) => screen.id)).toContain('review')
-    m.store.switchLayout('review')
-    expect(arrangement(m)).toBe('conversation@grid diff@grid files@right finish-line@grid run-map@grid tasks@grid verification@right')
-    expect(m.api.getPanel('finish-line')?.group).toBe(m.api.getPanel('tasks')?.group)
-    expect(m.api.getPanel('diff')?.group).toBe(m.api.getPanel('conversation')?.group)
-    expect(m.api.getPanel('diff')?.api.isVisible).toBe(true)
+    expect(hash()).toBe('#/home')
+    expect(m.store.page()?.id).toBe('home')
+    expect(m.store.area()).toBe('home')
   })
 
-  it('opens the layout the user had on', () => {
-    const { store, api } = mount({ 'layout.current': 'terminals' })
-    expect(store.layout).toBe('terminals')
-    expect(where(api, 'terminals')).toBe('grid')
-  })
-
-  it('keeps each layout as the user left it, and brings it back with its docks the same way up', () => {
-    const m = mount()
-    m.api.getPanel('projects')!.api.close()
-    m.store.switchLayout('run')
-    expect(m.store.layout).toBe('run')
-    expect(m.saved.get('layout.current')).toBe('run')
-    expect(where(m.api, 'tasks')).toBe('grid')
-    expect(where(m.api, 'run-map')).toBe('grid')
-    expect(where(m.api, 'runs')).toBe('left')
-    expect(where(m.api, 'inspector')).toBe('right')
-    m.store.switchLayout('home')
-    expect(m.api.getPanel('projects')).toBeUndefined()
-    expect(where(m.api, 'harnesses')).toBe('right')
-    for (const side of ['left', 'right', 'bottom'] as const) expect(m.api.getEdgeGroup(side)?.getHeaderPosition()).toBe('top')
-  })
-
-  it('restores a layout saved as JSON to the same arrangement', () => {
-    const first = mount()
-    first.store.moveToDock(first.api.getPanel('runs')!, 'bottom')
-    first.store.toggleFloat(first.api.getPanel('projects')!)
-    first.store.saveNow()
-    const json = first.saved.get('layout.home')
-    const before = arrangement(first)
-    first.unmount()
+  it('opens at the address the page was opened at, else the last one the user saw', () => {
+    let m = mount({}, [], '#/library/skills')
+    expect(m.store.page()?.id).toBe('library/skills')
+    m.unmount()
     mounted = undefined
-
-    const second = mount({ 'layout.current': 'home', 'layout.home': json })
-    expect(arrangement(second)).toBe(before)
-    expect(where(second.api, 'projects')).toBe('floating')
-    expect(where(second.api, 'runs')).toBe('bottom')
+    m = mount({ 'nav.last': { address: '#/terminals' } })
+    expect(m.store.page()?.id).toBe('terminals')
+    expect(hash()).toBe('#/terminals')
   })
 
-  it('saves a change a moment after it, not at every step', () => {
-    vi.useFakeTimers()
+  it('shows the page, item and tab an address names', () => {
     const m = mount()
-    m.saved.clear()
-    m.store.toggleDock('left')
-    expect(m.saved.has('layout.home')).toBe(false)
-    vi.advanceTimersByTime(400)
-    expect(m.saved.has('layout.home')).toBe(true)
+    m.store.go('#/runs/k1/changes')
+    expect(m.store.page()?.id).toBe('runs/run')
+    expect(m.store.selection.get().run).toBe('k1')
+    expect(m.store.shows('diff')).toBe(true)
+    expect(m.store.tabPanels().map((p) => p.id)).toContain('tasks')
   })
 
-  it('starts a layout again from its definition when the saved one does not load', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { api } = mount({ 'layout.current': 'home', 'layout.home': { grid: 'not a grid' } })
-    expect(warn).toHaveBeenCalled()
-    expect(where(api, 'runs')).toBe('grid')
-    warn.mockRestore()
-  })
-
-  it('resets a layout, and undoes the reset', () => {
+  it('shows an area’s bare root at its first page', () => {
     const m = mount()
-    m.api.getPanel('runs')!.api.close()
+    m.store.go('#/library')
+    expect(hash()).toBe('#/library/models')
+    m.store.go('#/runs')
+    expect(hash()).toBe('#/runs/all')
+  })
+
+  it('goes to the nearest page above an address that shows nothing, and says so', () => {
     const add = vi.spyOn(toast, 'add')
-    m.store.resetLayout()
-    expect(where(m.api, 'runs')).toBe('grid')
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Reset Home' }))
-    ;(add.mock.lastCall![0].actionProps!.onClick as () => void)()
-    expect(m.api.getPanel('runs')).toBeUndefined()
-    expect(where(m.api, 'start-run')).toBe('grid')
-    add.mockRestore()
+    const m = mount()
+    m.store.go('#/library/skills/nothing-here')
+    expect(hash()).toBe('#/library/skills')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address' }))
+    m.store.go('#/nowhere')
+    expect(hash()).toBe('#/home')
+  })
+
+  it('says a run that is gone is gone, and shows the runs', () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k9/tasks')
+    expect(hash()).toBe('#/runs/all')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone' }))
+    expect(m.store.selection.get().run).toBeNull()
+  })
+
+  it('names the tab in front, and the picked run and task, in place of the address', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.api.getPanel('diff')!.api.setActive()
+    expect(hash()).toBe('#/runs/k1/changes')
+    m.store.selection.pickTask('t2', 'k1')
+    expect(parse(hash())?.query).toEqual({ task: 't2' })
+    m.store.selection.pickRun('k2')
+    expect(hash()).toBe('#/runs/k2/changes')
+  })
+
+  it('goes Back and Forward through the addresses', async () => {
+    const m = mount()
+    m.store.go('#/library/skills')
+    m.store.go('#/settings')
+    expect(m.store.history.canBack()).toBe(true)
+    m.store.back()
+    await vi.waitFor(() => expect(hash()).toBe('#/library/skills'))
+    expect(m.store.page()?.id).toBe('library/skills')
+    m.store.forward()
+    await vi.waitFor(() => expect(m.store.page()?.id).toBe('settings'))
+  })
+
+  it('goes to an area where the user last was in it, and to its root from inside it', () => {
+    const m = mount()
+    m.store.go('#/library/agents')
+    m.store.goArea('home')
+    m.store.goArea('library')
+    expect(hash()).toBe('#/library/agents')
+    m.store.goArea('library')
+    expect(hash()).toBe('#/library/models')
   })
 })
 
-describe('docks', () => {
-  it('hides and shows a dock', () => {
-    const { store } = mount()
-    store.toggleDock('left')
-    expect(store.dockVisible('left')).toBe(false)
-    store.toggleDock('left')
-    expect(store.dockVisible('left')).toBe(true)
-  })
-
-  it('makes a dock the layout has none of', () => {
-    const { store, api } = mount({ 'layout.current': 'harnesses' })
-    expect(api.getEdgeGroup('bottom')).toBeUndefined()
-    store.toggleDock('bottom')
-    expect(store.dockVisible('bottom')).toBe(true)
-    expect(api.getEdgeGroup('bottom')?.getHeaderPosition()).toBe('top')
-  })
-
-  it('opens a rail panel in its home dock, and closes it again', () => {
-    const { store, api } = mount()
-    store.togglePanel('disk')
-    expect(where(api, 'disk')).toBe('right')
-    expect(api.getPanel('disk')?.api.isActive).toBe(true)
-    store.togglePanel('disk')
-    expect(api.getPanel('disk')).toBeUndefined()
-  })
-
-  it('brings a closed panel back where it was, not to its home', () => {
-    const m = mount({ 'layout.current': 'run' })
-    expect(where(m.api, 'runs')).toBe('left') // its home is the centre
-    m.api.getPanel('runs')!.api.close()
-    m.store.openPanel('runs')
-    expect(where(m.api, 'runs')).toBe('left')
-    expect(m.api.getPanel('runs')?.group).toBe(m.api.getPanel('needs-you')?.group)
-  })
-
-  it('brings back a panel that was alone in its group beside the group it sat next to', () => {
+describe('pages and regions (Z2, Z3)', () => {
+  it('builds a page from its roles: tabs in the main area, detail on the right, the drawer below', () => {
     const m = mount()
-    const runs = m.api.getPanel('runs')!
-    m.api.getPanel('start-run')!.api.close()
-    expect(m.api.groups.filter((g) => g.api.location.type === 'grid')).toHaveLength(1)
-    m.store.openPanel('start-run')
-    const back = m.api.getPanel('start-run')!
-    expect(where(m.api, 'start-run')).toBe('grid')
-    expect(back.group).not.toBe(runs.group)
-    // Above Runs, as it was: the same column of the grid, Start a run first.
-    const column = (m.api.toJSON().grid.root.data as { data: { type: string; data: { views: string[] } }[] }[])[0].data
-    expect(column.map((leaf) => leaf.data.views)).toEqual([['start-run'], ['runs']])
+    m.store.go('#/runs/k1/tasks')
+    expect(where(m.api, 'tasks')).toBe('grid')
+    expect(where(m.api, 'inspector')).toBe('right')
+    expect(where(m.api, 'session')).toBe('bottom')
+    expect(m.api.getEdgeGroup('left')).toBeUndefined() // no left dock: the sidebar is the app's own
   })
 
-  it('keeps where a closed panel was over a restart, per layout', () => {
-    let m = mount({ 'layout.current': 'run' })
-    m.api.getPanel('runs')!.api.close()
-    m = restart(m)
-    m.store.openPanel('runs')
-    expect(where(m.api, 'runs')).toBe('left')
-    m.store.resetLayout()
-    m.api.getPanel('inspector')!.api.close()
-    m.store.switchLayout('terminals')
-    m.store.openPanel('inspector')
-    expect(where(m.api, 'inspector')).toBe('right') // its home: Terminals never had it
+  it('builds every page without a panel it does not know', () => {
+    const m = mount()
+    for (const page of PAGES) {
+      if (page.id === 'extensions/panel') continue
+      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : `#/${page.id}`
+      m.store.go(a)
+      expect(m.store.page()?.id, a).toBe(page.id)
+      for (const panel of m.api.panels) expect(registry.get(panel.id), `${a}: ${panel.id}`).toBeDefined()
+    }
   })
 
-  it('undoes a close: the panel comes back where it was', () => {
-    const m = mount({ 'layout.current': 'run' })
-    const add = vi.spyOn(toast, 'add')
-    m.api.getPanel('change-log')!.api.close()
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Closed Change log', actionProps: expect.objectContaining({ children: 'Undo' }) }))
+  it('shows and hides a region without marking the page Customized', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    expect(m.store.regionShown('detail')).toBe(true)
+    m.store.toggleRegion('detail')
+    expect(m.store.regionShown('detail')).toBe(false)
+    m.store.toggleRegion('drawer')
+    m.store.toggleRegion('sidebar')
+    expect(m.store.regionShown('sidebar')).toBe(false)
+    expect(m.store.isChanged()).toBe(false)
+    m.store.toggleRegion('detail')
+    expect(m.store.regionShown('detail')).toBe(true)
+  })
+
+  it('opens a region a page has none of', () => {
+    const m = mount()
+    m.store.go('#/library/models/registry')
+    if (m.api.getEdgeGroup('bottom')) m.api.removeEdgeGroup('bottom')
+    m.store.toggleRegion('drawer')
+    expect(m.store.regionShown('drawer')).toBe(true)
+  })
+
+  it('keeps a page whose name has signs a setting cannot hold', () => {
+    expect(working('runs/run')).toBe('page.runs.run')
+    expect(working('ext:github.prs')).toBe('page.ext.github.prs')
+    expect(working('runs/run@/Users/Me/Projects/Shop')).toMatch(/^page\.h[0-9a-f]{8}$/)
+  })
+})
+
+describe('the placement contract', () => {
+  it('rule 1: navigation never rearranges', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.store.openPanelBeside('verification') // the user's own arrangement
+    await settled()
+    const mine = shape(m)
+    m.store.go('#/library/skills')
+    m.store.goArea('home')
+    m.store.openRun('k1')
+    expect(shape(m)).toBe(mine)
+    m.store.selection.pickRun('k2') // another run: the same arrangement
+    expect(shape(m)).toBe(mine)
+  })
+
+  it('rule 2: one name, one destination: a panel opens on the page it belongs to', () => {
+    const m = mount()
+    m.store.selection.pickRun('k1')
+    m.store.openPanel('diff')
+    expect(hash()).toBe('#/runs/k1/changes')
+    m.store.openPanel('skills')
+    expect(hash()).toMatch(/^#\/library\/skills/)
+    expect(m.store.shows('skills')).toBe(true)
+  })
+
+  it('rule 3: a pick that nothing on screen would show opens the item', () => {
+    const m = mount()
+    m.store.go('#/home')
+    expect(m.store.showsRun()).toBe(false)
+    m.store.openRun('k1')
+    expect(m.store.showsRun()).toBe(true)
+  })
+
+  it('rule 4: open in place, beside on request', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const tabs = m.store.tabsGroup
+    m.api.getPanel('verification')!.api.setActive()
+    expect(m.api.getPanel('verification')!.group.id).toBe(tabs)
+    m.store.openPanelBeside('worktrees')
+    expect(m.api.getPanel('worktrees')!.group.id).not.toBe(tabs)
+    expect(where(m.api, 'worktrees')).toBe('grid')
+  })
+
+  it('rule 5: a closed panel comes back where it was, and Undo brings it back', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const group = m.api.getPanel('files')!.group.id
+    m.api.getPanel('files')!.api.close()
+    await settled()
     expect(m.store.canUndoClose()).toBe(true)
-    ;(add.mock.lastCall![0].actionProps!.onClick as () => void)()
-    expect(where(m.api, 'change-log')).toBe('right')
-    expect(m.store.canUndoClose()).toBe(false)
-    add.mockRestore()
+    m.store.undoClose()
+    expect(m.api.getPanel('files')!.group.id).toBe(group)
+    m.api.getPanel('files')!.api.close()
+    await settled()
+    m.store.openPanel('files')
+    expect(where(m.api, 'files')).toBe('right')
   })
 
-  it('does not count a layout laid out as panels closed', () => {
+  it('rule 6: every view has an address, and an address shows the same view every time', async () => {
     const m = mount()
+    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/workspaces']
+    const seen = new Map<string, string>()
+    let seed = 7
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
+    for (let i = 0; i < 200; i++) {
+      const a = addresses[next() % addresses.length]
+      m.store.go(a)
+      await settled()
+      const shown = format(m.store.address())
+      expect(resolve(m.store.address())?.page.id, a).toBe(resolve(parse(a)!)!.page.id)
+      const view = `${shown} ${shape(m)}`
+      if (seen.has(shown)) expect(view, shown).toBe(seen.get(shown))
+      else seen.set(shown, view)
+    }
+  })
+
+  it('rule 7: the page says where the user is', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/changes')
+    expect(m.store.pageName()).toBe('the Run page')
+    expect(m.store.area()).toBe('runs')
+  })
+
+  it('rule 8: the arrangement is the user’s, and undoable: Customized, Reset and Undo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const add = vi.spyOn(toast, 'add')
-    m.store.switchLayout('run')
-    m.store.switchLayout('home')
-    expect(add).not.toHaveBeenCalled()
-    expect(m.store.canUndoClose()).toBe(false)
-    add.mockRestore()
-  })
-
-  it('says whether a panel on screen follows the picked run', () => {
     const m = mount()
-    expect(m.store.showsRun()).toBe(false) // Home
-    m.store.switchLayout('run')
-    expect(m.store.showsRun()).toBe(true) // Tasks
+    m.store.go('#/runs/k1/tasks')
+    await vi.advanceTimersByTimeAsync(10)
+    const built = shape(m)
+    m.store.openPanelBeside('worktrees')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(m.store.isChanged()).toBe(true)
+    const mine = shape(m)
+    m.store.resetPage()
+    expect(shape(m)).toBe(built)
+    expect(m.store.isChanged()).toBe(false)
+    const notice = add.mock.lastCall![0] as { title: string; actionProps: { onClick: () => void } }
+    expect(notice.title).toBe('Reset the Run page')
+    notice.actionProps.onClick()
+    expect(shape(m)).toBe(mine)
+    expect(m.store.isChanged()).toBe(true)
   })
 
-  it('shows a hidden dock when one of its panels is asked for', () => {
-    const { store } = mount()
-    store.toggleDock('right')
-    store.openPanel('projects')
-    expect(store.dockVisible('right')).toBe(true)
+  it('rule 9: an extension has a page of its own: its main panels as tabs, the others in their regions', () => {
+    const panel = { icon: 'branch' as const, closable: true, needsRun: false, summary: 'A panel.' }
+    registry.setExtension('github', [
+      { ...panel, panel: 'prs', title: 'Pull requests', role: 'main' },
+      { ...panel, panel: 'issues', title: 'Issues', role: 'main' },
+      { ...panel, panel: 'detail', title: 'GitHub detail', role: 'detail' },
+    ])
+    const m = mount()
+    m.store.openPanel('ext.github.prs')
+    expect(hash()).toBe('#/extensions/github/prs')
+    expect(m.store.key).toBe('ext:github')
+    expect(m.store.tabPanels().map((p) => p.id)).toEqual(['ext.github.prs', 'ext.github.issues'])
+    expect(m.store.pageName()).toBe('the github page')
+    m.store.openHere('ext.github.detail') // what a panel of it opens stays on its page
+    expect(where(m.api, 'ext.github.detail')).toBe('right')
+    m.store.openPanel('ext.github.issues')
+    expect(hash()).toBe('#/extensions/github/issues')
+    expect(m.store.hasPanel('ext.github.detail')).toBe(true)
   })
 
-  it('hides a dock its last panel left', () => {
-    const { store, api } = mount()
-    api.getPanel('needs-you')!.api.close()
-    expect(store.dockVisible('left')).toBe(false)
-  })
-
-  it('moves a panel to a dock and back to the centre', () => {
-    const { store, api } = mount()
-    store.moveToDock(api.getPanel('runs')!, 'left')
-    expect(where(api, 'runs')).toBe('left')
-    store.moveToDock(api.getPanel('runs')!, 'center')
-    expect(where(api, 'runs')).toBe('grid')
+  it('rule 10: an update never moves an arrangement: a kept page comes back as the user left it', async () => {
+    let m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.openPanelBeside('worktrees')
+    await settled()
+    const mine = shape(m)
+    m = restart(m)
+    expect(m.store.page()?.id).toBe('runs/run')
+    expect(shape(m)).toBe(mine)
+    expect(m.store.isChanged()).toBe(true)
   })
 })
 
-describe('panels', () => {
-  it('floats a panel and docks it back in the centre', () => {
-    const { store, api } = mount()
-    store.toggleFloat(api.getPanel('projects')!)
-    expect(where(api, 'projects')).toBe('floating')
-    store.toggleFloat(api.getPanel('projects')!)
-    expect(where(api, 'projects')).toBe('grid')
+describe('arrangements (Z3)', () => {
+  it('keeps one arrangement per page, not per run', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.store.openPanelBeside('worktrees')
+    await settled()
+    m.store.openRun('k3')
+    expect(m.store.hasPanel('worktrees')).toBe(true)
   })
 
-  it('maximises a panel of the centre, and only those', () => {
-    const { store, api } = mount()
-    const runs = api.getPanel('runs')!
-    store.toggleMaximize(runs)
-    expect(runs.api.isMaximized()).toBe(true)
-    store.toggleMaximize(runs)
-    expect(runs.api.isMaximized()).toBe(false)
-    const harnesses = api.getPanel('harnesses')!
-    expect(store.canMaximize(harnesses)).toBe(false)
-    store.toggleMaximize(harnesses) // a dock's panel: nothing happens
-    expect(api.hasMaximizedGroup()).toBe(false)
+  it('keeps one per project when the user asks for it', async () => {
+    const m = mount()
+    m.store.setPerProject(true)
+    m.store.go('#/runs/k1/tasks')
+    m.store.openPanelBeside('worktrees')
+    await settled()
+    m.store.openRun('k3') // another project
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    m.store.openRun('k2') // the first one's
+    expect(m.store.hasPanel('worktrees')).toBe(true)
   })
 
-  it('goes through the tabs of a group', () => {
-    const { store, api } = mount()
-    api.getPanel('harnesses')!.api.setActive()
-    store.run({ kind: 'next-tab' })
-    expect(api.activePanel?.id).toBe('projects')
-    store.run({ kind: 'next-tab' })
-    expect(api.activePanel?.id).toBe('harnesses')
-    store.run({ kind: 'previous-tab' })
-    expect(api.activePanel?.id).toBe('projects')
+  it('does not count a tab picked or a region hidden as a change', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.api.getPanel('diff')!.api.setActive()
+    m.store.toggleRegion('drawer')
+    await settled()
+    expect(m.store.isChanged()).toBe(false)
+  })
+
+  it('locks a page: nothing moves by drag, key or menu', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const options = vi.spyOn(m.api, 'updateOptions')
+    m.store.setLocked(true)
+    expect(m.store.locked()).toBe(true)
+    expect(options).toHaveBeenLastCalledWith({ disableDnd: true, locked: true })
+    const before = shape(m)
+    m.api.getPanel('tasks')!.api.setActive()
+    m.store.run({ kind: 'move', direction: 'right' })
+    m.store.addFromHeader('worktrees')
+    expect(shape(m)).toBe(before)
+    m.store.run({ kind: 'float' })
+    expect(where(m.api, 'tasks')).toBe('grid')
+    m.store.go('#/library/skills')
+    expect(m.store.locked()).toBe(false) // per page
+    expect(options).toHaveBeenLastCalledWith({ disableDnd: false, locked: false })
+  })
+
+  it('moves a panel between the main area, the detail pane and the drawer', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const panel = m.api.getPanel('verification')!
+    m.store.moveTo(panel, 'detail')
+    expect(where(m.api, 'verification')).toBe('right')
+    m.store.moveTo(m.api.getPanel('verification')!, 'drawer')
+    expect(where(m.api, 'verification')).toBe('bottom')
+    m.store.moveTo(m.api.getPanel('verification')!, 'main')
+    expect(where(m.api, 'verification')).toBe('grid')
+  })
+})
+
+describe('workspaces', () => {
+  it('saves a page as a workspace, opens it at its address, and keeps it over a restart', async () => {
+    let m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const id = await m.store.saveAsWorkspace('Review')
+    expect(hash()).toBe(`#/workspaces/${id}`)
+    expect(m.store.workspaceName(id)).toBe('Review')
+    expect(m.store.hasPanel('tasks')).toBe(true)
+    m = restart(m)
+    expect(m.store.page()?.id).toBe('workspaces')
+    expect(m.store.hasPanel('tasks')).toBe(true)
+  })
+
+  it('renames and deletes one: its address then shows the workspaces, with a notice', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    const id = await m.store.saveAsWorkspace('Review')
+    await m.store.renameWorkspace(id, 'Deep review')
+    expect(m.store.workspaceName(id)).toBe('Deep review')
+    expect(m.store.nameProblem('Deep review')).not.toBeNull()
+    await m.store.deleteWorkspace(id)
+    m.store.go(`#/workspaces/${id}`)
+    expect(hash()).toBe('#/workspaces')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That workspace is gone' }))
+  })
+
+  it('imports one, leaving out a panel the app does not have, and opens it', async () => {
+    const m = mount()
+    m.store.go('#/library/skills')
+    const page = m.store.exportPage()!
+    expect(page.name).toBe('Skills')
+    const { name, skipped } = await m.store.importWorkspace(page.text.replaceAll('"skill-install"', '"no-such-panel"'))
+    expect(name).toBe('Skills')
+    expect(skipped).toEqual(['no-such-panel'])
+    expect(m.store.page()?.id).toBe('workspaces')
+    expect(m.store.hasPanel('skills')).toBe(true)
   })
 })
 
 describe('keyboard commands', () => {
-  it('run the same actions as the header, the rail and the menus', () => {
-    const { store, api } = mount()
-    store.run({ kind: 'layout', index: 2 })
-    expect(store.layout).toBe('terminals')
-    store.run({ kind: 'layout', index: 0 })
-    expect(store.layout).toBe('home')
-
-    store.run({ kind: 'dock', side: 'bottom' })
-    expect(store.dockVisible('bottom')).toBe(false)
-    store.run({ kind: 'dock', side: 'bottom' })
-    expect(store.dockVisible('bottom')).toBe(true)
-
-    const disk = RAIL_PANELS.findIndex((p) => p.id === 'disk')
-    store.run({ kind: 'panel', index: disk })
-    expect(where(api, 'disk')).toBe('right')
-
-    api.getPanel('runs')!.api.setActive()
-    store.run({ kind: 'maximize' })
-    expect(api.getPanel('runs')!.api.isMaximized()).toBe(true)
-    store.run({ kind: 'maximize' })
-    store.run({ kind: 'float' })
-    expect(where(api, 'runs')).toBe('floating')
-    store.run({ kind: 'float' })
-    expect(where(api, 'runs')).toBe('grid')
-    store.run({ kind: 'close' })
-    expect(api.getPanel('runs')).toBeUndefined()
-
-    // New run opens its own layout with a new goal: the goal's field is where the next key goes.
-    store.run({ kind: 'new-run' })
-    expect(store.layout).toBe('new-run')
-    expect(api.activePanel?.id).toBe('plan-settings')
-    expect(['approval', 'planner'].map((id) => where(api, id))).toEqual(['grid', 'bottom'])
-  })
-
-  it('move the active panel to the next group in a direction', () => {
-    const { store, api } = mount({ 'layout.current': 'harnesses' })
-    api.getPanel('harness-use')!.api.setActive()
-    store.run({ kind: 'move', direction: 'up' })
-    // jsdom lays nothing out, so dockview finds no group above: the panel splits its own group
-    // instead when it shares one, and stays put when it is alone.
-    expect(api.getPanel('harness-use')).toBeDefined()
+  it('go to the areas, show the regions and step through the tabs', () => {
+    const m = mount()
+    m.store.run({ kind: 'area', index: 1 })
+    expect(m.store.area()).toBe('runs')
+    m.store.run({ kind: 'area', index: 4 })
+    expect(m.store.area()).toBe('library')
+    m.store.run({ kind: 'new-run' })
+    expect(m.store.area()).toBe('new')
+    m.store.go('#/runs/k1/tasks')
+    m.api.getPanel('tasks')!.api.setActive()
+    m.store.run({ kind: 'next-tab' })
+    expect(m.api.activePanel?.id).not.toBe('tasks')
+    const shown = m.store.regionShown('drawer')
+    m.store.run({ kind: 'region', region: 'drawer' })
+    expect(m.store.regionShown('drawer')).toBe(!shown)
   })
 
   it('do nothing without a dock', () => {
-    const { store } = mount()
-    store.detach()
-    expect(() => store.run({ kind: 'layout', index: 1 })).not.toThrow()
-    expect(store.layout).toBe('home')
-  })
-})
-
-describe('the user\'s layouts', () => {
-  it('saves the arrangement as a new layout with its own key, which survives a restart', async () => {
-    const m = mount({ 'layout.current': 'run' })
-    m.store.moveToDock(m.api.getPanel('runs')!, 'bottom')
-    const before = arrangement(m)
-    const id = await m.store.saveAsNew('Review desk')
-    expect(id).toMatch(/^u-[a-z0-9]{10}$/)
-    expect(m.store.layout).toBe(id)
-    expect(m.layouts.get(id)).toMatchObject({ name: 'Review desk', panels: 1 })
-    expect(m.store.layouts().map((l) => l.name)).toEqual(['Home', 'Run', 'Terminals', 'Harnesses', 'Review desk'])
-    m.store.run({ kind: 'layout', index: 0 })
-    expect(m.store.layout).toBe('home')
-    m.store.run({ kind: 'layout', index: 4 }) // Alt+Shift+5
-    expect(m.store.layout).toBe(id)
-    expect(arrangement(m)).toBe(before)
-
-    const again = restart(m)
-    expect(again.store.layout).toBe(id)
-    expect(again.store.layoutName(id)).toBe('Review desk')
-    expect(arrangement(again)).toBe(before)
-  })
-
-  it('marks a layout changed, saves it, and resets it to what was saved', async () => {
-    const m = mount({ 'layout.current': 'terminals' })
-    const id = await m.store.saveAsNew('Night watch')
-    await settled()
-    expect(m.store.isChanged()).toBe(false)
-    const saved = arrangement(m)
-
-    m.store.togglePanel('diff')
-    await settled()
-    expect(m.store.isChanged()).toBe(true)
-    expect(m.store.isChanged('terminals')).toBe(false)
-    m.store.resetLayout()
-    await settled()
-    expect(arrangement(m)).toBe(saved)
-    expect(m.store.isChanged()).toBe(false)
-
-    m.store.togglePanel('diff')
-    await settled()
-    await m.store.saveLayout()
-    expect(m.store.isChanged()).toBe(false)
-    expect(Object.keys((m.layouts.get(id)!.arrangement as { panels: object }).panels)).toContain('diff')
-
-    // A restart opens the saved layout as the user left it.
-    const again = restart(m)
-    expect(again.store.layout).toBe(id)
-    expect(where(again.api, 'diff')).toBe('grid')
-  })
-
-  it('does not count a tab picked or a panel maximised as a change', async () => {
-    const m = mount({ 'layout.current': 'run' })
-    await m.store.saveAsNew('Mine')
-    await settled()
-    m.api.getPanel('run-map')!.api.setActive()
-    m.store.toggleMaximize(m.api.getPanel('run-map')!)
-    await settled()
-    m.store.toggleMaximize(m.api.getPanel('run-map')!)
-    await settled()
-    expect(m.store.isChanged()).toBe(false)
-  })
-
-  it('renames and deletes one, and Home takes the place of the deleted one', async () => {
     const m = mount()
-    const id = await m.store.saveAsNew('Mine')
-    expect(m.store.nameProblem('home')).toBe('Another layout has that name.')
-    expect(m.store.nameProblem('MINE')).toBe('Another layout has that name.')
-    expect(m.store.nameProblem('mine', id)).toBeNull()
-    expect(m.store.nameProblem('   ')).toBe('Give the layout a name.')
-    await m.store.renameLayout(id, 'Ours')
-    expect(m.store.layoutName(id)).toBe('Ours')
-    expect(m.layouts.get(id)!.name).toBe('Ours')
-
-    await m.store.deleteLayout(id)
-    expect(m.store.layout).toBe('home')
-    expect(m.layouts.has(id)).toBe(false)
-    expect(m.saved.has(`layout.${id}`)).toBe(false)
-    expect(m.store.layouts().map((l) => l.id)).toEqual(['home', 'run', 'terminals', 'harnesses'])
-  })
-
-  it('imports a layout, leaving out the panel the app does not have, and says which', async () => {
-    const m = mount()
-    await m.store.saveAsNew('Desk')
-    const json = m.store.arrangement()!
-    m.store.switchLayout('home')
-    // A panel from a later app, in a group of its own and beside a known one.
-    firstLeaf(json.grid.root).views.push('from-the-future')
-    json.panels['from-the-future'] = { id: 'from-the-future', contentComponent: 'from-the-future', title: 'Future' }
-    const { name, skipped } = await m.store.importLayout(exportText('Desk', json))
-    expect(name).toBe('Desk 2')
-    expect(skipped).toEqual(['from-the-future'])
-    expect(m.store.layoutName(m.store.layout)).toBe('Desk 2')
-    expect(m.api.getPanel('from-the-future')).toBeUndefined()
-    expect(where(m.api, 'start-run')).toBe('grid')
-    await expect(m.store.importLayout('{"forge_dash_layout": 1}')).rejects.toThrow('This file holds no arrangement of panels.')
-  })
-
-  it('migrates a saved layout made with older panel names as it loads', () => {
-    const m = mount()
-    const json = m.store.arrangement()!
-    const panels = json.panels
-    // the same arrangement, saved by an app whose names were one version older: no rename yet, so the
-    // names stay and nothing is skipped
-    const layout: SavedLayout = { id: 'u-older1', name: 'Older', panels: 1, arrangement: json, saved: 1 }
     m.unmount()
     mounted = undefined
-    const again = mount({ 'layout.current': 'u-older1' }, [layout])
-    expect(again.store.layout).toBe('u-older1')
-    expect(Object.keys(again.store.arrangement()!.panels).sort()).toEqual(Object.keys(panels).sort())
-  })
-
-  it('opens Home when the layout that was on is gone', () => {
-    const m = mount({ 'layout.current': 'u-gone12' })
-    expect(m.store.layout).toBe('home')
-  })
-
-  it('locks the panels in place: no dragging, and no moving by key or menu', () => {
-    const m = mount()
-    const options = vi.spyOn(m.api, 'updateOptions')
-    m.store.setLocked(true)
-    expect(options).toHaveBeenLastCalledWith({ disableDnd: true, locked: true })
-    expect(m.saved.get('layouts.locked')).toBe(true)
-    m.api.getPanel('runs')!.api.setActive()
-    m.store.run({ kind: 'float' })
-    m.store.moveToDock(m.api.getPanel('runs')!, 'left')
-    expect(where(m.api, 'runs')).toBe('grid')
-    m.store.setLocked(false)
-    expect(options).toHaveBeenLastCalledWith({ disableDnd: false, locked: false })
-    m.store.run({ kind: 'float' })
-    expect(where(m.api, 'runs')).toBe('floating')
-
-    // Another window locks them: this one follows.
-    m.prefs.replace({ ...Object.fromEntries(m.saved), 'layouts.locked': true })
-    expect(options).toHaveBeenLastCalledWith({ disableDnd: true, locked: true })
-    // A restart keeps them as they were left.
-    m.store.setLocked(true)
-    const again = restart(m)
-    expect(again.store.locked()).toBe(true)
-    again.store.run({ kind: 'float' })
-    expect(where(again.api, 'runs')).toBe('floating') // it was floated before the lock, and stays
-  })
-
-  it('opens a run in the layout last used for its project, with One layout per project on', async () => {
-    const m = mount()
-    m.store.setRuns([
-      { key: 'a1', repo: 'shop', repo_root: '/src/shop' },
-      { key: 'a2', repo: 'shop', repo_root: '/src/shop' },
-      { key: 'b1', repo: 'api', repo_root: '/src/api' },
-    ])
-    m.store.openRun('a1')
-    expect(m.store.layout).toBe('run')
-    const id = await m.store.saveAsNew('Shop desk') // made while a shop run is picked: not remembered yet
-    m.store.setPerProject(true) // remembers the layout on for the picked run's project
-    expect(m.saved.get('layouts.byProject')).toEqual({ '/src/shop': id })
-    m.store.openRun('b1')
-    expect(m.store.layout).toBe('run') // nothing remembered for api
-    m.store.openRun('a2')
-    expect(m.store.layout).toBe(id)
-    m.store.switchLayout('home') // Home shows no run: not remembered
-    m.store.openRun('a1')
-    expect(m.store.layout).toBe(id)
-    m.store.setPerProject(false)
-    m.store.openRun('a2')
-    expect(m.store.layout).toBe('run')
+    expect(() => m.store.run({ kind: 'maximize' })).not.toThrow()
   })
 })

@@ -1,6 +1,7 @@
-// The page: the live connection and the settings around the desk (header, rail, workbench, status bar),
+// The page: the live connection and the settings around the desk (area bar, sidebar, page header,
+// workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
-// page that says what to do takes the rail's and the workbench's place (ForgeStates). The first time
+// page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
@@ -26,11 +27,16 @@ import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
 import { ExtensionPrompts } from '@/components/extension-prompts'
 import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
-import { Header } from '@/workbench/Header'
+import { AreaBar } from '@/workbench/AreaBar'
+import { AppMenu } from '@/workbench/AppMenu'
+import { Bell } from '@/workbench/Bell'
+import { PageHeader } from '@/workbench/PageHeader'
+import { Sidebar } from '@/workbench/Sidebar'
+import { WindowControls } from '@/workbench/WindowControls'
+import { Plate } from '@/components/forge/plate'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { Palette } from '@/workbench/Palette'
-import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
@@ -154,28 +160,37 @@ function LoadedDesk() {
 
   return (
     <WorkbenchProvider store={store}>
-      <div className="flex h-full min-w-[1024px] flex-col">
-        <Header workbench={!blocker} />
-        <div className="flex min-h-0 flex-1">
-          {blocker && status ? (
-            <main className="min-w-0 flex-1" aria-label="forge">
-              <BlockedPage status={status} blocker={blocker} />
-            </main>
-          ) : (
-            <>
-              <Rail waiting={waiting} />
-              <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
-                <DataBanner status={status} />
-                <ReadOnlyBanner status={status} />
-                {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
-                    than Normal, and a section brought into view must not move the docks. */}
-                <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
-              </main>
-            </>
-          )}
+      {blocker && status ? (
+        <div className="flex h-full min-w-[1024px] flex-col">
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
+            <Plate size="brand">Forge</Plate>
+            <span className="flex-1" />
+            <Bell />
+            <AppMenu />
+            <WindowControls />
+          </header>
+          <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
+            <BlockedPage status={status} blocker={blocker} />
+          </main>
+          <StatusBar connection={connection} status={status} working={working} waiting={waiting} address={false} />
         </div>
-        <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
-      </div>
+      ) : (
+        <div className="flex h-full min-w-[1024px]">
+          <AreaBar waiting={waiting} />
+          {layoutsLoaded && <Sidebar />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {layoutsLoaded && <PageHeader />}
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
+              <DataBanner status={status} />
+              <ReadOnlyBanner status={status} />
+              {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
+                  than Normal, and a section brought into view must not move the docks. */}
+              <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
+            </main>
+            <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
+          </div>
+        </div>
+      )}
       <Palette />
       <KeysSheet />
       {blocker ? null : <BackgroundFrames />}

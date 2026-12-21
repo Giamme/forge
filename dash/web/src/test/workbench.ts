@@ -2,6 +2,7 @@
 // what the component tests of the workbench drive.
 import { createDockview, type DockviewApi } from 'dockview-react'
 import { PrefsStore } from '@/lib/prefs'
+import { History } from '@/workbench/history'
 import { LayoutsStore, type SavedLayout } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
 
@@ -32,7 +33,10 @@ export function memoryLayouts(initial: SavedLayout[] = []): { store: LayoutsStor
   return { store, kept }
 }
 
-export function mountWorkbench(values: Record<string, unknown> = {}, layouts: SavedLayout[] = []): Mounted {
+// mountWorkbench starts at the bare app (no address in the location), or at hash when given: each test
+// begins with a history of its own.
+export function mountWorkbench(values: Record<string, unknown> = {}, layouts: SavedLayout[] = [], hash = ''): Mounted {
+  window.history.replaceState(null, '', `/${hash}`)
   const saved = new Map<string, unknown>()
   const prefs = new PrefsStore(async (key, value) => {
     if (value === undefined) saved.delete(key)
@@ -46,7 +50,8 @@ export function mountWorkbench(values: Record<string, unknown> = {}, layouts: Sa
   })
   api.layout(1396, 830)
   const own = memoryLayouts(layouts)
-  const store = new WorkbenchStore(prefs, own.store)
+  const history = new History()
+  const store = new WorkbenchStore(prefs, own.store, history)
   store.attach(api)
   return {
     api,
@@ -56,6 +61,7 @@ export function mountWorkbench(values: Record<string, unknown> = {}, layouts: Sa
     layouts: own.kept,
     unmount() {
       store.detach()
+      history.dispose()
       api.dispose()
       element.remove()
     },

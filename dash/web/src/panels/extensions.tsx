@@ -172,7 +172,7 @@ function Row({ extension: e, current, onPick }: { extension: Extension; current:
       type="button"
       aria-current={current || undefined}
       onClick={onPick}
-      className={cn('flex w-full flex-col gap-0.5 border-b border-rule px-3 py-2 text-left', current && 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]')}
+      className={cn('flex w-full flex-col gap-0.5 border-b border-rule px-3 py-2 text-left', current && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
     >
       <span className="flex min-w-0 items-center gap-2">
         <Lamp state={state.lamp} decorative />
@@ -271,7 +271,7 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <Lamp state={STATES[e.state].lamp} decorative />
-            <span className="text-body text-ink">{e.state === 'on' ? 'It is on: its panels are in the palette and the rail.' : 'It is off: nothing of it runs.'}</span>
+            <span className="text-body text-ink">{e.state === 'on' ? 'It is on: its panels are in the palette and the Extensions sidebar.' : 'It is off: nothing of it runs.'}</span>
             <Button
               variant="outline"
               size="sm"

@@ -5,10 +5,10 @@
   "about": "Pull requests, issues and milestones of the picked project's GitHub repository, through the gh you signed in to: the app holds no GitHub token.",
   "version": "0.1.0",
   "panels": [
-    { "id": "prs", "title": "Pull requests", "summary": "The repository's pull requests, with their checks.", "page": "prs.html", "icon": "pull-request", "home": "right", "rail": true },
-    { "id": "issues", "title": "Issues", "summary": "The repository's issues; a new one.", "page": "issues.html", "icon": "list", "home": "right" },
-    { "id": "milestones", "title": "Milestones", "summary": "The repository's milestones and how far each is.", "page": "milestones.html", "icon": "target", "home": "right" },
-    { "id": "detail", "title": "GitHub detail", "summary": "The pull request, issue or milestone picked in the other panels.", "page": "detail.html", "icon": "inspect", "home": "center" }
+    { "id": "prs", "title": "Pull requests", "summary": "The repository's pull requests, with their checks.", "page": "prs.html", "icon": "pull-request", "home": "center", "rail": true },
+    { "id": "issues", "title": "Issues", "summary": "The repository's issues; a new one.", "page": "issues.html", "icon": "list", "home": "center" },
+    { "id": "milestones", "title": "Milestones", "summary": "The repository's milestones and how far each is.", "page": "milestones.html", "icon": "target", "home": "center" },
+    { "id": "detail", "title": "GitHub detail", "summary": "The pull request, issue or milestone picked in the other panels.", "page": "detail.html", "icon": "inspect", "home": "right" }
   ],
   "commands": [
     { "id": "prs", "title": "Show the pull requests", "open": "prs" },

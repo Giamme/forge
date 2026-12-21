@@ -1,6 +1,6 @@
 // The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
 // runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
-// read-only, the layout when the header's bank does not show it, forge's version (its folder on hover; Settings has both).
+// read-only, the address shown (a click copies it), forge's version (its folder on hover; Settings has both).
 // Between them, the items extensions set (ui.status), each named by its extension on hover.
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,7 +9,10 @@ import { useStatusItems } from '@/lib/extension-status'
 import { useForgeData, useMismatches } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
 import { ago, useNow } from '@/lib/time'
-import { useWorkbench } from './context'
+import { toast } from '@/components/ui/toast'
+import { copyText } from '@/lib/clipboard'
+import { format } from './address'
+import { useAddress, useWorkbench } from './context'
 
 const DATA: Record<DataServerState, [LampState, string]> = {
   up: ['green', 'forge data'],
@@ -25,9 +28,10 @@ export interface StatusBarProps {
   status?: AppStatus
   working?: number // runs at work; undefined while unknown
   waiting?: number // tasks that wait for you; undefined while unknown
+  address?: boolean // the address shown, to copy: not over the page that says forge is missing
 }
 
-export function StatusBar({ connection, status, working, waiting }: StatusBarProps) {
+export function StatusBar({ connection, status, working, waiting, address = true }: StatusBarProps) {
   const store = useWorkbench()
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
@@ -62,7 +66,7 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
         <button
           type="button"
           className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline"
-          onClick={() => store.openPanel('needs-you')}
+          onClick={() => store.go('#/home')}
         >
           <Lamp state="hollow-red" decorative />
           {waiting === 1 ? '1 needs you' : `${waiting} need you`}
@@ -73,6 +77,7 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
       <span className="flex-1" />
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
+      {address && <AddressItem />}
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'
@@ -83,6 +88,27 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
         </span>
       )}
     </footer>
+  )
+}
+
+// AddressItem is the address shown: every view has one, and a click copies it.
+function AddressItem() {
+  const here = format(useAddress())
+  return (
+    <button
+      type="button"
+      data-slot="status-address"
+      title="Copy this address"
+      onClick={() =>
+        void copyText(here).then(
+          () => toast.add({ title: 'Address copied', description: here }),
+          () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+        )
+      }
+      className="max-w-[40ch] cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
+    >
+      {here}
+    </button>
   )
 }
 

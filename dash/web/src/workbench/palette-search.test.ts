@@ -29,9 +29,9 @@ describe('the palette search', () => {
       item('Runs', 'Webhook retries with backoff'),
       item('Commands', 'Retry a task'),
       item('Tasks', 'retry-backoff'),
-      item('Panels and layouts', 'Open the Worktrees panel'),
+      item('Places', 'Open the Worktrees panel'),
     ]
-    expect(search(items, '').sections.map((s) => s.value)).toEqual(['Tasks', 'Commands', 'Runs', 'Panels and layouts'])
+    expect(search(items, '').sections.map((s) => s.value)).toEqual(['Tasks', 'Commands', 'Runs', 'Places'])
     const typed = search(items, 'retr')
     expect(typed.total).toBe(3)
     expect(typed.sections.map((s) => s.value)).toEqual(['Tasks', 'Commands', 'Runs'])

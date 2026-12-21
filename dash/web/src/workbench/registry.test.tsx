@@ -9,7 +9,7 @@ import { PANELS } from './panels'
 import { EXTENSION_COMPONENT, extensionOf, isExtensionPanelId, registry } from './registry'
 import { migrate } from './saved-layouts'
 
-const PRS = { panel: 'prs', title: 'Pull requests', icon: 'branch' as const, home: 'center' as const, rail: true, closable: false, needsRun: false, summary: 'The open pull requests.' }
+const PRS = { panel: 'prs', title: 'Pull requests', icon: 'branch' as const, role: 'main' as const, rail: true, closable: false, needsRun: false, summary: 'The open pull requests.' }
 
 let mounted: Mounted | undefined
 afterEach(() => {

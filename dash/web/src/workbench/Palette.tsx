@@ -27,7 +27,8 @@ import { registry, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
 import { runExtensionCommand } from './extension-commands'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
-import { RAIL_PANELS, type WorkbenchStore } from './store'
+import { AREAS, BAR_AREAS, pageOfPanel } from './pages'
+import type { WorkbenchStore } from './store'
 
 const MOST_RUNS = 300 // runs searched, newest first
 const TASK_RUNS = 60 // the runs whose tasks are searched
@@ -99,7 +100,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     key={item.id}
                     value={item}
                     onClick={(event) => choose(item, event.ctrlKey || event.metaKey)}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:bg-key data-highlighted:shadow-[inset_2px_0_0_var(--fd-route)]"
+                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:bg-key data-highlighted:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]"
                   >
                     <span className="flex w-4 flex-none justify-center text-muted-foreground">
                       {item.lamp ? <Lamp state={item.lamp} decorative /> : item.icon ? <Icon name={item.icon} size={16} /> : null}
@@ -269,9 +270,11 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     }
   }
   for (const [, command] of KEYMAP) {
-    if (command.kind === 'layout' || command.kind === 'panel' || command.kind === 'palette' || !available(command)) continue
+    if (command.kind === 'area' || command.kind === 'view' || command.kind === 'palette' || !available(command)) continue
+    const id = `key:${JSON.stringify(command)}`
+    if (items.some((item) => item.id === id)) continue
     items.push({
-      id: `key:${JSON.stringify(command)}`,
+      id,
       group: 'Commands',
       title: words(command),
       keys: shortcut(command),
@@ -291,31 +294,31 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   }
   items.push(
     {
-      id: 'command:rail-labels',
+      id: 'command:bar-labels',
       group: 'Commands',
-      title: store.railLabels() ? 'Hide the names on the rail' : 'Show the names on the rail',
+      title: store.barLabels() ? 'Hide the names on the bar' : 'Show the names on the bar',
       words: 'labels icons',
       icon: 'list',
-      act: () => store.setRailLabels(!store.railLabels()),
+      act: () => store.setBarLabels(!store.barLabels()),
     },
     {
-      id: 'command:reset-layout',
+      id: 'command:reset-page',
       group: 'Commands',
-      title: `Reset the ${store.layoutName(store.layout)} layout`,
+      title: `Reset ${store.pageName()}`,
       icon: 'refresh',
-      act: () => store.resetLayout(),
+      act: () => store.resetPage(),
     },
     {
       id: 'command:lock',
       group: 'Commands',
-      title: store.locked() ? 'Unlock the panels' : 'Lock panels in place',
-      icon: 'grip',
+      title: store.locked() ? 'Unlock this page' : 'Lock this page',
+      icon: 'lock',
       act: () => store.setLocked(!store.locked()),
     },
     {
       id: 'command:per-project',
       group: 'Commands',
-      title: store.perProject() ? 'Stop keeping one layout per project' : 'Keep one layout per project',
+      title: store.perProject() ? 'Stop keeping one arrangement per project' : 'Keep one arrangement per project',
       icon: 'layout',
       act: () => store.setPerProject(!store.perProject()),
     },
@@ -359,7 +362,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       lamp: project.live > 0 ? 'amber' : 'off',
       act: () => {
         void prefs.set('projects.picked', project.id)
-        store.switchLayout('projects')
+        store.openProject(project.id)
       },
     })
   }
@@ -378,39 +381,49 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     })
   }
 
-  // Panels and layouts: the layouts of the bank (and the user's own), the screens, then every panel. One
-  // result per name: a layout or screen that has a panel of its name (Skills, Harnesses...) is the one
-  // result for both; Enter goes to the place, Ctrl Enter opens the panel beside.
+  // Places: the areas (with their keys), the workspaces, then every panel. One result per name: an area
+  // that has a panel of its name (Projects, Extensions...) is the one result for both; Enter goes to the
+  // area, Ctrl Enter opens the panel beside. A panel opens where it belongs: its page, or this one.
   const byName = new Map(panels.map((def) => [def.title.toLowerCase(), def]))
   const merged = new Set<string>()
-  const place = (layout: { id: string; name: string }, title: string, keys?: string) => {
-    const def = byName.get(layout.name.toLowerCase())
-    if (def) merged.add(def.id)
+  const area = store.area()
+  for (const def of AREAS) {
+    const panel = byName.get(def.title.toLowerCase())
+    if (panel) merged.add(panel.id)
+    const index = BAR_AREAS.indexOf(def)
     items.push({
-      id: `layout:${layout.id}`,
-      group: 'Panels and layouts',
-      title,
-      meta: def ? 'Ctrl Enter: the panel beside' : undefined,
-      icon: def?.icon ?? 'layout',
-      lamp: layout.id === store.layout ? 'route' : undefined,
-      keys,
-      words: def ? 'panel screen layout' : undefined,
-      act: (beside) => (beside && def ? store.openPanelBeside(def.id) : store.switchLayout(layout.id)),
+      id: `area:${def.id}`,
+      group: 'Places',
+      title: `Go to ${def.title}`,
+      meta: panel ? `${def.root} · Ctrl Enter: the panel beside` : def.root,
+      icon: def.icon,
+      lamp: def.id === area ? 'route' : undefined,
+      keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'new' ? shortcut({ kind: 'new-run' }) : undefined,
+      words: panel ? 'area panel' : 'area',
+      act: (beside) => (beside && panel ? store.openPanelBeside(panel.id) : store.goArea(def.id)),
     })
   }
-  store.layouts().forEach((layout, index) => place(layout, `Switch to the ${layout.name} layout`, index < 9 ? shortcut({ kind: 'layout', index }) : undefined))
-  for (const screen of store.screens()) place(screen, `Open the ${screen.name} screen`)
+  for (const w of store.workspaces()) {
+    items.push({
+      id: `workspace:${w.id}`,
+      group: 'Places',
+      title: `Open the ${w.name} workspace`,
+      meta: `#/workspaces/${w.id}`,
+      icon: w.extension ? 'blocks' : 'layout',
+      words: `workspace ${w.extension ?? ''}`,
+      act: () => store.go(`#/workspaces/${w.id}`),
+    })
+  }
   for (const def of panels) {
     if (merged.has(def.id)) continue
-    const index = RAIL_PANELS.indexOf(def)
     const open = store.hasPanel(def.id)
+    const home = pageOfPanel(def.id)
     items.push({
       id: `panel:${def.id}`,
-      group: 'Panels and layouts',
+      group: 'Places',
       title: open ? `Go to the ${def.title} panel` : `Open the ${def.title} panel`,
-      meta: def.home === 'center' ? 'in the centre' : `in the ${def.home} dock`,
+      meta: open || !home ? 'on this page' : `on ${home.page.title}`,
       icon: def.icon,
-      keys: index >= 0 ? shortcut({ kind: 'panel', index }) : undefined,
       act: (beside) => (beside ? store.openPanelBeside(def.id) : store.openPanel(def.id)),
     })
   }
@@ -419,8 +432,12 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
 
 function commandIcon(command: Command): PaletteItem['icon'] {
   switch (command.kind) {
-    case 'dock':
-      return command.side === 'left' ? 'dock-l' : command.side === 'right' ? 'dock-r' : 'dock-b'
+    case 'region':
+      return command.region === 'sidebar' ? 'dock-l' : command.region === 'detail' ? 'dock-r' : 'dock-b'
+    case 'back':
+      return 'chev-l'
+    case 'forward':
+      return 'chev-r'
     case 'maximize':
       return 'max'
     case 'float':

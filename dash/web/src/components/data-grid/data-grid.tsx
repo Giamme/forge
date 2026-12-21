@@ -274,7 +274,7 @@ const GridRow = memo(function GridRow<T extends object>({ row, id, rowIndex, sel
       onDoubleClick={() => onActivate?.(row.original)}
       className={cn(
         'cursor-default [&>td]:border-b [&>td]:border-rule hover:[&>td]:bg-module-2/60',
-        selected && '[&>td]:bg-module-2 [&>td:first-child]:shadow-[inset_2px_0_0_var(--fd-route)]',
+        selected && '[&>td]:bg-module-2 [&>td:first-child]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
       )}
     >
       {row.getVisibleCells().map((cell, i) => {

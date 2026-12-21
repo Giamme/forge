@@ -1,14 +1,17 @@
-// The header, the rail and the status bar (C4) around a real workbench: the layout bank, the dock
-// toggles, the rail's panel keys, and the names and tooltips of every control.
+// The shell around a real workbench (Z4 to Z7): the area bar, the sidebar, the page header and the status
+// bar; the names and tooltips of their controls.
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
-import { mountWorkbench, where, type Mounted } from '@/test/workbench'
+import { mountWorkbench, type Mounted } from '@/test/workbench'
+import { AppMenu } from './AppMenu'
+import { AreaBar } from './AreaBar'
+import { BAR_TILE } from './bar-tile'
 import { WorkbenchProvider } from './context'
-import { Header } from './Header'
-import { Rail } from './Rail'
+import { PageHeader } from './PageHeader'
+import { Sidebar } from './Sidebar'
 import { StatusBar } from './StatusBar'
 
 let mounted: Mounted | undefined
@@ -18,152 +21,149 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderShell(values: Record<string, unknown> = {}, status?: AppStatus) {
-  stubFetch({ '/app/prefs': values })
-  mounted = mountWorkbench(values)
+function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '') {
+  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] } })
+  mounted = mountWorkbench(values, [], hash)
   const m = mounted
   render(
     <Providers socket={fakeSocket()} prefs={m.prefs}>
       <WorkbenchProvider store={m.store}>
-        <Header />
-        <Rail waiting={2} />
+        <AreaBar waiting={2} />
+        <Sidebar />
+        <PageHeader />
         <StatusBar connection="open" status={status} working={1} />
+        <AppMenu />
       </WorkbenchProvider>
     </Providers>,
   )
   return m
 }
 
-describe('the layout bank', () => {
-  it('has a key per layout, pressed for the one on', () => {
+const bar = () => screen.getByRole('navigation', { name: 'Areas' })
+const tile = (name: string) => within(bar()).getByRole('link', { name })
+
+describe('the area bar', () => {
+  it('has New run, the seven areas and Settings, and marks the one open', () => {
     renderShell()
-    const bank = screen.getByRole('group', { name: 'Layout' })
-    const keys = within(bank).getAllByRole('button')
-    expect(keys.map((k) => k.getAttribute('aria-label'))).toEqual(['Home layout', 'Run layout', 'Terminals layout', 'Harnesses layout'])
-    expect(within(bank).getByRole('button', { name: 'Home layout' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(bank).getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'false')
+    const names = within(bar())
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('aria-label'))
+    expect(names).toEqual(['Forge, home', 'New run', 'Home, 2 waiting', 'Runs', 'Projects', 'Terminals', 'Library', 'Extensions', 'Workspaces', 'Settings'])
+    expect(tile('Home, 2 waiting')).toHaveAttribute('aria-current', 'page')
+    expect(tile('Runs')).not.toHaveAttribute('aria-current')
   })
 
-  it('switches the layout', async () => {
+  it('goes to an area on a click, and follows one gone to by key', async () => {
     const m = renderShell()
-    await userEvent.click(screen.getByRole('button', { name: 'Run layout' }))
-    expect(m.store.layout).toBe('run')
-    expect(screen.getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Home layout' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByText('layout: Run')).not.toBeInTheDocument() // the bank shows it
+    await userEvent.click(tile('Library'))
+    expect(window.location.hash).toBe('#/library/models')
+    expect(tile('Library')).toHaveAttribute('aria-current', 'page')
+    act(() => m.store.run({ kind: 'area', index: 1 }))
+    expect(tile('Runs')).toHaveAttribute('aria-current', 'page')
   })
 
-  it('names the screen that is on, a screen outside the bank too', () => {
-    const m = renderShell()
-    act(() => m.store.switchLayout('settings'))
-    const bank = screen.getByRole('group', { name: 'Layout' })
-    expect(within(bank).getByRole('button', { name: 'Settings screen' })).toHaveAttribute('aria-pressed', 'true')
-    act(() => m.store.switchLayout('home'))
-    expect(within(bank).queryByRole('button', { name: 'Settings screen' })).toBeNull()
+  it('marks the open area with a filled tile and a ring, never a coloured edge', () => {
+    expect(BAR_TILE).toMatch(/data-current:bg-/)
+    expect(BAR_TILE).toMatch(/data-current:shadow-\[inset_0_0_0_1px/)
+    expect(BAR_TILE).not.toMatch(/inset_[1-9]px_0_0|border-l/)
   })
 
-  it('marks a reshaped layout Changed, and Reset puts it back', async () => {
+  it('shows names under the icons only once the user turns them on', () => {
     const m = renderShell()
-    expect(screen.queryByText('Changed')).toBeNull()
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0))) // the layout's own events pass
-    act(() => m.api.getPanel('projects')!.api.close())
-    await waitFor(() => expect(screen.getByText('Changed')).toBeInTheDocument())
+    expect(bar()).not.toHaveAttribute('data-labels')
+    expect(bar()).toHaveClass('w-12')
+    act(() => m.store.setBarLabels(true))
+    expect(bar()).toHaveAttribute('data-labels', 'true')
+    expect(bar()).toHaveClass('w-16')
+    expect(tile('Runs')).toHaveTextContent('Runs')
+  })
+
+  it('moves between its tiles with the arrow keys', async () => {
+    renderShell()
+    tile('Runs').focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(tile('Projects')).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}')
+    expect(tile('Home, 2 waiting')).toHaveFocus()
+  })
+
+  it('names each area and its key in a tooltip', async () => {
+    renderShell()
+    await userEvent.hover(tile('Runs'))
+    await waitFor(() => expect(document.querySelector('[data-slot=tooltip-content]')).toHaveTextContent(/Runs\s*Alt Shift 2/))
+  })
+})
+
+describe('the sidebar', () => {
+  it('lists the open area’s items and marks the one shown', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/library/skills'))
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const skills = within(side).getByRole('region', { name: 'Skills' })
+    expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Installed')
+    await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
+    expect(window.location.hash).toBe('#/library/skills/marketplace')
+    expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Marketplace')
+  })
+
+  it('is not on Home, and hides on its button and comes back on the header’s', async () => {
+    const m = renderShell()
+    expect(screen.queryByRole('complementary', { name: /sidebar$/ })).toBeNull()
+    act(() => m.store.go('#/settings'))
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    expect(screen.queryByRole('complementary', { name: 'Settings sidebar' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+    expect(screen.getByRole('complementary', { name: 'Settings sidebar' })).toBeInTheDocument()
+  })
+})
+
+describe('the page header', () => {
+  it('says where the user is, with the page’s tabs, and a tab goes to its address', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Runs.*All runs/)
+    const tabs = screen.getByRole('tablist', { name: 'Tabs of this page' })
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Table', 'Cloud'])
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Cloud' }))
+    expect(window.location.hash).toBe('#/runs/all/cloud')
+    expect(within(tabs).getByRole('tab', { name: 'Cloud' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('marks a page the user rearranged Customized, and Reset puts it back', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(document.querySelector('[data-slot=page-customized]')).toBeNull()
+    act(() => m.store.openPanelBeside('worktrees'))
+    await waitFor(() => expect(document.querySelector('[data-slot=page-customized]')).not.toBeNull())
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
-    expect(where(m.api, 'projects')).toBe('right')
-    expect(screen.queryByText('Changed')).toBeNull()
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    expect(document.querySelector('[data-slot=page-customized]')).toBeNull()
   })
 
-  it('follows a layout switched from the keyboard', () => {
+  it('shows and hides the detail pane and the drawer', async () => {
     const m = renderShell()
-    act(() => m.store.run({ kind: 'layout', index: 3 }))
-    expect(screen.getByRole('button', { name: 'Harnesses layout' })).toHaveAttribute('aria-pressed', 'true')
-  })
-})
-
-describe('the dock toggles', () => {
-  it('show which docks are open, and open and close them', async () => {
-    const m = renderShell()
-    const left = screen.getByRole('button', { name: 'Show the left dock' })
-    expect(left).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(left)
-    expect(m.store.dockVisible('left')).toBe(false)
-    expect(left).toHaveAttribute('aria-pressed', 'false')
-    await userEvent.click(left)
-    expect(m.store.dockVisible('left')).toBe(true)
-    expect(left).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('follow a dock hidden from the keyboard', () => {
-    const m = renderShell()
-    act(() => m.store.run({ kind: 'dock', side: 'bottom' }))
-    expect(screen.getByRole('button', { name: 'Show the bottom dock' })).toHaveAttribute('aria-pressed', 'false')
-  })
-})
-
-describe('the rail', () => {
-  it('shows a panel and never closes it: one in view carries the mark', async () => {
-    const m = renderShell()
-    const rail = screen.getByRole('navigation', { name: 'Panels' })
-    expect(within(rail).getByRole('button', { name: 'Runs panel' })).toHaveAttribute('aria-current', 'true')
-    const disk = within(rail).getByRole('button', { name: 'Disk panel' })
-    expect(disk).not.toHaveAttribute('aria-current')
-    await userEvent.click(disk)
-    expect(where(m.api, 'disk')).toBe('right')
-    expect(disk).toHaveAttribute('aria-current', 'true')
-    await userEvent.click(disk)
-    expect(where(m.api, 'disk')).toBe('right')
-    // Harnesses behind Disk in the right dock: a click brings it to the front, and Disk stays.
-    await userEvent.click(within(rail).getByRole('button', { name: 'Harnesses panel' }))
-    expect(m.api.getPanel('harnesses')?.api.isVisible).toBe(true)
-    expect(where(m.api, 'disk')).toBe('right')
-  })
-
-  it("shows each panel's name under its icon once the user turns the names on", () => {
-    const m = renderShell()
-    const rail = screen.getByRole('navigation', { name: 'Panels' })
-    expect(within(rail).queryByText('Worktrees')).toBeNull()
-    act(() => m.store.setRailLabels(true))
-    expect(within(rail).getByText('Worktrees')).toBeInTheDocument()
-    act(() => m.store.setRailLabels(false))
-    expect(within(rail).queryByText('Worktrees')).toBeNull()
-    expect(within(rail).getByRole('button', { name: 'Worktrees panel' })).toBeInTheDocument()
-  })
-
-  it('says how many things wait in Needs you', () => {
-    renderShell()
-    expect(screen.getByRole('button', { name: 'Needs you panel, 2 waiting' })).toBeInTheDocument()
+    act(() => m.store.go('#/runs/all'))
+    const detail = screen.getByRole('button', { name: 'Show the detail pane' })
+    const was = detail.getAttribute('aria-pressed')
+    await userEvent.click(detail)
+    expect(detail).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
   })
 })
 
 describe('names and tooltips', () => {
-  it('gives every control of the header and the rail a name', () => {
-    renderShell()
-    const controls = [...document.querySelectorAll('header button, nav[aria-label=Panels] button')]
-    expect(controls.length).toBeGreaterThan(20)
-    for (const control of controls) expect(control).toHaveAccessibleName()
-  })
-
-  // A tooltip is for the eye (the control's name is its aria-label), so it is found by its slot.
-  const tooltip = () => document.querySelector('[data-slot=tooltip-content]')
-
-  it('shows the name and shortcut of a control in its tooltip', async () => {
-    renderShell()
-    await userEvent.hover(screen.getByRole('button', { name: 'Show the bottom dock' }))
-    await waitFor(() => expect(tooltip()).toHaveTextContent('Show the bottom dockAlt Shift J'))
-  })
-
-  it('shows the shortcut of a rail key in its tooltip', async () => {
-    renderShell()
-    await userEvent.hover(screen.getByRole('button', { name: 'Runs panel' }))
-    await waitFor(() => expect(tooltip()).toHaveTextContent('Show the Runs panelCtrl Alt 2'))
+  it('gives every control of the bar, the sidebar and the header a name', () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    for (const control of [...screen.getAllByRole('button'), ...screen.getAllByRole('link')]) expect(control).toHaveAccessibleName()
   })
 })
 
-describe('the settings menu', () => {
+describe('the app menu', () => {
   it('switches the theme and saves the choice', async () => {
     const m = renderShell()
     await waitFor(() => expect(m.prefs.loaded).toBe(true))
-    await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' }).at(-1)!)
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Light' }))
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(m.prefs.get('theme')).toBe('light')
@@ -181,14 +181,14 @@ describe('the status bar', () => {
     data_server: { state: 'down', restarts: 2, retry_in: 4, error: 'exit status 1' },
   } as AppStatus
 
-  it('says the connection, the data server, the runs at work, read-only and forge', () => {
+  it('says the connection, the data server, the runs at work, read-only, the address and forge', () => {
     renderShell({}, status)
     const bar = document.querySelector('[data-slot=status-bar]')!
     expect(bar).toHaveTextContent('live')
     expect(bar).toHaveTextContent('forge data down, retry in 4s')
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('Read only')
-    expect(bar).not.toHaveTextContent('layout:') // Home is on the header's bank
+    expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address')
     expect(bar).toHaveTextContent('forge 0.24')
   })
 })

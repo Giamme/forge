@@ -152,48 +152,62 @@ workbench's place, says where it looked, and gives the commands that fix it.
 
 ## The workbench
 
-The header holds the layout bank, the command field (Ctrl K), **New run**, the dock switches, the
-layouts menu, the bell and the settings. The bank names the screen that is on, a screen such as
-Settings or Review too, and a layout you reshaped shows **Changed** with **Reset** beside it (Reset can
-be undone from its notice). The rail on the left shows any
-panel of the current layout: where it is, or where it was when it closed there. It never closes or
-moves one. Closing a panel offers **Undo**, and the palette's **Reopen the panel just closed** does
-the same. The status bar says whether the app and forge's data are live.
+Down the left edge, the **area bar**: **New run** at the top, then the seven areas (**Home**, **Runs**,
+**Projects**, **Terminals**, **Library**, **Extensions**, **Workspaces**), and the bell and **Settings**
+at the foot. A tile goes to its area, where you last were in it; a second click goes to the area's
+first page. Names show in a tooltip with the key; **Names on the bar** (off unless you turn it on)
+puts them under the icons. Beside the bar, the **sidebar** lists the open area's items: the runs by
+state, the projects, the terminals, the library's pages, the extensions and their panels, your
+workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
+with Ctrl B (Home has none).
 
-A click on a run in Runs shows it: on a layout where a panel follows the picked run (Tasks on Run) it
-picks it there, and on Home, where none does, it opens the run. A panel that waits for a pick (a run,
-a task) lists what there is to pick, in place.
+Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
+location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
+Forward (the page header's arrows, Alt ← →, the mouse's side buttons) go through the addresses you
+saw. An address that shows nothing goes to the nearest page above it, and says so.
 
-Panels sit in the centre grid and in the left, right and bottom docks. Drag a panel's tab to move it,
-to split a group, or out of the grid to float it; a panel's menu lists the tabs of its group (when
-they do not all fit, the tab row scrolls), and maximises the panel, floats it, opens it in a window of
-its own, or closes it. Each layout keeps its own arrangement.
+The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
+tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has
+three regions: the main area (its tabs, and any panel you split beside them), the **detail pane** on
+the right (what follows the selection: the inspector, a harness, a skill) and the **drawer** below
+(terminals, the session, the planner). Each panel declares a role, and the role decides its region.
 
-| Layout | What it holds |
+Going somewhere never rearranges a page. Each page keeps one arrangement (every run's page shares
+one; **One arrangement per project** keeps one per repository): drag a tab, from the page header or a
+group, to split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset
+can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back
+where it was, and closing one offers **Undo**. **Lock this page** (in the page's menu) stops a drag, a
+resize or a float on that page. **Save as a workspace** keeps the page's arrangement as a workspace of
+your own, at its own address under Workspaces; workspaces export to a file and import from one, and
+an extension's layouts are workspaces too.
+
+A click on a run in a list picks it: where a panel on screen follows the picked run it shows there,
+and on Home, where none does, it opens the run. Enter or a double click opens it. A panel that waits
+for a pick (a run, a task) lists what there is to pick, in place.
+
+| Page | What it holds |
 |---|---|
-| **Home** | Needs you; Start a run and Runs; Harnesses and Projects; Terminals |
-| **Run** | Runs; Tasks, Run map, Controls and Finish line; Inspector, This task, Change log and Needs you; Terminals, Session and Conversation |
-| **Terminals** | the terminals, up to four on screen, beside Runs |
-| **Harnesses** | Harnesses and Marketplace; In use, History and Update settings; This harness |
+| **Home** | Start a run; Needs you; the runs at work; terminals in the drawer |
+| **Runs: All runs** | Table and Cloud; the selected run in the detail pane |
+| **Runs: a run** | Tasks, Map, Changes, Verification, Conversation, Controls and Finish line; the inspector, this task, the change log and the files; the session and terminals below |
+| **Projects: a project** | Findings, Memory and Worktrees; triage; terminals |
+| **Terminals** | the terminals |
+| **Library** | Models, Skills, Agents and Harnesses, each with its tabs and detail |
+| **Settings** | the app, forge's configuration, harness defaults and storage |
 
-The layouts menu holds them, then the screens (New run, Chat, Review, Projects, Models, Skills, Agents,
-Housekeeping and Settings), then your own: **Save** keeps the current arrangement, **Save as new**
-makes a layout of your own, and **Reset**, **Rename** and **Delete** do what they say. A layout
-exports to a file and imports from one. **One layout per project** opens a run in the layout you last
-used for its repository, **Lock panels in place** (off unless you turn it on) stops a drag, a resize
-or a float, and **Names on the rail** (off unless you turn it on) puts each panel's name under its icon.
-
-Every docking action has a key. Alt+Shift is the app's own modifier (Option+Shift on a Mac), so the
-browser keeps its own keys:
+Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which
+keeps its Ctrl keys, they are on Alt Shift 1..7 (Option+Shift on a Mac). Both work in both; a
+terminal keeps every Ctrl key for the shell.
 
 | Keys | Action |
 |---|---|
-| Ctrl K (Cmd K) | the command palette: every action, layout, panel and run, by name |
+| Ctrl K (Cmd K) | the command palette: every place, panel, run and action, by name |
 | ? | every key, outside a text field |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
-| Alt Shift 1..9 | switch to a layout |
-| Ctrl Alt 1..9, 0 | show a rail panel |
-| Alt Shift L / J / R | show or hide the left, bottom or right dock |
+| Ctrl 1..7, or Alt Shift 1..7 | go to an area of the bar |
+| Ctrl B or Alt Shift L | show or hide the sidebar |
+| Ctrl J or Alt Shift J | show or hide the drawer |
+| Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | focus the next panel that way; with Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
 | Alt Shift N | start a run |
@@ -202,7 +216,7 @@ browser keeps its own keys:
 
 **Runs** lists the runs that are working (or all of them) with a strip of each one's tasks, and opens
 two views of every run: **Every run**, forge-ui's map of all runs by repository with its **Filters**,
-and **Cloud**, forge-ui's run cloud in its five layouts. Picking a run opens it in the Run layout.
+and **Cloud**, forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 **Run map** draws the run as forge-ui does, on its 3D plate (**3D**) or as the app's own flat plan
 (**2D**): **Plan**
@@ -455,7 +469,7 @@ in, except the parts the last column names.
 | New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
 | New: terminals inside the app | Terminals | ✓ |
 | New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
-| New: panels you move, layouts you save | the workbench and the layouts menu | ✓ |
+| New: panels you move, workspaces you save | the workbench and Workspaces | ✓ |
 
 No forge-ui test changed for the app. It added two things to forge-ui, each with tests of its own: an
 optional token for forge-ui's server (`FORGE_UI_TOKEN`, so only the app reads the server it starts;

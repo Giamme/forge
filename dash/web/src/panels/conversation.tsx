@@ -458,7 +458,7 @@ const EventRow = memo(
         data-error={isError(event) || undefined}
         hidden={!shown}
         tabIndex={-1}
-        className="flex gap-2.5 border-b border-rule px-3 py-1.5 outline-none [contain-intrinsic-size:auto_40px] [content-visibility:auto] last:border-b-0 focus-visible:shadow-[inset_2px_0_0_var(--color-route)] data-[flash]:bg-module-2"
+        className="flex gap-2.5 border-b border-rule px-3 py-1.5 outline-none [contain-intrinsic-size:auto_40px] [content-visibility:auto] last:border-b-0 focus-visible:shadow-[inset_0_0_0_1px_var(--color-route)] data-[flash]:bg-module-2"
       >
         <span className={cn('w-14 flex-none label-small leading-[19px]', LABEL_TONE[tone])}>{label}</span>
         <div className="min-w-0 flex-1 text-[13px] leading-[19px]">{body}</div>

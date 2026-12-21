@@ -30,6 +30,7 @@ export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: {
     saved.set(key, value)
   })
   prefs.replace(values)
+  window.history.replaceState(null, '', '/')
   const store = new WorkbenchStore(prefs)
   const socket = fakeSocket()
   render(

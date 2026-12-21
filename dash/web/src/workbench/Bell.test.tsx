@@ -103,15 +103,13 @@ describe('the bell', () => {
 
   it('opens what a note is about, and reads it', async () => {
     const h = await renderBell()
-    const openRun = vi.spyOn(h.store, 'openRun')
-    const openPanel = vi.spyOn(h.store, 'openPanel')
+    const go = vi.spyOn(h.store, 'go')
     const openPlan = vi.spyOn(h.store, 'openPlan')
     h.event('notifications', listOf([question('n3', { read: true }), note('n2', { kind: 'plan-ready', title: 'Plan ready: Paginate', run: 'k4' })]))
     let pop = await openBell()
     fireEvent.click(within(pop).getByRole('button', { name: /Which date column/ }))
-    expect(openRun).toHaveBeenCalledWith('k2')
     expect(h.store.selection.get()).toMatchObject({ run: 'k2', task: 'reconcile' })
-    expect(openPanel).toHaveBeenCalledWith('needs-you')
+    expect(go).toHaveBeenCalledWith('#/home')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
 
     pop = await openBell()

@@ -33,11 +33,12 @@ export function SetupPage() {
   const prefs = usePrefsStore()
   const commands = useCommands()
   const finish = () => void prefs.set(SETUP_DONE_KEY, true)
-  // seeHarness ends the setup in the Harnesses layout, the harness picked and the Marketplace in front.
+  // seeHarness ends the setup on Library's Harnesses page: the harness picked in its detail pane, or the
+  // Marketplace in front.
   const seeHarness = (id?: string) => {
     if (id) void prefs.set(PICKED_KEY, id)
-    commands.switchLayout('harnesses')
-    commands.openPanel(id ? 'harness' : 'marketplace')
+    commands.go(id ? '#/library/harnesses/installed' : '#/library/harnesses/marketplace')
+    if (id) commands.openPanel('harness')
     finish()
   }
   return (

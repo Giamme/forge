@@ -215,7 +215,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const own = extensionPanelId(env.id, panel)
       const id = registry.get(own) ? own : isPanelId(panel) ? panel : null
       if (!id) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
-      env.store.openPanel(id)
+      // Its own panel opens beside the one that asked, on the same page; an app panel where it belongs.
+      if (id === own) env.store.openHere(id)
+      else env.store.openPanel(id)
       return { opened: id }
     },
 

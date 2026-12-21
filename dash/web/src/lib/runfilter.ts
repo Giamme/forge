@@ -73,6 +73,9 @@ export function usesModel(spec: string, model: string): boolean {
   return spec === model || (!model.includes(':') && spec.split(':')[0] === model)
 }
 
-export function filterKey(layout: string): string {
-  return `runs.filter.${layout}`
+// filterKey is the setting that keeps the filters of a page (its arrangement's key; Home before the
+// workbench shows one). A setting's name takes a-z, digits, dot, dash and underscore only.
+export function filterKey(page: string): string {
+  const safe = (page || 'home').toLowerCase().replace(/[^a-z0-9._-]/g, '.').slice(0, 52)
+  return `runs.filter.${safe}`
 }

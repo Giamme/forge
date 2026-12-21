@@ -176,7 +176,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className={cn('cursor-pointer', selected && '[&>th]:shadow-[inset_2px_0_0_var(--fd-route)]')}
+                    className={cn('cursor-pointer', selected && '[&>th]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -266,7 +266,7 @@ function ShortRow({
   return (
     <li
       data-harness={found.id}
-      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]')}
+      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
     >
       <HarnessLamp found={found} />
       <button

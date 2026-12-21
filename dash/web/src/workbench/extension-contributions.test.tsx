@@ -79,7 +79,8 @@ describe('an extension’s keys', () => {
     expect(parseChord('Alt+Shift+F5')).toMatch(/is not a key an extension may take/)
     expect(parseChord('Hyper+Alt+G')).toMatch(/is not a modifier/)
     expect(parseChord('Alt+Shift+N')).toBe('Alt Shift N is the app’s own')
-    expect(parseChord('Ctrl+Alt+7')).toBe('Ctrl Alt 7 is the app’s own')
+    expect(parseChord('Alt+Shift+3')).toBe('Alt Shift 3 is the app’s own') // an area of the bar
+    expect(parseChord('Ctrl+Alt+7')).toEqual({ code: 'Digit7', ctrl: true, alt: true })
   })
 })
 
@@ -99,7 +100,7 @@ describe('an extension’s palette commands', () => {
     expect(commandsOf(extension({ state: 'off', frame: undefined }), new Map()).commands).toEqual([])
   })
 
-  it('show in Ctrl K and run on their key while the extension is on; its layout is in the layout bank', async () => {
+  it('show in Ctrl K and run on their key while the extension is on; its layout is a workspace', async () => {
     const fetch = stubFetch({
       '/app/prefs': { 'setup.done': true },
       '/app/layouts': { layouts: [], read_only: false },
@@ -107,8 +108,9 @@ describe('an extension’s palette commands', () => {
       '/ext/github/KEY/layouts/review.json': LAYOUT,
       'POST /app/extensions/call': { result: { stdout: '', stderr: '', code: 0 } },
     })
+    window.history.replaceState(null, '', '/')
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
-    await waitFor(() => expect(document.querySelector('.dv-dockview, [class*=dockview]')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-slot=page-header]')).not.toBeNull())
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [extension()] } }))
@@ -133,11 +135,10 @@ describe('an extension’s palette commands', () => {
     expect(option).toHaveTextContent('Alt Shift G')
     fireEvent.click(option)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Layouts and panels' }))
-    const menu = await screen.findByRole('dialog', { name: 'Layouts and panels' })
-    const group = within(menu).getByRole('group', { name: 'From extensions' })
-    expect(within(group).getByRole('button', { name: /GitHub review/ })).toHaveTextContent('GitHub')
-    expect(within(within(menu).getByRole('group', { name: 'Built in' })).queryByText('GitHub review')).toBeNull()
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name: 'Workspaces' }))
+    const side = await screen.findByRole('complementary', { name: 'Workspaces sidebar' })
+    const group = within(side).getByRole('region', { name: 'From extensions' })
+    expect(within(group).getByRole('link', { name: /GitHub review/ })).toBeInTheDocument()
 
     // An action's command: the broker runs a read at once, with the picked project (none here).
     fireEvent.keyDown(document.body, { code: 'KeyK', key: 'k', ctrlKey: true })

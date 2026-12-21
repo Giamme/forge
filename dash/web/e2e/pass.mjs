@@ -1,13 +1,13 @@
 // The end-to-end pass (#347, #312): the real forge-dash binary, forge-ui's demo runs and a real Chrome.
-// It opens a run, a confirm dialog and a terminal through the page, then visits every layout in both
-// themes: a panel that fails to draw, an error on the page, or a critical or serious axe finding fails
-// the pass.
+// It opens a run, a confirm dialog and a terminal through the page, then visits every page at its
+// address in both themes: a panel that fails to draw, an error on the page, or a critical or serious axe
+// finding fails the pass.
 //
 //   npm run e2e                     after `make -C dash` (the binary with the page in it)
 //
 // FORGE_DASH_E2E_BIN names another binary, FORGE_DASH_E2E_CHROME another Chrome (by default the
 // installed Google Chrome, through Playwright's `chrome` channel), PYTHON another Python,
-// FORGE_DASH_E2E_LAYOUTS the layouts to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
+// FORGE_DASH_E2E_PAGES the pages to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
 // default), comma-separated. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
@@ -23,12 +23,28 @@ const linux = process.platform === 'linux'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
-// The layouts of the bank and the screens: every panel the app has is in one of them.
-const LAYOUTS = (process.env.FORGE_DASH_E2E_LAYOUTS || 'home,run,terminals,harnesses,review,projects,models,skills,agents,housekeeping,settings,new-run,chat')
+// The pages, by the name the pass gives them: every panel the app has is on one of them, as a tab, in
+// the detail pane or in the drawer. A run's and a project's pages name the pass's own.
+const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,project,models,skills,agents,harnesses,extensions,workspaces,settings')
   .split(',')
   .filter(Boolean)
-// The panels that no layout holds: the palette opens them.
-const OUTSIDE = ['Every run', 'Cloud', 'Filters', 'Selected run']
+const ADDRESSES = {
+  home: () => '#/home',
+  runs: () => '#/runs/all',
+  run: ({ run }) => `#/runs/${run}/tasks`,
+  new: () => '#/new/describe',
+  terminals: () => '#/terminals',
+  project: ({ project }) => (project ? `#/projects/${project}` : '#/projects'),
+  models: () => '#/library/models',
+  skills: () => '#/library/skills',
+  agents: () => '#/library/agents',
+  harnesses: () => '#/library/harnesses',
+  extensions: () => '#/extensions/manage',
+  workspaces: () => '#/workspaces',
+  settings: () => '#/settings',
+}
+// The panels that no page holds: the palette opens them, beside (Ctrl Enter).
+const OUTSIDE = ['Projects', 'Chats', 'Filters', 'Settings']
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -196,11 +212,18 @@ let focusStops = 0
 async function focusRings(where) {
   const started = await page.evaluate(() => {
     document.querySelectorAll('[data-e2e-group]').forEach((node) => node.removeAttribute('data-e2e-group'))
-    const tab = document.querySelector('.dv-groupview.dv-active-group .dv-tab.dv-active-tab')
-    const group = tab?.closest('.dv-groupview')
-    if (!tab || !group) return false
+    const group = document.querySelector('.dv-groupview.dv-active-group')
+    if (!group) return false
     group.setAttribute('data-e2e-group', '')
-    tab.focus()
+    // The page's tabs group has no tabs of its own (the page header draws them): the walk starts at the
+    // group itself.
+    const tab = group.querySelector('.dv-tab.dv-active-tab')
+    if (tab && tab.offsetParent) tab.focus()
+    else {
+      const content = group.querySelector('.dv-content-container') ?? group
+      content.setAttribute('tabindex', '-1')
+      content.focus()
+    }
     return true
   })
   if (!started) return
@@ -229,9 +252,26 @@ async function focusRings(where) {
   }
 }
 
-// everyTab shows each panel of the layout in turn: a group draws only its active panel.
+// go shows an address, as a link or the palette would: the page follows the location's hash.
+async function go(address) {
+  await page.evaluate((a) => (window.location.hash = a), address)
+  await page.waitForFunction((a) => window.location.hash.startsWith(a.replace(/\/[^/]*$/, '')), address)
+  await page.waitForTimeout(300)
+}
+
+// regionsOpen opens the page's detail pane and drawer, so that their panels show too.
+async function regionsOpen() {
+  for (const name of ['Show the detail pane', 'Show the drawer']) {
+    const toggle = page.getByRole('button', { name, exact: true })
+    if ((await toggle.count()) && (await toggle.getAttribute('aria-pressed')) === 'false') await toggle.click()
+  }
+}
+
+// everyTab shows each panel of the page in turn: the page header's tabs, then the tabs of the other
+// groups (a group draws only its active panel).
 async function everyTab(where, { focus = false } = {}) {
-  const tabs = page.locator('.dv-tab')
+  await regionsOpen()
+  const tabs = page.locator('[data-slot=page-tabs] [role=tab], .dv-tab')
   const count = await tabs.count()
   let shown = 0
   for (let i = 0; i < count; i++) {
@@ -252,7 +292,7 @@ try {
   // --- The page opens, with the demo runs. ---
   step(`opening ${linux ? 'the launcher’s page' : 'the link'}`)
   await page.goto(target)
-  await page.waitForSelector('[data-slot=header]')
+  await page.waitForSelector('[data-slot=page-header]')
   if ((await page.textContent('body')).includes('Open the dashboard with the link')) throw new Error('the app refused the page')
   const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
   if (runs.length !== runDirs.length) {
@@ -263,18 +303,26 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
-  // --- Open a run from the Runs panel: a click picks a run, a double click (or Enter) opens it. ---
+  // --- Open a run from Home's run list: a click picks a run, a double click (or Enter) opens it. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
   await page.getByRole('option', { name: firstLine.slice(0, 40) }).first().dblclick()
-  await page.locator('.dv-tab', { hasText: 'Finish line' }).first().waitFor()
+  await page.getByRole('tab', { name: 'Finish line' }).waitFor()
+  if (!(await page.evaluate(() => window.location.hash)).startsWith(`#/runs/${picked.key}/`)) fail(`the run opened at ${await page.evaluate(() => window.location.hash)}`)
   const detail = await page.evaluate(async (key) => (await (await fetch(`/api/runs/${key}`)).json()), picked.key)
   const task = detail.tasks?.[0]?.id
   if (task) await page.getByText(task, { exact: true }).first().waitFor()
-  await brokenPanels('the Run layout')
+  await brokenPanels('the Run page')
+
+  // --- Back goes to Home, Forward to the run again. ---
+  step('going Back and Forward')
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.waitForFunction(() => window.location.hash === '#/home')
+  await page.getByRole('button', { name: 'Forward', exact: true }).click()
+  await page.waitForFunction((key) => window.location.hash.startsWith(`#/runs/${key}/`), picked.key)
 
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
   step('opening a confirm dialog')
-  await page.locator('.dv-tab', { hasText: 'Finish line' }).first().click()
+  await page.getByRole('tab', { name: 'Finish line' }).click()
   await page.getByRole('button', { name: 'Handoff', exact: true }).click()
   await page.getByPlaceholder('What the next session should know').fill('A note from the end-to-end pass')
   const addNote = page.getByRole('button', { name: 'Add note' })
@@ -291,22 +339,24 @@ try {
 
   // --- Moving between panel groups with the keyboard: Alt Shift and an arrow. ---
   step('moving between panel groups with the keyboard')
+  await regionsOpen()
   const marked = await page.evaluate(() => {
-    const tab = document.querySelector('.dv-groupview .dv-tab.dv-active-tab')
+    const tab = [...document.querySelectorAll('.dv-groupview .dv-tab.dv-active-tab')].find((t) => t.offsetParent)
     tab?.closest('.dv-groupview')?.setAttribute('data-e2e-from', '')
     tab?.focus()
     return !!tab
   })
-  await page.keyboard.press('Alt+Shift+ArrowRight')
+  await page.keyboard.press('Alt+Shift+ArrowLeft')
   const moved = await page.evaluate(() => {
     const node = document.activeElement
-    return !!node?.matches('.dv-tab') && !node.closest('[data-e2e-from]')
+    return !!node?.matches('.dv-tab, [data-slot=page-tabs] [role=tab]') && !node.closest('[data-e2e-from]')
   })
   if (!marked || !moved) fail('Alt Shift → did not put the focus on the next group’s tab')
 
   // --- A terminal: open it, type, read the answer. ---
   step('opening a terminal')
-  await page.getByRole('button', { name: 'Terminals layout' }).click()
+  await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Terminals' }).click()
+  await page.waitForFunction(() => window.location.hash.startsWith('#/terminals'))
   await page.getByRole('button', { name: 'Open a harness or a shell in a folder' }).first().click()
   await page.getByRole('form', { name: 'Open a terminal' }).getByRole('button', { name: 'Open' }).click()
   const screen = page.locator('.xterm').first()
@@ -325,45 +375,53 @@ try {
     const rows = await page.$$eval('.xterm-rows > div', (nodes) => nodes.map((n) => n.textContent).filter((t) => t.trim()))
     fail(`the terminal did not answer ${typed.output}:\n      ${rows.join('\n      ')}`)
   }
-  await brokenPanels('the Terminals layout')
+  await brokenPanels('the Terminals area')
 
-  // --- Every panel of every layout, in both themes; then the panels no layout holds. ---
+  // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
+  const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])
+  const params = { run: picked.key, project: projects[0]?.id }
   for (const theme of THEMES) {
     await put('theme', theme)
-    for (const layout of LAYOUTS) {
-      await put('layout.current', layout)
+    for (const name of PAGES) {
+      const address = ADDRESSES[name]?.(params)
+      if (!address) {
+        fail(`no page is named ${name}`)
+        continue
+      }
+      await go(address)
       await page.reload()
-      await page.waitForSelector('[data-slot=header]')
+      await page.waitForSelector('[data-slot=page-header]')
       await page.waitForTimeout(1500) // the panels' first reads
       // The focus rings are the same in both themes: the first theme walks them.
-      const shown = await everyTab(`${layout} (${theme})`, { focus: theme === THEMES[0] })
-      step(`${layout}, ${theme}: ${shown} panels`)
+      const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
+      step(`${address}, ${theme}: ${shown} panels`)
     }
-    // The panels no layout holds, opened from the command palette as a person would.
-    await put('layout.current', 'home')
+    // The panels no page holds, opened from the command palette beside the page, as a person would.
+    await go('#/home')
     await page.reload()
-    await page.waitForSelector('[data-slot=header]')
+    await page.waitForSelector('[data-slot=page-header]')
     for (const title of OUTSIDE) {
-      await page.getByRole('button', { name: /^Search or run a command/ }).click()
-      await page.getByRole('combobox', { name: 'Search or run a command' }).fill(`the ${title} panel`)
+      await page.getByRole('button', { name: /^Search or go to/ }).click()
+      await page.getByRole('combobox', { name: 'Search or run a command' }).fill(title.toLowerCase())
       await page.waitForTimeout(300)
-      await page.keyboard.press('Enter')
-      await page.locator('.dv-tab', { hasText: title }).first().waitFor()
+      await page.getByRole('option', { name: new RegExp(`(Open the ${title} panel|Go to ${title})`) }).first().click({ modifiers: ['ControlOrMeta'] })
+      await page.locator('[data-slot=page-tabs] [role=tab], .dv-tab:visible').filter({ hasText: title }).first().waitFor()
     }
     await page.waitForTimeout(1500)
     const shown = await everyTab(`Home with ${OUTSIDE.join(', ')} (${theme})`, { focus: theme === THEMES[0] })
-    step(`home with the panels no layout holds, ${theme}: ${shown} panels`)
+    step(`home with the panels no page holds, ${theme}: ${shown} panels`)
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
   }
   // --- Less motion: no animation keeps going, whether the system asks for it or the app's setting. ---
   const looping = () =>
     page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity).length)
   const showRun = async () => {
     await page.reload()
-    await page.waitForSelector('[data-slot=header]')
+    await page.waitForSelector('[data-slot=page-header]')
     await page.waitForTimeout(1500)
   }
-  await put('layout.current', 'run')
+  await go(ADDRESSES.run(params))
   await showRun()
   const moving = await looping()
   await page.emulateMedia({ reducedMotion: 'reduce' })

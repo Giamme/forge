@@ -1,12 +1,12 @@
-// The panel registry (C2): each panel declared once, with what the rail, the layouts menu, the layouts
-// and the workbench need of it.
+// The panel registry (C2): each panel declared once, with the role that decides its region (Z2) and
+// what the workbench needs of it.
 import { describe, expect, it } from 'vitest'
 import { ICON_NAMES } from '@/components/icon-paths'
 import { LAYOUTS } from './layouts'
-import { isPanelId, PANEL_BY_ID, PANELS } from './panels'
+import { isPanelId, PANEL_BY_ID, PANELS, ROLES } from './panels'
 
 describe('the panel registry', () => {
-  it('names each panel once, with a title, an icon, a home and what it shows', () => {
+  it('names each panel once, with a title, an icon, a role and what it shows', () => {
     const ids = PANELS.map((p) => p.id)
     expect(new Set(ids).size).toBe(ids.length)
     const titles = PANELS.map((p) => p.title)
@@ -15,7 +15,7 @@ describe('the panel registry', () => {
       expect(panel.id).toMatch(/^[a-z][a-z-]*$/)
       expect(panel.title.trim()).toBe(panel.title)
       expect(ICON_NAMES).toContain(panel.icon)
-      expect(['left', 'right', 'bottom', 'center']).toContain(panel.home)
+      expect(ROLES).toContain(panel.role)
       expect(panel.summary).toMatch(/^[A-Z].*\.$/)
       expect(PANEL_BY_ID[panel.id]).toBe(panel)
     }

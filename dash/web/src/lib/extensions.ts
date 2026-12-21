@@ -9,7 +9,7 @@ import { syncContributions } from './extension-contributions'
 import { useTopic } from './live'
 import { usePickedProject, useProjects } from './projects'
 import { registry, type ExtensionPanelDef } from '@/workbench/registry'
-import type { Home } from '@/workbench/panels'
+import { ROLE_OF_HOME, type Home } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
 export type ExtensionSource = 'dev' | 'built-in' | 'user' | 'project'
@@ -248,7 +248,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     title: p.title,
     summary: p.summary ?? '',
     icon: (p.icon && ICONS.has(p.icon) ? p.icon : 'blocks') as IconName,
-    home: p.home ?? 'center',
+    role: ROLE_OF_HOME[p.home ?? 'center'],
     rail: !!p.rail,
     closable: false,
     needsRun: false,

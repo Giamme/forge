@@ -34,7 +34,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
       onDoubleClick={() => onOpen(run.key)}
       className={cn(
         'flex cursor-default flex-col gap-1.5 border-b border-rule px-3 py-2.5',
-        selected ? 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]' : 'hover:bg-module-2/60',
+        selected ? 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]' : 'hover:bg-module-2/60',
       )}
     >
       <span className="flex min-w-0 items-center gap-2">

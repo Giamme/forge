@@ -122,7 +122,7 @@ function Item({
         onClick={onClick}
         className={cn(
           'flex w-full cursor-pointer flex-col gap-px px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-          current && 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]',
+          current && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
         )}
       >
         <span className="flex items-center gap-2">

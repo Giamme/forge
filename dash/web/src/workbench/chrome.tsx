@@ -2,7 +2,7 @@
 // on hover), the header's actions (close for terminals, the panel menu, maximise) and what an empty
 // centre says.
 import { useEffect, useReducer } from 'react'
-import type { IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
+import type { IDockviewHeaderActionsProps, IDockviewPanel, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -49,18 +49,24 @@ function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[
   }, subscribe)
 }
 
-export function HeaderActions({ api, containerApi, activePanel, group }: IDockviewHeaderActionsProps) {
-  const store = useWorkbench()
+export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeaderActionsProps) {
   useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
+  return <PanelActions panel={activePanel} />
+}
+
+// PanelActions are a panel's own keys: close (for those that close), its menu and maximise. A group's
+// header shows them for its active panel; the page header for the panel of the page's tab in front.
+export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: IDockviewPanel; tabsHere?: boolean }) {
+  const store = useWorkbench()
   const name = activePanel.title ?? activePanel.id
   const def = registry.get(activePanel.id)
-  const location = api.location.type
+  const location = activePanel.api.location.type
   const maximized = activePanel.api.isMaximized()
   const locked = store.locked()
-  const tabs = group.panels
+  const tabs = tabsHere ? activePanel.group.panels : []
   return (
-    <div data-slot="panel-actions" className="flex h-full items-center gap-0.5 pr-1.5">
+    <div data-slot="panel-actions" className="flex h-full items-center gap-1 pr-1.5 pl-1">
       {def?.closable && (
         <Tip label={`Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
           <Button variant="ghost" size="icon-sm" aria-label={`Close ${name}`} onClick={() => activePanel.api.close()}>
@@ -110,15 +116,15 @@ export function HeaderActions({ api, containerApi, activePanel, group }: IDockvi
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>{locked ? 'Move to (the panels are locked)' : 'Move to'}</DropdownMenuLabel>
-            {(['left', 'right', 'bottom', 'center'] as const).map((side) => (
-              <DropdownMenuItem key={side} disabled={locked} onClick={() => store.moveToDock(activePanel, side)}>
-                {side === 'center' ? 'The centre' : `The ${side} dock`}
+            <DropdownMenuLabel>{locked ? 'Move to (this page is locked)' : 'Move to'}</DropdownMenuLabel>
+            {(['main', 'detail', 'drawer'] as const).map((region) => (
+              <DropdownMenuItem key={region} disabled={locked} onClick={() => store.moveTo(activePanel, region)}>
+                {region === 'main' ? 'The main area' : region === 'detail' ? 'The detail pane' : 'The drawer'}
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => activePanel.api.close()}>
+          <DropdownMenuItem disabled={locked} onClick={() => activePanel.api.close()}>
             Close
             <DropdownMenuShortcut>{shortcut({ kind: 'close' })}</DropdownMenuShortcut>
           </DropdownMenuItem>
@@ -145,8 +151,8 @@ export function Watermark({ group }: IWatermarkPanelProps) {
   const dock = group?.api.location.type === 'edge'
   return (
     <Empty className="h-full justify-center">
-      <EmptyTitle>{dock ? 'This dock is empty' : 'Nothing in the centre'}</EmptyTitle>
-      <EmptyDescription>Open a panel from the rail, or drag one here by its tab.</EmptyDescription>
+      <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>
+      <EmptyDescription>Add a panel from the page header, or drag one here by its tab.</EmptyDescription>
     </Empty>
   )
 }

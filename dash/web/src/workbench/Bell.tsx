@@ -35,6 +35,7 @@ import { inAppWindow } from '@/lib/outside'
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { BAR_TILE } from './bar-tile'
 import { useWorkbench } from './context'
 import type { WorkbenchStore } from './store'
 
@@ -48,7 +49,9 @@ const MOST_TOASTS = 3
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
-export function Bell() {
+// Bell sits at the foot of the area bar (bar) or in a header: on the bar it is a 36 px tile whose list
+// opens to its right.
+export function Bell({ bar = false }: { bar?: boolean }) {
   const list = useNotifications()
   const store = useWorkbench()
   const ask = useAsk()
@@ -83,9 +86,17 @@ export function Bell() {
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <Tip label="Notifications">
-        <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} className="relative text-ink-2" />}>
-          <Icon name="bell" size={16} />
+      <Tip label="Notifications" side={bar ? 'right' : 'bottom'}>
+        <PopoverTrigger
+          render={
+            bar ? (
+              <button type="button" aria-label={label} data-slot="bar-tile" className={BAR_TILE} />
+            ) : (
+              <Button variant="ghost" size="icon" aria-label={label} className="relative text-ink-2" />
+            )
+          }
+        >
+          <Icon name="bell" size={bar ? 18 : 16} />
           {unread > 0 && (
             <span
               aria-hidden="true"
@@ -96,7 +107,7 @@ export function Bell() {
           )}
         </PopoverTrigger>
       </Tip>
-      <PopoverContent align="end" aria-label="Notifications" className="w-[400px] overflow-hidden">
+      <PopoverContent side={bar ? 'right' : 'bottom'} align="end" aria-label="Notifications" className="w-[400px] overflow-hidden">
         <div className="flex items-center gap-2 border-b border-rule-2 px-3 py-2">
           <span className="label-small text-ink-strong">Notifications</span>
           <span className="flex-1" />
@@ -222,15 +233,16 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     }
   }
   if (!run) return
-  if (note.kind === 'review') {
+  // A question waits on Home, in Needs you, picked.
+  if (note.kind === 'needs-you' && note.waiting) {
     store.selection.pickRun(run)
-    store.switchLayout('review')
+    if (note.task) store.selection.pickTask(note.task, run)
+    store.go('#/home')
     return
   }
-  store.openRun(run)
+  const tab = note.kind === 'review' ? 'changes' : note.kind === 'verification' ? 'verification' : undefined
+  store.openRun(run, tab)
   if (note.task) store.selection.pickTask(note.task, run)
-  if (note.kind === 'needs-you' && note.waiting) store.openPanel('needs-you')
-  if (note.kind === 'verification') store.openPanel('verification')
 }
 
 // reviewOffer asks the user for an action a run event's trigger offered (Contract 5): the confirm

@@ -1,0 +1,423 @@
+// Areas and pages (contract 3 of the new shell). The area bar goes to an area; an area has pages; a page
+// is an address pattern, a sidebar, a set of tabs and a default arrangement built from roles: its tabs
+// in the main area, its detail panels in the detail pane on the right (dockview's right edge group), its
+// stream panels in the drawer at the bottom (the bottom edge group). There is no left edge group: the
+// sidebar does that job. The user rearranges any page; the app keeps one arrangement per page, not per
+// item (every run page shares the run page's), and builds it from here the first time or after Reset.
+import type { DockviewApi } from 'dockview-react'
+import type { IconName } from '@/components/icons'
+import { address, format, match, type Address } from './address'
+import { extensionOf, isExtensionPanel, registry, rendererOf } from './registry'
+import type { Role } from './panels'
+
+export type AreaId = 'home' | 'new' | 'runs' | 'projects' | 'terminals' | 'library' | 'extensions' | 'workspaces' | 'settings'
+
+export interface AreaDef {
+  id: AreaId
+  title: string
+  icon: IconName
+  root: string // the area's root address
+}
+
+// AREAS in the bar's order: New run at the top, the seven areas (Ctrl 1 to 7), Settings at the foot.
+export const AREAS: readonly AreaDef[] = [
+  { id: 'new', title: 'New run', icon: 'plus', root: '#/new' },
+  { id: 'home', title: 'Home', icon: 'home', root: '#/home' },
+  { id: 'runs', title: 'Runs', icon: 'pulse', root: '#/runs' },
+  { id: 'projects', title: 'Projects', icon: 'folder', root: '#/projects' },
+  { id: 'terminals', title: 'Terminals', icon: 'term', root: '#/terminals' },
+  { id: 'library', title: 'Library', icon: 'layers', root: '#/library' },
+  { id: 'extensions', title: 'Extensions', icon: 'blocks', root: '#/extensions' },
+  { id: 'workspaces', title: 'Workspaces', icon: 'layout', root: '#/workspaces' },
+  { id: 'settings', title: 'Settings', icon: 'sliders', root: '#/settings' },
+]
+
+// BAR_AREAS are the seven areas with a number key, in order.
+export const BAR_AREAS: readonly AreaDef[] = AREAS.filter((a) => a.id !== 'new' && a.id !== 'settings')
+
+export const AREA_BY_ID = Object.fromEntries(AREAS.map((a) => [a.id, a])) as Record<AreaId, AreaDef>
+
+export function isAreaId(value: string): value is AreaId {
+  return Object.hasOwn(AREA_BY_ID, value)
+}
+
+export interface PageTab {
+  id: string // in the address
+  title: string
+  panel: string
+  extension?: true // an extension's tab: after the divider
+}
+
+export interface PageDef {
+  id: string
+  area: AreaId
+  title: string
+  match: string // '/runs/:run?/:tab?'
+  tabs: PageTab[] // in order
+  detail?: string[] // the first is the one shown
+  drawer?: string[]
+  needs?: 'run' | 'project' // what the address must name; without it the page's panels show pick in place
+  sidebar?: false // the page has no sidebar (Home)
+  detailOpen?: false // the detail pane starts hidden
+  drawerOpen?: true // the drawer starts shown
+  // build lays out the main area when it is not a row of tabs (Home); the tabs group is the group of
+  // the panel it returns.
+  build?: (api: DockviewApi) => string
+}
+
+// tab writes a page tab.
+const tab = (id: string, title: string, panel: string): PageTab => ({ id, title, panel })
+
+export const PAGES: readonly PageDef[] = [
+  {
+    id: 'home',
+    area: 'home',
+    title: 'Home',
+    match: '/home',
+    tabs: [],
+    sidebar: false,
+    drawer: ['terminals'],
+    build(api) {
+      addPanel(api, 'start-run')
+      addPanel(api, 'needs-you', { referencePanel: 'start-run', direction: 'below' })
+      addPanel(api, 'runs', { referencePanel: 'needs-you', direction: 'right' })
+      api.getPanel('start-run')?.group.api.setSize({ height: 164 })
+      api.getPanel('runs')?.group.api.setSize({ width: 360 })
+      return 'needs-you'
+    },
+  },
+  {
+    id: 'new',
+    area: 'new',
+    title: 'New run',
+    match: '/new/:step?',
+    tabs: [tab('describe', 'Describe', 'start-run'), tab('chat', 'Chat', 'chat'), tab('plan', 'Plan', 'approval')],
+    detail: ['plan-settings'],
+    drawer: ['planner'],
+    drawerOpen: true,
+  },
+  {
+    id: 'runs/all',
+    area: 'runs',
+    title: 'All runs',
+    match: '/runs/all/:tab?',
+    tabs: [tab('table', 'Table', 'every-run'), tab('cloud', 'Cloud', 'run-cloud')],
+    detail: ['selected-run'],
+    drawer: ['terminals'],
+  },
+  {
+    id: 'runs/run',
+    area: 'runs',
+    title: 'Run',
+    match: '/runs/:run?/:tab?',
+    needs: 'run',
+    tabs: [
+      tab('tasks', 'Tasks', 'tasks'),
+      tab('map', 'Map', 'run-map'),
+      tab('changes', 'Changes', 'diff'),
+      tab('verification', 'Verification', 'verification'),
+      tab('conversation', 'Conversation', 'conversation'),
+      tab('controls', 'Controls', 'controls'),
+      tab('finish', 'Finish line', 'finish-line'),
+    ],
+    detail: ['inspector', 'task-controls', 'change-log', 'files'],
+    drawer: ['session', 'terminals'],
+    drawerOpen: true,
+  },
+  {
+    id: 'projects/project',
+    area: 'projects',
+    title: 'Project',
+    match: '/projects/:project?/:tab?',
+    needs: 'project',
+    tabs: [tab('findings', 'Findings', 'findings'), tab('memory', 'Memory', 'memories'), tab('worktrees', 'Worktrees', 'worktrees')],
+    detail: ['triage'],
+    drawer: ['terminals'],
+  },
+  {
+    id: 'terminals',
+    area: 'terminals',
+    title: 'Terminals',
+    match: '/terminals/:view?',
+    tabs: [tab('terminals', 'Terminals', 'terminals')],
+  },
+  {
+    id: 'library/models',
+    area: 'library',
+    title: 'Models',
+    match: '/library/models/:tab?',
+    tabs: [tab('registry', 'Models', 'models'), tab('machine', 'On this machine', 'machine-models'), tab('profiles', 'Profiles', 'profiles'), tab('reviewers', 'Reviewers', 'reviewers')],
+    detail: ['model'],
+  },
+  {
+    id: 'library/skills',
+    area: 'library',
+    title: 'Skills',
+    match: '/library/skills/:tab?',
+    tabs: [tab('installed', 'Installed', 'skills'), tab('marketplace', 'Marketplace', 'skill-market')],
+    detail: ['skill-install'],
+  },
+  {
+    id: 'library/agents',
+    area: 'library',
+    title: 'Agents',
+    match: '/library/agents/:tab?',
+    tabs: [tab('list', 'Agents', 'agents'), tab('editor', 'Editor', 'agent-editor')],
+    detail: ['agent-check'],
+  },
+  {
+    id: 'library/harnesses',
+    area: 'library',
+    title: 'Harnesses',
+    match: '/library/harnesses/:tab?',
+    tabs: [tab('installed', 'Installed', 'harnesses'), tab('marketplace', 'Marketplace', 'marketplace'), tab('in-use', 'In use', 'harness-use'), tab('history', 'History', 'harness-history')],
+    detail: ['harness'],
+  },
+  {
+    id: 'extensions',
+    area: 'extensions',
+    title: 'Manage',
+    match: '/extensions/manage/:extension?',
+    tabs: [tab('manage', 'Extensions', 'extensions')],
+  },
+  {
+    // An extension's own panel: its tabs are made from the address (tabsOf).
+    id: 'extensions/panel',
+    area: 'extensions',
+    title: 'Extension',
+    match: '/extensions/:extension/:panel',
+    tabs: [],
+  },
+  {
+    // A workspace: a free arrangement of the user's or an extension's (its arrangement is the
+    // workspace's own, not built from roles).
+    id: 'workspaces',
+    area: 'workspaces',
+    title: 'Workspace',
+    match: '/workspaces/:workspace?',
+    tabs: [],
+  },
+  {
+    id: 'settings',
+    area: 'settings',
+    title: 'Settings',
+    match: '/settings/:section?',
+    tabs: [
+      tab('app', 'The app', 'app-settings'),
+      tab('forge', 'forge configuration', 'forge-config'),
+      tab('harnesses', 'Harness defaults', 'harness-settings'),
+      tab('storage', 'Storage', 'disk'),
+    ],
+  },
+]
+
+export const PAGE_BY_ID = Object.fromEntries(PAGES.map((p) => [p.id, p])) as Record<string, PageDef>
+
+// Resolved is a page as an address shows it: the page, the address's parameters, the tabs (an
+// extension's panel page has its own), the tab the address names, and the key its arrangement is kept
+// under.
+export interface Resolved {
+  page: PageDef
+  params: Record<string, string>
+  tabs: PageTab[]
+  tab: PageTab | null
+  key: string
+}
+
+// The parameter of a page's pattern that names its tab, when it has one.
+const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
+
+// A bare area root that is no page of its own, and the page it stands for.
+const ROOTS: Record<string, string[]> = { runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
+
+// canonical is the address a shows under: an area's bare root is its first page (#/library is
+// #/library/models, #/runs is Every run).
+export function canonical(a: Address): Address {
+  const root = a.path.length === 1 ? ROOTS[a.path[0]] : undefined
+  return root ? address(root, a.query) : a
+}
+
+// resolve finds the page an address shows, or null when none of the app's patterns match it.
+export function resolve(a: Address): Resolved | null {
+  const target = canonical(a)
+  for (const page of PAGES) {
+    if (page.id === 'runs/run' && target.path[1] === 'all') continue
+    if (page.id === 'extensions/panel' && target.path[1] === 'manage') continue
+    const params = match(page.match, target)
+    if (!params) continue
+    const tabs = tabsOf(page, params)
+    const tabId = TAB_PARAMS.map((p) => params[p]).find(Boolean)
+    let found: PageTab | null = null
+    if (tabId) {
+      found = tabs.find((t) => t.id === tabId) ?? null
+      // Settings' section names a section of the app's settings, shown in its first tab.
+      if (!found && page.id === 'settings') found = tabs[0]
+      // An extension's panel that is no tab of its page (a detail, a stream) still has its page.
+      if (!found && page.id !== 'new' && page.id !== 'extensions/panel') return null
+    }
+    return { page, params, tabs, tab: found, key: keyOf(page, params) }
+  }
+  return null
+}
+
+// tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its
+// manifest's order (the panel named too, whatever its role); one that is not installed, the panel named.
+export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[] {
+  if (page.id === 'extensions/panel') {
+    const named = `ext.${params.extension}.${params.panel}`
+    const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
+    const tabs = mine.map((p): PageTab => ({ id: isExtensionPanel(p) ? p.panel : p.id, title: p.title, panel: p.id, extension: true }))
+    return tabs.length ? tabs : [{ id: params.panel, title: params.panel, panel: named, extension: true }]
+  }
+  return page.tabs
+}
+
+// keyOf is the key a page's arrangement is kept under: the page's id, except an extension's panel page
+// and a workspace, each of which is a page of its own.
+export function keyOf(page: PageDef, params: Record<string, string>): string {
+  if (page.id === 'extensions/panel') return `ext:${params.extension}`
+  if (page.id === 'workspaces') return params.workspace ? `workspace:${params.workspace}` : 'workspaces'
+  return page.id
+}
+
+// pageAddress writes the address of a page: its pattern filled from params, with tab in the tab's
+// place, and a query.
+export function pageAddress(page: PageDef, params: Record<string, string | undefined>, tab?: string | null, query: Record<string, string | null | undefined> = {}): Address {
+  const filled = { ...params }
+  const tabParam = page.match
+    .split('/')
+    .map((p) => p.replace(/^:|\?$/g, ''))
+    .find((p) => TAB_PARAMS.includes(p))
+  if (tabParam) filled[tabParam] = tab ?? undefined
+  const path = page.match
+    .split('/')
+    .filter(Boolean)
+    .map((part) => (part.startsWith(':') ? filled[part.replace(/^:|\?$/g, '')] : part))
+  // A missing parameter ends the address: what comes after it would be read as it.
+  const cut = path.findIndex((s) => !s)
+  return address(cut < 0 ? path : path.slice(0, cut), query)
+}
+
+// panelsOf is every panel a page shows by default.
+export function panelsOf(r: Pick<Resolved, 'page' | 'tabs'>): string[] {
+  return [...r.tabs.map((t) => t.panel), ...(r.page.detail ?? []), ...(r.page.drawer ?? []), ...(r.page.build ? HOME_PANELS : [])]
+}
+
+const HOME_PANELS = ['start-run', 'needs-you', 'runs']
+
+// pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
+// as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on
+// the page shown, in their role's region.
+export function pageOfPanel(id: string): { page: PageDef; tab: PageTab | null } | null {
+  for (const page of PAGES) {
+    const t = page.tabs.find((t) => t.panel === id)
+    if (t) return { page, tab: t }
+  }
+  for (const page of PAGES) if (page.detail?.includes(id) || (page.build && HOME_PANELS.includes(id))) return { page, tab: null }
+  for (const page of PAGES) if (page.drawer?.[0] === id) return { page, tab: null }
+  const ext = extensionOf(id)
+  if (ext) return { page: PAGE_BY_ID['extensions/panel'], tab: null }
+  return null
+}
+
+// ---- building a page
+
+export type Region = 'detail' | 'drawer'
+
+export const REGION_SIDE = { detail: 'right', drawer: 'bottom' } as const
+
+export const REGION_SIZE = { detail: 320, drawer: 210 } as const
+
+export const DOCK_ID = { right: 'dock-right', bottom: 'dock-bottom', left: 'dock-left' } as const
+
+type Position = Parameters<DockviewApi['addPanel']>[0]['position']
+
+// addPanel adds a panel by id, the app's own or an extension's.
+export function addPanel(api: DockviewApi, id: string, position?: Position, extra: object = {}) {
+  const component = registry.component(id)
+  return api.addPanel({ id, component, title: registry.get(id)?.title ?? id, renderer: rendererOf(component), position, ...extra })
+}
+
+// regionOf is the region a role lands in.
+export function regionOf(role: Role): 'main' | Region | 'sidebar' {
+  if (role === 'detail' || role === 'tool') return 'detail'
+  if (role === 'stream') return 'drawer'
+  if (role === 'nav') return 'sidebar'
+  return 'main'
+}
+
+// ensureRegion is the dock of a region, made (empty) when the page has none.
+export function ensureRegion(api: DockviewApi, region: Region) {
+  const side = REGION_SIDE[region]
+  const existing = api.getEdgeGroup(side)
+  if (existing) return existing
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: REGION_SIZE[region], minimumSize: region === 'drawer' ? 120 : 220 })
+  dock.setHeaderPosition('top')
+  return dock
+}
+
+// topHeaders puts every dock's tabs on top: a saved arrangement does not keep "top" (it is the
+// default it leaves out), so a restored one needs this.
+export function topHeaders(api: DockviewApi) {
+  for (const side of ['left', 'right', 'bottom'] as const) {
+    const dock = api.getEdgeGroup(side)
+    if (dock && dock.getHeaderPosition() !== 'top') dock.setHeaderPosition('top')
+  }
+}
+
+// clearAll empties the workbench: the grid, floating groups and the docks.
+export function clearAll(api: DockviewApi) {
+  api.clear()
+  for (const side of ['left', 'right', 'bottom', 'top'] as const) {
+    if (api.getEdgeGroup(side)) api.removeEdgeGroup(side)
+  }
+}
+
+// buildPage lays out a page's default arrangement and answers the id of its tabs group: the group whose
+// tabs the page header draws.
+export function buildPage(api: DockviewApi, r: Pick<Resolved, 'page' | 'tabs' | 'tab'>): string | null {
+  clearAll(api)
+  let first: string | null
+  if (r.page.build) {
+    first = r.page.build(api)
+  } else {
+    r.tabs.forEach((t, index) => {
+      if (api.getPanel(t.panel)) return
+      addPanel(api, t.panel, index === 0 ? undefined : { referencePanel: r.tabs[0].panel, direction: 'within' }, { inactive: index > 0 })
+    })
+    first = r.tabs[0]?.panel ?? null
+  }
+  for (const region of ['detail', 'drawer'] as const) {
+    const panels = (region === 'detail' ? r.page.detail : r.page.drawer) ?? []
+    if (!panels.length) continue
+    const dock = ensureRegion(api, region)
+    panels.forEach((id, index) => addPanel(api, id, { referenceGroup: dock.id }, { inactive: index > 0 }))
+    const open = region === 'detail' ? r.page.detailOpen !== false : r.page.drawerOpen === true
+    if (!open) api.setEdgeGroupVisible(REGION_SIDE[region], false)
+  }
+  const active = (r.tab && api.getPanel(r.tab.panel)) || (first ? api.getPanel(first) : undefined)
+  active?.api.setActive()
+  return active ? active.group.id : null
+}
+
+// The address of an area's root.
+export function areaRoot(area: AreaId): Address {
+  return { path: [area], query: {} }
+}
+
+// areaOf is the area an address is in, when its first segment names one.
+export function areaOf(a: Address): AreaId | null {
+  const first = a.path[0]
+  return first && isAreaId(first) ? first : null
+}
+
+// breadcrumb is what the page header says the user is looking at: the area, the item, the tab, each
+// with its address (null: not a link).
+export function crumbs(r: Resolved, itemName: string | null): { label: string; href: string | null }[] {
+  const area = AREA_BY_ID[r.page.area]
+  const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
+  if (r.page.area === 'library' || (r.page.area === 'runs' && r.page.id === 'runs/all')) out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
+  if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params)) })
+  if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })
+  return out
+}
