@@ -710,10 +710,12 @@ try {
   const ciCalls = new Map()
   const seeCall = (request) => {
     if (!request.url().endsWith('/app/extensions/call')) return
-    let body = null
+    let body
     try {
       body = request.postDataJSON()
-    } catch {}
+    } catch {
+      body = null // not JSON: not a call of the bridge
+    }
     if (body?.key === 'built-in:ci') ciCalls.set(request, { method: body.method, action: body.params?.action, at: Date.now() })
   }
   const callDone = (request) => {
