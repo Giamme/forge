@@ -43,6 +43,7 @@ import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PanelActions } from './chrome'
 import { NewRunSteps } from './NewRunSteps'
+import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
@@ -186,6 +187,7 @@ export function PageHeader() {
       </div>
       {r?.page.id === 'new' ? <NewRunSteps store={store} /> : <PageTabs store={store} />}
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
+      {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
     </div>
   )

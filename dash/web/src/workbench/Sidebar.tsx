@@ -385,7 +385,7 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
       {sorted.map((p) => (
         <SideRow
           key={p.id}
-          href={format(pageAddress(page, { project: p.id }, tab ?? 'findings'))}
+          href={format(pageAddress(page, { project: p.id }, tab ?? 'runs'))}
           label={p.name}
           lamp={!p.exists ? 'hollow-red' : p.live > 0 ? 'amber' : 'off'}
           current={p.id === current}

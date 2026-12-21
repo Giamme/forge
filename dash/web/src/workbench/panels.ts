@@ -448,6 +448,15 @@ export const PANELS = [
     load: () => import('@/panels/inspector'),
   }),
   panel({
+    id: 'project-runs',
+    title: 'Runs in this project',
+    icon: 'pulse',
+    role: 'main',
+    scope: 'project',
+    summary: 'The runs forge made in the picked project, the newest first.',
+    load: () => import('@/panels/project-runs'),
+  }),
+  panel({
     id: 'run-changes',
     title: 'Changes and files',
     icon: 'split',

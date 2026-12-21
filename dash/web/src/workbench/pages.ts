@@ -127,7 +127,7 @@ export const PAGES: readonly PageDef[] = [
     title: 'Project',
     match: '/projects/:project?/:tab?',
     needs: 'project',
-    tabs: [tab('findings', 'Findings', 'findings'), tab('memory', 'Memory', 'memories'), tab('worktrees', 'Worktrees', 'worktrees')],
+    tabs: [tab('runs', 'Runs', 'project-runs'), tab('findings', 'Findings', 'findings'), tab('memory', 'Memory', 'memories'), tab('worktrees', 'Worktrees', 'worktrees')],
     detail: ['triage'],
     drawer: ['terminals'],
   },

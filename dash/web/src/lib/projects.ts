@@ -2,6 +2,7 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
+import { repoOf, type RunSummary } from './forge'
 import { usePref } from './prefs'
 import { useFollow, useRead } from './live'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
@@ -315,4 +316,17 @@ export function decided(p: Proposal): string | null {
     if (typeof d.state === 'string') return d.state
   }
   return typeof p.decided === 'string' ? p.decided : null
+}
+
+// sameFolder compares two folders as forge writes them, a trailing slash or a Windows case aside.
+export function sameFolder(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/')
+  const x = norm(a)
+  const y = norm(b)
+  return x === y || (/^[a-z]:\//i.test(x) && x.toLowerCase() === y.toLowerCase())
+}
+
+export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
+  return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
 }
