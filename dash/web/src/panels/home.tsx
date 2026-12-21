@@ -9,7 +9,7 @@ import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
-import { newestOf, PICKED_KEY, useHarnesses, useSkipped } from '@/lib/harnesses'
+import { PICKED_KEY, useHarnessUpdates } from '@/lib/harnesses'
 import { usePref } from '@/lib/prefs'
 import { useAppStatus, useRuns } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
@@ -213,13 +213,9 @@ function WaysToStart() {
 
 // The app's own card: harness updates that are ready, each linking to its harness.
 function UpdatesCard() {
-  const report = useHarnesses()
-  const skipped = useSkipped()
   const store = useCommands()
   const [, pick] = usePref<string | null>(PICKED_KEY, null, isPicked)
-  const ready = (report?.harnesses ?? [])
-    .map((h) => ({ id: h.id, name: h.id, newest: newestOf(report, h.id, skipped[h.id]) }))
-    .filter((h) => h.newest?.state === 'ready')
+  const ready = useHarnessUpdates()
   if (!ready.length) return null
   return (
     <Section title="Updates" count={ready.length}>
@@ -236,7 +232,7 @@ function UpdatesCard() {
               <Lamp state="hollow-green" decorative />
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-semibold text-ink-strong">
-                  {h.name} {h.newest?.version}
+                  {h.id} {h.version}
                 </span>{' '}
                 is out
               </span>

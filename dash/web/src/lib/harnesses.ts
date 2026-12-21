@@ -348,6 +348,20 @@ export function newestOf(report: Report | undefined, id: string, skipped?: strin
   return newest
 }
 
+// useHarnessUpdates is the harnesses with an update ready, after the user's skips.
+export function useHarnessUpdates(): { id: string; version?: string }[] {
+  const report = useHarnesses()
+  const skipped = useSkipped()
+  return useMemo(
+    () =>
+      (report?.harnesses ?? [])
+        .map((h) => ({ id: h.id, newest: newestOf(report, h.id, skipped[h.id]) }))
+        .filter((h) => h.newest?.state === 'ready')
+        .map((h) => ({ id: h.id, version: h.newest?.version })),
+    [report, skipped],
+  )
+}
+
 // The words for forge's skill in a harness, short, for a table cell.
 export const SKILL_WORDS: Record<SkillWord, string> = {
   linked: 'Linked',

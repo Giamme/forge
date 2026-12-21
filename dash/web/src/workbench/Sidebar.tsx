@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { useChats, chatTitle } from '@/lib/chats'
 import { useExtensions } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
@@ -431,23 +432,48 @@ const LIBRARY: { page: string; title: string; icon: IconName }[] = [
 
 function LibraryList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const r = store.resolved
+  const updates = useHarnessUpdates().filter((u) => matches(filter, u.id, 'updates'))
+  const [, pickHarness] = usePref<string | null>(HARNESS_PICKED, null, isPickedHarness)
+  const harnesses = PAGE_BY_ID['library/harnesses']
   return (
     <>
       {LIBRARY.map((group) => {
         const page = PAGE_BY_ID[group.page]
         const tabs = page.tabs.filter((t) => matches(filter, t.title, group.title))
         if (!tabs.length) return null
+        // A count where updates are ready.
+        const count = group.page === 'library/harnesses' && updates.length ? updates.length : undefined
         return (
-          <SideGroup key={group.page} id={group.page} title={group.title}>
+          <SideGroup key={group.page} id={group.page} title={group.title} count={count}>
             {tabs.map((t) => (
               <SideRow key={t.id} href={format(pageAddress(page, {}, t.id))} label={t.title} current={r?.page.id === page.id && (r.tab?.id ?? page.tabs[0].id) === t.id} />
             ))}
           </SideGroup>
         )
       })}
+      {updates.length > 0 && (
+        <SideGroup id="library.updates" title="Updates" count={updates.length}>
+          {updates.map((u) => (
+            <SideRow
+              key={u.id}
+              href={format(pageAddress(harnesses, {}, 'installed'))}
+              label={`${u.id}${u.version ? ` ${u.version}` : ''}`}
+              lamp="hollow-green"
+              lampLabel="Update ready"
+              meta="harness"
+              onOpen={() => {
+                pickHarness(u.id)
+                store.go(format(pageAddress(harnesses, {}, 'installed')))
+              }}
+            />
+          ))}
+        </SideGroup>
+      )}
     </>
   )
 }
+
+const isPickedHarness = (value: unknown): value is string | null => value === null || typeof value === 'string'
 
 function ExtensionsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useExtensions()
