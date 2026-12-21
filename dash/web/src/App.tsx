@@ -3,7 +3,7 @@
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
@@ -31,6 +31,7 @@ import { AreaBar } from '@/workbench/AreaBar'
 import { AppMenu } from '@/workbench/AppMenu'
 import { Bell } from '@/workbench/Bell'
 import { PageHeader } from '@/workbench/PageHeader'
+import { narrowWindow, useNarrow } from '@/workbench/narrow'
 import { Sidebar } from '@/workbench/Sidebar'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Plate } from '@/components/forge/plate'
@@ -146,6 +147,13 @@ function LoadedDesk() {
   useEffect(() => () => store.detach(), [store])
 
   const layoutsLoaded = useFeedLayouts(store)
+  // A narrow window lays the sidebar and the detail pane over the page (Z28): the app's width decides.
+  const narrow = useNarrow()
+  const stopMeasure = useRef<(() => void) | null>(null)
+  const measured = useCallback((el: HTMLDivElement | null) => {
+    stopMeasure.current?.()
+    stopMeasure.current = el ? narrowWindow.measure(el) : null
+  }, [])
   useEffect(() => {
     if (list) store.setRuns(list)
   }, [store, list])
@@ -176,7 +184,11 @@ function LoadedDesk() {
           <StatusBar connection={connection} status={status} working={working} waiting={waiting} address={false} />
         </div>
       ) : (
-        <div className="flex h-full min-w-[1024px]">
+        <div
+          ref={measured}
+          className="relative flex h-full min-w-[720px] overflow-hidden"
+          data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
+        >
           <AreaBar waiting={waiting} />
           {layoutsLoaded && <Sidebar />}
           <div className="flex min-w-0 flex-1 flex-col">

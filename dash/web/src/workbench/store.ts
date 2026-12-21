@@ -16,6 +16,7 @@ import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
+import { narrowWindow } from './narrow'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
 import {
@@ -604,7 +605,8 @@ export class WorkbenchStore {
   // ---- regions
 
   regionShown(region: Region | 'sidebar'): boolean {
-    if (region === 'sidebar') return this.resolved?.page.sidebar !== false && this.prefs.get(SIDEBAR_HIDDEN) !== true
+    // A narrow window's sidebar lays over the page, open only when asked for (Z28).
+    if (region === 'sidebar') return this.resolved?.page.sidebar !== false && (narrowWindow.sidebarOver() ? narrowWindow.isSidebarOpen() : this.prefs.get(SIDEBAR_HIDDEN) !== true)
     return this.dockVisible(REGION_SIDE[region])
   }
 
@@ -616,7 +618,8 @@ export class WorkbenchStore {
   // arrangement: it does not mark the page Customized.
   toggleRegion(region: Region | 'sidebar') {
     if (region === 'sidebar') {
-      void this.prefs.set(SIDEBAR_HIDDEN, this.regionShown('sidebar'))
+      if (narrowWindow.sidebarOver()) narrowWindow.setSidebarOpen(!narrowWindow.isSidebarOpen())
+      else void this.prefs.set(SIDEBAR_HIDDEN, this.regionShown('sidebar'))
       this.changed()
       return
     }

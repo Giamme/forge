@@ -170,3 +170,17 @@
 .dv-render-overlay > * {
   zoom: var(--fd-zoom, 0.9);
 }
+
+/* A narrow window's detail pane (Z28, detail-over.ts): the workbench is laid out wider by the pane's
+   width and the pane slides back over the main area's right edge, raised, with no splitter to drag. */
+[data-detail-over] > * {
+  width: calc(100% + var(--fd-detail-over)) !important;
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-view-container > .dv-view:has(> .dv-edge-group) {
+  transform: translateX(calc(-1 * var(--fd-detail-over)));
+  z-index: 20;
+  box-shadow: var(--fd-shadow-float);
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-sash-container {
+  visibility: hidden;
+}

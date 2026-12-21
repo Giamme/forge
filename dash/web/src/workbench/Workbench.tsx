@@ -1,10 +1,12 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
+import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
+import { detailOver, useDetailOver } from './detail-over'
+import { useNarrow } from './narrow'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -95,8 +97,13 @@ export function Workbench() {
   useLayoutEffect(() => () => store.detach(), [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
+  // A narrow window's detail pane lays over the main area (Z28).
+  const root = useRef<HTMLDivElement>(null)
+  useNarrow()
+  useDetailOver(store, root)
+  const over = detailOver(store)
   return (
-    <div className="h-full w-full" onClickCapture={keepDocksOpen}>
+    <div ref={root} className="h-full w-full" onClickCapture={keepDocksOpen} data-detail-over={over.over || undefined} style={over.over ? over.style : undefined}>
       <DockviewReact
         className="h-full w-full"
         theme={THEME}
