@@ -23,6 +23,7 @@ import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { useWorkbench } from './context'
+import { useNarrow } from './narrow'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, usePanels } from './registry'
@@ -58,7 +59,31 @@ export function Sidebar() {
     const el = list.current
     if (el && area) el.scrollTop = scrolls.get(area) ?? 0
   }, [area])
-  if (!area || !store.regionShown('sidebar')) return null
+  // In a narrow window the sidebar lays over the page (Z28): it closes after a choice, which moves the
+  // app to another address, or on Esc, or on a click beside it.
+  const narrow = useNarrow()
+  const over = narrow.sidebarOver()
+  const shown = !!area && store.regionShown('sidebar')
+  const addressNow = format(store.address())
+  const close = () => {
+    if (store.regionShown('sidebar')) store.toggleRegion('sidebar')
+  }
+  const openedAt = useRef<string | null>(null)
+  useEffect(() => {
+    if (!(over && shown)) {
+      openedAt.current = null
+      return
+    }
+    if (openedAt.current === null) {
+      // Opened over the page: the keyboard goes there, to the filter.
+      openedAt.current = addressNow
+      field.current?.focus()
+    } else if (openedAt.current !== addressNow) {
+      close()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- close reads the store as it is now
+  }, [over, shown, addressNow])
+  if (!area || !shown) return null
   const width = Math.min(MAX, Math.max(MIN, widths[area] ?? WIDTH))
   const setWidth = (w: number) => setWidths({ ...widths, [area]: Math.round(Math.min(MAX, Math.max(MIN, w))) })
   const title = AREA_BY_ID[area].title
@@ -78,12 +103,27 @@ export function Sidebar() {
     }
   }
 
-  return (
+  const body = (
     <aside
       aria-label={`${title} sidebar`}
       data-slot="sidebar"
+      data-over={over || undefined}
       style={{ width }}
-      className="relative flex flex-none flex-col border-r border-rule bg-desk box-border"
+      className={cn(
+        'flex flex-none flex-col border-r border-rule bg-desk box-border',
+        // Over the page: from where it would sit (after the bar), above the workbench.
+        over ? 'absolute top-0 bottom-0 left-0 z-30 shadow-float' : 'relative',
+      )}
+      onKeyDownCapture={(event) => {
+        if (over && event.key === 'Escape' && !filter) {
+          event.preventDefault()
+          close()
+        }
+      }}
+      onClickCapture={(event) => {
+        // A row that opens no other address (a terminal in this view) is a choice too.
+        if (over && (event.target as Element).closest('[data-slot=side-row]')) queueMicrotask(close)
+      }}
     >
       <div className="flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-3.5">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
@@ -127,6 +167,15 @@ export function Sidebar() {
       </div>
       <Resizer width={width} onWidth={setWidth} />
     </aside>
+  )
+  if (!over) return body
+  return (
+    // A place of no width after the bar, which the sidebar and its scrim hang from.
+    <div className="relative w-0 flex-none">
+      {/* A click beside the sidebar closes it, and only that: the page under it does not act. */}
+      <div aria-hidden data-slot="sidebar-scrim" className="absolute top-0 bottom-0 left-0 z-30 w-[200vw] bg-scrim" onPointerDown={close} />
+      {body}
+    </div>
   )
 }
 
