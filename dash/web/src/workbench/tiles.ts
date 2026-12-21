@@ -99,3 +99,26 @@ export function onAskToEnd(panel: string, listener: () => void): () => void {
   window.addEventListener(END, handle)
   return () => window.removeEventListener(END, handle)
 }
+
+// ---- a session dragged from the sidebar onto the view: dockview asks whether to take it
+// (onUnhandledDragOver) and says where it landed (onDidDrop); the store tiles it there.
+
+export const SESSION_DRAG_TYPE = 'application/x-forge-terminal'
+
+let draggedInfo: TerminalInfo | null = null
+
+export function startSessionDrag(info: TerminalInfo) {
+  draggedInfo = info
+}
+
+export function endSessionDrag() {
+  draggedInfo = null
+}
+
+export function draggedSession(): TerminalInfo | null {
+  return draggedInfo
+}
+
+export function isSessionDrag(event: DragEvent | PointerEvent): boolean {
+  return !!draggedInfo && 'dataTransfer' in event && !!event.dataTransfer?.types.includes(SESSION_DRAG_TYPE)
+}

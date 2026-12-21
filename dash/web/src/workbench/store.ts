@@ -34,6 +34,7 @@ import {
   regionOf,
   resolve,
   SCOPE_OF_PAGE,
+  TERMINALS_VIEW,
   topHeaders,
   type AreaId,
   type PageDef,
@@ -56,7 +57,8 @@ import {
 import { Selection } from './selection'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, takesFocus } from './panel-focus'
-import { launchOf, splitOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
+import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
+import { copyName, gridPanels, PRESET_BY_ID, tile, viewId, viewsOf, VIEWS_KEY, type PresetId, type TerminalViewDef } from './terminal-views'
 
 // working is the setting that keeps a page's arrangement as the user left it. A setting's name takes only
 // a-z, digits, dot, dash and underscore, 64 at most (internal/prefs): a page key's other signs become dots,
@@ -209,8 +211,14 @@ export class WorkbenchStore {
       // panel where it lands.
       api.onUnhandledDragOver((event) => {
         if (isTabDrag(event.nativeEvent) && !this.locked()) event.accept()
+        else if (isSessionDrag(event.nativeEvent) && this.resolved?.page.tiles && !this.locked()) event.accept()
       }),
       api.onDidDrop((event) => {
+        const session = draggedSession()
+        if (session && isSessionDrag(event.nativeEvent)) {
+          endSessionDrag()
+          return this.dropSession(session, event.group, event.position)
+        }
         const panel = draggedTab()
         if (!panel || !isTabDrag(event.nativeEvent)) return
         endTabDrag()
@@ -328,6 +336,9 @@ export class WorkbenchStore {
       this.selection.pickRun(null)
       return this.nearest({ path: ['runs'], query: {} }, 'That run is gone', true)
     }
+    if (r.page.tiles && r.params.view && !this.terminalViews().some((view) => view.id === r!.params.view)) {
+      return this.nearest({ path: ['terminals'], query: {} }, 'That view is gone', true)
+    }
     if (r.page.id === 'workspaces' && r.params.workspace && this.saved.loaded && !this.saved.get(r.params.workspace) && !registry.layout(r.params.workspace)) {
       return this.nearest({ path: ['workspaces'], query: {} }, 'That workspace is gone', true)
     }
@@ -399,6 +410,7 @@ export class WorkbenchStore {
       const first = this.workspaces()[0]
       if (first) return pageAddress(r.page, { workspace: first.id })
     }
+    if (r.page.tiles && !r.params.view) return pageAddress(r.page, { view: this.terminalViews()[0].id })
     return null
   }
 
@@ -653,8 +665,10 @@ export class WorkbenchStore {
     return this.changedPages().includes(key)
   }
 
-  private markChanged() {
-    if (this.settling || this.quiet || this.loading || this.showing || !this.api || !this.key) return
+  // markChanged marks the page Customized after a change of the user's (forced: one the user asked for,
+  // even while the page settles).
+  private markChanged(forced = false) {
+    if ((!forced && (this.settling || this.quiet)) || this.loading || this.showing || !this.api || !this.key) return
     this.applyTabsHeader()
     const list = this.changedPages()
     if (list.includes(this.key)) return
@@ -1041,6 +1055,156 @@ export class WorkbenchStore {
       found.api.close()
     } finally {
       this.silent = false
+    }
+  }
+
+  // tilesHere are the terminals the view shows as tiles, in reading order (the main area's, then the
+  // rest: floating, popped out, docked).
+  tilesHere(): string[] {
+    const api = this.api
+    if (!api) return []
+    const grid = gridPanels(api).map((p) => p.id)
+    const rest = api.panels.map((p) => p.id).filter((id) => !grid.includes(id))
+    return [...grid, ...rest].map(terminalOf).filter((id): id is string => !!id)
+  }
+
+  // focusTile brings a tile to the front and gives it the keys.
+  focusTile(terminal: string) {
+    const id = tileId(terminal)
+    if (!this.api?.getPanel(id)) return
+    this.reveal(id)
+    focusPanel(id)
+  }
+
+  // showSession shows a terminal on the Terminals page: its tile here, else the view that holds it,
+  // else a new tile here beside the one in focus.
+  showSession(info: TerminalInfo) {
+    const r = this.resolved
+    if (!r?.page.tiles) return
+    if (this.api?.getPanel(tileId(info.id))) return this.focusTile(info.id)
+    const other = this.viewHolding(info.id)
+    if (other) {
+      this.go(pageAddress(r.page, { view: other.id }))
+      if (this.api?.getPanel(tileId(info.id))) return this.focusTile(info.id)
+    }
+    this.openTile(info)
+  }
+
+  // viewHolding is another view whose tiles show a terminal, by its kept arrangement.
+  viewHolding(terminal: string): TerminalViewDef | null {
+    const id = tileId(terminal)
+    const here = this.resolved?.page.tiles ? this.resolved.params.view || TERMINALS_VIEW : null
+    for (const view of this.terminalViews()) {
+      if (view.id === here) continue
+      const shape = this.prefs.get(working(`terminals/${view.id}`))
+      const panels = shape && typeof shape === 'object' ? (shape as { panels?: unknown }).panels : undefined
+      if (panels && typeof panels === 'object' && id in panels) return view
+    }
+    return null
+  }
+
+  // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, or as a
+  // tab of it; a terminal the view shows already moves there.
+  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
+    const api = this.api
+    if (!api || this.locked()) return
+    const id = tileId(info.id)
+    const shown = api.getPanel(id)
+    if (shown) {
+      if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
+    } else if (group?.activePanel) {
+      const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
+      noteOpened(info)
+      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction })
+    } else {
+      this.openTile(info, { focus: false })
+    }
+    focusPanel(id)
+  }
+
+  // ---- Terminals views (Z21)
+
+  terminalViews(): TerminalViewDef[] {
+    return viewsOf(this.prefs.get(VIEWS_KEY))
+  }
+
+  // terminalView is the view shown, on the Terminals page.
+  terminalView(): TerminalViewDef | null {
+    const r = this.resolved
+    if (!r?.page.tiles) return null
+    const id = r.params.view || TERMINALS_VIEW
+    return this.terminalViews().find((view) => view.id === id) ?? null
+  }
+
+  private setViews(views: TerminalViewDef[]) {
+    void this.prefs.set(VIEWS_KEY, views)
+    this.changed()
+  }
+
+  // addTerminalView makes a view after the others and shows it; it answers its id.
+  addTerminalView(name: string, more: Partial<Pick<TerminalViewDef, 'follows'>> = {}): string {
+    const views = this.terminalViews()
+    const id = viewId(name, views)
+    this.setViews([...views, { id, name: name.trim(), ...more }])
+    this.go(pageAddress(PAGE_BY_ID.terminals, { view: id }))
+    return id
+  }
+
+  renameTerminalView(id: string, name: string) {
+    this.setViews(this.terminalViews().map((view) => (view.id === id ? { ...view, name: name.trim() } : view)))
+  }
+
+  // duplicateTerminalView makes a copy of a view, its tiles where they are, and shows it.
+  duplicateTerminalView(id: string): string | null {
+    const views = this.terminalViews()
+    const view = views.find((v) => v.id === id)
+    if (!view) return null
+    if (this.terminalView()?.id === id) this.saveNow()
+    const name = copyName(view.name, views)
+    const copy = viewId(name, views)
+    const shape = this.prefs.get(working(`terminals/${id}`))
+    if (shape && typeof shape === 'object') void this.prefs.set(working(`terminals/${copy}`), structuredClone(shape))
+    const at = views.indexOf(view)
+    this.setViews([...views.slice(0, at + 1), { id: copy, name, ...(view.follows ? { follows: view.follows } : {}) }, ...views.slice(at + 1)])
+    this.go(pageAddress(PAGE_BY_ID.terminals, { view: copy }))
+    return copy
+  }
+
+  // deleteTerminalView forgets a view and its arrangement; its terminals keep running. The last view
+  // stays. A view shown goes to the one beside it.
+  deleteTerminalView(id: string) {
+    const views = this.terminalViews()
+    const at = views.findIndex((v) => v.id === id)
+    if (at < 0 || views.length === 1) return
+    const rest = views.filter((v) => v.id !== id)
+    const key = `terminals/${id}`
+    const shown = this.terminalView()?.id === id
+    this.setViews(rest)
+    if (shown) {
+      this.key = '' // nothing kept for the view that goes
+      this.go(pageAddress(PAGE_BY_ID.terminals, { view: rest[Math.min(at, rest.length - 1)].id }), { replace: true })
+    }
+    void this.prefs.set(working(key), undefined)
+    this.clearChanged(key)
+    this.forgetPlaces(key)
+  }
+
+  // tileAs lays the view's tiles out as a preset, with Undo.
+  tileAs(preset: PresetId) {
+    const api = this.api
+    if (!api || !this.resolved?.page.tiles || this.locked()) return
+    const before = this.arrangement()
+    const key = this.key
+    const wasChanged = this.isChanged(key)
+    tile(api, preset)
+    this.markChanged(true)
+    this.saveNow()
+    this.changed()
+    if (before) {
+      toast.add({
+        title: `Tiled: ${PRESET_BY_ID[preset].label.toLowerCase()}`,
+        actionProps: { children: 'Undo', onClick: () => this.undoReset(key, before, null, wasChanged) },
+      })
     }
   }
 

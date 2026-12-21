@@ -2,7 +2,7 @@
 // address shows on hover and can be copied); one click opens the item. Up and Down move between rows,
 // Enter opens, typing goes to the filter field. Groups fold. The width (200 to 420 px), the folds and
 // the scroll are kept per area. Ctrl B hides it; Home has none.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -19,7 +19,7 @@ import { useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState } from '@/lib/status'
-import type { TerminalList } from '@/lib/terminals'
+import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { useWorkbench } from './context'
@@ -27,6 +27,8 @@ import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
+import { NewTerminalKey } from './tile-chrome'
+import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf } from './tiles'
 import type { WorkbenchStore } from './store'
 
 const MIN = 200
@@ -85,6 +87,7 @@ export function Sidebar() {
     >
       <div className="flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-3.5">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
+        {area === 'terminals' && <NewTerminalKey />}
         <Tip label="Hide the sidebar" shortcut={shortcut({ kind: 'region', region: 'sidebar' })}>
           <Button variant="ghost" size="icon-sm" aria-label="Hide the sidebar" onClick={() => store.toggleRegion('sidebar')}>
             <Icon name="dock-l" size={15} />
@@ -183,15 +186,20 @@ interface RowProps {
   alert?: boolean
   indent?: boolean
   onOpen?: () => void
+  onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void
+  onDragEnd?: () => void
 }
 
 // SideRow is one item: a link that goes to its address.
-export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, alert, indent, onOpen }: RowProps) {
+export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
   const store = useWorkbench()
   return (
     <a
       href={href}
       data-slot="side-row"
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       aria-current={current ? 'page' : undefined}
       data-current={current || undefined}
       title={label}
@@ -252,7 +260,7 @@ function AreaList({ area, store, filter }: { area: AreaId; store: WorkbenchStore
     case 'projects':
       return <ProjectsList store={store} filter={filter} />
     case 'terminals':
-      return <TerminalsList filter={filter} />
+      return <TerminalsList store={store} filter={filter} />
     case 'library':
       return <LibraryList store={store} filter={filter} />
     case 'extensions':
@@ -396,28 +404,73 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   )
 }
 
-function TerminalsList({ filter }: { filter: string }) {
+// endedToday says whether a terminal ended today (by this computer's clock).
+function endedToday(t: TerminalInfo, now = new Date()): boolean {
+  const at = new Date(t.ended ?? t.started)
+  return at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate()
+}
+
+// shellOf is what a terminal runs, in a word: its harness, else its program's name.
+function shellOf(t: TerminalInfo): string {
+  return t.harness ?? t.command[0]?.split(/[/\\]/).pop() ?? 'shell'
+}
+
+// TerminalsList (Z21): the terminals in this view, in their order; the other sessions the app has; those
+// that ended today. A click shows the tile, or goes to the view that holds it, or tiles the terminal here;
+// a session dragged onto the view tiles it where it lands.
+function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useTopic<TerminalList>('terminals')
-  const sessions = (list?.sessions ?? []).filter((t) => matches(filter, t.title, t.dir, t.harness))
-  const live = sessions.filter((t) => t.running)
-  const ended = sessions.filter((t) => !t.running)
+  const href = format(store.address())
+  const here = store.tilesHere()
+  const focused = terminalOf(store.activePanel()?.id ?? '')
+  const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness)
+  const inView = here.map((id) => sessionOf(list, id)).filter((t): t is TerminalInfo => !!t && fits(t))
+  const sessions = (list?.sessions ?? []).filter((t) => !here.includes(t.id) && fits(t))
+  const other = sessions.filter((t) => t.running)
+  const ended = sessions.filter((t) => !t.running && endedToday(t))
+  const drag = (t: TerminalInfo) => (event: DragEvent<HTMLAnchorElement>) => {
+    if (store.locked()) return event.preventDefault()
+    startSessionDrag(t)
+    event.dataTransfer.setData(SESSION_DRAG_TYPE, t.id)
+    event.dataTransfer.effectAllowed = 'copyMove'
+  }
+  const row = (t: TerminalInfo, meta: string | undefined, opts: { current?: boolean; tiled?: boolean } = {}) => {
+    const lamp = terminalLamp(t)
+    return (
+      <SideRow
+        key={t.id}
+        href={href}
+        label={t.title}
+        lamp={lamp.state}
+        lampLabel={lamp.word}
+        meta={meta}
+        current={opts.current}
+        onOpen={() => (opts.tiled ? store.focusTile(t.id) : store.showSession(t))}
+        onDragStart={drag(t)}
+        onDragEnd={endSessionDrag}
+      />
+    )
+  }
+  if (!list) return <Say>Loading the terminals…</Say>
   return (
     <>
-      <SideRow href="#/terminals" label="All terminals" icon="term" current />
-      {live.length > 0 && (
-        <SideGroup id="terminals.live" title="Sessions" count={live.length}>
-          {live.map((t) => (
-            <SideRow key={t.id} href="#/terminals" label={t.title} lamp="green" meta={t.harness} />
-          ))}
+      <SideGroup id="terminals.view" title="In this view" count={inView.length}>
+        {inView.length ? inView.map((t) => row(t, `tile ${here.indexOf(t.id) + 1}`, { current: t.id === focused, tiled: true })) : <Say>No tile yet. New terminal, or drag a session here.</Say>}
+      </SideGroup>
+      {other.length > 0 && (
+        <SideGroup id="terminals.other" title="Other sessions" count={other.length}>
+          {other.map((t) => {
+            const view = store.viewHolding(t.id)
+            return row(t, view ? `in ${view.name}` : shellOf(t))
+          })}
         </SideGroup>
       )}
       {ended.length > 0 && (
-        <SideGroup id="terminals.ended" title="Ended" count={ended.length}>
-          {ended.map((t) => (
-            <SideRow key={t.id} href="#/terminals" label={t.title} lamp="off" meta={t.exit_code !== undefined ? `exit ${t.exit_code}` : undefined} />
-          ))}
+        <SideGroup id="terminals.ended" title="Ended today" count={ended.length}>
+          {ended.map((t) => row(t, t.exit_code !== undefined ? `exit ${t.exit_code}` : undefined))}
         </SideGroup>
       )}
+      <Say>Drag a session onto the view to tile it. A click shows it.</Say>
     </>
   )
 }

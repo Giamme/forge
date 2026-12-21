@@ -115,3 +115,32 @@ export function TilesEmpty() {
     </Empty>
   )
 }
+
+// NewTerminalKey is the Terminals sidebar's New terminal: the launcher (a harness or a shell, its folder,
+// its model), whose terminal opens as a tile beside the one in focus.
+export function NewTerminalKey() {
+  const store = useWorkbench()
+  const list = useTopic<TerminalList>('terminals')
+  const status = useAppStatus()
+  const [launching, setLaunching] = useState(false)
+  const readOnly = list?.read_only ?? status?.read_only ?? false
+  return (
+    <Popover open={launching} onOpenChange={setLaunching}>
+      <Tip label={readOnly ? 'Read-only: no terminal opens' : 'New terminal: a harness or a shell, beside the tile in focus'}>
+        <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="New terminal" disabled={readOnly} />}>
+          <Icon name="plus" size={15} />
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent align="start" className="w-64">
+        <Launcher
+          disabled={readOnly}
+          onOpen={(choice) => {
+            setLaunching(false)
+            const launch = launchFrom(choice)
+            startTerminal(launch).then((info) => store.openTile(info, { launch }), failed)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}

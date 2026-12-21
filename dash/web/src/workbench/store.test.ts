@@ -68,7 +68,7 @@ describe('addresses (Z1)', () => {
     mounted = undefined
     m = mount({ 'nav.last': { address: '#/terminals' } })
     expect(m.store.page()?.id).toBe('terminals')
-    expect(hash()).toBe('#/terminals')
+    expect(hash()).toBe('#/terminals/scratch') // the first view
   })
 
   it('shows the page, item and tab an address names', () => {
