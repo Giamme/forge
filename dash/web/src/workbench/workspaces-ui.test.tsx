@@ -8,6 +8,7 @@ import { WorkbenchProvider } from './context'
 import { MOVED_KEY } from './migrate-v1'
 import { PageHeader } from './PageHeader'
 import { Sidebar } from './Sidebar'
+import { tour } from './tour'
 import { WhatMoved } from './WhatMoved'
 
 let mounted: Mounted | undefined
@@ -89,7 +90,12 @@ describe('What moved', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull())
     expect(m.prefs.get(MOVED_KEY)).toMatchObject({ seen: true })
     act(() => m.store.setMoved(true))
-    expect(await screen.findByRole('dialog', { name: 'What moved' })).toBeInTheDocument()
+    const again = await screen.findByRole('dialog', { name: 'What moved' })
+    // Someone from the old app never sees Setup: the sheet offers the tour.
+    await user.click(within(again).getByRole('button', { name: 'Take the tour' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull())
+    expect(tour.current()).toBe(0)
+    act(() => tour.stop())
   })
 
   it('does not show for a user new to the app', () => {

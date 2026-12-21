@@ -261,6 +261,47 @@ async function go(address) {
   await page.waitForTimeout(300)
 }
 
+// The seven areas of the bar, in the order of their keys (Alt Shift 1 to 7), with where each goes.
+const AREAS = [
+  ['Home', '#/home'],
+  ['Runs', '#/runs'],
+  ['Projects', '#/projects'],
+  ['Terminals', '#/terminals'],
+  ['Library', '#/library'],
+  ['Extensions', '#/extensions'],
+  ['Workspaces', '#/workspaces'],
+]
+
+const hash = () => page.evaluate(() => window.location.hash)
+
+// reached waits for the location's hash to start with prefix.
+async function reached(prefix) {
+  return page.waitForFunction((p) => window.location.hash.startsWith(p), prefix, { timeout: 5000 }).then(
+    () => true,
+    () => false,
+  )
+}
+
+// tabTo presses Tab until the focus is on an element that matches selector, at most max times.
+async function tabTo(selector, max = 80) {
+  for (let i = 0; i <= max; i++) {
+    if (await page.evaluate((s) => !!document.activeElement?.matches(s), selector)) return true
+    if (i < max) await page.keyboard.press('Tab')
+  }
+  return false
+}
+
+// arrangement is where the page's groups sit, as text: two arrangements are the same when it is.
+function arrangement() {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.dv-groupview')]
+      .map((g) => g.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`)
+      .join(' '),
+  )
+}
+
 // regionsOpen opens the page's detail pane and drawer, so that their panels show too.
 async function regionsOpen() {
   for (const name of ['Show the detail pane', 'Show the drawer']) {
@@ -447,6 +488,117 @@ try {
   await page.evaluate(async (ids) => {
     for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   }, opened.ids ?? [])
+
+  // --- A workspace from a template, pinned to the bar, opened from it (Z24, Z25). ---
+  step('a workspace from a template, pinned to the bar')
+  await go('#/workspaces')
+  await page.getByRole('button', { name: 'New workspace' }).click()
+  await page.getByRole('menuitem', { name: 'From a template' }).click()
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click()
+  const naming = page.getByRole('alertdialog', { name: 'New workspace' })
+  await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')
+  // The template menu fades out behind the dialog: axe would read its text half faded.
+  await page.waitForFunction(() => !document.querySelector('[role=menu]'), null, { timeout: 3000 }).catch(() => {})
+  await axeCheck('the New workspace dialog')
+  await naming.getByRole('button', { name: 'Make the workspace' }).click()
+  await page.waitForFunction(() => /^#\/workspaces\/u-/.test(window.location.hash))
+  const desk = await page.evaluate(() => window.location.hash.replace(/\?.*$/, ''))
+  const deskTabs = await page.locator('.dv-tab').count()
+  if (deskTabs < 3) fail(`the workspace from the Review template holds ${deskTabs} panels`)
+  await brokenPanels('a workspace from the Review template')
+  await axeCheck('a workspace from the Review template')
+  await page.getByRole('button', { name: 'More for this page' }).click()
+  await page.getByRole('menuitem', { name: 'Pin to the bar…' }).click()
+  const adding = page.getByRole('dialog', { name: 'Add a view to the bar' })
+  await adding.waitFor()
+  await axeCheck('the Add a view to the bar dialog')
+  await adding.getByRole('button', { name: 'Add to the bar' }).click()
+  await go('#/home')
+  await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'E2E desk' }).click()
+  await page.waitForTimeout(300)
+  const opened2 = await page.evaluate(() => window.location.hash.replace(/\?.*$/, ''))
+  if (opened2 !== desk) fail(`the view on the bar opened ${opened2}, not ${desk}`)
+  else step(`the view on the bar opens ${desk}`)
+
+  // --- Every area from the bar, and a place from its sidebar (Z31). ---
+  step('every area from the bar, and a place from its sidebar')
+  const bar = page.getByRole('navigation', { name: 'Areas' })
+  for (const [title, root] of AREAS) {
+    // Home's name says how many runs wait for you ("Home, 2 waiting").
+    await bar.getByRole('link', { name: new RegExp(`^${title}`) }).first().click()
+    if (!(await reached(root))) {
+      fail(`the bar's ${title} went to ${await hash()}`)
+      continue
+    }
+    if (title !== 'Home' && !(await page.getByRole('complementary', { name: `${title} sidebar` }).isVisible())) fail(`${title} shows no sidebar`)
+  }
+  for (const [title, row, address] of [
+    ['Runs', firstLine.slice(0, 40), `#/runs/${picked.key}/`],
+    ['Projects', null, '#/projects/'],
+    ['Library', null, '#/library/skills'],
+    ['Extensions', null, '#/extensions/manage/'],
+    ['Workspaces', 'E2E desk', desk],
+  ]) {
+    await bar.getByRole('link', { name: title, exact: true }).click()
+    const items = page.getByRole('navigation', { name: `${title}: items` })
+    const link = row ? items.getByRole('link', { name: row }).first() : items.locator(`a[href^="${address}"]`).first()
+    if (!(await link.count())) {
+      fail(`the ${title} sidebar has no row for ${row ?? address}`)
+      continue
+    }
+    await link.click()
+    if (!(await reached(address))) fail(`the ${title} sidebar's row went to ${await hash()}, not ${address}`)
+  }
+
+  // --- The keyboard alone: each area by its key, a run from the sidebar, a split, Undo (Z31). ---
+  step('the keyboard alone: each area, a run from the sidebar, a split, Undo')
+  await go('#/home')
+  await page.evaluate(() => document.activeElement?.blur())
+  for (const [index, [title, root]] of AREAS.entries()) {
+    await page.keyboard.press(`Alt+Shift+Digit${index + 1}`)
+    if (!(await reached(root))) fail(`Alt Shift ${index + 1} went to ${await hash()}, not ${title}`)
+  }
+  await page.keyboard.press('Alt+Shift+Digit2')
+  await reached('#/runs')
+  let keyed = await tabTo('input[aria-label="Filter runs"]')
+  if (keyed) {
+    await page.keyboard.type(picked.key)
+    await page.keyboard.press('ArrowDown')
+    for (let i = 0; i < 6 && !(await page.evaluate((k) => !!document.activeElement?.getAttribute('href')?.startsWith(`#/runs/${k}/`), picked.key)); i++) {
+      await page.keyboard.press('ArrowDown')
+    }
+    await page.keyboard.press('Enter')
+    keyed = await reached(`#/runs/${picked.key}/`)
+  }
+  if (!keyed) fail(`Tab, the filter, ↓ and Enter did not open the run from the Runs sidebar: at ${await hash()}`)
+  else {
+    // A split: the drawer hidden (Alt Shift J), the active tab moves below (Ctrl Alt Shift ↓) into a group
+    // of its own; the page menu's Undo puts it back.
+    if ((await page.getByRole('button', { name: 'Show the drawer', exact: true }).getAttribute('aria-pressed')) === 'true') {
+      await page.keyboard.press('Alt+Shift+KeyJ')
+      await page.waitForTimeout(300)
+    }
+    const before = await arrangement()
+    await page.keyboard.press('Control+Alt+Shift+ArrowDown')
+    await page.waitForTimeout(400)
+    const split = await arrangement()
+    if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}`)
+    else if (!(await tabTo('button[aria-label="More for this page"]', 120))) fail('Tab did not reach the page menu')
+    else {
+      await page.keyboard.press('Enter')
+      const undo = page.getByRole('menuitem', { name: /^Undo: / })
+      await undo.waitFor()
+      const label = (await undo.textContent()).trim()
+      for (let i = 0; i < 20 && !(await page.evaluate(() => /^Undo: /.test(document.activeElement?.textContent?.trim() ?? ''))); i++) {
+        await page.keyboard.press('ArrowDown')
+      }
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(400)
+      const after = await arrangement()
+      if (after !== before) fail(`${label} left ${after}, not ${before}`)
+      else step(`split with Ctrl Alt Shift ↓, then “${label}” from the page menu: as it was`)
+    }
+  }
 
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })

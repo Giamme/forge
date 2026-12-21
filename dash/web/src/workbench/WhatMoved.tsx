@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useWorkbench } from './context'
 import { MOVED_KEY, type Moved } from './migrate-v1'
+import { tour } from './tour'
 
 const isMoved = (value: unknown): value is Moved =>
   typeof value === 'object' && value !== null && Array.isArray((value as Moved).layouts) && typeof (value as Moved).at === 'number'
@@ -64,6 +65,16 @@ export function WhatMoved() {
           <Moves title="The layouts" rows={LAYOUTS} go={go} note="Their arrangements are templates under New workspace, in Workspaces." />
         </div>
         <div className="flex justify-end gap-2 border-t border-rule-2 px-4 py-3">
+          {/* Someone who comes from the old app never sees Setup, which leaves the tour due: it is here. */}
+          <Button
+            variant="outline"
+            onClick={() => {
+              close()
+              tour.start()
+            }}
+          >
+            Take the tour
+          </Button>
           <Button onClick={close}>Got it</Button>
         </div>
       </DialogContent>
