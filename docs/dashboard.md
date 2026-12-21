@@ -187,12 +187,14 @@ for a pick (a run, a task) lists what there is to pick, in place.
 
 | Page | What it holds |
 |---|---|
-| **Home** | Start a run; Needs you; the runs at work; terminals in the drawer |
+| **Home** | one feed, with no sidebar: a goal for a new run and the project it is in; Needs you; the runs at work; recent results; ways to start; harness updates that are ready |
 | **Runs: All runs** | Table and Cloud; the selected run in the detail pane |
-| **Runs: a run** | Tasks, Map, Changes, Verification, Conversation, Controls and Finish line; the inspector, this task, the change log and the files; the session and terminals below |
-| **Projects: a project** | Findings, Memory and Worktrees; triage; terminals |
+| **Runs: a run** | a strip with the run and its stage (Goal, Plan, Approval, Work, Review, Shipped); the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with the finish line); the inspector, this task and the change log; the session and terminals below |
+| **New run** | the steps Describe (the form, or talk it through first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
+| **Projects: a project** | a strip with the folder, the branch and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; triage; terminals |
 | **Terminals** | the terminals |
-| **Library** | Models, Skills, Agents and Harnesses, each with its tabs and detail |
+| **Library** | Models, Skills, Agents and Harnesses, each with its tabs and detail; the sidebar counts harness updates that are ready |
+| **Extensions** | Views (each extension's panels) or Manage (each extension's page, with where it shows) |
 | **Settings** | the app, forge's configuration, harness defaults and storage |
 
 Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which
@@ -312,9 +314,16 @@ changed.
 ## Extensions
 
 Panels of your own beside the app's: GitHub, CI and a design board come built in, and
-`forge dash ext new` (or **New extension…** in the Extensions panel, with your AI) starts one. Each is
-off until you accept its card, never gets the app's token, and asks before any change with the exact
+`forge dash ext new` (or **New extension** under Extensions, with your AI) starts one. Each is off
+until you accept its card, never gets the app's token, and asks before any change with the exact
 command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
+
+The Extensions sidebar shows **Views**, each extension's panels by name, or **Manage**: the extensions
+by state, the ones being built, and **From the index** and **New extension**. An extension's page under
+Manage has its card, its settings and its problems, and **Where it shows**: each panel, command and
+workspace it adds, where it shows, and a switch that hides that one piece. An extension can make a
+panel a tab of every project page or run page, after the app's own: GitHub's pull requests and issues,
+CI's workflows and the design boards are project tabs, and CI's runs a run tab.
 
 ## Notifications
 
@@ -337,7 +346,9 @@ cannot.
 Settings has: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
 by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
 (read-only), Harness updates (daily checks or none; when to update), Terminals, Notifications,
-Layouts, Keyboard (every key), the first-launch setup, and forge's configuration. The app keeps its
+Layouts, Keyboard (every key), About (which forge the app found, the first-launch setup again, and
+Quit), forge's configuration, harness defaults and storage. Each has an address
+(`#/settings/<section>`), and the sidebar's filter finds a setting by its name. The app keeps its
 settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
 
 ### Themes

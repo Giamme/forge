@@ -445,7 +445,7 @@ function LibraryList({ store, filter }: { store: WorkbenchStore; filter: string 
         return (
           <SideGroup key={group.page} id={group.page} title={group.title} count={count}>
             {tabs.map((t) => (
-              <SideRow key={t.id} href={format(pageAddress(page, {}, t.id))} label={t.title} current={r?.page.id === page.id && (r.tab?.id ?? page.tabs[0].id) === t.id} />
+              <SideRow key={t.id} href={format(pageAddress(page, {}, t.id))} label={t.title} current={r?.page.id === page.id && (store.frontTab()?.id ?? page.tabs[0].id) === t.id} />
             ))}
           </SideGroup>
         )
@@ -611,7 +611,8 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
 
 function SettingsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const r = store.resolved
-  const section = r?.page.id === 'settings' ? (r.params.section ?? 'app') : undefined
+  // The section the address names, else the tab in front ('app' for the app's own settings).
+  const section = r?.page.id === 'settings' ? (r.params.section ?? store.frontTab()?.id ?? 'app') : undefined
   const page = PAGE_BY_ID.settings
   // A section shows when its title or one of its settings has the filter's words; the setting found
   // is named beside it.

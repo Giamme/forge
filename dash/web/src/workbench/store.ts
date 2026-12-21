@@ -36,6 +36,7 @@ import {
   topHeaders,
   type AreaId,
   type PageDef,
+  type PageTab,
   type Region,
   type Resolved,
 } from './pages'
@@ -464,6 +465,16 @@ export class WorkbenchStore {
 
   activePanel(): IDockviewPanel | undefined {
     return this.api?.activePanel
+  }
+
+  // frontTab is the page's tab in front: the one the address names, else the one whose panel is in
+  // front of the tabs group (a bare page address shows the tab the page last had in front).
+  frontTab(): PageTab | null {
+    const r = this.resolved
+    if (!r) return null
+    if (r.tab) return r.tab
+    const front = this.tabsGroup ? this.api?.getGroup(this.tabsGroup)?.activePanel?.id : undefined
+    return r.tabs.find((t) => t.panel === front || t.holds?.includes(front ?? '')) ?? null
   }
 
   // tabPanels are the panels of the tabs group, in order: what the page header's tabs show.

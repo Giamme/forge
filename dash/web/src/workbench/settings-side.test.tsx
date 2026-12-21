@@ -64,6 +64,13 @@ describe('the Settings sidebar', () => {
     expect(window.location.hash).toBe('#/settings/storage')
   })
 
+  it('marks the tab in front when the address names none', () => {
+    const side = sidebar('#/settings/storage')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
+    act(() => mounted!.store.go('#/settings'))
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
+  })
+
   it('says so when no setting has the words', async () => {
     const side = sidebar('#/settings')
     await userEvent.type(within(side).getByRole('searchbox', { name: 'Filter settings' }), 'zebra')
