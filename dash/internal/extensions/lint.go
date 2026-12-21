@@ -117,8 +117,42 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Problem: fmt.Sprintf("the app does not know %s's commands, so it cannot tell which actions change something", p),
 			Fix:     `mark each action that changes something with "changes": true; the consent card tells the user the app cannot check it`})
 	}
+	warnings = append(warnings, placeWarnings(m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
+}
+
+// roleOfHome is the role the app reads from an old home.
+var roleOfHome = map[string]string{"center": "main", "right": "detail", "bottom": "stream", "left": "tool"}
+
+// placeWarnings are the panels whose place is said the old way (home without role), and the scopes
+// the app cannot use (a scope is for a page's tab, so it needs role main).
+func placeWarnings(m *Manifest) []Problem {
+	var out []Problem
+	for i, p := range m.Panels {
+		at := pointer("/panels", i)
+		if p.Home != "" && p.Role == "" {
+			out = append(out, Problem{File: ManifestName, Field: at + "/home",
+				Problem: fmt.Sprintf("panel %s says where it opens with home, which the app reads as role %q", p.ID, roleOfHome[p.Home]),
+				Fix:     fmt.Sprintf(`say "role": %q instead`, roleOfHome[p.Home])})
+		}
+		role := p.Role
+		if role == "" {
+			role = roleOfHome[p.Home]
+		}
+		switch {
+		case p.Scope == "" || p.Role == "main":
+		case role != "" && role != "main":
+			out = append(out, Problem{File: ManifestName, Field: at + "/scope",
+				Problem: fmt.Sprintf("panel %s has scope %s but is a %s panel: only a main panel is a tab of a %s page, so the scope is not used", p.ID, p.Scope, role, p.Scope),
+				Fix:     `give it "role": "main", or leave the scope out`})
+		case p.Home == "":
+			out = append(out, Problem{File: ManifestName, Field: at + "/scope",
+				Problem: fmt.Sprintf("panel %s has scope %s without a role", p.ID, p.Scope),
+				Fix:     `say "role": "main": a scope is for a tab of a page`})
+		}
+	}
+	return out
 }
 
 type usedName struct {

@@ -630,6 +630,28 @@ try {
   else step('an issue starts a run with its text written in, in the project: the user sends it')
   if (shots) await page.screenshot({ path: join(shots, 'github-issue-start-run.png') })
   await goalBox.fill('')
+
+  // On the project's page (Z18): GitHub's pull requests and issues are tabs of it, after the app's own,
+  // each with its address, and the pull requests tab lists that project's pull requests.
+  await page.evaluate((id) => {
+    location.hash = `#/projects/${encodeURIComponent(id)}/runs`
+  }, shop.id)
+  const pageTabs = page.locator('[data-slot=page-tabs] [role=tab]')
+  await pageTabs.filter({ hasText: 'Pull requests' }).first().waitFor({ timeout: 10_000 })
+  const tabNames = (await pageTabs.allInnerTexts()).map((t) => t.trim())
+  await pageTabs.filter({ hasText: 'Pull requests' }).first().click()
+  const tabAddress = await page
+    .waitForFunction((id) => location.hash === `#/projects/${encodeURIComponent(id)}/github.prs`, shop.id, { timeout: 5_000 })
+    .then(() => true, () => false)
+  const tabFrame = await (await page.waitForSelector('iframe[title="Pull requests, GitHub"]', { timeout: 10_000 })).contentFrame()
+  const tabListed = await tabFrame
+    .waitForFunction(() => window.githubReady && document.getElementById('list')?.items?.length === 2, null, { timeout: 30_000 })
+    .then(() => true, () => false)
+  if (tabNames.slice(0, 4).join(',') !== 'Runs,Findings,Memory,Worktrees' || !tabNames.includes('Issues') || tabNames.indexOf('Pull requests') < 4 || !tabAddress || !tabListed) {
+    fail(`the project's GitHub tabs: ${tabNames.join(', ')}; address ${await page.evaluate(() => location.hash)}; listed ${tabListed}`)
+  } else step(`a project's page has the extension's tabs after its own (${tabNames.slice(4).join(', ')}), and Pull requests lists the project's pull requests`)
+  if (shots) await page.screenshot({ path: join(shots, 'project-extension-tabs.png') })
+
   await openFromPalette('Show the pull requests', prsElement)
   // Start a run went to New run: the GitHub page is laid out again, with a new frame.
   prsFrame = await (await prsElement.elementHandle()).contentFrame()

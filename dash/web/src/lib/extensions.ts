@@ -10,8 +10,8 @@ import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extens
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
-import { registry, type ExtensionPanelDef } from '@/workbench/registry'
-import { ROLE_OF_HOME, type Home } from '@/workbench/panels'
+import { extensionPanelId, registry, type ExtensionPanelDef } from '@/workbench/registry'
+import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
 export type ExtensionSource = 'dev' | 'built-in' | 'user' | 'project'
@@ -35,6 +35,8 @@ export interface ManifestPanel {
   summary?: string
   page: string
   icon?: string
+  role?: 'main' | 'detail' | 'stream' | 'tool'
+  scope?: Scope
   home?: Home
   rail?: boolean
   min_height?: number
@@ -97,6 +99,7 @@ export interface Asks {
   on?: ManifestTrigger[] | null
   tools?: Record<string, ManifestTool> | null
   paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
+  places?: Record<string, { role?: string; scope?: string }> | null // where its panels show, when one says (Z18)
 }
 
 export interface Manifest {
@@ -254,6 +257,11 @@ export interface ExtensionList {
 
 const ICONS = new Set<string>(ICON_NAMES)
 
+// roleOf is what a panel of an extension is: its role, else the one its home is read as.
+export function roleOf(p: ManifestPanel): Role {
+  return p.role ?? ROLE_OF_HOME[p.home ?? 'center']
+}
+
 // panelsOf is an extension's panels as the registry takes them: none unless it is on, and none the
 // user hid.
 export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'id'>[] {
@@ -263,7 +271,9 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     title: p.title,
     summary: p.summary ?? '',
     icon: (p.icon && ICONS.has(p.icon) ? p.icon : 'blocks') as IconName,
-    role: ROLE_OF_HOME[p.home ?? 'center'],
+    role: roleOf(p),
+    // A scope is a tab of a project or run page: only a main panel has one (ext check says so).
+    scope: roleOf(p) === 'main' ? p.scope : undefined,
     rail: !!p.rail,
     closable: false,
     needsRun: false,
@@ -274,11 +284,13 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
   }))
 }
 
-// shown are the extensions whose panels syncPanels put in the registry.
+// shown are the extensions whose panels syncPanels put in the registry; synced, the list it followed.
 const shown = new Set<string>()
+let synced: readonly Extension[] = []
 
 // syncPanels puts the panels of the extensions that are on in the registry, and takes out the rest.
 export function syncPanels(list: readonly Extension[]) {
+  synced = list
   const now = new Set<string>()
   for (const e of list) {
     const panels = panelsOf(e)
@@ -331,11 +343,21 @@ export function refreshExtensions() {
 }
 
 // syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
-let synced: readonly Extension[] = []
 function syncAll(list: readonly Extension[]) {
-  synced = list
   syncPanels(list)
   syncContributions(list)
+}
+
+// manifestScope is the scope an extension's manifest gives its panel (by the panel's id in the
+// workbench), whether or not the panel is in the registry now (turned off, hidden): what tells a
+// project or run page which of its tabs are an extension's to take out.
+export function manifestScope(id: string): Scope | undefined {
+  for (const e of synced) {
+    for (const p of e.manifest?.panels ?? []) {
+      if (extensionPanelId(e.id, p.id) === id) return roleOf(p) === 'main' ? p.scope : undefined
+    }
+  }
+  return undefined
 }
 
 // listedExtension is an extension as the list the registry follows has it now.

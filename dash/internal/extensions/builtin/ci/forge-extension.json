@@ -5,9 +5,9 @@
   "about": "The picked project's GitHub Actions workflows and runs, through the gh you signed in to: their jobs and logs, re-runs, cancels and starts, each asked first. The app holds no GitHub token.",
   "version": "0.1.0",
   "panels": [
-    { "id": "runs", "title": "CI runs", "summary": "The repository's workflow runs, with lamps; the picked forge run's branch.", "page": "runs.html", "icon": "play", "home": "center", "rail": true },
-    { "id": "workflows", "title": "Workflows", "summary": "The repository's workflows: start one, turn one on or off.", "page": "workflows.html", "icon": "list", "home": "center" },
-    { "id": "job", "title": "CI run", "summary": "The picked CI run: its jobs, their steps and a job's log.", "page": "job.html", "icon": "inspect", "home": "right" }
+    { "id": "runs", "title": "CI runs", "summary": "The repository's workflow runs, with lamps; the picked forge run's branch.", "page": "runs.html", "icon": "play", "role": "main", "scope": "run", "rail": true },
+    { "id": "workflows", "title": "Workflows", "summary": "The repository's workflows: start one, turn one on or off.", "page": "workflows.html", "icon": "list", "role": "main", "scope": "project" },
+    { "id": "job", "title": "CI run", "summary": "The picked CI run: its jobs, their steps and a job's log.", "page": "job.html", "icon": "inspect", "role": "detail" }
   ],
   "commands": [
     { "id": "runs", "title": "Show the CI runs", "open": "runs" },

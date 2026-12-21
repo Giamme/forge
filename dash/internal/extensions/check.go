@@ -91,6 +91,8 @@ type Panel struct {
 	Summary   string `json:"summary,omitempty"`
 	Page      string `json:"page"`
 	Icon      string `json:"icon,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Scope     string `json:"scope,omitempty"`
 	Home      string `json:"home,omitempty"`
 	Rail      bool   `json:"rail,omitempty"`
 	MinHeight int    `json:"min_height,omitempty"`

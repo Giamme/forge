@@ -672,7 +672,10 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			// Tools are what it offers AIs: new ones ask again. Left out when there are none, so the
 			// extensions accepted before tools existed keep their consent.
 			Tools map[string]Tool `json:"tools,omitempty"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools})
+			// Places are where its panels show and what they are given (role, scope). Left out when
+			// no panel sets either, so the extensions accepted before them keep their consent.
+			Places map[string]Place `json:"places,omitempty"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest)})
 		for _, p := range manifest.Permissions.Programs {
 			if !KnowsVerbs(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)
@@ -712,6 +715,27 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.SecretsSet = m.SecretsSet(e)
 	}
 	return e
+}
+
+// Place is where a panel shows (its role) and what it is about (its scope), as the consent card has it.
+type Place struct {
+	Role  string `json:"role,omitempty"`
+	Scope string `json:"scope,omitempty"`
+}
+
+// placesOf is the place of each panel that names a role or a scope; nil when none does.
+func placesOf(m *Manifest) map[string]Place {
+	var places map[string]Place
+	for _, p := range m.Panels {
+		if p.Role == "" && p.Scope == "" {
+			continue
+		}
+		if places == nil {
+			places = map[string]Place{}
+		}
+		places[p.ID] = Place{Role: p.Role, Scope: p.Scope}
+	}
+	return places
 }
 
 // programPaths finds each program on PATH.

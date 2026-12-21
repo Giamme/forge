@@ -26,8 +26,10 @@
           "summary": { "description": "What it shows, for its empty state and the layouts menu.", "type": "string", "maxLength": 200 },
           "page": { "description": "An HTML file inside the folder.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.html$", "maxLength": 200 },
           "icon": { "description": "A name from the app's icon set, or an SVG file of the extension.", "type": "string", "pattern": "^([a-z0-9-]{1,24}|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.svg)$" },
-          "home": { "description": "Where it opens when the layout has no place for it.", "enum": ["left", "right", "bottom", "center"] },
-          "rail": { "description": "Listed on the rail.", "type": "boolean" },
+          "role": { "description": "What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page.", "enum": ["main", "detail", "stream", "tool"] },
+          "scope": { "description": "With role main: the panel is a tab on every project page or run page, after the app's own tabs, and is given that project or run.", "enum": ["project", "run"] },
+          "home": { "description": "Read as a role when there is none: center is main, right is detail, bottom is stream, left is tool. Give role instead.", "enum": ["left", "right", "bottom", "center"] },
+          "rail": { "description": "Listed under its extension in the Extensions sidebar.", "type": "boolean" },
           "min_height": { "type": "integer", "minimum": 0, "maximum": 600 }
         }
       }

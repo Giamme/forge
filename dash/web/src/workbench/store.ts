@@ -11,6 +11,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
+import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import { format, parse, withQuery, type Address } from './address'
 import { History } from './history'
@@ -31,6 +32,7 @@ import {
   REGION_SIDE,
   regionOf,
   resolve,
+  SCOPE_OF_PAGE,
   topHeaders,
   type AreaId,
   type PageDef,
@@ -146,7 +148,7 @@ export class WorkbenchStore {
     this.saved = saved
     this.history = history
     saved.subscribe(() => this.savedChanged())
-    registry.subscribe(() => this.changed())
+    registry.subscribe(() => this.registryChanged())
     prefs.subscribe(() => {
       if (this.api && this.lockApplied !== this.locked()) {
         this.applyLock()
@@ -320,10 +322,43 @@ export class WorkbenchStore {
     if (key !== this.key) {
       this.saveNow()
       this.load(r, key)
+      this.syncScopedTabs(r)
     }
     this.resolved = r
     if (r.tab) this.reveal(r.tab.panel, true)
     this.remember(a, r)
+  }
+
+  // registryChanged follows the extensions' panels: on a project or run page their scoped tabs come
+  // and go with their extensions, and a tab the address named before the extensions' list came is
+  // shown once it has.
+  private registryChanged() {
+    const r = this.resolved
+    if (r && this.api && !this.loading && !this.showing && SCOPE_OF_PAGE[r.page.id]) {
+      const again = resolve(this.history.current())
+      if (again && again.page.id === r.page.id && again.key === r.key) {
+        this.resolved = again
+        this.syncScopedTabs(again)
+        if (!r.tab && again.tab) this.reveal(again.tab.panel, true)
+      }
+    }
+    this.changed()
+  }
+
+  // syncScopedTabs puts each extension tab of a project or run page among its tabs, behind the one in
+  // front, and takes out the ones whose extension is off, gone or hidden from that page.
+  private syncScopedTabs(r: Resolved) {
+    const api = this.api
+    const scope = SCOPE_OF_PAGE[r.page.id]
+    if (!api || !scope) return
+    const want = new Set(r.tabs.filter((t) => t.extension).map((t) => t.panel))
+    const group = this.tabsGroup && api.getGroup(this.tabsGroup) ? this.tabsGroup : null
+    for (const id of want) {
+      if (!api.getPanel(id)) addPanel(api, id, group ? { referenceGroup: group } : undefined, { inactive: true })
+    }
+    for (const panel of [...api.panels]) {
+      if (!want.has(panel.id) && manifestScope(panel.id) === scope) api.removePanel(panel)
+    }
   }
 
   // nearest goes to the nearest address above a that shows something, with a notice.

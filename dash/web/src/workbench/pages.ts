@@ -8,7 +8,7 @@ import type { DockviewApi } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
 import { extensionOf, isExtensionPanel, registry, rendererOf } from './registry'
-import type { Role } from './panels'
+import type { Role, Scope } from './panels'
 
 export type AreaId = 'home' | 'new' | 'runs' | 'projects' | 'terminals' | 'library' | 'extensions' | 'workspaces' | 'settings'
 
@@ -249,8 +249,9 @@ export function resolve(a: Address): Resolved | null {
       found = tabs.find((t) => t.id === tabId) ?? null
       // Settings' section names a section of the app's settings, shown in its first tab.
       if (!found && page.id === 'settings') found = tabs[0]
-      // An extension's panel that is no tab of its page (a detail, a stream) still has its page.
-      if (!found && page.id !== 'new' && page.id !== 'extensions/panel') return null
+      // An extension's panel that is no tab of its page (a detail, a stream) still has its page; so does
+      // an extension's tab of a project or run page before the extension's list has come.
+      if (!found && page.id !== 'new' && page.id !== 'extensions/panel' && !(SCOPE_OF_PAGE[page.id] && isExtensionTab(tabId))) return null
     }
     return { page, params, tabs, tab: found, key: keyOf(page, params) }
   }
@@ -260,6 +261,8 @@ export function resolve(a: Address): Resolved | null {
 // tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its
 // manifest's order (the panel named too, whatever its role); one that is not installed, the panel named.
 export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[] {
+  const scope = SCOPE_OF_PAGE[page.id]
+  if (scope) return [...page.tabs, ...scopedTabs(scope)]
   if (page.id === 'extensions/panel') {
     const named = `ext.${params.extension}.${params.panel}`
     const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
@@ -268,6 +271,22 @@ export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[]
   }
   return page.tabs
 }
+
+// SCOPE_OF_PAGE is what the pages that show one project or one run are about: an extension's main
+// panel with that scope is a tab of each, after the app's own (contract 8).
+export const SCOPE_OF_PAGE: Record<string, Scope> = { 'projects/project': 'project', 'runs/run': 'run' }
+
+// scopedTabs are the extensions' tabs of a page about scope, in the registry's order. A tab's id in the
+// address is <extension>.<panel>: the app's own tab ids have no dot.
+export function scopedTabs(scope: Scope): PageTab[] {
+  return registry
+    .panels()
+    .filter((p) => isExtensionPanel(p) && p.scope === scope && regionOf(p.role) === 'main')
+    .map((p) => ({ id: isExtensionPanel(p) ? `${p.extension}.${p.panel}` : p.id, title: p.title, panel: p.id, extension: true }))
+}
+
+// isExtensionTab says whether a tab id in an address names an extension's tab.
+export const isExtensionTab = (id: string) => /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(id)
 
 // keyOf is the key a page's arrangement is kept under: the page's id, except an extension's panel page
 // and a workspace, each of which is a page of its own.

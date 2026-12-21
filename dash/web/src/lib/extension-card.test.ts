@@ -94,6 +94,16 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says where its panels show when it names a role or a scope, by their titles', () => {
+    const panels = [
+      { id: 'prs', title: 'Pull requests', page: 'prs.html' },
+      { id: 'detail', title: 'GitHub detail', page: 'detail.html' },
+    ]
+    const now: Asks = { places: { prs: { role: 'main', scope: 'project' }, detail: { role: 'detail' } } }
+    expect(cardLines(now, undefined, [], panels).map((l) => l.text)).toEqual(['Show GitHub detail in the detail pane', 'Show Pull requests as a tab on every project page, given that project'])
+    expect(cardDiff({}, now, undefined, [], panels).every((l) => l.change === 'new')).toBe(true)
+  })
+
   it('writes an argument a shell would split in quotes', () => {
     expect(commandLine({ title: 't', run: ['git', 'log', '--format=%h %s', ''] })).toBe("git log '--format=%h %s' ''")
   })

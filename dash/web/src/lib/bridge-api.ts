@@ -43,6 +43,13 @@ export const METHODS: MethodDef[] = [
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it: {run, task}' },
   {
+    name: 'scope.get',
+    permission: 'runs',
+    answers: 'page',
+    events: ['scope.changed'],
+    about: "What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one",
+  },
+  {
     name: 'runs.events',
     permission: 'runs',
     answers: 'broker',
@@ -119,6 +126,7 @@ export const EVENTS: EventDef[] = [
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
   { name: 'project.changed', permission: 'runs', about: 'The picked project' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
+  { name: 'scope.changed', permission: 'runs', about: 'The project or run a tab with a scope is about, when the page shows another' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },

@@ -1,0 +1,107 @@
+// Extensions' tabs on project and run pages (Z18, contract 8): a main panel with a scope is a tab of
+// every page about that scope, after the app's own; it comes and goes with its extension, and an
+// address that names it before the extensions' list came shows it once the list has.
+import { afterEach, describe, expect, it } from 'vitest'
+import { syncPanels, type Extension } from '@/lib/extensions'
+import { mountWorkbench, type Mounted } from '@/test/workbench'
+import { frameMethods, type FrameEnv } from './extension-methods'
+import { resolve } from './pages'
+import { registry } from './registry'
+import { parse } from './address'
+
+let mounted: Mounted | undefined
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  registry.clear()
+})
+
+const PANEL = { icon: 'pull-request' as const, rail: false, closable: false, needsRun: false, summary: '' }
+const PRS = { ...PANEL, panel: 'prs', title: 'Pull requests', role: 'main' as const, scope: 'project' as const }
+const RUNS = { ...PANEL, panel: 'runs', title: 'CI runs', role: 'main' as const, scope: 'run' as const }
+const DETAIL = { ...PANEL, panel: 'detail', title: 'GitHub detail', role: 'detail' as const }
+
+const github = (state: Extension['state']): Extension => ({
+  key: 'built-in:github',
+  id: 'github',
+  name: 'GitHub',
+  source: 'built-in',
+  trust: 'built-in',
+  state,
+  hash: 'h',
+  problems: [],
+  frame: '/ext/github/k/',
+  manifest: { forge_dash_extension: 1, id: 'github', name: 'GitHub', panels: [{ id: 'prs', title: 'Pull requests', page: 'prs.html', role: 'main', scope: 'project' }] },
+})
+
+const tabsGroup = (m: Mounted) => m.api.getGroup(m.store.tabsGroup ?? '')?.panels.map((p) => p.id) ?? []
+
+describe('an extension’s tabs on project and run pages', () => {
+  it('are the page’s tabs after its own, with an address each', () => {
+    registry.setExtension('github', [PRS, DETAIL])
+    registry.setExtension('ci', [RUNS])
+    const project = resolve(parse('#/projects/shop/github.prs')!)!
+    expect(project.tabs.map((t) => t.id)).toEqual(['runs', 'findings', 'memory', 'worktrees', 'github.prs'])
+    expect(project.tab).toMatchObject({ panel: 'ext.github.prs', extension: true })
+    expect(resolve(parse('#/runs/k1/ci.runs')!)!.tab).toMatchObject({ panel: 'ext.ci.runs' })
+    // An unscoped or detail panel is no tab of them.
+    expect(resolve(parse('#/projects/shop')!)!.tabs.some((t) => t.panel === 'ext.github.detail')).toBe(false)
+  })
+
+  it('come into the page with their extension, behind the tab in front, and go with it', () => {
+    mounted = mountWorkbench({}, [], '#/projects/shop/runs')
+    const m = mounted
+    expect(tabsGroup(m)).not.toContain('ext.github.prs')
+    syncPanels([github('on')])
+    expect(tabsGroup(m)).toContain('ext.github.prs')
+    expect(m.api.getGroup(m.store.tabsGroup ?? '')?.activePanel?.id).toBe('project-runs')
+    // Turned off (or its tab hidden), it leaves the page; the app's own tabs stay as they were.
+    syncPanels([github('off')])
+    expect(tabsGroup(m)).toEqual(['project-runs', 'findings', 'memories', 'worktrees'])
+    syncPanels([])
+  })
+
+  it('show the tab an address named before the extensions’ list came', () => {
+    mounted = mountWorkbench({}, [], '#/projects/shop/github.prs')
+    const m = mounted
+    expect(m.store.resolved?.page.id).toBe('projects/project')
+    expect(m.store.resolved?.tab).toBeNull()
+    registry.setExtension('github', [PRS])
+    expect(m.store.resolved?.tab?.panel).toBe('ext.github.prs')
+    expect(m.api.getGroup(m.store.tabsGroup ?? '')?.activePanel?.id).toBe('ext.github.prs')
+  })
+})
+
+describe('scope.get', () => {
+  const env = (m: Mounted, panel: string, project: FrameEnv['project'] = () => null) =>
+    ({
+      key: 'built-in:x',
+      id: panel === 'runs' ? 'ci' : 'github',
+      panel,
+      extension: () => undefined,
+      data: {} as FrameEnv['data'],
+      store: m.store,
+      prefs: m.prefs,
+      frame: () => null,
+      project,
+      onProject: () => () => {},
+    }) satisfies FrameEnv
+
+  it('gives a run tab the run its page shows, and says when the page shows another', async () => {
+    registry.setExtension('ci', [RUNS])
+    registry.setExtension('github', [PRS, DETAIL])
+    mounted = mountWorkbench({}, [], '#/runs/k1/ci.runs')
+    const m = mounted
+    const sent: unknown[] = []
+    const keep: (() => void)[] = []
+    const call = { signal: new AbortController().signal, emit: (_: string, v: unknown) => sent.push(v), keep: (_: string, undo: () => void) => keep.push(undo) } as never
+    expect(await frameMethods(env(m, 'runs'))['scope.get']({}, call)).toEqual({ scope: 'run', run: 'k1' })
+    m.store.go('#/runs/k2/ci.runs')
+    expect(sent).toEqual([{ scope: 'run', run: 'k2' }])
+    keep.forEach((undo) => undo())
+
+    const shop = { id: 'shop', name: 'shop', root: '/work/shop' }
+    expect(await frameMethods(env(m, 'prs', () => shop))['scope.get']({}, call)).toEqual({ scope: 'project', project: shop })
+    expect(await frameMethods(env(m, 'detail'))['scope.get']({}, call)).toEqual({ scope: null })
+  })
+})
