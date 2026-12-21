@@ -4,6 +4,7 @@
 // through its `forge skills` command, shown first. A machine can hold hundreds of skills, so the list
 // filters by text, by harness and by what needs a look, and moves with the arrow keys. Rescan runs
 // `forge skills scan`. The foot carries the doctor's result in one line.
+import { useAddressPick } from '@/workbench/library-picks'
 import { useCallback, useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -30,6 +31,7 @@ export default function SkillsPanel() {
   const [harness, setHarness] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [picked, setPicked] = useState<string | null>(null)
+  useAddressPick('skill', setPicked)
   const ask = useAsk()
   const now = useNow(60_000) / 1000
   const again = useCallback(() => setVersion((n) => n + 1), [])

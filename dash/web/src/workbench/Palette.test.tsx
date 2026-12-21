@@ -1,6 +1,7 @@
-// The command palette and the keys sheet in the whole page (board 19): Ctrl K opens it, a search finds
-// runs, tasks, places and commands, Enter opens a run on its page, goes to a place or runs a command,
-// Ctrl Enter opens a panel beside, and no key acts while the user types.
+// The command palette and the keys sheet in the whole page (board 19, by destination since Z27): Ctrl K
+// opens it, a search finds places, commands and items, each place with its address; Enter goes there or
+// runs the command, Ctrl Enter opens an area's panel beside or picks a run, and no key acts while the
+// user types.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
@@ -69,10 +70,11 @@ describe('the command palette', () => {
     expect(result).toHaveTextContent('asset-sync · 4 merged')
     expect(result).toHaveTextContent('Needs decision')
     expect(within(dialog).getByText('2 results')).toBeInTheDocument() // the run, and its task by the run's words
+    expect(result).toHaveTextContent('#/runs/k2') // its address
     expect(within(dialog).getAllByRole('group')[0]).toHaveAccessibleName('Runs')
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/runs\/k2\//))
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/runs\/k2\b/))
     expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page')
 
     // the header's field opens it too, and Ctrl K closes it again
@@ -111,7 +113,7 @@ describe('the command palette', () => {
     for (const [, command] of KEYMAP) {
       if (command.kind === 'palette') continue // the palette itself
       if (command.kind === 'view') continue // no view of the user's on the bar yet
-      const name = command.kind === 'area' ? `Go to ${BAR_AREAS[command.index].title}` : words(command)
+      const name = command.kind === 'area' ? BAR_AREAS[command.index].title : words(command)
       const keys = shortcut(command)!
       type(input, name)
       const options = await within(dialog).findAllByRole('option')
@@ -122,35 +124,45 @@ describe('the command palette', () => {
     }
   })
 
-  it('opens a panel beside the active one on Ctrl Enter', async () => {
+  it('opens a panel no page holds here, or beside the active one on Ctrl Enter', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
-    type(input, 'worktrees panel')
-    expect(await within(dialog).findByRole('option', { name: /Open the Worktrees panel/ })).toBeInTheDocument()
+    type(input, 'chats')
+    expect(await within(dialog).findByRole('option', { name: /Open the Chats panel here/ })).toBeInTheDocument()
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', ctrlKey: true })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
-    expect(document.querySelector('[data-slot=panel-tab]')).not.toBeNull()
-    expect([...document.querySelectorAll('[data-slot=panel-tab]')].map((t) => t.textContent)).toContain('Worktrees')
+    expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Chats')
   })
 
-  it('gives one result per name: the Projects area, which opens its panel beside on Ctrl Enter', async () => {
+  it('gives one result a place: the Projects area, with its address, which opens its panel beside on Ctrl Enter', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
     type(input, 'projects')
-    const options = await within(dialog).findAllByRole('option')
-    const projects = options.filter((o) => /(Go to|Open) (the )?Projects\b/.test(o.textContent ?? ''))
-    expect(projects.map((o) => o.textContent)).toEqual([expect.stringContaining('Go to Projects')])
-    expect(projects[0]).toHaveTextContent('Ctrl Enter: the panel beside')
+    const goTo = (await within(dialog).findAllByRole('group')).find((g) => g.getAttribute('aria-labelledby') && within(g).queryByText('Go to'))!
+    const projects = within(goTo)
+      .getAllByRole('option')
+      .filter((o) => /^Projects\b/.test(o.textContent ?? ''))
+    expect(projects).toHaveLength(1)
+    expect(within(dialog).queryByRole('option', { name: /Open the Projects panel/ })).toBeNull() // no pair of a screen and a panel
+    expect(projects[0]).toHaveTextContent('#/projects')
+    fireEvent.click(projects[0], { ctrlKey: true })
+    await waitFor(() => expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Projects'))
   })
 
-  it('opens a panel on the page it belongs to', async () => {
+  it('goes to a library list at its address, and offers the address visited last first', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
-    type(input, 'skills panel')
-    const option = await within(dialog).findByRole('option', { name: /Open the Skills panel/ })
-    expect(option).toHaveTextContent('on Skills')
+    type(input, 'skills')
+    const option = await within(dialog).findByRole('option', { name: /^Skills\b.*#\/library\/skills$/ })
     fireEvent.click(option)
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/skills\//))
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/skills/))
+    act(() => {
+      window.location.hash = '#/runs/all'
+    })
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    const again = (await openPalette()).dialog
+    const first = within(within(again).getAllByRole('group')[0]).getAllByRole('option')[0]
+    expect(first).toHaveTextContent(/^Skills.*#\/library\/skills/)
   })
 
   it('lets no key act while the user types, and shows the keyboard map on ?', async () => {

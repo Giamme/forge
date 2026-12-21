@@ -44,8 +44,9 @@ const ADDRESSES = {
   workspaces: () => '#/workspaces',
   settings: () => '#/settings',
 }
-// The panels that no page holds: the palette opens them, beside (Ctrl Enter).
-const OUTSIDE = ['Projects', 'Chats', 'Filters', 'Settings']
+// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Projects and
+// Settings are areas of their name whose result opens that panel beside; Chats is a panel no page holds.
+const OUTSIDE = ['Projects', 'Chats', 'Settings']
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -476,7 +477,7 @@ try {
       await page.getByRole('button', { name: /^Search or go to/ }).click()
       await page.getByRole('combobox', { name: 'Search or run a command' }).fill(title.toLowerCase())
       await page.waitForTimeout(300)
-      await page.getByRole('option', { name: new RegExp(`(Open the ${title} panel|Go to ${title})`) }).first().click({ modifiers: ['ControlOrMeta'] })
+      await page.getByRole('option', { name: new RegExp(`(Open the ${title} panel|^${title}\\b)`) }).first().click({ modifiers: ['ControlOrMeta'] })
       await page.locator('[data-slot=page-tabs] [role=tab], .dv-tab:visible').filter({ hasText: title }).first().waitFor()
     }
     await page.waitForTimeout(1500)
