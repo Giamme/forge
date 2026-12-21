@@ -149,9 +149,9 @@ export function PageHeader() {
           <DropdownMenuContent align="end" className="w-72">
             <DropdownMenuGroup>
               <DropdownMenuLabel>This page</DropdownMenuLabel>
-              <DropdownMenuItem disabled={!store.canUndoClose()} onClick={() => store.undoClose()}>
+              <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
                 <Icon name="undo" size={14} />
-                Undo the last close
+                <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => store.resetPage()}>
                 <Icon name="refresh" size={14} />

@@ -73,8 +73,17 @@ export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: I
     <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
       {tile && <TileKeys panel={activePanel} />}
       {def?.closable && (
-        <Tip label={tile ? `Take ${name} off this view: it keeps running` : `Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
-          <Button variant="ghost" size="icon-sm" aria-label={tile ? `Take ${name} off this view` : `Close ${name}`} onClick={() => activePanel.api.close()}>
+        <Tip
+          label={locked ? 'This page is locked: unlock it in the page menu to close a panel' : tile ? `Take ${name} off this view: it keeps running` : `Close ${name}`}
+          shortcut={locked ? undefined : shortcut({ kind: 'close' })}
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={tile ? `Take ${name} off this view` : `Close ${name}`}
+            disabled={locked}
+            onClick={() => activePanel.api.close()}
+          >
             <Icon name="close" size={14} />
           </Button>
         </Tip>

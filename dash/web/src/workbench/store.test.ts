@@ -192,7 +192,7 @@ describe('pages and regions (Z2, Z3)', () => {
 })
 
 describe('the placement contract', () => {
-  it('rule 1: navigation never rearranges', async () => {
+  it('rule 1, Navigation never rearranges: going to an address never moves a panel', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
     m.store.openPanelBeside('verification') // the user's own arrangement
@@ -206,7 +206,7 @@ describe('the placement contract', () => {
     expect(shape(m)).toBe(mine)
   })
 
-  it('rule 2: one name, one destination: a panel opens on the page it belongs to', () => {
+  it('rule 2, One name, one destination: a panel opens on the page it belongs to', () => {
     const m = mount()
     m.store.selection.pickRun('k1')
     m.store.openPanel('diff')
@@ -216,7 +216,7 @@ describe('the placement contract', () => {
     expect(m.store.shows('skills')).toBe(true)
   })
 
-  it('rule 2: a panel a tab draws inside it opens that tab, here or on its page', () => {
+  it('rule 2, One name, one destination: a panel a tab draws inside it opens that tab, here or on its page', () => {
     const m = mount()
     m.store.selection.pickRun('k1')
     m.store.openPanel('diff')
@@ -230,7 +230,29 @@ describe('the placement contract', () => {
     expect(m.store.hasPanel('finish-line')).toBe(false)
   })
 
-  it('rule 3: a pick that nothing on screen would show opens the item', () => {
+  it('rule 3, Roles, not sides: a panel opened for the first time lands in its role’s region', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.api.getPanel('change-log')?.api.close()
+    m.api.getPanel('session')?.api.close()
+    m.store.openHere('change-log') // detail
+    expect(where(m.api, 'change-log')).toBe('right')
+    m.store.openHere('session') // stream
+    expect(where(m.api, 'session')).toBe('bottom')
+    m.store.openHere('worktrees') // main
+    expect(where(m.api, 'worktrees')).toBe('grid')
+  })
+
+  it('rule 4, Click selects, Enter or double click opens: a pick stays on the page, opening goes to the address', () => {
+    const m = mount()
+    m.store.go('#/runs/all')
+    m.store.selection.pickRun('k2')
+    expect(hash()).toBe('#/runs/all')
+    m.store.openRun('k2')
+    expect(hash()).toMatch(/^#\/runs\/k2\//)
+  })
+
+  it('rule 4, Click selects, Enter or double click opens: a pick that nothing on screen would show opens the item', () => {
     const m = mount()
     m.store.go('#/home')
     expect(m.store.showsRun()).toBe(false)
@@ -238,7 +260,7 @@ describe('the placement contract', () => {
     expect(m.store.showsRun()).toBe(true)
   })
 
-  it('rule 4: open in place, beside on request', () => {
+  it('rule 5, Open in place, beside on request', () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
     const tabs = m.store.tabsGroup
@@ -249,7 +271,7 @@ describe('the placement contract', () => {
     expect(where(m.api, 'worktrees')).toBe('grid')
   })
 
-  it('rule 5: a closed panel comes back where it was, and Undo brings it back', async () => {
+  it('rule 6, Reopen where it was: a closed panel comes back where it was, and Undo brings it back', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
     const group = m.api.getPanel('change-log')!.group.id
@@ -264,7 +286,7 @@ describe('the placement contract', () => {
     expect(where(m.api, 'change-log')).toBe('right')
   })
 
-  it('rule 6: every view has an address, and an address shows the same view every time', async () => {
+  it('rule 7, Every view has an address: an address shows the same view every time', async () => {
     const m = mount()
     const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/workspaces']
     const seen = new Map<string, string>()
@@ -282,14 +304,14 @@ describe('the placement contract', () => {
     }
   })
 
-  it('rule 7: the page says where the user is', () => {
+  it('rule 8, Context stays on screen: the page says where the user is', () => {
     const m = mount()
     m.store.go('#/runs/k1/changes')
     expect(m.store.pageName()).toBe('the Run page')
     expect(m.store.area()).toBe('runs')
   })
 
-  it('rule 8: the arrangement is the user’s, and undoable: Customized, Reset and Undo', async () => {
+  it('rule 9, The arrangement is the user’s, and undoable: Customized, Reset and Undo', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const add = vi.spyOn(toast, 'add')
     const m = mount()
@@ -310,7 +332,7 @@ describe('the placement contract', () => {
     expect(m.store.isChanged()).toBe(true)
   })
 
-  it('rule 9: an extension has a page of its own: its main panels as tabs, the others in their regions', () => {
+  it('rule 10, Extensions follow the same rules: an extension has a page of its own, its main panels as tabs, the others in their regions', () => {
     const panel = { icon: 'branch' as const, closable: true, needsRun: false, summary: 'A panel.' }
     registry.setExtension('github', [
       { ...panel, panel: 'prs', title: 'Pull requests', role: 'main' },
@@ -330,7 +352,7 @@ describe('the placement contract', () => {
     expect(m.store.hasPanel('ext.github.detail')).toBe(true)
   })
 
-  it('rule 10: an update never moves an arrangement: a kept page comes back as the user left it', async () => {
+  it('updates never move things: a kept page comes back as the user left it', async () => {
     let m = mount()
     m.store.go('#/runs/k1/tasks')
     await settled()

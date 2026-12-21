@@ -58,6 +58,7 @@ import {
   uniqueName,
 } from './saved-layouts'
 import { Selection } from './selection'
+import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, runFilterOf, type BarView } from './bar-views'
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
@@ -140,6 +141,16 @@ export type Place =
   | { at: 'grid'; group: string; index: number; beside?: { panel: string; direction: 'left' | 'right' | 'above' | 'below' }; width?: number; height?: number }
   | { at: 'floating' }
 
+// Step is one change of an arrangement the user can undo: the arrangement before it.
+interface Step {
+  key: string
+  label: string
+  kind: ChangeKind | 'reset' | 'tile'
+  arrangement: SerializedDockview
+  tabs: string | null
+  wasChanged: boolean
+}
+
 interface NavLast {
   address?: string
   areas?: Partial<Record<AreaId, string>>
@@ -174,6 +185,11 @@ export class WorkbenchStore {
   private resizing = false
   private showing = false
   private fill: string | null = null // a workspace just laid out from its template, to keep as it is
+  // One Undo history for arrangement changes, newest last, UNDO_DEPTH deep; the change under way.
+  private steps: Step[] = []
+  private pending: (Omit<Step, 'label' | 'kind'> & { places: Map<string, Place> }) | null = null
+  private stepQueued = false
+  private restoring = false
   private moving = false // the move from today's shell is under way (or done)
   paletteOpen = false
   keysOpen = false
@@ -223,13 +239,20 @@ export class WorkbenchStore {
       api.onWillMutateLayout(() => {
         if (!this.loading) this.before = this.places()
         this.closing = []
+        if (!this.pending && this.recording()) {
+          const arrangement = this.arrangement()
+          if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before }
+        }
       }),
       api.onDidRemovePanel((panel) => {
         if (!this.loading && !this.silent) this.closing.push({ id: panel.id, title: panel.title ?? panel.id, place: this.before.get(panel.id) })
         this.hideEmptyDocks()
         changed()
       }),
-      api.onDidMutateLayout(() => this.closed()),
+      api.onDidMutateLayout(() => {
+        this.closed()
+        this.queueStep()
+      }),
       // A page tab dragged out of the page header: dockview offers its drop zones, and the store moves the
       // panel where it lands.
       api.onUnhandledDragOver((event) => {
@@ -396,6 +419,10 @@ export class WorkbenchStore {
   // syncScopedTabs puts each extension tab of a project or run page among its tabs, behind the one in
   // front, and takes out the ones whose extension is off, gone or hidden from that page.
   private syncScopedTabs(r: Resolved) {
+    this.quietly(() => this.syncScopedTabsNow(r))
+  }
+
+  private syncScopedTabsNow(r: Resolved) {
     const api = this.api
     const scope = SCOPE_OF_PAGE[r.page.id]
     if (!api || !scope) return
@@ -635,7 +662,7 @@ export class WorkbenchStore {
       let restored = false
       for (const [json, version] of sources) {
         const tabs = (json as Record<string, unknown>)[TABS_KEY]
-        const migrated = migrate(json, version)
+        const migrated = migrate(json, version, undefined, undefined, true)
         if (!migrated) continue
         try {
           clearAll(api)
@@ -755,11 +782,83 @@ export class WorkbenchStore {
     this.saveNow()
     this.changed()
     if (before) {
-      toast.add({
-        title: `Reset ${this.pageName()}`,
-        actionProps: { children: 'Undo', onClick: () => this.undoReset(key, before, tabsBefore, wasChanged) },
-      })
+      const step = this.pushStep({ key, label: `Reset ${this.pageName()}`, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged })
+      toast.add({ title: step.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
     }
+  }
+
+  // ---- Undo (Z26)
+
+  // recording: a change of the dock now is the user's, to keep as an Undo step.
+  private recording(): boolean {
+    return !!this.api && !!this.key && !this.loading && !this.showing && !this.silent && !this.restoring && !this.settling && !this.quiet
+  }
+
+  private queueStep() {
+    if (!this.pending || this.stepQueued) return
+    this.stepQueued = true
+    queueMicrotask(() => {
+      this.stepQueued = false
+      this.commitStep()
+    })
+  }
+
+  // commitStep keeps the change just made as a step, once the dock is done with it; a move says so with
+  // Undo in its notice (a close has its own notice).
+  private commitStep() {
+    const p = this.pending
+    this.pending = null
+    if (!p || !this.api || p.key !== this.key || this.loading) return
+    const change = describeChange(p.places, this.places(), (id) => this.api?.getPanel(id)?.title ?? registry.get(id)?.title ?? id)
+    if (!change) return
+    const step = this.pushStep({ key: p.key, label: change.label, kind: change.kind, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
+    if (change.kind === 'move') toast.add({ title: change.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
+    this.changed()
+  }
+
+  // quietly makes a change of the app's own (a tile started again, a run's tasks joining its view, an
+  // extension's tabs): no Undo step.
+  private quietly<T>(change: () => T): T {
+    const was = this.restoring
+    this.restoring = true
+    try {
+      return change()
+    } finally {
+      this.restoring = was
+    }
+  }
+
+  private pushStep(step: Step): Step {
+    this.steps = [...this.steps, step].slice(-UNDO_DEPTH)
+    return step
+  }
+
+  private lastStep(): Step | null {
+    for (let i = this.steps.length - 1; i >= 0; i--) if (this.steps[i].key === this.key) return this.steps[i]
+    return null
+  }
+
+  canUndo(): boolean {
+    return !!this.lastStep()
+  }
+
+  // undoLabel is what Undo would undo on this page: "Moved Changes beside Tasks".
+  undoLabel(): string | null {
+    return this.lastStep()?.label ?? null
+  }
+
+  undo() {
+    const step = this.lastStep()
+    if (step) this.undoTo(step)
+  }
+
+  // undoTo puts the page back as it was before step: that change and the page's later ones are undone.
+  undoTo(step: Step) {
+    const at = this.steps.indexOf(step)
+    if (at < 0 || step.key !== this.key || !this.api) return
+    this.steps = this.steps.filter((s, i) => i < at || s.key !== step.key)
+    this.lastClosed = null
+    this.undoReset(step.key, step.arrangement, step.tabs, step.wasChanged)
   }
 
   private undoReset(key: string, arrangement: SerializedDockview, tabs: string | null, wasChanged: boolean) {
@@ -782,7 +881,7 @@ export class WorkbenchStore {
     if (wasChanged) {
       const list = this.changedPages()
       if (!list.includes(key)) void this.prefs.set(CHANGED, [...list, key])
-    }
+    } else this.clearChanged(key)
     this.saveNow()
     this.changed()
   }
@@ -1217,6 +1316,10 @@ export class WorkbenchStore {
 
   // replaceTile puts a new terminal in a tile's place (Start again), and takes the old tile out.
   replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
+    return this.quietly(() => this.replaceTileNow(panel, info, launch))
+  }
+
+  private replaceTileNow(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
     const api = this.api
     const old = api?.getPanel(panel)
     if (!api || !old) return this.openTile(info, { launch })
@@ -1391,6 +1494,10 @@ export class WorkbenchStore {
   // view yet joins as a tile, taking room while a tile keeps 320 by 160 px, then as a tab; with ended
   // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown.
   syncFollow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
+    this.quietly(() => this.syncFollowNow(viewId, run, tasks))
+  }
+
+  private syncFollowNow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
     const api = this.api
     const view = this.terminalView()
     if (!api || !view || view.id !== viewId || view.follows !== run || this.locked()) return
@@ -1452,14 +1559,20 @@ export class WorkbenchStore {
     const before = this.arrangement()
     const key = this.key
     const wasChanged = this.isChanged(key)
-    tile(api, preset)
+    this.restoring = true // one step for the whole tiling, not one per tile moved
+    try {
+      tile(api, preset)
+    } finally {
+      this.restoring = false
+    }
     this.markChanged(true)
     this.saveNow()
     this.changed()
     if (before) {
+      const step = this.pushStep({ key, label: `Tiled: ${PRESET_BY_ID[preset].label.toLowerCase()}`, kind: 'tile', arrangement: before, tabs: null, wasChanged })
       toast.add({
-        title: `Tiled: ${PRESET_BY_ID[preset].label.toLowerCase()}`,
-        actionProps: { children: 'Undo', onClick: () => this.undoReset(key, before, null, wasChanged) },
+        title: step.label,
+        actionProps: { children: 'Undo', onClick: () => this.undoTo(step) },
       })
     }
   }
@@ -1715,7 +1828,15 @@ export class WorkbenchStore {
     const last = this.lastClosed
     if (!last || last.key !== this.key) return
     this.lastClosed = null
-    for (const id of last.ids) if (!this.hasPanel(id)) this.addHere(id)
+    // The close's own step goes: the panels come back where they were, which is no new change.
+    const step = this.lastStep()
+    if (step?.kind === 'close') this.steps = this.steps.filter((s) => s !== step)
+    this.restoring = true
+    try {
+      for (const id of last.ids) if (!this.hasPanel(id)) this.addHere(id)
+    } finally {
+      this.restoring = false
+    }
     this.changed()
   }
 

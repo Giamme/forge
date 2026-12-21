@@ -184,8 +184,11 @@ Going somewhere never rearranges a page. Each page keeps one arrangement (every 
 one; **One arrangement per project** keeps one per repository): drag a tab, from the page header or a
 group, to split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset
 can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back
-where it was, and closing one offers **Undo**. **Lock this page** (in the page's menu) stops a drag, a
-resize or a float on that page.
+where it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a
+Reset) says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu
+undoes the last 20, newest first; going somewhere is no change. **Lock this page** (in the page's menu)
+stops a drag, a resize, a float or a close on that page. A panel an update took out leaves its place
+with its name and **Remove it**, rather than moving its neighbours.
 
 A **workspace** is a page of your own: any panels, anywhere, kept under a name at its own address
 (`#/workspaces/<id>`), and going somewhere else never changes it. **Save as a workspace** in a page's

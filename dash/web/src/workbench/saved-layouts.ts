@@ -150,6 +150,7 @@ export function migrate(
   from: number,
   renamed: Record<number, Record<string, string>> = RENAMED,
   known: (id: string) => boolean = (id) => registry.known(id),
+  placeholders = false, // a panel this app does not have becomes a gone panel in its place (Z26), not left out
 ): Migrated | null {
   if (!isArrangement(value)) return null
   const arrangement = structuredClone(value)
@@ -160,8 +161,19 @@ export function migrate(
   }
   const skipped: string[] = []
   const panels: SerializedDockview['panels'] = {}
+  const gone = new Map<string, string>() // a panel's name → its gone panel's id
   for (const [id, state] of Object.entries(arrangement.panels)) {
     const name = rename(id)
+    if (placeholders && !known(name) && isObject(state)) {
+      const placeholder = goneId(name)
+      gone.set(name, placeholder)
+      state.id = placeholder
+      state.contentComponent = 'gone'
+      state.title = typeof state.title === 'string' && state.title ? state.title : name
+      state.params = { was: name }
+      panels[placeholder] = state
+      continue
+    }
     if (!known(name) || !isObject(state)) {
       skipped.push(id)
       continue
@@ -175,7 +187,11 @@ export function migrate(
     panels[name] = state
   }
   arrangement.panels = panels
-  const keep = (ids: unknown) => (Array.isArray(ids) ? ids.map((id) => rename(String(id))).filter((id) => id in panels) : [])
+  const named = (id: string) => {
+    const name = rename(id)
+    return gone.get(name) ?? name
+  }
+  const keep = (ids: unknown) => (Array.isArray(ids) ? ids.map((id) => named(String(id))).filter((id) => id in panels) : [])
   // Every group (grid leaves, floating, popout and dock groups) holds `views`; tab groups `panelIds`.
   const visit = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(visit)
@@ -184,7 +200,7 @@ export function migrate(
       node.views = keep(node.views)
       const views = node.views as string[]
       if (typeof node.activeView === 'string') {
-        const active = rename(node.activeView)
+        const active = named(node.activeView)
         if (views.includes(active)) node.activeView = active
         else if (views.length) node.activeView = views[0]
         else delete node.activeView
@@ -198,6 +214,11 @@ export function migrate(
   visit(arrangement.popoutGroups)
   visit(arrangement.edgeGroups)
   return { arrangement, skipped }
+}
+
+// goneId is the id of the gone panel that holds the place of a panel named name.
+export function goneId(name: string): string {
+  return `gone:${name.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 128) || 'panel'}`
 }
 
 // ---- export and import

@@ -124,6 +124,18 @@ export const PANELS = [
     load: () => import('@/panels/task-session-tile'),
   }),
   panel({
+    // Where a panel the app no longer has was (Z26): gone:<its id>, named after it, with a key to remove
+    // it. Updates never move things: the place stays until the user takes it away.
+    id: 'gone',
+    title: 'Gone panel',
+    icon: 'close',
+    role: 'main',
+    closable: true,
+    instances: true,
+    summary: 'A panel this app no longer has: where it was, until you remove it.',
+    load: () => import('@/panels/gone-panel'),
+  }),
+  panel({
     id: 'models',
     title: 'Models',
     icon: 'chipset',
