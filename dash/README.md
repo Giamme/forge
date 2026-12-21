@@ -95,8 +95,8 @@ get it and exits 127.
 ## The workbench
 
 The header holds the layout bank (Home, Run, Terminals, Harnesses), the command field, New run, the
-dock toggles, the layouts menu and the settings. The rail opens and closes any panel in the current
-layout. Panels sit in the centre grid or in the left, right and bottom docks; drag a tab to move it,
+dock toggles, the layouts menu and the settings. The rail shows any panel in the current layout,
+where it is or where it was when it closed; it never closes one. Panels sit in the centre grid or in the left, right and bottom docks; drag a tab to move it,
 split a group or float it. Each layout keeps its own arrangement.
 
 Every docking action has a key. Alt+Shift is the app's own modifier, so the browser keeps Ctrl+1..8,
@@ -105,7 +105,7 @@ Ctrl+W, Ctrl+T and Ctrl+N. On a Mac, Ctrl is Cmd and Alt is Option.
 | Keys | Action |
 |---|---|
 | Alt Shift 1..9 | switch to a layout |
-| Ctrl Alt 1..9, 0 | show or hide a rail panel |
+| Ctrl Alt 1..9, 0 | show a rail panel |
 | Alt Shift L / J / R | show or hide the left, bottom or right dock |
 | Alt Shift ← → ↑ ↓ | focus the next panel that way |
 | Ctrl Alt Shift ← → ↑ ↓ | move the active panel that way |

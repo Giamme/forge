@@ -33,6 +33,7 @@ import {
 import { clock } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 
 type Action = 'fix' | 'dismiss' | 'reopen' | 'to-file'
 
@@ -78,7 +79,7 @@ export default function FindingsPanel() {
   const columns = useMemo(() => findingColumns(checked, toggle), [checked, toggle])
   const table = useDataGrid({ id: 'findings', columns, data: shown, getRowId: rowId, sort: [{ id: 'severity', desc: false }] })
 
-  if (!id) return <Say busy={projects.loading}>{projects.loading ? 'Reading the projects.' : 'Pick a project in Projects: its findings show here.'}</Say>
+  if (!id) return <NoProject busy={projects.loading} />
 
   const statuses = (['all', 'open', 'to-file', 'filed', 'fixed', 'swept', 'dismissed', 'duplicate', 'superseded'] as const).filter(
     (s) => s === 'all' || s === 'open' || (counts[s] ?? 0) > 0,
@@ -91,6 +92,7 @@ export default function FindingsPanel() {
   return (
     <div data-slot="findings" className="flex h-full min-h-0 flex-col">
       <Bar>
+        <ProjectPick projects={projects.value?.projects} />
         <Choices
           label="State"
           value={filter.status}

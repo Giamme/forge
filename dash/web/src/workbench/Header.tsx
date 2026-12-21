@@ -1,5 +1,6 @@
-// The desk header (board 1): brand, the layout bank, the command field, New run, the dock toggles and
-// the Layouts menu, notifications and settings. It wraps below 1180px and holds at 1024px. In the app's
+// The desk header (board 1): brand, the layout bank (and the screen that is on, when it is not one of
+// the bank's), a Changed mark with Reset for a layout the user reshaped, the command field, New run,
+// the dock toggles and the Layouts menu, notifications and settings. It wraps below 1180px and holds at 1024px. In the app's
 // desktop window it is the window's title bar too (lib/desktop.ts): it drags the window, and carries
 // the window's buttons where the system draws none (WindowControls).
 import { Icon, type IconName } from '@/components/icons'
@@ -62,7 +63,11 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
   const store = useWorkbench()
   const [theme, setTheme] = useTheme()
   const status = useAppStatus()
-  const layouts = store.layouts().slice(0, 9) // the bank's keys: the rest are in Layouts and panels
+  const layouts: { id: string; name: string; screen?: true }[] = store.layouts().slice(0, 9) // the bank's keys: the rest are in Layouts and panels
+  // A screen (Settings, Review...) or a layout past the bank's keys is named in the bank while it is on:
+  // the header always says where the user is.
+  if (workbench && !layouts.some((layout) => layout.id === store.layout)) layouts.push({ id: store.layout, name: store.layoutName(store.layout), screen: true })
+  const changed = workbench && store.isChanged()
   const forge = status?.forge
   return (
     <header
@@ -84,14 +89,33 @@ export function Header({ workbench = true }: { workbench?: boolean }) {
               onValueChange={(value) => value[0] && store.switchLayout(value[0])}
             >
               {layouts.map((layout, index) => (
-                <Tip key={layout.id} label={`${layout.name} layout`} shortcut={shortcut({ kind: 'layout', index })}>
-                  <ToggleGroupItem value={layout.id} aria-label={`${layout.name} layout`} className="max-w-[160px]">
+                <Tip
+                  key={layout.id}
+                  label={layout.screen ? `${layout.name}, the screen on now` : `${layout.name} layout`}
+                  shortcut={layout.screen ? undefined : shortcut({ kind: 'layout', index })}
+                >
+                  <ToggleGroupItem
+                    value={layout.id}
+                    aria-label={layout.screen ? `${layout.name} screen` : `${layout.name} layout`}
+                    data-screen={layout.screen}
+                    className="max-w-[160px]"
+                  >
                     {layout.id === store.layout && <Lamp state="route" decorative />}
                     <span className="truncate">{layout.name}</span>
                   </ToggleGroupItem>
                 </Tip>
               ))}
             </ToggleGroup>
+            {changed && (
+              <span data-slot="layout-changed" className="flex items-center gap-1">
+                <span className="label-small text-lamp-amber">Changed</span>
+                <Tip label={`Put ${store.layoutName(store.layout)} back as it ${store.saved.get(store.layout) ? 'was saved' : 'comes'}`}>
+                  <Button variant="ghost" size="sm" onClick={() => store.resetLayout()}>
+                    Reset
+                  </Button>
+                </Tip>
+              </span>
+            )}
           </div>
           <Tip label="Search or run a command" shortcut={shortcut({ kind: 'palette' })}>
             <button

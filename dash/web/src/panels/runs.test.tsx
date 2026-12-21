@@ -68,6 +68,7 @@ describe('Runs', () => {
 
   it('picks a run with a click or the arrows, and opens it with a double click or Enter', async () => {
     const m = await renderPanel(<RunsPanel />)
+    vi.spyOn(m.store, 'showsRun').mockReturnValue(true) // a panel on screen follows the pick (Run)
     const openRun = vi.spyOn(m.store, 'openRun')
     m.send('runs', { runs: RUNS() })
     const list = screen.getByRole('listbox', { name: 'Runs' })
@@ -84,6 +85,22 @@ describe('Runs', () => {
     expect(openRun).toHaveBeenCalledWith('work')
     await userEvent.dblClick(within(list).getByText('Dark mode for the site'))
     expect(openRun).toHaveBeenLastCalledWith('web')
+  })
+
+  it('opens a run on one click where nothing on screen would show the pick (Home)', async () => {
+    const m = await renderPanel(<RunsPanel />)
+    vi.spyOn(m.store, 'showsRun').mockReturnValue(false)
+    const openRun = vi.spyOn(m.store, 'openRun')
+    m.send('runs', { runs: RUNS() })
+    const list = screen.getByRole('listbox', { name: 'Runs' })
+    await userEvent.click(within(list).getByText('Split the billing module'))
+    expect(openRun).toHaveBeenCalledWith('ask')
+    // The arrows still only pick: moving through the list opens nothing.
+    openRun.mockClear()
+    list.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(m.store.selection.get().run).toBe('web')
+    expect(openRun).not.toHaveBeenCalled()
   })
 
   it('opens Every run', async () => {
@@ -210,13 +227,22 @@ describe('Selected run', () => {
 describe('the run gate', () => {
   const Body = () => <p>the body</p>
 
-  it('asks for a run when none is picked', async () => {
+  it('offers the latest runs to pick when none is picked, and shows the one picked', async () => {
     const m = await renderPanel(<PanelFrame def={PANEL_BY_ID.tasks} Body={Body} />)
-    const openPanel = vi.spyOn(m.store, 'openPanel')
     expect(screen.getByText('No run picked')).toBeInTheDocument()
     expect(screen.queryByText('the body')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Open Runs' }))
-    expect(openPanel).toHaveBeenCalledWith('runs')
+    m.send('runs', { runs: [runSummary({ key: 'k1', goal: 'Add the login page' }), runSummary({ key: 'k2', goal: 'Fix the refund retries' })] })
+    const list = await screen.findByRole('list', { name: 'Runs to pick' })
+    await userEvent.click(within(list).getByText('Fix the refund retries'))
+    expect(m.store.selection.get().run).toBe('k2')
+  })
+
+  it('offers New run when there is no run to pick', async () => {
+    const m = await renderPanel(<PanelFrame def={PANEL_BY_ID.tasks} Body={Body} />)
+    const openPlan = vi.spyOn(m.store, 'openPlan')
+    m.send('runs', { runs: [] })
+    await userEvent.click(await screen.findByRole('button', { name: 'New run' }))
+    expect(openPlan).toHaveBeenCalledWith(null)
   })
 
   it('says when the picked run is gone, and shows the body while it is there', async () => {
@@ -224,8 +250,9 @@ describe('the run gate', () => {
     expect(screen.getByText('the body')).toBeInTheDocument()
     m.event('run:k1', { seq: 1, at: Date.now(), error: 'not found' })
     await waitFor(() => expect(screen.getByText('This run is gone')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Open Runs' }))
-    expect(m.store.selection.get().run).toBeNull()
+    m.send('runs', { runs: [runSummary({ key: 'k2', goal: 'Fix the refund retries' })] })
+    await userEvent.click(await screen.findByText('Fix the refund retries'))
+    expect(m.store.selection.get().run).toBe('k2')
   })
 
   it('keeps a panel that fails to itself', async () => {

@@ -16,10 +16,11 @@ export interface RunRowProps {
   now: number
   onPick: (key: string) => void
   onOpen: (key: string) => void
+  onClick?: (key: string) => void // a click; onPick when left out
 }
 
 // RunRow is one run in a list: its lamp and title, then its strip, repository, tag and age.
-export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen }: RunRowProps) {
+export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen, onClick }: RunRowProps) {
   const state = runState(run)
   const look = RUN_STATES[state]
   const tag = runTag(run)
@@ -29,7 +30,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
       role="option"
       aria-selected={selected}
       data-run={run.key}
-      onClick={() => onPick(run.key)}
+      onClick={() => (onClick ?? onPick)(run.key)}
       onDoubleClick={() => onOpen(run.key)}
       className={cn(
         'flex cursor-default flex-col gap-1.5 border-b border-rule px-3 py-2.5',
@@ -58,7 +59,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
 })
 
 // RunListbox is a list of runs a person moves through with the arrow keys: the picked run is its
-// selected option, Enter opens it.
+// selected option, Enter opens it. A click picks a run, or does onClick when given.
 export function RunListbox({
   label,
   runs,
@@ -66,6 +67,7 @@ export function RunListbox({
   now,
   onPick,
   onOpen,
+  onClick,
 }: {
   label: string
   runs: RunSummary[]
@@ -73,6 +75,7 @@ export function RunListbox({
   now: number
   onPick: (key: string) => void
   onOpen: (key: string) => void
+  onClick?: (key: string) => void
 }) {
   const keys = useRunKeys(runs, picked, onPick, onOpen)
   return (
@@ -85,7 +88,7 @@ export function RunListbox({
       className="m-0 list-none p-0 outline-offset-[-2px]"
     >
       {runs.map((run) => (
-        <RunRow key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} now={now} onPick={onPick} onOpen={onOpen} />
+        <RunRow key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} now={now} onPick={onPick} onOpen={onOpen} onClick={onClick} />
       ))}
     </ul>
   )
