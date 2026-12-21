@@ -16,6 +16,7 @@ import { useRuns } from '@/lib/live'
 import { useModels, useSharedScan } from '@/lib/model-scan'
 import { usePrefsStore } from '@/lib/prefs'
 import { SETUP_DONE_KEY, useProfileUse, useSetup, type Setup } from '@/lib/setup'
+import { TOUR_DUE } from './tour'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { HarnessLamp } from '@/panels/harness-parts'
@@ -32,7 +33,11 @@ export function SetupPage() {
   const report = useHarnesses() // followed through every step: Back shows it at once
   const prefs = usePrefsStore()
   const commands = useCommands()
-  const finish = () => void prefs.set(SETUP_DONE_KEY, true)
+  const finish = () => {
+    // The shell's tour follows the setup, once (Z29).
+    void prefs.set(TOUR_DUE, true)
+    void prefs.set(SETUP_DONE_KEY, true)
+  }
   // seeHarness ends the setup on Library's Harnesses page: the harness picked in its detail pane, or the
   // Marketplace in front.
   const seeHarness = (id?: string) => {

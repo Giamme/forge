@@ -33,6 +33,7 @@ import { Bell } from '@/workbench/Bell'
 import { PageHeader } from '@/workbench/PageHeader'
 import { narrowWindow, useNarrow } from '@/workbench/narrow'
 import { Sidebar } from '@/workbench/Sidebar'
+import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Plate } from '@/components/forge/plate'
 import { heldByDialog, match } from '@/workbench/keys'
@@ -207,6 +208,7 @@ function LoadedDesk() {
       <Palette />
       <KeysSheet />
       <WhatMoved />
+      {blocker ? null : <Tour />}
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
       <ExtensionPrompts />

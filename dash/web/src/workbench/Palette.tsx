@@ -29,10 +29,11 @@ import { isExtensionPanel, registry, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
 import { format } from './address'
 import { runExtensionCommand } from './extension-commands'
-import { destinations, type OwnView } from './palette-destinations'
+import { destinations } from './palette-destinations'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
 import { AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
 import { recentAddresses, track } from './recent'
+import { tour } from './tour'
 import type { WorkbenchStore } from './store'
 
 const MOST_RUNS = 300 // runs searched, newest first
@@ -152,12 +153,6 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
 
 // ---- the results
 
-// ownViews are the views the user pinned to the bar (Z25), once the store has them.
-function ownViews(store: WorkbenchStore): OwnView[] {
-  const read = (store as unknown as { barViews?: () => OwnView[] }).barViews
-  return typeof read === 'function' ? read.call(store) : []
-}
-
 function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const panels = usePanels()
   const [picked, selection] = useSelection()
@@ -213,7 +208,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       extensions: (extensions?.extensions ?? [])
         .filter((e) => e.state === 'on' && e.id)
         .map((e) => ({ id: e.id, name: e.name, manage: manageAddress(e), panels: extensionPanels.get(e.id) ?? [] })),
-      ownViews: ownViews(store),
+      ownViews: store.barViews(),
       recent: recentAddresses.all(),
       current: format(store.address()),
       skills: (catalogue.value?.skills ?? []).map((skill) => ({ id: skill.id ?? skill.name, name: skill.name, about: skill.description })),
@@ -315,16 +310,18 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       act: () => store.run(command),
     })
   }
-  if (store.canUndoClose()) {
-    items.push({
-      id: 'command:undo-close',
-      group: 'Do',
-      title: 'Reopen the panel just closed',
-      words: 'undo close',
-      icon: 'refresh',
-      act: () => store.undoClose(),
-    })
+  // Undo the last change to this page's arrangement (Z26): a move, a split, a close, a Reset...
+  const undoLabel = store.canUndo() ? store.undoLabel() : null
+  if (undoLabel) {
+    items.push({ id: 'command:undo', group: 'Do', title: `Undo: ${undoLabel}`, words: 'undo arrangement move close reopen', icon: 'undo', act: () => store.undo() })
+  } else if (store.canUndoClose()) {
+    items.push({ id: 'command:undo-close', group: 'Do', title: 'Reopen the panel just closed', words: 'undo close', icon: 'refresh', act: () => store.undoClose() })
   }
+  // The shell's tour (Z29), and the sheet of what moved from the earlier app's rail and layouts.
+  items.push(
+    { id: 'command:tour', group: 'Do', title: 'Take the tour', words: 'help tour bar sidebar header drag first launch', icon: 'flag', act: () => tour.start() },
+    { id: 'command:moved', group: 'Do', title: 'Show what moved', words: 'help rail layouts where moved new shell', icon: 'map', act: () => store.setMoved(true) },
+  )
   items.push(
     {
       id: 'command:bar-labels',

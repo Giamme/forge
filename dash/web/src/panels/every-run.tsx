@@ -6,7 +6,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { filtering, matches } from '@/lib/runfilter'
@@ -78,10 +78,7 @@ export default function EveryRunPanel() {
             Reading forge's runs.
           </p>
         ) : !all?.length ? (
-          <Empty>
-            <EmptyTitle>No runs yet</EmptyTitle>
-            <EmptyDescription>Runs forge starts, here or from your agent, show up here.</EmptyDescription>
-          </Empty>
+          <AreaEmpty area="runs" />
         ) : (
           <div
             role="listbox"
