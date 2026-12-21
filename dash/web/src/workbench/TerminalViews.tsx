@@ -1,7 +1,7 @@
 // The Terminals page's row under the page header (Z21): its views as tabs, "Scratch", "Deploys", each
 // an address of its own (#/terminals/<view>); New view; the view's menu (Rename, Duplicate, Delete);
 // and the six tilings, each a change with Undo.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import {
@@ -14,11 +14,23 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
+import { working } from '@/lib/forge'
+import { useRun, useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { runTitle } from '@/lib/runview'
+import { atWork } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PAGE_BY_ID, pageAddress } from './pages'
@@ -96,6 +108,7 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
           </DropdownMenu>
         )}
       </div>
+      {current?.follows && <FollowSync store={store} view={current} />}
       <span className="flex flex-none items-center gap-1.5 py-1">
         <span className="label-small text-muted-foreground" id="tile-layout-label">
           Tiles
@@ -109,6 +122,7 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
             </Tip>
           ))}
         </span>
+        <FollowMenu store={store} />
       </span>
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
@@ -190,5 +204,60 @@ function DeleteView({ store, view, onDone }: { store: WorkbenchStore; view: Term
         </Button>
       </AlertDialogFooter>
     </>
+  )
+}
+
+// FollowMenu is "Follow a run": the runs at work first, then the latest; a pick shows the view that
+// follows that run, made when there is none.
+function FollowMenu({ store }: { store: WorkbenchStore }) {
+  const runs = useRuns()
+  const list = useMemo(() => {
+    const all = runs.value?.runs ?? []
+    const busy = all.filter((r) => working(r))
+    const rest = all.filter((r) => !working(r)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+    return [...busy, ...rest].slice(0, 12)
+  }, [runs.value])
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        Follow a run
+        <Icon name="chev-d" size={12} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>A view whose tiles are the run's tasks at work</DropdownMenuLabel>
+          {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs…' : 'forge lists no run.'}</DropdownMenuItem>}
+          {list.map((run) => (
+            <DropdownMenuItem key={run.key} onClick={() => store.followRun(run.key, runTitle(run))}>
+              <span className="min-w-0 flex-1 truncate">{runTitle(run)}</span>
+              {working(run) && <DropdownMenuShortcut>at work</DropdownMenuShortcut>}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// FollowSync keeps the view up with the run it follows, and has the switch that hides ended tasks.
+function FollowSync({ store, view }: { store: WorkbenchStore; view: TerminalViewDef }) {
+  const run = view.follows!
+  const live = useRun(run)
+  const tasks = useMemo(() => (live.value?.tasks ?? []).map((t) => ({ id: t.id, atWork: atWork(t) })), [live.value])
+  const shape = tasks.map((t) => `${t.id}:${t.atWork ? 1 : 0}`).join(' ')
+  useEffect(() => {
+    if (live.value) store.syncFollow(view.id, run, tasks)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tasks' states, not the list's identity
+  }, [store, view.id, run, shape, view.hideEnded, !!live.value])
+  const ended = tasks.filter((t) => !t.atWork).map((t) => t.id)
+  return (
+    <span className="flex flex-none items-center gap-1.5 py-1">
+      <span className="mono-meta text-muted-foreground">{live.value ? `${tasks.filter((t) => t.atWork).length} at work` : live.error ? 'run not found' : 'reading the run'}</span>
+      <Tip label={view.hideEnded ? 'Show the tasks no longer at work' : 'Hide the tasks no longer at work'}>
+        <Button variant="ghost" size="sm" aria-pressed={!!view.hideEnded} onClick={() => store.setHideEnded(view.id, !view.hideEnded, ended)}>
+          Hide ended
+        </Button>
+      </Tip>
+    </span>
   )
 }

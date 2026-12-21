@@ -42,6 +42,7 @@ describe('the panel registry', () => {
       'projects',
       'terminals',
       'terminal',
+      'task-session',
       'models',
       'harnesses',
       'skills',

@@ -90,6 +90,11 @@ export function sessionSteps(task: Task): Execution[] {
     .sort((a, b) => (b.attempt ?? 0) - (a.attempt ?? 0) || (b.started ?? 0) - (a.started ?? 0))
 }
 
+// atWork says whether a task is at work now: running, or a step of it running.
+export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
+  return task.status === 'RUNNING' || task.executions.some((step) => step.state === 'running')
+}
+
 // currentStep is the step shown until the user picks another: the one at work now, else the newest.
 export function currentStep(task: Task, steps: Execution[]): Execution | undefined {
   return steps.find((step) => step.id === task.now?.execution) ?? steps.find((step) => step.state === 'running') ?? steps[0]

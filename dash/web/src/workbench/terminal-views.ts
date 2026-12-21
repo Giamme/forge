@@ -11,6 +11,8 @@ export interface TerminalViewDef {
   id: string // in the address: #/terminals/<id>
   name: string
   follows?: string // a run's key: its tasks at work join the view as tiles (Z22)
+  seen?: string[] // the run's tasks that joined the view once: a tile closed by the user stays closed
+  hideEnded?: boolean // the tiles of tasks no longer at work are hidden
 }
 
 export const DEFAULT_VIEWS: readonly TerminalViewDef[] = [{ id: TERMINALS_VIEW, name: 'Scratch' }]
@@ -21,7 +23,15 @@ export const MAX_VIEW_NAME = 40
 function isView(value: unknown): value is TerminalViewDef {
   if (!value || typeof value !== 'object') return false
   const v = value as Record<string, unknown>
-  return typeof v.id === 'string' && VIEW_ID.test(v.id) && typeof v.name === 'string' && !!v.name.trim() && (v.follows === undefined || typeof v.follows === 'string')
+  return (
+    typeof v.id === 'string' &&
+    VIEW_ID.test(v.id) &&
+    typeof v.name === 'string' &&
+    !!v.name.trim() &&
+    (v.follows === undefined || typeof v.follows === 'string') &&
+    (v.seen === undefined || (Array.isArray(v.seen) && v.seen.every((task) => typeof task === 'string'))) &&
+    (v.hideEnded === undefined || typeof v.hideEnded === 'boolean')
+  )
 }
 
 // viewsOf is the views a setting keeps: the default one when it keeps none (or none that reads).

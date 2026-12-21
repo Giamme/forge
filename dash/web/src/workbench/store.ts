@@ -57,8 +57,20 @@ import {
 import { Selection } from './selection'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, takesFocus } from './panel-focus'
-import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
-import { copyName, gridPanels, PRESET_BY_ID, tile, viewId, viewsOf, VIEWS_KEY, type PresetId, type TerminalViewDef } from './terminal-views'
+import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
+import {
+  copyName,
+  gridPanels,
+  MAX_VIEW_NAME,
+  PRESET_BY_ID,
+  tile,
+  viewId,
+  viewNameProblem,
+  viewsOf,
+  VIEWS_KEY,
+  type PresetId,
+  type TerminalViewDef,
+} from './terminal-views'
 
 // working is the setting that keeps a page's arrangement as the user left it. A setting's name takes only
 // a-z, digits, dot, dash and underscore, 64 at most (internal/prefs): a page key's other signs become dots,
@@ -1187,6 +1199,77 @@ export class WorkbenchStore {
     void this.prefs.set(working(key), undefined)
     this.clearChanged(key)
     this.forgetPlaces(key)
+  }
+
+  // ---- following a run (Z22)
+
+  // followRun shows the view that follows a run: the one there is, else a new one named after it.
+  followRun(run: string, name: string) {
+    const views = this.terminalViews()
+    const found = views.find((view) => view.follows === run)
+    if (found) return this.go(pageAddress(PAGE_BY_ID.terminals, { view: found.id }))
+    const base = name.trim().slice(0, MAX_VIEW_NAME) || run
+    let clean = base
+    for (let n = 2; viewNameProblem(clean, views); n++) clean = `${base.slice(0, MAX_VIEW_NAME - String(n).length - 1)} ${n}`
+    this.addTerminalView(clean, { follows: run })
+  }
+
+  // syncFollow keeps a view that follows a run up with it: each task at work that has not joined the
+  // view yet joins as a tile, taking room while a tile keeps 320 by 160 px, then as a tab; with ended
+  // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown.
+  syncFollow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
+    const api = this.api
+    const view = this.terminalView()
+    if (!api || !view || view.id !== viewId || view.follows !== run || this.locked()) return
+    const seen = new Set(view.seen ?? [])
+    const joined: string[] = []
+    for (const task of tasks) {
+      if (!task.atWork || seen.has(task.id)) continue
+      this.openTaskTile(run, task.id)
+      joined.push(task.id)
+    }
+    const ended = new Set(tasks.filter((t) => !t.atWork).map((t) => t.id))
+    for (const panel of [...api.panels]) {
+      const shown = taskOf(panel.id)
+      if (view.hideEnded && shown && shown.run === run && ended.has(shown.task)) this.removeQuietly(panel.id)
+    }
+    if (!view.hideEnded) {
+      for (const task of view.seen ?? []) if (ended.has(task) && this.hiddenEnded.has(`${view.id}/${task}`)) this.openTaskTile(run, task)
+    }
+    if (joined.length) this.setViews(this.terminalViews().map((v) => (v.id === view.id ? { ...v, seen: [...(v.seen ?? []), ...joined] } : v)))
+  }
+
+  // The ended tasks' tiles the switch hid, by view: shown again when the switch goes off.
+  private hiddenEnded = new Set<string>()
+
+  // setHideEnded hides the tiles of a followed run's tasks no longer at work, or shows them again.
+  setHideEnded(viewId: string, on: boolean, ended: string[] = []) {
+    const api = this.api
+    if (on && api) {
+      for (const task of ended) {
+        const view = this.terminalViews().find((v) => v.id === viewId)
+        if (view?.follows && api.getPanel(taskTileId(view.follows, task))) this.hiddenEnded.add(`${viewId}/${task}`)
+      }
+    }
+    this.setViews(this.terminalViews().map((v) => (v.id === viewId ? { ...v, hideEnded: on } : v)))
+  }
+
+  // openTaskTile tiles a task's session beside the largest tile, or as its tab once a half would be
+  // too small.
+  private openTaskTile(run: string, task: string) {
+    const api = this.api
+    if (!api) return
+    const id = taskTileId(run, task)
+    this.hiddenEnded.delete(`${this.terminalView()?.id}/${task}`)
+    if (api.getPanel(id)) return
+    const largest = this.gridGroups().reduce<DockviewGroupPanel | undefined>((best, g) => (!best || g.width * g.height > best.width * best.height ? g : best), undefined)
+    const beside = largest?.activePanel
+    const options: InstanceOptions = { title: task, params: { run, task } }
+    if (beside) {
+      options.beside = beside.id
+      options.direction = splitOf({ width: largest.width, height: largest.height })
+    }
+    this.openInstance(TASK_KIND, `${run}.${task}`, options)
   }
 
   // tileAs lays the view's tiles out as a preset, with Undo.

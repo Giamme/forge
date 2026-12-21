@@ -52,7 +52,7 @@ export function extensionOf(id: string): { extension: string; panel: string } | 
 
 // A panel instance's id is <kind>:<key> (Z19): terminal:<id> for a terminal tile, and milestone W's
 // extension instances ext.<extension>.<panel>:<key>. The key is plain: letters, digits, . _ -.
-const INSTANCE_ID = /^(.+):([A-Za-z0-9._-]{1,64})$/
+const INSTANCE_ID = /^(.+):([A-Za-z0-9._-]{1,128})$/
 
 // instanceOf is the kind and key an instance's id names, or null for a panel that is no instance.
 export function instanceOf(id: string): { kind: string; key: string } | null {

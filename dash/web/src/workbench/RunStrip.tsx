@@ -1,7 +1,9 @@
 // The run page's strip (Z12, the Run board): the run's name, project, branch and state, and the stage
 // strip Goal, Plan, Approval, Work, Review, Shipped. Under the page's tabs, so it stays on screen
-// whichever tab shows.
+// whichever tab shows. Follow in Terminals shows the Terminals view that follows the run (Z22).
 import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
+import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
@@ -10,8 +12,10 @@ import { STAGE_TITLES, STAGES, stageOf } from '@/lib/stage'
 import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useCommands } from './context'
 
 export function RunStrip({ runKey }: { runKey: string }) {
+  const commands = useCommands()
   const runs = useRuns()
   const live = useRun(runKey)
   const now = useNow(30_000)
@@ -41,6 +45,12 @@ export function RunStrip({ runKey }: { runKey: string }) {
         <span data-glass="" className="rounded-small px-2 font-mono text-[12px]">
           {runAge(summary, working(summary), now)}
         </span>
+        <Tip label="A Terminals view whose tiles are this run's tasks at work">
+          <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
+            <Icon name="term" size={14} />
+            Follow in Terminals
+          </Button>
+        </Tip>
       </div>
       <div className="flex flex-wrap gap-x-3.5 gap-y-1 mono-meta text-muted-foreground">
         <span>{repoName(repoOf(summary))}</span>

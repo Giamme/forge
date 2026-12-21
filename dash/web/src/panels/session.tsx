@@ -55,7 +55,7 @@ export default function SessionPanel() {
   return <TaskSession key={`${run.key}:${task.id}`} run={run} task={task} />
 }
 
-function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
+export function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
   const steps = useMemo(() => sessionSteps(task), [task])
   // The step the user picked; until then the one at work now, which moves on with the task.
   const [chosen, setChosen] = useState<string | null>(null)

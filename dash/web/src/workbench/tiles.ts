@@ -42,6 +42,21 @@ export function terminalOf(panel: string): string | null {
 
 export const isTile = (panel: string) => terminalOf(panel) !== null
 
+// A task's session as a tile (Z22): task-session:<run>.<task>. A run's key has no dot.
+export const TASK_KIND = 'task-session'
+
+export function taskTileId(run: string, task: string): string {
+  return instanceId(TASK_KIND, `${run}.${task}`)
+}
+
+// taskOf is the run and task a task tile shows, or null for a panel that is no task tile.
+export function taskOf(panel: string): { run: string; task: string } | null {
+  const instance = instanceOf(panel)
+  if (instance?.kind !== TASK_KIND) return null
+  const dot = instance.key.indexOf('.')
+  return dot > 0 && dot < instance.key.length - 1 ? { run: instance.key.slice(0, dot), task: instance.key.slice(dot + 1) } : null
+}
+
 // TerminalLaunch is enough to start a tile's terminal again (after it ended, or the app restarted): a
 // harness with its model, or a command (none: the user's shell), in a folder. A tile keeps it in its
 // parameters, so its view keeps it.

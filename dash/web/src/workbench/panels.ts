@@ -113,6 +113,17 @@ export const PANELS = [
     load: () => import('@/panels/terminal-tile'),
   }),
   panel({
+    // A task's session as a tile of a view that follows a run (Z22): task-session:<run>.<task>.
+    id: 'task-session',
+    title: 'Task session',
+    icon: 'term',
+    role: 'main',
+    closable: true,
+    instances: true,
+    summary: "One task's session, as a tile of a view that follows its run.",
+    load: () => import('@/panels/task-session-tile'),
+  }),
+  panel({
     id: 'models',
     title: 'Models',
     icon: 'chipset',
