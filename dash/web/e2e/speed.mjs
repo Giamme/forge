@@ -192,6 +192,50 @@ try {
   })
   console.log('\n| Page | First visit, shown | Shown | Settled | Long tasks |\n|---|---:|---:|---:|---:|')
   for (const r of rows) console.log(`| \`${r.address}\` | ${ms(r.first)} | ${ms(r.shown)} | ${ms(r.settled)} | ${ms(r.busy)} |`)
+  // A change the user makes to the arrangement (Ctrl Alt Shift and an arrow moves the panel in front),
+  // on the run page with its detail pane and drawer open: each one also keeps an Undo step, a copy of
+  // the arrangement taken before it.
+  if (run) {
+    await visit(`#/runs/${run}/tasks`)
+    for (const name of ['Show the detail pane', 'Show the drawer']) {
+      const toggle = page.getByRole('button', { name, exact: true })
+      if ((await toggle.count()) && (await toggle.first().getAttribute('aria-pressed')) === 'false') await toggle.first().click()
+    }
+    await page.waitForTimeout(800)
+    const panels = await page.evaluate(() => document.querySelectorAll('.dv-tab, [data-slot=page-tabs] [role=tab]').length)
+    const moves = []
+    // The panel in front of the page's tabs is the one that moves, right and back, and stays in front.
+    await page.locator('[data-slot=page-tabs] [role=tab][aria-selected=true]').first().click()
+    for (let i = 0; i < 2 * ROUNDS + 2; i++) {
+      moves.push(
+        await page.evaluate(
+          ([key, quiet]) =>
+            new Promise((resolve) => {
+              const t0 = performance.now()
+              let last = t0
+              let busy = 0
+              const tasks = new PerformanceObserver((list) => list.getEntries().forEach((e) => (busy += e.duration)))
+              tasks.observe({ type: 'longtask' })
+              const watch = new MutationObserver(() => (last = performance.now()))
+              watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+              const init = { code: key, key, ctrlKey: true, altKey: true, shiftKey: true, bubbles: true }
+              ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', init))
+              const check = () => {
+                if (performance.now() - last < quiet && performance.now() - t0 < 5000) return setTimeout(check, 50)
+                watch.disconnect()
+                tasks.disconnect()
+                resolve({ settled: last - t0, busy, groups: document.querySelectorAll('.dv-groupview').length })
+              }
+              setTimeout(check, 50)
+            }),
+          [i % 2 ? 'ArrowLeft' : 'ArrowRight', QUIET],
+        ),
+      )
+    }
+    const rest = moves.slice(2)
+    if (new Set(moves.map((m) => m.groups)).size < 2) console.error('  The panel did not move: the keys found no panel in front.')
+    console.log(`\nMoving a panel on the run page (${panels} tabs shown): settled ${ms(median(rest.map((m) => m.settled)))} ms, long tasks ${ms(median(rest.map((m) => m.busy)))} ms (medians of ${rest.length}).`)
+  }
   const all = median(rows.map((r) => r.shown))
   console.log(`\nMedian of the pages' shown times: ${ms(all)} ms (budget ${BUDGET} ms${CPU > 1 ? `, CPU ${CPU}x slower` : ''}).`)
   const over = rows.filter((r) => r.shown === null || r.shown > BUDGET)
