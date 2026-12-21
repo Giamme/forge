@@ -15,15 +15,12 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
-import { askQuit } from '@/lib/quit'
 import { runTag, runTitle } from '@/lib/runview'
-import { SECTIONS } from '@/lib/settings'
-import { SETUP_DONE_KEY } from '@/lib/setup'
+import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState } from '@/lib/status'
 import type { TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { format } from './address'
-import { ForgeAbout } from './AppMenu'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
@@ -544,34 +541,35 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
 }
 
 function SettingsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
-  const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
   const r = store.resolved
   const section = r?.page.id === 'settings' ? (r.params.section ?? 'app') : undefined
   const page = PAGE_BY_ID.settings
-  const other = page.tabs.slice(1).filter((t) => matches(filter, t.title))
+  // A section shows when its title or one of its settings has the filter's words; the setting found
+  // is named beside it.
+  const found = (title: string, words: readonly string[]): { meta?: string } | null => {
+    if (matches(filter, title)) return {}
+    const setting = settingMatch(filter, words)
+    return setting ? { meta: setting } : null
+  }
+  const app = SECTIONS.map((s) => ({ s, hit: found(s.title, s.words) })).filter((x) => x.hit)
+  const other = page.tabs.slice(1).map((t) => ({ t, hit: found(t.title, SETTING_WORDS[t.id] ?? []) })).filter((x) => x.hit)
+  if (!app.length && !other.length) return <Say>No setting is named so.</Say>
   return (
     <>
-      <SideGroup id="settings.app" title="The app">
-        {SECTIONS.filter((s) => matches(filter, s.title)).map((s) => (
-          <SideRow key={s.id} href={`#/settings/${s.id}`} label={s.title} current={section === s.id || (section === 'app' && s.id === 'appearance')} />
-        ))}
-      </SideGroup>
-      <SideGroup id="settings.more" title="forge and storage">
-        {other.map((t) => (
-          <SideRow key={t.id} href={`#/settings/${t.id}`} label={t.title} current={section === t.id} />
-        ))}
-      </SideGroup>
-      <section aria-label="This app" className="mt-3 flex flex-col gap-2 border-t border-rule px-3 pt-2.5">
-        <ForgeAbout />
-        <span className="flex flex-wrap gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
-            The first-launch setup
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => askQuit()}>
-            Quit the app…
-          </Button>
-        </span>
-      </section>
+      {app.length > 0 && (
+        <SideGroup id="settings.app" title="The app">
+          {app.map(({ s, hit }) => (
+            <SideRow key={s.id} href={`#/settings/${s.id}`} label={s.title} meta={hit?.meta} current={section === s.id || (section === 'app' && s.id === 'appearance')} />
+          ))}
+        </SideGroup>
+      )}
+      {other.length > 0 && (
+        <SideGroup id="settings.more" title="forge and storage">
+          {other.map(({ t, hit }) => (
+            <SideRow key={t.id} href={`#/settings/${t.id}`} label={t.title} meta={hit?.meta} current={section === t.id} />
+          ))}
+        </SideGroup>
+      )}
     </>
   )
 }

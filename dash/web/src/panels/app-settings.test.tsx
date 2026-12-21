@@ -92,7 +92,7 @@ describe('the app settings', () => {
     ]) {
       expect(screen.getByText(key)).toBeInTheDocument()
     }
-    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Layouts', 'Keyboard']) {
+    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Layouts', 'Keyboard', 'About']) {
       expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
     }
   })
@@ -128,6 +128,16 @@ describe('the app settings', () => {
     expect(permissions.getByText(/started with --read-only/)).toBeInTheDocument()
     // Read only, an update cannot be set to install by itself.
     expect(within(screen.getByRole('region', { name: 'Harness updates' })).getByRole('button', { name: 'When no session uses the harness' })).toBeDisabled()
+  })
+
+  it('says which forge it found, and offers the first-launch setup again and Quit', async () => {
+    const h = await renderSettings({ 'setup.done': true }, { forge: { state: 'found', version: '0.24', min_version: '0.24', root: '/opt/forge' } })
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    expect(about.getByText('forge 0.24')).toBeInTheDocument()
+    expect(about.getByText('/opt/forge')).toBeInTheDocument()
+    fireEvent.click(about.getByRole('button', { name: 'The first-launch setup' }))
+    await waitFor(() => expect(h.saved.get('setup.done')).toBe(false))
+    expect(about.getByRole('button', { name: 'Quit the app…' })).toBeInTheDocument()
   })
 
   it('picks the shell from the ones found, the own one first', async () => {

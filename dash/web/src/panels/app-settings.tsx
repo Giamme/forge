@@ -2,12 +2,14 @@
 // the key it has in the settings file, which the panel's first line names. The Settings nav brings a
 // section into view (showSection). forge's own configuration is the forge configuration panel's.
 import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { CHECKS_KEY, isChecks, isUpdates, UPDATES_KEY, useHarnesses } from '@/lib/harnesses'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref } from '@/lib/prefs'
+import { askQuit } from '@/lib/quit'
 import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, wantedSection, type SectionId } from '@/lib/settings'
 import {
   DEFAULT_FONT_SIZE,
@@ -23,9 +25,11 @@ import {
   SHELL_KEY,
   type Shell,
 } from '@/lib/terminals'
+import { SETUP_DONE_KEY } from '@/lib/setup'
 import { ago, useNow } from '@/lib/time'
 import { ThemeSettings } from './theme-settings'
 import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
+import { ForgeAbout } from '@/workbench/AppMenu'
 import { SystemNotifications } from '@/workbench/Bell'
 import { useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
@@ -62,6 +66,7 @@ export default function AppSettingsPanel() {
       <Notifications />
       <Layouts />
       <Keyboard />
+      <About />
     </div>
   )
 }
@@ -361,6 +366,24 @@ function Keyboard() {
     <Section id="keyboard">
       <Note>The keys are the same on every page; ? shows them anywhere.</Note>
       <KeyboardMap />
+    </Section>
+  )
+}
+
+// About: forge, where it was found, the first-launch setup again, and Quit.
+function About() {
+  const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
+  return (
+    <Section id="about">
+      <ForgeAbout />
+      <span className="flex flex-wrap gap-1.5">
+        <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
+          The first-launch setup
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => askQuit()}>
+          Quit the app…
+        </Button>
+      </span>
     </Section>
   )
 }

@@ -9,16 +9,33 @@
 // --read-only flag is the same, and the setting cannot undo it.
 export const READ_ONLY_KEY = 'app.read-only'
 
+// SECTIONS are the app settings panel's sections; words, the names of the settings in each, which the
+// Settings sidebar's filter finds a setting by.
 export const SECTIONS = [
-  { id: 'appearance', title: 'Appearance' },
-  { id: 'themes', title: 'Themes' },
-  { id: 'permissions', title: 'Permissions' },
-  { id: 'harness-updates', title: 'Harness updates' },
-  { id: 'terminals', title: 'Terminals' },
-  { id: 'notifications', title: 'Notifications' },
-  { id: 'layouts', title: 'Layouts' },
-  { id: 'keyboard', title: 'Keyboard' },
+  { id: 'appearance', title: 'Appearance', words: ['Light or dark', 'Theme', 'Interface size', 'Motion'] },
+  { id: 'themes', title: 'Themes', words: ['Palette', 'Colours', 'Custom theme'] },
+  { id: 'permissions', title: 'Permissions', words: ['What the app may do', 'Read-only', 'Ask first'] },
+  { id: 'harness-updates', title: 'Harness updates', words: ['Look for updates', 'Install them'] },
+  { id: 'terminals', title: 'Terminals', words: ['Shell', 'Text size', 'Scrollback', 'Screen readers'] },
+  { id: 'notifications', title: 'Notifications', words: ['Tell me when', 'System notifications'] },
+  { id: 'layouts', title: 'Layouts', words: ['One layout per project', 'Lock the panels'] },
+  { id: 'keyboard', title: 'Keyboard', words: ['Keys', 'Shortcuts'] },
+  { id: 'about', title: 'About', words: ['forge version', 'Where forge is', 'First-launch setup', 'Quit'] },
 ] as const
+
+// SETTING_WORDS are the names of the settings in Settings' other tabs, by tab.
+export const SETTING_WORDS: Record<string, readonly string[]> = {
+  forge: ['config.toml', 'Profiles', 'Models', 'Reviewers', 'Thresholds', 'Budget'],
+  harnesses: ['Harness defaults', 'Default harness', 'Model', 'Folder'],
+  storage: ['Disk', 'Housekeeping', 'Worktrees', 'Old runs', 'Logs'],
+}
+
+// settingMatch is the first name of a setting that has the filter's words, or null.
+export function settingMatch(filter: string, words: readonly string[]): string | null {
+  const needle = filter.trim().toLowerCase()
+  if (!needle) return null
+  return words.find((w) => w.toLowerCase().includes(needle)) ?? null
+}
 
 export type SectionId = (typeof SECTIONS)[number]['id']
 
