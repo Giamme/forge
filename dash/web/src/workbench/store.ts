@@ -996,6 +996,12 @@ export class WorkbenchStore {
     this.go(pageAddress(page, { run: key }, tab ?? last ?? 'tasks'))
   }
 
+  // openTask shows a task of a run on the run's page, picked.
+  openTask(run: string, task: string) {
+    this.selection.pickTask(task, run)
+    this.go(pageAddress(PAGE_BY_ID['runs/run'], { run }, 'tasks', { task }))
+  }
+
   // openSettings shows Settings at a section of the app's settings.
   openSettings(section: SectionId = 'appearance') {
     this.go(`#/settings/${section}`)

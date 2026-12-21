@@ -191,11 +191,15 @@ describe('Needs you', () => {
     expect(bodies).toEqual([{ kind: 'run.discard', plan: 'p1' }])
   })
 
-  it('picks the task for the inspector', async () => {
+  it('links the task to its run page, and picks it', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [waitingRun] })
     h.send('run:k1', waitingDetail())
-    await userEvent.click(within(item('deploy')).getByRole('button', { name: /^deploy ·/ }))
+    const link = within(item('deploy')).getByRole('link', { name: /^deploy ·/ })
+    expect(link.getAttribute('href')).toBe('#/runs/k1/tasks?task=deploy')
+    const go = vi.spyOn(h.store, 'go')
+    await userEvent.click(link)
     expect(h.store.selection.get()).toEqual({ run: 'k1', task: 'deploy' })
+    expect(go).toHaveBeenCalled()
   })
 })

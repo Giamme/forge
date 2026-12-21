@@ -77,13 +77,10 @@ export const PAGES: readonly PageDef[] = [
     tabs: [],
     sidebar: false,
     drawer: ['terminals'],
+    // One feed, no tabs (the Main board).
     build(api) {
-      addPanel(api, 'start-run')
-      addPanel(api, 'needs-you', { referencePanel: 'start-run', direction: 'below' })
-      addPanel(api, 'runs', { referencePanel: 'needs-you', direction: 'right' })
-      api.getPanel('start-run')?.group.api.setSize({ height: 164 })
-      api.getPanel('runs')?.group.api.setSize({ width: 360 })
-      return 'needs-you'
+      addPanel(api, 'home')
+      return 'home'
     },
   },
   {
@@ -298,12 +295,17 @@ export function pageAddress(page: PageDef, params: Record<string, string | undef
   return address(cut < 0 ? path : path.slice(0, cut), query)
 }
 
+// runHref is the address of a run's page, at a tab (Tasks when left out) and a task.
+export function runHref(run: string, task?: string | null, tab = 'tasks'): string {
+  return format(pageAddress(PAGE_BY_ID['runs/run'], { run }, tab, { task }))
+}
+
 // panelsOf is every panel a page shows by default.
 export function panelsOf(r: Pick<Resolved, 'page' | 'tabs'>): string[] {
   return [...r.tabs.map((t) => t.panel), ...(r.page.detail ?? []), ...(r.page.drawer ?? []), ...(r.page.build ? HOME_PANELS : [])]
 }
 
-const HOME_PANELS = ['start-run', 'needs-you', 'runs']
+const HOME_PANELS = ['home']
 
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
 // as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on

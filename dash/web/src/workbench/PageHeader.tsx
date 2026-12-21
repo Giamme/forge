@@ -44,7 +44,7 @@ import { format } from './address'
 import { PanelActions } from './chrome'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
-import { crumbs, type PageTab } from './pages'
+import { crumbs, panelsOf, type PageTab } from './pages'
 import { registry } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
@@ -260,6 +260,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
     return () => observer.disconnect()
   }, [ids])
   if (!r || !panels.length) return null
+  // A page laid out by build (Home) shows no tabs while it holds only its own panel.
+  if (r.page.build && !r.tabs.length && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
   const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
   const extension = panels.filter((p) => !own.includes(p))

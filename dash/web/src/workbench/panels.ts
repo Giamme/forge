@@ -45,6 +45,14 @@ function panel<const Id extends string>(def: Omit<PanelDef, 'id' | 'closable' | 
 
 export const PANELS = [
   panel({
+    id: 'home',
+    title: 'Home',
+    icon: 'home',
+    role: 'main',
+    summary: 'One feed: a goal for the next run, what waits for you, the runs at work and the recent results.',
+    load: () => import('@/panels/home'),
+  }),
+  panel({
     id: 'needs-you',
     title: 'Needs you',
     icon: 'inbox',

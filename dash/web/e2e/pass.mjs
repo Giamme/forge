@@ -8,7 +8,8 @@
 // FORGE_DASH_E2E_BIN names another binary, FORGE_DASH_E2E_CHROME another Chrome (by default the
 // installed Google Chrome, through Playwright's `chrome` channel), PYTHON another Python,
 // FORGE_DASH_E2E_PAGES the pages to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
-// default), comma-separated. The pass keeps everything it makes in one temporary folder: its HOME, its
+// default), comma-separated, and FORGE_DASH_E2E_SHOTS a folder for a picture of each page, to set
+// beside its board. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
@@ -303,9 +304,9 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
-  // --- Open a run from Home's run list: a click picks a run, a double click (or Enter) opens it. ---
+  // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
-  await page.getByRole('option', { name: firstLine.slice(0, 40) }).first().dblclick()
+  await page.locator('[data-slot=home]').getByRole('link', { name: firstLine.slice(0, 40) }).first().click()
   await page.getByRole('tab', { name: 'Finish line' }).waitFor()
   if (!(await page.evaluate(() => window.location.hash)).startsWith(`#/runs/${picked.key}/`)) fail(`the run opened at ${await page.evaluate(() => window.location.hash)}`)
   const detail = await page.evaluate(async (key) => (await (await fetch(`/api/runs/${key}`)).json()), picked.key)
@@ -394,6 +395,7 @@ try {
       await page.waitForSelector('[data-slot=page-header]')
       await page.waitForTimeout(1500) // the panels' first reads
       // The focus rings are the same in both themes: the first theme walks them.
+      if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
       const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
       step(`${address}, ${theme}: ${shown} panels`)
     }

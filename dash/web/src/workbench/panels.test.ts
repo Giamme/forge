@@ -36,6 +36,7 @@ describe('the panel registry', () => {
   it("loads each written panel's body from its own file", async () => {
     const written = PANELS.filter((p) => p.load)
     expect(written.map((p) => p.id)).toEqual([
+      'home',
       'needs-you',
       'runs',
       'projects',
