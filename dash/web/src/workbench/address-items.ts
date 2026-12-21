@@ -23,9 +23,16 @@ const ITEMS: Record<string, Record<string, RegExp>> = {
   terminals: { view: PLAIN },
 }
 
-// wellFormed says whether each item that params names for the page has its kind's shape.
-export function wellFormed(pageId: string, params: Record<string, string>): boolean {
-  const shapes = ITEMS[pageId]
-  if (!shapes) return true
-  return Object.entries(shapes).every(([name, shape]) => params[name] === undefined || shape.test(params[name]))
+// QUERY is the shape of each item a page's query names: a workspace shows its own run and project
+// (?run=, ?project=), which go into the picked run and project and the workspace's kept picks.
+const QUERY: Record<string, Record<string, RegExp>> = {
+  workspaces: { run: RUN_KEY, project: PLAIN },
+}
+
+const fits = (shapes: Record<string, RegExp> | undefined, values: Record<string, string | undefined>) =>
+  !shapes || Object.entries(shapes).every(([name, shape]) => values[name] === undefined || shape.test(values[name]))
+
+// wellFormed says whether each item that params, and the query, name for the page has its kind's shape.
+export function wellFormed(pageId: string, params: Record<string, string>, query: Record<string, string> = {}): boolean {
+  return fits(ITEMS[pageId], params) && fits(QUERY[pageId], query)
 }

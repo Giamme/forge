@@ -38,6 +38,7 @@ describe('the items an address names', () => {
     expect(page('#/runs/k1/tasks')).toBe('runs/run')
     expect(page('#/projects/shop/runs')).toBe('projects/project')
     expect(page('#/extensions/github/prs')).toBe('extensions/panel')
+    expect(page('#/workspaces/u-abcdefghij?run=k1&project=3fa2c01b')).toBe('workspaces')
     for (const text of [
       '#/runs/..%2F..%2Fapp%2Fhealth/tasks',
       '#/runs/k1%3Fx%3D1/tasks',
@@ -48,6 +49,8 @@ describe('the items an address names', () => {
       '#/extensions/github/..%2F..%2Fapp',
       '#/extensions/Not%20an%20id/prs',
       '#/workspaces/u-abc%2F..',
+      '#/workspaces/u-abcdefghij?run=..%2F..%2Fapp%2Fhealth',
+      '#/workspaces/u-abcdefghij?project=a%2F..',
     ]) {
       expect(page(text), text).toBeNull()
     }

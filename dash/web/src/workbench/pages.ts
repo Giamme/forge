@@ -248,7 +248,7 @@ export function resolve(a: Address): Resolved | null {
     const params = match(page.match, target)
     if (!params) continue
     // An item of the wrong shape (a run key with a "/" in it) is no page: see address-items.ts.
-    if (!wellFormed(page.id, params)) return null
+    if (!wellFormed(page.id, params, target.query)) return null
     const tabs = tabsOf(page, params)
     const tabId = TAB_PARAMS.map((p) => params[p]).find(Boolean)
     let found: PageTab | null = null
