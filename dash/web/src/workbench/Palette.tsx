@@ -1,33 +1,38 @@
-// The command palette (#309, board 19): Ctrl K (Cmd K) or the header's search field. It finds runs and
-// their tasks, projects, panels, layouts and commands; Enter opens a result (a run or a task in its
-// layout, as Open does), Ctrl Enter opens it beside (a panel next to the active one, a run or task
-// picked without leaving the layout). Every command of the keyboard map is here, with its keys.
-import { useId, useMemo, useRef, useState } from 'react'
+// The command palette (#309, board 19; by destination since Z27): Ctrl K (Cmd K) or the header's search
+// field. Go to holds the places (the areas, the sidebars' items, the user's own views, the addresses
+// visited last), Do the commands, and the items follow (runs, tasks, projects, skills, models). Every
+// place shows its address, and one name always goes to one address. Enter goes there or runs the
+// command; Ctrl Enter opens it beside (an area's panel next to the active one, a run or a task picked
+// without leaving the page). Every command of the keyboard map is here, with its keys.
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { Icon } from '@/components/icons'
+import { Icon, type IconName } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import { canRetry, useControls } from '@/lib/controls'
-import type { RunSummary } from '@/lib/forge'
+import { manageAddress, useExtensions } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
-import { usePrefsStore } from '@/lib/prefs'
+import { useModelFacts, useModelStats } from '@/lib/models'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
+import { useCatalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { usePalettes } from '@/theme/palettes'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
-import { registry, usePanels } from './registry'
+import { isExtensionPanel, registry, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
+import { format } from './address'
 import { runExtensionCommand } from './extension-commands'
+import { destinations, type OwnView } from './palette-destinations'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
-import { AREAS, BAR_AREAS, pageOfPanel } from './pages'
+import { AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
+import { recentAddresses, track } from './recent'
 import type { WorkbenchStore } from './store'
 
 const MOST_RUNS = 300 // runs searched, newest first
@@ -35,6 +40,8 @@ const TASK_RUNS = 60 // the runs whose tasks are searched
 
 export function Palette() {
   const store = useWorkbench()
+  // The addresses visited last, for Go to: kept from the start, open or not.
+  useEffect(() => track(recentAddresses, store), [store])
   return (
     <Dialog open={store.paletteOpen} onOpenChange={(open) => store.setPalette(open)}>
       <DialogContent top aria-label="Search or run a command" className="w-[min(640px,100%)]">
@@ -74,7 +81,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
         <Autocomplete.Input
           aria-label="Search or run a command"
           aria-describedby={hint}
-          placeholder="A run, a task, a panel, a command…"
+          placeholder="Go to a place, a run, a task, or do something…"
           className="min-w-0 flex-1 border-0 bg-transparent text-[18px] text-ink-strong outline-none placeholder:text-muted-foreground"
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -111,6 +118,11 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     </span>
                     {item.note && <span className={cn('flex-none text-[11px]', item.note.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{item.note.text}</span>}
                     {item.keys && <Kbd className="flex-none">{item.keys}</Kbd>}
+                    {item.address && (
+                      <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">
+                        {item.address}
+                      </span>
+                    )}
                   </Autocomplete.Item>
                 )}
               </Autocomplete.Collection>
@@ -140,17 +152,10 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
 
 // ---- the results
 
-function runMeta(run: RunSummary): string {
-  const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
-  const state = RUN_STATES[runState(run)].word.toLowerCase()
-  return [run.repo ?? 'no repository', merged ? `${merged} merged` : state].join(' · ')
-}
-
-const TASK_NOTES: Record<string, string> = {
-  NEEDS_INPUT: 'Needs input',
-  NEEDS_DECISION: 'Needs decision',
-  EXTERNAL: 'Waiting on a person',
-  IMPLEMENTED: 'Needs group review',
+// ownViews are the views the user pinned to the bar (Z25), once the store has them.
+function ownViews(store: WorkbenchStore): OwnView[] {
+  const read = (store as unknown as { barViews?: () => OwnView[] }).barViews
+  return typeof read === 'function' ? read.call(store) : []
 }
 
 function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
@@ -158,7 +163,10 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const [picked, selection] = useSelection()
   const list = useRuns().value?.runs
   const projects = useProjects()[0].value?.projects
-  const prefs = usePrefsStore()
+  const extensions = useExtensions()
+  const [catalogue] = useCatalogue(0)
+  const { stats } = useModelStats()
+  const [facts] = useModelFacts()
   const ask = useAsk()
   const root = usePickedRoot()
   const [, setTheme] = useTheme()
@@ -170,33 +178,57 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     () => [...(list ?? [])].sort((a, b) => (b.updated ?? b.created ?? 0) - (a.updated ?? a.created ?? 0)).slice(0, MOST_RUNS),
     [list],
   )
+  const models = useMemo(() => {
+    if (!stats || !facts.value) return []
+    try {
+      return stats.options(facts.value, list).aliases
+    } catch {
+      return []
+    }
+  }, [stats, facts.value, list])
 
-  const items: PaletteItem[] = []
   const change = (request: CommandRequest, title: string, text: string, action: string, destructive = false) =>
     ask({ title, text, action, request, destructive, onDone: () => again() })
 
-  // Tasks: the picked run's first, then the newest runs'.
-  const taskRuns = [...runs.filter((r) => r.key === picked.run), ...runs.filter((r) => r.key !== picked.run)].slice(0, TASK_RUNS)
-  for (const run of taskRuns) {
-    for (const task of run.task_statuses) {
-      const note = TASK_NOTES[task.status]
-      items.push({
-        id: `task:${run.key}:${task.id}`,
-        group: 'Tasks',
-        title: task.id,
-        meta: task.title,
-        lamp: taskLook(task).lamp,
-        note: note ? { text: note, alert: true } : undefined,
-        words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
-        act: (beside) => {
-          if (!beside) store.openRun(run.key)
-          selection.pickTask(task.id, run.key)
-        },
-      })
-    }
+  // Go to and the items: one result per destination, each with its address.
+  const byName = new Map(panels.map((def) => [def.title.toLowerCase(), def]))
+  const areaPanels = new Map<AreaId, string>()
+  for (const def of AREAS) {
+    const panel = byName.get(def.title.toLowerCase())
+    if (panel && !isExtensionPanel(panel)) areaPanels.set(def.id, panel.id)
   }
+  const extensionPanels = new Map<string, { id: string; panel: string; title: string; icon: IconName }[]>()
+  for (const def of panels) {
+    // An extension's main panel has a page of its own; its others open here, in their region (Do).
+    if (!isExtensionPanel(def) || regionOf(def.role) !== 'main') continue
+    extensionPanels.set(def.extension, [...(extensionPanels.get(def.extension) ?? []), { id: def.id, panel: def.panel, title: def.title, icon: def.icon }])
+  }
+  const items: PaletteItem[] = destinations(
+    {
+      runs,
+      taskRuns: [...runs.filter((r) => r.key === picked.run), ...runs.filter((r) => r.key !== picked.run)].slice(0, TASK_RUNS),
+      projects: projects ?? [],
+      workspaces: store.workspaces(),
+      terminalViews: store.terminalViews(),
+      extensions: (extensions?.extensions ?? [])
+        .filter((e) => e.state === 'on' && e.id)
+        .map((e) => ({ id: e.id, name: e.name, manage: manageAddress(e), panels: extensionPanels.get(e.id) ?? [] })),
+      ownViews: ownViews(store),
+      recent: recentAddresses.all(),
+      current: format(store.address()),
+      skills: (catalogue.value?.skills ?? []).map((skill) => ({ id: skill.id ?? skill.name, name: skill.name, about: skill.description })),
+      models,
+      areaPanels,
+    },
+    {
+      go: (address) => store.go(address),
+      pickRun: (run) => selection.pickRun(run),
+      pickTask: (task, run) => selection.pickTask(task, run),
+      openPanelBeside: (id) => store.openPanelBeside(id),
+    },
+  )
 
-  // Commands: what forge can do to the picked run and task now, then the workbench's and the app's.
+  // Do: what forge can do to the picked run and task now, then the workbench's and the app's.
   const pickedRun = runs.find((r) => r.key === picked.run)
   if (pickedRun && live?.live) {
     const name = runTitle(pickedRun)
@@ -204,7 +236,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       const task = picked.task
       items.push({
         id: 'command:retry',
-        group: 'Commands',
+        group: 'Do',
         title: `Retry ${task} now`,
         meta: 'forge control retry',
         icon: 'refresh',
@@ -222,7 +254,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
         live.run.drained
           ? {
               id: 'command:resume',
-              group: 'Commands',
+              group: 'Do',
               title: `Resume ${name}`,
               meta: 'forge control resume',
               icon: 'refresh',
@@ -230,7 +262,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
             }
           : {
               id: 'command:drain',
-              group: 'Commands',
+              group: 'Do',
               title: `Drain ${name}`,
               meta: 'forge control drain',
               icon: 'minus',
@@ -239,7 +271,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
             },
         {
           id: 'command:stop',
-          group: 'Commands',
+          group: 'Do',
           title: `Stop ${name} once its running tasks finish`,
           meta: 'forge control stop',
           icon: 'close',
@@ -253,7 +285,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
         },
         {
           id: 'command:stop-now',
-          group: 'Commands',
+          group: 'Do',
           title: `Stop ${name} now`,
           meta: 'forge control stop --now',
           icon: 'close',
@@ -270,12 +302,13 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     }
   }
   for (const [, command] of KEYMAP) {
+    // The areas and the user's views are places: Go to has them, with these keys.
     if (command.kind === 'area' || command.kind === 'view' || command.kind === 'palette' || !available(command)) continue
     const id = `key:${JSON.stringify(command)}`
     if (items.some((item) => item.id === id)) continue
     items.push({
       id,
-      group: 'Commands',
+      group: 'Do',
       title: words(command),
       keys: shortcut(command),
       icon: commandIcon(command),
@@ -285,7 +318,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   if (store.canUndoClose()) {
     items.push({
       id: 'command:undo-close',
-      group: 'Commands',
+      group: 'Do',
       title: 'Reopen the panel just closed',
       words: 'undo close',
       icon: 'refresh',
@@ -295,7 +328,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   items.push(
     {
       id: 'command:bar-labels',
-      group: 'Commands',
+      group: 'Do',
       title: store.barLabels() ? 'Hide the names on the bar' : 'Show the names on the bar',
       words: 'labels icons',
       icon: 'list',
@@ -303,34 +336,34 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     },
     {
       id: 'command:reset-page',
-      group: 'Commands',
+      group: 'Do',
       title: `Reset ${store.pageName()}`,
       icon: 'refresh',
       act: () => store.resetPage(),
     },
     {
       id: 'command:lock',
-      group: 'Commands',
+      group: 'Do',
       title: store.locked() ? 'Unlock this page' : 'Lock this page',
       icon: 'lock',
       act: () => store.setLocked(!store.locked()),
     },
     {
       id: 'command:per-project',
-      group: 'Commands',
+      group: 'Do',
       title: store.perProject() ? 'Stop keeping one arrangement per project' : 'Keep one arrangement per project',
       icon: 'layout',
       act: () => store.setPerProject(!store.perProject()),
     },
-    { id: 'command:quit', group: 'Commands', title: 'Quit the app', icon: 'close', words: 'exit stop close shut down', act: () => askQuit() },
-    { id: 'theme:dark', group: 'Commands', title: 'Go dark', icon: 'moon', words: 'appearance theme dark mode', act: () => setTheme('dark') },
-    { id: 'theme:light', group: 'Commands', title: 'Go light', icon: 'sun', words: 'appearance theme light mode', act: () => setTheme('light') },
-    { id: 'theme:system', group: 'Commands', title: 'Light or dark as the system is', icon: 'monitor', words: 'appearance theme mode', act: () => setTheme('system') },
+    { id: 'command:quit', group: 'Do', title: 'Quit the app', icon: 'close', words: 'exit stop close shut down', act: () => askQuit() },
+    { id: 'theme:dark', group: 'Do', title: 'Go dark', icon: 'moon', words: 'appearance theme dark mode', act: () => setTheme('dark') },
+    { id: 'theme:light', group: 'Do', title: 'Go light', icon: 'sun', words: 'appearance theme light mode', act: () => setTheme('light') },
+    { id: 'theme:system', group: 'Do', title: 'Light or dark as the system is', icon: 'monitor', words: 'appearance theme mode', act: () => setTheme('system') },
     ...palettes.all
       .filter((theme) => theme.id !== palettes.id)
       .map((theme) => ({
         id: `palette:${theme.id}`,
-        group: 'Commands' as const,
+        group: 'Do' as const,
         title: `Use the ${theme.name} theme`,
         icon: 'sliders' as const,
         words: `appearance colours palette ${theme.about ?? ''}`,
@@ -338,40 +371,11 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       })),
   )
 
-  // Runs, newest first.
-  for (const run of runs) {
-    const waiting = runWaitingWord(run)
-    items.push({
-      id: `run:${run.key}`,
-      group: 'Runs',
-      title: runTitle(run),
-      meta: runMeta(run),
-      lamp: RUN_STATES[runState(run)].lamp,
-      note: waiting ? { text: waiting, alert: true } : undefined,
-      words: `${run.run_id ?? ''} ${run.key} ${run.repo_branch ?? ''}`,
-      act: (beside) => (beside ? selection.pickRun(run.key) : store.openRun(run.key)),
-    })
-  }
-
-  for (const project of projects ?? []) {
-    items.push({
-      id: `project:${project.id}`,
-      group: 'Projects',
-      title: project.name,
-      meta: project.root,
-      lamp: project.live > 0 ? 'amber' : 'off',
-      act: () => {
-        void prefs.set('projects.picked', project.id)
-        store.openProject(project.id)
-      },
-    })
-  }
-
   // The extensions' commands: open one of their panels, or act one of their actions (X8).
   for (const command of registry.commands()) {
     items.push({
       id: command.id,
-      group: 'Commands',
+      group: 'Do',
       title: command.title,
       meta: command.extension,
       icon: 'puzzle',
@@ -381,49 +385,21 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     })
   }
 
-  // Places: the areas (with their keys), the workspaces, then every panel. One result per name: an area
-  // that has a panel of its name (Projects, Extensions...) is the one result for both; Enter goes to the
-  // area, Ctrl Enter opens the panel beside. A panel opens where it belongs: its page, or this one.
-  const byName = new Map(panels.map((def) => [def.title.toLowerCase(), def]))
-  const merged = new Set<string>()
-  const area = store.area()
-  for (const def of AREAS) {
-    const panel = byName.get(def.title.toLowerCase())
-    if (panel) merged.add(panel.id)
-    const index = BAR_AREAS.indexOf(def)
-    items.push({
-      id: `area:${def.id}`,
-      group: 'Places',
-      title: `Go to ${def.title}`,
-      meta: panel ? `${def.root} · Ctrl Enter: the panel beside` : def.root,
-      icon: def.icon,
-      lamp: def.id === area ? 'route' : undefined,
-      keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'new' ? shortcut({ kind: 'new-run' }) : undefined,
-      words: panel ? 'area panel' : 'area',
-      act: (beside) => (beside && panel ? store.openPanelBeside(panel.id) : store.goArea(def.id)),
-    })
-  }
-  for (const w of store.workspaces()) {
-    items.push({
-      id: `workspace:${w.id}`,
-      group: 'Places',
-      title: `Open the ${w.name} workspace`,
-      meta: `#/workspaces/${w.id}`,
-      icon: w.extension ? 'blocks' : 'layout',
-      words: `workspace ${w.extension ?? ''}`,
-      act: () => store.go(`#/workspaces/${w.id}`),
-    })
-  }
+  // The panels no page holds (Chats, an extension's detail or stream panel): opened here, in their
+  // role's region, or beside the active panel on Ctrl Enter. A panel a page holds is reached by going
+  // to that page.
+  const atAreas = new Set(areaPanels.values())
   for (const def of panels) {
-    if (merged.has(def.id)) continue
+    if (def.instances || atAreas.has(def.id)) continue
+    if (isExtensionPanel(def) ? regionOf(def.role) === 'main' : pageOfPanel(def.id)) continue
     const open = store.hasPanel(def.id)
-    const home = pageOfPanel(def.id)
     items.push({
       id: `panel:${def.id}`,
-      group: 'Places',
-      title: open ? `Go to the ${def.title} panel` : `Open the ${def.title} panel`,
-      meta: open || !home ? 'on this page' : `on ${home.page.title}`,
+      group: 'Do',
+      title: open ? `Go to the ${def.title} panel` : `Open the ${def.title} panel here`,
       icon: def.icon,
+      meta: isExtensionPanel(def) ? (def.extensionName ?? def.extension) : undefined,
+      words: 'panel add',
       act: (beside) => (beside ? store.openPanelBeside(def.id) : store.openPanel(def.id)),
     })
   }

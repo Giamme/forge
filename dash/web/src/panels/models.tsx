@@ -2,6 +2,7 @@
 // from forge-ui's /api/models. A task counts once, for the model of its first attempt; retries, moves
 // up and accepts say what came after. Ranked by the low end of the 95% interval, as forge-ui ranks it,
 // so a high rate on few tasks does not jump the table. Picking a row shows it in the Model panel.
+import { useAddressPick } from '@/workbench/library-picks'
 import { useMemo } from 'react'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
@@ -28,6 +29,7 @@ export default function ModelsPanel() {
   const runs = useRuns()
   const [saved, setSaved] = useModelFilter()
   const [picked, setPicked] = usePickedModel()
+  useAddressPick('model', (alias) => alias !== picked && setPicked(alias))
   const commands = useCommands()
   const now = useNow(3_600_000) / 1000
   const runList = runs.value?.runs
