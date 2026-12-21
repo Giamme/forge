@@ -155,7 +155,7 @@ workbench's place, says where it looked, and gives the commands that fix it.
 The header holds the layout bank, the command field (Ctrl K), **New run**, the dock switches, the
 layouts menu, the bell and the settings. The bank names the screen that is on, a screen such as
 Settings or Review too, and a layout you reshaped shows **Changed** with **Reset** beside it (Reset can
-be undone from its notice). The rail on the left, each panel with its name under its icon, shows any
+be undone from its notice). The rail on the left shows any
 panel of the current layout: where it is, or where it was when it closed there. It never closes or
 moves one. Closing a panel offers **Undo**, and the palette's **Reopen the panel just closed** does
 the same. The status bar says whether the app and forge's data are live.
@@ -181,7 +181,7 @@ Housekeeping and Settings), then your own: **Save** keeps the current arrangemen
 makes a layout of your own, and **Reset**, **Rename** and **Delete** do what they say. A layout
 exports to a file and imports from one. **One layout per project** opens a run in the layout you last
 used for its repository, **Lock panels in place** (off unless you turn it on) stops a drag, a resize
-or a float, and **Names on the rail** shows or hides the panels' names under their icons.
+or a float, and **Names on the rail** (off unless you turn it on) puts each panel's name under its icon.
 
 Every docking action has a key. Alt+Shift is the app's own modifier (Option+Shift on a Mac), so the
 browser keeps its own keys:

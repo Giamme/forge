@@ -118,9 +118,11 @@ describe('the rail', () => {
     expect(where(m.api, 'disk')).toBe('right')
   })
 
-  it("shows each panel's name under its icon, unless the user hides the names", () => {
+  it("shows each panel's name under its icon once the user turns the names on", () => {
     const m = renderShell()
     const rail = screen.getByRole('navigation', { name: 'Panels' })
+    expect(within(rail).queryByText('Worktrees')).toBeNull()
+    act(() => m.store.setRailLabels(true))
     expect(within(rail).getByText('Worktrees')).toBeInTheDocument()
     act(() => m.store.setRailLabels(false))
     expect(within(rail).queryByText('Worktrees')).toBeNull()

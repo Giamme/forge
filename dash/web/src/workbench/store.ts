@@ -739,9 +739,9 @@ export class WorkbenchStore {
 
   // ---- the rail
 
-  // railLabels: the rail shows each panel's name under its icon (on unless the user turned them off).
+  // railLabels: the rail shows each panel's name under its icon (off unless the user turns them on).
   railLabels(): boolean {
-    return this.prefs.get(RAIL_LABELS) !== false
+    return this.prefs.get(RAIL_LABELS) === true
   }
 
   setRailLabels(on: boolean) {

@@ -1,5 +1,5 @@
-// The panel rail: one button per panel, down the left edge, each with its name under its icon (unless
-// the user hid the names). Pressing one shows that panel in the current layout: where it is, or where it
+// The panel rail: one button per panel, down the left edge, each with its name under its icon when the
+// user turns the names on. Pressing one shows that panel in the current layout: where it is, or where it
 // was when it closed. It never closes or moves a panel; a panel closes from its own tab or menu. The ones
 // in view carry the route bar. Needs you carries a red dot while something waits.
 import { Icon } from '@/components/icons'
