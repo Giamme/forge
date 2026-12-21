@@ -147,20 +147,20 @@ export function useProjects() {
 }
 
 export function useProject(id: string | null) {
-  return useRead(id ? `/api/projects/${id}` : null, ProjectDetail)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
 }
 
 export function useFindings(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${id}/findings` : null, Findings, version)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/findings` : null, Findings, version)
 }
 
 export function useMemories(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${id}/memories` : null, Memories, version)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/memories` : null, Memories, version)
 }
 
 // useTriage reads the project's triage, again every 5 s while one runs.
 export function useTriage(id: string | null, running: boolean, version?: unknown) {
-  return useFollow(id ? `/api/projects/${id}/triage` : null, Triage, running ? 5000 : null, version)
+  return useFollow(id ? `/api/projects/${encodeURIComponent(id)}/triage` : null, Triage, running ? 5000 : null, version)
 }
 
 // ---- the picked project

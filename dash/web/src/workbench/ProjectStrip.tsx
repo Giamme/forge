@@ -9,9 +9,10 @@ import type { WorkbenchStore } from './store'
 
 export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
   const [list] = useProjects()
-  const [detail] = useProject(id)
-  const [, change] = useDraft()
   const row = list.value?.projects.find((p) => p.id === id)
+  // Only a project forge lists is read: the address that named it came from outside the page.
+  const [detail] = useProject(row ? row.id : null)
+  const [, change] = useDraft()
   if (!row) return null
   const branch = detail.value?.checkouts.find((c) => c.root)?.branch ?? detail.value?.checkouts[0]?.branch
   const here = () => {

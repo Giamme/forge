@@ -59,3 +59,15 @@ describe('runs.control', () => {
     expect(() => frameMethods({ ...value, extension: () => ({ name: 'GitHub' }) as never })['runs.control']({ kind: 'control.answer' }, call)).toThrow(/background page/)
   })
 })
+
+describe('selection.pick', () => {
+  it('takes only a run key, never a path or an address (Z32)', () => {
+    const pickRun = vi.fn()
+    const { value } = env('/work/shop')
+    const methods = frameMethods({ ...value, store: { selection: { pickRun, pickTask: vi.fn(), get: () => ({ run: null, task: null }) } } as never })
+    for (const run of ['../k1', 'k1/../../app', 'k1?task=x', '#/settings', '', 7]) {
+      expect(() => methods['selection.pick']({ run }, call), String(run)).toThrow(/run's key/)
+    }
+    expect(pickRun).not.toHaveBeenCalled()
+  })
+})

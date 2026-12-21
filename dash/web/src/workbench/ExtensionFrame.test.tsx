@@ -200,6 +200,10 @@ describe('an extension’s bridge', () => {
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
     expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
     expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
+    // Z32: no address, and no way to another extension's page through a panel's name.
+    for (const panel of ['#/settings', '#/extensions/other/main', 'issues/../../other', '../ext.other.main', 'issues?x=1']) {
+      expect((await call('ui.open', { panel })).error?.data.kind, panel).toBe('invalid')
+    }
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})

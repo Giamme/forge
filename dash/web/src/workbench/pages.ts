@@ -7,6 +7,7 @@
 import type { DockviewApi } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
+import { wellFormed } from './address-items'
 import { extensionOf, isExtensionPanel, registry, rendererOf } from './registry'
 import type { Role, Scope } from './panels'
 
@@ -246,6 +247,8 @@ export function resolve(a: Address): Resolved | null {
     if (page.id === 'extensions/panel' && target.path[1] === 'manage') continue
     const params = match(page.match, target)
     if (!params) continue
+    // An item of the wrong shape (a run key with a "/" in it) is no page: see address-items.ts.
+    if (!wellFormed(page.id, params)) return null
     const tabs = tabsOf(page, params)
     const tabId = TAB_PARAMS.map((p) => params[p]).find(Boolean)
     let found: PageTab | null = null
