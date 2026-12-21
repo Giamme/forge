@@ -177,9 +177,21 @@ one; **One arrangement per project** keeps one per repository): drag a tab, from
 group, to split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset
 can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back
 where it was, and closing one offers **Undo**. **Lock this page** (in the page's menu) stops a drag, a
-resize or a float on that page. **Save as a workspace** keeps the page's arrangement as a workspace of
-your own, at its own address under Workspaces; workspaces export to a file and import from one, and
-an extension's layouts are workspaces too.
+resize or a float on that page.
+
+A **workspace** is a page of your own: any panels, anywhere, kept under a name at its own address
+(`#/workspaces/<id>`), and going somewhere else never changes it. **Save as a workspace** in a page's
+menu keeps that page as one; **New workspace** (**+** in the Workspaces sidebar) makes a blank one, one
+laid out as one of the app's earlier layouts (Home, Run, Review, Terminals and the rest), or one from
+an exported file. A workspace's menu renames, duplicates, exports or deletes it (with Undo), and **Keep
+as it is now** makes its present arrangement the one Reset brings back. **Shows** picks the run its
+panels show; the address names it, and the workspace comes back to it. An extension's layouts are
+workspaces too, which you can copy to make your own.
+
+The first time this version starts, it moves what the earlier app kept: a built-in layout you had
+changed becomes a workspace named after it, a layout you had saved is a workspace already (as you left
+it, marked Customized), and **Labels on the rail** becomes **Names on the bar**. The earlier settings are
+kept, unused, until the next release.
 
 A click on a run in a list picks it: where a panel on screen follows the picked run it shows there,
 and on Home, where none does, it opens the run. Enter or a double click opens it. A panel that waits
@@ -195,6 +207,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 | **Terminals** | views (Scratch, and your own), each tiling its terminals; the sidebar lists the tiles in the view, the other sessions and those that ended today |
 | **Library** | Models, Skills, Agents and Harnesses, each with its tabs and detail; the sidebar counts harness updates that are ready |
 | **Extensions** | Views (each extension's panels) or Manage (each extension's page, with where it shows) |
+| **Workspaces** | yours, then the extensions'; each a free arrangement with the run it shows |
 | **Settings** | the app, forge's configuration, harness defaults and storage |
 
 Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which

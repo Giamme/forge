@@ -42,6 +42,8 @@ import {
   type Region,
   type Resolved,
 } from './pages'
+import { build as buildTemplate, LAYOUT_BY_ID } from './layouts'
+import { planV1 } from './migrate-v1'
 import { extensionOf, instanceId, isExtensionPanel, registry } from './registry'
 import {
   cleanName,
@@ -55,6 +57,7 @@ import {
   uniqueName,
 } from './saved-layouts'
 import { Selection } from './selection'
+import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, takesFocus } from './panel-focus'
 import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
@@ -96,6 +99,7 @@ const BAR_LABELS = 'bar.labels'
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
+const WORKSPACE_PICKS = 'workspaces.picked' // workspace → the run and project it shows
 
 // InstanceOptions are what a new panel instance starts with, and where it goes (openInstance).
 export interface InstanceOptions {
@@ -167,6 +171,8 @@ export class WorkbenchStore {
   private lastClosed: { key: string; ids: string[] } | null = null
   private resizing = false
   private showing = false
+  private fill: string | null = null // a workspace just laid out from its template, to keep as it is
+  private moving = false // the move from today's shell is under way (or done)
   paletteOpen = false
   keysOpen = false
 
@@ -176,6 +182,7 @@ export class WorkbenchStore {
     this.saved = saved
     this.history = history
     saved.subscribe(() => this.savedChanged())
+    this.moveV1()
     registry.subscribe(() => this.registryChanged())
     prefs.subscribe(() => {
       if (this.api && this.lockApplied !== this.locked()) {
@@ -337,7 +344,7 @@ export class WorkbenchStore {
     let r = resolve(a)
     if (!r) return this.nearest(a, 'There is nothing at that address')
     // A page that shows one run or one project, at an address that names none: the one picked, if any.
-    const fill = this.fillItem(r)
+    const fill = this.fillItem(r, a)
     if (fill) {
       this.history.go(fill, { replace: true })
       r = resolve(fill)
@@ -409,7 +416,7 @@ export class WorkbenchStore {
   }
 
   // fillItem is the address a page needs to name its item, when it names none and one is picked.
-  private fillItem(r: Resolved): Address | null {
+  private fillItem(r: Resolved, a: Address): Address | null {
     if (r.page.needs === 'run' && !r.params.run) {
       const run = this.selection.get().run
       if (run && (!this.knownRuns || this.knownRuns.has(run))) return pageAddress(r.page, { run }, r.tab?.id ?? this.lastTab(r.page), { task: this.selection.get().task })
@@ -420,7 +427,12 @@ export class WorkbenchStore {
     }
     if (r.page.id === 'workspaces' && !r.params.workspace) {
       const first = this.workspaces()[0]
-      if (first) return pageAddress(r.page, { workspace: first.id })
+      if (first) return pageAddress(r.page, { workspace: first.id }, null, this.workspacePicks()[first.id] ?? {})
+    }
+    // A workspace shows its own run and project: the ones it showed last, when the address names none.
+    if (r.page.id === 'workspaces' && r.params.workspace && !a.query.run && !a.query.project) {
+      const picks = this.workspacePicks()[r.params.workspace]
+      if (picks && (picks.run || picks.project)) return withQuery(a, picks)
     }
     if (r.page.tiles && !r.params.view) return pageAddress(r.page, { view: this.terminalViews()[0].id })
     return null
@@ -444,6 +456,12 @@ export class WorkbenchStore {
       if (task !== this.selection.get().task) this.selection.pickTask(task, run)
     }
     if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
+    if (r.page.id === 'workspaces' && r.params.workspace) {
+      const { run: shows, project: in_ } = a.query
+      if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
+      if (in_ && this.prefs.get(PICKED_PROJECT) !== in_) void this.prefs.set(PICKED_PROJECT, in_)
+      this.keepPicks(r.params.workspace, { run: shows, project: in_ })
+    }
     if (r.page.id === 'new') {
       if ('plan' in a.query || r.tab?.id === 'plan') this.selection.pickPlan(a.query.plan ?? null)
       if ('chat' in a.query || r.tab?.id === 'chat') this.selection.pickChat(a.query.chat ?? null)
@@ -483,6 +501,14 @@ export class WorkbenchStore {
   // selectionChanged keeps the address naming the run and task picked, when the page shows one.
   private selectionChanged() {
     const r = this.resolved
+    if (r && !this.showing && r.page.id === 'workspaces' && r.params.workspace) {
+      // A workspace's address names the run it shows.
+      const run = this.selection.get().run ?? undefined
+      const a = this.address()
+      if (run === a.query.run) return
+      this.keepPicks(r.params.workspace, { run, project: a.query.project })
+      return this.history.go(withQuery(a, { run: run ?? null }), { replace: true })
+    }
     if (!r || this.showing || r.page.id !== 'runs/run') return
     const { run, task } = this.selection.get()
     const a = this.address()
@@ -620,7 +646,15 @@ export class WorkbenchStore {
           console.warn(`The ${r.page.title} page did not load as it was kept.`, error)
         }
       }
-      if (!restored) this.tabsGroup = workspace ? this.guessTabsGroup(r) : buildPage(api, r)
+      const template = !restored && own ? templateOf(own.arrangement) : null
+      if (template && own) {
+        // A workspace made from a template: laid out now, and kept so.
+        clearAll(api)
+        if (template !== BLANK) buildTemplate(api, LAYOUT_BY_ID[template])
+        topHeaders(api)
+        this.tabsGroup = null
+        this.fill = own.id
+      } else if (!restored) this.tabsGroup = workspace ? this.guessTabsGroup(r) : buildPage(api, r)
     } finally {
       this.loading = false
     }
@@ -629,6 +663,7 @@ export class WorkbenchStore {
     this.applyLock()
     this.applyTabsHeader()
     this.settle()
+    if (this.fill) this.keepFilled(this.fill)
     if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
   }
 
@@ -833,10 +868,118 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (one of
+  // today's layouts), or a copy of a workspace, the user's or an extension's, as it is now.
+  async newWorkspace(name: string, from: { template: string } | { copy: string } | { blank: true }): Promise<string> {
+    const id = newLayoutId()
+    let arrangement: Record<string, unknown> = templateMark(BLANK)
+    let panels = PANELS_VERSION
+    let places: unknown
+    if ('template' in from) arrangement = templateMark(from.template)
+    else if ('copy' in from) {
+      const own = this.saved.get(from.copy)
+      const extension = registry.layout(from.copy)
+      const left = this.prefs.get(working(`workspace:${from.copy}`))
+      const shape = from.copy === this.workspaceShown() ? this.arrangement() : left && typeof left === 'object' ? left : (own?.arrangement ?? extension?.arrangement)
+      if (!shape) throw new Error('That workspace is gone.')
+      arrangement = structuredClone(shape) as Record<string, unknown>
+      panels = shape === own?.arrangement ? own.panels : shape === extension?.arrangement ? extension.panels : shape === left ? versionOf(left) : PANELS_VERSION
+      delete arrangement.popoutGroups
+      places = this.allPlaces()[`workspace:${from.copy}`]
+    }
+    await this.saved.put(id, uniqueName(cleanName(name), this.names()), arrangement as unknown as SerializedDockview, panels)
+    if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [`workspace:${id}`]: structuredClone(places) })
+    this.go(`#/workspaces/${id}`)
+    return id
+  }
+
+  // freeName is name, or name 2, name 3... when a workspace of the user's has it.
+  freeName(name: string): string {
+    return uniqueName(cleanName(name), this.names())
+  }
+
+  // copyNameOf is the name a copy of the workspace takes.
+  copyNameOf(id: string): string {
+    return uniqueName(`${this.workspaceName(id)} copy`, this.names())
+  }
+
+  // workspaceShown is the workspace on the page, if one is.
+  workspaceShown(): string | undefined {
+    return this.resolved?.page.id === 'workspaces' ? this.resolved.params.workspace : undefined
+  }
+
+  // deleteWorkspace deletes one of the user's workspaces, with Undo in its notice: Undo brings it back
+  // as it was, its arrangement as left and its places too.
   async deleteWorkspace(id: string): Promise<void> {
-    if (!this.saved.get(id)) return
+    const own = this.saved.get(id)
+    if (!own) return
+    const key = `workspace:${id}`
+    const left = id === this.workspaceShown() ? this.arrangement() : this.prefs.get(working(key))
+    const places = this.allPlaces()[key]
+    const changed = this.isChanged(key)
     await this.saved.remove(id)
-    this.forget(`workspace:${id}`)
+    this.forget(key)
+    toast.add({
+      title: `Deleted ${own.name}`,
+      description: 'Pins to it on the bar stay, and say it is gone.',
+      actionProps: {
+        children: 'Undo',
+        onClick: () => {
+          void this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(() => {
+            if (left && typeof left === 'object') void this.prefs.set(working(key), left)
+            if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [key]: places })
+            if (changed && !this.isChanged(key)) void this.prefs.set(CHANGED, [...this.changedPages(), key])
+            this.go(`#/workspaces/${id}`)
+          })
+        },
+      },
+    })
+  }
+
+  // workspacePicks are the run and project each workspace showed last (setting workspaces.picked).
+  private workspacePicks(): Record<string, { run?: string; project?: string }> {
+    const value = this.prefs.get(WORKSPACE_PICKS)
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, { run?: string; project?: string }>) : {}
+  }
+
+  private keepPicks(id: string, picks: { run?: string; project?: string }) {
+    const all = this.workspacePicks()
+    const now = all[id] ?? {}
+    if (now.run === picks.run && now.project === picks.project) return
+    const next = { ...all }
+    if (picks.run || picks.project) next[id] = { ...(picks.run ? { run: picks.run } : {}), ...(picks.project ? { project: picks.project } : {}) }
+    else delete next[id]
+    void this.prefs.set(WORKSPACE_PICKS, next)
+  }
+
+  // keepFilled keeps a workspace just laid out from its template as its arrangement.
+  private keepFilled(id: string) {
+    this.fill = null
+    const own = this.saved.get(id)
+    const arrangement = this.arrangement()
+    if (!own || !arrangement) return
+    this.saved.put(id, own.name, arrangement).catch((error: unknown) => console.warn(`${own.name} was not kept:`, error))
+  }
+
+  // ---- the move from today's shell (Z24, migrate-v1.ts)
+
+  // moveV1 makes the move once the settings and the user's layouts are in; once a session. Should it
+  // fail half way, today's settings are still there and the next launch makes it again.
+  private moveV1() {
+    if (this.moving || !this.prefs.loaded || !this.saved.loaded || this.saved.readOnly) return
+    const plan = planV1((key) => this.prefs.get(key), this.prefs.keys(), this.saved.list())
+    if (!plan) return
+    this.moving = true
+    void (async () => {
+      try {
+        for (const w of plan.workspaces) await this.saved.put(w.id, w.name, w.arrangement as unknown as SerializedDockview, w.panels)
+      } catch (error) {
+        console.warn('Your layouts did not move to Workspaces:', error)
+        return
+      }
+      for (const [key, value] of plan.set) void this.prefs.set(key, value)
+      this.changed()
+    })()
   }
 
   private forget(key: string) {
@@ -846,6 +989,7 @@ export class WorkbenchStore {
   }
 
   private savedChanged() {
+    this.moveV1()
     const r = this.resolved
     if (this.api && r?.page.id === 'workspaces' && r.params.workspace && this.saved.loaded && !this.saved.get(r.params.workspace) && !registry.layout(r.params.workspace)) {
       this.forget(this.key)

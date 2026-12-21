@@ -44,6 +44,7 @@ import { format } from './address'
 import { PanelActions } from './chrome'
 import { NewRunSteps } from './NewRunSteps'
 import { TerminalViewTabs } from './TerminalViews'
+import { WorkspaceRow } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
@@ -186,7 +187,15 @@ export function PageHeader() {
         </DropdownMenu>
         <WindowControls />
       </div>
-      {r?.page.id === 'new' ? <NewRunSteps store={store} /> : r?.page.tiles ? <TerminalViewTabs store={store} /> : <PageTabs store={store} />}
+      {r?.page.id === 'new' ? (
+        <NewRunSteps store={store} />
+      ) : r?.page.tiles ? (
+        <TerminalViewTabs store={store} />
+      ) : r?.page.id === 'workspaces' ? (
+        <WorkspaceRow store={store} />
+      ) : (
+        <PageTabs store={store} />
+      )}
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />

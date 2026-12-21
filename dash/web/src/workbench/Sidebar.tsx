@@ -28,6 +28,7 @@ import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
+import { NewWorkspaceKey } from './WorkspaceHeader'
 import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf, tileId } from './tiles'
 import type { WorkbenchStore } from './store'
 
@@ -88,6 +89,7 @@ export function Sidebar() {
       <div className="flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-3.5">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
         {area === 'terminals' && <NewTerminalKey />}
+        {area === 'workspaces' && <NewWorkspaceKey store={store} />}
         <Tip label="Hide the sidebar" shortcut={shortcut({ kind: 'region', region: 'sidebar' })}>
           <Button variant="ghost" size="icon-sm" aria-label="Hide the sidebar" onClick={() => store.toggleRegion('sidebar')}>
             <Icon name="dock-l" size={15} />
@@ -662,7 +664,7 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
         {mine.map((w) => (
           <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" current={w.id === current} />
         ))}
-        {!mine.length && <Say>A workspace is a page arranged freely and kept under a name. Make one with Save as a workspace in any page's menu.</Say>}
+        {!mine.length && <Say>A workspace is a page of your own: any panels, anywhere, kept under a name. Going somewhere else never changes it. Make one with New workspace above, or with Save as a workspace in any page's menu.</Say>}
       </SideGroup>
       {theirs.length > 0 && (
         <SideGroup id="workspaces.extensions" title="From extensions" count={theirs.length}>
