@@ -129,6 +129,19 @@ describe('the page header', () => {
     expect(within(tabs).getByRole('tab', { name: 'Cloud' })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('shows New run as three steps in place of tabs, and Describe as the form or the chat', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/new/describe'))
+    expect(screen.queryByRole('tablist', { name: 'Tabs of this page' })).not.toBeInTheDocument()
+    const steps = screen.getByRole('list', { name: 'Steps of a new run' })
+    expect(within(steps).getAllByRole('button').map((b) => b.textContent)).toEqual(['1Describe', '2Plan', '3Approve'])
+    expect(within(steps).getByRole('button', { name: /Describe/ }).closest('li')).toHaveAttribute('aria-current', 'step')
+    expect(within(steps).getByRole('button', { name: /Plan/ })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    expect(window.location.hash).toBe('#/new/chat')
+    expect(screen.getByRole('button', { name: 'Talk it through' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('marks a page the user rearranged Customized, and Reset puts it back', async () => {
     const m = renderShell()
     act(() => m.store.go('#/runs/all'))

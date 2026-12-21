@@ -305,9 +305,14 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
           if (!rows.length) return null
           return (
             <SideGroup key={group.id} id={group.id} title={group.title} count={rows.length}>
-              {rows.map((run) => (
-                <RunRow key={run.key} run={run} href={format(pageAddress(page, { run: run.key }, tab))} current={run.key === current} />
-              ))}
+              {rows.map((run) =>
+                // A run being planned is New run's: its plan, where it is approved.
+                group.id === 'runs.planned' ? (
+                  <RunRow key={run.key} run={run} href={`#/new/plan?plan=${encodeURIComponent(run.key)}`} current={false} onOpen={() => store.openPlan(run.key)} />
+                ) : (
+                  <RunRow key={run.key} run={run} href={format(pageAddress(page, { run: run.key }, tab))} current={run.key === current} />
+                ),
+              )}
             </SideGroup>
           )
         })
@@ -316,10 +321,10 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   )
 }
 
-function RunRow({ run, href, current }: { run: RunSummary; href: string; current: boolean }) {
+function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
   const tag = runTag(run)
-  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} />
+  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
 function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {

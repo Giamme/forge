@@ -1,0 +1,83 @@
+// New run's steps (Z13, the NewRun board): Describe, Plan, Approve, in the page header in place of
+// tabs. A step is done once the plan is past it, and a done step can be gone back to. Describe is
+// the form or the planning chat, a switch beside the steps; Plan and Approve show the picked plan.
+import { Fragment } from 'react'
+import { Icon } from '@/components/icons'
+import { stepOf, usePlan } from '@/lib/plans'
+import { cn } from '@/lib/utils'
+import { usePickedPlan } from './context'
+import { STEPS, stepStates } from './new-run-steps'
+import type { WorkbenchStore } from './store'
+
+export function NewRunSteps({ store }: { store: WorkbenchStore }) {
+  const [planKey] = usePickedPlan()
+  const live = usePlan(planKey)
+  const r = store.resolved
+  const tab = r?.tab?.id
+  const step = planKey ? stepOf(live.value ?? { state: 'planning' }) : 1
+  const states = stepStates(tab, step)
+  const go = (i: number) => {
+    if (i === 0) store.go(tab === 'chat' ? '#/new/chat' : '#/new/describe')
+    else if (planKey) store.openPlan(planKey)
+  }
+  return (
+    <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-3 border-t border-rule px-2.5">
+      <ol aria-label="Steps of a new run" className="m-0 flex min-h-9 list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0">
+        {STEPS.map((s, i) => {
+          const state = states[i]
+          const reachable = state === 'done' || (i > 0 && !!planKey && step > i)
+          return (
+            <Fragment key={s.id}>
+              {i > 0 && <li aria-hidden="true" className="h-px w-7 bg-rule-2" />}
+              <li aria-current={state === 'now' ? 'step' : undefined}>
+                <button
+                  type="button"
+                  disabled={state === 'now' || (!reachable && state === 'next')}
+                  onClick={() => go(i)}
+                  className={cn(
+                    'inline-flex h-[26px] items-center gap-1.5 rounded-small border-0 bg-transparent px-2 text-[13px] disabled:cursor-default',
+                    state === 'now' && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                    state === 'done' && 'cursor-pointer text-ink-2 hover:bg-key-hover hover:text-ink-strong',
+                    state === 'next' && 'text-muted-foreground',
+                  )}
+                >
+                  {state === 'done' ? (
+                    <Icon name="check" size={14} className="text-lamp-green" />
+                  ) : (
+                    <span data-glass={state === 'now' ? '' : undefined} className="rounded-small px-1.5 font-mono text-[12px]">
+                      {i + 1}
+                    </span>
+                  )}
+                  {s.title}
+                  {state === 'done' && <span className="sr-only">, done</span>}
+                </button>
+              </li>
+            </Fragment>
+          )
+        })}
+      </ol>
+      {states[0] === 'now' && (
+        <div role="group" aria-label="How to describe it" className="ml-auto flex items-center gap-0.5">
+          <DescribeKey store={store} on={tab !== 'chat'} href="#/new/describe" label="Write the goal" />
+          <DescribeKey store={store} on={tab === 'chat'} href="#/new/chat" label="Talk it through" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DescribeKey({ store, on, href, label }: { store: WorkbenchStore; on: boolean; href: string; label: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => store.go(href)}
+      className={cn(
+        'h-[26px] cursor-pointer rounded-small border-0 bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink-strong',
+        on && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+      )}
+    >
+      {label}
+    </button>
+  )
+}

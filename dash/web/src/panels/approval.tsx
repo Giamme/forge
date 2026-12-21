@@ -11,17 +11,14 @@ import { Icon } from '@/components/icons'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
-import { Stepper, StepperItem } from '@/components/ui/stepper'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import { repoName } from '@/lib/forge'
-import { dwarvesOf, planFailure, planTitle, stepOf, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
+import { dwarvesOf, planFailure, planTitle, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { duration, span, useNow } from '@/lib/time'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
-
-const STEPS = ['Goal', 'Plan', 'Approve', 'Run', 'Integrate', 'Final review'] as const
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -49,7 +46,6 @@ function PlanView({ planKey }: { planKey: string }) {
   return (
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} />
-      <Steps plan={plan} />
       {plan.state === 'planning' && <Planning plan={plan} />}
       {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <NoTable plan={plan} />}
       {plan.state === 'waiting' && <Waiting plan={plan} />}
@@ -93,21 +89,6 @@ function Head({ plan }: { plan: Plan }) {
           <ReadoutValue value={duration(now / 1000 - started)} unit="planning" />
         </Readout>
       ) : null}
-    </div>
-  )
-}
-
-function Steps({ plan }: { plan: Plan }) {
-  const step = stepOf(plan)
-  return (
-    <div className="border-y border-rule bg-module-2 px-3.5 py-2">
-      <Stepper value={step} aria-label="Steps">
-        {STEPS.map((name, index) => (
-          <StepperItem key={name} step={index + 1} loading={plan.state === 'planning' && index + 1 === step}>
-            {name}
-          </StepperItem>
-        ))}
-      </Stepper>
     </div>
   )
 }
@@ -194,6 +175,7 @@ function maxParallel(plan: Plan): number {
 
 function Waiting({ plan }: { plan: Plan }) {
   const ask = useAsk()
+  const store = useCommands()
   const clearGoal = useClearGoal()
   const tasks = plan.tasks ?? []
   const dwarves = dwarvesOf(tasks, maxParallel(plan))
@@ -205,7 +187,11 @@ function Waiting({ plan }: { plan: Plan }) {
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
-      onDone: () => clearGoal(),
+      // Approved: the goal is spent, and the app goes to the run's page.
+      onDone: () => {
+        clearGoal()
+        store.openRun(plan.key)
+      },
     })
   return (
     <>
@@ -330,15 +316,6 @@ function NoPlan() {
   const open = (plans.value ?? []).filter((p) => p.state !== 'started')
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
-      <div className="border-b border-rule bg-module-2 px-3.5 py-2">
-        <Stepper value={1} aria-label="Steps">
-          {STEPS.map((name, index) => (
-            <StepperItem key={name} step={index + 1}>
-              {name}
-            </StepperItem>
-          ))}
-        </Stepper>
-      </div>
       <Empty>
         <EmptyTitle>Write the goal, then plan it</EmptyTitle>
         <EmptyDescription>
