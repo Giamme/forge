@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncContributions } from '@/lib/extension-contributions'
 import type { Extension, ExtensionList } from '@/lib/extensions'
@@ -76,6 +76,49 @@ describe('the Extensions panel', () => {
     fireEvent.click(within(nav).getByRole('button', { name: /Draft/ }))
     expect(screen.getByText(/It has problems, so it cannot run/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('/name it is missing')
+  })
+
+  it('shows one extension on its own page, and where each of its pieces shows, with a switch for each', async () => {
+    const on = extension({
+      state: 'on',
+      manifest: {
+        ...manifest,
+        panels: [
+          { id: 'prs', title: 'Pull requests', page: 'prs.html', home: 'center' as const },
+          { id: 'pr', title: 'Pull request', page: 'pr.html', home: 'right' as const },
+        ],
+        commands: [{ id: 'show', title: 'Show the pull requests', open: 'prs', keys: 'Ctrl Alt P' }],
+        layouts: ['review.json'],
+      },
+    })
+    const h = await show([on, extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' })])
+    act(() => h.store.go('#/extensions/manage/github'))
+    expect(screen.queryByRole('navigation', { name: 'Extensions' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
+    const where = screen.getByRole('region', { name: /Where it shows/ })
+    expect(where).toHaveTextContent('4 pieces in 4 places')
+    const rows = within(where).getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].slice(0, 3).map((c) => c.textContent))
+    expect(rows).toEqual([
+      ['Its own page', 'Tab: Pull requests', 'page'],
+      ['The detail pane', 'Panel: Pull request', 'detail'],
+      ['The palette', 'Command: Show the pull requests (Ctrl Alt P)', 'command'],
+      ['Workspaces', 'Workspace: review.json', 'workspace'],
+    ])
+    const pr = within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' })
+    expect(pr).toBeChecked()
+    fireEvent.click(pr)
+    await waitFor(() => expect(h.saved.get('extensions.hidden')).toEqual({ github: ['panel:pr'] }))
+    expect(within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' })).not.toBeChecked()
+    fireEvent.click(within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' }))
+    await waitFor(() => expect(h.saved.get('extensions.hidden')).toEqual({}))
+  })
+
+  it('says so when the address names no extension, and opens Get more from the address', async () => {
+    const h = await show([extension()])
+    act(() => h.store.go('#/extensions/manage/nope'))
+    expect(screen.getByText(/No extension is named/)).toHaveTextContent('No extension is named nope here.')
+    act(() => h.store.go('#/extensions/manage?get=index'))
+    expect(await screen.findByRole('region', { name: /index/i })).toBeInTheDocument()
   })
 
   it('allows one with the digest of the card the user read', async () => {

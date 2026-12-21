@@ -8,8 +8,9 @@ import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
-import { useExtensions } from '@/lib/extensions'
+import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useRuns, useTopic } from '@/lib/live'
@@ -25,6 +26,7 @@ import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, usePanels } from './registry'
+import { useSideBlocks } from './side-blocks'
 import type { WorkbenchStore } from './store'
 
 const MIN = 200
@@ -472,44 +474,111 @@ function LibraryList({ store, filter }: { store: WorkbenchStore; filter: string 
 
 const isPickedHarness = (value: unknown): value is string | null => value === null || typeof value === 'string'
 
+type ExtMode = 'views' | 'manage'
+
+// ExtensionsList (Z17) is the Extensions sidebar: Views, a block per extension that is on with links
+// to its panels (and what the app's own code adds for it), or Manage, the extensions by state with
+// Get more. It shows Manage under Manage and Views elsewhere, until the user picks the other.
 function ExtensionsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
+  const pageId = store.resolved?.page.id
+  const [chosen, setChosen] = useState<{ page?: string; mode: ExtMode } | null>(null)
+  const mode: ExtMode = chosen && chosen.page === pageId ? chosen.mode : pageId === 'extensions' ? 'manage' : 'views'
+  return (
+    <>
+      <div className="px-0.5 pt-1 pb-1.5">
+        <ToggleGroup
+          aria-label="The sidebar shows"
+          size="sm"
+          value={[mode]}
+          onValueChange={(value) => (value[0] === 'views' || value[0] === 'manage') && setChosen({ page: pageId, mode: value[0] })}
+        >
+          <ToggleGroupItem value="views">Views</ToggleGroupItem>
+          <ToggleGroupItem value="manage">Manage</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      {mode === 'views' ? <ExtensionViews store={store} filter={filter} /> : <ExtensionManage store={store} filter={filter} />}
+    </>
+  )
+}
+
+function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useExtensions()
   const panels = usePanels()
+  const blocks = useSideBlocks()
   const r = store.resolved
-  const byExtension = new Map<string, { name: string; panels: { id: string; panel: string; title: string }[] }>()
+  const byExtension = new Map<string, { name: string; panels: { id: string; panel: string; title: string; icon: IconName }[] }>()
+  for (const e of list?.extensions ?? []) if (e.state === 'on' && e.id && !byExtension.has(e.id)) byExtension.set(e.id, { name: e.name, panels: [] })
   for (const def of panels) {
     if (!isExtensionPanel(def)) continue
     const entry = byExtension.get(def.extension) ?? { name: def.extensionName ?? def.extension, panels: [] }
-    entry.panels.push({ id: def.id, panel: def.panel, title: def.title })
+    entry.panels.push({ id: def.id, panel: def.panel, title: def.title, icon: def.icon })
     byExtension.set(def.extension, entry)
   }
-  const extensions = (list?.extensions ?? []).filter((e) => matches(filter, e.name, e.id))
+  const shown = [...byExtension.entries()].filter(([id, e]) => (e.panels.length || blocks.some((b) => b.extension === id)) && matches(filter, e.name, ...e.panels.map((p) => p.title)))
+  if (!shown.length) return <Say>{filter ? 'No view is named so.' : 'No extension that is on shows a view.'}</Say>
   return (
     <>
-      <SideGroup id="extensions.views" title="Views">
-        {[...byExtension.entries()]
-          .filter(([, e]) => matches(filter, e.name, ...e.panels.map((p) => p.title)))
-          .map(([id, e]) => (
-            <SideGroup key={id} id={`extensions.views.${id}`} title={e.name}>
-              {e.panels.map((p) => (
-                <SideRow key={p.id} href={`#/extensions/${id}/${p.panel}`} label={p.title} icon="blocks" current={r?.page.id === 'extensions/panel' && r.tab?.panel === p.id} onOpen={() => store.openPanel(p.id)} />
-              ))}
-            </SideGroup>
+      {shown.map(([id, e]) => (
+        <SideGroup key={id} id={`extensions.views.${id}`} title={e.name}>
+          {blocks
+            .filter((b) => b.extension === id)
+            .map(({ id: block, Block }) => (
+              <div key={block} data-slot="side-block" className="px-1 pb-1">
+                <Block />
+              </div>
+            ))}
+          {e.panels.map((p) => (
+            <SideRow key={p.id} href={`#/extensions/${id}/${p.panel}`} label={p.title} icon={p.icon} current={r?.page.id === 'extensions/panel' && r.tab?.panel === p.id} onOpen={() => store.openPanel(p.id)} />
           ))}
-        {byExtension.size === 0 && <Say>No extension that is on shows a panel.</Say>}
+        </SideGroup>
+      ))}
+    </>
+  )
+}
+
+const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems' }
+
+function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
+  const list = useExtensions()
+  const panels = usePanels()
+  const r = store.resolved
+  const slug = r?.page.id === 'extensions' ? r.params.extension : undefined
+  const extensions = (list?.extensions ?? []).filter((e) => matches(filter, e.name, e.id))
+  const building = extensions.filter((e) => e.draft || e.source === 'dev')
+  const installed = extensions.filter((e) => !building.includes(e))
+  const workspaces = store.workspaces().filter((w) => !w.user)
+  const iconOf = (e: Extension): IconName => panels.find((p) => isExtensionPanel(p) && p.extension === e.id)?.icon ?? 'blocks'
+  const row = (e: Extension, lamp?: LampState) => (
+    <SideRow
+      key={e.key}
+      href={manageAddress(e)}
+      label={e.name}
+      icon={lamp ? undefined : iconOf(e)}
+      lamp={lamp}
+      meta={e.draft ? 'draft' : EXT_STATE[e.state]}
+      alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
+      current={slug !== undefined && extensionBySlug(list?.extensions ?? [], slug)?.key === e.key}
+    />
+  )
+  return (
+    <>
+      <SideGroup id="extensions.installed" title="Installed" count={installed.length}>
+        {installed.map((e) => [
+          row(e),
+          ...workspaces
+            .filter((w) => w.extension === e.name)
+            .map((w) => <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta="workspace" indent />),
+        ])}
+        {!installed.length && <Say>{filter ? 'No extension is named so.' : 'None yet: get one from the index, or make one.'}</Say>}
       </SideGroup>
-      <SideGroup id="extensions.manage" title="Manage">
-        <SideRow href="#/extensions/manage" label="All extensions" icon="puzzle" current={r?.page.id === 'extensions' && !r.params.extension} />
-        {extensions.map((e) => (
-          <SideRow
-            key={e.key}
-            href={`#/extensions/manage/${encodeURIComponent(e.id)}`}
-            label={e.name}
-            lamp={e.state === 'on' ? 'green' : e.problems.length ? 'hollow-red' : 'off'}
-            current={r?.page.id === 'extensions' && r.params.extension === e.id}
-            meta={e.state === 'on' ? undefined : e.state}
-          />
-        ))}
+      {building.length > 0 && (
+        <SideGroup id="extensions.building" title="Being built" count={building.length}>
+          {building.map((e) => row(e, e.state === 'problems' ? 'hollow-red' : 'amber'))}
+        </SideGroup>
+      )}
+      <SideGroup id="extensions.more" title="Get more">
+        <SideRow href="#/extensions/manage?get=index" label="From the index" icon="search" />
+        <SideRow href="#/extensions/manage?get=new" label="New extension" icon="plus" />
       </SideGroup>
     </>
   )

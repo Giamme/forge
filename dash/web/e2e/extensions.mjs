@@ -303,6 +303,15 @@ try {
   // The starter is allowed from the Extensions panel, on its card, as a person would.
   await page.bringToFront()
   const extensionsPanel = page.locator('[data-slot=extensions]')
+  // manageExtension shows an extension's page under Manage: from the list of them all, by its row.
+  const manageExtension = async (name) => {
+    await page.evaluate(() => {
+      location.hash = '#/extensions/manage'
+    })
+    const row = extensionsPanel.getByRole('button', { name: new RegExp(`^${name}`) })
+    await row.waitFor({ timeout: 10_000 })
+    await row.click()
+  }
   await openFromPalette('Go to Extensions', extensionsPanel)
   await extensionsPanel.getByRole('button', { name: /^Starter/ }).click()
   const card = extensionsPanel.getByRole('region', { name: 'Starter asks to' })
@@ -946,7 +955,9 @@ try {
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
   // with the skill, a harness (the stand-in) opened there with the description typed in, unsent; its card
   // accepted, its panel shows; a problem of its page is typed into the same session, unsent.
-  await openFromPalette('Go to Extensions', extensionsPanel.getByRole('button', { name: 'New extension…' }))
+  await page.evaluate(() => {
+    location.hash = '#/extensions/manage'
+  })
   await extensionsPanel.getByRole('button', { name: 'New extension…' }).click()
   const form = extensionsPanel.getByRole('form', { name: 'New extension' })
   await form.getByLabel('Name').fill('Build board')
@@ -964,8 +975,7 @@ try {
   else if (existsSync(join(ghDir, 'harness-input.log'))) fail(`the prompt was sent: ${readFileSync(join(ghDir, 'harness-input.log'), 'utf8')}`)
   else step('New extension starts a folder with the skill and opens a harness there with the description typed in, unsent')
   if (shots) await page.screenshot({ path: join(shots, 'new-extension-building.png') })
-  await openFromPalette('Go to Extensions', extensionsPanel.getByRole('button', { name: /^Build board/ }))
-  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await manageExtension('Build board')
   await extensionsPanel.getByText(/Being built in/).waitFor({ timeout: 10_000 })
   await extensionsPanel.getByRole('button', { name: 'Allow and turn on' }).click()
   await extensionsPanel.getByRole('button', { name: 'Open Build board' }).click()
@@ -979,8 +989,7 @@ try {
   else step('from the description to its panel, listing the runs, without leaving the app')
   const draftMain = join(draftDir, 'main.js')
   writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
-  await openFromPalette('Go to Extensions', extensionsPanel.getByRole('button', { name: /^Build board/ }))
-  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await manageExtension('Build board')
   await extensionsPanel.getByRole('button', { name: 'Send to the AI' }).click()
   const sentIn = await page
     .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('send this to the AI'), null, { timeout: 15_000, polling: 200 })
@@ -989,8 +998,7 @@ try {
   else step('Send to the AI types the page\'s script error into the building session, unsent')
   if (shots) await page.screenshot({ path: join(shots, 'send-to-the-ai.png') })
   await app('DELETE', `/app/terminals/${building?.id}`)
-  await openFromPalette('Go to Extensions', extensionsPanel.getByRole('button', { name: /^Build board/ }))
-  await extensionsPanel.getByRole('button', { name: /^Build board/ }).click()
+  await manageExtension('Build board')
   await extensionsPanel.getByRole('button', { name: 'Remove…' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
   for (let i = 0; i < 50 && existsSync(draftDir); i++) await page.waitForTimeout(100)
@@ -1163,6 +1171,45 @@ try {
   if (!moved) fail(`Alt+Shift+Left in a frame did not move the focus to a panel's tab (focus on ${await outside()})`)
   else step(`Alt+Shift+Left in a frame moves the focus out, to the next panel's tab (${await outside()})`)
 
+  // The same in the detail pane and in the drawer (Z17): Starter runs is a detail panel; its menu moves
+  // it to the drawer, and back.
+  const stepThrough = async (where) => {
+    const title = 'Starter runs, Starter'
+    const frame = await (await page.waitForSelector(`iframe[title="${title}"]`)).contentFrame()
+    const inIt = () => page.evaluate((t) => document.activeElement?.getAttribute('title') === t, title)
+    await tabOf('Starter runs').focus()
+    let presses = 0
+    while (!(await inIt()) && presses < 8) {
+      await page.keyboard.press('Tab')
+      presses++
+    }
+    await settle()
+    const first = await frame.evaluate(() => {
+      const stops = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)
+      return document.hasFocus() && !!stops.length && document.activeElement === stops[0]
+    })
+    if (!(await inIt()) || !first) return fail(`${where}: Tab from the Starter runs tab did not reach its frame's first control (${presses} presses, on ${await outside()})`)
+    await page.keyboard.press('Shift+Tab')
+    await settle()
+    if (await inIt()) fail(`${where}: Shift+Tab from the frame's first control stayed in it`)
+    else step(`${where}: Tab goes from a panel's tab into its frame (${presses} presses), Shift+Tab back out (${await outside()})`)
+  }
+  const moveStarter = async (to) => {
+    await page.getByRole('button', { name: 'More actions for Starter runs' }).first().click()
+    await page.getByRole('menuitem', { name: to }).click()
+    await page.waitForTimeout(300)
+  }
+  await starterAgain()
+  await stepThrough('the detail pane')
+  await moveStarter('The drawer')
+  const inDrawer = await page.evaluate(() => {
+    const r = document.querySelector('iframe[title="Starter runs, Starter"]')?.getBoundingClientRect()
+    return !!r && r.top > window.innerHeight / 2
+  })
+  if (!inDrawer) fail('Move to the drawer did not put Starter runs at the foot of the page')
+  else await stepThrough('the drawer')
+  await moveStarter('The detail pane')
+
   // Its layout is a workspace, under From extensions in the Workspaces sidebar, and loads its panel
   // beside the app's.
   const before = await page.evaluate(() => window.location.hash)
@@ -1325,9 +1372,7 @@ try {
     if (!created || !offerLogged) fail(`the offer reviewed: gh ${ghCalls().slice(ghBeforeOffer.length)}, logged ${JSON.stringify(offerLogged)}`)
     else step(`reviewed from the bell, it ran once confirmed, logged with its event (${offerLogged.trigger})`)
   }
-  const extensionsCommand = (await extensionsPanel.count()) ? 'Go to Extensions' : 'Go to Extensions'
-  await openFromPalette(extensionsCommand, extensionsPanel.getByRole('button', { name: /^GitHub/ }))
-  await extensionsPanel.getByRole('button', { name: /^GitHub/ }).click()
+  await manageExtension('GitHub')
   const triggersSection = extensionsPanel.getByRole('region', { name: 'Triggers' })
   await triggersSection.waitFor({ timeout: 10_000 })
   await triggersSection.getByRole('checkbox', { name: 'Run without asking in this project' }).click()
@@ -1358,8 +1403,7 @@ try {
   const frameAddress = origin + hostile.frame + 'index.html'
   if ((await fetch(frameAddress)).status !== 200) fail('its page is not served while it is on')
   await page.bringToFront()
-  await openFromPalette('Go to Extensions', extensionsPanel.getByRole('button', { name: /^Hostile/ }))
-  await extensionsPanel.getByRole('button', { name: /^Hostile/ }).click()
+  await manageExtension('Hostile')
   await extensionsPanel.getByRole('button', { name: 'Turn off' }).click()
   await extensionsPanel.getByText('It is off: nothing of it runs.').waitFor({ timeout: 10_000 })
   if ((await fetch(frameAddress)).status !== 404) fail('its page is still served after it was turned off')

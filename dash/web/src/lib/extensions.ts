@@ -6,7 +6,9 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { ICON_NAMES, type IconName } from '@/components/icon-paths'
 import { api } from './api'
 import { syncContributions } from './extension-contributions'
+import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
 import { useTopic } from './live'
+import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
 import { registry, type ExtensionPanelDef } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home } from '@/workbench/panels'
@@ -232,6 +234,18 @@ export async function setTriggerAuto(key: string, project: string, index: number
   refreshExtensions()
 }
 
+// extensionSlug is how an address names an extension (#/extensions/manage/<slug>): its id, or its key
+// when its manifest gives none.
+export const extensionSlug = (e: Extension): string => e.id || e.key
+
+// extensionBySlug is the extension an address names: the first with that id, else the one with that key.
+export function extensionBySlug(list: readonly Extension[], slug: string): Extension | undefined {
+  return list.find((e) => e.id === slug) ?? list.find((e) => e.key === slug)
+}
+
+// manageAddress is the address of an extension's page under Manage.
+export const manageAddress = (e: Extension): string => `#/extensions/manage/${encodeURIComponent(extensionSlug(e))}`
+
 export interface ExtensionList {
   dir: string
   project?: string
@@ -240,10 +254,11 @@ export interface ExtensionList {
 
 const ICONS = new Set<string>(ICON_NAMES)
 
-// panelsOf is an extension's panels as the registry takes them: none unless it is on.
+// panelsOf is an extension's panels as the registry takes them: none unless it is on, and none the
+// user hid.
 export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'id'>[] {
   if (e.state !== 'on' || !e.frame || !e.manifest) return []
-  return (e.manifest.panels ?? []).map((p) => ({
+  return (e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => ({
     panel: p.id,
     title: p.title,
     summary: p.summary ?? '',
@@ -333,6 +348,11 @@ export function listedExtension(key: string): Extension | undefined {
 export function useExtensionPanels() {
   const topic = useTopic<ExtensionList>('extensions')
   const root = usePickedRoot()
+  const [hidden] = usePref(HIDDEN_KEY, {}, isHiddenPieces)
+  // A piece hidden or shown again in "Where it shows" leaves or joins the registry at once.
+  useEffect(() => {
+    if (setHidden(hidden)) syncAll(synced)
+  }, [hidden])
   useEffect(() => {
     if (!topic) return
     if (!root) {

@@ -8,6 +8,7 @@ import { describe, takenByApp, type Chord } from '@/workbench/keys'
 import { registry, extensionPanelId } from '@/workbench/registry'
 import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
 import { methodDef } from './bridge-api'
+import { isHidden, piece } from './extension-hidden'
 import type { Extension } from './extensions'
 
 export interface ExtensionCommand {
@@ -84,8 +85,10 @@ export function commandsOf(e: Extension, taken: Map<string, string>): { commands
   const commands: ExtensionCommand[] = []
   const problems: KeyProblem[] = []
   if (e.state !== 'on' || !e.manifest) return { commands, problems }
-  const panels = new Set((e.manifest.panels ?? []).map((p) => p.id))
+  // A command that opens a panel the user hid goes with it.
+  const panels = new Set((e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => p.id))
   for (const c of e.manifest.commands ?? []) {
+    if (isHidden(e.id, piece.command(c.id))) continue
     const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key }
     if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
     else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
@@ -168,8 +171,9 @@ export function syncContributions(list: readonly Extension[]) {
   registry.setCommands(commands)
   void Promise.all(
     on.map(async (e) => {
-      const results = await Promise.all((e.manifest!.layouts ?? []).map((path, i) => readLayout(e, path, i)))
-      return { e, results }
+      // A workspace keeps its number when one before it is hidden.
+      const results = await Promise.all((e.manifest!.layouts ?? []).map((path, i) => (isHidden(e.id, piece.workspace(path)) ? null : readLayout(e, path, i))))
+      return { e, results: results.filter((r) => r !== null) }
     }),
   ).then((all) => {
     if (now !== generation) return

@@ -2,6 +2,9 @@
 // for the picked one its consent card, its switch, its settings, its problems and Remove. Nothing an
 // extension asks for runs before the user accepts its card here; the card names every permission,
 // each program by its full path and each action by its command line. Read-only mode changes nothing.
+// In the new shell (Z17) the panel follows the address: #/extensions/manage lists them all with the one
+// that waits for the user; #/extensions/manage/<extension> is that extension's page, with "Where it
+// shows"; ?get=index and ?get=new open From the index and New extension.
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
@@ -26,7 +29,10 @@ import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
 import { useContributionProblems } from '@/lib/extension-contributions'
 import { buildingSession, buildPrompt, problemsLine, startDraft, typeInto } from '@/lib/extension-drafts'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
+import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import {
+  extensionBySlug,
+  manageAddress,
   refreshExtensions,
   setTriggerAuto,
   useExtensions,
@@ -43,11 +49,14 @@ import {
 } from '@/lib/extensions'
 import { openHarness, useHarnesses } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
+import { usePref } from '@/lib/prefs'
 import { showTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useCommands } from '@/workbench/context'
-import { extensionPanelId } from '@/workbench/registry'
+import { useAddress, useCommands, useWorkbench } from '@/workbench/context'
+import { regionOf } from '@/workbench/pages'
+import { ROLE_OF_HOME } from '@/workbench/panels'
+import { extensionPanelId, registry, usePanels } from '@/workbench/registry'
 import { Copy, Foot, Say } from './library-parts'
 
 const STATES: Record<ExtensionState, { lamp: LampState; word: string }> = {
@@ -77,15 +86,23 @@ function firstPick(list: Extension[]): string {
 }
 
 export default function ExtensionsPanel() {
+  const store = useWorkbench()
   const list = useExtensions()
   const status = useAppStatus()
   const readOnly = !!status?.read_only
   const extensions = list?.extensions ?? []
+  // The address names the extension shown, and what Get more opens.
+  const address = useAddress()
+  const manage = address.path[0] === 'extensions' && address.path[1] === 'manage'
+  const slug = manage ? address.path[2] : undefined
+  const making = manage && address.query.get === 'new'
+  const browsing = manage && address.query.get === 'index'
   const [picked, setPicked] = useState('')
-  const [making, setMaking] = useState(false)
-  const [browsing, setBrowsing] = useState(false)
   const terminals = useTopic<TerminalList>('terminals')?.sessions
-  const current = extensions.find((e) => e.key === picked) ?? extensions.find((e) => e.key === firstPick(extensions))
+  const named = slug ? extensionBySlug(extensions, slug) : undefined
+  const current = slug ? named : (extensions.find((e) => e.key === picked) ?? extensions.find((e) => e.key === firstPick(extensions)))
+  const here = slug ? `#/extensions/manage/${encodeURIComponent(slug)}` : '#/extensions/manage'
+  const close = () => store.go(here, { replace: true })
 
   if (!list) return <Say busy>Reading the extensions.</Say>
   return (
@@ -93,21 +110,29 @@ export default function ExtensionsPanel() {
       <div className="min-h-0 flex-1 overflow-auto">
         {making && (
           <NewExtension
-            onClose={() => setMaking(false)}
+            onClose={close}
             onStarted={setPicked}
           />
         )}
         {browsing && (
           <IndexBrowser
             readOnly={readOnly}
-            onClose={() => setBrowsing(false)}
+            onClose={close}
             onInstalled={(key) => {
-              setBrowsing(false)
               setPicked(key)
+              store.go('#/extensions/manage', { replace: true })
             }}
           />
         )}
-        {extensions.length === 0 ? (
+        {slug ? (
+          named ? (
+            <Detail key={named.key} extension={named} readOnly={readOnly} project={list.project ?? ''} building={buildingSession(terminals, named.dir)} page />
+          ) : (
+            <Say>
+              No extension is named <span className="mono-meta text-ink">{slug}</span> here. <a href="#/extensions/manage">All extensions</a>
+            </Say>
+          )
+        ) : extensions.length === 0 ? (
           <Empty className="px-4 py-6">
             <EmptyTitle>No extensions yet</EmptyTitle>
             <EmptyDescription>
@@ -127,7 +152,7 @@ export default function ExtensionsPanel() {
                     <ul className="m-0 list-none p-0">
                       {here.map((e) => (
                         <li key={e.key}>
-                          <Row extension={e} current={e.key === current?.key} onPick={() => setPicked(e.key)} />
+                          <Row extension={e} current={e.key === current?.key} onPick={() => store.go(manageAddress(e))} />
                         </li>
                       ))}
                     </ul>
@@ -145,11 +170,11 @@ export default function ExtensionsPanel() {
           size="sm"
           disabled={readOnly || making}
           title={readOnly ? 'The app is read-only: it starts no extension.' : undefined}
-          onClick={() => setMaking(true)}
+          onClick={() => store.go(`${here}?get=new`)}
         >
           New extension…
         </Button>
-        <Button variant="outline" size="sm" disabled={browsing} onClick={() => setBrowsing(true)}>
+        <Button variant="outline" size="sm" disabled={browsing} onClick={() => store.go(`${here}?get=index`)}>
           From the index…
         </Button>
         <span className="min-w-0 flex-1 truncate" title={list.dir}>
@@ -194,7 +219,7 @@ function message(error: unknown): string {
   return error instanceof RequestError || error instanceof Error ? error.message : String(error)
 }
 
-function Detail({ extension: e, readOnly, project, building }: { extension: Extension; readOnly: boolean; project: string; building?: TerminalInfo }) {
+function Detail({ extension: e, readOnly, project, building, page = false }: { extension: Extension; readOnly: boolean; project: string; building?: TerminalInfo; page?: boolean }) {
   const commands = useCommands()
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -215,7 +240,7 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
   const headingId = useId()
 
   return (
-    <section aria-labelledby={headingId} data-slot="extension-detail" className="flex flex-col gap-4 border-t border-rule-2 px-3 py-3">
+    <section aria-labelledby={headingId} data-slot="extension-detail" className={cn('flex flex-col gap-4 px-3 py-3', !page && 'border-t border-rule-2')}>
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 id={headingId} className="m-0 text-panel text-ink-strong">
@@ -305,6 +330,8 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
         </p>
       )}
 
+      {page && <WhereItShows extension={e} />}
+
       {(e.state === 'on' || e.state === 'off') && Object.keys(e.manifest?.settings ?? {}).length > 0 && (
         // Keyed by the values in effect: saved here or elsewhere, the form shows them.
         <Settings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />
@@ -348,6 +375,105 @@ function Detail({ extension: e, readOnly, project, building }: { extension: Exte
           </AlertDialog>
         </div>
       )}
+    </section>
+  )
+}
+
+// A piece of an extension, as "Where it shows" lists it.
+interface Piece {
+  name: string // its name among the hidden pieces
+  where: string
+  what: string
+  slot: string
+}
+
+const WHERE: Record<ReturnType<typeof regionOf>, { where: string; slot: string }> = {
+  main: { where: 'Its own page', slot: 'page' },
+  detail: { where: 'The detail pane', slot: 'detail' },
+  drawer: { where: 'The drawer', slot: 'drawer' },
+  sidebar: { where: 'The Extensions sidebar', slot: 'sidebar' },
+}
+
+// piecesOf is every piece an extension adds to the app: its panels, its commands and its workspaces.
+function piecesOf(e: Extension): Piece[] {
+  const m = e.manifest
+  if (!m) return []
+  const panels = (m.panels ?? []).map((p): Piece => {
+    const region = regionOf(ROLE_OF_HOME[p.home ?? 'center'])
+    return { name: piece.panel(p.id), ...WHERE[region], what: `${region === 'main' ? 'Tab' : 'Panel'}: ${p.title}` }
+  })
+  const commands = (m.commands ?? []).map((c): Piece => ({ name: piece.command(c.id), where: 'The palette', slot: 'command', what: `Command: ${c.title}${c.keys ? ` (${c.keys})` : ''}` }))
+  const workspaces = (m.layouts ?? []).map((path, i): Piece => ({
+    name: piece.workspace(path),
+    where: 'Workspaces',
+    slot: 'workspace',
+    what: `Workspace: ${registry.layout(`x-${e.id}-${i + 1}`)?.name ?? path}`,
+  }))
+  return [...panels, ...commands, ...workspaces]
+}
+
+// WhereItShows lists each piece the extension adds, where it shows, and a switch that hides that
+// piece only: the user's view of the app, so it works in read-only mode too.
+function WhereItShows({ extension: e }: { extension: Extension }) {
+  usePanels() // a workspace's name arrives once its file is read
+  const [hidden, setHidden] = usePref(HIDDEN_KEY, {}, isHiddenPieces)
+  const id = useId()
+  const pieces = piecesOf(e)
+  if (!pieces.length) return null
+  const places = new Set(pieces.map((p) => p.where)).size
+  return (
+    <section aria-labelledby={id} data-slot="where-it-shows" className="flex flex-col gap-2">
+      <h3 id={id} className="m-0 flex items-baseline gap-2 text-body font-semibold text-ink-strong">
+        Where it shows
+        <span className="mono-meta font-normal text-muted-foreground">
+          {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'} in {places} {places === 1 ? 'place' : 'places'}
+        </span>
+      </h3>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] border-collapse text-left text-body">
+          <thead>
+            <tr className="border-b border-rule label-small text-muted-foreground">
+              <th scope="col" className="py-1.5 pr-3 font-normal">
+                Where
+              </th>
+              <th scope="col" className="py-1.5 pr-3 font-normal">
+                What it adds
+              </th>
+              <th scope="col" className="py-1.5 pr-3 font-normal">
+                Slot
+              </th>
+              <th scope="col" className="py-1.5 font-normal">
+                Shown
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pieces.map((p) => {
+              const shown = !isHidden(e.id, p.name, hidden)
+              return (
+                <tr key={p.name} className="border-b border-rule">
+                  <td className="py-1.5 pr-3 font-semibold text-ink-strong">{p.where}</td>
+                  <td className="py-1.5 pr-3 text-ink-2">{p.what}</td>
+                  <td className="py-1.5 pr-3 mono-meta text-muted-foreground">{p.slot}</td>
+                  <td className="py-1.5">
+                    <label className="flex items-center gap-2 mono-meta text-ink-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Show ${p.what}`}
+                        checked={shown}
+                        onChange={(event) => setHidden(withPiece(hidden, e.id, p.name, event.target.checked))}
+                        className="accent-[var(--fd-route)]"
+                      />
+                      {shown ? 'shown' : 'hidden'}
+                    </label>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="m-0 text-body text-muted-foreground">Turning a row off hides that piece only. An extension never replaces, hides or reorders a part of Forge.</p>
     </section>
   )
 }
