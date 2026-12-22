@@ -96,12 +96,6 @@ kbd {
   text-align: center;
 }
 
-/* ---- the panes */
-#app {
-  --left: 284px;
-  --right: 288px;
-}
-
 /* ---- the map */
 #middle {
   --under: 0px; /* how much of the map the code covers: what stands at the map's foot goes up with it */
@@ -544,13 +538,6 @@ kbd {
 .find {
   flex: none;
   padding: 0 8px 8px;
-}
-/* The ring is around the whole field, not around the words in it. */
-fd-search:has(> input:focus-visible) {
-  outline: 2px solid var(--fd-route);
-}
-fd-search > input:focus-visible {
-  outline: 0;
 }
 .tab > fd-tree {
   flex: 1;

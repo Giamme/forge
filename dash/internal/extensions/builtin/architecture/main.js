@@ -463,7 +463,7 @@ const keepSoon = soon(() => {
 }, 600)
 for (const id of ['left', 'right', 'code']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
-  if (kept[id]) handle.parentElement.style.setProperty(`--${id}`, `${kept[id]}px`)
+  handle.value = kept[id]
   handle.addEventListener('change', ({ detail }) => {
     kept[id] = detail.value
     share()
