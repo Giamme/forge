@@ -177,3 +177,45 @@ describe('a key press', () => {
     expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])
   })
 })
+
+describe('a tree', () => {
+  const tree = () => {
+    const el = document.createElement('fd-tree')
+    el.setAttribute('renames', '')
+    document.body.replaceChildren(el)
+    el.rows = [{ id: 'a', depth: 0, title: 'Card' }, { id: 'b', depth: 0, title: 'Leaf' }]
+    return el
+  }
+  const row = (el, id) => el.querySelector(`[data-id=${id}]`)
+
+  it('keeps the field a name is typed in, whatever is picked, pointed at or put before it meanwhile', () => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('rename', ({ detail }) => told(detail))
+    row(el, 'a').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    const name = el.querySelector('.fd-rename')
+    expect(document.activeElement).toBe(name)
+    name.value = 'Two dots'
+    el.selected = ['a']
+    el.hovered = 'a'
+    el.rows = [{ id: 'new', depth: 0, title: 'New' }, ...el.rows]
+    expect(el.querySelector('.fd-rename')).toBe(name)
+    expect(document.activeElement).toBe(name)
+    expect(row(el, 'a').style.top).not.toBe('0px')
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(told.mock.calls).toEqual([[{ id: 'a', title: 'Two dots' }]])
+    expect(el.querySelector('.fd-rename')).toBe(null)
+    expect(row(el, 'a').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('tells of a picked row, and not of the text that is picked in a name', () => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('select', ({ detail }) => told(detail))
+    el.rename('b')
+    el.querySelector('.fd-rename').dispatchEvent(new Event('select', { bubbles: true }))
+    expect(told).not.toHaveBeenCalled()
+    row(el, 'a').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
+  })
+})
