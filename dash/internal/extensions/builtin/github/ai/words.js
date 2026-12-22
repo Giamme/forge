@@ -1,0 +1,170 @@
+// words.js: pull requests, issues and their changes as an AI reads them: plain lines, each with what to call the
+// thing by in the next tool call.
+import { WRITTEN } from '../hub/diff.js'
+import { whyOf } from '../hub/next.js'
+import { stateWord } from '../hub/shapes.js'
+import { openThreads, talkOf } from '../hub/talk.js'
+import { runState } from '../hub/ties.js'
+import { ago, clip, due, lasted, listed, plural, short } from '../hub/words.js'
+
+export const MOST = 60_000 // characters of one answer
+
+const said = (parts) => parts.filter(Boolean).join(' ')
+const names = (labels) => labels.map(({ name }) => name).join(', ')
+const why = (pull, me) => listed(whyOf(pull, me, { asked: `waits for a review by ${me}` }))
+
+export const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
+
+// ---- rows
+
+export function rowOf(item, me) {
+  if (item.kind === 'milestone') return `- milestone ${item.number} "${item.title}": ${item.done} of ${item.open + item.done} done${item.state === 'closed' ? ', closed' : item.due ? `, ${due(item.due)}` : ''}`
+  const live = item.state === 'open' || item.state === 'draft'
+  return said([
+    `- #${item.number} "${item.title}" by ${item.author}, ${stateWord(item)}, changed ${ago(item.at)}.`,
+    item.kind === 'pr' && `${item.head} into ${item.base}, +${item.plus} −${item.minus}${live ? `: ${why(item, me)}` : ''}.`,
+    item.people.length && `Assigned to ${listed(item.people)}.`,
+    item.labels.length && `Labels: ${names(item.labels)}.`,
+    item.milestone && `Milestone: ${item.milestone.title}.`,
+    item.closes?.length && `Closes ${listed(item.closes.map((n) => `#${n}`))}.`,
+    item.pulls?.length && `${item.pulls.length === 1 ? 'Pull request' : 'Pull requests'} ${listed(item.pulls.map(({ number, state }) => `#${number}${state ? ` (${state})` : ''}`))}.`,
+  ])
+}
+
+export const runOf = (run) => {
+  const state = runState(run)
+  return `- run ${run.run_id ?? run.key} "${clip(state.title, 100)}", ${state.done} of ${state.all} tasks done`
+}
+
+// ---- one of them, whole
+
+function headOf(item, me, repo) {
+  const pull = item.kind === 'pr'
+  return [
+    `# #${item.number} ${item.title}`,
+    said([`${pull ? 'A pull request' : 'An issue'} by ${item.author}, ${stateWord(item)}, opened ${ago(item.created)}.`, item.mergedBy && `Merged by ${item.mergedBy} ${ago(item.merged)}.`, item.url]),
+    pull && `Branch ${item.head} into ${item.base}, last commit ${item.sha}. +${item.plus} −${item.minus} in ${plural(item.files?.length ?? 0, 'file')}.`,
+    pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}.`,
+    said([
+      `Assigned to ${item.people.length ? listed(item.people) : 'nobody'}.`,
+      `Labels: ${item.labels.length ? names(item.labels) : 'none'}.`,
+      `Milestone: ${item.milestone ? `${item.milestone.title} (number ${item.milestone.number})` : 'none'}.`,
+      pull && item.asked.length && `Asked for a review: ${listed(item.asked)}.`,
+      pull && item.verdicts.length && `Reviews: ${listed(item.verdicts.map(({ who, state }) => `${who} ${VERDICT[state]}`))}.`,
+      item.closes?.length && `It closes ${listed(item.closes.map((n) => `#${n}`))}.`,
+      item.pulls?.length && `Pull requests that close it: ${listed(item.pulls.map(({ number, state }) => `#${number}${state ? ` (${state})` : ''}`))}.`,
+    ]),
+    pull && item.checks.length && checksLine(item.checks),
+    `For the tools: noun ${item.kind}, number ${item.number}, host ${repo.host}, repo ${repo.slug}${pull ? `, sha ${item.sha}` : ''}.`,
+  ].filter(Boolean).join('\n')
+}
+
+const VERDICT = { approved: 'approved', changes: 'asked for changes', comment: 'commented', dismissed: 'gave a verdict that was set aside', pending: 'is writing' }
+
+const hint = (hunk) => {
+  const lines = hunk.split('\n').slice(1)
+  return lines.slice(-3).map((line) => `    ${line}`).join('\n')
+}
+
+function threadOf(one) {
+  const where = one.whole ? 'the whole file' : one.old ? `line ${one.was} of an older version` : `line ${one.from && one.from !== one.line ? `${one.from} to ${one.line}` : one.line}${one.side === 'old' ? ' as it was before' : ''}`
+  return [
+    `  [conversation ${one.id}] ${one.path}, ${where}, ${one.done ? `resolved by ${one.by ?? 'someone'}` : 'open'}`,
+    one.hunk && !one.done ? hint(one.hunk) : '',
+    ...one.comments.map((comment) => `  [comment ${comment.number}] ${comment.who}, ${ago(comment.at)}:\n${inset(comment.body, 4)}`),
+  ].filter(Boolean).join('\n')
+}
+const inset = (text, by) => text.trim().split('\n').map((line) => (line ? ' '.repeat(by) + line : '')).join('\n')
+
+const ENTRY = {
+  comment: (one) => `[comment ${one.number}] ${one.who}, ${ago(one.at)}${one.hidden ? ` (hidden: ${one.hidden})` : ''}:\n${inset(one.body, 2)}`,
+  review: (one) => [`[review] ${one.who} ${VERDICT[one.state]}, ${ago(one.at)}${one.body.trim() ? `:\n${inset(one.body, 2)}` : ''}`, ...one.threads.map(threadOf)].join('\n'),
+  threads: (one) => one.threads.map(threadOf).join('\n'),
+  commits: (one) => `${one.who} pushed ${plural(one.commits.length, 'commit')}, ${ago(one.at)}: ${one.commits.map(({ sha, title }) => `${short(sha)} ${title}`).join('; ')}`,
+  event: (one) => `${one.who} ${one.labels ? listed(one.labels.map(({ say, label }) => `${say} ${label.name}`)) : `${one.say}${one.label ? ` the label ${one.label.name}` : ''}`}${one.from ? ` from "${one.from}" to "${one.to}"` : ''}${one.about ? ` #${one.about.number} ${one.about.title}` : one.sha ? ` in ${short(one.sha)}` : ''}, ${ago(one.at)}`,
+}
+
+// conversation is a pull request or an issue as one text: its head, its description, and what was said and done
+// since, each entry with its number. from is the entry to begin with; without one, what does not fit is left out at
+// the beginning, since the end says how things stand.
+export function conversation(item, me, repo, { from = null } = {}) {
+  const head = headOf(item, me, repo)
+  const body = `## Its description\n\n${item.body.trim() || '(none)'}`
+  const entries = talkOf(item).map((entry, i) => `${i + 1}. ${ENTRY[entry.what](entry)}`)
+  const open = openThreads(item).length
+  const tail = open ? `\n\n${plural(open, 'conversation')} on its lines ${open === 1 ? 'is' : 'are'} still open.` : ''
+  if (!entries.length) return cut(`${head}\n\n${body}\n\nNothing was said or done since.`, '')
+  const room = Math.max(8_000, MOST - head.length - body.length - 600)
+  let [first, size] = [from ? Math.min(from, entries.length) - 1 : entries.length, 0]
+  let last = entries.length
+  if (from) {
+    last = first
+    while (last < entries.length && size + entries[last].length <= room) size += entries[last++].length + 1
+    last = Math.max(last, first + 1)
+  } else {
+    while (first > 0 && size + entries[first - 1].length <= room) size += entries[--first].length + 1
+    first = Math.min(first, entries.length - 1)
+  }
+  const left = [first > 0 && `Entries 1 to ${first} are left out: read them with from 1.`, last < entries.length && `Entries ${last + 1} to ${entries.length} are left out: read them with from ${last + 1}.`].filter(Boolean).join(' ')
+  return cut(`${head}\n\n${body}\n\n## What was said and done since\n\n${left ? `${left}\n\n` : ''}${entries.slice(first, last).join('\n\n')}${tail}`, 'Read it with a later from.')
+}
+
+export function milestoneText(stone, me) {
+  const rows = (items) => items.map((item) => rowOf(item, me)).join('\n')
+  return cut([
+    `# Milestone ${stone.number}: ${stone.title}`,
+    `${stone.done} of ${stone.open + stone.done} done, ${stone.state}${stone.due ? `, ${due(stone.due)}` : ', no day set'}. ${stone.url}`,
+    stone.about.trim(),
+    stone.issues.length && `## Its issues\n\n${rows(stone.issues)}`,
+    stone.pulls.length && `## Its pull requests\n\n${stone.pulls.map((pull) => `- #${pull.number} "${pull.title}" by ${pull.author}, ${stateWord(pull)}`).join('\n')}`,
+    stone.more > 0 && `And ${stone.more} more that did not fit.`,
+  ].filter(Boolean).join('\n\n'), '')
+}
+
+// ---- checks
+
+const RANK = { red: 0, amber: 1, green: 2, off: 3 }
+const counts = (checks) => {
+  const n = (lamp) => checks.filter((check) => check.lamp === lamp).length
+  return listed([[n('red'), 'failed'], [n('amber'), 'under way'], [n('green'), 'passed'], [n('off'), 'left out']].filter(([count]) => count).map(([count, word]) => `${count} ${word}`))
+}
+const checksLine = (checks) => `Checks: ${counts(checks)}.${checks.some(({ lamp }) => lamp === 'red') ? ` Failed: ${listed(checks.filter(({ lamp }) => lamp === 'red').map(({ name }) => name))}.` : ''}`
+
+export const checksText = (checks) => `${plural(checks.length, 'check')}: ${counts(checks)}.\n${[...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp]).map((one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`).join('\n')}`
+
+// ---- changes
+
+export const fileLine = (file) => `- ${file.from ? `${file.from} → ` : ''}${file.path}${file.kind === 'changed' ? '' : `, ${file.kind}`}, +${file.plus} −${file.minus}${file.binary ? ', not a text' : ''}`
+
+// linesText is a file's change with the numbers of its lines, as a comment on a line takes them: the ones before
+// the change on the left, those after it on the right.
+function linesText(file) {
+  if (file.binary) return `${file.path}: not a text, there are no lines to show.`
+  if (file.cut) return `${file.path}: GitHub does not give the lines of a change this large.`
+  if (!file.hunks.length) return `${file.path}: only its name or its rights changed.`
+  const wide = Math.max(3, ...file.hunks.map((hunk) => String(Math.max(hunk.old, hunk.new) + hunk.lines.length).length))
+  const at = (n) => (n === null ? '' : String(n)).padStart(wide)
+  const hunks = file.hunks.map((hunk) => `@@ ${hunk.about || 'lines'}\n${hunk.lines.map((line) => `${at(line.old)} ${at(line.new)} ${line.kind}${line.text}`).join('\n')}`)
+  return `### ${fileLine(file).slice(2)}\n${hunks.join('\n')}`
+}
+
+export function changesText(files, { cut: some = false, only = null } = {}) {
+  const sum = `${plural(files.length, 'file')}, +${files.reduce((n, f) => n + f.plus, 0)} −${files.reduce((n, f) => n + f.minus, 0)}.${some ? ' GitHub gave only a part of it.' : ''}`
+  const how = 'Each line shows its number before the change, its number after it, then a space, + or −. A comment on a line takes the number after the change (side new), or for a line that was taken away the number before it (side old).'
+  if (only) return cut(`${how}\n\n${linesText(only)}`, `Read the rest with the tool file.`)
+  let left = MOST - 4_000
+  const shown = []
+  const rest = []
+  for (const file of files) {
+    const text = linesText(file)
+    if (text.length > left || WRITTEN.test(file.path)) rest.push(file)
+    else {
+      left -= text.length
+      shown.push(text)
+    }
+  }
+  return [sum, files.map(fileLine).join('\n'), shown.length && how, shown.join('\n\n'), rest.length && `Not shown here: ${listed(rest.map(({ path }) => path))}. Ask for one with file.`].filter(Boolean).join('\n\n')
+}
+
+// rangesSay is ranges of lines in words: 3 to 9 and 12.
+export const rangesSay = (ranges) => (ranges.length ? listed(ranges.map(([a, b]) => (a === b ? String(a) : `${a} to ${b}`))) : 'none')

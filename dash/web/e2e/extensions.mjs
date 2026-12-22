@@ -6,7 +6,7 @@
 // hello again. Then the starter (#363), a panel written by hand with the kit: it lists the demo runs in
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
-// work on what stands in for its service: GitHub, CI, and Design (design.mjs).
+// work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs).
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -19,7 +19,9 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
+import { github } from './github.mjs'
 import { pressOn } from './hands.mjs'
 
 const windows = process.platform === 'win32'
@@ -87,12 +89,12 @@ const runDirs = made.stdout.split(/\r?\n/).filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${runDirs.join('\n')}\n`)
 writeFileSync(join(dash, 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true }))
-// The GitHub extension's project: the first demo run's, in a folder that is there; and a stand-in gh
-// (e2e/fakegh) first on PATH, answering from e2e/fixtures/gh.
+// GitHub's and CI's project: the first demo run's, in a folder that is there; and a stand-in gh (e2e/fakegh)
+// first on PATH, which answers from an invented repository.
 const projectDir = join(box, 'shop')
 mkdirSync(projectDir, { recursive: true })
 writeFileSync(join(runDirs[0], 'repo'), `${projectDir}\n`)
-// Two of its runs with their branches (#371): one has pull request #12, one has none yet.
+// Two of its runs with their branches (#371), each with a pull request.
 writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/login' }))
 writeFileSync(join(runDirs[1], 'repo'), `${projectDir}\n`)
 writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/checkout' }))
@@ -100,7 +102,6 @@ const ghDir = join(box, 'bin')
 const ghPath = join(ghDir, windows ? 'gh.exe' : 'gh')
 const builtGh = spawnSync('go', ['build', '-o', ghPath, './web/e2e/fakegh'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
 if (builtGh.status !== 0) throw new Error(`the stand-in gh: ${builtGh.stdout}\n${builtGh.stderr}`)
-cpSync(join(here, 'fixtures', 'gh'), join(ghDir, 'gh-fixtures'), { recursive: true })
 // A stand-in harness (e2e/fakeharness) as claude and codex, first on PATH: New extension opens it, never
 // a real harness, and nothing calls a model.
 const exe = windows ? '.exe' : ''
@@ -175,7 +176,7 @@ try {
   failurePage = page
   page.setDefaultTimeout(30_000)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error}`))
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -493,8 +494,7 @@ try {
   if (posted.kind !== 'cancelled') fail(`a POST the user did not send: ${JSON.stringify(posted)}`)
   else step('a POST asks first in the app’s dialog, and is not sent when cancelled')
 
-  // ---- The GitHub extension (#370), built in: allowed on its card, it reads and changes GitHub through
-  // the stand-in gh alone, asks before each change, and says why it cannot when gh cannot.
+  // ---- GitHub, the built-in extension: an app of its own over the stand-in gh (github.mjs).
   const shop = ((await app('GET', '/api/projects')).body?.projects ?? []).find((p) => p.root === projectDir)
   if (!shop) fail(`the shop project is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body)}`)
   else await app('PUT', '/app/prefs/projects.picked', shop.id)
@@ -502,364 +502,10 @@ try {
   // zoom of 90%) shrinks on screen: far down a long panel the click lands below the button. At 100% the
   // two agree.
   await app('PUT', '/app/prefs/app.ui-scale', 100)
-  const github = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:github')
-  if (!github || github.state !== 'consent' || github.programs?.gh !== ghPath) fail(`the GitHub extension before its card: ${JSON.stringify(github && { state: github.state, programs: github.programs })}`)
-  await app('POST', '/app/extensions/allow', { key: github.key, digest: github.digest })
-  await page.waitForTimeout(1000)
-  const prsElement = page.locator('iframe[title="Pull requests, GitHub"]')
-  await openFromPalette('Show the pull requests', prsElement)
-  let prsFrame = await (await prsElement.elementHandle()).contentFrame()
-  await prsFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
-  const prRows = await prsFrame.evaluate(() => document.getElementById('list').items.map((i) => `${i.title}|${i.lamp}`))
-  if (prRows.join(',') !== 'Fix the login page|red,Add a dark mode|amber') fail(`the open pull requests: ${prRows}`)
-  else step('the GitHub extension lists the open pull requests, with the lamps of their checks')
-  await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
-  const detailElement = page.locator('iframe[title="GitHub detail, GitHub"]')
-  // A click while the palette still fades out lands on it, not the frame: click again until it opens.
-  for (let tries = 0; tries < 3 && !(await detailElement.count()); tries++) {
-    await prsFrame.getByRole('button', { name: /Fix the login page/ }).click()
-    await detailElement.waitFor({ state: 'attached', timeout: 3_000 }).catch(() => {})
-  }
-  await detailElement.waitFor({ state: 'attached', timeout: 10_000 }).catch(async () => {
-    const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:github')?.runtime
-    const titles = await page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.title))
-    throw new Error(`no detail panel: frames ${titles}, refusals ${JSON.stringify(runtime)}`)
-  })
-  const detailFrame = await (await detailElement.elementHandle()).contentFrame()
-  await detailFrame.waitForFunction(() => window.githubReady && document.getElementById('title').textContent === '#12 Fix the login page', null, { timeout: 30_000 })
-  const checks = await detailFrame.evaluate(() => document.getElementById('checks').items.map((i) => `${i.title}|${i.lamp}`))
-  const talk = await detailFrame.locator('#talk-part').innerText()
-  if (checks.join(',') !== 'test|green,lint|red' || !talk.includes('forgot') || !talk.includes('one nit below')) fail(`the pull request's detail: ${checks} ${talk}`)
-  // The detail pane is narrow, so the button is far down: the frame scrolls to it itself (Playwright's own
-  // scroll into view would also scroll the app's clipped boxes around the frame, and miss).
-  await detailFrame.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  // A notice in the corner (a run's event) would take the click: it is closed first.
-  for (const close of await page.locator('[data-slot=toast-close]').all()) await close.click().catch(() => {})
-  await page.locator('[data-slot=toast]').first().waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
-  await detailFrame.getByRole('button', { name: 'Show the changes' }).click()
-  await detailFrame
-    .waitForFunction(() => !document.getElementById('diff').hidden && document.getElementById('diff').textContent.includes("go(next || '/')"), null, { timeout: 10_000 })
-    .catch(async () => {
-      if (shots) await page.screenshot({ path: join(shots, 'github-diff-failed.png') })
-      const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:github')?.runtime
-      throw new Error(`the diff: ${await detailFrame.evaluate(() => [document.getElementById('diff').hidden, document.getElementById('diff').textContent.slice(0, 300)].join(' | '))}; refusals ${JSON.stringify(runtime ?? [])}`)
-    })
-  step('picked, the pull request shows in the detail panel: checks as lamps, the conversation, the changes')
-  if (shots) await page.screenshot({ path: join(shots, 'github-pr.png') })
-  for (const [frame, name] of [[prsFrame, 'Pull requests'], [detailFrame, 'detail']]) {
-    await frame.evaluate(axe.source)
-    const violations = await frame.evaluate(async () =>
-      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
-        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
-        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
-    )
-    if (violations.length) fail(`GitHub ${name}: axe ${violations.join('; ')}`)
-    else step(`GitHub ${name}: axe finds nothing serious`)
-  }
-  // A merge asks first with its gh line, and runs once confirmed; so does a comment, its text piped in.
-  await detailFrame.getByRole('button', { name: 'Merge…' }).click()
-  const mergeAsk = page.getByRole('alertdialog')
-  await mergeAsk.getByText('gh pr merge 12 --squash').waitFor({ timeout: 10_000 })
-  if (shots) await page.screenshot({ path: join(shots, 'github-merge-confirm.png') })
-  await runIn(mergeAsk, 'mergeAsk')
-  // Up to 40 s: on a macOS runner a change has waited that long behind the panels' gh reads.
-  for (let i = 0; i < 400 && !ghCalls().includes('pr merge 12 --squash'); i++) await page.waitForTimeout(100)
-  await mergeAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
-  await mergeAsk.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
-  await detailFrame.locator('#comment').fill('Thanks, merging.')
-  await detailFrame.getByRole('button', { name: 'Comment…' }).click()
-  // The comment's own dialog, not the merge's on its way out.
-  const commentAsk = page.getByRole('alertdialog').filter({ hasText: 'gh pr comment 12' })
-  if (!(await commentAsk.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
-    fail(`a comment did not ask first; dialogs: ${JSON.stringify(await page.getByRole('alertdialog').allInnerTexts())}; the detail panel says ${JSON.stringify((await detailFrame.locator('body').innerText()).slice(0, 300))}`)
-  } else {
-    await runIn(commentAsk, 'commentAsk')
-    for (let i = 0; i < 400 && !ghCalls().includes('pr comment 12'); i++) await page.waitForTimeout(100)
-    if (!ghCalls().includes('pr comment 12')) fail(`the comment never ran; dialogs: ${JSON.stringify(await page.getByRole('alertdialog').allInnerTexts())}`)
-    await commentAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
-    await commentAsk.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
-  }
-  if (!ghCalls().includes('pr merge 12 --squash') || !ghCalls().includes('pr comment 12 --body-file - <<< Thanks, merging.')) fail(`gh was run with: ${ghCalls()}`)
-  else step('a merge and a comment ask first with their gh lines, and run once confirmed')
-  // Ties to forge (#371). The run picked in the app shows its branch's pull request; a run whose branch has
-  // none offers to open one, asking first. A milestone lists the runs on its pull requests' branches, and
-  // an issue starts a run with its text written in, in the project.
-  const runsListed = (await app('GET', '/api/runs')).body?.runs ?? []
-  const keyOf = (dir) => runsListed.find((r) => resolve(r.path) === resolve(dir))?.key
-  const [loginRun, checkoutRun] = [keyOf(runDirs[0]), keyOf(runDirs[1])]
-  if (!loginRun || !checkoutRun) fail(`the demo runs' keys: ${JSON.stringify(runsListed.map((r) => r.path))}`)
-  // A run is picked from the palette with Ctrl Enter: picked, and the page stays where it is.
-  const pickRun = async (key) => {
-    await page.keyboard.press('Escape')
-    await appKeys()
-    await page.keyboard.press('Control+KeyK')
-    const field = page.locator('input[aria-label="Search or run a command"]')
-    await field.fill(key, { timeout: 5_000 })
-    await page.waitForTimeout(200)
-    await field.press('Control+Enter')
-    await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
-  }
-  await pickRun(loginRun)
-  const runPr = await prsFrame
-    .waitForFunction(() => !document.getElementById('run-part').hidden && !document.getElementById('run-pr').hidden && document.getElementById('run-pr').textContent, null, { timeout: 10_000 })
-    .then((h) => h.jsonValue(), () => '')
-  if (runPr !== '#12 Fix the login page') fail(`the picked run's pull request: "${runPr}" (${await prsFrame.locator('#run-part').innerText().catch(() => '')})`)
-  else step("the run picked in the app shows its branch's pull request")
-  if (shots) await page.screenshot({ path: join(shots, 'github-run-pr.png') })
-  await pickRun(checkoutRun)
-  await prsFrame.getByRole('button', { name: 'Open a pull request…' }).click({ timeout: 10_000 })
-  const createAsk = page.getByRole('alertdialog').filter({ hasText: 'gh pr create --head feat/checkout' })
-  await createAsk.waitFor({ timeout: 20_000 })
-  if (shots) await page.screenshot({ path: join(shots, 'github-pr-create.png') })
-  await runIn(createAsk, 'createAsk')
-  for (let i = 0; i < 400 && !ghCalls().includes('pr create --head feat/checkout'); i++) await page.waitForTimeout(100)
-  await createAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
-  if (!ghCalls().includes('pr create --head feat/checkout --title ')) fail(`no pull request opened from the run's branch: ${ghCalls()}`)
-  else step('a run whose branch has no pull request offers one, asking first with its gh line')
-  // A milestone: v1 holds #12, on fix/login, so the first run is its.
-  const milestonesElement = page.locator('iframe[title="Milestones, GitHub"]')
-  await openFromPalette('Show the milestones', milestonesElement)
-  const milestonesFrame = await (await milestonesElement.elementHandle()).contentFrame()
-  await milestonesFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
-  await milestonesFrame.getByRole('button', { name: /\bv1\b/ }).first().click()
-  const milestoneRuns = await detailFrame
-    .waitForFunction(() => document.getElementById('kind').textContent === 'Milestone' && !document.getElementById('runs-part').hidden && document.getElementById('runs').items.length, null, { timeout: 10_000 })
-    .then(() => detailFrame.evaluate(() => document.getElementById('runs').items.map((i) => i.id)), () => [])
-  if (milestoneRuns.join(',') !== loginRun) fail(`the milestone's runs: ${milestoneRuns} (want ${loginRun})`)
-  else step("a milestone lists the runs on its pull requests' branches")
-  if (shots) await page.screenshot({ path: join(shots, 'github-milestone-runs.png') })
-  // An issue: Start a run from it fills Start a run, in the shop project; nothing is sent.
-  const issuesElement = page.locator('iframe[title="Issues, GitHub"]')
-  await openFromPalette('Show the issues', issuesElement)
-  const issuesFrame = await (await issuesElement.elementHandle()).contentFrame()
-  await issuesFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
-  await issuesFrame.getByRole('button', { name: /Checkout fails on Safari/ }).first().click()
-  await detailFrame.waitForFunction(() => document.getElementById('title').textContent === '#7 Checkout fails on Safari', null, { timeout: 10_000 })
-  await detailFrame.getByRole('button', { name: 'Start a run from this issue' }).click()
-  const goalBox = page.getByRole('textbox', { name: 'What should this run do?', exact: true })
-  for (let i = 0; i < 50 && !(await goalBox.inputValue().catch(() => '')).startsWith('Checkout'); i++) await page.waitForTimeout(100)
-  const goalText = await goalBox.inputValue().catch(() => '')
-  // The chip's title is the project's root as forge keeps it: on Windows perhaps in its short form.
-  const chipTitles = await page.locator('[title]').evaluateAll((els) => els.map((el) => el.getAttribute('title')))
-  const inShop = chipTitles.some((title) => {
-    try {
-      return realpathSync.native(title).toLowerCase() === projectDir.toLowerCase()
-    } catch {
-      return false
-    }
-  })
-  if (!goalText.startsWith('Checkout fails on Safari (#7)') || !inShop) fail(`Start a run from an issue: goal "${goalText.slice(0, 80)}", repository chip ${inShop ? 'shop' : 'not shop'}`)
-  else step('an issue starts a run with its text written in, in the project: the user sends it')
-  if (shots) await page.screenshot({ path: join(shots, 'github-issue-start-run.png') })
-  await goalBox.fill('')
+  await github({ page, app, step, fail, shots, bin, env, projectDir, shop, runDirs, ghDir, ghPath, ghCalls, runIn, axe })
 
-  // On the project's page (Z18): GitHub's pull requests and issues are tabs of it, after the app's own,
-  // each with its address, and the pull requests tab lists that project's pull requests.
-  await page.evaluate((id) => {
-    location.hash = `#/projects/${encodeURIComponent(id)}/runs`
-  }, shop.id)
-  const pageTabs = page.locator('[data-slot=page-tabs] [role=tab]')
-  await pageTabs.filter({ hasText: 'Pull requests' }).first().waitFor({ timeout: 10_000 })
-  const tabNames = (await pageTabs.allInnerTexts()).map((t) => t.replace(/\s+\d+$/, '').trim()) // Findings carries its count
-  await pageTabs.filter({ hasText: 'Pull requests' }).first().click()
-  const tabAddress = await page
-    .waitForFunction((id) => location.hash === `#/projects/${encodeURIComponent(id)}/github.prs`, shop.id, { timeout: 5_000 })
-    .then(() => true, () => false)
-  const tabFrame = await (await page.waitForSelector('iframe[title="Pull requests, GitHub"]', { timeout: 10_000 })).contentFrame()
-  const tabListed = await tabFrame
-    .waitForFunction(() => window.githubReady && document.getElementById('list')?.items?.length === 2, null, { timeout: 30_000 })
-    .then(() => true, () => false)
-  if (tabNames.slice(0, 4).join(',') !== 'Runs,Findings,Memory,Worktrees' || !tabNames.includes('Issues') || tabNames.indexOf('Pull requests') < 4 || !tabAddress || !tabListed) {
-    fail(`the project's GitHub tabs: ${tabNames.join(', ')}; address ${await page.evaluate(() => location.hash)}; listed ${tabListed}`)
-  } else step(`a project's page has the extension's tabs after its own (${tabNames.slice(4).join(', ')}), and Pull requests lists the project's pull requests`)
-  if (shots) await page.screenshot({ path: join(shots, 'project-extension-tabs.png') })
-
-  await openFromPalette('Show the pull requests', prsElement)
-  // Start a run went to New run: the GitHub page is laid out again, with a new frame.
-  prsFrame = await (await prsElement.elementHandle()).contentFrame()
-  await prsFrame.waitForFunction(() => window.githubReady, null, { timeout: 30_000 })
-
-  // When gh cannot: signed out, then outside a GitHub repository. The dialogs above gave the focus back to
-  // the detail panel; a click in the list panel must still count as a click there (lib/frame-focus.ts).
-  writeFileSync(join(ghDir, 'gh-mode'), 'signed-out')
-  await prsFrame.getByRole('button', { name: 'Refresh' }).click()
-  await prsFrame.waitForFunction(() => document.getElementById('empty').getAttribute('heading') === 'gh is not signed in', null, { timeout: 10_000 }).catch(() => fail('no "gh is not signed in"'))
-  await prsFrame.getByRole('button', { name: 'Type gh auth login in a terminal' }).click()
-  let typed = null
-  for (let i = 0; i < 50 && !typed; i++) {
-    typed = ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((t) => t.title === 'gh auth login · GitHub')
-    if (!typed) await page.waitForTimeout(100)
-  }
-  if (!typed) {
-    const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:github')?.runtime
-    const titles = ((await app('GET', '/app/terminals')).body?.sessions ?? []).map((t) => t.title)
-    fail(`no terminal with gh auth login typed in: terminals ${JSON.stringify(titles)}, refusals ${JSON.stringify(runtime ?? [])}, page says ${await page.locator('[data-sonner-toast]').allInnerTexts().catch(() => [])}`)
-  } else await app('DELETE', `/app/terminals/${typed.id}`)
-  writeFileSync(join(ghDir, 'gh-mode'), 'no-repo')
-  await prsFrame.getByRole('button', { name: 'Refresh' }).click()
-  const notRepo = await prsFrame
-    .waitForFunction(() => document.getElementById('empty').getAttribute('heading') === 'Not a GitHub repository', null, { timeout: 10_000 })
-    .then(() => true, () => false)
-  if (!notRepo) fail('no "Not a GitHub repository"')
-  else step('signed out, it offers gh auth login typed in a terminal; outside a GitHub repository, it says so')
-  rmSync(join(ghDir, 'gh-mode'))
-
-  // ---- The CI extension (#377), built in: runs with their lamps and the picked forge run's branch; a
-  // failed job's log, and a forge run to fix it written in; a re-run asked first; a watched run tells
-  // the bell once; a workflow started with its inputs, asked first. All through the stand-in gh.
-  const ci = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')
-  if (!ci || ci.state !== 'consent') fail(`the CI extension before its card: ${JSON.stringify(ci && { state: ci.state, problems: ci.problems })}`)
-  await app('POST', '/app/extensions/allow', { key: ci.key, digest: ci.digest })
-  await page.waitForTimeout(1000)
-  const ciRunsElement = page.locator('iframe[title="CI runs, CI"]')
-  await openFromPalette('Show the CI runs', ciRunsElement)
-  let ciRunsFrame = await (await ciRunsElement.elementHandle()).contentFrame()
-  await ciRunsFrame.waitForFunction(() => window.ciReady, null, { timeout: 30_000, polling: 100 })
-  const ciRows = await ciRunsFrame.evaluate(() => document.getElementById('list').items.map((i) => `${i.id}:${i.lamp}`).join(','))
-  const ciBranch = await ciRunsFrame
-    .waitForFunction(() => !document.getElementById('branch-part').hidden && document.getElementById('branch-list').items.map((i) => i.id).join(','), null, { timeout: 10_000, polling: 100 })
-    .then((h) => h.jsonValue(), () => '')
-  if (ciRows !== '9001:red,9002:amber,9003:green,9004:green') fail(`the CI runs: ${ciRows}`)
-  else if (ciBranch !== '9002') fail(`the picked forge run's CI runs: "${ciBranch}"`)
-  else step("the CI extension lists the workflow runs with their lamps, and the picked forge run's branch's beside it")
-  if (shots) await page.screenshot({ path: join(shots, 'ci-runs.png') })
-  // A failed run: its failed job's log, and a forge run to fix it, written in for the user to send.
-  const ciRunElement = page.locator('iframe[title="CI run, CI"]')
-  await ciRunsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '9001' } })))
-  await ciRunElement.waitFor({ timeout: 10_000 })
-  let ciRunFrame = await (await ciRunElement.elementHandle()).contentFrame()
-  await ciRunFrame.waitForFunction(() => window.ciRun === '9001' && !document.getElementById('job-part').hidden, null, { timeout: 15_000, polling: 100 })
-  await ciRunFrame.getByRole('button', { name: "Show the failed steps' log" }).click()
-  const ciLog = await ciRunFrame
-    .waitForFunction(() => !document.getElementById('log').hidden && document.getElementById('log').textContent, null, { timeout: 10_000, polling: 100 })
-    .then((h) => h.jsonValue(), () => '')
-  if (!ciLog.includes('TestLoginKeepsTheNextPage')) fail(`the failed job's log: ${ciLog.slice(0, 200)}`)
-  else step("a failed run shows its jobs and steps with lamps, and the failed job's log")
-  if (shots) await page.screenshot({ path: join(shots, 'ci-run-failed-log.png') })
-  for (const [frame, name] of [[ciRunsFrame, 'CI runs'], [ciRunFrame, 'CI run']]) {
-    await frame.evaluate(axe.source)
-    const violations = await frame.evaluate(async () =>
-      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
-        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
-        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
-    )
-    if (violations.length) fail(`${name}: axe ${violations.join('; ')}`)
-    else step(`${name}: axe finds nothing serious`)
-  }
-  await ciRunFrame.getByRole('button', { name: 'Start a run to fix it' }).click()
-  const fixBox = page.getByRole('textbox', { name: 'What should this run do?', exact: true })
-  for (let i = 0; i < 50 && !(await fixBox.inputValue().catch(() => '')).startsWith('Fix the failing'); i++) await page.waitForTimeout(100)
-  const fixText = await fixBox.inputValue().catch(() => '')
-  if (!fixText.startsWith('Fix the failing CI job "unit (ubuntu)" of the workflow "Tests" on the branch fix/login.') || !fixText.includes('redirected to / instead of /cart')) {
-    fail(`a run to fix the job: "${fixText.slice(0, 200)}"`)
-  } else step('a failed job becomes the goal of a new forge run, written in for the user to send')
-  await fixBox.fill('')
-  // New run is a page of its own: back on the CI page, the frame is a new one.
-  await openFromPalette('Show the CI runs', ciRunsElement)
-  ciRunsFrame = await (await ciRunsElement.elementHandle()).contentFrame()
-  await ciRunsFrame.waitForFunction(() => window.ciReady, null, { timeout: 30_000, polling: 100 })
-  await openFromPalette('Show the picked CI run', ciRunElement)
-  ciRunFrame = await (await ciRunElement.elementHandle()).contentFrame()
-  await ciRunFrame.waitForFunction(() => window.ciRun === '9001', null, { timeout: 15_000, polling: 100 })
-  await ciRunFrame.getByRole('button', { name: 'Re-run failed jobs…' }).click()
-  const rerunAsk = page.getByRole('alertdialog')
-  await rerunAsk.getByText('gh run rerun 9001 --failed').waitFor({ timeout: 10_000 })
-  if (shots) await page.screenshot({ path: join(shots, 'ci-rerun-confirm.png') })
-  await runIn(rerunAsk, 'rerunAsk')
-  for (let i = 0; i < 50 && !ghCalls().includes('run rerun 9001 --failed'); i++) await page.waitForTimeout(100)
-  await rerunAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
-  if (!ghCalls().includes('run rerun 9001 --failed')) fail(`no re-run: ${ghCalls()}`)
-  else step('re-running the failed jobs asks first with its gh line, and runs once confirmed')
-  // A running run, watched: once it ended, the bell tells it once.
-  await ciRunsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '9002' } })))
-  await ciRunFrame.waitForFunction(() => window.ciRun === '9002', null, { timeout: 15_000, polling: 100 })
-  const ended9002 = JSON.parse(readFileSync(join(ghDir, 'gh-fixtures', 'run-9002.json'), 'utf8'))
-  writeFileSync(join(ghDir, 'gh-fixtures', 'run-9002.json'), JSON.stringify({ ...ended9002, status: 'completed', conclusion: 'success', updatedAt: '2026-12-20T09:14:00Z' }))
-  await ciRunFrame.getByRole('button', { name: 'Tell me when it ends' }).click()
-  const ciNotes = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.extension === 'ci'))
-  let ciTold = []
-  for (let i = 0; i < 100 && ciTold.length === 0; i++) {
-    ciTold = await ciNotes()
-    if (ciTold.length === 0) await page.waitForTimeout(200)
-  }
-  await page.waitForTimeout(1500)
-  ciTold = await ciNotes()
-  if (ciTold.length !== 1 || ciTold[0].title !== 'Tests passed: Add the checkout page') fail(`the watched run's note: ${JSON.stringify(ciTold.map((n) => n.title))}`)
-  else step(`a watched run that ends tells the bell once: ${ciTold[0].title}`)
-  // A workflow started by hand, with its inputs, asked first; the inputs go in on gh's input.
-  const workflowsElement = page.locator('iframe[title="Workflows, CI"]')
-  await openFromPalette('Show the workflows', workflowsElement)
-  const workflowsFrame = await (await workflowsElement.elementHandle()).contentFrame()
-  await workflowsFrame.waitForFunction(() => window.ciReady, null, { timeout: 30_000, polling: 100 })
-  await workflowsFrame.evaluate(() => document.getElementById('list').dispatchEvent(new CustomEvent('select', { detail: { id: '102' } })))
-  await workflowsFrame.locator('#start').waitFor({ timeout: 10_000 })
-  await workflowsFrame.getByLabel('version (needed)').fill('1.2.0')
-  await workflowsFrame.getByLabel('channel').selectOption('beta')
-  if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start.png') })
-  // What happened is told when no dialog comes: whether the click reached the form, and the CI
-  // extension's calls since, each with how long it took (or "open" when it has not answered).
-  await workflowsFrame.evaluate(() =>
-    document.getElementById('start').addEventListener('submit', () => {
-      window.e2eSubmitted = (window.e2eSubmitted ?? 0) + 1
-    }),
-  )
-  const ciCalls = new Map()
-  const seeCall = (request) => {
-    if (!request.url().endsWith('/app/extensions/call')) return
-    let body
-    try {
-      body = request.postDataJSON()
-    } catch {
-      body = null // not JSON: not a call of the bridge
-    }
-    if (body?.key === 'built-in:ci') ciCalls.set(request, { method: body.method, action: body.params?.action, at: Date.now() })
-  }
-  const callDone = (request) => {
-    const call = ciCalls.get(request)
-    if (call) call.took = Date.now() - call.at
-  }
-  page.on('request', seeCall)
-  page.on('requestfinished', callDone)
-  page.on('requestfailed', callDone)
-  const submitted = () => workflowsFrame.evaluate(() => window.e2eSubmitted ?? 0).catch(() => -1)
-  const startAsk = page.getByRole('alertdialog')
-  const startLine = startAsk.getByText('gh workflow run 102 --ref main --json')
-  const started = Date.now()
-  await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
-  // A slow machine (macOS in CI) can take a while: the act waits in the kit's queue behind the CI
-  // pages' own reads of gh, so a click the form saw is never made twice (it would ask twice). A click
-  // the form never saw is made again, once.
-  let shown = await startLine.waitFor({ timeout: 20_000 }).then(() => true, () => false)
-  if (!shown && (await submitted()) === 0) {
-    step('  note: the click on Start… never reached the form; clicked again')
-    await workflowsFrame.getByRole('button', { name: 'Start…' }).click()
-  }
-  if (!shown) shown = await startLine.waitFor({ timeout: 20_000 }).then(() => true, () => false)
-  page.off('request', seeCall)
-  page.off('requestfinished', callDone)
-  page.off('requestfailed', callDone)
-  if (!shown) {
-    const runtime = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'built-in:ci')?.runtime ?? []
-    const ref = await workflowsFrame.locator('#ref').inputValue().catch(() => '?')
-    const toasts = await page.locator('[data-sonner-toast]').allInnerTexts().catch(() => [])
-    const calls = [...ciCalls.values()].map((c) => `${c.method}${c.action ? ' ' + c.action : ''} +${((c.at - started) / 1000).toFixed(1)}s ${c.took === undefined ? 'open' : c.took + 'ms'}`)
-    const dialogs = await page.getByRole('alertdialog').allInnerTexts().catch(() => [])
-    throw new Error(
-      `the workflow's Start… showed no dialog in 40 s; the form saw ${await submitted()} click(s); ref ${JSON.stringify(ref)}; ` +
-        `refusals ${JSON.stringify(runtime.slice(0, 3))}; toasts ${JSON.stringify(toasts)}; dialogs ${JSON.stringify(dialogs.map((d) => d.slice(0, 80)))}; ` +
-        `the CI extension's calls ${JSON.stringify(calls)}`,
-    )
-  }
-  const waited = Date.now() - started
-  if (waited > 5_000) step(`the workflow's dialog came after ${Math.round(waited / 1000)} s`)
-  if (shots) await page.screenshot({ path: join(shots, 'ci-workflow-start-confirm.png') })
-  await runIn(startAsk, 'startAsk')
-  const wantStart = 'workflow run 102 --ref main --json <<< {"version":"1.2.0","channel":"beta","dry_run":"true"}'
-  for (let i = 0; i < 200 && !ghCalls().includes(wantStart); i++) await page.waitForTimeout(100)
-  await startAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
-  if (!ghCalls().includes(wantStart)) fail(`the workflow start: ${ghCalls().split('\n').filter((l) => l.startsWith('workflow')).join(' | ')}`)
-  else step('a workflow starts with its inputs once confirmed, its gh line and inputs shown first')
-  await app('POST', '/app/extensions/disable', { key: ci.key })
+  // ---- CI, the built-in extension: what failed and why, over the same repository (ci.mjs).
+  await ci({ page, app, step, fail, shots, bin, env, projectDir, shop, runDirs, ghDir, ghPath, ghCalls, runIn, axe })
 
   // ---- The forge-extension skill's worked examples (#373), added as a person would, on a real
   // repository: Branches lists its branches; Tagger tags a commit once the person confirms the line.
@@ -991,7 +637,6 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
-  await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -1461,10 +1106,12 @@ try {
   const starterPanels = await page.locator('iframe[data-slot=extension-frame][data-extension=starter]').count()
   const more = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), join(box, 'more-runs'), '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
   const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
-  // The second of them runs in the shop project too, for the triggers below.
+  // The second of them runs in the shop project too, for the triggers below. It and the one that is there are on
+  // branches that are on GitHub without a pull request.
+  writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'docs/online' }))
   if (moreDirs[1]) {
     writeFileSync(join(moreDirs[1], 'repo'), `${projectDir}\n`)
-    writeFileSync(join(moreDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/search' }))
+    writeFileSync(join(moreDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/empty-search' }))
   }
   writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${[...runDirs, ...moreDirs].join('\n')}\n`)
   const counted = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.kind === 'extension' && n.extension === 'starter'))
@@ -1499,7 +1146,7 @@ try {
   offered = await offers()
   const githubNow = () => app('GET', `/app/extensions?project=${encodeURIComponent(projectDir)}`).then((r) => (r.body?.extensions ?? []).find((e) => e.key === 'built-in:github'))
   if (githubPanels !== 0) fail(`the GitHub extension had ${githubPanels} panels open`)
-  else if (offered.length !== 1 || offered[0].offer.fields.branch !== 'feat/checkout' || ghCalls() !== ghBeforeOffer) {
+  else if (offered.length !== 1 || offered[0].offer.fields.branch !== 'docs/online' || ghCalls() !== ghBeforeOffer) {
     fail(`the offer: ${JSON.stringify(offered)}, fired ${JSON.stringify((await githubNow())?.fired)}, gh ${ghCalls().slice(ghBeforeOffer.length)}`)
   } else step(`with every panel closed, a finished run made the GitHub extension offer a pull request in the bell, once, running nothing: ${offered[0].offer.line.slice(0, 60)}…`)
   if (offered.length) {
@@ -1507,12 +1154,12 @@ try {
     await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /Review the command/ }).first().click()
     const offerAsk = page.getByRole('alertdialog')
     await offerAsk.getByText(/GitHub offers to run this after run\.ended #\d+ in its project/).waitFor({ timeout: 10_000 })
-    await offerAsk.getByText('gh pr create --head feat/checkout', { exact: false }).first().waitFor({ timeout: 10_000 })
+    await offerAsk.getByText('gh pr create --head docs/online', { exact: false }).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'trigger-offer-confirm.png') })
     await runIn(offerAsk, 'offerAsk')
     let created = false
     for (let i = 0; i < 50 && !created; i++) {
-      created = ghCalls().slice(ghBeforeOffer.length).includes('pr create --head feat/checkout')
+      created = ghCalls().slice(ghBeforeOffer.length).includes('pr create --head docs/online')
       if (!created) await page.waitForTimeout(200)
     }
     await offerAsk.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 }).catch(() => {})
@@ -1532,11 +1179,11 @@ try {
   if (moreDirs[1]) finishRun(moreDirs[1])
   let ranAlone = false
   for (let i = 0; i < 100 && !ranAlone; i++) {
-    ranAlone = ghCalls().slice(ghBeforeAuto.length).includes('pr create --head feat/search')
+    ranAlone = ghCalls().slice(ghBeforeAuto.length).includes('pr create --head fix/empty-search')
     if (!ranAlone) await page.waitForTimeout(200)
   }
   await page.waitForTimeout(1000)
-  const autoLogged = ((await app('GET', '/app/commands')).body?.commands ?? []).filter((c) => c.kind === 'extension.act' && c.extension === 'github' && c.line.includes('feat/search'))
+  const autoLogged = ((await app('GET', '/app/commands')).body?.commands ?? []).filter((c) => c.kind === 'extension.act' && c.extension === 'github' && c.line.includes('fix/empty-search'))
   const lately = (await githubNow())?.fired ?? []
   if (!autoOn || !ranAlone || autoLogged.length !== 1 || !autoLogged[0].trigger || (await offers()).length !== offersBefore || lately[0]?.outcome !== 'ran') {
     fail(`without asking: switch ${autoOn}, gh ${ghCalls().slice(ghBeforeAuto.length)}, logged ${JSON.stringify(autoLogged)}, fired ${JSON.stringify(lately.slice(0, 2))}`)

@@ -16,8 +16,11 @@
 //   <fd-list>: el.items = [{id, title, meta, lamp}]; 'select' events with detail.id
 //   <fd-empty heading="No runs" description="…"></fd-empty>
 //   <fd-log>: el.append(text), el.clear(); keeps its last 2,000 lines, follows the end
-//   <fd-markdown>: el.text = '# Title …': headings, lists, code, emphasis, links (they open through the app)
+//   <fd-markdown>: el.text = '# Title …': all that people write on GitHub (markdown.js); links open through the
+//     app; 'task', 'reference' and 'picture' events
 //   <fd-diff>: el.text = a unified diff
+
+import { markdown, tick } from './markdown.js'
 
 const LAMP_WORDS = {
   green: 'done',
@@ -417,79 +420,86 @@ define(
   },
 )
 
-// inline turns a line of markdown into nodes: `code`, **strong**, *em* and [links](https://…).
-function inline(text) {
-  const out = []
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
-  let at = 0
-  for (const m of text.matchAll(pattern)) {
-    if (m.index > at) out.push(text.slice(at, m.index))
-    if (m[1] !== undefined) out.push(el('code', { text: m[1] }))
-    else if (m[2] !== undefined) out.push(el('strong', { text: m[2] }))
-    else if (m[3] !== undefined) out.push(el('em', { text: m[3] }))
-    else out.push(el('a', { href: m[5], 'data-outside': true, text: m[4] }))
-    at = m.index + m[0].length
-  }
-  if (at < text.length) out.push(text.slice(at))
-  return out
-}
+const COPIED_MS = 1500
 
 define(
   'fd-markdown',
   class extends HTMLElement {
+    static observedAttributes = ['comment', 'tasks']
     connectedCallback() {
       if (this._text === undefined && this.textContent.trim()) this.text = this.textContent
-      if (!this._clicks) {
-        this._clicks = true
-        // Links open in the user's browser through the app (ui.open_url): a frame opens no window.
-        this.addEventListener('click', (event) => {
-          const link = event.target instanceof Element ? event.target.closest('a[data-outside]') : null
-          if (!link) return
-          event.preventDefault()
-          import('./forge-kit.js').then(({ forge }) => forge.ui.openUrl({ url: link.href })).catch(() => {})
-        })
-      }
+      if (this._heard) return
+      this._heard = true
+      this.addEventListener('click', (event) => this._press(event))
     }
-    set text(text) {
-      this._text = String(text)
-      const blocks = []
-      const lines = this._text.replace(/\r\n/g, '\n').split('\n')
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]
-        if (line.startsWith('```')) {
-          const code = []
-          while (++i < lines.length && !lines[i].startsWith('```')) code.push(lines[i])
-          blocks.push(el('pre', {}, el('code', { text: code.join('\n') })))
-          continue
-        }
-        const heading = /^(#{1,3})\s+(.*)$/.exec(line)
-        if (heading) {
-          blocks.push(el(`h${heading[1].length + 1}`, {}, ...inline(heading[2])))
-          continue
-        }
-        const item = /^\s*([-*]|\d+\.)\s+(.*)$/.exec(line)
-        if (item) {
-          const ordered = /\d/.test(item[1])
-          const list = el(ordered ? 'ol' : 'ul')
-          i--
-          while (i + 1 < lines.length) {
-            const m = /^\s*([-*]|\d+\.)\s+(.*)$/.exec(lines[i + 1])
-            if (!m || /\d/.test(m[1]) !== ordered) break
-            list.append(el('li', {}, ...inline(m[2])))
-            i++
-          }
-          blocks.push(list)
-          continue
-        }
-        if (!line.trim()) continue
-        const para = [line]
-        while (i + 1 < lines.length && lines[i + 1].trim() && !/^(#{1,3}\s|```|\s*([-*]|\d+\.)\s)/.test(lines[i + 1])) para.push(lines[++i])
-        blocks.push(el('p', {}, ...inline(para.join(' '))))
-      }
-      this.replaceChildren(...blocks)
+    attributeChangedCallback() {
+      this._draw()
     }
     get text() {
       return this._text ?? ''
+    }
+    set text(text) {
+      const next = String(text ?? '')
+      if (next === this._text) return // what is folded open stays open
+      this._text = next
+      this._draw()
+    }
+    get picture() {
+      return this._picture ?? null
+    }
+    set picture(picture) {
+      if (picture === this._picture) return
+      this._picture = picture
+      this._draw()
+    }
+    get reference() {
+      return this._reference ?? null
+    }
+    set reference(reference) {
+      if (reference === this._reference) return
+      this._reference = reference
+      this._draw()
+    }
+    get link() {
+      return this._link ?? null
+    }
+    set link(link) {
+      if (link === this._link) return
+      this._link = link
+      this._draw()
+    }
+    _draw() {
+      if (this._text === undefined) return
+      const { picture, reference, link } = this
+      this.replaceChildren(...markdown(this._text, { comment: this.hasAttribute('comment'), tasks: this.hasAttribute('tasks'), picture, reference, link }))
+    }
+    _press(event) {
+      const target = event.target instanceof Element ? event.target : null
+      const box = target?.closest('input[data-line]')
+      const link = target?.closest('a[data-outside]')
+      const copy = target?.closest('.fd-copy')
+      const image = target?.closest('img[data-address]')
+      if (box) {
+        // The text is the page's to change: the box stands as it was until the page gives the new one.
+        event.preventDefault()
+        const line = Number(box.dataset.line)
+        this.dispatchEvent(new CustomEvent('task', { bubbles: true, detail: { line, on: box.checked, text: tick(this._text, line, box.checked) } }))
+      } else if (link) {
+        event.preventDefault()
+        const ref = link.dataset.ref && JSON.parse(link.dataset.ref)
+        const asked = !ref || this.dispatchEvent(new CustomEvent('reference', { bubbles: true, cancelable: true, detail: { ...ref, href: link.href } }))
+        // Links open in the user's browser through the app (ui.open_url): a frame opens no window.
+        if (asked) import('./forge-kit.js').then(({ forge }) => forge.ui.openUrl({ url: link.href })).catch(() => {})
+      } else if (copy) {
+        const text = copy.parentElement.querySelector('code').textContent.replace(/\n$/, '')
+        import('./forge-kit.js')
+          .then(({ forge }) => forge.ui.copy({ text }))
+          .then(() => {
+            copy.textContent = 'Copied'
+            setTimeout(() => (copy.textContent = 'Copy'), COPIED_MS)
+          })
+          .catch(() => {})
+      } else if (image) this.dispatchEvent(new CustomEvent('picture', { bubbles: true, detail: { address: image.dataset.address, src: image.src, alt: image.alt } }))
     }
   },
 )
