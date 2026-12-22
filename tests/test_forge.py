@@ -310,11 +310,13 @@ class ForgeTests(unittest.TestCase):
   self.assertTrue((p/'tasks/b/merged').exists())
   self.assertIn('previous attempt was reviewed',(p/'tasks/a/dwarf.input').read_text())
  def test_unchanged_retry_rejected(self):
+  # A retry that keeps the code has its answer judged once; the next in a row is refused without a review.
   p=self.plan(); self.env['VERDICT']='FAIL'; self.run_script('forge-parallel.sh','run',p)
-  before=(self.root/'calls').read_text().count('qa')
+  reviews=lambda: (self.root/'calls').read_text().count('qa')
+  before=reviews(); r=self.run_script('forge-parallel.sh','retry',p,'a')
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
   self.env['VERDICT']='PASS'; r=self.run_script('forge-parallel.sh','retry',p,'a')
-  self.assertEqual(r.returncode,5,r.stdout)
-  self.assertEqual(before,(self.root/'calls').read_text().count('qa'))
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
  def test_integration_branch_mutation_rejected(self):
   p=self.plan(); self.run_script('forge-parallel.sh','run',p)
   wt=Path((p/'wt_root').read_text().strip())/'_integration'

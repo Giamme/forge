@@ -535,6 +535,21 @@ opus at low effort that is told forge's rules, without forge. Each cell is score
 | ansible | 100 · 1.0M/52k · $2.02 · 8.5m | 100 · 0.4M/60k · $1.53 · 9.3m | 0 · 0.5M/49k · $0.86 · 5.9m | 100 · 0.3M/36k · $1.35 · 5.0m |
 | flipt | 100 · 1.0M/21k · $1.44 · 6.9m | 100 · 0.6M/27k · $0.99 · 4.9m | 100 · 0.5M/15k · $0.40 · 5.5m | 100 · 0.6M/16k · $1.07 · 3.3m |
 | element | 100 · 0.5M/12k · $0.95 · 17.1m | 0 · 0.6M/18k · $1.19 · 16.1m | 100 · 0.7M/14k · $0.37 · 12.2m | 100 · 0.6M/11k · $0.89 · 6.0m |
+| tutanota | 100 · 2.6M/29k · $2.65 · 10.7m | 100 · 1.5M/28k · $1.55 · 8.0m | 100 · 1.9M/29k · $0.83 · 9.2m | 100 · 2.1M/24k · $2.21 · 9.7m |
+| **Average, 6 tasks** | 100.0 · 1.7M/27k · $1.87 · 11.3m | 83.3 · 1.0M/30k · $1.31 · 8.6m | 83.3 · 0.9M/24k · $0.60 · 7.5m | 100.0 · 1.1M/21k · $1.46 · 7.4m |
+| Against plain | | −16.7 ± 16.7 · 0.70× · 0.76× | −16.7 ± 16.7 · 0.32× · 0.66× | 0.0 · 0.78× · 0.65× |
+
+plain solves every one of them, so this suite cannot show forge ahead on the score. It shows where forge loses, and what
+it saves: both losses are read below. The runs of iteration 27 so far, on those two tasks and on new ones:
+
+| Task | plain | `balanced` | `lite` | opus:low with the rules |
+|---|---|---|---|---|
+| ansible | 100 · 1.0M/52k · $2.02 · 8.5m | 100 · 0.5M/45k · $1.36 · 7.3m | 100 · 0.5M/31k · $0.54 · 5.6m | 100 · 0.3M/36k · $1.35 · 5.0m |
+| element | 100 · 0.5M/12k · $0.95 · 17.1m | 100 · 0.7M/17k · $0.74 · 14.6m | 100 · 0.5M/12k · $0.33 · 15.3m | 100 · 0.6M/11k · $0.89 · 6.0m |
+| vuls | 100 · 0.7M/18k · $1.27 · 6.3m | 100 · 0.2M/15k · $0.69 · 4.9m | 100 · 0.4M/13k · $0.39 · 1.8m | 100 · 0.6M/14k · $1.05 · 6.0m |
+| qutebrowser | 100 · 0.4M/11k · $0.62 · 2.0m | 100 · 0.2M/12k · $0.46 · 2.1m | 100 · 0.4M/12k · $0.28 · 3.6m | 100 · 0.4M/10k · $0.60 · 2.3m |
+| **Average, 4 tasks** | 100.0 · 0.6M/23k · $1.22 · 8.4m | 100.0 · 0.4M/22k · $0.81 · 7.2m | 100.0 · 0.5M/17k · $0.39 · 6.6m | 100.0 · 0.5M/18k · $0.97 · 4.8m |
+| Against plain | | 0.0 · 0.67× · 0.86× | 0.0 · 0.32× · 0.78× | 0.0 · 0.80× · 0.57× |
 
 **Old tests that the task sets aside.** `element` asks for another way to count, and says that existing expectations of
 the old one "are replaced separately and must be left as they are". The implementer of `balanced` did just that, so five
@@ -560,7 +575,7 @@ first. In both runs the planner took about 100 seconds and $0.26, and made one t
 
 **An exclusion of its own.** `lite` lost `ansible`, on 2 of 48 tests. Its implementer had left the `default` section of a
 file out of the answer because it is not a mount point. The task never says so, and the other three setups kept it. No rule
-came from that one case yet.
+came from that one case. With iteration 27 `lite` kept the section too.
 
 **Three faults of the harness.** Until the sixth task a reviewer could not run a JavaScript project's tests in the
 project's container, because the link to the installed packages led out of it; only forge's runs have that step. In every
