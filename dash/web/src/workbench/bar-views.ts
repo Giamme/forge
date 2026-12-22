@@ -4,7 +4,7 @@
 import type { IconName } from '@/components/icons'
 import { NO_FILTER, type RunFilter } from '@/lib/runfilter'
 import type { RunState } from '@/lib/status'
-import { parse } from './address'
+import { at, parse } from './address'
 import { resolve } from './pages'
 
 export const BAR_VIEWS_KEY = 'bar.views'
@@ -51,7 +51,7 @@ export const VIEW_ICONS: IconName[] = [
 ]
 
 // RUN_FILTERS are the run filters a view can open: All runs with a filter its address names (?show=),
-// laid on as the address is opened, so a pinned filter opens the same list every time.
+// laid over the page's own while the address is shown, so a pinned filter opens the same list every time.
 export const RUN_FILTERS: { show: string; name: string; icon: IconName; states?: RunState[]; age?: RunFilter['age'] }[] = [
   { show: 'waiting', name: 'Runs that need me', icon: 'inbox', states: ['needs-you'] },
   { show: 'working', name: 'Runs at work', icon: 'pulse', states: ['running'] },
@@ -61,19 +61,26 @@ export const RUN_FILTERS: { show: string; name: string; icon: IconName; states?:
 
 const ALL_STATES: RunState[] = ['running', 'needs-you', 'planned', 'finished', 'failed', 'stopped']
 
-// runFilterOf is the filter ?show= names, or null.
-export function runFilterOf(show: string | undefined): RunFilter | null {
+// runFilterAt is the run filter an address of All runs names, by its query: one of RUN_FILTERS (?show=),
+// a model's runs (?model=); null when it names none.
+export function runFilterAt({ show, model }: Record<string, string>): RunFilter | null {
   const preset = RUN_FILTERS.find((f) => f.show === show)
-  if (!preset) return null
+  if (!preset && !model) return null
   return {
     ...NO_FILTER,
-    hiddenStates: preset.states ? ALL_STATES.filter((s) => !preset.states!.includes(s)) : [],
-    age: preset.age ?? NO_FILTER.age,
+    hiddenStates: preset?.states ? ALL_STATES.filter((s) => !preset.states!.includes(s)) : [],
+    age: preset?.age ?? NO_FILTER.age,
+    model: model ?? null,
   }
 }
 
 export function runFilterAddress(show: string): string {
-  return `#/runs/all/table?show=${show}`
+  return at(['runs', 'all', 'table'], { show })
+}
+
+// modelRunsAddress is All runs with the runs a model worked on: an alias (any effort) or a spec.
+export function modelRunsAddress(model: string): string {
+  return at(['runs', 'all', 'table'], { model })
 }
 
 function isView(value: unknown): value is BarView {

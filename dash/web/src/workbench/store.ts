@@ -11,7 +11,6 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
-import { filterKey } from '@/lib/runfilter'
 import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
@@ -62,7 +61,7 @@ import {
 } from './saved-layouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
-import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, runFilterOf, type BarView } from './bar-views'
+import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, takesFocus } from './panel-focus'
@@ -509,9 +508,6 @@ export class WorkbenchStore {
     const { run, project, section } = r.params
     if (run) this.selection.pickTask(a.query.task ?? null, run)
     if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
-    // A run filter the address names (a view on the bar): laid on All runs as the address opens.
-    const shows = r.page.id === 'runs/all' ? runFilterOf(a.query.show) : null
-    if (shows) void this.prefs.set(filterKey(r.key), shows)
     if (r.page.id === 'workspaces' && r.params.workspace) {
       const { run: shows, project: in_ } = a.query
       if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
@@ -534,12 +530,20 @@ export class WorkbenchStore {
     void this.prefs.set(NAV_LAST, { address: text, areas: { ...(last.areas ?? {}), [r.page.area]: text } })
   }
 
-  // tabAddress is the address of a tab of the page shown: of the same run and task, the same plan or chat.
+  // tabAddress is the address of a tab of the page shown: of the same run and task, the same plan or
+  // chat, the same run filter.
   tabAddress(tabId: string): Address | null {
     const r = this.resolved
     if (!r) return null
-    const { task, plan, chat } = this.address().query
-    return pageAddress(r.page, r.params, tabId, r.page.id === 'runs/run' ? { task } : r.page.id === 'new' ? { plan, chat } : {})
+    const { task, plan, chat, show, model } = this.address().query
+    const kept = r.page.id === 'runs/run' ? { task } : r.page.id === 'new' ? { plan, chat } : r.page.id === 'runs/all' ? { show, model } : {}
+    return pageAddress(r.page, r.params, tabId, kept)
+  }
+
+  // leaveRunFilter takes the run filter All runs' address names out of it: the user changed it.
+  leaveRunFilter() {
+    const a = this.address()
+    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model)) this.go(withQuery(a, { show: null, model: null }), { replace: true })
   }
 
   // activeChanged follows a panel brought to the front in the tabs group: the address names its tab.
