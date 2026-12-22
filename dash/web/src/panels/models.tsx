@@ -4,6 +4,7 @@
 // so a high rate on few tasks does not jump the table. Picking a row shows it in the Model panel.
 import { useAddressPick } from '@/workbench/library-picks'
 import { useMemo } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import {
@@ -40,8 +41,10 @@ export default function ModelsPanel() {
         value={saved}
         choices={choices}
         onChange={setSaved}
-        counted={`${t.tasks} of ${t.allTasks} tasks · ${t.attempts} attempts · ${t.runs} runs`}
-      />
+        counted={`${t.tasks} of ${t.allTasks} ${t.allTasks === 1 ? 'task' : 'tasks'} · ${t.attempts} ${t.attempts === 1 ? 'attempt' : 'attempts'} · ${t.runs} ${t.runs === 1 ? 'run' : 'runs'}`}
+      >
+        {!nothing && <GridColumnsMenu table={table} id="implementers" />}
+      </Filters>
       <div className="min-h-0 flex-1">
         {nothing ? (
           <Say>No attempts or reviews to count yet: a run's tasks record them as they go.</Say>

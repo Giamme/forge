@@ -72,7 +72,7 @@ export function Split({ pass, fail, other }: { pass: number; fail: number; other
   if (!total) return <span className="mono-meta text-muted-foreground">No verdicts</span>
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden" title={`${pass} pass · ${fail} fail${other ? ` · ${other} other` : ''}`}>
-      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[27%] max-w-[160px] min-w-[48px] flex-none overflow-hidden rounded-[2px] bg-rule">
+      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-1/5 max-w-[160px] min-w-[40px] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
       <span className="flex-none mono-value text-ink">{pass}</span>
@@ -107,11 +107,13 @@ export function Filters({
   choices,
   onChange,
   counted,
+  children,
 }: {
   value: SavedFilter
   choices: ModelChoices
   onChange: (value: SavedFilter) => void
   counted: ReactNode
+  children?: ReactNode // the table's own keys, at the end
 }) {
   const projects = choices.projects
   const known = value.project === '' || projects.some((p) => p.repo === value.project)
@@ -157,8 +159,10 @@ export function Filters({
         />
         Exploratory picks only <span className="mono-meta text-muted-foreground">{choices.explored}</span>
       </label>
-      <span className="flex-1" />
-      <span className="mono-meta text-muted-foreground">{counted}</span>
+      <span className="ml-auto flex min-w-0 items-center gap-2">
+        <span className="mono-meta text-muted-foreground">{counted}</span>
+        {children}
+      </span>
     </Bar>
   )
 }

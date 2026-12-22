@@ -20,6 +20,7 @@ import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import { SHELL_KEY, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { atWork } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { harnessLamp, usePicked } from '@/panels/harness-logic'
 import { AddressLink, TextLink } from '@/panels/home-parts'
@@ -178,10 +179,11 @@ function Session({ name, lamp, meta, about, note, children }: { name: string; la
   )
 }
 
-// Rows is a list whose rows each do one thing: the word at the end of the row says what.
-function Rows({ label, children }: { label: string; children: ReactNode }) {
+// Rows is a list whose rows each do one thing: the word at the end of the row says what. What the rows say
+// before it stands in columns, which className names: the row's title, its facts, that word.
+function Rows({ label, className, children }: { label: string; className: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="m-0 list-none overflow-hidden rounded-panel border border-rule bg-module p-0">
+    <ul aria-label={label} className={cn('m-0 grid list-none gap-x-4 overflow-hidden rounded-panel border border-rule bg-module p-0', className)}>
       {children}
     </ul>
   )
@@ -189,28 +191,28 @@ function Rows({ label, children }: { label: string; children: ReactNode }) {
 
 function Row({ lamp, title, about, verb, onClick, children }: { lamp: ReactNode; title: string; about?: string; verb: string; onClick(): void; children: ReactNode }) {
   return (
-    <li className="border-t border-rule first:border-t-0">
+    <li className="col-span-full grid grid-cols-subgrid border-t border-rule first:border-t-0">
       <button
         type="button"
         title={title}
         onClick={onClick}
-        className="flex min-h-11 w-full cursor-pointer items-center gap-4 border-0 bg-transparent px-3 py-1.5 text-left text-ink outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
+        className="col-span-full grid min-h-11 cursor-pointer grid-cols-subgrid items-center border-0 bg-transparent px-3 py-1.5 text-left text-ink outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           {lamp} <span className="min-w-0 truncate text-item text-ink-strong">{title}</span>{' '}
           {about && <span className="min-w-0 flex-[0_100_auto] truncate text-body text-ink-2">{about}</span>}
         </span>{' '}
         {children}{' '}
-        <span className="flex flex-none items-center gap-1 label-key text-ink-2">
-          {verb}
-          <Icon name="chev-r" size={12} />
+        <span className="-col-start-2 flex max-w-72 min-w-0 items-center justify-end gap-1 label-key text-ink-2">
+          <span className="truncate">{verb}</span>
+          <Icon name="chev-r" size={12} className="flex-none" />
         </span>
       </button>
     </li>
   )
 }
 
-const FACT = 'hidden flex-none truncate mono-meta text-muted-foreground @[640px]:block'
+const FACT = 'hidden truncate mono-meta text-muted-foreground @[640px]:block'
 
 // StillRunning are the app's sessions that have no tile in this view.
 function StillRunning({ store }: { store: WorkbenchStore }) {
@@ -221,7 +223,7 @@ function StillRunning({ store }: { store: WorkbenchStore }) {
   if (!running.length) return null
   return (
     <PageBlock title="Still running" count={running.length} about="Sessions of the app with no tile in this view.">
-      <Rows label="Sessions still running">
+      <Rows label="Sessions still running" className="grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         {running.map((session) => {
           const view = store.viewHolding(session.id)
           const started = Date.parse(session.started)
@@ -236,10 +238,10 @@ function StillRunning({ store }: { store: WorkbenchStore }) {
               verb={view ? `Go to ${view.name}` : 'Show here'}
               onClick={() => store.showSession(session)}
             >
-              <span title={session.dir} className={`${FACT} w-44`}>
+              <span title={session.dir} className={`${FACT} max-w-44`}>
                 {folder}
               </span>{' '}
-              <span className={`${FACT} w-14 text-right`}>{Number.isFinite(started) ? span((now - started) / 1000) : ''}</span>
+              <span className={`${FACT} text-right`}>{Number.isFinite(started) ? span((now - started) / 1000) : ''}</span>
             </Row>
           )
         })}
@@ -256,7 +258,7 @@ function FollowOne({ store }: { store: WorkbenchStore }) {
   if (!busy.length) return null
   return (
     <PageBlock title="Follow a run" count={busy.length} about="A view of its own, with a tile for the session of each task at work. It keeps up with the run.">
-      <Rows label="Runs at work">
+      <Rows label="Runs at work" className="grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
         {busy.map((run) => {
           const look = RUN_STATES[runState(run)]
           const title = runTitle(run)
@@ -269,9 +271,9 @@ function FollowOne({ store }: { store: WorkbenchStore }) {
               verb={views.some((view) => view.follows === run.key) ? 'Go to its view' : 'Follow'}
               onClick={() => store.followRun(run.key, title)}
             >
-              <Strip tasks={stripOf(run)} room={104} className="hidden w-40 flex-none @[760px]:inline-flex" />{' '}
-              <span className={`${FACT} w-32`}>{repoName(repoOf(run))}</span>{' '}
-              <span className={`${FACT} w-20 text-right`}>{tasks ? `${tasks} at work` : ''}</span>
+              <Strip tasks={stripOf(run)} room={104} className="hidden @[640px]:inline-flex" />{' '}
+              <span className={`${FACT} max-w-44`}>{repoName(repoOf(run))}</span>{' '}
+              <span className={`${FACT} text-right`}>{tasks ? `${tasks} at work` : ''}</span>
             </Row>
           )
         })}

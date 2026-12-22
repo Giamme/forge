@@ -3,6 +3,7 @@
 // review, how often a shadow review agreed with the primary, and how the work it passed held up (`forge
 // dataset reviewers`, over every run: the filters do not reach it). The Models panel's filters apply.
 import { useMemo } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import {
@@ -33,6 +34,7 @@ export default function ReviewersPanel() {
   const table = useDataGrid({ id: 'reviewers', columns, data: rows, getRowId: (row) => row.alias })
 
   if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  const reviewed = rows.reduce((n, r) => n + r.reviews.total, 0)
   const filtered = saved.project !== '' || saved.difficulty !== '' || saved.days !== 0 || saved.exploratoryOnly
 
   return (
@@ -51,9 +53,15 @@ export default function ReviewersPanel() {
         />
       </div>
       <Foot>
-        <span>{rows.reduce((n, r) => n + r.reviews.total, 0)} reviews</span>
+        <span>
+          {reviewed} {reviewed === 1 ? 'review' : 'reviews'}
+        </span>
         <span>{filtered ? 'counted with the filters of the Models panel' : 'every review forge knows'}</span>
         {outcomes.error && <span>how passed work held up is not known: forge could not read its dataset</span>}
+        <span className="flex-1" />
+        <span className="-my-1">
+          <GridColumnsMenu table={table} id="reviewers" />
+        </span>
       </Foot>
     </div>
   )
@@ -106,7 +114,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       id: 'reviews',
       header: 'Reviews',
       accessorFn: (row) => row.reviews.total,
-      size: 184,
+      size: 176,
       meta: { drop: 2, title: 'Primary reviews of an attempt, shadow reviews beside them, final reviews of a whole run' },
       cell: ({ row }) => <span className="mono-meta whitespace-nowrap text-ink">{reviews(row.original)}</span>,
     },
@@ -119,7 +127,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
         return total ? v.PASS / total : -1
       },
       size: 290,
-      minSize: 200,
+      minSize: 260,
       meta: { grow: true },
       cell: ({ row }) => <Split pass={row.original.verdicts.PASS} fail={row.original.verdicts.FAIL} other={row.original.verdicts.other} />,
     },

@@ -5,6 +5,7 @@
 // confirm dialog: its dry run first, then the removal, never with --force; deleting the merged branches too
 // is the dialog's choice. The detail pane shows the one in focus (worktree-detail.tsx).
 import { useCallback, useMemo, useState } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
@@ -152,6 +153,7 @@ export default function WorktreesPanel() {
         )}
         <span className="flex-1" />
         {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">read {ago(now - answer.computed * 1000)}</span>}
+        <GridColumnsMenu table={table} id="worktrees" />
         <Tip label="Read git and the run dirs again now">
           <Button variant="ghost" size="icon-sm" aria-label="Read the worktrees again" disabled={reading} onClick={() => void readAgain()}>
             <Icon name="refresh" size={14} />

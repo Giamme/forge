@@ -35,7 +35,7 @@ import {
 import { usePref, usePrefsStore, type PrefsStore } from '@/lib/prefs'
 
 export interface GridColumnMeta {
-  title?: string // the column's name in menus and for screen readers, when its header is not plain text
+  title?: string // what the column shows, in a sentence; its name too, when its header is not plain text
   align?: 'start' | 'end'
   cellClassName?: string
   filter?: 'text' | 'select' // a field for it in the filter row
@@ -131,9 +131,18 @@ export interface DataGridOptions<T extends object> {
   hidden?: string[] // columns hidden until the user shows them
 }
 
-export function columnTitle<T extends object>(column: { id: string; columnDef: GridColumn<T> }): string {
-  const header = column.columnDef.header
-  return column.columnDef.meta?.title ?? (typeof header === 'string' ? header : column.id)
+type Named<T extends object> = { id: string; columnDef: GridColumn<T> }
+
+// A column is called by its header's words, in its menus and for screen readers. A header that is not plain
+// text leaves the name to `meta.title`.
+export function columnName<T extends object>({ id, columnDef: { header, meta } }: Named<T>): string {
+  return (typeof header === 'string' && header) || meta?.title || id
+}
+
+// What a column shows, in a sentence, where its name alone does not say it.
+export function columnHint<T extends object>(column: Named<T>): string | undefined {
+  const title = column.columnDef.meta?.title
+  return title === columnName(column) ? undefined : title
 }
 
 // useDataGrid makes a grid's table, with its saved columns and sorting.

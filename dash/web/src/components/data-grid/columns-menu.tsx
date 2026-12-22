@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { usePrefsStore } from '@/lib/prefs'
-import { columnTitle, keepColumn, resetColumns, type GridTable } from './grid'
+import { columnHint, columnName, keepColumn, resetColumns, type GridTable } from './grid'
 
 const NONE: readonly string[] = []
 const never = () => () => {}
@@ -25,7 +25,7 @@ export function GridColumnsMenu<T extends object>({ table, id }: { table: GridTa
   const fit = table.options.meta?.fit
   const out = useSyncExternalStore(fit?.subscribe ?? never, fit?.get ?? (() => NONE))
   const columns = table.getAllLeafColumns()
-  const left = columns.filter((column) => out.includes(column.id)).map((column) => columnTitle(column))
+  const left = columns.filter((column) => out.includes(column.id)).map((column) => columnName(column))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -36,7 +36,7 @@ export function GridColumnsMenu<T extends object>({ table, id }: { table: GridTa
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Show</DropdownMenuLabel>
           {columns
@@ -53,9 +53,10 @@ export function GridColumnsMenu<T extends object>({ table, id }: { table: GridTa
                     if (checked !== column.getIsVisible()) column.toggleVisibility(checked)
                   }}
                   closeOnClick={false}
+                  title={columnHint(column)}
                 >
-                  {columnTitle(column)}
-                  {cut && <DropdownMenuShortcut>no room now</DropdownMenuShortcut>}
+                  <span className="min-w-0 truncate">{columnName(column)}</span>
+                  {cut && <DropdownMenuShortcut className="flex-none whitespace-nowrap"> no room now</DropdownMenuShortcut>}
                 </DropdownMenuCheckboxItem>
               )
             })}

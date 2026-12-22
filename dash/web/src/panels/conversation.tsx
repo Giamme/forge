@@ -544,7 +544,7 @@ function Output({ text, title = 'Output', open }: { text: string | undefined; ti
   )
   if (!folds(text)) return pre
   return (
-    <Fold summary={`${title} · ${lineCount(text).toLocaleString('en-US')} lines`} open={open}>
+    <Fold summary={`${title} · ${lineCount(text).toLocaleString('en-US')} ${lineCount(text) === 1 ? 'line' : 'lines'}`} open={open}>
       {pre}
     </Fold>
   )

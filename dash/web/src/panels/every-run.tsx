@@ -128,7 +128,9 @@ export default function EveryRunPanel() {
           <Empty>
             <EmptyIcon name="filter" />
             <EmptyTitle>No run matches</EmptyTitle>
-            <EmptyDescription>None of the {all.length} runs has these words and filters.</EmptyDescription>
+            <EmptyDescription>
+              {all.length === 1 ? 'The one run here does not have these words and filters.' : `None of the ${all.length} runs has these words and filters.`}
+            </EmptyDescription>
             <Button variant="outline" size="sm" onClick={clear}>
               Clear them
             </Button>

@@ -243,7 +243,7 @@ describe('the session sidebar', () => {
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
     const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
     expect(group('In this view')).toEqual(['zsh api tile 1'])
-    expect(group('Other sessions')).toEqual(['claude api', 'deploy api in Deploys'])
+    expect(group('Other sessions')).toEqual(['claude api', 'deploy api · in Deploys'])
     expect(group('Ended today')).toEqual(['old api exit 0'])
     // What a program says it is doing takes the folder's place, and is found by its words.
     act(() => saidTitle('t2', '✳ Fix the login tests'))

@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
-import { columnTitle, noRoom, type GridFeatures, type GridTable } from './grid'
+import { columnHint, columnName, noRoom, type GridFeatures, type GridTable } from './grid'
 
 // GridGroups puts the rows under headings, in the order the rows come, unless it names one.
 export interface GridGroups<T extends object> {
@@ -548,7 +548,8 @@ interface HeadCellProps<T extends object> {
 }
 
 function HeadCell<T extends object>({ column, header, table, columns, width, dragged, last, onResize }: HeadCellProps<T>) {
-  const title = columnTitle(column)
+  const name = columnName(column)
+  const hint = columnHint(column)
   const sorted = column.getIsSorted()
   const at = columns.indexOf(column)
   const order = () => (table.state.columnOrder.length ? table.state.columnOrder : table.getAllLeafColumns().map((c) => c.id))
@@ -577,21 +578,23 @@ function HeadCell<T extends object>({ column, header, table, columns, width, dra
           <button
             type="button"
             onClick={column.getToggleSortingHandler()}
-            title={`Sort by ${title}`}
+            title={hint ? `${hint}. Press to sort.` : `Sort by ${name}`}
             className="inline-flex h-6 min-w-0 items-center gap-1 rounded-small px-1.5 label-small text-muted-foreground hover:text-ink-strong"
           >
             <span className="truncate">{words}</span>
             {sorted && <Icon name="arrow" size={11} className={cn('flex-none', sorted === 'asc' ? '-rotate-90' : 'rotate-90')} />}
           </button>
         ) : (
-          <span className="truncate px-1.5 label-small text-muted-foreground">{words}</span>
+          <span title={hint} className="truncate px-1.5 label-small text-muted-foreground">
+            {words}
+          </span>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <button
                 type="button"
-                aria-label={`${title} column`}
+                aria-label={`${name} column`}
                 className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-small bg-module-2 text-muted-foreground opacity-0 group-hover/th:opacity-100 hover:text-ink-strong focus-visible:opacity-100 data-popup-open:opacity-100"
               />
             }
@@ -622,14 +625,13 @@ function HeadCell<T extends object>({ column, header, table, columns, width, dra
           </DropdownMenuContent>
         </DropdownMenu>
       </span>
-      {!meta?.fixed && <Edge column={column} title={title} width={width} dragged={dragged} last={last} onResize={onResize} />}
+      {!meta?.fixed && <Edge column={column} width={width} dragged={dragged} last={last} onResize={onResize} />}
     </th>
   )
 }
 
 interface EdgeProps<T extends object> {
   column: GridColumnOf<T>
-  title: string
   width: number
   dragged: boolean
   last: boolean
@@ -639,7 +641,7 @@ interface EdgeProps<T extends object> {
 // Edge is a column's right edge: drag it, or use the arrow keys on it. A move of the pointer is measured
 // on the desk's own scale, so the edge stays under the pointer at every interface size, and the width is
 // kept once, when the drag ends. A double click puts the column's own width back.
-function Edge<T extends object>({ column, title, width, dragged, last, onResize }: EdgeProps<T>) {
+function Edge<T extends object>({ column, width, dragged, last, onResize }: EdgeProps<T>) {
   const drag = useRef<{ x: number; zoom: number; grow: number; by: number } | null>(null)
   // A growing column's width is what the others leave it: read it from the page.
   const growNow = (edge: HTMLElement) => edge.closest('tr')?.querySelector<HTMLElement>('th[data-grow]')?.offsetWidth ?? 0
@@ -663,7 +665,7 @@ function Edge<T extends object>({ column, title, width, dragged, last, onResize 
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Width of ${title}`}
+      aria-label={`Width of ${columnName(column)}`}
       aria-valuenow={Math.round(width)}
       tabIndex={0}
       onPointerDown={down}
@@ -692,14 +694,14 @@ function FilterRow<T extends object>({ table, columns, rest }: { table: GridTabl
     <tr role="row" data-slot="filter-row">
       {columns.map((column) => {
         const kind = column.columnDef.meta?.filter
-        const title = columnTitle(column)
+        const label = `Filter ${columnName(column)}`
         const value = (column.getFilterValue() as string | undefined) ?? ''
         return (
           <td key={column.id} className="border-b border-rule px-1.5 pb-1.5">
             {kind === 'text' && (
               <input
                 type="search"
-                aria-label={`Filter ${title}`}
+                aria-label={label}
                 placeholder="Filter"
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
@@ -708,7 +710,7 @@ function FilterRow<T extends object>({ table, columns, rest }: { table: GridTabl
             )}
             {kind === 'select' && (
               <select
-                aria-label={`Filter ${title}`}
+                aria-label={label}
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
                 className="h-6 w-full rounded-small border border-rule-2 bg-field px-1 text-[12px] text-ink"

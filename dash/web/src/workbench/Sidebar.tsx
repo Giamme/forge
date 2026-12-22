@@ -39,6 +39,7 @@ import { NewTerminalKey } from './tile-chrome'
 import { NewWorkspaceKey } from './NewWorkspace'
 import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, type Tile } from './tiles'
 import type { WorkbenchStore } from './store'
+import type { TerminalViewDef } from './terminal-views'
 
 const MIN = 200
 const MAX = 420
@@ -544,9 +545,11 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     event.dataTransfer.setData(SESSION_DRAG_TYPE, t.id)
     event.dataTransfer.effectAllowed = 'copyMove'
   }
-  const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile) => {
+  // A view's name can be as long as a goal: it stands after what the session does, where it can be cut.
+  const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile, view?: TerminalViewDef | null) => {
     const lamp = terminalLamp(t)
-    const { name, about } = namesOf(t, titles.get(t.id))
+    const { name, about: does } = namesOf(t, titles.get(t.id))
+    const about = view ? `${does} · in ${view.name}` : does
     return (
       <SideRow
         key={t.id}
@@ -583,10 +586,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
       </SideGroup>
       {other.length > 0 && (
         <SideGroup id="terminals.other" title="Other sessions" count={other.length}>
-          {other.map((t) => {
-            const view = store.viewHolding(t.id)
-            return row(t, view ? `in ${view.name}` : undefined)
-          })}
+          {other.map((t) => row(t, undefined, undefined, store.viewHolding(t.id)))}
         </SideGroup>
       )}
       {ended.length > 0 && (

@@ -233,6 +233,21 @@ describe('DataGrid', () => {
     expect(names()).toEqual(['b', 'a', 'c'])
   })
 
+  it('calls a column by its header, with the sentence on what it shows as a hint', async () => {
+    const told: GridColumn<Item>[] = [
+      { id: 'name', header: 'Name', accessorFn: (row) => row.name, enableHiding: false },
+      { id: 'size', header: 'Size', accessorFn: (row) => row.size, sortFn: 'basic', meta: { title: 'Bytes on disk, its folders with it' } },
+      { id: 'pick', header: '', accessorFn: (row) => row.kind, meta: { title: 'What to do' } },
+    ]
+    await renderPanel(<Grid own={told} />)
+    expect(screen.getByRole('button', { name: 'Size' })).toHaveAttribute('title', 'Bytes on disk, its folders with it. Press to sort.')
+    expect(screen.getByRole('separator', { name: 'Width of Size' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Size' })).toHaveAttribute('title', 'Bytes on disk, its folders with it')
+    // A header with no words leaves the name to the sentence.
+    expect(screen.getByRole('menuitemcheckbox', { name: 'What to do' })).not.toHaveAttribute('title')
+  })
+
   it('leaves out the columns that may go while there is no room for them, and says which', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(380)
     try {

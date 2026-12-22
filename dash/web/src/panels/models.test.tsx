@@ -1,6 +1,7 @@
 // The Models screen (H2, board 15): the implementers and reviewers tables, counted by forge-ui's own
 // modelstats.js from /api/models, the filters they share, and the picked model's panel.
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { forgetSharedScan } from '@/lib/model-scan'
@@ -162,7 +163,7 @@ describe('Models', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Difficulty' })).getByRole('button', { name: /^Low/ }))
     expect(m.saved.get('models.filter')).toMatchObject({ difficulty: 'low', days: 30 })
     expect(within(row('Implementers', 'sonnet')).getByText('No outcome yet')).toBeInTheDocument() // only a retry on a low task
-    expect(screen.getByText('3 of 10 tasks · 4 attempts · 1 runs')).toBeInTheDocument()
+    expect(screen.getByText('3 of 10 tasks · 4 attempts · 1 run')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('all projects')
     expect(within(screen.getByRole('combobox', { name: 'Project' })).getByRole('option', { name: 'payments-api' })).toHaveValue(REPO)
   })
@@ -176,6 +177,18 @@ describe('Models', () => {
     fireEvent.doubleClick(row('Implementers', 'sonnet'))
     expect(m.saved.get('models.picked')).toBe('sonnet')
     expect(open).toHaveBeenCalledWith('model')
+  })
+})
+
+describe('the columns of the two tables', () => {
+  it('has a key that says which there are, for the ones a narrow window leaves out', async () => {
+    await renderPanel(<ModelsPanel />, { routes })
+    await userEvent.click(await screen.findByRole('button', { name: /^Columns/ }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Median time/ })).toBeInTheDocument()
+    cleanup()
+    await renderPanel(<ReviewersPanel />, { routes })
+    await userEvent.click(await screen.findByRole('button', { name: /^Columns/ }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Later undone/ })).toBeInTheDocument()
   })
 })
 

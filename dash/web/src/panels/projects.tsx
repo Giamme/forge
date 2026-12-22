@@ -2,6 +2,7 @@
 // the newest. Each says what it does now, how its last runs ended, its open findings and how much forge
 // learned there. Its name, Enter or a double click opens its page.
 import { useMemo, useRef } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp } from '@/components/forge/lamp'
@@ -86,6 +87,7 @@ export default function ProjectsPanel() {
           {rows.length < projects.length ? `${rows.length} of ` : ''}
           {projects.length} {projects.length === 1 ? 'project' : 'projects'}
         </span>
+        <GridColumnsMenu table={table} id="projects" />
         <Tip label="Read the projects again">
           <Button variant="ghost" size="icon-sm" aria-label="Read the projects again" onClick={again}>
             <Icon name="refresh" size={14} />
