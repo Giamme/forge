@@ -90,6 +90,9 @@
       "design/boards"
     ]
   },
+  "capabilities": [
+    "large-files"
+  ],
   "chats": [
     {
       "id": "designer",
@@ -643,7 +646,7 @@
     },
     "set_frame": {
       "title": "Set a frame",
-      "description": "Changes the title, note, size or place of a frame, or has the prototype start there.",
+      "description": "Changes the title, note, size, place or guides of a frame, or has the prototype start there.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -697,6 +700,32 @@
             "minimum": 16,
             "maximum": 20000,
             "pattern": "^fit$"
+          },
+          "guides": {
+            "type": "object",
+            "description": "Lines on the frame for things to stand on, in px from its top left corner: {\"x\": [24, 366], \"y\": [96]}. They take the place of those it has; an empty list takes them away",
+            "properties": {
+              "x": {
+                "type": "array",
+                "description": "Those that run down the frame",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20000
+                },
+                "maxItems": 50
+              },
+              "y": {
+                "type": "array",
+                "description": "Those that run across it",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20000
+                },
+                "maxItems": 50
+              }
+            }
           },
           "start": {
             "type": "boolean",
@@ -760,7 +789,7 @@
     },
     "set_tokens": {
       "title": "Set tokens",
-      "description": "Makes, changes, renames and deletes tokens. A change shows on every frame at once. It can also give the colours that are written out in the frames a name, which then stands in their place.",
+      "description": "Makes, changes, renames and deletes tokens. A change shows on every frame at once. It can also give the colours that are written out in the frames a name, which then stands in their place, and make typefaces of font files, for every page to use.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -821,6 +850,16 @@
               "minLength": 1,
               "maxLength": 80
             }
+          },
+          "fonts": {
+            "type": "array",
+            "description": "Font files that you put into the board's folder, such as \"assets/Fraunces-Bold.woff2\": their names say the weight and the style",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 40
           },
           "title": {
             "type": "string",

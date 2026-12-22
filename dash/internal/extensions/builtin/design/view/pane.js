@@ -52,6 +52,7 @@ export class Pane {
         if (studio.board !== board || studio.gesture) return
         const view = studio.canvas.viewOf(next.id)
         if (view) checked.set(next.id, { said: says(next), found: [...checkFrame(board, next, view), ...(hasDark(board) ? checkOther(board, next, this.other(next)) : [])] })
+        this.spare?.stop()
         if (!studio.picked.length) studio.draw()
       })
     }

@@ -1,11 +1,10 @@
 // menu.js: the menus of the canvas and the layers: what the right button and More offer for what is picked.
 // The app draws them. What has a key there is a command (commands.js).
 import { componentsOf } from '../doc/components.js'
-import { addressOf, linkOf, nameOf, outerOf } from '../doc/edit.js'
+import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edit.js'
 import { value } from '../doc/markup.js'
-import { atSize, command, linkTargets, paste, PRESETS, setLink } from './commands.js'
+import { allLocked, atSize, command, isHidden, linkTargets, paste, PRESETS, setLink } from './commands.js'
 import { follow, leave, pickCopies } from './copies.js'
-import { within } from './frame.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
 
@@ -27,7 +26,7 @@ const ALIGN = ['left', 'center', 'right', null, 'top', 'middle', 'low', null, 't
 const group = (studio, ids) => ids.map((id) => id && entryOf(studio, id))
 
 function forElements(studio, event) {
-  const { one, readOnly, bridge, board } = studio
+  const { one, items, readOnly, bridge, board } = studio
   const entry = (id, more) => entryOf(studio, id, more)
   const run = (work) => () => studio.attempt(work)
   const under = event ? around(studio, event) : []
@@ -64,7 +63,8 @@ function forElements(studio, event) {
       : one && entry('component'),
     one && { title: 'Leads to', icon: 'link', disabled: readOnly, items: leads(studio, one) },
     { title: 'Style', icon: 'paintbrush', items: [entry('wear'), entry('dress')] },
-    entry('hide'),
+    entry('hide', items.every(isHidden) ? { title: 'Show', icon: 'eye' } : { title: 'Hide' }),
+    entry('lock', allLocked(items) ? { title: 'Unlock', icon: 'lock-open' } : { title: 'Lock' }),
     one && entry('rename'),
     null,
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
@@ -83,7 +83,7 @@ function around(studio, event) {
   const { page } = hit.view
   const nodes = hit.keys.map((key) => page.node(key)).filter((node) => node && !/^(html|body)$/.test(node.tag) && (!node.svg || node.tag === 'svg'))
   return [
-    ...nodes.slice(0, 12).map((node) => ({ title: nameOf(page, node), icon: iconOf(hit.view, page, node), checked: studio.isPicked({ frame: hit.frame.id, key: node.key }), run: () => studio.pick([{ frame: hit.frame.id, key: node.key }]) })),
+    ...nodes.slice(0, 12).map((node) => ({ title: nameOf(page, node), icon: isLocked(node) ? 'lock' : iconOf(hit.view, page, node), checked: studio.isPicked({ frame: hit.frame.id, key: node.key }), run: () => studio.pick([{ frame: hit.frame.id, key: node.key }]) })),
     { title: hit.frame.title || hit.frame.id, icon: frameIcon(hit.frame), checked: studio.isPicked({ frame: hit.frame.id, key: null }), run: () => studio.pick([{ frame: hit.frame.id }]) },
   ]
 }
@@ -139,6 +139,7 @@ function forGround(studio, event) {
     entry('zoom-real'),
     null,
     entry('links', { checked: studio.links }),
+    entry('rulers', { checked: studio.rulers }),
     entry('dark', { checked: studio.scheme === 'dark' }),
     entry('help'),
   ]

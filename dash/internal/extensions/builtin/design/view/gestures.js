@@ -3,9 +3,10 @@
 import { flowOf, isFree, lift, resize as sizeTo, settle, shift } from '../doc/box.js'
 import { SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
-import { addFrame, addressOf, copyFrame, copyOf, insertHtml, linkTo, moveTo, removeAll } from '../doc/edit.js'
+import { addFrame, addressOf, copyFrame, copyOf, insertHtml, isLocked, linkTo, moveTo, removeAll } from '../doc/edit.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
+import { rulesOf } from './rulers.js'
 import { inside as holds, snap, spotIn, spread, touch, union } from './snap.js'
 import { tops } from './studio.js'
 
@@ -113,7 +114,7 @@ export function resizeFrame(canvas, event, frame, side) {
 
 // ---- elements
 
-// near are the boxes an element lines up with: its neighbours, what they stand in and the frame.
+// near are the boxes an element lines up with: its neighbours, what they stand in, the frame and its guides.
 function near(canvas, { frame, view, page, node }, keys) {
   const around = node.parent
   const boxes = elements(around)
@@ -121,7 +122,7 @@ function near(canvas, { frame, view, page, node }, keys) {
     .map((n) => view.box(n.key))
   boxes.push(view.box(around.key), { x: 0, y: 0, width: frame.width, height: frame.height })
   for (const child of page.body === around ? [] : elements(page.body)) if (!inside(node, child)) boxes.push(view.box(child.key))
-  return boxes.filter((box) => box && box.width && box.height).map((box) => ({ ...box, x: box.x + frame.x, y: box.y + frame.y }))
+  return [...boxes.filter((box) => box && box.width && box.height).map((box) => ({ ...box, x: box.x + frame.x, y: box.y + frame.y })), ...rulesOf(canvas.studio, frame)]
 }
 
 export function resize(canvas, event, item, side) {
@@ -148,7 +149,7 @@ export function resize(canvas, event, item, side) {
 
 export function move(canvas, event, { click }) {
   const { studio } = canvas
-  const items = tops(studio.items)
+  const items = tops(studio.items.filter(({ node }) => !isLocked(node)))
   if (studio.readOnly || !items.length || !items[0].node.parent) return canvas.drag(event, { click })
   return items.every(({ view, key }) => isFree(view, key)) ? moveFree(canvas, event, items, click) : moveAlong(canvas, event, items, click)
 }
@@ -278,7 +279,7 @@ export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } 
   const isMoved = (node) => page === from && moved.some((m) => inside(node, m))
   const key = hit.keys.find((k) => {
     const node = page.node(k)
-    return node && !isMoved(node) && takes(page.text, node)
+    return node && !isMoved(node) && !isLocked(node) && takes(page.text, node)
   })
   let node = (key && page.node(key)) || page.body
   if (node === page.root || node.tag === 'html') node = page.body
@@ -326,15 +327,15 @@ export function marquee(canvas, event, item, { had = [], click }) {
   })
 }
 
-// elementsIn are the elements of a frame that a box on the board goes over. What holds the whole box is the
-// ground it is drawn on: there, those inside it count.
+// elementsIn are the elements of a frame that a box on the board goes over, but for those that are locked. What
+// holds the whole box is the ground it is drawn on: there, those inside it count.
 function elementsIn(canvas, frame, box) {
   const view = canvas.viewOf(frame.id)
   if (!view.page) return []
   const local = { ...box, x: box.x - frame.x, y: box.y - frame.y }
   const found = []
   const look = (node) => {
-    for (const kid of elements(node)) {
+    for (const kid of elements(node).filter((one) => !isLocked(one))) {
       const b = view.box(kid.key)
       if (!b || holds(b, { x: local.x, y: local.y }) && holds(b, { x: local.x + local.width, y: local.y + local.height })) {
         if (kid.tag !== 'svg' && !isText(view.page.text, kid)) look(kid)
@@ -357,7 +358,7 @@ export const FRAME = { width: 390, height: 844 }
 export function draw(canvas, event, tool) {
   const { studio } = canvas
   const hit = canvas.at(event)
-  const near = tool === 'frame' ? studio.board.frames : hit.frame ? [hit.frame] : []
+  const near = tool === 'frame' ? studio.board.frames : hit.frame ? [hit.frame, ...rulesOf(studio, hit.frame)] : []
   let box = null
   const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) }
   if (tool !== 'frame' && !hit.frame) {

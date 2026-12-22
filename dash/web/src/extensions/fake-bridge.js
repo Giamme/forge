@@ -60,9 +60,11 @@ export function fakeBridge(files = {}) {
       },
       restore: async ({ path, trash: name }) => {
         log.push(`restore ${path}`)
+        if (!trash.has(name)) throw Object.assign(new Error('it is no longer in the trash'), { kind: 'unavailable' })
         for (const [one, file] of trash.get(name)) disk.set(one, file)
         trash.delete(name)
-        return { path }
+        const file = disk.get(path)
+        return { path, size: file ? size(file) : 0, modified: file?.modified ?? 0 }
       },
     },
     store: {
@@ -80,5 +82,5 @@ export function fakeBridge(files = {}) {
     const file = disk.get(path)
     return file ? (file.text ?? new TextDecoder().decode(file.data)) : null
   }
-  return { bridge, put, log, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
+  return { bridge, put, log, trash, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
 }

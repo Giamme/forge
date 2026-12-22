@@ -3,7 +3,9 @@
 import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf } from '../doc/components.js'
-import { labelOf, linksOf, nameOf, refOf } from '../doc/edit.js'
+import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
+import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
+import { guidesOf } from '../doc/guides.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
@@ -84,6 +86,9 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
   const more = [boxOf(view, node.key)]
   if (own) more.push(`a copy of the component ${own}`)
   if (name && name !== own) more.push(`called ${quoted(name)}`)
+  // What stands in a locked element is told so only where the line of that one does not come before.
+  const locks = locksOf(node)
+  if (locks[0] === node || (locks.length && !within)) more.push('locked')
   const style = view.style(node.key)
   if (style && style.display !== 'none') {
     if (!node.svg) more.push(...layoutOf(view, node.key))
@@ -169,6 +174,21 @@ const HOW = `How to work on it:
 - Lay out with flex and grid, with gap: absolute positions only for what lies over something else.
 - After a change, look at the frame. When you are done, check says what is left to see to.`
 
+// guidesSay tells the guides of a frame, or nothing.
+export function guidesSay(frame) {
+  const said = Object.entries(guidesOf(frame)).filter(([, list]) => list.length)
+  return said.length ? `guides at ${said.map(([way, list]) => `${way} ${list.join(', ')}`).join(' and ')}` : ''
+}
+
+// fontsSay tells the typefaces a board brings, and the font files that no page can use yet.
+function fontsSay(board) {
+  const [own, loose] = [fontsOf(board), looseFonts(board)]
+  return [
+    own.length ? `Its own typefaces: ${own.map((font) => `${font.family} (${facesSay(font)})`).join(', ')}` : '',
+    loose.length ? `Font files that no page can use yet: ${loose.flatMap(({ faces }) => faces.map(({ path }) => path)).join(', ')}. set_tokens, with fonts, makes typefaces of them.` : '',
+  ].filter(Boolean)
+}
+
 export function overview(board, { open = false } = {}) {
   const { frames, data } = board
   const lines = [`${board.title} (${FOLDER}/${board.name})${open ? ', which the user has open in the app' : ''}`]
@@ -195,6 +215,7 @@ export function overview(board, { open = false } = {}) {
     lines.push(`Tokens, in ${tokens.path}${tokens.dark ? ', some with another value in the dark' : ''}:`)
     for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}`).join('; ')}`)
   } else lines.push('No tokens yet: set_tokens makes them.')
+  lines.push(...fontsSay(board))
   const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.')))
   if (pictures.length) lines.push(`Pictures in its folder: ${pictures.slice(0, 40).map((one) => one.path).join(', ')}. From a frame: ../${pictures[0].path}`)
   const notes = notesOf(board).filter((note) => !note.done)
@@ -206,13 +227,15 @@ export function overview(board, { open = false } = {}) {
 // tokensSay lists the tokens with their use, and the colours that have none.
 export function tokensSay(board) {
   const { path, list, dark } = tokensOf(board)
-  if (!list.length) return 'The board has no tokens yet: set_tokens makes them.'
+  if (!list.length) return ['The board has no tokens yet: set_tokens makes them.', ...fontsSay(board)].join('\n')
   const uses = usesOf(board)
   const lines = [`${count(list.length, 'token')} in ${path}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
   for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) {
     lines.push('', `${KINDS[kind] ?? kind}:`)
     for (const token of all) lines.push(`- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}`)
   }
+  const fonts = fontsSay(board)
+  if (fonts.length) lines.push('', ...fonts)
   const raw = rawColors(board)
   if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(({ color, n, token }) => `${color} (${n}${token ? `, the value of ${token}` : ''})`).join(', ')}. set_tokens names them, with name_colors.`)
   return lines.join('\n')

@@ -3,7 +3,7 @@
 import { Board, boardsOf, FOLDER } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
-import { inOrder, refOf, setHeight } from '../doc/edit.js'
+import { inOrder, lockIn, locksOf, refOf, setHeight } from '../doc/edit.js'
 import { find } from '../doc/markup.js'
 import { FrameView } from '../view/frame.js'
 import { loaded } from './look.js'
@@ -164,6 +164,15 @@ class Sheet {
   }
 
   // ---- changing things
+
+  // mind refuses a change of elements of a page that the user locked; whole, also of one that holds a locked one,
+  // for a change that writes over what is in them.
+  mind(page, keys, { whole = false } = {}) {
+    for (const node of keys.map((key) => page.node(key)).filter(Boolean)) {
+      const lock = locksOf(node)[0] ?? (whole ? lockIn(node) : null)
+      if (lock) throw new Error(`${refOf(page, lock)} is locked: the user wants it left as it is. Nothing was changed. Leave it out, or ask them to unlock it.`)
+    }
+  }
 
   // heightIn is how high the page of a frame is once a draft holds.
   async heightIn(draft, id) {

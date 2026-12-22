@@ -229,6 +229,62 @@ describe('tokens, components, notes and frames', () => {
   })
 })
 
+describe('what the person locked', () => {
+  const lock = async (from, to) => {
+    project.put('shop/frames/home.html', HOME.replace(from, to))
+  }
+  const HERS = 'is locked: the user wants it left as it is. Nothing was changed.'
+
+  it('is told to an AI, and kept from its hands', async () => {
+    await lock('<header class="bar">', '<header class="bar" data-locked>')
+    expect(await use('read', { frame: 'home' })).toMatch(/\.bar header "Bag" .*, locked,/)
+    const before = text('frames/home.html')
+    const tries = [
+      ['change', { changes: [{ element: '.bar', style: { color: 'red' } }] }],
+      ['change', { changes: [{ element: '.bar a', text: 'Basket' }] }],
+      ['write', { element: '.bar', where: 'end', html: '<b>New</b>' }],
+      ['write', { where: 'replace', html: '<main>All new</main>' }],
+      ['write', { where: 'replace', html: '<!doctype html><html><body>All new</body></html>' }],
+      ['remove', { elements: ['.bar a'] }],
+      ['remove', { elements: ['.bar'] }],
+      ['move', { elements: ['.bar'], to: 'main' }],
+      ['move', { elements: ['.go'], to: '.bar' }],
+      ['make_component', { element: '.bar', name: 'bar' }],
+    ]
+    for (const [name, input] of tries) await expect(use(name, { frame: 'home', ...input }), `${name} ${JSON.stringify(input)}`).rejects.toThrow(HERS)
+    expect(text('frames/home.html')).toBe(before)
+  })
+  it('leaves the rest of the page to it, and what it copies is its own', async () => {
+    await lock('<div class="card"><b class="title">Two', '<div class="card" data-locked><b class="title">Two')
+    await expect(use('change', { frame: 'home', changes: [{ element: '.card', style: { padding: '8px' } }] })).rejects.toThrow('.card')
+    await use('change', { frame: 'home', changes: [{ element: '.card:not([data-locked]) .title', text: 'First' }] })
+    expect(text('frames/home.html')).toContain('<div class="card"><b class="title">First</b></div>')
+    await use('copy', { frame: 'home', element: '.card[data-locked]' })
+    expect(text('frames/home.html').match(/<div class="card"( data-locked)?><b class="title">Two/g)).toEqual(['<div class="card" data-locked><b class="title">Two', '<div class="card"><b class="title">Two'])
+    await expect(use('change', { frame: 'home', changes: [{ element: '.go', attributes: { 'data-locked': '' } }] })).rejects.toThrow('Only the user locks')
+  })
+})
+
+describe('fonts and guides', () => {
+  it('sets a font file up for every page, and says which there are', async () => {
+    project.put('shop/assets/Fraunces-Bold.woff2', new Uint8Array(4))
+    expect(await use('read')).toContain('Font files that no page can use yet: assets/Fraunces-Bold.woff2.')
+    await expect(use('set_tokens', { fonts: ['assets/Inter.woff2'] })).rejects.toThrow('There is no font file assets/Inter.woff2 in design/boards/shop')
+    const said = await use('set_tokens', { fonts: ['assets/Fraunces-Bold.woff2'], set: { '--font-display': '"Fraunces", serif' } })
+    expect(said).toContain('Its own typefaces: Fraunces (700)')
+    expect(text('tokens.css')).toContain('  --font-display: "Fraunces", serif;\n}\n@font-face {\n  font-family: "Fraunces";\n  src: url("assets/Fraunces-Bold.woff2") format("woff2");\n  font-weight: 700;')
+    expect((await steps()).at(-1)).toBe('Claude Code: Set 1 token and add the font Fraunces')
+    expect(await use('set_tokens', { fonts: ['assets/Fraunces-Bold.woff2'] })).toBe('Nothing changed: every page can use these already.')
+    await expect(use('set_tokens', {})).rejects.toThrow('Say what to do')
+  })
+  it('sets the guides of a frame, one way at a time, and reads them', async () => {
+    expect(await use('set_frame', { frame: 'home', guides: { x: [24, 1256], y: [96] } })).toContain('guides at x 24, 1256 and y 96')
+    expect(await use('read', { frame: 'home' })).toMatch(/^home "Home": 1280×800, frames\/home\.html, guides at x 24, 1256 and y 96\n/)
+    expect(await use('set_frame', { frame: 'home', guides: { x: [] } })).toContain('guides at y 96')
+    expect(JSON.parse(text('board.json')).frames[0].guides).toEqual({ y: [96] })
+  })
+})
+
 describe('what an AI wrote', () => {
   it('is taken apart into a page and its styles', () => {
     expect(partsOf('<style>a { b: c }</style>\n<p>x</p><style>d { e: f }</style>', 'g { h: i }')).toEqual({ whole: false, html: '<p>x</p>', css: 'a { b: c }\nd { e: f }\ng { h: i }' })

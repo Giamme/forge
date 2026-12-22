@@ -28,11 +28,18 @@ Two rules hold it together:
 - **The files are the truth.** Nothing about a board is kept elsewhere but the steps to take back. A page is
   never written anew: an edit is a range of its text and what comes in its place, so a hand edit is a small diff
   and what somebody else writes at the same time stays.
+- **What is only of use while drawing stays out of the picture.** A locked element carries the bare attribute
+  `data-locked`: the pointer goes past it (`view/canvas.js`, `picks`), and the AI's tools refuse to touch it
+  (`ai/desk.js`, `mind`). The guides of a frame stand in `board.json`, not in its page.
 - **A page is looked at, not run.** `frame.js` makes the elements itself, one by one, with neither scripts nor
   handlers nor addresses that lead out of the board's folder. Only **Play** (`view/play.js`) shows a page as a
   browser does, in a frame of its own from `~project-light/` or `~project-dark/`, whose rules let it load only the
   project's files and connect nowhere. The app has such a page say where it is and which link would leave the
   board (`dash/internal/server/live.js`), so Play follows it and no link breaks it.
+
+The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
+shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
+once more in the page's own sheet, with the addresses of the files.
 
 One known limit of Play: when a page there has a link to another host pressed, or its script goes to one,
 Chrome's connection predictor may look that host up and open a connection to it before the app stops it. The

@@ -2,7 +2,7 @@
 // palette or a control: each command once, with the words, the key and when it is there.
 import { contentHeight, drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
-import { addFrame, beside, copyFrame, copyOf, group, linkTo, moveTo, removeAll, setAttribute, ungroup } from '../doc/edit.js'
+import { addFrame, beside, copyFrame, copyOf, group, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked, ungroup } from '../doc/edit.js'
 import { elements, outer, takes, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
 import { edit, make } from './copies.js'
@@ -115,7 +115,7 @@ export function order(studio, by, { far = false } = {}) {
 export function nudge(studio, x, y) {
   const { frames, items } = studio
   if (frames.length) return studio.act('Move frames', (draft) => frames.forEach((frame) => draft.set(frame.id, { x: frame.x + x, y: frame.y + y })), { join: `nudge ${frames.map((f) => f.id)}` })
-  const mine = tops(items)
+  const mine = tops(items.filter(({ node }) => !isLocked(node)))
   if (!mine.length) return undefined
   const [{ view, key }] = mine
   if (mine.every((item) => isFree(view, item.key))) return studio.act(`Move ${named(studio, mine)}`, (draft) => mine.forEach((item) => shift(draft, studio.hold(item), { x, y })), { join: `nudge ${mine.map((i) => i.key)}` })
@@ -202,6 +202,18 @@ export function hide(studio, items = studio.items) {
       if (!hidden && own && own !== 'none') setAttribute(draft, file, key, 'data-shown', own)
       onElement(draft, file, key, { display: hidden ? kept : 'none' })
       if (hidden && kept) setAttribute(draft, file, key, 'data-shown', null)
+    }
+  })
+}
+
+// lock has the pointer go past an element and what is in it, and an AI leave it alone; or takes that back.
+export const allLocked = (items) => items.length > 0 && items.every(({ node }) => isLocked(node))
+export function lock(studio, items = studio.items) {
+  const locked = allLocked(items)
+  return studio.act(`${locked ? 'Unlock' : 'Lock'} ${named(studio, items)}`, (draft) => {
+    for (const { file, key, node } of items) {
+      if (!locked) setLocked(draft, file, key, true)
+      else for (const one of locksOf(node)) setLocked(draft, file, one.key, false)
     }
   })
 }
@@ -335,9 +347,12 @@ export function add(studio, thing, { title = `Add ${thing.title.toLowerCase()}`,
 
 // ---- going about
 
+// What is locked is picked in the layers only.
+const loose = (node) => elements(node).filter((kid) => !isLocked(kid))
+
 export function selectAll(studio) {
   const { one, frames, board } = studio
-  const all = (frame, node) => studio.pick(picks(frame, elements(node).map((kid) => kid.key)))
+  const all = (frame, node) => studio.pick(picks(frame, loose(node).map((kid) => kid.key)))
   if (one) return all(one.frame, one.node.parent)
   if (frames.length === 1) return all(frames[0], board.page(frames[0].file).body)
   return studio.pick(board.frames.map((frame) => ({ frame: frame.id })))
@@ -351,14 +366,14 @@ const up = (studio) => {
 }
 const down = (studio) => {
   const { one, frames, board, canvas } = studio
-  if (one && editable(one)) return canvas.words(one, null, { all: true })
-  const kid = one ? elements(one.node)[0] : frames[0] && elements(board.page(frames[0].file).body)[0]
+  if (one && editable(one)) return isLocked(one.node) ? undefined : canvas.words(one, null, { all: true })
+  const kid = one ? loose(one.node)[0] : frames[0] && loose(board.page(frames[0].file).body)[0]
   return kid && studio.pick([{ frame: (one?.frame ?? frames[0]).id, key: kid.key }], { show: true })
 }
 const next = (studio, by) => {
   const { one, frames, board } = studio
   if (one) {
-    const kids = elements(one.node.parent)
+    const kids = elements(one.node.parent).filter((kid) => kid === one.node || !isLocked(kid))
     return studio.pick([{ frame: one.frame.id, key: kids[(kids.indexOf(one.node) + by + kids.length) % kids.length].key }], { show: true })
   }
   const at = board.frames.indexOf(frames[0])
@@ -412,6 +427,7 @@ export const COMMANDS = [
   { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes((s) => !!s.one?.node.parent && s.one.node !== s.one.page.body && value(s.one.node, 'data-component') === null), run: make },
   { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component')) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },
+  { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Ctrl Shift L', when: writes(on.items), run: (s) => lock(s) },
   { id: 'left', title: 'Align left', icon: 'align-start-vertical', keys: 'Alt A', when: writes(on.any), run: (s) => align(s, 'x', 'start') },
   { id: 'center', title: 'Align centre', icon: 'align-center-vertical', keys: 'Alt H', when: writes(on.any), run: (s) => align(s, 'x', 'center') },
   { id: 'right', title: 'Align right', icon: 'align-end-vertical', keys: 'Alt D', when: writes(on.any), run: (s) => align(s, 'x', 'end') },
@@ -431,6 +447,7 @@ export const COMMANDS = [
   { id: 'zoom-fit', title: 'The whole board', icon: 'maximize', keys: 'Shift 1', when: on.board, run: (s) => s.canvas.fit() },
   { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit(s.picked.map((item) => s.canvas.boxOf(item)).filter(Boolean), { most: 2 }) },
   { id: 'links', title: 'Show where links lead', icon: 'waypoints', keys: 'Shift L', when: on.board, run: (s) => ((s.links = !s.links), s.draw()) },
+  { id: 'rulers', title: 'Show rulers and guides', icon: 'ruler', keys: 'Shift R', when: on.board, run: (s) => ((s.rulers = !s.rulers), s.draw()) },
   { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
   { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: on.board, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
   { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: () => true, run: (s) => s.canvas.onhelp() },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,6 +220,33 @@ func TestABoardOfSizesAndComponentsIsChecked(t *testing.T) {
 	notes, err := ReadComments(dir)
 	if err != nil || len(notes.Comments) != 1 || len(notes.Comments[0].Replies) != 2 || notes.Comments[0].Replies[1].By != "ai" {
 		t.Errorf("notes %+v %v", notes, err)
+	}
+}
+
+// A frame may have guides, and a board fonts of its own: files in its folder that a stylesheet loads.
+func TestGuidesAndFontsAreAPartOfABoard(t *testing.T) {
+	dir := t.TempDir()
+	frame := `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "guides": %s}]}`
+	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": [24, 366], "y": [96.5]}`))
+	write(t, dir, "tokens.css", "@font-face {\n  font-family: \"Fraunces\";\n  src: url(\"assets/Fraunces.woff2\") format(\"woff2\");\n}\n")
+	write(t, dir, "assets/Fraunces.woff2", "wOF2")
+	write(t, dir, "frames/home.html", `<!doctype html><html lang="en"><head><link rel="stylesheet" href="../tokens.css"></head><body data-locked>Tea</body></html>`)
+	if r := Check(dir); !r.OK() || len(r.Warnings) > 0 {
+		t.Errorf("problems %v, warnings %v", r.Problems, r.Warnings)
+	}
+	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": ["left"], "z": [1]}`))
+	if err := os.Remove(filepath.Join(dir, "assets/Fraunces.woff2")); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range Check(dir).Problems {
+		got = append(got, p.String())
+	}
+	for _, want := range []string{"/frames/0/guides/x/0", "/frames/0/guides/z", "tokens.css:3: it loads assets/Fraunces.woff2, which is not in the board's folder"} {
+		if !strings.Contains(strings.Join(got, "\n"), want) {
+			t.Errorf("missing %s in\n%s", want, strings.Join(got, "\n"))
+		}
 	}
 }
 

@@ -6,12 +6,14 @@ import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
 import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
+import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
-import { Assets, placePictures, swapPicture } from './view/assets.js'
+import { Assets, bringPictures, placePictures, swapPicture } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
 import { chord, command, COMMANDS, copy, paste, pictures, press, PRESETS, remove, TOOLS } from './view/commands.js'
 import { ofComponent } from './view/copies.js'
+import { bringFonts } from './view/fonts.js'
 import { newFrame, placeAt } from './view/gestures.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -20,11 +22,13 @@ import { entryOf, menuOf } from './view/menu.js'
 import { Notes } from './view/notes.js'
 import { Pane } from './view/pane.js'
 import { Play } from './view/play.js'
+import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Tokens } from './view/tokens.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
+const kept = { boards: {}, views: {}, ...(await forge.state.get()).state } // which board was open last, and how
 
 // ---- the parts of the page
 
@@ -145,7 +149,7 @@ const tools = () => {
   </div>`
 }
 
-const zoom = (at) => forge.menu(at, ['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked'].map((id) => id && entryOf(studio, id)))
+const zoom = (at) => forge.menu(at, [...['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked', null].map((id) => id && entryOf(studio, id)), entryOf(studio, 'rulers', { checked: studio.rulers })])
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
 
@@ -172,19 +176,15 @@ function actions() {
   ]
 }
 
-let telling = 0
-function tell() {
-  clearTimeout(telling)
-  telling = setTimeout(() => {
-    const { board } = studio
-    once('title', { title: board?.title ?? null }, forge.panel.set)
-    once('actions', { actions: actions() }, forge.panel.actions)
-    const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 40) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
-    once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
-    once('chat', { chat: 'designer', items: about() }, forge.chat.context)
-    keepSoon()
-  }, 200)
-}
+const tell = soon(() => {
+  const { board } = studio
+  once('title', { title: board?.title ?? null }, forge.panel.set)
+  once('actions', { actions: actions() }, forge.panel.actions)
+  const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 40) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
+  once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
+  once('chat', { chat: 'designer', items: about() }, forge.chat.context)
+  keepSoon()
+}, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
 function about() {
@@ -277,27 +277,47 @@ const left = () => {
   studio.draw()
 }
 $('canvas').addEventListener('dragleave', left)
+// take keeps the files that were let go of: fonts for every page, pictures as place does it.
+function take({ dataTransfer }, place) {
+  const fonts = [...dataTransfer.files].filter((file) => FONT.test(file.name))
+  const images = pictures(dataTransfer)
+  if (fonts.length) {
+    studio.attempt(async () => {
+      const families = await bringFonts(studio, fonts)
+      if (studio.tab !== 'assets') await forge.ui.toast({ title: `${families.join(' and ')} ${families.length > 1 ? 'are' : 'is'} on the board`, description: 'Every page can use it: set text in it under Typeface, or press it among the assets.', lamp: 'green' })
+    })
+  }
+  if (images.length) studio.attempt(() => place(images))
+  if (!fonts.length && !images.length) studio.fail(new Error('A board takes pictures and font files'))
+}
 $('canvas').addEventListener('drop', (event) => {
   event.preventDefault()
   left()
-  const files = pictures(event.dataTransfer)
-  if (files.length && !studio.readOnly) studio.attempt(() => placePictures(studio, files, event))
+  if (!studio.readOnly) take(event, (files) => placePictures(studio, files, event))
+})
+// On the pane beside it they are kept for later.
+$('left').addEventListener('dragover', (event) => {
+  if (studio.readOnly || !studio.board || !event.dataTransfer.types.includes('Files')) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+})
+$('left').addEventListener('drop', (event) => {
+  if (!event.dataTransfer.files.length) return
+  event.preventDefault()
+  studio.tab = 'assets'
+  studio.draw()
+  take(event, (files) => bringPictures(studio, files))
 })
 
 // ---- what the page keeps: the board that is open, where the person was on each, and the panes
 
-const kept = { boards: {}, views: {}, ...(await forge.state.get()).state }
-let keeping = 0
-function keepSoon() {
-  clearTimeout(keeping)
-  keeping = setTimeout(() => {
-    const { board, project, tab, scheme } = studio
-    if (!project) return
-    kept.boards[project.id] = board?.name ?? null
-    if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
-    once('state', { state: { ...kept, tab, scheme } }, forge.state.set)
-  }, 500)
-}
+const keepSoon = soon(() => {
+  const { board, project, tab, scheme, rulers } = studio
+  if (!project) return
+  kept.boards[project.id] = board?.name ?? null
+  if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
+  once('state', { state: { ...kept, tab, scheme, rulers } }, forge.state.set)
+}, 500)
 for (const id of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
   if (kept[id]) handle.setAttribute('size', kept[id])
@@ -306,17 +326,15 @@ for (const id of ['left', 'right']) {
     keepSoon()
   })
 }
-Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kept.scheme === 'dark' ? 'dark' : 'light' })
+Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kept.scheme === 'dark' ? 'dark' : 'light', rulers: kept.rulers === true })
 
 // ---- which board
 
 async function openBoard(name, { frame: id = null, file = null, element = null } = {}) {
   play.close()
   return studio.attempt(async () => {
-    const { tab, scheme } = studio
     if (studio.board?.name !== name) {
       await studio.open(name)
-      Object.assign(studio, { tab, scheme })
       layers.fresh()
       studio.now()
       const at = kept.views[`${studio.project.id}/${name}`]
@@ -360,12 +378,11 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 // What opens it may have picked another project just before.
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
-let listing = 0
+const listSoon = soon(() => studio.attempt(() => studio.list()), 300)
 forge.on('files.changed', ({ paths = [] }) => {
   studio.attempt(() => studio.follow().then(() => play.draw()))
   // The list of boards is read again when one comes, goes or is renamed.
-  clearTimeout(listing)
-  if (!studio.board || paths.some((path) => /^[^/]+(\/board\.json)?$/.test(path))) listing = setTimeout(() => studio.attempt(() => studio.list()), 300)
+  if (!studio.board || paths.some((path) => /^[^/]+(\/board\.json)?$/.test(path))) listSoon()
 })
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))

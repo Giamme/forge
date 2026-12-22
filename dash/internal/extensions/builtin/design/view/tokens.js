@@ -2,7 +2,7 @@
 // Colours that are written out stand below them, to be named.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { dropToken, nameColor, rawColors, renameToken, resolve, setToken, usesOf } from '../doc/tokens.js'
-import { linkSheet } from '../doc/components.js'
+import { tokensFile } from '../doc/components.js'
 
 const KINDS = [
   { id: 'color', title: 'Colours', name: '--accent-2', value: '#7a5af0' },
@@ -124,7 +124,7 @@ export class Tokens {
     if (value === null) return
     const name = named(value || kind.name)
     if (studio.tokens.list.some((token) => token.name === name)) throw new Error(`There is a token ${name} already.`)
-    studio.act(`New token ${name.slice(2)}`, (draft) => setToken(draft, studio.tokens.path ?? 'tokens.css', name, kind.value))
+    studio.act(`New token ${name.slice(2)}`, (draft) => setToken(draft, tokensFile(draft), name, kind.value))
   }
 
   // name makes a colour that is written out a token of the board.
@@ -137,7 +137,7 @@ export class Tokens {
     if (studio.tokens.list.some((t) => t.name === name)) throw new Error(`There is a token ${name} already.`)
     return studio.act(`Name ${color} ${name.slice(2)}`, (draft) => {
       nameColor(draft, color, name)
-      if (!studio.tokens.path) for (const path of pagesOf(draft)) linkSheet(draft, path, 'tokens.css')
+      tokensFile(draft)
     })
   }
 
@@ -145,13 +145,11 @@ export class Tokens {
   begin() {
     this.studio.act('Start with a set of tokens', (draft) => {
       const lines = (at) => FIRST.filter((token) => token[at]).map((token) => `  ${token[0]}: ${token[at]};`).join('\n')
-      draft.write('tokens.css', `/* The board's design tokens: every frame links this file, so a change here changes every screen. */\n:root {\n${lines(1)}\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n${lines(2).replace(/^/gm, '  ')}\n  }\n}\n`)
-      for (const path of pagesOf(draft)) linkSheet(draft, path, 'tokens.css')
+      draft.write(tokensFile(draft), `/* The board's design tokens: every frame links this file, so a change here changes every screen. */\n:root {\n${lines(1)}\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n${lines(2).replace(/^/gm, '  ')}\n  }\n}\n`)
     })
   }
 }
 
-const pagesOf = (draft) => [...draft.board.texts.keys()].filter((path) => path.endsWith('.html'))
 const named = (text) => `--${text.trim().replace(/^-+/, '').replace(/[^A-Za-z0-9_]+/g, '-').replace(/^-+|-+$/g, '')}`
 
 // sample shows a token that is no colour as what it is for.

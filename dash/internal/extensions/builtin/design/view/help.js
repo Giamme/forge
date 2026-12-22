@@ -13,6 +13,7 @@ const MOUSE = [
   ['Space drag', 'Move the board; the wheel does, too'],
   ['Ctrl wheel', 'Zoom'],
   ['Arrows', 'Move by a pixel, with Shift by ten'],
+  ['Drag', 'From a ruler: a guide for the frame. Back onto the ruler: gone'],
 ]
 
 export function openHelp() {

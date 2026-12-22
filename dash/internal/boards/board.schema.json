@@ -29,7 +29,16 @@
           "y": { "type": "number", "minimum": -200000, "maximum": 200000 },
           "width": { "description": "Its viewport, in CSS pixels: 1280 x 800 for a laptop, 390 x 844 for a phone.", "type": "integer", "minimum": 16, "maximum": 20000 },
           "height": { "type": "integer", "minimum": 16, "maximum": 20000 },
-          "note": { "description": "What the frame is for, in a line or two.", "type": "string", "maxLength": 600 }
+          "note": { "description": "What the frame is for, in a line or two.", "type": "string", "maxLength": 600 },
+          "guides": {
+            "description": "Lines that things on the frame stand on, in CSS pixels from its top left corner: x those that run down it, y those across it. They are not a part of the page.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": { "type": "array", "maxItems": 50, "items": { "type": "number", "minimum": -20000, "maximum": 20000 } },
+              "y": { "type": "array", "maxItems": 50, "items": { "type": "number", "minimum": -20000, "maximum": 20000 } }
+            }
+          }
         }
       }
     }

@@ -453,9 +453,14 @@ design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
 
 - **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
   border and shadow. Any value can take a token.
+- **Locks**: a locked element (Ctrl Shift L, or its lock in the layers) stays where it is: the pointer goes past
+  it, and an AI's tools leave it alone until you unlock it.
+- **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
+  frame lines up with it.
 - **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
   follow it, and keep the words, pictures and links that are their own.
-- **Assets**: the board's pictures, and 2,199 icons to drag in.
+- **Assets**: the board's pictures and fonts, and 2,199 icons to drag in. Drop a picture or a font file on the
+  board, and every page can use it, also with no network.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.

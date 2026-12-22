@@ -118,6 +118,26 @@ describe('elements', () => {
   })
 })
 
+describe('a lock', () => {
+  const locks = (id) => edit.locksOf(node(id)).map((n) => n.tag)
+  it('stands in the file, and holds what is in it', async () => {
+    await change((d) => edit.setLocked(d, FILE, node('card').key, true))
+    expect(now()).toContain('<div class="card" id="card" data-locked><h2>')
+    expect([locks('card'), locks('em'), locks('p')]).toEqual([['div'], ['div'], []])
+    expect([edit.isLocked(node('h2')), edit.isLocked(node('body'))]).toEqual([true, false])
+    expect(edit.lockIn(node('body'))).toBe(node('card'))
+    expect(edit.lockIn(node('h2'))).toBeNull()
+    await change((d) => edit.setLocked(d, FILE, node('card').key, false))
+    expect(now()).toBe(HOME)
+  })
+  it('goes from an element and all in it at once', async () => {
+    await change((d) => ['card', 'h2', 'em'].forEach((id) => edit.setLocked(d, FILE, node(id).key, true)))
+    expect(now().match(/data-locked/g)).toHaveLength(3)
+    await change((d) => edit.unlockIn(d, FILE, node('card').key))
+    expect(now()).toBe(HOME)
+  })
+})
+
 describe('frames', () => {
   it('are made beside the others, with a page that links the tokens', async () => {
     const id = await change((d) => edit.addFrame(d, { title: 'Home', width: 390, height: 844 }))

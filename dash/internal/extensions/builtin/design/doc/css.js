@@ -212,9 +212,19 @@ export function addBlock(text, block, { after = null, within = null } = {}) {
   const near = after ?? (within ?? parse(text)).items.at(-1)
   const indent = near ? indentAt(text, near.start) : within ? indentAt(text, within.start) + step(text) : ''
   const lines = indent ? block.replace(/^(?=.)/gm, indent) : block
-  if (near) return [{ start: near.end, end: near.end, text: `\n${lines}` }]
+  // Where the one before it stands after an empty line, so does this one.
+  if (near) return [{ start: near.end, end: near.end, text: `${/\n[ \t]*\n[ \t]*$/.test(text.slice(0, near.start)) ? '\n\n' : '\n'}${lines}` }]
   const at = within ? within.open : text.trimEnd().length
   return [{ start: at, end: at, text: `${text.slice(0, at).trim() ? '\n' : ''}${lines}\n` }]
+}
+
+// dropBlock takes a rule, or an at-rule, out of a sheet with the line it stands on.
+export function dropBlock(text, { start, end }) {
+  const from = /[ \t]*$/.exec(text.slice(0, start)).index
+  const to = end + /^[ \t]*\n?/.exec(text.slice(end))[0].length
+  // The empty line before it goes too, where another follows.
+  const empty = /\n[ \t]*\n$/.test(text.slice(0, from)) && /^[ \t]*(\n|$)/.test(text.slice(to))
+  return [{ start: empty ? from - 1 : from, end: to, text: '' }]
 }
 
 // ruleText writes a rule from the left margin; unit is one level of indentation.

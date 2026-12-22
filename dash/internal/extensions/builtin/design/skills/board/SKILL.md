@@ -8,7 +8,7 @@ description: How a Design board is made and changed with its tools. Its frames, 
 | On the board | What it is | Read it | Change it |
 |---|---|---|---|
 | Frame | One screen, or one state of it: a page of HTML and CSS | `read`, `look`, `find` | `add_frame`, `write`, `change`, `move`, `copy`, `remove` |
-| Tokens | The colours, type, spacing and corners all frames share | `tokens` | `set_tokens` |
+| Tokens | The colours, type, spacing and corners all frames share, and the board's own fonts | `tokens` | `set_tokens` |
 | Component | A thing that comes back, drawn once | `read` with frame `component:<name>` | `make_component`, `write` with `component` |
 | Note | What the user pinned on a spot of a frame | `notes` | `answer_note`, `pin_note` |
 
@@ -37,7 +37,10 @@ description: How a Design board is made and changed with its tools. Its frames, 
   words with `width` and `height`. No emoji and no letters in their place.
 - Pictures load only from the board's folder; `read` lists what is there, with the address. Where a photograph
   belongs and none is there, draw a calm box of the right shape in a token's colour, with an icon in it.
-- Fonts too load only from the board's folder. Otherwise use what the system has.
+- Fonts too load only from the board's folder. `tokens` lists the board's own: those that are set up, and the
+  files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page.
+  Without one, use what the system has. You cannot fetch a font: name the one you would take and let the user
+  drop its file on the canvas.
 - Nothing runs: no scripts. What moves or opens is another frame, or a state (`:hover`, `:focus-visible`).
 
 ## Changing a frame
@@ -49,6 +52,11 @@ description: How a Design board is made and changed with its tools. Its frames, 
   `.card:nth-of-type(2)`.
 - `write` for new parts. `where` says the place; `replace` puts yours in place of what was there. Do not write
   a whole frame anew to change a part of it: the user's own changes would go with it.
+- What `read` calls `locked` the user has put out of reach: leave it, and what is in it, as it is. The tools
+  refuse to change, move or remove it. When a rule would reach it with others, name the others:
+  `.card:not([data-locked])`. If the work needs it changed, say so and let the user unlock it.
+- A frame's guides are lines that the user or you set things on: `read` says where they stand. Keep to them.
+  `set_frame` with `guides` sets them, for margins and columns worth holding to.
 - The answer says what is there now and what the check finds in it. Read it.
 - `undo` takes back your own last steps, not the user's.
 

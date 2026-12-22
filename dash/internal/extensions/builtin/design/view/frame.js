@@ -2,6 +2,7 @@
 // its own stylesheets, so that many frames share one document: they are looked at, measured and changed
 // without a window each. Nothing of a page runs here: Play shows it in a window of its own (play.js).
 import * as css from '../doc/css.js'
+import { within } from '../doc/edit.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
 import { tokensOf } from '../doc/tokens.js'
 
@@ -74,24 +75,6 @@ function sheetOf(text) {
   return sheet
 }
 
-// within gives the path in the board that an address in one of its files leads to; null when it leads out.
-export function within(from, address) {
-  const plain = address.trim()
-  if (!plain || /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(plain)) return null
-  const parts = from.split('/').slice(0, -1)
-  for (const part of plain.replace(/[?#].*$/, '').split('/')) {
-    if (part === '..') {
-      if (!parts.length) return null
-      parts.pop()
-    } else if (part && part !== '.') parts.push(part)
-  }
-  try {
-    return decodeURIComponent(parts.join('/'))
-  } catch {
-    return null
-  }
-}
-
 // frameOf is the frame that shows a page: of several, the one of that width, or the first.
 export function frameOf(board, file, width) {
   const there = board.frames.filter((frame) => frame.file === file)
@@ -144,12 +127,16 @@ export function sheetsOf(board, page, file, uses = []) {
 // Fonts belong to the document, whatever tree uses them: each view gives its own, once each.
 const fonts = new Map() // view -> [text]
 let fontSheet = null
+let fontText = ''
 function useFonts(view, list) {
-  if ((fonts.get(view) ?? []).join() === list.join()) return
   if (list.length) fonts.set(view, list)
   else fonts.delete(view)
+  const text = [...new Set([...fonts.values()].flat())].join('\n')
+  // Said again, a font would be loaded again.
+  if (text === fontText) return
+  fontText = text
   if (!fontSheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets, (fontSheet = new CSSStyleSheet())]
-  fontSheet.replaceSync([...new Set([...fonts.values()].flat())].join('\n'))
+  fontSheet.replaceSync(text)
 }
 
 export class FrameView {
@@ -448,8 +435,10 @@ export class FrameView {
     this.page = this.drawn = null
   }
 
+  // stop lets go of its fonts until it is drawn again.
   stop() {
     useFonts(this, [])
+    this.drawn = null
   }
 }
 

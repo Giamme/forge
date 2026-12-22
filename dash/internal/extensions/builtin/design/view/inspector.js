@@ -5,12 +5,13 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { SIDE } from '../doc/board.js'
 import { holderOf, setSizing, shift, sizing } from '../doc/box.js'
 import * as css from '../doc/css.js'
-import { addressOf, kindOf, linkOf, nameOf, outerOf, rename, replaceWith, setAttribute } from '../doc/edit.js'
+import { addressOf, kindOf, linkOf, nameOf, outerOf, rename, replaceWith, setAttribute, within } from '../doc/edit.js'
+import { firstOf, fontsOf, valueOf } from '../doc/fonts.js'
+import { guidesOf, setGuides } from '../doc/guides.js'
 import { isText, takes, value } from '../doc/markup.js'
 import { said, setStyle } from '../doc/style.js'
 import { atSize, command, fitHeight, free, linkTargets, PRESETS, setLink, tidy } from './commands.js'
 import { Fields } from './fields.js'
-import { within } from './frame.js'
 import { frameIcon, iconOf } from './layers.js'
 
 const MODES = [
@@ -332,8 +333,7 @@ export class Inspector {
 
   text(texted) {
     const { fields } = this
-    const used = [...new Set([...this.studio.board.texts.values()].flatMap((text) => [...text.matchAll(/font-family:\s*([^;}"]+)/g)].map((m) => m[1].trim()).filter((f) => !/var\(|inherit/.test(f))))]
-    const fonts = [...FONTS, ...used.filter((f) => !FONTS.some((o) => o.value === f)).slice(0, 12).map((f) => ({ value: f, title: f.split(',')[0].replace(/["']/g, '') }))]
+    const fonts = this.typefaces(fields.look('font-family').said)
     const lines = (shown, shows) => (shown === 'normal' ? NaN : parseFloat(shown) / parseFloat(shows('font-size')))
     const decor = fields.look('text-decoration-line').shown
     const flip = (word) => fields.set(word === 'underline' ? 'Underline' : 'Strike through', { 'text-decoration': decor.includes(word) ? 'none' : word })
@@ -353,6 +353,17 @@ export class Inspector {
       </div>
       ${texted ? nothing : html`<p class="fd-caption fd-wide">What stands in it takes these, unless it says otherwise.</p>`}
     </div>`
+  }
+
+  // typefaces are those to choose from: the board's own, those every computer has, and what its styles say
+  // besides. now is what the styles say of what is picked: it is among them as it is written there.
+  typefaces(now) {
+    const { board } = this.studio
+    const said = [...board.texts.values()].flatMap((text) => [...text.replace(/@font-face\s*\{[^}]*\}/g, '').matchAll(/font-family:\s*([^;}"]+|"[^"]+"[^;}]*)/g)].map((m) => m[1].trim()))
+    const used = [...new Set([now, ...said])].filter((value) => value && !/var\(|inherit/.test(value))
+    const own = fontsOf(board).map(({ family }) => ({ value: used.find((value) => firstOf(value) === family) ?? valueOf(family), title: family, group: 'The board’s fonts' }))
+    const more = used.filter((value) => !own.some(({ title }) => title === firstOf(value)) && !FONTS.some((font) => font.value === value))
+    return [...own, ...FONTS, ...more.slice(0, 12).map((value) => ({ value, title: firstOf(value) }))]
   }
 
   fill({ drawings }) {
@@ -517,10 +528,25 @@ export class Inspector {
             ${field('x', 'X', 'From the left')}${field('y', 'Y', 'From the top')}${field('width', 'W', 'Width', true)}${field('height', 'H', 'Height', true)}
           </div>
         `, { keys: html`${frames.length > 2 ? this.key('Space evenly', 'align-horizontal-space-between', () => tidy(studio)) : nothing}${this.key('Fit the height to what is in it', 'move-vertical', () => fitHeight(studio))}` })}
+        ${one && (studio.rulers || one.guides) ? this.guides(one) : nothing}
         ${styled?.length ? html`${this.layout(styled, { holds: true })}${this.part('Text in it', () => this.text(false), { shut: 'text' })}${this.fill({})}` : nothing}
         ${one ? this.page(one, board) : nothing}
       </div>
     `
+  }
+
+  // guides are where those of a frame stand, to type: they come out of the rulers, too.
+  guides(one) {
+    const { studio } = this
+    const said = guidesOf(one)
+    const field = (axis, tip) => html`<label class="guides fd-wide" data-tip=${tip}>
+      <b>${axis.toUpperCase()}</b>
+      <input aria-label=${tip} placeholder="None" autocomplete="off" ?readonly=${studio.readOnly} .value=${live(said[axis].join(', '))} @keydown=${(event) => event.key === 'Enter' && event.target.blur()}
+        @change=${(event) => studio.attempt(() => studio.act('Set the guides', (draft) => setGuides(draft, one.id, { ...said, [axis]: (event.target.value.match(/-?\d+(\.\d+)?/g) ?? []).map(Number) })))} />
+    </label>`
+    return this.part('Guides', () => html`<div class="fd-props">${field('x', 'Guides down the frame, in px from its left')}${field('y', 'Guides across it, in px from its top')}</div>`, {
+      keys: one.guides ? this.key('Take them all away', 'trash', () => studio.act('Take the guides away', (draft) => setGuides(draft, one.id, {}))) : nothing,
+    })
   }
 
   // page is what a frame is on the board: where the prototype starts, its page at other sizes, its note.

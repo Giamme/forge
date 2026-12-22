@@ -239,12 +239,12 @@ ${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join(
 `
 
 // addFrame makes a frame, with a page of its own when no file is given, and answers its id.
-export function addFrame(draft, { title, width, height, x, y, file, html, note, index }) {
+export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, index }) {
   const id = frameId(draft, title)
   const path = file ?? frameFile(draft, title)
   if (!file || html !== undefined) draft.write(path, html ?? blank(title, ['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)))
   const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
-  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note }, index)
+  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides }, index)
   return id
 }
 
@@ -256,7 +256,9 @@ export function copyFrame(draft, id, { same = false, ...more } = {}) {
   const index = frames.indexOf(frame) + 1
   const size = { width: more.width ?? frame.width, height: more.height ?? frame.height }
   const title = more.title ?? (same ? frame.title : `${frame.title} copy`)
-  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, index, ...(same ? { file: frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+  // At another width its guides would stand elsewhere on the page.
+  const guides = size.width === frame.width ? frame.guides : undefined
+  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, index, ...(same ? { file: frame.file } : { html: draft.text(frame.file) ?? undefined }) })
 }
 
 // setHeight gives a frame another height. What stands under it makes room, a row at a time, so that a row stays one.
@@ -284,6 +286,40 @@ export function setAttribute(draft, file, key, name, to) {
   draft.edit(file, setAttr(page.text, page.node(key), name, to))
 }
 
+// What a person locked stays as it is: the pointer goes past it on the canvas, and an AI leaves it alone.
+const LOCKED = 'data-locked'
+const hasLock = (node) => node.type === 'element' && value(node, LOCKED) !== null
+
+// locksOf are the locked elements that a node is or stands in, the innermost first.
+export function locksOf(node) {
+  const list = []
+  for (let up = node; up; up = up.parent) if (hasLock(up)) list.push(up)
+  return list
+}
+export const isLocked = (node) => locksOf(node).length > 0
+
+// lockIn is the first locked element that a node is or holds; null for none.
+export const lockIn = (node) => find(node, hasLock)
+
+export const setLocked = (draft, file, key, on) => setAttribute(draft, file, key, LOCKED, on)
+
+// unlockIn takes every lock away from an element and what is in it: a copy that an AI made is its own to change.
+export function unlockIn(draft, file, key) {
+  for (;;) {
+    const page = draft.page(file)
+    const lock = lockIn(page.node(key) ?? page.root)
+    if (!lock) return
+    setLocked(draft, file, lock.key, false)
+  }
+}
+
+// unlocked is HTML without its locks.
+export function unlocked(html) {
+  let page = Page.of(html)
+  for (let lock = lockIn(page.root); lock; lock = lockIn(page.root)) page = page.edit(setAttr(page.text, lock, LOCKED, null))
+  return page.text
+}
+
 export function setHtml(draft, file, key, html) {
   const page = draft.page(file)
   draft.edit(file, setInner(page.text, page.node(key), html))
@@ -308,6 +344,31 @@ export function addressOf(from, to) {
     b.shift()
   }
   return [...a.map(() => '..'), ...b.map(encodeURIComponent)].join('/')
+}
+
+// isUsed says whether a page or a stylesheet of a board loads a file of it: a picture, a font.
+export function isUsed(board, path) {
+  const names = new Set([path, path.split('/').map(encodeURIComponent).join('/')])
+  const loads = (text, name) => text.split(name).slice(0, -1).some((before) => !/[\w.%-]$/.test(before))
+  return [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && [...names].some((name) => loads(text, name)))
+}
+
+// within gives the path in the board that an address in one of its files leads to; null when it leads out.
+export function within(from, address) {
+  const plain = address.trim()
+  if (!plain || /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(plain)) return null
+  const parts = from.split('/').slice(0, -1)
+  for (const part of plain.replace(/[?#].*$/, '').split('/')) {
+    if (part === '..') {
+      if (!parts.length) return null
+      parts.pop()
+    } else if (part && part !== '.') parts.push(part)
+  }
+  try {
+    return decodeURIComponent(parts.join('/'))
+  } catch {
+    return null
+  }
 }
 
 // linkTo has an element lead to a page: a link gets its address, a button becomes one, and anything else is

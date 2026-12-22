@@ -3,12 +3,13 @@
 // one surface over them all takes every press and says what is under it.
 import { html, nothing, render, repeat, svg } from '../~kit/html.js'
 import { stage } from '../~kit/stage.js'
-import { linksOf, nameOf } from '../doc/edit.js'
+import { isLocked, linksOf, nameOf } from '../doc/edit.js'
 import { elements, inside, isText } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { hug } from './commands.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
+import { guides, point, rulers } from './rulers.js'
 import { distances, inside as holds, touch, union } from './snap.js'
 import { editable, sameItem } from './studio.js'
 import { editWords } from './words.js'
@@ -34,6 +35,8 @@ export class Canvas {
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
     this.surface.addEventListener('pointermove', (event) => this.hover(event))
     this.surface.addEventListener('pointerleave', () => this.over(null))
+    el.addEventListener('pointermove', (event) => point(this, event))
+    el.addEventListener('pointerleave', () => point(this, null))
     el.addEventListener('dblclick', (event) => this.twice(event))
     el.addEventListener('contextmenu', (event) => this.menu(event))
     new ResizeObserver(() => studio.draw()).observe(el)
@@ -120,13 +123,13 @@ export class Canvas {
     return { p, frame, view, keys: view?.page ? view.under(event.clientX, event.clientY) : [] }
   }
 
-  // item is what a press on a spot picks: the innermost element there, a text or a drawing whole; the frame
-  // itself on its bare ground; null beside the frames.
+  // item is what a press on a spot picks: the innermost element there that is not locked, a text or a drawing
+  // whole; the frame itself on its bare ground; null beside the frames.
   item({ frame, view, keys }) {
     if (!frame) return null
     const none = { frame: frame.id, key: null }
     const { page } = view
-    const node = keys.length ? page.node(keys[0]) : null
+    const node = keys.map((key) => page.node(key)).find((one) => one && !isLocked(one))
     if (!node || node === page.root || /^(html|body)$/.test(node.tag)) return none
     let whole = node
     for (let up = node; up?.type === 'element'; up = up.parent) if (up.tag === 'svg' || (isText(page.text, up) && !/^(html|body)$/.test(up.tag))) whole = up
@@ -350,12 +353,14 @@ export class Canvas {
       html`
         ${repeat(frames, (frame) => frame.id, (frame) => this.label(frame))}
         ${studio.links ? this.links(frames) : nothing}
+        ${studio.rulers ? guides(this, frames) : nothing}
         ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
         ${studio.marks.map((mark) => this.mark(mark))}
         ${editing ? this.outline(editing, 'words') : this.picks()}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
         ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
+        ${studio.rulers ? rulers(this) : nothing}
       `,
       this.layer,
     )
@@ -450,7 +455,8 @@ export class Canvas {
     if (!all) return nothing
     const spot = this.screen(all)
     const alone = picked.length === 1
-    const sized = alone && !studio.readOnly && studio.tool === 'move' && !gesture?.carries
+    const locked = studio.items.some(({ node }) => isLocked(node))
+    const sized = alone && !locked && !studio.readOnly && studio.tool === 'move' && !gesture?.carries
     const small = { x: spot.width < 26, y: spot.height < 26 }
     const sides = SIDES.filter((side) => side.length === 2 || !(/[ns]/.test(side) ? small.x : small.y))
     return html`
@@ -462,7 +468,7 @@ export class Canvas {
           </div>`
         : nothing}
       ${sized && studio.links && picked[0].key ? html`<i class="link-from" style="transform: translate(${spot.x + spot.width}px, ${spot.y + spot.height / 2}px)" data-tip="Drag to a frame to link it" @pointerdown=${(event) => link(this, event, studio.one)}></i>` : nothing}
-      ${gesture?.carries ? nothing : html`<div class="size" style="transform: translate(${spot.x + spot.width / 2}px, ${spot.y + spot.height + 7}px)"><span>${round(all.width)} × ${round(all.height)}</span></div>`}
+      ${gesture?.carries ? nothing : html`<div class="size" style="transform: translate(${spot.x + spot.width / 2}px, ${spot.y + spot.height + 7}px)"><span>${locked ? html`<fd-icon name="lock" size="10"></fd-icon>` : nothing}${round(all.width)} × ${round(all.height)}</span></div>`}
     `
   }
 

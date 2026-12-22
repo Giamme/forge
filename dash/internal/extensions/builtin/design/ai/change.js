@@ -69,6 +69,7 @@ export function change(draft, view, frame, keys, one, board) {
   for (const key of keys) {
     if (text !== undefined) say(draft, file, key, text)
     for (const [attribute, said] of Object.entries(attributes ?? {})) {
+      if (/^data-locked$/i.test(attribute)) throw new Error('Only the user locks and unlocks an element.')
       if (LEFT_ALONE.test(attribute)) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
       setAttribute(draft, file, key, attribute, said === null || said === false ? null : said === true ? '' : String(said))
     }

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBridge } from './fake-bridge.js'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { componentsOf, copiesOf, detach, dropComponent, makeComponent, refreshAll, reset } from '../../../internal/extensions/builtin/design/doc/components.js'
+import { componentsOf, copiesOf, detach, dropComponent, makeComponent, markupOf, refreshAll, reset } from '../../../internal/extensions/builtin/design/doc/components.js'
+import { setLocked } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { elements, find, outer, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
 
@@ -110,6 +111,25 @@ describe('a component that changes', () => {
     await change((draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('</svg> Buy', '</svg> Pay')))
     await change(inComponent('M0 0', 'M8 8'))
     expect(copy()).toContain('<path d="M8 8" /></svg> Pay</a>')
+  })
+
+  it('leaves each copy its own lock, and gives it to no other', async () => {
+    await make()
+    await change((draft) => setLocked(draft, 'frames/home.html', copiesOf(shop, 'buy-button')[0].key, true))
+    await change(inComponent('<b>now</b>', '<b>today</b>'))
+    expect(copy()).toMatch(/^<a [^>]*data-locked[^>]*><span>Buy<\/span><b>today<\/b>/)
+    expect(shop.text('components/buy-button.html')).not.toContain('data-locked')
+    await change(inComponent('<b>today</b>', '<b data-locked>today</b>'))
+    expect(markupOf(componentsOf(shop)[0])).toContain('<b>today</b>')
+    expect(copy()).toContain('<b>today</b>')
+  })
+
+  it('leaves the lock on the element it was made of', async () => {
+    await change((draft) => setLocked(draft, 'frames/home.html', node(shop.page('frames/home.html'), 'a').key, true))
+    view.draw(shop, 'frames/home.html', { width: 390, height: 844 })
+    await make()
+    expect(copy()).toMatch(/^<a [^>]*data-locked/)
+    expect(shop.text('components/buy-button.html')).not.toContain('data-locked')
   })
 
   it('takes a class off the copies when it loses it', async () => {

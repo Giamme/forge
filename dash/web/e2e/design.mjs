@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+// A font of the app's own, as somebody would drop one on the canvas.
+const FONT = resolve(import.meta.dirname, '../../../ui/forge_ui/static/D-DINCondensed-Bold.woff2')
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const FAR = 'https://example.invalid'
 
@@ -385,6 +387,63 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   if (!taken?.includes('42.00</p>') || !without || !kept) fail(`the AI's steps: its change back ${!!taken}, its frame back ${!!without}, both again ${!!kept}`)
   else step('each change of the AI is one step for the person to take back')
 
+  // ---- What the person locks stays as it is: a press goes past it, and the tools of an AI refuse it.
+  const tagNow = () => frame.evaluate(() => window.studio.items.map((item) => item.node.tag).join())
+  await go('pay')
+  const total = await over('pay', '.total', [0.05, 0.5])
+  await page.mouse.click(...total)
+  const pressed = [await tagNow()]
+  await page.keyboard.press('Control+Shift+KeyL')
+  const locked = (await until(() => read('frames/pay.html') !== pay && read('frames/pay.html'))) ?? pay
+  await page.mouse.click(...total)
+  pressed.push(await tagNow())
+  const refused = run(['ext', 'call', 'design__change', '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'checkout', frame: 'pay', changes: [{ element: '.total', text: 'Free' }] }))
+  if (pressed.join() !== 'p,main' || locked.replace(' data-locked', '') !== pay || refused.status === 0 || !`${refused.stdout}${refused.stderr}`.includes('locked') || read('frames/pay.html') !== locked) {
+    fail(`a locked element: pressed ${pressed.join(', then ')}, the page ${JSON.stringify(changed(locked, pay))}, an AI ${refused.status} ${refused.stdout} ${refused.stderr}`)
+  } else step('a locked element: a press goes past it, and an AI that would change it is told no')
+
+  // ---- A guide, pulled out of the ruler onto a frame, stands with the frame in board.json.
+  await go('f01')
+  await page.keyboard.press('Shift+KeyR')
+  const ruler = await frame.locator('.ruler[data-axis=y]').boundingBox()
+  const edge = await spot('f01', '.design-root')
+  await page.mouse.move(ruler.x + ruler.width / 2, box.y + edge.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(box.x + edge.x + edge.width / 2, box.y + edge.y + 60, { steps: 4 })
+  await page.mouse.move(box.x + edge.x + (edge.width * 200) / 1280, box.y + edge.y + 60, { steps: 4 })
+  await page.mouse.up()
+  const guides = await until(() => JSON.parse(read('board.json')).frames.find((one) => one.id === 'f01').guides)
+  await picture('design-guide')
+  await page.keyboard.press('Shift+KeyR')
+  if (guides?.x?.length !== 1 || Math.abs(guides.x[0] - 200) > 3 || guides.y) fail(`a guide pulled out of the ruler: ${JSON.stringify(guides)}`)
+  else step('a guide pulled out of the ruler stands with its frame in board.json')
+  // The chat beside the canvas knows what is picked by now.
+  const chips = page.getByRole('list', { name: 'Goes with the message' })
+  if (!(await until(async () => (await chips.textContent()).includes('Screen 1'), 10))) fail(`the chat says that this is picked: ${await chips.textContent()}`)
+
+  // ---- A font file dropped on the board is a typeface of it: one file, one rule in tokens.css, and a press
+  // sets what is picked in it.
+  const plain = [read('tokens.css'), read('frames/f01.html')]
+  await frame.locator('#canvas').evaluate((el, data) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'Harbour-Bold.woff2', { type: 'font/woff2' }))
+    const { x, y } = el.getBoundingClientRect()
+    for (const name of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer, clientX: x + 60, clientY: y + 60 }))
+  }, readFileSync(FONT).toString('base64'))
+  const ruled = (await written('tokens.css', plain[0])) ?? plain[0]
+  await frame.locator('#head').getByRole('radio', { name: 'Assets' }).click()
+  await page.mouse.click(...(await over('f01', 'h1', [0.1, 0.5])))
+  await frame.locator('#left').getByRole('button', { name: 'Harbour 700', exact: true }).click()
+  const set = changed((await written('frames/f01.html', plain[1])) ?? plain[1], plain[1])
+  const face = await frame.evaluate(async () => {
+    const { fontFamily, fontWeight } = getComputedStyle(window.studio.canvas.viewOf('f01').view.querySelector('h1'))
+    return [fontFamily, (await document.fonts.load(`${fontWeight} 40px ${fontFamily}`)).map((one) => one.status).join()]
+  })
+  await picture('design-font')
+  if (!existsSync(at('assets/Harbour-Bold.woff2')) || !/@font-face \{[^}]*"Harbour"[^}]*assets\/Harbour-Bold\.woff2/.test(ruled) || !set.join().includes('Harbour') || face[1] !== 'loaded') {
+    fail(`a font dropped on the board: tokens.css ${JSON.stringify(changed(ruled, plain[0]))}, the page ${JSON.stringify(set)}, drawn ${face.join(' ')}`)
+  } else step('a font file dropped on the board is kept with it, and a press sets the picked words in it')
+
   // ---- A frame deleted on the canvas goes with its page; what Design wrote is a board the check takes.
   await go('hostile')
   await page.keyboard.press('Delete')
@@ -407,6 +466,8 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const arrives = (id, title) => until(async () => plays(id) && (await shows.evaluate((select) => select.selectedOptions[0].textContent)) === title)
   // (a click from script: Playwright misplaces clicks in a frame drawn smaller than its size)
   const press = (selector) => player.locator(selector).evaluate((el) => el.click())
+  const typed = await player.locator('h1').evaluate(() => document.fonts.ready.then(() => [...document.fonts].map((one) => `${one.family} ${one.status}`).join()))
+  if (!/Harbour.* loaded/.test(typed)) fail(`Play: the board's font is ${typed || 'not there'}`)
   await press('.next')
   const linked = await arrives('f02', 'Screen 2')
   await picture('design-play')

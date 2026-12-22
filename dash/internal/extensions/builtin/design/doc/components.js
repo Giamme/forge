@@ -5,13 +5,14 @@
 import * as css from './css.js'
 import { slug, unique } from './board.js'
 import { pack } from './carry.js'
+import { unlocked } from './edit.js'
 import { attr, classes, elements, insert, isText, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { addRule, classNames, selectorOf } from './style.js'
 
 export const SHEET = 'components.css'
 const FILE = /^components\/([A-Za-z0-9_-][A-Za-z0-9._-]*)\.html$/
 // What a copy may say for itself, wherever it stands in it.
-const OWN = ['src', 'srcset', 'alt', 'href', 'value', 'placeholder', 'checked', 'disabled', 'selected', 'title', 'aria-label', 'style']
+const OWN = ['src', 'srcset', 'alt', 'href', 'value', 'placeholder', 'checked', 'disabled', 'selected', 'title', 'aria-label', 'data-locked', 'style']
 // What of an element's style is about its place, not its look: a copy's, not the component's.
 const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-index|align-self|justify-self|flex|flex-(grow|shrink|basis)|order|grid-(row|column|area)(-.*)?|rotate)$/
 
@@ -61,6 +62,14 @@ export function linkSheet(draft, file, path) {
   }
 }
 
+// tokensFile is the sheet of the board's tokens, which every page links: a new one where there is none.
+export function tokensFile(draft) {
+  const { tokensPath, texts } = draft.board
+  if (tokensPath) return tokensPath
+  for (const file of texts.keys()) if (file.endsWith('.html') && draft.text(file) !== null) linkSheet(draft, file, 'tokens.css')
+  return 'tokens.css'
+}
+
 const page = (name, links, html) => `<!doctype html>
 <html lang="en">
   <head>
@@ -76,12 +85,11 @@ ${html
 </html>
 `
 
-// markupOf is the HTML of a component for a copy, with its name on it.
+// markupOf is the HTML of a component for a copy, with its name on it. What is locked in the component is not in
+// its copies: each has locks of its own.
 export function markupOf(one) {
-  const html = outer(one.page.text, one.node)
-  const copy = Page.of(html)
-  const [root] = elements(copy.root)
-  return copy.edit(setAttr(html, root, 'data-component', one.name)).text
+  const copy = Page.of(unlocked(outer(one.page.text, one.node)))
+  return copy.edit(setAttr(copy.text, elements(copy.root)[0], 'data-component', one.name)).text
 }
 
 const without = (style, test) => css.inline(style).items.filter((d) => d.kind === 'decl' && test(d.name)).map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`).join('; ')
@@ -116,7 +124,7 @@ export function makeComponent(draft, view, key, title) {
   for (const attribute of ['id', 'data-component']) made = made.edit(setAttr(made.text, root(), attribute, null))
   moveRules(draft, file, packed.rules)
   const links = [draft.board.tokensPath, SHEET].filter(Boolean)
-  draft.write(fileOf(name), page(name, links, made.text))
+  draft.write(fileOf(name), page(name, links, unlocked(made.text)))
   linkSheet(draft, file, SHEET)
   const now = draft.page(file)
   let copy = Page.of(made.text)
@@ -138,9 +146,7 @@ function moveRules(draft, file, rules) {
       const sheet = draft.sheet(file, node)
       const rule = [...css.walk(css.parse(sheet.text).items)].find((r) => r.kind === 'rule' && !r.parent && selectorOf(r) === selector)
       if (!rule) continue
-      const start = /[ \t]*$/.exec(sheet.text.slice(0, rule.start)).index
-      const end = /^[ \t]*\n?/.exec(sheet.text.slice(rule.end))[0].length + rule.end
-      sheet.edit([{ start, end, text: '' }])
+      sheet.edit(css.dropBlock(sheet.text, rule))
       break
     }
   }

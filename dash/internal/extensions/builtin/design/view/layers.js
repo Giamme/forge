@@ -3,9 +3,9 @@
 // thing as a drag there does.
 import { html, render } from '../~kit/html.js'
 import { flowOf } from '../doc/box.js'
-import { moveTo, nameOf, rename } from '../doc/edit.js'
+import { locksOf, moveTo, nameOf, rename } from '../doc/edit.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
-import { hide, isHidden } from './commands.js'
+import { hide, isHidden, lock } from './commands.js'
 import { carry } from './gestures.js'
 
 const ICONS = { a: 'link', button: 'square-mouse-pointer', img: 'image', picture: 'image', video: 'video', svg: 'pen-tool', input: 'text-cursor-input', textarea: 'text-cursor-input', select: 'chevrons-up-down', ul: 'list', ol: 'list-ordered', table: 'table', hr: 'minus', iframe: 'app-window' }
@@ -66,7 +66,7 @@ export class Layers {
               @toggle=${({ detail }) => this.toggle(detail)}
               @hover=${({ detail }) => this.hover(detail.id)}
               @rename=${({ detail }) => this.rename(detail)}
-              @action=${({ detail }) => studio.attempt(() => hide(studio, [this.itemAt(detail.id)]))}
+              @action=${({ detail }) => studio.attempt(() => ({ hide, lock })[detail.action](studio, [this.itemAt(detail.id)]))}
               @move=${({ detail }) => studio.attempt(() => this.move(detail))}
               @menu=${({ detail }) => studio.canvas.onmenu({ x: detail.x, y: detail.y })}
               @open=${({ detail }) => studio.canvas.show(itemOf(detail.id), { zoom: true })}
@@ -133,12 +133,18 @@ export class Layers {
 
   row(frame, view, page, node) {
     const hidden = isHidden({ view, key: node.key })
+    const locks = locksOf(node)
     return {
       title: nameOf(page, node),
       icon: iconOf(view, page, node),
       tone: value(node, 'data-component') ? 'made' : undefined,
       dim: hidden,
-      actions: this.studio.readOnly ? [] : [{ id: 'hide', icon: hidden ? 'eye-off' : 'eye', title: hidden ? 'Show it' : 'Hide it', on: hidden }],
+      actions: this.studio.readOnly
+        ? []
+        : [
+            { id: 'lock', icon: locks.length ? 'lock' : 'lock-open', title: locks.length ? 'Unlock it' : 'Lock it', on: locks[0] === node },
+            { id: 'hide', icon: hidden ? 'eye-off' : 'eye', title: hidden ? 'Show it' : 'Hide it', on: hidden },
+          ],
     }
   }
 

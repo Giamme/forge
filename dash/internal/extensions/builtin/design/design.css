@@ -177,6 +177,10 @@
   font: 600 11px / 1 var(--fd-font-mono);
   transform: translateX(-50%);
 }
+.size fd-icon {
+  margin: -1px 4px 0 0;
+  vertical-align: middle;
+}
 
 /* ---- handles */
 .handles > i {
@@ -313,6 +317,74 @@
   outline-offset: 1px;
 }
 
+/* ---- rulers, and the guides pulled out of them */
+.ruler,
+.ruler-corner {
+  background: var(--fd-module);
+}
+.ruler {
+  color: var(--fd-muted);
+  pointer-events: auto;
+}
+.ruler[data-axis="x"] {
+  width: 100%;
+  height: 20px;
+  border-bottom: 1px solid var(--fd-rule);
+  cursor: ns-resize;
+}
+.ruler[data-axis="y"] {
+  width: 20px;
+  height: 100%;
+  border-right: 1px solid var(--fd-rule);
+  cursor: ew-resize;
+}
+.ruler-corner {
+  width: 20px;
+  height: 20px;
+}
+.ruler > path {
+  fill: none;
+  stroke: var(--fd-rule-2);
+}
+.ruler > .reach {
+  fill: color-mix(in srgb, var(--pick) 20%, transparent);
+  stroke: none;
+}
+.ruler > .here {
+  display: none;
+  stroke: var(--pick);
+}
+.ruler > text {
+  fill: currentColor;
+  font: 10px / 1 var(--fd-font-mono);
+}
+.ruler > text[data-on] {
+  fill: var(--pick-ink);
+  font-weight: 600;
+}
+.rule {
+  background: color-mix(in srgb, var(--measure) 75%, transparent);
+}
+.rule[data-axis="x"] {
+  width: 1px;
+}
+.rule[data-axis="y"] {
+  height: 1px;
+}
+.rule[data-on] {
+  background: var(--measure);
+}
+[data-tool="move"] > .over > .rule:not([data-still])::before {
+  position: absolute;
+  inset: -3px;
+  cursor: ew-resize;
+  content: "";
+  pointer-events: auto;
+}
+[data-tool="move"] > .over > .rule[data-axis="y"]:not([data-still])::before {
+  cursor: ns-resize;
+}
+
 /* ---- the tools over the canvas */
 #float {
   position: absolute;
@@ -383,6 +455,10 @@ kbd {
   z-index: 3;
   max-width: calc(100% - 24px);
   transform: translateX(-50%);
+}
+/* Under the ruler, where there is one. */
+#middle:has(.ruler) > #strip {
+  top: 30px;
 }
 .strip {
   display: flex;
@@ -882,6 +958,41 @@ design-view {
 .part:hover:not(:disabled) > fd-icon {
   color: var(--fd-ink-strong);
 }
+/* A typeface among the assets: its name, drawn in itself. */
+.faces {
+  display: grid;
+  gap: 2px;
+}
+.face {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink-strong);
+  text-align: left;
+  cursor: pointer;
+}
+.face:hover:not(:disabled) {
+  background: var(--fd-key);
+}
+.face > span {
+  flex: 1;
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face > small {
+  color: var(--fd-muted);
+  font: 11px / 1.2 var(--fd-font-sans);
+  white-space: nowrap;
+}
 .icons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
@@ -989,6 +1100,33 @@ input.plain {
 }
 input.plain:focus {
   border-color: var(--fd-route);
+}
+.guides {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+}
+.guides:focus-within {
+  border-color: var(--fd-route);
+}
+.guides > b {
+  color: var(--fd-muted);
+  font: 500 11px / 1 var(--fd-font-sans);
+}
+.guides > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 11px / 1 var(--fd-font-mono);
 }
 .sample {
   display: grid;

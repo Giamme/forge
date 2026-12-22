@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { align, atSize, chord, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
 
 const HOME = [
@@ -232,4 +234,63 @@ describe('the keys', () => {
     expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
     expect(press(on.studio, event('q'))).toBe(false)
   })
+})
+
+describe('a locked element', () => {
+  beforeEach(() => {
+    on.pick(['b', 'y'])
+    run('lock')
+  })
+  it('says so in the file, and by the same key no longer', async () => {
+    expect([await tag('b'), await tag('y')]).toEqual(['<p id="b" data-locked>', '<i id="y" style="position: absolute; left: 60px; top: 30px" data-locked>'])
+    expect(steps()).toEqual(['Lock 2 things'])
+    run('lock')
+    expect([await tag('b'), (await tag('y')).includes('locked')]).toEqual(['<p id="b">', false])
+  })
+  it('is locked with the others when one of them is not', async () => {
+    on.pick(['a', 'b'])
+    run('lock')
+    expect([await tag('a'), await tag('b')]).toEqual(['<p id="a" data-locked>', '<p id="b" data-locked>'])
+  })
+  it('is left out by the keys that go over the page', () => {
+    on.pick(['a'])
+    run('all')
+    expect(picked()).toEqual(['a', 'c', 'x', 'z'])
+    on.pick(['a'])
+    run('next')
+    expect(picked()).toEqual(['c'])
+    run('before')
+    expect(picked()).toEqual(['a'])
+  })
+  it('does not move with the arrows, and what is picked with it does', async () => {
+    on.pick(['x', 'y'])
+    nudge(on.studio, 5, 0)
+    expect([await tag('x'), await tag('y')].map((one) => /left: (\d+)px/.exec(one)[1])).toEqual(['15', '60'])
+    const n = steps().length
+    on.pick(['y'])
+    nudge(on.studio, 5, 0)
+    expect(steps()).toHaveLength(n)
+  })
+  it('is passed by the pointer, which picks what it stands in', () => {
+    const frame = on.board.frame('home')
+    const under = (...ids) => Canvas.prototype.item({ frame, view: { page: on.board.page(frame.file) }, keys: ids.map((id) => on.key(id)) })
+    expect(under('b', 'main')).toEqual({ frame: 'home', key: on.key('main') })
+    expect(under('a', 'main')).toEqual({ frame: 'home', key: on.key('a') })
+    on.pick(['main'])
+    run('lock')
+    expect(under('a', 'main')).toEqual({ frame: 'home', key: null })
+  })
+})
+
+it('says what is picked a moment later, also while the pointer never rests', () => {
+  vi.useFakeTimers()
+  const work = vi.fn()
+  const ask = soon(work, 200)
+  for (let i = 0; i < 9; i++, vi.advanceTimersByTime(50)) ask()
+  expect(work).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(200)
+  expect(work).toHaveBeenCalledTimes(3)
+  vi.advanceTimersByTime(1000)
+  expect(work).toHaveBeenCalledTimes(3)
+  vi.useRealTimers()
 })

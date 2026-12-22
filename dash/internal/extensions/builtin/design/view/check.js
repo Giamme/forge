@@ -3,10 +3,9 @@
 // there. The board's pane shows it, and an AI asks for it.
 import { rgba } from '../~kit/controls.js'
 import { componentsOf, nameIn } from '../doc/components.js'
-import { labelOf, linksOf, nameOf } from '../doc/edit.js'
+import { labelOf, linksOf, nameOf, within } from '../doc/edit.js'
 import { attr, elements, find, inside, isText, value, walk } from '../doc/markup.js'
 import { rawColors, tokensOf } from '../doc/tokens.js'
-import { within } from './frame.js'
 
 const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
 const TINY = 11 // px under which type is hard to read

@@ -46,7 +46,7 @@ the app is open, the canvas follows within a second.
 1. `design__boards` lists the boards; `design__read` says what is on one: its frames, components, tokens and
    open notes. `design__new_board` makes one. "This" and "here" are what `design__selection` answers.
 2. Tokens first, on a new board: `design__set_tokens` for the look, the dark values too if the product has a
-   dark.
+   dark. Its `fonts` sets up a font file that you have put into the board's `assets/`.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
    writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
    same screen at another size, `design__make_component` a component, and `design__icons` finds line icons.
@@ -71,7 +71,7 @@ the app is open, the canvas follows within a second.
    what it is for if that helps. Width and height are the frame's window: 1280 × 800 for a laptop, 390 × 844
    for a phone. Two frames may show one page at two sizes. Lay them out left to right in the order of the flow,
    120 px apart, and begin a new row for another flow. Frames must not cover each other. `start` is the frame
-   the prototype begins with.
+   the prototype begins with. A frame's `guides` are lines the person set things on: keep to them.
 5. **Check it:** `forge dash board check design/boards/<board>`. Mend every problem: each names its file, field
    or line, and a fix. Mend the warnings too, unless the person wants a link that leaves the board. Exit 5 means
    problems; `--json` gives them as JSON.
@@ -93,7 +93,8 @@ Then tell the person which frames you added or changed and which notes you answe
 - **The tokens**, as `var(--…)`, for every colour, size of type, gap and corner. A value used twice that has no
   token gets one in `tokens.css`. Name what it is for, not what it looks like.
 - **Nothing from the network:** no CDN, web font or remote picture. Copy the file into `assets/` and load it by
-  a path relative to the page.
+  a path relative to the page. A font gets an `@font-face` in `tokens.css`, with `src: url("assets/<file>")`, so
+  that every page has it; name it in a token such as `--font-display`.
 - **Links make the prototype:** `<a href="cart.html">` leads to that frame, and `<form action="thanks.html">` to
   that one once it is sent. A link to anywhere else leads nowhere.
 - **Real words and real content**, as the product would have them: a long name, an empty list, 0 and 1,284. No
@@ -105,6 +106,8 @@ Then tell the person which frames you added or changed and which notes you answe
 
 - Stay inside the board's folder. Do not change another board unless asked.
 - Do not take away a frame that the person made, or move one on the canvas, without asking.
+- An element with the attribute `data-locked` is locked, with all that is in it: the person wants it to stay as it
+  is. Leave it, and never write or take off the attribute. Design's tools refuse to touch it.
 - Keep each file under 2 MB. The app never shows a file or folder whose name begins with a dot.
 - A board shows the product, it is not its code. When the person wants it built, they start a run from it in
   Design, or with `forge run`: the run is told the frames, what leads where, the tokens and the open notes.

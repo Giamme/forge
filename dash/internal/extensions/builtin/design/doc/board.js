@@ -72,13 +72,19 @@ export const SIDE = { least: 16, most: 20000 }
 const RANGES = { x: PLACE, y: PLACE, width: SIDE, height: SIDE }
 const taken = (key, value) => (RANGES[key] ? Math.min(RANGES[key].most, Math.max(RANGES[key].least, Math.round(value))) : value)
 
+// Where a file of a step is that is no text: in the board's folder, in the app's trash by the name it gave, or
+// nowhere, when somebody deleted it.
+const HERE = 'here'
+const LOST = 'lost'
+
 // Draft is a change being made: what files will say, on top of the board as it is.
 export class Draft {
   constructor(board) {
     this.board = board
     this.texts = new Map()
     this.pages = new Map()
-    this.assets = [] // the paths of pictures written along the way
+    this.assets = [] // the paths of pictures and fonts written along the way
+    this.gone = [] // those of such files that are to go
   }
 
   text(path) {
@@ -387,23 +393,45 @@ export class Board {
     this.over = null
     const before = new Map()
     for (const [path, text] of draft.texts) if ((this.texts.get(path) ?? null) !== text) before.set(path, this.texts.get(path) ?? null)
-    if (!before.size && !draft.assets.length) return null
+    if (!before.size && !draft.assets.length && !draft.gone.length) return null
     const { last } = this
-    const joined = join && last && last.step.join === join && last.step.by === by && Date.now() - last.step.when < JOIN && !draft.assets.length ? last : null
+    const joined = join && last && last.step.join === join && last.step.by === by && Date.now() - last.step.when < JOIN && !draft.assets.length && !draft.gone.length ? last : null
     for (const path of before.keys()) this.say(path, draft.text(path), draft.pages.get(path))
     const written = [...before.keys()]
     if (joined) for (const [path, text] of joined.before) before.set(path, text)
     const files = [...before].map(([path, old]) => difference(path, old, this.texts.get(path) ?? null)).filter(Boolean)
-    const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...draft.assets.map((path) => ({ path, asset: 'here' }))] }
+    const assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
+    const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...assets] }
     this.last = { step, before }
+    if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
     const saved = this.queue(async () => {
       try {
         await this.write(written)
+        for (const file of assets) if (file.gone) await this.toTrash(file)
       } finally {
         await this.keep(step)
       }
     })
     return { step, saved }
+  }
+
+  // toTrash takes a file of a step that is no text out of the folder, and fromTrash puts it back. One that
+  // somebody deleted meanwhile is lost: it is gone as it should be, and does not come back.
+  async toTrash(file) {
+    try {
+      file.asset = (await this.bridge.files.remove(at(this.name, file.path))).trash
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      file.asset = LOST
+    }
+  }
+
+  async fromTrash(file) {
+    if (file.asset === HERE) return
+    if (file.asset === LOST) throw Object.assign(new Error(`${file.path} was deleted by somebody else`), { kind: 'unavailable' })
+    const { size, modified } = await this.bridge.files.restore({ ...at(this.name, file.path), trash: file.asset })
+    file.asset = HERE
+    this.assets = [...this.assets, { path: file.path, size, modified }]
   }
 
   // ---- steps: what was done, to take it back. The extension's store keeps them, so they outlive the page.
@@ -449,6 +477,14 @@ export class Board {
   undo = () => this.queue(() => this.go(true))
   redo = () => this.queue(() => this.go(false))
 
+  // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
+  async stuck(step, back, why) {
+    const i = this.steps.list.indexOf(step)
+    this.steps = { list: this.steps.list.toSpliced(i, 1), at: back ? i : this.steps.at }
+    await this.saveSteps()
+    throw new Error(`"${step.title}" cannot be ${back ? 'undone' : 'done again'}: ${why}`)
+  }
+
   async go(back) {
     await this.loadSteps()
     const step = back ? this.undoes : this.redoes
@@ -458,28 +494,31 @@ export class Board {
       if (file.asset) continue
       const now = this.texts.get(file.path) ?? null
       const to = file.hunks ? now && patch(now, file.hunks, back) : ((back ? file.old : file.now) ?? null)
-      if (file.hunks && to === null) {
-        // It is in the way of the steps behind it: it goes, and says why.
-        const i = this.steps.list.indexOf(step)
-        this.steps = { list: this.steps.list.toSpliced(i, 1), at: back ? i : this.steps.at }
-        await this.saveSteps()
-        throw new Error(`"${step.title}" cannot be ${back ? 'undone' : 'done again'}: ${file.path} was changed since at the same place`)
-      }
+      if (file.hunks && to === null) await this.stuck(step, back, `${file.path} was changed since at the same place`)
       texts.set(file.path, to)
     }
-    for (const file of step.files) {
-      if (!file.asset) continue
-      if (back) file.asset = (await this.bridge.files.remove(at(this.name, file.path))).trash
-      else {
-        await this.bridge.files.restore({ ...at(this.name, file.path), trash: file.asset })
-        file.asset = 'here'
+    // What the step took away comes back when it is undone, before the pages speak of it again; what it brought
+    // goes once they no longer do.
+    const others = step.files.filter((file) => file.asset)
+    const goes = others.filter((file) => back === !file.gone)
+    for (const file of others.filter((one) => !goes.includes(one))) {
+      try {
+        await this.fromTrash(file)
+      } catch (error) {
+        if (!/^(unavailable|invalid)$/.test(error.kind)) throw error
+        await this.stuck(step, back, error.message)
       }
     }
     for (const [path, text] of texts) this.say(path, text)
+    if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
     await this.write(texts.keys())
     this.steps.at += back ? -1 : 1
-    await this.saveSteps()
+    try {
+      for (const file of goes) await this.toTrash(file)
+    } finally {
+      await this.saveSteps()
+    }
     return step
   }
 }

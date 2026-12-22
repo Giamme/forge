@@ -7,6 +7,7 @@ import { inOrder, nameOf, refOf } from '../doc/edit.js'
 import { inside, isText } from '../doc/markup.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
+import { soon } from './soon.js'
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
 
@@ -19,7 +20,9 @@ export class Studio {
     this.parts = new Set() // what is to be drawn: 'canvas' for what lies over it, 'all' for everything
     this.paint = draw
     this.frame = 0
+    this.tellPicked = soon(() => this.sayPicked(), 200)
     this.scheme = 'light'
+    this.rulers = false // whether the rulers and the frames' guides show
     this.tab = 'layers'
     this.canvas = null // set by the page
     this.clear()
@@ -176,20 +179,17 @@ export class Studio {
     if (this.over && !this.isThere(this.over)) this.over = null
   }
 
-  // tellPicked writes down which board is open and what is picked on it, for the AI's tools to work on.
-  tellPicked() {
-    clearTimeout(this.telling)
-    this.telling = setTimeout(() => {
-      const { board, bridge, project } = this
-      if (!project) return
-      const value = board && { board: board.name, items: this.words() }
-      const said = `${project.id} ${JSON.stringify(value)}`
-      if (said === this.told) return
-      this.told = said
-      const at = { key: 'picked', scope: 'project' }
-      const saved = value ? bridge.store.set({ ...at, value }) : bridge.store.remove(at)
-      saved.catch(() => {}) // the panel is closing
-    }, 200)
+  // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on.
+  sayPicked() {
+    const { board, bridge, project } = this
+    if (!project) return
+    const value = board && { board: board.name, items: this.words() }
+    const said = `${project.id} ${JSON.stringify(value)}`
+    if (said === this.told) return
+    this.told = said
+    const at = { key: 'picked', scope: 'project' }
+    const saved = value ? bridge.store.set({ ...at, value }) : bridge.store.remove(at)
+    saved.catch(() => {}) // the panel is closing
   }
 
   // words are what is picked as an AI reads it: the frame, a selector and a name of each.

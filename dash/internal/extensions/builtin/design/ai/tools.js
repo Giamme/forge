@@ -3,10 +3,12 @@
 // name, which the person sees at once and can take back.
 import { contentHeight } from '../doc/box.js'
 import { newBoard } from '../doc/begin.js'
-import { boardsOf, slug } from '../doc/board.js'
+import { boardsOf, FOLDER, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
-import { componentsOf, fits, linkSheet, makeComponent, markupOf, SHEET } from '../doc/components.js'
-import { addFrame, copyFrame, copyOf, GAP, inOrder, moveTo, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor } from '../doc/edit.js'
+import { componentsOf, fits, linkSheet, makeComponent, markupOf, SHEET, tokensFile } from '../doc/components.js'
+import { addFrame, copyFrame, copyOf, GAP, inOrder, moveTo, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
+import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
+import { guidesOf, setGuides } from '../doc/guides.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
 import { notesOf, pin, reply, update } from '../doc/notes.js'
 import { addCss } from '../doc/style.js'
@@ -15,7 +17,7 @@ import { checkBoard, checkFrame, checkOther, hasDark } from '../view/check.js'
 import { findIcons, iconHtml, icons } from '../view/icons.js'
 import { change, leftOut, linkTokens, partsOf, place, unknownTokens } from './change.js'
 import { boardShot, frameShot, lightBlob } from './look.js'
-import { boxOf, called, clip, count, dressOf, lineOf, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
+import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const SIZES = { phone: [390, 844], tablet: [834, 1194], laptop: [1280, 800], desktop: [1440, 1024] }
@@ -81,7 +83,7 @@ export function toolsOf(desk, { picture }) {
         const nodes = inOrder(page, keys)
         if (as === 'html') return cut(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text, 'Read one element, by element.')
         if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
-        const head = element ? '' : `${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}, ${one.file}\n`
+        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one)].filter(Boolean).join(', ')}\n`
         return cut(head + nodes.map((node) => outline(view, node, { board: sheet.board, depth })).join('\n'), 'Read one element, by element.')
       })
     },
@@ -174,12 +176,17 @@ export function toolsOf(desk, { picture }) {
         let keys
         if (parts.whole) {
           if (where !== 'replace' || element) throw new Error('A whole page takes the place of the frame\'s: where "replace", and no element.')
+          const page = now.page(one.file)
+          if (page) sheet.mind(page, [page.body.key], { whole: true })
           draft.write(one.file, parts.html)
           if (parts.css) addCss(draft, one.file, parts.css)
           keys = [draft.page(one.file).body.key]
         } else {
           const view = await sheet.draw(one)
+          const { page } = view
           const key = element ? sheet.key(view, one, element) : null
+          const beside = key && (where === 'before' || where === 'after')
+          sheet.mind(page, [beside ? page.node(key).parent.key : (key ?? page.body.key)], { whole: where === 'replace' })
           if (!parts.html && where !== 'replace') throw new Error('There is no HTML in html.')
           keys = parts.html ? place(draft, one.file, key, where, parts.html) : (key ? removeAll(draft, one.file, [key]) : place(draft, one.file, null, 'replace', ''), [])
           if (parts.css) addCss(draft, one.file, parts.css)
@@ -202,6 +209,7 @@ export function toolsOf(desk, { picture }) {
         for (const item of changes) {
           if (item.leads_to) sheet.frame(item.leads_to)
           const keys = sheet.keys(view, one, item.element)
+          sheet.mind(view.page, keys, { whole: item.text !== undefined })
           change(draft, view, one, keys, item.leads_to ? { ...item, leads_to: sheet.frame(item.leads_to).id } : item, sheet.board)
           touched.push(...keys)
         }
@@ -225,6 +233,8 @@ export function toolsOf(desk, { picture }) {
         const at = to ? target.page.node(sheet.key(target, into, to)) : target.page.body
         const beside = where === 'before' || where === 'after'
         const parent = beside ? at.parent : at
+        sheet.mind(view.page, keys)
+        sheet.mind(target.page, [parent.key])
         const index = beside ? elements(parent).indexOf(at) + (where === 'after' ? 1 : 0) : where === 'first' ? 0 : elements(parent).length
         const draft = sheet.board.draft()
         let made = keys
@@ -247,14 +257,17 @@ export function toolsOf(desk, { picture }) {
         if (element) {
           const view = await sheet.draw(one)
           const key = sheet.key(view, one, element)
+          sheet.mind(view.page, [view.page.node(key).parent?.key])
           const made = []
           for (let i = 0; i < times; i++) made.push(...copyOf(draft, one.file, [made.at(-1) ?? key]))
+          for (const copy of made) unlockIn(draft, one.file, copy)
           const done = await sheet.commit(draft, `Copy ${called(view.page, [key])}`, [{ frame: one, keys: made }])
           return tell(sheet, one, made, done)
         }
         const [wide, high] = size ? SIZES[size] : [one.width, one.height]
         const box = { width: width ?? wide, height: height ?? high }
         const id = copyFrame(draft, one.id, { same, title: title ?? `${one.title || one.id}${size ? `, ${size}` : ' copy'}`, ...box, x: 0, y: 0 })
+        if (!same) unlockIn(draft, draft.data.frames.find((f) => f.id === id).file, null)
         if (height === undefined) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
         draft.set(id, { ...spotFor(sheet.board.draft(), box, one), height: box.height })
         await sheet.commit(draft, `Copy ${one.title || one.id}`, [{ frame: { id } }])
@@ -268,29 +281,34 @@ export function toolsOf(desk, { picture }) {
         const one = sheet.frame(frame, { placed: !selectors?.length })
         const draft = sheet.board.draft()
         if (!selectors?.length) {
+          // Another frame that shows the same page keeps it.
+          const page = sheet.board.frames.some((other) => other !== one && other.file === one.file) ? null : sheet.board.page(one.file)
+          if (page) sheet.mind(page, [page.body.key], { whole: true })
           draft.dropFrame(one.id)
           await sheet.commit(draft, `Delete ${one.title || one.id}`)
           return `The frame ${one.id} is gone. undo brings it back.`
         }
         const view = await sheet.draw(one)
         const keys = [...new Set(selectors.flatMap((selector) => sheet.keys(view, one, selector)))]
+        sheet.mind(view.page, keys, { whole: true })
         removeAll(draft, one.file, keys)
         await sheet.commit(draft, `Delete ${called(view.page, keys)}`, [{ frame: one }])
         return `${count(keys.length, 'element')} gone from ${one.id}.`
       })
     },
 
-    set_frame({ board, frame, title, note, x, y, width, height, start }, call) {
+    set_frame({ board, frame, title, note, x, y, width, height, guides, start }, call) {
       return desk.on(call, board, async (sheet) => {
         const one = sheet.frame(frame, { placed: true })
         const draft = sheet.board.draft()
         draft.set(one.id, Object.fromEntries(Object.entries({ title, x, y, width }).filter(([, to]) => to !== undefined)))
         if (note !== undefined) draft.set(one.id, { note: note.trim() || undefined })
         if (height !== undefined) setHeight(draft, one.id, height === 'fit' ? await sheet.heightIn(draft, one.id) : height)
+        if (guides) setGuides(draft, one.id, { ...guidesOf(one), ...guides })
         if (start) draft.set(null, { start: one.id })
         await sheet.commit(draft, `Set ${one.title || one.id}`)
         const now = sheet.frame(one.id)
-        return `${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}${sheet.board.start === now ? ', where the prototype starts' : ''}.`
+        return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : ''].filter(Boolean).join(', ')}.`
       })
     },
 
@@ -318,15 +336,22 @@ export function toolsOf(desk, { picture }) {
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, title }, call) {
+    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts = [], title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
         const name = (word) => (word.startsWith('--') ? word : `--${word}`)
         const has = (word) => list.some((token) => token.name === name(word))
         for (const word of [...Object.keys(rename), ...remove]) if (!has(word)) throw new Error(`There is no token ${name(word)}.`)
-        const path = sheet.board.tokensPath ?? 'tokens.css'
-        const first = !sheet.board.tokensPath
+        const n = [set, rename, colors].reduce((sum, one) => sum + Object.keys(one).length, 0) + remove.length
+        if (!n && !fonts.length) throw new Error('Say what to do: set, rename, remove, name_colors or fonts.')
+        const lost = fonts.find((file) => !FONT.test(file) || !sheet.board.assets.some((asset) => asset.path === file))
+        if (lost) throw new Error(`There is no font file ${lost} in ${FOLDER}/${sheet.board.name}: put a woff2, woff, ttf or otf file into its assets/ first, and say "assets/<the file>".`)
+        // One that a stylesheet speaks of already stays as it is said there.
+        const loose = looseFonts(sheet.board).flatMap(({ faces }) => faces.map((face) => face.path)).filter((file) => fonts.includes(file))
+        if (!n && !loose.length) return 'Nothing changed: every page can use these already.'
+        const path = tokensFile(draft)
+        const families = addFonts(draft, loose)
         for (const [color, to] of Object.entries(colors)) nameColor(draft, color, name(to))
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
@@ -335,9 +360,8 @@ export function toolsOf(desk, { picture }) {
         }
         for (const [from, to] of Object.entries(rename)) renameToken(draft, path, name(from), name(to))
         for (const word of remove) dropToken(draft, path, name(word))
-        if (first) for (const frame of sheet.board.frames) if (sheet.board.page(frame.file)) linkSheet(draft, frame.file, path)
-        const n = [set, rename, colors].reduce((sum, one) => sum + Object.keys(one).length, 0) + remove.length
-        if (!(await sheet.commit(draft, title ?? `Set ${count(n, 'token')}`, []))) return 'Nothing changed: the tokens said this already.'
+        const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
+        if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return 'Nothing changed: the tokens said this already.'
         return tokensSay(sheet.board)
       })
     },
@@ -349,6 +373,7 @@ export function toolsOf(desk, { picture }) {
         const key = sheet.key(view, one, element)
         const node = view.page.node(key)
         if (node === view.page.body) throw new Error('The page itself is no component: say an element of it.')
+        sheet.mind(view.page, [key], { whole: true })
         const draft = sheet.board.draft()
         const made = makeComponent(draft, view, key, name)
         await sheet.commit(draft, `Make ${slug(name) || 'a component'} a component`, [{ frame: one, keys: [key] }])

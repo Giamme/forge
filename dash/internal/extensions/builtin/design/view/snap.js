@@ -67,11 +67,12 @@ function lines(box, others, parts) {
 }
 
 // spread says how far to move a box for it to stand as far from the ones on either side of it as they do
-// from each other, along a row or a column: {x, y, gaps}.
+// from each other, along a row or a column: {x, y, gaps}. A guide, which has no width or no height, is none of them.
 export function spread(box, others, reach) {
   const by = { x: 0, y: 0, gaps: [] }
+  const boxes = others.filter((o) => o.width && o.height)
   for (const { from, size, cross, far } of AXES) {
-    const row = others.filter((o) => o[cross] < box[cross] + box[far] && o[cross] + o[far] > box[cross]).sort((a, b) => a[from] - b[from])
+    const row = boxes.filter((o) => o[cross] < box[cross] + box[far] && o[cross] + o[far] > box[cross]).sort((a, b) => a[from] - b[from])
     const before = row.filter((o) => o[from] + o[size] <= box[from] + reach)
     const after = row.filter((o) => o[from] >= box[from] + box[size] - reach)
     const [a, b] = [before.at(-1), after[0]]
