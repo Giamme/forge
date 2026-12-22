@@ -40,7 +40,8 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 //
 // An extension's page is a page of its own to the browser, which goes by what is on the screen to find whose a
 // press is. What has only just been drawn, or moved, is not there yet: a press on a menu 40 ms after it opened
-// over an extension's page went to that page, the app never heard of it, and the menu stayed open.
+// over an extension's page went to that page, the app never heard of it, and the menu stayed open. So it is the
+// other way round: a press in an extension's page that had only just opened over the app went to the app.
 export async function pressOn(page, target) {
   const on = await until(async () => {
     await target.hover({ timeout: 500 }).catch(() => {})
@@ -49,6 +50,17 @@ export async function pressOn(page, target) {
   if (!on) throw new Error(`the pointer never came to ${target}`)
   await page.mouse.down()
   await page.mouse.up()
+}
+
+// onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its
+// corner, the page says so. Until then what is pressed in it goes to the app (pressOn). What is no page is let be.
+export async function onScreen(element) {
+  const frame = await (await element.elementHandle?.())?.contentFrame()
+  if (!frame) return
+  await until(async () => {
+    await element.hover({ position: { x: 8, y: 8 }, timeout: 500 }).catch(() => {})
+    return frame.evaluate(() => document.documentElement.matches(':hover')).catch(() => true)
+  })
 }
 
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.

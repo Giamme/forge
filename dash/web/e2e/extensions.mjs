@@ -24,7 +24,7 @@ import { architecture, architectureAgain } from './architecture.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { pressOn, steadyHands } from './hands.mjs'
+import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -321,6 +321,7 @@ try {
       if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
         // A click while the palette still fades out lands on it, not on what it opened.
         await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
+        await onScreen(shows)
         return
       }
     }
@@ -874,6 +875,7 @@ try {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
     await page.waitForTimeout(400) // the keys' colours ease over 100 ms
+    await frameDrawn(galleryFrame) // and the last of them comes with a frame
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
