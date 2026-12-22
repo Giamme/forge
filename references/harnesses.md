@@ -139,7 +139,7 @@ reviewers write through Bash anyway, and the variable is what they need.
 ```
 <harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
   --output-format stream-json --verbose --effort <effort> \
-  (--permission-mode acceptEdits --allowedTools Bash | --dangerously-skip-permissions)
+  (--permission-mode acceptEdits --allowedTools Bash Read | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
 ```
 with the prompt delivered on **stdin**.
@@ -187,8 +187,10 @@ Both single-mode choices fail, and both fail *silently*:
 Beware that `acceptEdits` auto-approves *some* shell — `echo` goes through — so a smoke test
 using a trivial command will wrongly suggest shell access works.
 
-Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash"`** for
-non-yolo roles, which gives both. QA additionally gets
+Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash" "Read"`** for
+non-yolo roles, which gives both. `Read` is there for images: the shell can print any file, but
+only `Read` shows a picture, and without the allowance it is refused outside the worktree, so an
+agent could not look at the screenshot it had just put in `/tmp`. QA additionally gets
 `--disallowed-tools "Edit,Write,NotebookEdit"`, which still overrides the mode's edit
 permission for those tools. Bash can still write files. The solo and parallel runners use
 disposable review repositories and fingerprint checks to invalidate changed artifacts.

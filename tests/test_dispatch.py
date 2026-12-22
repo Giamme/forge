@@ -1086,7 +1086,7 @@ class FastTierTests(DispatchBase):
         ]
         claude = [
             'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
-            '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
+            '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read',
         ]
         cases = (
             ('dwarf', 'sol', [], 'codex', codex),
@@ -1242,7 +1242,7 @@ class SideRoleTests(DispatchBase):
         ]
         claude = [
             'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
-            '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
+            '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read',
             '--disallowed-tools', 'Edit,Write,NotebookEdit',
         ]
         for spec, pinned in (('sol', codex), ('opus', claude)):

@@ -803,7 +803,9 @@ build_cmd() {
         # and then stalls on "awaiting approval to run pytest" without ever
         # verifying it. acceptEdits plus an explicit Bash allowance gives both, and
         # QA's --disallowed-tools below still overrides the edit permission.
-        CMD+=(--allowedTools "Bash")
+        # Read, because Bash can print any file but shows no image: an agent that takes a
+        # screenshot of its work in /tmp was refused the look at it.
+        CMD+=(--allowedTools "Bash" "Read")
         # Disable editing tools as defense in depth. Bash can still write files;
         # runners use disposable snapshots and fingerprint checks for acceptance.
         read_only_role && CMD+=(--disallowed-tools "Edit,Write,NotebookEdit")
