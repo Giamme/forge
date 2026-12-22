@@ -265,7 +265,7 @@ write there: `?`, and on a Mac the Option ones.
 | Ctrl B or Alt Shift L | show or hide the sidebar |
 | Ctrl J or Alt Shift J | show or hide the drawer |
 | Alt Shift R | show or hide the detail pane |
-| Alt Shift ← → ↑ ↓ | focus the next panel that way; with Ctrl, move the active panel that way |
+| Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
 | Alt Shift N | start a run |
 

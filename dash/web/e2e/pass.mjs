@@ -445,21 +445,27 @@ try {
   const focused = await page.evaluate(() => document.activeElement?.textContent?.trim())
   if (focused !== 'Add note') fail(`after the dialog closed, focus is on “${focused}”, not on Add note`)
 
-  // --- Moving between panel groups with the keyboard: Alt Shift and an arrow. ---
-  step('moving between panel groups with the keyboard')
+  // --- Moving between panels with the keyboard: Alt Shift and an arrow, to the detail pane, the drawer and
+  // the sidebar too. ---
   await regionsOpen()
-  const marked = await page.evaluate(() => {
-    const tab = [...document.querySelectorAll('.dv-groupview .dv-tab.dv-active-tab')].find((t) => t.offsetParent)
-    tab?.closest('.dv-groupview')?.setAttribute('data-e2e-from', '')
-    tab?.focus()
-    return !!tab
-  })
-  await page.keyboard.press('Alt+Shift+ArrowLeft')
-  const moved = await page.evaluate(() => {
-    const node = document.activeElement
-    return !!node?.matches('.dv-tab, [data-slot=page-tabs] [role=tab]') && !node.closest('[data-e2e-from]')
-  })
-  if (!marked || !moved) fail('Alt Shift → did not put the focus on the next group’s tab')
+  await page.locator('[data-slot=page-tabs] [aria-current=page]').focus()
+  const way = []
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) {
+    await page.keyboard.press(`Alt+Shift+${key}`)
+    way.push(
+      await page.evaluate(() => {
+        const node = document.activeElement
+        if (node?.closest('[data-slot=sidebar]')) return 'the sidebar'
+        if (node?.closest('[data-slot=page-tabs]')) return 'the page'
+        if (!node?.matches('.dv-tab')) return `no tab (${node?.tagName})`
+        // The drawer is in the page's column of the dock, the detail pane beside it, a panel of the page in the grid.
+        if (node.closest('.dv-branch-node')) return 'a panel of the page'
+        return node.closest('.dv-shell-middle-column') ? 'the drawer' : 'the detail pane'
+      }),
+    )
+  }
+  if (way.join(', ') !== 'the detail pane, the page, the drawer, the page, the sidebar, the page') fail(`Alt Shift and → ← ↓ ↑ ← → went to: ${way.join(', ')}`)
+  else step('Alt Shift and an arrow goes from the page to the detail pane, the drawer and the sidebar, and back')
 
   // --- A terminal: open it, type, read the answer. ---
   step('opening a terminal')

@@ -20,6 +20,7 @@ import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
+import { neighbour } from './next-that-way'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
 import {
@@ -75,7 +76,7 @@ import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusPanel, keepFocus, takesFocus } from './panel-focus'
+import { focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
 import {
   draggedSession,
   endSessionDrag,
@@ -2712,33 +2713,33 @@ export class WorkbenchStore {
     const panel = api.activePanel
     if (!panel) return
     switch (command.kind) {
-      case 'focus': {
-        const next = api.adjacentGroupInDirection(panel.group, command.direction)
-        if (next) next.activePanel?.api.setActive()
-        else if (command.direction === 'left' || command.direction === 'up') api.activatePrevious()
-        else api.activateNext()
-        this.focusActiveTab()
-        return
-      }
+      case 'focus':
+        return this.focusThatWay(panel.group, command.direction)
       case 'move': {
         if (this.locked()) return
-        const next = api.adjacentGroupInDirection(panel.group, command.direction)
-        if (next) panel.api.moveTo({ group: next as DockviewGroupPanel, position: 'center' })
+        // Out of the detail pane and the drawer an arrow moves a panel, into them its menu does: beside them it
+        // splits the page.
+        const at = panel.api.location.type
+        const next = at === 'grid' || at === 'edge' ? neighbour(api, panel.group, command.direction, at === 'grid') : undefined
+        if (next) panel.api.moveTo({ group: next, position: 'center' })
         else if (panel.group.panels.length > 1 && panel.api.location.type === 'grid') {
           panel.api.moveTo({ group: panel.group, position: POSITION[command.direction] })
         }
-        return
+        return this.keepKeys()
       }
       case 'maximize':
-        return this.toggleMaximize(panel)
+        this.toggleMaximize(panel)
+        return this.keepKeys()
       case 'float':
-        return this.toggleFloat(panel)
+        this.toggleFloat(panel)
+        return this.keepKeys()
       case 'popout':
         void this.popout(panel)
         return
       case 'close':
         if (this.locked()) return
-        return panel.api.close()
+        panel.api.close()
+        return this.keepKeys()
       case 'next-tab':
       case 'previous-tab': {
         const tabs = panel.group.panels
@@ -2750,6 +2751,31 @@ export class WorkbenchStore {
     }
   }
 
+  // focusThatWay takes the keys to the next panel on a side. Past the last one is a panel that floats, and on
+  // the left, before that, the sidebar.
+  private focusThatWay(from: DockviewGroupPanel, direction: Direction) {
+    if (inSidebar()) {
+      if (direction !== 'right') return
+      if (narrowWindow.sidebarOver()) this.toggleRegion('sidebar') // it lay over the page
+      this.focusActiveTab()
+      return
+    }
+    const api = this.api!
+    leaveGroup(from.element)
+    const beside = neighbour(api, from, direction)
+    if (!beside && direction === 'left' && focusSidebar()) return
+    const next = beside ?? api.groups.find((group) => group.api.location.type === 'floating')
+    next?.activePanel?.api.setActive()
+    // With nothing that way, who is in the panel stays where they are.
+    if (next || !from.element.contains(document.activeElement)) this.focusActiveTab()
+  }
+
+  // keepKeys gives the active panel the keys after a key moved it on the page, or closed the one that had
+  // them: an element that is moved loses the focus, and Tab would start over from the top of the window.
+  private keepKeys() {
+    if (document.activeElement === document.body) this.focusActiveTab()
+  }
+
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return
@@ -2759,11 +2785,7 @@ export class WorkbenchStore {
       focusPanel(active.id)
       return
     }
-    if (group.id === this.tabsGroup) {
-      document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]')?.focus()
-      return
-    }
-    group.element.querySelector<HTMLElement>('.dv-tab.dv-active-tab')?.focus()
+    focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 
   canMaximize(panel: IDockviewPanel): boolean {
