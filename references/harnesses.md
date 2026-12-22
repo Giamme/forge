@@ -137,7 +137,8 @@ reviewers write through Bash anyway, and the variable is what they need.
 ## claude / openclaude
 
 ```
-<harness> -p --model <model> --add-dir <run-dir> --output-format stream-json --verbose --effort <effort> \
+<harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
+  --output-format stream-json --verbose --effort <effort> \
   (--permission-mode acceptEdits --allowedTools Bash | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
 ```
@@ -148,6 +149,15 @@ writes one JSON message per line: the session, every assistant message and tool 
 result, and a closing `result` line with the final answer and the token counts, which is what
 forge reads into `<role>.last` and the metrics. The rest is the run's conversation, which forge-ui
 shows. Hook and rate-limit events in the stream are ignored.
+
+**Only the tools a worker uses.** The CLI sends every built-in tool's description, and with the Skill
+tool the list of installed skills, on every turn. Its whole set opened a session at about 27,000
+tokens on a machine with 65 skills; the list above opens it at 8,500, for every turn of every
+session. In 2,155 implementer and reviewer sessions of the benches, workers used Bash, Read, Edit
+and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
+user are still found, and `CLAUDE.md` is read as before. `FORGE_SESSION_TOOLS=full` gives the whole
+set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
+a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 
 **The prompt must not go on argv when a variadic flag precedes it.** `--disallowed-tools`,
 `--allowed-tools` and friends are variadic, so a following positional is consumed as

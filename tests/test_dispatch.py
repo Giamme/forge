@@ -1327,6 +1327,51 @@ class SideRoleTests(DispatchBase):
 
 
 
+class SessionToolsTests(DispatchBase):
+    """A claude session forge dispatches carries only the tools a worker uses (docs/bench-loop.md)."""
+    LEAN = 'Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch'
+
+    def argv(self, role):
+        return shlex.split(self.read(role + '.cmd'))
+
+    def advertise(self, name='claude'):
+        # The fixture's CLI does not list --tools, as an old one; this one does.
+        cli = self.bin / name
+        text = (self.bin / 'claude').read_text()
+        cli.write_text(text.replace("print('--resume ", "print('--resume --tools ", 1))
+        cli.chmod(0o755)
+        self.assertIn('--resume --tools ', cli.read_text())
+
+    def test_every_role_gets_the_lean_set_and_a_read_only_one_still_loses_the_edit_tools(self):
+        self.advertise()
+        for role in ('dwarf', 'qa', 'planner', 'side'):
+            with self.subTest(role=role):
+                result = self.dispatch(role, 'opus')
+                self.assertEqual(result.returncode, 0, result.stdout)
+                argv = self.argv(role)
+                self.assertEqual(argv[argv.index('--tools') + 1], self.LEAN)
+                self.assertTrue(argv[argv.index('--tools') + 2].startswith('--'), argv)   # variadic: a flag follows
+                self.assertEqual(self.kv(role + '.resolved')['session_tools'], 'lean')
+                self.assertEqual('--disallowed-tools' in argv, role != 'dwarf')
+
+    def test_full_keeps_the_whole_set_and_any_other_value_is_a_usage_error(self):
+        self.advertise()
+        self.env['FORGE_SESSION_TOOLS'] = 'full'
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+        self.assertNotIn('session_tools', self.kv('dwarf.resolved'))
+        self.env['FORGE_SESSION_TOOLS'] = 'some'
+        result = self.dispatch('dwarf', 'opus')
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('FORGE_SESSION_TOOLS must be lean or full', result.stdout)
+
+    def test_a_cli_that_does_not_list_the_flag_and_another_harness_run_as_before(self):
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+        self.assertEqual(self.dispatch('dwarf', 'sol').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+
+
 class ImageTests(DispatchBase):
     """--image (#272): a UI task's captures go to a codex reviewer that advertises the flag; nothing else changes."""
 

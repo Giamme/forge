@@ -57,6 +57,10 @@
 #                                  result may stay silent before forge ends the harness (an open
 #                                  background task keeps it up); default 1800, 0 = off. Either way
 #                                  a dispatch killed after that result is not a timeout.
+#              FORGE_SESSION_TOOLS claude/openclaude: `lean` (default) gives a role only the built-in
+#                                  tools a worker uses (LEAN_TOOLS below); `full` the CLI's whole set,
+#                                  with its web, sub-agent and skill tools. A role with an agent or
+#                                  forced skills always gets the whole set
 #              FORGE_LIVE_STEER    off = never run an implementer live, --steer or not (default on)
 #              FORGE_LIVE_GRACE    live steering: seconds of silence after the final result, with no
 #                                  background task open, before forge ends the harness (default 10;
@@ -303,6 +307,13 @@ case "$ROLE" in dwarf|qa|planner|side) ;; *) die "unknown role '$ROLE' (expected
 # has quietly become the dwarf, and a side dispatch (a brief or a summary) must
 # not touch the work it is reading. They share one permission profile.
 read_only_role() { case "$ROLE" in qa|planner|side) return 0 ;; *) return 1 ;; esac; }
+# The built-in tools of a Claude Code session forge dispatches. Every tool's description is sent with every
+# turn: the CLI's whole set, with the list of installed skills that comes with the Skill tool, opened each
+# session at about 27,000 tokens and this list opens it at 8,500. Over 2,155 implementer and reviewer sessions of
+# the benches (docs/bench-loop.md) workers used Bash, Read, Edit and Write; any other tool, fewer than 45 times.
+# ToolSearch stays so that the user's own MCP tools are still found. A read-only role loses the edit tools below.
+LEAN_TOOLS="Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch"
+LEAN=0
 [ $# -ge 1 ] || die "role '$ROLE' needs a spec, e.g. sol:xhigh:openclaude"
 SPEC="$1"; shift
 
@@ -488,6 +499,11 @@ fi
 # model's final result. Once the log ends in that result and stays silent this long, forge ends
 # the harness and the result stands. Long on purpose: a background test run can wake the session
 # for another turn many minutes later.
+case "${FORGE_SESSION_TOOLS:-lean}" in
+  lean) case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac ;;
+  full) ;;
+  *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
+esac
 RESULT_GRACE="${FORGE_RESULT_GRACE:-1800}"
 case "$RESULT_GRACE" in ''|*[!0-9]*) die "FORGE_RESULT_GRACE must be a nonnegative integer" ;; esac
 [ "${#RESULT_GRACE}" -gt 9 ] || RESULT_GRACE=$((10#$RESULT_GRACE))
@@ -738,6 +754,8 @@ build_cmd() {
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
       CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      # Variadic too, so a flag always follows it.
+      [ "$LEAN" != 1 ] || CMD+=(--tools "$LEAN_TOOLS")
       # An agent's skills folder and settings (#238), before the variadic flags below.
       CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       # One JSON message per line: what the agent said and every tool call, so the run keeps
@@ -912,6 +930,13 @@ preflight_command() {
       break
     done
   fi
+  # A CLI that does not advertise --tools runs with its whole set, as before.
+  if [ "$LEAN" = 1 ]; then
+    help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+    if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--tools([=[:space:],|]|$)" >/dev/null; then
+      LEAN=0; build_cmd
+    fi
+  fi
   # A CLI that does not advertise partial messages answers whole, as without --stream.
   if [ "$STREAM" = 1 ]; then
     case "$HARNESS" in
@@ -975,6 +1000,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   echo "timeout_source=$LIMIT_SOURCE"
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
+  [ "$LEAN" != 1 ] || echo "session_tools=lean"
   [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
   [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
