@@ -109,7 +109,7 @@ describe('the models in Storage', () => {
     expect(kept.getByText('Unlimited-SVG')).toBeInTheDocument()
     expect(kept.getByText('2.6 GB')).toBeInTheDocument()
     expect(kept.queryByText('Not here')).toBeNull()
-    expect(kept.getByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
+    expect(await kept.findByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
     // the app tells of the models alone: the files nobody uses stay as they were read
     h.told(answer)
     expect(kept.getByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()

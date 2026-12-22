@@ -175,12 +175,7 @@ describe('App', () => {
       ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, forge: { ...STATUS.forge, root: '/opt/forge', source: 'path' } } }),
     )
     fireEvent.click(areaOn('Settings'))
-    const about = await waitFor(() => {
-      const found = document.querySelector('[data-slot=forge-about]')
-      expect(found).not.toBeNull()
-      return found!
-    })
-    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+    expect(await screen.findByRole('region', { name: 'About' })).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
   })
 
   it('shows a banner over the workbench while the data server is down', async () => {
