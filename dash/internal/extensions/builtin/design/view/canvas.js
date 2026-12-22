@@ -284,6 +284,8 @@ export class Canvas {
   // drop when it is let go, click when it never moved, cancel on Escape. At the edge of the view it pans it.
   drag(event, { begin, move: go, drop, click, cancel, cursor = '', pans: atEdge = true }) {
     event.preventDefault()
+    const { board } = this.studio
+    if (board) board.hand = true
     const start = this.stage.world(event)
     const keys = { shift: event.shiftKey, alt: event.altKey, free: event.ctrlKey || event.metaKey }
     const listening = new AbortController()
@@ -304,6 +306,7 @@ export class Canvas {
       listening.abort()
       cancelAnimationFrame(frame)
       this.el.style.cursor = ''
+      if (board) board.hand = false
       this.studio.gesture = null
       this.studio.draw()
     }

@@ -26,22 +26,29 @@ export function editWords(canvas, { frame, key, view, page, node, file }, at = n
   el.style.setProperty('cursor', 'text', 'important')
   el.style.setProperty('user-select', 'text', 'important')
 
-  // end stops it. keep writes the words down, and takes an element away that says nothing any more.
+  // end stops it. keep writes the words down, and takes an element away that says nothing any more. An AI may have
+  // changed the page meanwhile: they go where they stand now, in the place of other words it wrote there.
   const end = (keep) => {
     if (signal.aborted) return
     listening.abort()
     studio.editing = null
+    view.written = null
     host.setAttribute('aria-hidden', 'true')
     const after = say(el, { view, page })
     const edits = keep && after !== before ? changes(el, { view, page, node }) : null
+    const html = whole(el, { view, page })
     view.forget(key)
     if (!edits) return studio.draw()
     const empty = !after.replace(/&nbsp;|\s/g, '')
     studio.attempt(() =>
       studio.act(empty ? 'Delete an empty text' : `Write "${clip(el.textContent)}"`, (draft) => {
+        const now = draft.page(file)
+        const there = now?.node(key)
+        if (!there) return
+        const by = there.open - node.open
         if (empty) removeAll(draft, file, [key])
-        else if (Array.isArray(edits)) draft.edit(file, edits)
-        else setHtml(draft, file, key, edits)
+        else if (Array.isArray(edits) && now.text.slice(there.open, there.close) === page.text.slice(node.open, node.close)) draft.edit(file, edits.map((edit) => ({ ...edit, start: edit.start + by, end: edit.end + by })))
+        else setHtml(draft, file, key, html)
       }),
     )
   }
@@ -81,6 +88,7 @@ export function editWords(canvas, { frame, key, view, page, node, file }, at = n
   window.addEventListener('blur', () => end(true), { signal })
 
   studio.editing = { frame: frame.id, key, end }
+  view.written = key
   studio.now()
   el.focus({ preventScroll: true })
   const selection = window.getSelection()
@@ -120,7 +128,7 @@ function say(el, { view, page }) {
   return html
 }
 
-// changes are the edits of the file: only of the words that changed when the rest stands as it did, else all
+// changes are the edits of the page: only of the words that changed when the rest stands as it did, else all
 // that the element holds, as HTML.
 function changes(el, { view, page, node }) {
   const says = (kid) => squeeze(page.text.slice(kid.start, kid.end), edges(node, kid)).said

@@ -58,6 +58,6 @@ export async function studioOf(pages, said = {}, files = {}) {
   studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(board, id, said[id]).view, show() {} }
   const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
-  const text = async (frame = 'home') => (await board.saved, project.text(`shop/${board.frame(frame).file}`))
+  const text = async (frame = 'home') => (await board.busy, project.text(`shop/${board.frame(frame).file}`))
   return { studio, board, project, key, pick, text, said }
 }

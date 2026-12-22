@@ -6,6 +6,7 @@ import { touches } from './steps.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
+const PAUSE = 50 // ms between two looks at whether a hand has let go
 
 const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable' })
 
@@ -15,7 +16,8 @@ export class Doc {
     this.path = path
     this.drawing = null
     this.disk = null // what the file was last seen to say
-    this.over = null // the drawing as it is shown while a hand is on it
+    this.over = null // the drawing as it is shown while it is being changed
+    this.hand = false // whether something of it is held on the canvas
     this.past = []
     this.last = null // the last step made here, for the next to go on with
     this.saved = Promise.resolve()
@@ -54,11 +56,22 @@ export class Doc {
     return { changed: true, clash: both === null }
   }
 
+  // still answers what read got of the file at a moment when no hand was on the drawing. What a hand moves began with the
+  // drawing as it was: what somebody else wrote comes in once it lets go.
+  async still(read) {
+    const held = () => !!this.over || this.hand
+    for (;;) {
+      const there = await read()
+      if (there === null || there === this.disk || !held()) return there
+      while (held()) await new Promise((done) => setTimeout(done, PAUSE))
+    }
+  }
+
   // follow reads the file. It answers whether it is there; changed says whether the drawing is another now.
   async follow() {
-    const before = this.drawing
-    const there = await this.steps.queue(() => read(this.steps, this.path))
+    const there = await this.still(() => this.steps.queue(() => read(this.steps, this.path)))
     if (there === null) return false
+    const before = this.drawing
     this.meet(there)
     this.changed = this.drawing !== before
     return true
@@ -86,7 +99,7 @@ export class Doc {
     const now = this.text
     // By the time this one is written, the one before it is, and has its id.
     this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
-      const there = await work.read(this.path)
+      const there = await this.still(() => work.read(this.path))
       if (there === null) throw missing(this.path)
       const { clash } = this.meet(there)
       if (this.text !== there) {

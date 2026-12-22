@@ -232,6 +232,8 @@ export class Canvas {
   drag(event, { move: go, drop, click, cancel, cursor = '', key: other, pans: atEdge = true }) {
     event.preventDefault()
     const { studio } = this
+    const { doc } = studio
+    if (doc) doc.hand = true
     const start = this.stage.world(event)
     const keys = { shift: event.shiftKey, alt: event.altKey, free: event.ctrlKey || event.metaKey }
     const listening = new AbortController()
@@ -252,6 +254,7 @@ export class Canvas {
       listening.abort()
       cancelAnimationFrame(frame)
       this.el.style.cursor = ''
+      if (doc) doc.hand = false
       studio.gesture = null
       studio.draw()
     }

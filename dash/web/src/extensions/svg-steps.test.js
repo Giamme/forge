@@ -134,6 +134,28 @@ describe('an open drawing', () => {
     expect(doc.text).toContain('r="9"')
   })
 
+  it('lets a hand finish first: what it moves began with the drawing as it was', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const red = A.replace('<rect id="a"', '<rect id="a" fill="red"')
+    const pause = () => new Promise((done) => setTimeout(done, 120))
+    const draft = doc.draft()
+    edit.move(draft, [key(doc, 'b')], 3, 0)
+    doc.show(draft.drawing)
+    put('icons/a.svg', red)
+    const followed = doc.follow()
+    await pause()
+    expect(doc.text).toBe(A)
+    const saved = doc.commit(draft, { title: 'Move', by: 'you' })
+    doc.hand = true // the next one is on its way
+    await pause()
+    expect(doc.text).not.toContain('red')
+    doc.hand = false
+    await Promise.all([followed, saved])
+    expect(doc.text).toBe(red.replace('r="3"/>', 'r="3" cx="3"/>'))
+    expect(text('icons/a.svg')).toBe(doc.text)
+  })
+
   it('is followed from its file', async () => {
     const { steps, put, bridge } = await start()
     const doc = await Doc.open(steps, 'icons/a.svg')

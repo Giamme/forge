@@ -17,6 +17,7 @@ const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 12 // files read at once
 const PAST = 60 // pages kept as they were
+const PAUSE = 50 // ms between two looks at whether a hand has let go
 
 export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
 
@@ -71,6 +72,7 @@ export async function boardsOf({ files }) {
 const PLACE = { least: -200000, most: 200000 }
 export const SIDE = { least: 16, most: 20000 }
 const RANGES = { x: PLACE, y: PLACE, width: SIDE, height: SIDE }
+const stamp = ({ size, modified }) => `${size} ${modified}`
 const taken = (key, value) => (RANGES[key] ? Math.min(RANGES[key].most, Math.max(RANGES[key].least, Math.round(value))) : value)
 
 // Where a file of a step is that is no text: in the board's folder, in the app's trash by the name it gave, or
@@ -179,6 +181,8 @@ export class Board {
     this.assets = [] // {path, size, modified}
     this.base = `~project/${FOLDER}/` // where its files load from: an AI may work in another project than the page
     this.over = null // the draft being shown, such as during a drag
+    this.hand = false // whether something of it is held on the canvas
+    this.turns = 0 // how often a file of it came to say something else
     this.steps = { list: [], at: 0 }
     this.last = null // the last step made here, with the texts before it, for the next to join
     this.busy = Promise.resolve() // what reads or writes the folder waits its turn
@@ -203,6 +207,17 @@ export class Board {
     const run = this.busy.then(work)
     this.busy = run.catch(() => {})
     return run
+  }
+
+  // still answers what read got of the folder at a moment when no hand was on the board. What a hand moves began
+  // with the board as it was: what somebody else wrote comes in once it lets go.
+  async still(read) {
+    const held = () => !!this.over || this.hand
+    for (;;) {
+      const got = await read()
+      if (!held()) return got
+      while (held()) await new Promise((done) => setTimeout(done, PAUSE))
+    }
   }
 
   // ---- what it holds
@@ -296,31 +311,33 @@ export class Board {
   follow = () => this.queue(() => this.load())
 
   async load(wanted = () => true) {
-    const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
-    const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
-    const known = entries.find((entry) => entry.href?.endsWith(`/${entry.path}`))
-    if (known) this.base = known.href.slice(0, -known.path.length)
+    const { files, base, news } = await this.still(() => this.look(wanted))
+    if (base) this.base = base
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
-    const stamp = (file) => `${file.size} ${file.modified}`
     const had = new Map(this.assets.map((a) => [a.path, stamp(a)]))
     for (const a of assets) if (had.get(a.path) !== stamp(a)) changed.add(a.path)
     for (const a of this.assets) if (!assets.some((b) => b.path === a.path)) changed.add(a.path)
     this.assets = assets
-    const mine = files.filter((file) => TEXT.test(file.path))
-    const reads = mine.filter((file) => wanted(file.path) && this.seen.get(file.path) !== stamp(file))
-    for (let i = 0; i < reads.length; i += AT_ONCE) {
-      await Promise.all(
-        reads.slice(i, i + AT_ONCE).map(async (file) => {
-          const text = await this.fetch(file.path)
-          this.seen.set(file.path, stamp(file))
-          if (this.meet(file.path, text).changed) changed.add(file.path)
-        }),
-      )
+    for (const { file, text } of news) {
+      this.seen.set(file.path, stamp(file))
+      if (this.meet(file.path, text).changed) changed.add(file.path)
     }
-    for (const path of [...this.disk.keys()]) if (!mine.some((file) => file.path === path) && this.meet(path, null).changed) changed.add(path)
+    const there = new Set(files.map((file) => file.path))
+    for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null).changed) changed.add(path)
     if (!this.texts.has('board.json')) throw Object.assign(new Error(`${this.name} has no board.json`), { kind: 'unavailable' })
     return changed
+  }
+
+  // look reads the folder: its files, where they load from, and what is new in those wanted.
+  async look(wanted) {
+    const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
+    const known = entries.find((entry) => entry.href?.endsWith(`/${entry.path}`))
+    const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
+    const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
+    const news = []
+    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: await this.fetch(file.path) })))))
+    return { files, base: known?.href.slice(0, -known.path.length), news }
   }
 
   // meet brings into the board what somebody else wrote in a file. What the board changed there meanwhile
@@ -339,6 +356,7 @@ export class Board {
   }
 
   say(path, text, page = null) {
+    this.turns++
     if (text === null) {
       this.texts.delete(path)
       this.turn(path, null)
@@ -352,7 +370,8 @@ export class Board {
   async write(paths) {
     const clashes = []
     for (const path of paths) {
-      const there = await this.fetch(path)
+      let there = await this.fetch(path)
+      if (there !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
       if (this.meet(path, there).clash) clashes.push(path)
       const now = this.texts.get(path) ?? null
       if (now === there) continue
@@ -487,7 +506,7 @@ export class Board {
   }
 
   async go(back) {
-    await this.loadSteps()
+    await this.still(() => this.loadSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
     const texts = new Map()

@@ -21,12 +21,12 @@ const press = async (input, key, more = {}) => {
   const was = input.value
   input.addEventListener('blur', () => input.value === was && input.dispatchEvent(new Event('change', { bubbles: true })), { once: true, capture: true })
   input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
-  await made.board.saved
+  await made.board.busy
   made.studio.now()
 }
 // theirs is what an AI writes into the board's folder.
 const theirs = async (path, change) => {
-  await made.board.saved
+  await made.board.busy
   made.project.put(`shop/${path}`, change(made.project.text(`shop/${path}`)))
   await made.studio.follow()
   made.studio.now()

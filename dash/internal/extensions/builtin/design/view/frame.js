@@ -155,6 +155,7 @@ export class FrameView {
     this.keys = new WeakMap() // element -> key
     this.said = new WeakMap() // element -> its attributes, as they were set
     this.marks = new Map() // key -> the words STILL and the rules for a state look for
+    this.written = null // the key of the element whose words somebody writes here (words.js): it stays as they have it
     this.rem = 16
     this.page = null
   }
@@ -247,6 +248,10 @@ export class FrameView {
     const { key, tag } = node
     const ns = node.svg ? SVG : HTML
     let el = this.els.get(key)
+    if (el && key === this.written) {
+      tools.seen.add(key)
+      return el
+    }
     if (!el || el.localName !== tag || el.namespaceURI !== ns) {
       try {
         el = document.createElementNS(ns, tag)
@@ -294,6 +299,7 @@ export class FrameView {
 
   // fill gives an element what its tag holds in the file.
   fill(el, node, tools) {
+    if (node.key === this.written) return
     const { page } = tools
     const texts = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
     const nodes = []
@@ -497,15 +503,12 @@ function childrenOf(node) {
 
 // place gives an element these children, moving and leaving what is there already.
 function place(el, nodes) {
+  const stay = new Set(nodes)
+  for (const node of [...el.childNodes]) if (!stay.has(node)) node.remove()
   let at = el.firstChild
   for (const node of nodes) {
     if (node === at) at = at.nextSibling
     else el.insertBefore(node, at)
-  }
-  while (at) {
-    const next = at.nextSibling
-    at.remove()
-    at = next
   }
 }
 

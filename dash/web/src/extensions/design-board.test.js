@@ -153,6 +153,49 @@ describe('following the folder', () => {
   })
 })
 
+describe('a hand on the board', () => {
+  const lead = HOME.replace('Hello', 'Hello there')
+  const both = lead.replace('>Home<', '>Welcome<')
+  const pause = (ms = 120) => new Promise((done) => setTimeout(done, ms))
+
+  it('finishes first: what it moves began with the board as it was', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    board.show(draft)
+    project.put('shop/frames/home.html', lead)
+    const followed = board.follow()
+    await pause()
+    expect(board.texts.get('frames/home.html')).toBe(HOME)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    expect(await followed).toEqual(new Set(['frames/home.html']))
+    await saved
+    expect([board.text('frames/home.html'), project.text('shop/frames/home.html')]).toEqual([both, both])
+  })
+
+  it('finishes first when the change before it is still being written as well', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    project.put('shop/frames/home.html', lead)
+    board.hand = true
+    const { turns } = board
+    await pause()
+    expect([board.turns, title()]).toEqual([turns, 'Welcome'])
+    board.hand = false
+    await saved
+    expect([board.text('frames/home.html'), project.text('shop/frames/home.html')]).toEqual([both, both])
+  })
+
+  it('does not keep its own change waiting when nobody else wrote', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    board.hand = true
+    await saved
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Welcome<'))
+  })
+})
+
 describe('steps', () => {
   it('go back and forth, and outlive the page', async () => {
     for (let i = 1; i <= 50; i++) await board.change(`Say ${i}`, i % 2 ? 'person' : 'claude', say(`Home ${i}`))
