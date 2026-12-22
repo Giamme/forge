@@ -290,6 +290,13 @@ export const scopedSelector = (selector) =>
     return STATES[state] ? `[data-design~="${STATES[state]}"]` : ':not(*)'
   })
 
+// scopedDecl writes a declaration for a frame: env is {width, height, scheme}, url makes an address whole.
+export function scopedDecl({ name, value, important = false }, env, url = (u) => u) {
+  // A page that takes both schemes has the frame's.
+  const said = name === 'color-scheme' && /\blight\b/.test(value) && /\bdark\b/.test(value) ? (env.scheme ?? 'light') : scopedValue(value, url)
+  return `${name}: ${said}${important ? ' !important' : ''};`
+}
+
 // scoped writes a sheet for a frame of a size: media queries are answered, addresses made whole, and what
 // belongs to a window (its fonts) is given apart. url makes an address whole, sheet gives an imported
 // sheet as {text, url}, or null.
@@ -298,7 +305,7 @@ export function scoped(text, env, { url = (u) => u, sheet = () => null } = {}, d
   const write = (items) =>
     items
       .map((item) => {
-        if (item.kind === 'decl') return `${item.name}: ${scopedValue(item.value, url)}${item.important ? ' !important' : ''};`
+        if (item.kind === 'decl') return scopedDecl(item, env, url)
         if (item.kind === 'rule') return `${scopedSelector(item.selector)} { ${write(item.items)} }`
         if (item.name === 'media') return media(item.prelude, env) ? write(item.items ?? []) : ''
         if (item.name === 'font-face' || item.name === 'property') {

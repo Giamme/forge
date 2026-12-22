@@ -1,0 +1,280 @@
+// edit.js: what a person or an AI does to the elements and frames of a board, as changes of a draft
+// (board.js). The canvas, the layers, the keys and the AI's tools all do it through here.
+import { Page, attr, classes, cut, elements, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, setTag, takes, texts, unwrap, value, walk, wrap } from './markup.js'
+import { slug, unique } from './board.js'
+
+// ---- saying what an element is
+
+const WORDS = { h1: 'Heading', h2: 'Heading', h3: 'Heading', h4: 'Heading', h5: 'Heading', h6: 'Heading', p: 'Text', span: 'Text', a: 'Link', button: 'Button', img: 'Picture', picture: 'Picture', video: 'Video', svg: 'Icon', input: 'Field', textarea: 'Field', select: 'Choice', label: 'Label', form: 'Form', ul: 'List', ol: 'List', li: 'Item', table: 'Table', nav: 'Navigation', header: 'Header', footer: 'Footer', main: 'Main', section: 'Section', article: 'Article', aside: 'Aside', dialog: 'Dialog', hr: 'Line' }
+
+export const kindOf = (node) => WORDS[node.tag] ?? 'Box'
+
+const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
+
+// nameOf is what a layer is called: the name a person gave it, what it says, its class, or its tag.
+export function nameOf(page, node) {
+  const own = value(node, 'data-name') ?? value(node, 'data-component')
+  if (own) return own
+  if (isText(page.text, node) || /^(a|button|label|option|summary|legend|caption|h[1-6])$/.test(node.tag)) {
+    const words = texts(page.text, node)
+    if (words) return clip(words, 40)
+  }
+  const [first] = classes(node)
+  if (first) return first
+  return value(node, 'aria-label') ?? value(node, 'alt') ?? value(node, 'placeholder') ?? value(node, 'id') ?? kindOf(node)
+}
+
+// refOf is a short selector that finds an element in its page and nothing else: what an AI calls it by.
+export function refOf(page, node) {
+  const all = [...walk(page.body)].filter((n) => n.type === 'element')
+  const alone = (test) => all.filter(test).length === 1
+  const id = value(node, 'id')
+  if (node === page.body) return 'body'
+  if (id && /^[a-zA-Z_][\w-]*$/.test(id) && alone((n) => value(n, 'id') === id)) return `#${id}`
+  for (const name of classes(node)) if (/^[a-zA-Z_][\w-]*$/.test(name) && alone((n) => classes(n).includes(name))) return `.${name}`
+  if (alone((n) => n.tag === node.tag)) return node.tag
+  const parent = node.parent === page.root || !node.parent ? null : node.parent
+  const same = elements(node.parent).filter((n) => n.tag === node.tag)
+  const last = classes(node).find((name) => /^[a-zA-Z_][\w-]*$/.test(name) && same.filter((n) => classes(n).includes(name)).length === 1)
+  const own = last ? `.${last}` : same.length > 1 ? `${node.tag}:nth-of-type(${same.indexOf(node) + 1})` : node.tag
+  return parent ? `${refOf(page, parent)} > ${own}` : own
+}
+
+// ---- the elements of a page
+
+const top = (nodes) => nodes.filter((node) => !nodes.some((other) => other !== node && inside(node, other)))
+// inOrder are the nodes of some keys as they stand in the page, without those inside another of them.
+export const inOrder = (page, keys) => top(keys.map((key) => page.node(key)).filter(Boolean)).sort((a, b) => a.start - b.start)
+
+// added are the outermost elements of a page that were not in it before.
+export function added(before, after) {
+  const list = []
+  const look = (node) => {
+    for (const child of elements(node)) {
+      if (!before.keys.has(child.key)) list.push(child.key)
+      else look(child)
+    }
+  }
+  look(after.root)
+  return list
+}
+
+// does makes an edit in a page and answers the keys of the elements it brought.
+export function does(draft, file, edits) {
+  const before = draft.page(file)
+  draft.edit(file, edits)
+  return added(before, draft.page(file))
+}
+
+export function insertHtml(draft, file, parentKey, index, html) {
+  const page = draft.page(file)
+  const parent = page.node(parentKey) ?? page.body
+  return does(draft, file, insert(page.text, parent, index, clean(html)))
+}
+
+// clean leaves out of pasted or written HTML what is no part of a design: scripts, handlers, the marks of a
+// copied page.
+export function clean(html) {
+  let text = html.replace(/<!--(Start|End)Fragment-->/g, '').replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/gi, '')
+  for (;;) {
+    const root = parse(text)
+    const bad = [...walk(root)].find((n) => n.type === 'element' && (/^(script|meta|base|link)$/.test(n.tag) || n.attrs.some((a) => /^on/.test(a.name))))
+    if (!bad) return text.trim()
+    const name = bad.attrs.find((a) => /^on/.test(a.name))?.name
+    const edits = /^(script|meta|base|link)$/.test(bad.tag) ? cut(text, bad) : setAttr(text, bad, name, null)
+    for (const edit of edits) text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+  }
+}
+
+export function removeAll(draft, file, keys) {
+  for (const key of inOrder(draft.page(file), keys).map((n) => n.key)) {
+    const page = draft.page(file)
+    draft.edit(file, cut(page.text, page.node(key)))
+  }
+}
+
+// moveTo puts elements into another one, before its child number index, in the order they stood.
+export function moveTo(draft, file, keys, parentKey, index) {
+  let at = index
+  for (const key of inOrder(draft.page(file), keys).map((n) => n.key)) {
+    const page = draft.page(file)
+    const node = page.node(key)
+    const parent = page.node(parentKey)
+    const now = node.parent === parent ? elements(parent).indexOf(node) : -1
+    const edits = place(page.text, node, parent, at)
+    if (edits) draft.edit(file, edits)
+    // The one that was before the place has left it.
+    if (now < 0 || now >= at) at++
+  }
+}
+
+const withoutIds = (html) => {
+  const page = Page.of(html)
+  const edits = [...walk(page.root)].filter((n) => n.type === 'element' && attr(n, 'id')).flatMap((n) => setAttr(html, n, 'id', null))
+  return edits.length ? page.edit(edits).text : html
+}
+
+// copyOf puts a copy of each element after it, and answers their keys.
+export function copyOf(draft, file, keys) {
+  const made = []
+  for (const key of inOrder(draft.page(file), keys).map((n) => n.key)) {
+    const page = draft.page(file)
+    const node = page.node(key)
+    made.push(...does(draft, file, insert(page.text, node.parent, elements(node.parent).indexOf(node) + 1, withoutIds(outer(page.text, node)))))
+  }
+  return made
+}
+
+// beside says that elements stand side by side, with nothing between them: they can be put into one.
+export function beside(page, keys) {
+  const nodes = inOrder(page, keys)
+  if (!nodes.length || nodes.some((n) => n.parent !== nodes[0].parent)) return false
+  const kids = elements(nodes[0].parent)
+  return nodes.every((n, i) => i === 0 || kids.indexOf(n) === kids.indexOf(nodes[i - 1]) + 1)
+}
+
+// group puts elements into a new box and answers its key. Those that stand apart are brought together first.
+export function group(draft, file, keys, open = '<div>', close = '</div>') {
+  const nodes = inOrder(draft.page(file), keys)
+  if (!nodes.length) return null
+  if (!beside(draft.page(file), keys)) {
+    const first = nodes[0]
+    let at = elements(first.parent).indexOf(first) + 1
+    for (const { key } of nodes.slice(1)) {
+      const page = draft.page(file)
+      const edits = place(page.text, page.node(key), page.node(first.parent.key), at++)
+      if (edits) draft.edit(file, edits)
+    }
+  }
+  const page = draft.page(file)
+  return does(draft, file, wrap(page.text, inOrder(page, keys), open, close))[0] ?? null
+}
+
+// ungroup takes a box away and answers the keys of what was in it.
+export function ungroup(draft, file, key) {
+  const page = draft.page(file)
+  const node = page.node(key)
+  const kids = elements(node).map((n) => n.key)
+  draft.edit(file, unwrap(page.text, node))
+  return kids
+}
+
+// ---- frames
+
+// frameFile is a free file for a frame of that name.
+export const frameFile = (draft, title) => `frames/${unique(slug(title) || 'frame', (name) => draft.has(`frames/${name}.html`))}.html`
+const frameId = (draft, title) => unique(slug(title) || 'frame', (id) => draft.data.frames.some((f) => f.id === id))
+const GAP = 120
+
+// spotFor is a free place for a frame of a size: right of a frame, or of them all.
+export function spotFor(draft, size, beside = null) {
+  const { frames } = draft.data
+  if (!frames.length) return { x: 0, y: 0 }
+  const row = beside ?? frames.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x > a.x) ? b : a))
+  const spot = { x: row.x + row.width + GAP, y: row.y }
+  for (;;) {
+    const hit = frames.find((f) => f.x < spot.x + size.width + GAP / 2 && f.x + f.width + GAP / 2 > spot.x && f.y < spot.y + size.height && f.y + f.height > spot.y)
+    if (!hit) return spot
+    spot.x = hit.x + hit.width + GAP
+  }
+}
+
+const blank = (title, links) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>
+${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join('')}    <style>
+    </style>
+  </head>
+  <body>
+  </body>
+</html>
+`
+
+// addFrame makes a frame, with a page of its own when no file is given, and answers its id.
+export function addFrame(draft, { title, width, height, x, y, file, html, note, index }) {
+  const id = frameId(draft, title)
+  const path = file ?? frameFile(draft, title)
+  if (!file || html !== undefined) draft.write(path, html ?? blank(title, ['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)))
+  const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
+  draft.addFrame({ id, title, file: path, x: Math.round(spot.x), y: Math.round(spot.y), width: Math.round(width), height: Math.round(height), note }, index)
+  return id
+}
+
+// copyFrame makes a copy of a frame beside it, with a page of its own, or showing the same page at another
+// size (same), and answers its id.
+export function copyFrame(draft, id, { same = false, ...more } = {}) {
+  const { frames } = draft.data
+  const frame = frames.find((f) => f.id === id)
+  const index = frames.indexOf(frame) + 1
+  const size = { width: more.width ?? frame.width, height: more.height ?? frame.height }
+  const title = more.title ?? (same ? frame.title : `${frame.title} copy`)
+  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, index, ...(same ? { file: frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+}
+
+// ---- the element itself
+
+// rename calls a layer something; its own name goes with an empty one.
+export function rename(draft, file, key, name) {
+  const page = draft.page(file)
+  draft.edit(file, setAttr(page.text, page.node(key), 'data-name', name.trim() || null))
+}
+
+export function setAttribute(draft, file, key, name, to) {
+  const page = draft.page(file)
+  draft.edit(file, setAttr(page.text, page.node(key), name, to))
+}
+
+export function setHtml(draft, file, key, html) {
+  const page = draft.page(file)
+  draft.edit(file, setInner(page.text, page.node(key), html))
+}
+
+export function replaceWith(draft, file, key, html) {
+  const page = draft.page(file)
+  draft.edit(file, replace(page.text, page.node(key), clean(html)))
+}
+
+export function changeTag(draft, file, key, tag) {
+  const page = draft.page(file)
+  draft.edit(file, setTag(page.text, page.node(key), tag))
+}
+
+// linkTo has an element lead to a page: a link gets its address, a button becomes one, and anything else is
+// put into one that has no box of its own. null takes the link away.
+export function linkTo(draft, file, key, address) {
+  const page = draft.page(file)
+  const node = page.node(key)
+  const link = linkOf(node)
+  if (!address) {
+    if (!link) return
+    if (link !== node && /display:\s*contents/.test(value(link, 'style') ?? '')) draft.edit(file, unwrap(page.text, link))
+    else draft.edit(file, setAttr(page.text, link, 'href', '#'))
+    return
+  }
+  if (link) return draft.edit(file, setAttr(page.text, link, 'href', address))
+  if (node.tag === 'button') {
+    draft.edit(file, setAttr(page.text, node, 'type', null))
+    const now = draft.page(file)
+    draft.edit(file, setAttr(now.text, now.node(key), 'href', address))
+    return changeTag(draft, file, key, 'a')
+  }
+  draft.edit(file, wrap(page.text, [node], `<a href="${address.replace(/"/g, '&quot;')}" style="display: contents">`, '</a>'))
+}
+
+// linkOf is the link an element is, or stands in.
+export function linkOf(node) {
+  for (let at = node; at; at = at.parent) if (at.type === 'element' && at.tag === 'a') return at
+  return null
+}
+
+// linksOf lists where a page leads: {key, address}.
+export const linksOf = (page) => [...walk(page.body)].filter((n) => n.type === 'element' && n.tag === 'a' && value(n, 'href')).map((n) => ({ key: n.key, address: value(n, 'href') }))
+
+// containerOf is the element that takes what is put at one: itself, or the nearest around it that does.
+export function containerOf(page, key) {
+  for (let node = page.node(key) ?? page.body; node; node = node.parent) if (inside(node, page.body) && takes(page.text, node)) return node
+  return page.body
+}
+
