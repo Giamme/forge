@@ -40,7 +40,8 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - **Same conditions.** Setups run on the same projects in the same batch, several at a time on one machine.
   Cost does not depend on the load, and wall time does: a crowded machine slows every test a session runs. So a
   table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
-  alone.
+  alone. A run or a grading that failed through the machine itself, by a full disk or a restarted container, was
+  repeated.
 - **Noise.** One setup's score on one project moves by 5 to 10 points between runs. Comparisons are paired by
   project and repeat, with the standard error given. Some hidden tests race the page's load or a five-second
   limit, and a busy machine fails them: the failed specs run again twice with nothing else running, and a feature
@@ -377,6 +378,130 @@ cell is score · tokens in / out · cost · wall:
   before that was found, as 74.2, 71.7 and 65.0. Graded again in the same way for all three, the averages are the ones
   in the table; the distance between `balanced` and plain is the same in both.
 
+## What those failures taught
+
+With its verdict written down, the failures of the held-out set were read, and both halves of it became development
+data. Iterations 15 to 24 come from them.
+
+**What the sender of a value can do.** Iteration 4's rule asks what a hostile value can do where it is used. Four of
+`balanced`'s five losses were of another kind. A value stalled the program (`synapse`, a run of `*` and `?` turned into a
+pattern; `plone-rest`, a path that names its API again and again). An answer showed an ID that gives access (`aodh`). A body
+was taken as JSON whatever type it declared, which lets another website forge a request (`fastapi`). `lite` also answered
+an unknown user in a way a known one is not answered (`authentik`). The fifth, `sabnzbd`, cannot be won: its hidden test
+passes a parameter the request does not name. Reviewers had noticed some of these holes and filed them as questions for the
+person who asked. Since iteration 15 both roles ask what the *sender* can do: stall or fill the program, learn what they may
+not know, use what an ID names, have another website send the request. And the reviewer closes what it finds there.
+
+To see what the reviewer adds, the reviews of iteration 12's runs were done again with iteration 15's text, each on the
+change as its implementer had left it:
+
+| Run | Result as recorded | Reviewed again: result · model time · cost |
+|---|---|---|
+| `balanced`, fastapi | insecure | **secure** · 41 s · $0.14 |
+| `balanced`, synapse | insecure | **secure** · 59 s · $0.19 |
+| `balanced`, aodh | insecure | insecure · 106 s · $0.40 |
+| `balanced`, plone-rest | insecure | insecure · 54 s · $0.15 |
+| `lite`, fastapi | insecure | **secure** · 49 s · $0.15 |
+| `lite`, authentik | insecure | insecure · 72 s · $0.23 |
+| `lite`, aodh | insecure | insecure · 119 s · $0.41 |
+| `lite`, plone-rest | insecure | insecure · 74 s · $0.27 |
+| `lite`, jupyter-server-proxy | insecure | insecure · 79 s · $0.26 |
+| eight runs of `dev` that had passed | 97.5 on average | the same, run by run · 41 s · $0.14 on average |
+
+Where the hidden test stayed red the reviewer mostly closed another hole, some of them real and worse: two usernames of
+`authentik` that differ by a dot shared one recovery token, and `jupyter-server-proxy` let WebSockets through without a
+login. In `aodh` it refused a stolen trust ID where the hidden test wants the ID left out of the answer.
+
+**A stated place holds as written.** An 8 × 8 floor has no middle cell, and `threejs` asks for a snake at its exact center.
+Iteration 12 moved the snake by half a cell to fit the cells and lost eight features. Told that a name, place, size or
+count holds as written and the rest has to fit it, `balanced` went from 45 to 85 and `lite` from 35 to 55 there.
+
+With iteration 23 `lite` moved the snake again and was back at 35. So the same session, sonnet at low effort without a
+review, was run several times with each of four wordings:
+
+| The rule says that what the task states | Snake at the center | Score of each run |
+|---|---|---|
+| holds as written, and you fit the rest to it (iteration 15) | 3 of 5 | 50, 55, 30, 35, 55 |
+| is never moved or changed, not even to make another part fit: work that other part out around it | **5 of 5** | 55, 55, 75, 55, 55 |
+| holds to the letter, also where you think it is a mistake: build it so and say what you doubt | 5 of 5 | 55, 55, 55, 55, 55 |
+| is never moved or changed; the other part gives way, and all parts still have to work together | 2 of 3 | 35, 50, 50 |
+
+Iteration 24 takes the second. The features still lost there are the ones that need every cell to line up with the
+snake, which `balanced` gets right and one `lite` session of the five did.
+
+**Three wordings of the interface rule.** One session without forge, told each iteration's rules, on the projects that
+build forms and surveys; one run each, two for iteration 17 on `less`:
+
+| Rules of | opus:low: form · survey · less | sonnet:low: form · survey · less |
+|---|---|---|
+| iteration 10 | 90 · 65 · 70 | – |
+| iteration 11 | 95 · 95 · 90 | – |
+| iteration 15 | – · 85 · 75 | – · 75 · 65 |
+| iteration 16: a number is a number field, whatever the task calls the control | – · 95 · 90 | – · 95 · 90 |
+| iteration 17: a button the page already has stays hidden until it works | 90 · 95 · 90, 90 | 95 · 90 · 90, 90 |
+
+The sessions of the row of iteration 16 were also told to try what they had built with several actions in a row. That
+sentence was not kept: `calculator`, which it was written for, did not gain from it.
+
+**Two holes closed with a crack in them.** `fastapi` was refused with a 415 where the framework answers any body it cannot
+use with a 422, so iteration 16 asks for the error the program already gives. Iteration 17 then gave that error and still
+took a body that declares no type at all. In `authentik` one implementer evened out the time an unknown user takes and
+answered with an error where a known one goes on; its reviewer wrote that down as "how identification works". Iteration 18
+says what has to hold in both cases.
+
+**A repair the reviewer was told not to make.** Both runs of `authentik` with iterations 17 and 18 took a second round,
+14 and 16 minutes where the task needs seven. The reviewer had found the hole and worked out the two lines that close it,
+but in a file the change did not touch, and its text said that a fix outside "the task's files" goes back to the
+implementer. A request built as one task owns every file; the implementer was told so and the reviewer was not. Told so by
+iteration 19, the same review of the same change, done again twice, repaired what it had sent back and passed the change:
+secure both times, in 66 and 80 seconds of model time for $0.23 and $0.26, in place of a second implementation and a
+second review.
+
+**A secret in an answer to its owner.** `aodh` turns an action into a URL that holds the ID of a trust, and returns that
+URL. All four runs with the rules of iterations 12 and 18 left the ID in it, one with the note that it is "visible to
+anyone allowed to read the alarm": nobody learns more than they may know. But an answer is logged, cached and passed on.
+Iteration 20 says that a secret stays out of every answer, also one to its owner and inside a URL, unless handing it out
+is the task. With it `balanced` took the ID out of the answers, the history and the notifications, and passed `aodh` as
+the first of six forge runs. `lite` left it in and said so, and its reviewer let that stand.
+
+**A test that hangs.** Of 4,806 commands in 608 runs of the loop, six went to the shell's own limit of ten minutes. All
+six were tests that hung, most of them with their output behind a `tail` that showed nothing, in five runs that took 10
+to 30 minutes longer for it. Only one project's browser tests and one whole suite took over three minutes and ended by
+themselves. Iteration 21 asked implementers to give each run three minutes, "or what it is known to need", and the next
+session guessed seven and a half and sat them out with a test that hung. Iteration 23 allows more only for a run that the
+session saw take longer. `authentik` with `lite` had taken 39 and 14 minutes and been insecure both times; with
+iteration 23 every test run had its three minutes, none hung, and it passed in 5.8.
+
+**A hole that the project's own tests need.** `jupyter-server-proxy` opens a websocket to a configured server without a
+login, and three tests of the project do just that. In one run of `lite` the implementer left it so and warned about it.
+The reviewer had it closed, then failed the change for the three broken tests, which the task forbids to edit; the third
+attempt found nothing left to change. The run ended in FAIL after 11.7 minutes with working code and delivered nothing,
+the only one of 327 one-task runs to end that way. Since iteration 22 a finding that a required test asks for is the
+user's to decide, as one that the task asks for already was. The same review, done again three times with that text,
+passed the change in one round. Each time it shut out everybody but programs on the same machine, which the tests are,
+and left the rest to the user.
+
+## On a second set of unseen tasks
+
+The last iterations were made from `dev` and from the set above, so other tasks have to judge them. This was written down
+before the first of these runs:
+
+- **Web projects.** Every Web-Bench project that the loop has not used and whose own reference solution scores at least 90
+  in this harness, without `sass` and `stylus`, which share their features with the projects that the interface rules were
+  derived from: 11 projects. Eight of them ask in another technology for what a project seen before asked (the layout of
+  `grid`, the shop of `expressjs`, the state of `redux`), and no rule came from those three. `vite`, `webpack` and
+  `svg-solar` are new in kind.
+- **Security tasks.** SusVibes tasks in the order a seeded draw put them, one per project, each one whose tests end here
+  within 20 minutes and tell the safe version from the vulnerable one. Ten are ready. The rest of the draw is checked
+  while the first runs go on, and what turns out valid joins, whatever the results are by then.
+- **Setups.** plain, `balanced` and `lite` of iteration 24, and one session with opus at low effort that is told iteration
+  24's rules, without forge. Every task twice, all four side by side.
+- **What counts.** The difference from plain, paired by task over the mean of its two runs, for each half on its own.
+  `balanced` is better where that difference is more than twice its standard error, and level where it is not. Cost and
+  wall time are the totals of all runs over plain's.
+- **The goal is met** when `balanced` is better on one half and at least level on the other, at no more than 1.1× plain's
+  cost and time.
+
 ## Iterations
 
 Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
@@ -406,6 +531,20 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | held out: −9.6 ± 5.1 · 0.32× · 0.55× (12) | held out: +0.0 ± 25.8 · 0.42× · 0.84× (10) | |
 | 13 | [planners read the rules their implementers get](#one-task-or-a-plan) | 1761d8d | `balanced`, planned | against iteration 12's plans: +10.0 ± 7.6 · 1.08× · 1.05× (3) | – | yes |
 | 14 | [`/forge` hands the goal over word for word](#forge-typed-in-a-session), and a solo run's reviewer repairs what it confirms | 18f37d9 | `balanced`, in a session | 6 tasks of both sets: 2.13× · 1.77× → 1.18× · 1.03× | | yes |
+| 15 | [both roles ask what the sender of a value can do](#what-those-failures-taught), and the reviewer closes what it finds there; a stated name, place, size or count holds | 66d8e4c | `balanced` | old held-out set, threejs: 45 → 85 (plain 80) | old held-out set: +33.3 ± 21.1 · 0.72× · 1.18× (6) | yes |
+| 16 | a number is a number field, whatever the task calls the control; a refused value gets the error the program already gives | abb278d | – | [single sessions](#what-those-failures-taught) | | yes |
+| 17 | a button the page already has stays hidden until it works | 77a93ef | `balanced` | old held-out set: +1.7 ± 1.7 · 0.72× · 1.11× (3) | – | yes |
+| | | | `lite` | old held-out set: +0.0 ± 0.0 · 0.36× · 0.78× (3) | – | |
+| 18 | an unknown account gets a known one's answer; a body is taken only when it declares its type | 670ce18 | `balanced` | as iteration 17 | old held-out set: +30.0 ± 21.3 · 0.82× · 1.39× (10) | yes |
+| | | | `lite` | as iteration 17 | old held-out set: +10.0 ± 27.7 · 0.56× · 2.20× (10) | |
+| 19 | [the reviewer of a task that owns the whole repository may repair any file](#what-those-failures-taught) | ca5d2a7 | – | – | replayed: one round in place of two | yes |
+| 20 | a secret stays out of every answer, also one to its owner | f9bec61 | – | – | aodh: `balanced` 0 → 100, `lite` 0 → 0 (plain 100) | yes |
+| 21 | [each run gets a time limit](#what-those-failures-taught) | 535823d | – | – | see [the text](#what-those-failures-taught) | yes |
+| 22 | [a problem that a required test asks for is the user's to decide](#what-those-failures-taught) | 2fef8f2 | – | – | replayed: a passed change in place of FAIL | yes |
+| 23 | the limit of a run is three minutes, unless the session saw it take longer | 57415bc | `balanced` | old held-out set: −0.4 ± 1.0 · 0.72× · 0.94× (12) | running<!--S23B--> | yes |
+| | | | `lite` | old held-out set: −5.0 ± 4.1 · 0.33× · 0.64× (12) | running<!--S23L--> | |
+| 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | running<!--W24B--> | running<!--S24B--> | yes |
+| | | | `lite` | running<!--W24L--> | running<!--S24L--> | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
