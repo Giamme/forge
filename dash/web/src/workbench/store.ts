@@ -67,12 +67,11 @@ import { focusPanel, takesFocus } from './panel-focus'
 import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
 import {
   copyName,
+  freeName,
   gridPanels,
-  MAX_VIEW_NAME,
   PRESET_BY_ID,
   tile,
   viewId,
-  viewNameProblem,
   viewsOf,
   VIEWS_KEY,
   type PresetId,
@@ -1516,10 +1515,7 @@ export class WorkbenchStore {
     const views = this.terminalViews()
     const found = views.find((view) => view.follows === run)
     if (found) return this.go(pageAddress(PAGE_BY_ID.terminals, { view: found.id }))
-    const base = name.trim().slice(0, MAX_VIEW_NAME) || run
-    let clean = base
-    for (let n = 2; viewNameProblem(clean, views); n++) clean = `${base.slice(0, MAX_VIEW_NAME - String(n).length - 1)} ${n}`
-    this.addTerminalView(clean, { follows: run })
+    this.addTerminalView(freeName(name.trim() || run, views), { follows: run })
   }
 
   // syncFollow keeps a view that follows a run up with it: each task at work that has not joined the
