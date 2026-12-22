@@ -25,6 +25,17 @@ far they are from one another. When it is off, change one thing:
 - A colour that fades became stripes: `gradients` is on by default; if you turned it off, turn it on.
 - A small or blurred picture has no more in it than you see. Ask for a larger one, or draw it anew.
 
+## The two who can draw it
+
+The tracer follows the edges: at once, exact, with as many bends as the picture has. With `by: "model"` a small
+model on the user's graphics card draws what it sees: whole shapes in named layers, in a minute or some. That is
+less exact and easier to change. Take it for an illustration or a badge of many parts that somebody goes on with,
+not for pixel art, small icons, words, or what has to be right to the pixel. Compare the two when it matters:
+`as: "results"` with each.
+
+- If the answer says that the user does not have the model, say where they get it, and take the tracer for now.
+- If it went round in circles or stopped half-way, try `freedom: 50` once.
+
 ## Then make a drawing of it
 
 A traced file knows shapes, not things.

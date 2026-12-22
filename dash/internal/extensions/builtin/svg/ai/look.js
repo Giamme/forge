@@ -1,11 +1,14 @@
 // look.js: drawings as pictures for an AI, to see what it drew: one of them large, with its own units along two sides and,
-// if it is an icon, in the sizes that icons have; many on a sheet, each with its name; and a picture with the drawing
-// that was made of it.
+// if it is an icon, in the sizes that icons have; many on a sheet, each with its name; a picture with the drawing that
+// was made of it; and the icon of an app in the places that show it.
+import { INK } from '../doc/colors.js'
 import { Draft } from '../doc/drawing.js'
 import { setView } from '../doc/edit.js'
 import { grown, viewOf } from '../doc/measure.js'
+import { TAB } from '../doc/tile.js'
 import { plain } from '../geo/number.js'
-import { drawn, INK, sizeFor } from '../view/picture.js'
+import { drawn, sizeFor } from '../view/picture.js'
+import { dots, stamp } from '../view/tile.js'
 
 const GROUND = { light: '#ffffff', dark: '#17191e' }
 const DESK = { light: '#eceef1', dark: '#0d0e11' } // around the ground
@@ -19,6 +22,9 @@ const [COLUMN, GAP] = [132, 14]
 const CELLS = [[4, 230], [12, 168], [30, 120], [70, 88], [Infinity, 64]] // up to so many on a sheet are so large
 const MOST = 160 // on a sheet
 const NAME = 18 // dots under each for its name
+const SCREEN = { light: '#dce0ea', dark: '#353a47' } // behind the icon of an app
+const APP = 96 // dots that it has there
+const IN_TAB = [16, 32]
 
 export const isIcon = (drawing) => Math.max(viewOf(drawing).width, viewOf(drawing).height) <= ICON
 
@@ -161,6 +167,41 @@ export async function beside(picture, drawing) {
     pen.textAlign = 'center'
     pen.textBaseline = 'top'
     pen.fillText(words, x + width / 2, GAP + height + 4)
+  }
+  return canvas
+}
+
+// inPlaces is the icon of an app where people meet it (doc/places.js): a row for each place. Of a browser's tab it shows
+// the dots that are left of the drawing there.
+export async function inPlaces(places) {
+  const rows = []
+  for (const { id, title, screens } of places) {
+    const cells = []
+    for (const screen of screens) {
+      if (id !== 'tab') cells.push({ title: screen.title, ground: SCREEN[screen.scheme], shown: await stamp(screen, APP) })
+      else for (const px of IN_TAB) cells.push({ title: `${px} px, ${screen.title.toLowerCase()}`, ground: TAB[screen.scheme], shown: await dots(screen.look, px) })
+    }
+    rows.push({ title, cells })
+  }
+  const across = Math.max(...rows.map(({ cells }) => cells.length))
+  const row = NAME + COLUMN + NAME + GAP
+  const { canvas, pen } = sheet(GAP + across * (COLUMN + GAP), GAP + rows.length * row, 'light')
+  pen.imageSmoothingEnabled = false
+  pen.textBaseline = 'top'
+  for (const [i, { title, cells }] of rows.entries()) {
+    const y = GAP + i * row
+    pen.fillStyle = INK.light
+    pen.textAlign = 'left'
+    pen.fillText(title, GAP, y)
+    pen.textAlign = 'center'
+    for (const [k, cell] of cells.entries()) {
+      const x = GAP + k * (COLUMN + GAP)
+      pen.fillStyle = cell.ground
+      pen.fillRect(x, y + NAME, COLUMN, COLUMN)
+      pen.drawImage(cell.shown, x + (COLUMN - APP) / 2, y + NAME + (COLUMN - APP) / 2, APP, APP)
+      pen.fillStyle = INK.light
+      pen.fillText(cell.title, x + COLUMN / 2, y + NAME + COLUMN + 4)
+    }
   }
   return canvas
 }

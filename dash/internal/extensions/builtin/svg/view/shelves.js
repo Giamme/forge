@@ -5,7 +5,7 @@ import { moveTo } from './files.js'
 import { CARRIED } from './gallery.js'
 
 export class Shelves {
-  // on: {files(list, folder), engine(id), menu(at, folder)}
+  // on: {files(list, folder), engine(id), pack(), menu(at, folder)}
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -34,6 +34,10 @@ export class Shelves {
             ${folders.map(({ path, n }) => this.line({ kind: 'folder', path }, shelf.kind === 'folder' && shelf.path === path ? 'folder-open' : 'folder', path, n))}
             ${folders.length ? nothing : html`<p class="fd-caption">New drawings go to ${studio.home || 'the project’s own folder'}.</p>`}
           </nav>
+        </section>
+        <section class="fd-section">
+          <h3>Made of them</h3>
+          <div class="shelf"><button type="button" class="entry" @click=${this.on.pack}><fd-icon name="app-window" size="14"></fd-icon><span>App icons<small>For a tab, a phone, the stores</small></span></button></div>
         </section>
         <section class="fd-section">
           <h3>Drawn by</h3>

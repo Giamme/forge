@@ -30,6 +30,16 @@ class Work {
     }
   }
 
+  // has says whether a file is there, also one that is too large to be read here.
+  async has(path) {
+    try {
+      return (await this.read(path)) !== null
+    } catch (error) {
+      if (error.kind === 'too_large') return true
+      throw error
+    }
+  }
+
   // put writes a file with no note of it: the caller notes what it changed.
   put = (path, text) => this.files.write({ ...at(path), text })
 
@@ -44,7 +54,7 @@ class Work {
 
   // create makes a file: a text, or bytes. One that is there already is refused.
   async create(path, content) {
-    if ((await this.read(path)) !== null) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
+    if (await this.has(path)) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
     if (typeof content === 'string') await this.put(path, content)
     else await this.files.put({ ...at(path), data: content })
     this.notes.push({ path, made: true, trash: null })

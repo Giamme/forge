@@ -26,9 +26,8 @@ const CORNERS = [
 const [USUAL, REST] = ['The ones most screens use', 'All the others']
 
 export class FromIcons {
-  constructor(studio, { pack }) {
+  constructor(studio) {
     this.studio = studio
-    this.pack = pack
     this.where = new Where(studio)
     this.all = null // name -> [what it is also called, its drawing]
     this.find = ''
@@ -248,7 +247,7 @@ export class FromIcons {
         </div>
         ${this.has(name) ? html`<p class="fine"><fd-lamp state="hollow-route"></fd-lamp>${where.folder || 'The project’s own folder'} has one of that name: this one would be ${this.becomes(name)}</p>` : nothing}
         ${also ? html`<section class="fd-section"><h3>What it stands for</h3><p class="also">${also.split(', ').map((word) => html`<button type="button" class="more" @click=${() => this.seek(word)}>${word}</button> `)}</p></section>` : nothing}
-        <div class="keys"><button type="button" class="fd-key" data-size="small" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, `${called}.svg`, { pack: this.pack }))}><fd-icon name="copy" size="13"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button></div>
+        <div class="keys"><button type="button" class="fd-key" data-size="small" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, `${called}.svg`))}><fd-icon name="copy" size="13"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button></div>
       </div>`
   }
 

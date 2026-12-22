@@ -21,7 +21,7 @@ const SPARE = { least: 100, share: 0.05 } // characters of a file that a tidy-up
 const WORDS = { size: 'Size', lines: 'Lines', ends: 'Line ends', corners: 'Corners', paint: 'Colour', butt: 'flat', miter: 'sharp', bevel: 'cut', currentcolor: 'that of the text', none: 'none' }
 
 export class Details {
-  // on: {more(at, entries), trace(entry), work(take), again(take, words), pack(drawing, path)}
+  // on: {more(at, entries), trace(entry), work(take), again(take, words)}
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -65,7 +65,7 @@ export class Details {
         ${drawing?.root && !drawing.problem ? inSizes(drawing, studio.ground) : nothing}
         <div class="keys">
           <button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.open(entry.path))}><fd-icon name="square-pen" size="14"></fd-icon>${readOnly ? 'Open' : 'Edit'}</button>
-          <button type="button" class="fd-key" aria-haspopup="menu" ?disabled=${!drawing?.root || !!drawing.problem} @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, entry.path, this.on))}><fd-icon name="copy" size="14"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button>
+          <button type="button" class="fd-key" aria-haspopup="menu" ?disabled=${!drawing?.root || !!drawing.problem} @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, entry.path))}><fd-icon name="copy" size="14"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button>
         </div>
         ${drawing ? html`${this.facts(entry, drawing)}${this.colors([entry])}${facts ? this.problems(entry, library.problems(entry, facts)) : nothing}${this.tidy(entry, drawing)}` : nothing}
       </div>`

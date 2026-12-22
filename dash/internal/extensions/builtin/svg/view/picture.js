@@ -1,10 +1,10 @@
 // picture.js: a drawing as a picture: for an <img> on a light or a dark ground, and as pixels. A picture stands alone,
 // so what a page would give it is written into it: the colour of the text, and which scheme it is.
+import { INK } from '../doc/colors.js'
 import { Drawing } from '../doc/drawing.js'
 import { viewOf } from '../doc/measure.js'
 import { attr } from '../doc/xml.js'
 
-export const INK = { light: '#16181d', dark: '#f1f2f4' }
 const NAMES = 'xmlns="http://www.w3.org/2000/svg"'
 const KEPT = 1500
 

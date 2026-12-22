@@ -1,6 +1,6 @@
 ---
 name: icons
-description: Icons and sets of them, logos and app icons as SVG. The grid and the weight of an icon, making many drawings one set, names, dark grounds, and how drawings go into code. Use for drawing or changing icons, for looking after a folder of drawings, and for putting them into the code.
+description: Icons and sets of them, logos and app icons as SVG. The grid and the weight of an icon, making many drawings one set, names, dark grounds, how drawings go into code, and an app's own icons from one drawing. Use for drawing or changing icons, for looking after a folder of drawings, for putting them into the code, and for favicons and the icons of apps.
 ---
 
 # Icons and sets
@@ -62,6 +62,19 @@ Look first at how the project uses its icons now, and do the same. `export` give
 
 `currentColor` works only where the `<svg>` stands in the page itself, or as a mask. In an `<img>` it is black.
 Beside words an icon gets `aria-hidden="true"`; alone in a button, the button gets an `aria-label`.
+
+## The icons of an app
+
+`app_icons` turns one drawing into all that a web page or an app asks for: the browser's tab, a phone's home
+screen, an installed web app, Xcode's and Android's, each where the project keeps them.
+
+1. Take a mark, not a logo with its name: in a tab it is 16 pixels wide. Of a logo it takes the mark by itself. If
+   the project has none, draw one: one shape, two colours at most, no words.
+2. When you are not sure, call it with `make: false` first and judge the picture. Can you tell it at 16 pixels, on
+   light and on dark? Is there room around it on the phone? `space`, `ground` and `tab` are what needs a hand.
+3. Make them. Then write the texts it answers into the project's files if you can, or say what is left to write.
+
+When the drawing changes, call it again with the drawing alone: it does what it did last.
 
 ## Many at once
 

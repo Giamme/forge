@@ -194,17 +194,17 @@ class Bench {
     return { path, drawing: draft.drawing, keys }
   }
 
-  // act does something to files, by one of doc/acts.js, and takes in what came of it.
-  async act(title, work) {
+  // act does something to files, by one of doc/acts.js, and takes in what came of it. more is for tell.
+  async act(title, work, more = {}) {
     const done = await work({ steps: this.steps, library: this.library }, this.by)
     await this.library.load()
     const paths = done.changed ?? done.paths ?? []
-    if (paths.length || !done.changed) this.tell(title, { marks: paths.slice(0, 200).map((path) => ({ path, refs: [] })) })
+    if (paths.length || !done.changed) this.tell(title, { marks: paths.slice(0, 200).map((path) => ({ path, refs: [] })), ...more })
     return done
   }
 
-  // tell has the studio, if it is open, show what was done and by whom.
-  tell(title, { marks = [], takes = [] } = {}) {
-    this.call.bus.send({ topic: 'done', data: { project: this.project.id, by: this.by, title, marks, takes } }).catch(() => {}) // it is closed
+  // tell has the studio, if it is open, show what was done and by whom. icons is the drawing that an app's were made of.
+  tell(title, { marks = [], takes = [], ...icons } = {}) {
+    this.call.bus.send({ topic: 'done', data: { project: this.project.id, by: this.by, title, marks, takes, ...icons } }).catch(() => {}) // it is closed
   }
 }

@@ -7,6 +7,7 @@ import { dress, stylesOf } from './style.js'
 import { attr, walk } from './xml.js'
 
 export const PAINTS = ['fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'color']
+export const INK = { light: '#16181d', dark: '#f1f2f4' } // what currentColor is on a light and on a dark ground
 export const OPACITY = { fill: 'fill-opacity', stroke: 'stroke-opacity', 'stop-color': 'stop-opacity', 'flood-color': 'flood-opacity' }
 
 // colorKey is one name for a colour however it is written: #rrggbb, or currentcolor; null for none and for a gradient.

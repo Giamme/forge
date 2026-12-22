@@ -106,6 +106,23 @@ export function checkSay(all) {
   return list.map(({ id, lamp, say, title, paths }) => `- ${LAMPS[lamp]}: ${say}${title ? ` mend "${id}" does: ${title}.` : ''}\n  ${listed(paths, 30)}`)
 }
 
+// ---- an app's icons
+
+const PARTS = { mark: 'its mark alone (part all takes all of it)', all: 'all of it', name: 'its name alone' }
+const percent = (share) => `${Math.round(share * 100)}%`
+// planSay is how icons are made of a drawing (doc/tile.js).
+export function planSay(source, plan) {
+  const bare = plan.tab === 'bare' || (plan.lifts && source.bleeds)
+  return [
+    source.parts ? `Of the logo: ${PARTS[source.part]}.` : '',
+    source.own ? `It has a ground of its own, which ${plan.lifts ? 'fills the icon' : 'stands in the icon as it is drawn'}.` : '',
+    `Ground ${plan.ground}${source.takesInk ? `, currentColor on it ${plan.ink}` : ''}. Space ${percent(plan.room)}, corners ${percent(plan.round)}.`,
+    bare ? `In a tab bare${plan.tint && (source.takesInk || source.dyes) ? `, in ${plan.tint}` : ''}${plan.adapts ? ', light in a dark one' : ''}${plan.thick ? ', with thicker lines' : ''}.` : `In a tab on its ground${plan.thick ? ', with thicker lines' : ''}.`,
+  ].filter(Boolean).join(' ')
+}
+export const filesSay = (files) => files.map(({ path, px, sizes, about }) => `- ${path}${sizes || px ? ` (${sizes?.join(', ') ?? px} px)` : ''}: ${about}`)
+export const textsSay = (texts) => texts.flatMap(({ title, path, about, text }) => [`${path ?? title}. ${about}`, text.trimEnd()])
+
 // ---- a project's
 
 // foldersSay are drawings by their folders, each with what its drawings share.

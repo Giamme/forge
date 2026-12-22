@@ -68,6 +68,22 @@ export async function create({ steps, library }, folder, files, by, title = null
   return { step, paths }
 }
 
+// put makes files of texts and of bytes, {path, content} each, in the place of those that are there.
+export async function put({ steps }, files, { title, by }) {
+  const step = await steps.run({ title, by }, async (work) => {
+    for (const { path, content } of files) {
+      const there = await work.has(path)
+      if (there && typeof content === 'string') {
+        await work.write(path, content)
+        continue
+      }
+      if (there) await work.remove(path)
+      await work.create(path, content)
+    }
+  })
+  return { step, paths: files.map(({ path }) => path) }
+}
+
 // rename gives a file another name in its folder: the one that was given, where a file can have it.
 export async function rename({ steps, library }, path, name, by) {
   const plain = name.trim().replace(/\.svg$/i, '')

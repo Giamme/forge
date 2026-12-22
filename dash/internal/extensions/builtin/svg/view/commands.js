@@ -239,6 +239,7 @@ export const COMMANDS = [
   { id: 'ground', title: 'On light or on dark', icon: 'sun-moon', keys: 'D', when: on.doc, run: (s) => s.turn() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', check: (s) => s.follows, when: () => true, run: toggle('follows') },
   { id: 'code', title: 'Show its code', icon: 'code', keys: 'Ctrl U', check: (s) => s.pane === 'code', when: on.doc, run: (s) => s.openCode(s.nodes[0]) },
+  { id: 'icons', title: 'Make an app’s icons', icon: 'app-window', when: (s) => !!s.doc && !s.doc.drawing.problem, run: (s) => s.make('pack', { drawing: s.doc.drawing, path: s.doc.path }) },
   { id: 'gallery', title: 'All drawings', icon: 'layout-grid', keys: 'Ctrl Backspace', when: on.doc, run: (s) => s.go('gallery') },
   { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: on.doc, run: (s) => s.openKeys() },
 ]

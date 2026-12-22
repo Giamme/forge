@@ -67,7 +67,6 @@ const again = async (take, words) => {
   return way.again(take, words)
 }
 const trace = (picture) => studio.attempt(() => making.open('picture', picture))
-const pack = () => {}
 
 const menuOf = (item) => {
   if (!item) return wallMenu(studio, { make, markAll })
@@ -79,9 +78,10 @@ const gallery = new Gallery(studio, $('gallery'), { make, trace, work, menu: (at
 const shelves = new Shelves(studio, $('shelves'), {
   files: (files, folder) => studio.attempt(() => bring(studio, files, folder)),
   engine: (id) => studio.engines.open(id),
+  pack: () => make('pack'),
   menu: (at, folder) => forge.menu(at, folderMenu(studio, folder)),
 })
-const details = new Details(studio, $('right'), { trace, work, again, pack, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
+const details = new Details(studio, $('right'), { trace, work, again, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
 
 // pane shows a side pane, or puts one away again that lies over the middle.
 const pane = (side, show) => {
@@ -89,7 +89,6 @@ const pane = (side, show) => {
   if (show || key.over) key.open = show
 }
 const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('right') }, {
-  pack,
   pane,
   look: (item) => gallery.look(item),
   menu: (at, item) => forge.menu(at, menuOf(item)),
@@ -169,11 +168,12 @@ function draw(part) {
   return tell()
 }
 
-// make begins a new drawing, one of the WAYS; words say what is wanted, where somebody said it already.
-async function make(way, words) {
+// make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, or
+// the drawing.
+async function make(way, with_) {
   if (way === 'empty') return studio.attempt(() => empty(studio))
   if (way === 'paste') return studio.attempt(async () => pasted(studio, await navigator.clipboard.readText()))
-  return studio.attempt(() => making.open(way, words))
+  return studio.attempt(() => making.open(way, with_))
 }
 studio.make = make
 
@@ -188,7 +188,7 @@ function once(what, value, send) {
   return send(value).catch(() => {}) // the panel is closing
 }
 
-const exportsOf = () => exportMenu(studio, studio.doc.drawing, studio.doc.path, { pack })
+const exportsOf = () => exportMenu(studio, studio.doc.drawing, studio.doc.path)
 
 function actions() {
   const { loaded, doc } = studio
@@ -222,7 +222,8 @@ const tell = soon(() => {
   const { doc } = studio
   once('title', { title: doc ? nameOf(doc.path) : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
-  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })) : []
+  const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
+  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   tellChat()
   keepSoon()
@@ -415,7 +416,7 @@ forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'do
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('store.changed', ({ key }) => {
-  const list = studio.loaded && { takes: studio.takes, asks: studio.asks, steps: studio.steps, home: studio.library }[key]
+  const list = studio.loaded && { takes: studio.takes, asks: studio.asks, steps: studio.steps, home: studio.library, pack: making.ways.pack }[key]
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing
 })
 studio.draw()

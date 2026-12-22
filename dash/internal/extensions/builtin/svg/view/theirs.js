@@ -12,13 +12,13 @@ const HANDS = 4000 // ms after a person last did something in the page in which 
 export class Theirs {
   constructor(studio) {
     this.studio = studio
-    this.told = null // {by, title, paths, takes, keys}: what was done last
+    this.told = null // {by, title, paths, takes, keys, icons}: what was done last
     this.turn = 0
     this.touched = -Infinity // when the person last did something in the page
     for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
   }
 
-  async take({ project, by, title, marks = [], takes = [] }) {
+  async take({ project, by, title, marks = [], takes = [], icons = null }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.loaded) return
     await Promise.all([takes.length && studio.takes.load(), studio.reload()])
@@ -26,7 +26,7 @@ export class Theirs {
     const refs = marks.find((mark) => mark.path === doc?.path)?.refs ?? []
     const keys = refs.flatMap((ref) => (find(doc.drawing, ref) ?? []).slice(0, 1)).map((node) => node.key)
     this.turn += 1
-    this.told = { by, title, takes, keys, paths: marks.map((mark) => mark.path).filter((path) => library.entry(path)) }
+    this.told = { by, title, takes, keys, icons, paths: marks.map((mark) => mark.path).filter((path) => library.entry(path)) }
     studio.marks = keys.length ? [{ id: this.turn, keys, by }] : []
     if (studio.follows && !studio.gesture && !studio.editing && performance.now() - this.touched > HANDS) this.go()
     studio.draw()
@@ -73,8 +73,9 @@ export class Theirs {
   // more brings what was done before the person, unless it is there: all of the open drawing.
   more() {
     const { studio, told } = this
-    const { takes, keys, paths } = told
+    const { takes, keys, paths, icons } = told
     const { doc } = studio
+    if (icons) return { title: 'Show', run: () => studio.make('pack', { path: icons }) }
     if (takes.length) return studio.place === 'gallery' && studio.shelf.kind === 'takes' ? null : { title: 'Show', run: () => studio.showTakes(takes) }
     if (keys.length) {
       return {

@@ -13,17 +13,21 @@ import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
 import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
 import { called } from '../doc/names.js'
+import { filesFor, foldersIn, keyOf, notesOf, remember, remembered, TARGETS, wordsFor } from '../doc/pack.js'
+import { placesOf } from '../doc/places.js'
 import { find as findIn } from '../doc/style.js'
 import { layout } from '../doc/tidy.js'
+import { Source } from '../doc/tile.js'
 import { attr } from '../doc/xml.js'
 import { NORMAL } from '../trace/trace.js'
 import { unlike } from '../view/picture.js'
 import { forget, kindOf, pixelsOf, read as readPicture } from '../view/pixels.js'
+import { contentOf } from '../view/tile.js'
 import { tidied } from '../view/tidied.js'
 import { bytes, sizeWords } from '../view/words.js'
 import { arrange, change, shape } from './change.js'
-import { beside, isIcon, many, one, raster } from './look.js'
-import { checkSay, colorsSay, count, foldersSay, headOf, homeOf, lineOf, listed, outline, problemsSay, quoted, takeSay } from './words.js'
+import { beside, inPlaces, isIcon, many, one, raster } from './look.js'
+import { checkSay, colorsSay, count, filesSay, foldersSay, headOf, homeOf, lineOf, listed, outline, planSay, problemsSay, quoted, takeSay, textsSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 12 // elements told of after a change
@@ -42,6 +46,12 @@ const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
+// colorIn is the colour that a field of a tool says.
+function colorIn(name, said) {
+  const key = colorKey(said)
+  if (key && key !== 'currentcolor') return key
+  throw new Error(`${name}: ${said} is no colour. Say one such as #1d4ed8.`)
+}
 
 // near are the icons of the set that an unknown name may have meant: those with all its words, or with one of them.
 function near(all, name) {
@@ -477,6 +487,50 @@ export function toolsOf(desk, { picture, tracing, room }) {
       })
     },
 
+    // app_icons makes the icons of an app of a drawing. What is not said is as it was when they were made last, or as it
+    // seems best.
+    app_icons({ drawing: which, for: asked, folders: to = {}, make = true, look = true, ...how }, call) {
+      return desk.on(call, async (bench) => {
+        const { library } = bench
+        const entry = bench.entry(which)
+        const drawing = await bench.drawing(entry)
+        const last = (await remembered(call)).find(({ path }) => path === entry.path)
+        const said = { ...last?.said, ...planned(how) }
+        const source = new Source(drawing, said.part)
+        if (source.empty) throw new Error(`Nothing is drawn in ${entry.path}.`)
+        if (how.part && !source.parts) throw new Error(`${entry.path} is no mark with a name beside it that could be told apart: leave part out.`)
+        const plan = source.plan(said)
+        const on = asked ?? last?.on ?? ['web', 'install']
+        const paths = [...library.entries, ...library.pictures].map(({ path }) => path)
+        const own = { ...last?.folders, ...Object.fromEntries(Object.entries(to).map(([target, folder]) => [target, bench.folder(folder)])) }
+        const folders = { ...foldersIn(paths), ...own }
+        const files = filesFor(TARGETS.map(({ id }) => id).filter((id) => on.includes(id)), folders, paths, source)
+        const places = placesOf(source, plan, on)
+        const notes = notesOf(source, plan, on.includes('web') ? source.tab(plan).text : null)
+        const lines = [planSay(source, plan), ...notes]
+        const shown = async () => look && (await inPlaces(places))
+        if (!make) return seen([`Nothing is written yet. This is how ${entry.path} would be as the app's icons.`, ...lines, 'The files would be:', ...filesSay(files)], await shown())
+        const contents = []
+        for (const file of files) contents.push({ path: file.path, content: await contentOf(file, source, plan) })
+        const title = `Make the app’s icons of ${entry.name}`
+        await bench.act(title, (at, by) => acts.put(at, contents, { title, by }), { icons: entry.path })
+        await remember(call, { path: entry.path, said, on, folders: own, key: keyOf(source, plan, files) })
+        const over = files.filter(({ path }) => paths.includes(path))
+        const texts = wordsFor(files, folders, { ground: plan.ground, name: bench.project.name })
+        return seen(
+          [
+            `${count(files.length, 'file')} made of ${entry.path}, as one step:`,
+            ...filesSay(files),
+            over.length ? `${count(over.length, 'file')} took the place of what was there: ${listed(over.map(({ path }) => path), 20)}. undo brings that back.` : '',
+            ...lines,
+            texts.length ? 'What names them is still to be written, and the studio writes no such files. Do it yourself where you can, in the files that the project has for it; or tell the user that App icons in SVG Studio can have a run do it.' : '',
+            ...textsSay(texts),
+          ],
+          await shown(),
+        )
+      })
+    },
+
     move({ drawings, folder: said, name }, call) {
       return desk.on(call, async (bench) => {
         const entries = bench.entries({ drawings })
@@ -534,6 +588,23 @@ export function toolsOf(desk, { picture, tracing, room }) {
         return 'The user has a key in the app that opens it there.'
       })
     },
+  }
+
+  // planned is what a call of app_icons says of the plan, as doc/tile.js has it.
+  function planned({ part, ground, ink, space, corners, own_ground: lifts, tab, tab_color: tint, tab_light: adapts, tab_thick: thick }) {
+    const said = {
+      part,
+      ground: ground && colorIn('ground', ground),
+      ink: ink && colorIn('ink', ink),
+      room: space === undefined ? undefined : space / 100,
+      round: corners === undefined ? undefined : corners / 100,
+      lifts,
+      tab,
+      tint: tint === 'none' ? null : tint && colorIn('tab_color', tint),
+      adapts,
+      thick,
+    }
+    return Object.fromEntries(Object.entries(said).filter(([, value]) => value !== undefined))
   }
 
   // likeOf is what drawings are to be like: a folder's set, or one drawing.

@@ -101,6 +101,7 @@
 }
 svg-look {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -1438,6 +1439,12 @@ svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > img:nth-chil
   overflow: hidden;
   box-shadow: 0 0 0 1px var(--fd-rule);
 }
+.thumbs svg-look {
+  position: absolute;
+  inset: 15%;
+  width: auto;
+  height: auto;
+}
 .thumbs > button:hover > .ground {
   box-shadow: 0 0 0 1px var(--fd-rule-2);
 }
@@ -1613,6 +1620,15 @@ dd.path {
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
+.tries-of.thirds {
+  grid-template-columns: repeat(3, 1fr);
+}
+.tries-of.thirds svg-look {
+  position: absolute;
+  inset: 14%;
+  width: auto;
+  height: auto;
+}
 .tries-of > button {
   aspect-ratio: 1;
   padding: 0;
@@ -1733,4 +1749,297 @@ dd.path {
   font: 12px / 1.4 var(--fd-font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- the icons of an app: what they show on is a browser's, a phone's and a desktop's, and has their colours */
+.places {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 26px 24px;
+  align-content: start;
+  min-height: 0;
+  padding: 20px 22px 32px;
+  overflow: auto;
+  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-width: thin;
+}
+/* Each is as wide as it has screens to show, so that all screens of a row are alike. */
+.place-of {
+  flex: var(--n) 1 calc(var(--n) * 172px);
+  min-width: min(100%, 172px);
+}
+.place-of[data-place="tab"] {
+  flex-basis: 100%;
+}
+.place-of h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.place-of h2 .more {
+  margin: -4px -5px;
+  font-weight: 400;
+}
+.place-of figure {
+  margin: 0;
+}
+.place-of :is([data-scheme="light"], [data-scheme="light"] *) {
+  --wall: #dce1ea;
+  --app: #c3cad7;
+  --said: #23262d;
+  --strip: #dfe2e7;
+  --here: #fff;
+}
+.place-of :is([data-scheme="dark"], [data-scheme="dark"] *) {
+  --wall: #23272f;
+  --app: #3a404b;
+  --said: #eceef2;
+  --strip: #1c1d20;
+  --here: #33353a;
+}
+.screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  gap: 12px;
+}
+[data-place="tab"] > .screens {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+/* a browser, with the page open in the first of its tabs */
+.browser {
+  overflow: hidden;
+  border-radius: var(--fd-radius-panel);
+  box-shadow: 0 0 0 1px var(--fd-rule);
+  background: var(--here);
+  color: var(--said);
+  font: 12px / 1.4 system-ui, sans-serif;
+}
+.tabs-of {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  padding: 6px 8px 0;
+  background: var(--strip);
+}
+.tab-of {
+  display: flex;
+  flex: 0 1 96px;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 0 10px;
+}
+.tab-of[data-here] {
+  flex: 0 1 190px;
+  border-radius: 8px 8px 0 0;
+  background: var(--here);
+}
+.tab-of > svg-look {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tab-of > b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-of > fd-icon {
+  opacity: 0.6;
+}
+.tab-of .other {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--app);
+}
+.tab-of .line {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--app);
+}
+.page-of {
+  display: flex;
+  gap: 28px;
+  justify-content: center;
+  padding: 18px 16px 12px;
+}
+.page-of figcaption {
+  margin-top: 6px;
+  text-align: center;
+  opacity: 0.7;
+}
+icon-dots {
+  display: grid;
+  width: 108px;
+  height: 108px;
+  place-items: center;
+}
+icon-dots > canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* a part of a home screen, and of a desktop */
+.screen {
+  min-width: 0;
+}
+.screen > :first-child {
+  display: flex;
+  justify-content: center;
+  border-radius: var(--fd-radius-panel);
+  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.16);
+  overflow: hidden;
+  background: var(--wall);
+  color: var(--said);
+}
+.screen > figcaption {
+  margin-top: 6px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-align: center;
+}
+.apps-of {
+  gap: 20px;
+  padding: 20px 0 14px;
+}
+.apps-of > .other,
+.dock > .other {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  border-radius: var(--cut, 22.5%);
+  background: var(--app);
+}
+.app-of {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  justify-items: center;
+}
+.app-of > b {
+  width: 74px;
+  overflow: hidden;
+  font: 400 11px / 1.3 system-ui, sans-serif;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock {
+  gap: 10px;
+  align-items: center;
+  padding: 16px 0;
+}
+.dock > .other {
+  width: 40px;
+  height: 40px;
+}
+
+/* one icon, as large as the place shows it */
+.icon {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+}
+.icon > .whole,
+.icon i {
+  position: absolute;
+}
+.icon .tile-of {
+  inset: 0;
+}
+.icon .mark {
+  position: absolute;
+  width: auto;
+  height: auto;
+}
+.icon .ring {
+  border: 1.5px dashed #fff;
+  border-radius: 50%;
+  mix-blend-mode: difference;
+}
+.icon > .wash {
+  inset: 0;
+  mix-blend-mode: multiply;
+}
+
+/* what they are for, and the files that makes */
+.fors {
+  display: grid;
+  gap: 12px;
+}
+.fors .fd-caption {
+  margin: 1px 0 0;
+}
+.into {
+  margin: 0 0 6px;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.into > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.made {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  color: var(--fd-ink);
+  font: 12px / 1.4 var(--fd-font-mono);
+  list-style: none;
+}
+.made > li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.made span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.made > .place-in {
+  margin-top: 3px;
+  color: var(--fd-muted);
+}
+.made small {
+  flex: none;
+  color: var(--fd-muted);
+  font: 11px / 1.4 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.made fd-icon {
+  align-self: center;
+  color: var(--fd-muted);
+}
+pre.text + .fd-caption {
+  overflow-wrap: anywhere;
+}
+pre.text {
+  max-height: 180px;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: 11px / 1.5 var(--fd-font-mono);
+  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-width: thin;
 }

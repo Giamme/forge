@@ -1,10 +1,11 @@
 // scene.js: a drawing as live elements, kept in step with its text: what the canvas shows, and what says which element is
 // under the pointer. Scripts, links and what moves by itself are left out of it; it stands in a shadow root, so that its
 // styles reach nothing else.
+import { INK } from '../doc/colors.js'
 import { folderOf } from '../doc/library.js'
 import { kindOf, viewOf } from '../doc/measure.js'
 import { attr, isElement } from '../doc/xml.js'
-import { asked, INK } from './picture.js'
+import { asked } from './picture.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const NAMES = { xlink: 'http://www.w3.org/1999/xlink', xml: 'http://www.w3.org/XML/1998/namespace', xmlns: 'http://www.w3.org/2000/xmlns/' }

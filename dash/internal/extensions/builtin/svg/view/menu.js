@@ -28,6 +28,7 @@ export function drawingsMenu(studio, entries, { rename, ask }) {
     null,
     { title: 'Tidy up', icon: 'wand-sparkles', disabled: readOnly, run: run(studio, () => tidyAll(studio, entries)) },
     { title: 'Mend what is wrong', icon: 'wrench', disabled: readOnly, run: run(studio, () => mend(studio, entries)) },
+    ...(one ? [{ title: 'Make an app’s icons', icon: 'app-window', run: () => studio.make('pack', { path: one.path }) }] : []),
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
     null,
     { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
@@ -121,7 +122,7 @@ export function canvasMenu(studio, { ask, rename }) {
 }
 
 // exportMenu is a drawing as code to copy, and as pictures to save.
-export const exportMenu = (studio, drawing, path, { pack }) => [
+export const exportMenu = (studio, drawing, path) => [
   ...CODES.map((code) => ({
     title: `Copy as ${code.title}`,
     icon: code.id === 'svg' ? 'shapes' : 'code',
@@ -132,5 +133,5 @@ export const exportMenu = (studio, drawing, path, { pack }) => [
   })),
   null,
   ...[1, 2, 4].map((by) => ({ title: `Save as a PNG, ${sizeWords(sizeAt(drawing, by))}`, icon: 'file-image', run: run(studio, () => savePicture(studio, drawing, path, by)) })),
-  { title: 'Save as an app’s icons', icon: 'app-window', run: run(studio, () => pack(drawing, path)) },
+  { title: 'Make an app’s icons', icon: 'app-window', run: () => studio.make('pack', { drawing, path }) },
 ]

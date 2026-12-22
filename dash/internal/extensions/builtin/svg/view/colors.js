@@ -1,6 +1,6 @@
 // colors.js: the colours of a drawing, or of several, each to be changed wherever it stands.
 import { html, live, nothing, repeat } from '../~kit/html.js'
-import { INK } from './picture.js'
+import { INK } from '../doc/colors.js'
 
 export const ownInk = () => INK[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light']
 export const shows = (value) => (/^currentcolor$/i.test(value) ? ownInk() : value)

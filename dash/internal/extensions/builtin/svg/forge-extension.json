@@ -1248,6 +1248,134 @@
         ]
       }
     },
+    "app_icons": {
+      "title": "Make an app's icons",
+      "description": "Turns one drawing into every icon that a web page or an app asks for, and puts them where the project keeps such files, as one step: favicon.ico and .svg, apple-touch-icon, those of an installed web app, Xcode's on light, on dark and tinted, Android's layers. The answer shows them in a browser's tab and on phones, and has the texts that name them. What you leave out is as it was when they were made last, or as it looks best.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "type": "string",
+            "description": "The drawing: a mark, as simple as it goes. By its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "for": {
+            "type": "array",
+            "description": "What they are for: web and install when left out",
+            "items": {
+              "enum": [
+                "web",
+                "install",
+                "iphone",
+                "android"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4
+          },
+          "make": {
+            "type": "boolean",
+            "description": "false writes nothing and shows how they would be"
+          },
+          "part": {
+            "description": "Of a logo with a name beside it: the mark alone (when left out), all of it, or the name",
+            "enum": [
+              "mark",
+              "all",
+              "name"
+            ]
+          },
+          "ground": {
+            "type": "string",
+            "description": "The colour under the drawing. Left out: that of its own tile, or one it shows on",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "own_ground": {
+            "type": "boolean",
+            "description": "false: the drawing's own tile stands in the icon and does not fill it"
+          },
+          "ink": {
+            "type": "string",
+            "description": "The colour that currentColor has on the ground",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "space": {
+            "type": "number",
+            "description": "How much is left free on each side, in percent. Less than 0 cuts the drawing",
+            "minimum": -40,
+            "maximum": 40
+          },
+          "corners": {
+            "type": "number",
+            "description": "How round they are where nobody else cuts them, in percent: 0 is square, 50 a disc",
+            "minimum": 0,
+            "maximum": 50
+          },
+          "tab": {
+            "description": "In a browser's tab: bare, the drawing alone and as large as it goes, or on its ground",
+            "enum": [
+              "bare",
+              "ground"
+            ]
+          },
+          "tab_color": {
+            "type": "string",
+            "description": "The colour of a bare drawing that has one colour, in a tab. none: dark in a light tab and light in a dark one",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "tab_light": {
+            "type": "boolean",
+            "description": "Whether its dark colours turn light in a dark tab"
+          },
+          "tab_thick": {
+            "type": "boolean",
+            "description": "Lines as thick in a tab as 16 pixels need"
+          },
+          "folders": {
+            "type": "object",
+            "description": "Other folders than the project's own for them, for each of what they are for",
+            "additionalProperties": false,
+            "properties": {
+              "web": {
+                "type": "string",
+                "description": "Such as public",
+                "minLength": 0,
+                "maxLength": 300
+              },
+              "install": {
+                "type": "string",
+                "description": "Such as public/icons",
+                "minLength": 0,
+                "maxLength": 300
+              },
+              "iphone": {
+                "type": "string",
+                "description": "An .appiconset",
+                "minLength": 0,
+                "maxLength": 300
+              },
+              "android": {
+                "type": "string",
+                "description": "The app's res",
+                "minLength": 0,
+                "maxLength": 300
+              }
+            }
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves the picture out of the answer"
+          }
+        }
+      },
+      "changes": "document",
+      "timeout": 300
+    },
     "move": {
       "title": "Rename or move drawings",
       "description": "Gives one another name, or puts some into another folder. Code that names the files is not changed: do that yourself, where you can.",
@@ -1460,7 +1588,9 @@
       ],
       "write": [
         "svg",
-        "ico"
+        "ico",
+        "png",
+        "webp"
       ]
     }
   },
