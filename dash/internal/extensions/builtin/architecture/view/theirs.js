@@ -50,24 +50,38 @@ export class Theirs {
   offer(title, where, icon) {
     this.tell({ title, icon, where })
   }
+  // keep has something ready behind a key (hand.js), just so long.
+  keep({ ready, key, icon, run }) {
+    this.tell({ title: ready, icon, key, run })
+  }
   done() {
     this.tell(null)
   }
 
-  // follow goes there, now that the person says so. What an AI says of it is still worth reading then.
+  // follow goes there, now that the person says so. What an AI says of it is still worth reading then. A second press can
+  // come before the key is gone, here and below.
   follow() {
-    const { by, title, where } = this.told
+    const { by, title, where } = this.told ?? {}
+    if (!where) return undefined
     if (by) this.tell({ by, title, where: null }, STAYS)
     else this.done()
     return this.studio.attempt(() => this.go(where))
+  }
+  // hand gives what was ready.
+  hand() {
+    const { run } = this.told ?? {}
+    if (!run) return undefined
+    this.done()
+    return this.studio.attempt(run)
   }
 
   line() {
     const { told } = this
     if (!told) return nothing
+    const key = (title, run) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${run}>${title}</button>`
     return html`<div class="strip" role="status">
       <fd-icon name=${told.icon ?? 'sparkles'} size="14"></fd-icon><span>${told.by ? html`<b>${told.by}</b> ` : nothing}${told.title}</span>
-      ${told.where ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.follow()}>Show it</button>` : nothing}
+      ${told.where ? key('Show it', () => this.follow()) : told.run ? key(told.key, () => this.hand()) : nothing}
       <button type="button" class="fd-tool" aria-label="Close" @click=${() => this.done()}><fd-icon name="x" size="14"></fd-icon></button>
     </div>`
   }

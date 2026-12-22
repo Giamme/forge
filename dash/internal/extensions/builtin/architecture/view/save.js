@@ -10,19 +10,23 @@ import { SvgPen } from './pen.js'
 
 const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'architecture'
 
-// save hands the person what they asked for: png, svg, mermaid, text, changes or flow.
+// save gives the person what they asked for: png, svg, mermaid, text, changes or flow.
 export async function save(studio, what) {
-  const { forge, atlas, map, project } = studio
-  const here = map.here
-  const name = slug(`${project.name} ${here === '' ? 'architecture' : titleOf(atlas, here)}`)
-  if (what === 'mermaid') return studio.copy(mermaidOf(studio, here))
-  if (what === 'text') return forge.ui.save({ name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) })
-  if (what === 'changes') return forge.ui.save({ name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book }) })
-  if (what === 'flow') return forge.ui.save({ name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) })
-  if (what === 'svg') return forge.ui.save({ name: `${name}.svg`, text: svgOf(studio) })
+  if (what === 'mermaid') return studio.copy(mermaidOf(studio, studio.map.here))
+  const file = await fileOf(studio, what)
+  return studio.give({ ready: `${file.name} is ready`, key: 'Save it', icon: 'download', run: () => studio.forge.ui.save(file) })
+}
+
+async function fileOf(studio, what) {
+  const { atlas, map, project } = studio
+  if (what === 'text') return { name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) }
+  if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book }) }
+  if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
+  const name = slug(`${project.name} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
+  if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }
   const picture = document.createElement('canvas')
   shoot(studio, picture, 2)
-  return forge.ui.save({ name: `${name}.png`, data: await (await toBlob(picture)).arrayBuffer() })
+  return { name: `${name}.png`, data: await (await toBlob(picture)).arrayBuffer() }
 }
 
 // framed is what the map shows now without the bare ground around it: where the view stands, and its size.

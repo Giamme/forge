@@ -396,12 +396,26 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
 
   // ---- Taken along, by the header's menu: as SVG with nothing in it that runs, as a picture, and in words.
   await whole()
+  const files = []
+  page.on('download', (file) => files.push(file))
+  // The app gives a file only to the page that has the keyboard, and its own menu has it until it has closed. Where that
+  // takes long, and after a command of the palette, the file waits behind a key over the map.
+  const saveIt = frame.getByRole('button', { name: 'Save it' })
+  const saved = () => until(async () => {
+    if (!files.length && (await saveIt.count())) await saveIt.click({ timeout: 10_000 }).catch(() => {})
+    return files.shift()
+  }, 150)
   const taken = async (title) => {
     await page.getByRole('button', { name: 'Take the map along' }).click()
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), pressOn(page, page.getByRole('menuitem', { name: title, exact: true }))])
+    await pressOn(page, page.getByRole('menuitem', { name: title, exact: true }))
+    const file = await saved()
+    if (!file) throw new Error(`${title}: no file came`)
     return { name: file.suggestedFilename(), data: readFileSync(await file.path()) }
   }
   const [svg, png, text] = [await taken('Save the map as SVG'), await taken('Save the map as a picture'), await taken('Save the architecture as Markdown')]
+  // From the palette as well, opened with the keyboard elsewhere in the app than on the map.
+  await page.getByRole('button', { name: 'Compare two versions' }).focus()
+  await openFromPalette('Save the map as SVG', { waitFor: async () => (await saved()) ?? Promise.reject(new Error('no file came')) })
   const shapes = await page.evaluate((source) => {
     const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
     const all = [...doc.querySelectorAll('*')]
@@ -411,7 +425,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const isPng = png.data.subarray(1, 4).toString() === 'PNG' && png.data.length > 20_000
   if (svg.name !== 'harbour-architecture.svg' || shapes.broken || shapes.runs || !shapes.said.includes('Order desk') || !isPng || !['# Architecture of harbour', '## Layers', 'web never uses Storage: Only the order desk writes orders.', 'Answers the shop and keeps its orders.'].every((words) => inWords.includes(words))) {
     fail(`taken along: ${svg.name} ${JSON.stringify(shapes).slice(0, 400)}, ${png.name} ${png.data.length} bytes, ${text.name}: ${inWords.slice(0, 600)}`)
-  } else step(`the map is saved as SVG with nothing in it that runs, as a picture (${Math.round(png.data.length / 1024)} KB), and in words with its layers and rules`)
+  } else step(`the map is saved as SVG with nothing in it that runs, as a picture (${Math.round(png.data.length / 1024)} KB), and in words with its layers and rules; from the palette too`)
 
   // ---- What is worth mending: a line against the rule is found while it is not committed yet, and a run to mend it is
   // begun with its goal written, unsent.

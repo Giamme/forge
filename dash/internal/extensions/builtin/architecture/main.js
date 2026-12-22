@@ -14,6 +14,7 @@ import { Findings } from './view/findings.js'
 import { Flows } from './view/flows.js'
 import { Forms } from './view/forms.js'
 import { goalOf } from './view/goal.js'
+import { give } from './view/hand.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { MapView } from './view/map.js'
@@ -93,10 +94,11 @@ Object.assign(studio, {
   menu: (under, at) => studio.atlas && forge.menu(at, menuOf(studio, under)),
   ask: (what, anchor, more) => forms.open(what, anchor, more),
   save: (what) => save(studio, what),
-  copy: (text) => studio.attempt(async () => {
+  give: (what) => give(what, (one) => theirs.keep(one)),
+  copy: (text) => studio.attempt(() => studio.give({ ready: 'The text is ready', key: 'Copy it', icon: 'copy', run: async () => {
     await forge.ui.copy({ text })
     studio.note('Copied', 'copy')
-  }),
+  } })),
   help: openHelp,
   seek() {
     studio.tab('parts')

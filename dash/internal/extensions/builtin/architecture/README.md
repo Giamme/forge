@@ -39,6 +39,9 @@ What holds it together:
   diff in git, and somebody else's edit of the file in between is kept.
 - **The app gives an extension four reads at a time and 1 MB an answer.** `git.js` waits in line and asks in parts:
   no other file may call `forge.act`.
+- **What copies or saves goes through `view/hand.js`.** The app does either only for the page the last press went to. A
+  choice in one of its own menus or its palette can be here before the keyboard is, or without it: then the file waits
+  behind a key over the map.
 
 **From elsewhere.** The page takes what a slot of the app knows of a run, a task or a finding, and what another
 extension sends with `ui.open {extension: 'architecture', panel: 'map', context}`. `view/wish.js` takes it as a

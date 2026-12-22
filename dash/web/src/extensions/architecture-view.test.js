@@ -11,6 +11,7 @@ import { findingsOf } from '../../../internal/extensions/builtin/architecture/ma
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { goalOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
+import { give } from '../../../internal/extensions/builtin/architecture/view/hand.js'
 import { meet, pullOf, toNewPull, toPull } from '../../../internal/extensions/builtin/architecture/view/meet.js'
 import { iconOfChange } from '../../../internal/extensions/builtin/architecture/view/icons.js'
 import { inkOf } from '../../../internal/extensions/builtin/architecture/view/ink.js'
@@ -328,6 +329,40 @@ describe('the search', () => {
   })
 })
 
+describe('what is copied and saved', () => {
+  let here // whether the page has the keyboard, at each look
+  let keep
+  const what = (run) => ({ ready: 'shop.svg is ready', key: 'Save it', icon: 'download', run: vi.fn(run) })
+  beforeEach(() => {
+    here = [true]
+    keep = vi.fn()
+    const has = vi.spyOn(document, 'hasFocus').mockImplementation(() => (here.length > 1 ? here.shift() : here[0]))
+    return () => has.mockRestore()
+  })
+  it('comes at once, or when the menu it was asked in has closed', async () => {
+    const file = what(async () => 'saved')
+    expect(await give(file, keep)).toBe('saved')
+    here = [false, false, true]
+    expect(await give(file, keep)).toBe('saved')
+    expect(keep).not.toHaveBeenCalled()
+  })
+  it('waits behind a key where the keyboard does not come, and the app is not even asked', async () => {
+    here = [false]
+    const file = what(async () => {})
+    await give(file, keep, 50)
+    expect(file.run).not.toHaveBeenCalled()
+    expect(keep).toHaveBeenCalledWith(file)
+  })
+  it('waits behind it too when the app says no, for a press long ago; what else goes wrong is said', async () => {
+    const no = (kind) => async () => Promise.reject(Object.assign(new Error('No'), { kind }))
+    const late = what(no('permission'))
+    await give(late, keep)
+    expect(keep).toHaveBeenCalledWith(late)
+    await expect(give(what(no('too_large')), keep)).rejects.toThrow('No')
+    expect(keep).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('keys', () => {
   const key = (name, more = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more })
   it('are written one way, and each belongs to one thing', () => {
@@ -437,10 +472,24 @@ describe('what an AI does on the open map', () => {
     expect(line().querySelector('.fd-key')).toBeNull()
     expect(line().textContent).toContain('described web')
   })
+  it('keeps a file ready behind a key, however long, and gives it once', () => {
+    const run = vi.fn()
+    theirs.keep({ ready: 'shop.svg is ready', key: 'Save it', icon: 'download', run })
+    vi.advanceTimersByTime(60_000)
+    expect([line().querySelector('span').textContent, line().querySelector('.fd-key').textContent]).toEqual(['shop.svg is ready', 'Save it'])
+    const key = line().querySelector('.fd-key')
+    key.click()
+    key.click()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(line().textContent.trim()).toBe('')
+  })
   it('leaves what waits for the person there, until it is taken up or closed', () => {
     theirs.offer('Ship it goes against the architecture', { run: 'k1' }, 'rocket')
     vi.advanceTimersByTime(60_000)
-    line().querySelector('.fd-key').click()
+    const key = line().querySelector('.fd-key')
+    key.click()
+    key.click()
+    expect(theirs.go).toHaveBeenCalledTimes(1)
     expect(theirs.go).toHaveBeenCalledWith({ run: 'k1' })
     expect(theirs.told).toBeNull()
     theirs.offer('Ship it goes against the architecture', { run: 'k1' }, 'rocket')
