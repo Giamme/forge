@@ -1,0 +1,103 @@
+// save.js: the map taken along: as a picture, as SVG, as Mermaid for a README, and the whole architecture in words.
+import { aboutOf, titleOf } from '../map/names.js'
+import { layerOf, ruleWords } from '../map/rules.js'
+import { wordsOf } from '../map/compare.js'
+import { markdownOf } from './changes.js'
+import { flowText } from './flows.js'
+import { Painter } from './paint.js'
+import { SvgPen } from './pen.js'
+
+const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'architecture'
+
+// save hands the person what they asked for: png, svg, mermaid, text, changes or flow.
+export async function save(studio, what) {
+  const { forge, atlas, map, project } = studio
+  const here = map.here
+  const name = slug(`${project.name} ${here === '' ? 'architecture' : titleOf(atlas, here)}`)
+  if (what === 'mermaid') return studio.copy(mermaidOf(studio, here))
+  if (what === 'text') return forge.ui.save({ name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) })
+  if (what === 'changes') return forge.ui.save({ name: `${slug(studio.compare.title)}.md`, text: markdownOf(studio) })
+  if (what === 'flow') return forge.ui.save({ name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) })
+  if (what === 'svg') return forge.ui.save({ name: `${name}.svg`, text: svgOf(studio) })
+  const picture = document.createElement('canvas')
+  shoot(studio, picture, 2)
+  const blob = await new Promise((resolve) => picture.toBlob(resolve, 'image/png'))
+  return forge.ui.save({ name: `${name}.png`, data: await blob.arrayBuffer() })
+}
+
+// shoot paints what the map shows now on a canvas, on the theme's ground.
+export function shoot(studio, canvas, scale = 2, size = studio.map.size) {
+  const { map, scene } = studio
+  const painter = new Painter(canvas)
+  const { ctx } = painter
+  painter.draw({ scene, at: map.stage.at, size, scale, colours: map.colours, look: { ...studio.look(), hover: null } })
+  ctx.globalCompositeOperation = 'destination-over'
+  ctx.fillStyle = map.colours.desk
+  ctx.fillRect(0, 0, size.width, size.height)
+  return canvas
+}
+
+// svgOf draws the same with a pen that writes shapes in place of pixels.
+export function svgOf(studio) {
+  const { map, scene } = studio
+  const { size, colours } = map
+  const pen = new SvgPen(size, colours)
+  const painter = Object.assign(Object.create(Painter.prototype), { canvas: { width: 0, height: 0 }, ctx: pen })
+  painter.draw({ scene, at: map.stage.at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
+  return pen.text()
+}
+
+// mermaidOf writes the parts of a folder and the roads between them as a Mermaid chart, for a README.
+export function mermaidOf(studio, folder = '') {
+  const { atlas } = studio
+  const { parts } = atlas.get(folder)
+  const ids = new Map(parts.map((id, i) => [id, `p${i + 1}`]))
+  const words = (text) => `"${text.replaceAll('"', '#quot;')}"`
+  const box = (id) => {
+    const name = words(titleOf(atlas, id))
+    const part = atlas.get(id)
+    return `${ids.get(id)}${part.kind === 'system' ? `[(${name})]` : part.kind === 'file' ? `[${name}]` : `(${name})`}`
+  }
+  const lines = ['flowchart TD']
+  const layers = folder === '' ? (studio.book.layers ?? []) : []
+  const left = new Set(parts)
+  for (const [i, layer] of layers.entries()) {
+    const own = parts.filter((id) => !atlas.get(id).outside && layerOf(atlas, id)?.id === layer.id)
+    if (!own.length) continue
+    lines.push(`  subgraph l${i + 1}[${words(layer.title)}]`, ...own.map((id) => `    ${box(id)}`), '  end')
+    own.forEach((id) => left.delete(id))
+  }
+  const { roads } = atlas.inside(folder)
+  const joined = new Set(roads.flatMap((road) => [road.from, road.to]))
+  // Files nothing joins would make a long row of boxes.
+  for (const id of left) if (joined.has(id) || atlas.get(id).kind !== 'file') lines.push(`  ${box(id)}`)
+  for (const road of roads) lines.push(`  ${ids.get(road.from)} ${road.kind === 'call' || road.kind === 'said' || road.soft ? '-.->' : '-->'} ${ids.get(road.to)}`)
+  return `\`\`\`mermaid\n${lines.join('\n')}\n\`\`\`\n`
+}
+
+// architectureOf writes the project's architecture as a document: what is on the map, in words.
+export function architectureOf(studio) {
+  const { atlas, book, project } = studio
+  const { root } = atlas
+  const out = [`# Architecture of ${project.name}`, '']
+  const { text } = aboutOf(atlas, '')
+  if (text) out.push(text, '')
+  out.push(`${root.files.toLocaleString('en')} files, ${root.lines.toLocaleString('en')} lines. ${studio.state?.commit ? `Read at commit \`${studio.state.commit.slice(0, 10)}\`${studio.state.now ? ', with what was not committed yet' : ''}.` : ''}`, '', mermaidOf(studio, ''), '## Parts', '')
+  const row = (id, depth) => {
+    const part = atlas.get(id)
+    if (part.outside || part.kind === 'file') return
+    const about = aboutOf(atlas, id).text
+    const uses = atlas.neighbours(id, 'from').filter((one) => !one.soft).slice(0, 6).map((one) => titleOf(atlas, one.part))
+    out.push(`${'  '.repeat(depth)}- **${titleOf(atlas, id)}** (\`${part.path}\`)${about ? `: ${about}` : ''}${uses.length ? ` Uses ${uses.join(', ')}.` : ''}`)
+    if (depth < 1) part.parts.forEach((child) => row(child, depth + 1))
+  }
+  root.parts.forEach((id) => row(id, 0))
+  if (book.layers.length) out.push('', '## Layers', '', 'Each may use those under it.', '', ...book.layers.map((layer, i) => `${i + 1}. **${layer.title}**${layer.about ? `: ${layer.about}` : ''}`))
+  if (book.rules.length) out.push('', '## Rules', '', ...book.rules.map((rule) => `- ${wordsOf(atlas, ruleWords(atlas, rule))}${rule.why ? `: ${rule.why}` : ''}`))
+  const systems = atlas.outside().filter((one) => one.sort !== 'package')
+  if (systems.length) out.push('', '## Talks to', '', ...systems.map((one) => `- ${one.title}, from ${[...new Set(one.at.map(({ path }) => `\`${path}\``))].slice(0, 3).join(', ')}`))
+  if (book.flows.length) out.push('', '## Flows', '', ...book.flows.map((flow) => flowText(studio, flow).replace(/^## /, '### ')))
+  const grave = studio.compare ? [] : studio.findings.filter((one) => one.level !== 'low')
+  if (grave.length) out.push('', '## Worth a look', '', ...grave.slice(0, 30).map((one) => `- ${wordsOf(atlas, one.say)}`))
+  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`
+}

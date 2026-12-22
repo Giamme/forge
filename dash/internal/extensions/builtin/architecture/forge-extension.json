@@ -1,0 +1,157 @@
+{
+  "forge_dash_extension": 1,
+  "id": "architecture",
+  "name": "Architecture",
+  "about": "The project's architecture as a map you can zoom, read from its code at any commit, and every change told as what it does to that architecture, not only to the lines.",
+  "version": "0.1.0",
+  "app": {
+    "icon": "waypoints",
+    "open": "map",
+    "detail": ["architect"],
+    "detail_open": true
+  },
+  "panels": [
+    {
+      "id": "map",
+      "title": "Architecture",
+      "summary": "The project's parts and what uses what, on a map; what a branch or a run changes of it; what is worth mending.",
+      "page": "index.html",
+      "icon": "waypoints",
+      "role": "main"
+    }
+  ],
+  "permissions": {
+    "runs": "read",
+    "programs": ["git"],
+    "folders": ["docs/architecture"]
+  },
+  "actions": {
+    "commit": {
+      "title": "Find the commit of a branch or tag",
+      "run": ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "{ref}^0"],
+      "fields": { "ref": { "title": "Branch, tag or commit", "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,250}$" } },
+      "cwd": "project"
+    },
+    "refs": {
+      "title": "List the branches and tags",
+      "run": ["git", "for-each-ref", "--sort=-committerdate", "--count=400", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(creatordate:unix)%00%(contents:subject)", "refs/heads", "refs/remotes", "refs/tags"],
+      "cwd": "project"
+    },
+    "tree": {
+      "title": "List the files of a commit",
+      "run": ["git", "ls-tree", "-r", "-l", "-z", "--full-tree", "{commit}", "--", "{path}"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "path": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "level": {
+      "title": "List one folder of a commit",
+      "run": ["git", "ls-tree", "-l", "-z", "--full-tree", "{commit}", "--", "{path}"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "path": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "blobs": {
+      "title": "Read files as a commit holds them",
+      "run": ["git", "cat-file", "--batch"],
+      "stdin": "ids",
+      "fields": { "ids": { "title": "Which contents", "pattern": "^[0-9a-z\\n-]+$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "base": {
+      "title": "Find where two branches part",
+      "run": ["git", "merge-base", "{one}", "{two}"],
+      "fields": {
+        "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "two": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" }
+      },
+      "cwd": "project"
+    },
+    "status": {
+      "title": "List what is not committed yet",
+      "run": ["git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"],
+      "cwd": "project",
+      "timeout": 60
+    },
+    "now": {
+      "title": "Read files as they stand now",
+      "run": [
+        "git", "grep", "--untracked", "-I", "-n", "-z", "--heading", "--no-color", "-e", "", "--",
+        ":(literal){p1}", ":(literal){p2}", ":(literal){p3}", ":(literal){p4}", ":(literal){p5}", ":(literal){p6}",
+        ":(literal){p7}", ":(literal){p8}", ":(literal){p9}", ":(literal){p10}", ":(literal){p11}", ":(literal){p12}"
+      ],
+      "fields": {
+        "p1": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p2": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p3": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p4": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p5": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p6": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p7": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p8": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p9": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p10": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p11": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p12": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+      },
+      "cwd": "project"
+    },
+    "history": {
+      "title": "Read what each commit changed",
+      "run": ["git", "log", "--first-parent", "-m", "--raw", "--abbrev=40", "--no-renames", "--format=%x01%H%x00%P%x00%ct%x00%an%x00%s", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" },
+        "skip": { "title": "After how many", "pattern": "^[0-9]{1,6}$" }
+      },
+      "cwd": "project"
+    },
+    "together": {
+      "title": "Read which files change together",
+      "run": ["git", "log", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "changed": {
+      "title": "List the files two commits differ in",
+      "run": ["git", "diff-tree", "-r", "-z", "--raw", "--abbrev=40", "-M", "{one}", "{two}", "--"],
+      "fields": {
+        "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "two": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" }
+      },
+      "cwd": "project"
+    },
+    "diff": {
+      "title": "Show the change of a file",
+      "run": ["git", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M", "{one}", "{two}", "--", ":(literal){path}", ":(literal){old}"],
+      "fields": {
+        "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "two": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "path": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "old": { "title": "Where it was", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+      },
+      "cwd": "project"
+    },
+    "diff-now": {
+      "title": "Show the change of a file that is not committed yet",
+      "run": ["git", "--no-optional-locks", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M", "{one}", "--", ":(literal){path}", ":(literal){old}"],
+      "fields": {
+        "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "path": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "old": { "title": "Where it was", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+      },
+      "cwd": "project"
+    }
+  }
+}

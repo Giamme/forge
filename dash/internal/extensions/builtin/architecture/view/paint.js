@@ -1,0 +1,571 @@
+// paint.js: draws the scene as one sees it from where the view stands. A folder far away is a card with its name; as
+// it comes nearer what is in it shows through, then takes its place, and its name goes to the edge. Everything is
+// drawn in the pixels of the screen, so lines and words stay sharp at any zoom.
+import { iconOf, SYSTEM_ICONS } from '../map/sorts.js'
+import { aboutOf, titleOf } from '../map/names.js'
+import { cut, font, glyph, lines, widthOf } from './glyphs.js'
+import { mix } from './colours.js'
+
+const smooth = (from, to, value) => {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+export const count = (n) => (n < 1000 ? String(n) : n < 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`)
+export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`
+
+// opened says how much of a folder shows, by its size on the screen: 0 a card with a name, 1 its inside.
+export const opened = (width, height) => Math.min(smooth(230, 350, width), smooth(130, 200, height))
+const peeps = (width) => smooth(96, 230, width) * 0.42
+
+export class Painter {
+  constructor(canvas) {
+    this.canvas = canvas
+    this.ctx = canvas.getContext('2d')
+  }
+
+  // draw paints one picture. look says how it is looked at:
+  //   {hover, picked, lit, mode, show, only, lens, marks, bad, road, flow, morph}
+  draw({ scene, at, size, scale, colours, look }) {
+    const { ctx, canvas } = this
+    const [w, h] = [Math.round(size.width * scale), Math.round(size.height * scale)]
+    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    ctx.clearRect(0, 0, size.width, size.height)
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, zoom: at.zoom, top: [] })
+    if (!scene.atlas.root.parts.length) return
+    this.inside('', at.x, at.y, at.zoom, 1, null, '')
+    for (const late of this.top) late()
+    if (look.flow) this.flow(look.flow, at)
+  }
+
+  seen(x, y, width, height, room = 0) {
+    return x < this.size.width + room && y < this.size.height + room && x + width > -room && y + height > -room
+  }
+
+  // ---- a folder's inside: its roads, then its parts
+
+  // state is how the folder itself is shown: 'dim' or 'full' holds for all that is in it, '' leaves it to each part.
+  inside(id, x, y, unit, alpha, frame, state) {
+    const { scene, look, ctx } = this
+    const map = scene.inside(id)
+    const old = look.morph && look.morph.from.atlas.get(id)?.kind === 'folder' ? look.morph : null
+    const t = old ? old.t : 1
+    if (scene.layers && id === '') this.bands(map, x, y, unit)
+    if (alpha > 0.04 && unit > 0.02) {
+      ctx.save()
+      ctx.globalAlpha = alpha * (old ? smooth(0.35, 1, t) : 1)
+      if (frame) {
+        ctx.beginPath()
+        ctx.roundRect(frame.x, frame.y, frame.width, frame.height, frame.round)
+        ctx.clip()
+        this.streets(id, map, x, y, unit, frame, state)
+      }
+      this.roads(id, map, x, y, unit, state)
+      ctx.restore()
+    }
+    const from = old ? old.from.inside(id) : null
+    for (const child of this.atlas.get(id).parts) {
+      let box = map.boxes.get(child)
+      let shown = alpha
+      if (old && t < 1) {
+        const was = from.boxes.get(child)
+        if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
+        else shown *= t
+      }
+      this.card(child, box, { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }, unit, shown, state)
+    }
+  }
+
+  bands(map, x, y, unit) {
+    const { ctx, colours, atlas, size } = this
+    const all = new Map()
+    for (const row of map.rows) {
+      if (row.band === null || row.band === undefined) continue
+      const one = all.get(row.band) ?? all.set(row.band, { top: Infinity, bottom: -Infinity }).get(row.band)
+      one.top = Math.min(one.top, row.y)
+      one.bottom = Math.max(one.bottom, row.y + row.height)
+    }
+    const { layers } = atlas.book
+    let n = 0
+    for (const [band, { top, bottom }] of [...all].sort((a, b) => a[0] - b[0])) {
+      const layer = layers[band]
+      const [from, to] = [y + (top - 24) * unit, y + (bottom + 24) * unit]
+      ctx.fillStyle = mix(colours.module, colours.desk, n++ % 2 ? 0.16 : 0.32)
+      ctx.fillRect(0, from, size.width, to - from)
+      if (!layer) continue
+      this.top.push(() => {
+        ctx.font = font(colours, 12, { weight: 600 })
+        const words = cut(ctx, layer.title, 160)
+        const width = widthOf(ctx, words)
+        const at = Math.max(from + 6, Math.min(to - 24, 52))
+        if (to - from < 26 || at + 20 > to + 10) return
+        ctx.fillStyle = mix(colours.desk, colours.module, 0.4)
+        ctx.globalAlpha = 0.86
+        ctx.beginPath()
+        ctx.roundRect(8, at, width + 16, 20, 5)
+        ctx.fill()
+        ctx.globalAlpha = 1
+        ctx.fillStyle = colours.ink2
+        ctx.textBaseline = 'middle'
+        ctx.textAlign = 'left'
+        ctx.fillText(words, 16, at + 10.5)
+      })
+    }
+  }
+
+  // ---- roads
+
+  // way says whether a road carries what is being looked at: 'uses' or 'used'; null when it is to step back for that,
+  // and undefined when nothing asks for it.
+  way(road, state) {
+    const { lit } = this.look
+    if (!lit) return undefined
+    if (!lit.kept.has(road)) lit.kept.set(road, road.links.some((link) => lit.uses.has(link)) ? 'uses' : road.links.some((link) => lit.used.has(link)) ? 'used' : null)
+    return lit.kept.get(road) ?? (state || !lit.dims ? undefined : null)
+  }
+
+  // paintOf is how a road looks: its colour, how strong, and what kind of line; null when it is not to be seen.
+  paintOf(road, line, state) {
+    const { colours, look } = this
+    const way = this.way(road, state)
+    const soft = road.soft
+    const dash = road.kind === 'call' ? [7, 4] : road.kind === 'said' ? [2, 4] : []
+    if (look.mode === 'changes') {
+      if ((road.was === 'new' && look.show === 'before') || (road.was === 'gone' && look.show === 'after')) return null
+      const news = road.was === 'new' ? colours.newLine : road.was === 'gone' ? colours.goneLine : null
+      if (!news && look.only) return null
+      const colour = news ?? (way ? colours[way] : colours.road)
+      const alpha = way === null ? 0.16 : news ? 1 : way ? 0.9 : 0.3
+      return { colour, alpha, dash: road.was === 'gone' ? [5, 4] : dash, wide: news ? 1.5 : 1, over: !!news || !!way }
+    }
+    if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
+    const mark = look.mode === 'health' && look.bad?.has(road.id)
+    if (mark) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
+    // One that leads back up is part of a circle, or against the order of things.
+    const back = line?.up && !soft
+    return { colour: back ? mix(colours.amber, colours.road, 0.75) : colours.road, alpha: way === null ? 0.14 : soft ? 0.5 : 0.85, dash, wide: soft ? 0.7 : 1, over: false }
+  }
+
+  roads(id, map, x, y, unit, state) {
+    const all = []
+    for (const [name, line] of map.roads) {
+      const road = map.own.get(name)
+      const paint = this.paintOf(road, line, state)
+      if (paint) all.push([line, road, paint])
+    }
+    // What is looked at lies over the rest.
+    all.sort((a, b) => a[2].over - b[2].over)
+    const small = Math.min(1.25, Math.max(0.4, unit * 1.05))
+    for (const [line, road, paint] of all) {
+      const wide = (0.9 + Math.min(3.4, Math.log2(road.weight + 1) * 0.55)) * small * paint.wide
+      this.line(line, x, y, unit, wide, paint, unit > 0.22)
+    }
+    if (this.look.road && this.look.road.over === id) {
+      const line = map.roads.get(this.look.road.id)
+      const road = map.own.get(this.look.road.id)
+      if (line && road) {
+        const news = this.look.mode === 'changes' ? { new: this.colours.newLine, gone: this.colours.goneLine }[road.was] : null
+        this.line(line, x, y, unit, (1.8 + Math.min(3.4, Math.log2(road.weight + 1) * 0.6)) * small, { ...this.paintOf(road, line, 'full'), colour: news ?? this.colours.uses, alpha: 1 }, true)
+      }
+    }
+  }
+
+  line({ points, side, under }, x, y, unit, wide, { colour, alpha, dash }, head) {
+    const { ctx } = this
+    const at = points.map(([a, b]) => [x + a * unit, y + b * unit])
+    const xs = at.map((p) => p[0])
+    const ys = at.map((p) => p[1])
+    const [left, top] = [Math.min(...xs), Math.min(...ys)]
+    if (!this.seen(left, top, Math.max(...xs) - left, Math.max(...ys) - top, 20)) return
+    ctx.save()
+    ctx.globalAlpha *= alpha
+    ctx.strokeStyle = ctx.fillStyle = colour
+    ctx.lineWidth = wide
+    ctx.lineJoin = 'round'
+    if (dash?.length) ctx.setLineDash(dash.map((one) => one * Math.max(0.6, Math.min(1.2, unit * 1.2))))
+    trace(ctx, at, side || under, Math.min(14, 12 * unit))
+    ctx.stroke()
+    ctx.setLineDash([])
+    if (head) {
+      const size = Math.min(9, Math.max(4, wide * 1.5 + 3.4 * Math.min(1.2, unit + 0.2)))
+      const [a, b] = [at[at.length - 2], at[at.length - 1]]
+      // A curve comes in straight from above or below.
+      const angle = side ? Math.atan2(b[1] - a[1], b[0] - a[0]) : b[1] >= a[1] ? Math.PI / 2 : -Math.PI / 2
+      ctx.translate(b[0], b[1])
+      ctx.rotate(angle)
+      ctx.beginPath()
+      ctx.moveTo(0.5, 0)
+      ctx.lineTo(-size, size * 0.56)
+      ctx.lineTo(-size * 0.76, 0)
+      ctx.lineTo(-size, -size * 0.56)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  // streets lead from a part of an open folder to the folder's edge, where the road goes on.
+  streets(id, map, x, y, unit, frame, state) {
+    const { atlas, look, colours, ctx } = this
+    const { streets } = atlas.inside(id)
+    if (!streets.length || unit < 0.12) return
+    const quiet = streets.length > 60 ? 0.35 : 1
+    const drawn = new Set()
+    for (const street of streets) {
+      const way = this.way(street, state)
+      const news = look.mode === 'changes' && (street.was === 'new' || street.was === 'gone') ? street.was : null
+      if (news && ((news === 'new' && look.show === 'before') || (news === 'gone' && look.show === 'after'))) continue
+      if (!way && !news && (way === null || look.only)) continue
+      const box = map.boxes.get(street.part)
+      const door = this.scene.door(id, this.doorRoad(id, street), street.way)
+      const out = street.way === 'out'
+      const from = [x + (box.x + box.width / 2) * unit, y + (out ? box.y + box.height : box.y) * unit]
+      const to = [frame.x + door.x * frame.width, frame.y + door.y * frame.height]
+      const key = `${street.part}${street.way}${Math.round(to[0] / 4)}`
+      if (!way && !news && drawn.has(key)) continue
+      drawn.add(key)
+      ctx.save()
+      ctx.globalAlpha *= way ? 0.95 : news ? 0.9 : 0.5 * quiet
+      ctx.strokeStyle = news ? (news === 'new' ? colours.newLine : colours.goneLine) : way ? colours[way] : colours.street
+      ctx.lineWidth = way || news ? 1.6 : 1
+      if (news === 'gone') ctx.setLineDash([5, 4])
+      ctx.beginPath()
+      ctx.moveTo(...from)
+      const bend = Math.max(12, Math.abs(to[1] - from[1]) * 0.5)
+      const down = out ? 1 : -1
+      const over = door.y > 0.02 && door.y < 0.98
+      ctx.bezierCurveTo(from[0], from[1] + bend * down, to[0], over ? to[1] : to[1] - bend * down, to[0], to[1])
+      ctx.stroke()
+      ctx.restore()
+    }
+  }
+  // doorRoad is the road or street a street goes on as, in the folder over this one.
+  doorRoad(id, street) {
+    const over = this.atlas.get(id).over
+    return over !== null && this.scene.inside(over).own.has(street.road) ? street.road : ''
+  }
+
+  // ---- cards
+
+  card(id, box, at, unit, alpha, state) {
+    if (alpha < 0.03 || at.width < 2.5 || !this.seen(at.x, at.y, at.width, at.height, 6)) return
+    const { ctx, colours, look, atlas } = this
+    const part = atlas.get(id)
+    const { lit } = look
+    const changes = look.mode === 'changes'
+    const was = changes ? part.was : ''
+    if (changes && ((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after'))) return
+    let strength = alpha
+    let next = state
+    if (!state) {
+      const bright = lit?.parts.has(id)
+      if (changes && !was && !bright) [strength, next] = [alpha * (look.only ? 0.26 : lit?.dims ? 0.32 : 0.55), 'dim']
+      else if (lit?.dims && !bright) [strength, next] = [alpha * 0.32, 'dim']
+      else if (lit?.whole.has(id) && !changes) next = 'full'
+    }
+    const folder = part.kind === 'folder'
+    const open = folder ? opened(at.width, at.height) : 0
+    const round = Math.min(12, Math.max(2, (folder ? 10 : 7) * Math.min(1.2, unit * 1.1), at.width > 600 ? 12 : 0))
+    const [tint, share] = look.lens?.tint(id) ?? []
+    const base = was === 'new' ? mix(colours.add, colours.module, 0.75) : was === 'gone' ? mix(colours.del, colours.module, 0.75) : tint ? mix(tint, colours.module, share) : colours.module
+    const ground = was === 'new' ? mix(colours.add, colours.ground, 0.5) : was === 'gone' ? mix(colours.del, colours.ground, 0.5) : colours.ground
+    ctx.save()
+    ctx.globalAlpha = strength
+    ctx.beginPath()
+    if (part.kind === 'system') ctx.roundRect(at.x, at.y, at.width, at.height, Math.min(at.height / 2, 14))
+    else ctx.roundRect(at.x, at.y, at.width, at.height, round)
+    ctx.fillStyle = part.outside && !folder ? mix(base, colours.desk, 0.5) : open ? mix(ground, base, open) : base
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : tint ? mix(tint, colours.rule2, Math.min(0.7, share * 2)) : colours.rule2
+    if (was === 'gone' || (part.outside && !folder)) ctx.setLineDash([4, 3])
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.restore()
+
+    if (folder && part.parts.length) {
+      const inner = Math.max(peeps(at.width), open)
+      if (inner > 0.03 && at.height > 40) {
+        const hold = this.scene.hold(id, box)
+        this.inside(id, at.x + hold.x * unit, at.y + hold.y * unit, unit * hold.scale, strength * inner, { ...at, round }, next)
+      }
+    }
+    ctx.save()
+    ctx.globalAlpha = strength
+    if (folder) this.folderName(id, part, at, open, base)
+    else if (part.kind === 'file') this.fileName(id, part, at, was)
+    else this.systemName(part, at)
+    this.mark(id, part, at, was, open)
+    ctx.restore()
+
+    const picked = look.picked?.includes(id)
+    if (picked || look.hover === id) {
+      this.top.push(() => {
+        ctx.beginPath()
+        ctx.roundRect(at.x - 1, at.y - 1, at.width + 2, at.height + 2, round + 1)
+        ctx.lineWidth = picked ? 2 : 1.25
+        ctx.strokeStyle = picked ? colours.uses : colours.muted
+        ctx.stroke()
+      })
+    }
+  }
+
+  folderName(id, part, at, open, base) {
+    const { ctx, colours, atlas } = this
+    if (at.width < 40 || at.height < 20) return
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'left'
+    const title = titleOf(atlas, id)
+    const { text } = aboutOf(atlas, id)
+    if (open < 1) {
+      ctx.save()
+      ctx.globalAlpha *= 1 - open
+      if (at.width > 96) {
+        const shade = ctx.createLinearGradient(0, at.y, 0, at.y + at.height)
+        shade.addColorStop(0, base)
+        shade.addColorStop(0.5, `${base}e6`)
+        shade.addColorStop(1, `${base}66`)
+        ctx.fillStyle = shade
+        ctx.fillRect(at.x + 1, at.y + 1, at.width - 2, at.height - 2)
+      }
+      const pad = Math.min(14, at.width * 0.07)
+      const size = Math.min(14, Math.max(9.5, at.width * 0.068))
+      const pic = at.width > 100 ? size + 3 : 0
+      if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + pad, pic, colours.muted)
+      ctx.font = font(colours, size, { weight: 600 })
+      ctx.fillStyle = colours.strong
+      const left = at.x + pad + (pic ? pic + 7 : 0)
+      const line = at.y + pad + size * 0.98 + (pic ? 0.5 : 0)
+      ctx.fillText(cut(ctx, title, at.x + at.width - pad - left), left, line)
+      let y = line + 19
+      const foot = at.height > 74 && at.width > 120
+      if (text && at.width > 164 && at.height > 104) {
+        ctx.font = font(colours, 12)
+        ctx.fillStyle = colours.ink2
+        const room = Math.floor((at.y + at.height - (foot ? 30 : 10) - y + 12) / 16)
+        for (const words of lines(ctx, text, at.width - pad * 2, Math.min(3, room))) {
+          ctx.fillText(words, at.x + pad, y)
+          y += 16
+        }
+      }
+      if (foot) {
+        ctx.font = font(colours, 11)
+        ctx.fillStyle = colours.muted
+        ctx.fillText(cut(ctx, factsOf(part, this.look.mode), at.width - pad * 2), at.x + pad, at.y + at.height - pad)
+      }
+      ctx.restore()
+    }
+    if (open > 0) {
+      ctx.save()
+      ctx.globalAlpha *= open
+      const free = at.height * 0.17
+      const size = Math.min(17, Math.max(12.5, free * 0.24))
+      const [x, y] = [at.x + 13, at.y + Math.min(free * 0.5, 14) + size * 0.7]
+      // Of a folder that fills the view the name stays in sight.
+      const facts = factsOf(part, this.look.mode)
+      ctx.font = font(colours, 11)
+      const right = at.width > 330 ? widthOf(ctx, facts) + 14 : 0
+      glyph(ctx, iconOf(atlas, id), x, y - size * 0.92, size + 1, colours.muted)
+      ctx.font = font(colours, size, { weight: 600 })
+      ctx.fillStyle = colours.strong
+      const left = x + size + 8
+      const words = cut(ctx, title, at.width - (left - at.x) - 12 - right)
+      ctx.fillText(words, left, y)
+      if (right) {
+        ctx.font = font(colours, 11)
+        ctx.fillStyle = colours.muted
+        ctx.textAlign = 'right'
+        ctx.fillText(facts, at.x + at.width - 13, y)
+        ctx.textAlign = 'left'
+      }
+      if (text && free > 52) {
+        ctx.font = font(colours, 12.5)
+        ctx.fillStyle = colours.ink2
+        ctx.fillText(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21)
+      }
+      ctx.restore()
+    }
+  }
+
+  fileName(id, part, at, was) {
+    const { ctx, colours, atlas } = this
+    if (at.width < 34 || at.height < 11) return
+    const tall = at.height > 96 && at.width > 150
+    const size = tall ? Math.min(15, at.height * 0.12) : Math.min(13, Math.max(8.5, at.height * 0.26))
+    const pad = Math.min(12, at.width * 0.07)
+    ctx.textBaseline = tall ? 'alphabetic' : 'middle'
+    const middle = tall ? at.y + pad + size : at.y + at.height / 2 + 0.5
+    ctx.font = font(colours, size, { weight: 500 })
+    ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
+    const facts = at.width > 118 ? count(part.lines) : ''
+    ctx.textAlign = 'left'
+    let room = at.width - pad * 2
+    if (facts) {
+      ctx.save()
+      ctx.font = font(colours, Math.min(11, size))
+      ctx.fillStyle = colours.muted
+      ctx.textAlign = 'right'
+      room -= widthOf(ctx, facts) + 8
+      ctx.fillText(facts, at.x + at.width - pad, middle)
+      ctx.restore()
+    }
+    ctx.fillText(cut(ctx, titleOf(atlas, id), room, { end: true }), at.x + pad, middle)
+    if (!tall) return
+    // Near enough to read, a file says what it defines.
+    const said = (atlas.files.get(id).after ?? atlas.files.get(id).before).said
+    const names = [...said.offers.filter(([, kind]) => kind === 'route' || kind === 'table' || kind === 'rpc').map(([, , text]) => text), ...said.names.map(([, name]) => name)]
+    const line = Math.min(17, at.height * 0.1)
+    const rows = Math.floor((at.height - pad * 2 - size - 6) / line)
+    const columns = Math.max(1, Math.floor((at.width - pad * 2) / 150))
+    ctx.font = font(colours, Math.min(11.5, line * 0.7), { mono: true })
+    ctx.fillStyle = colours.ink2
+    const wide = (at.width - pad * 2) / columns
+    const most = rows * columns
+    names.slice(0, most).forEach((name, i) => {
+      const words = i === most - 1 && names.length > most ? `and ${names.length - most + 1} more` : name
+      ctx.fillText(cut(ctx, words, wide - 10), at.x + pad + Math.floor(i / rows) * wide, middle + 8 + line * ((i % rows) + 0.75))
+    })
+  }
+
+  systemName(part, at) {
+    const { ctx, colours } = this
+    if (at.width < 34) return
+    const size = Math.min(13, Math.max(9, at.height * 0.26))
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+    const pad = Math.min(14, at.width * 0.08)
+    const pic = at.width > 70 ? size + 3 : 0
+    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', at.x + pad, at.y + at.height / 2 - pic / 2, pic, colours.muted)
+    ctx.font = font(colours, size, { weight: 500 })
+    ctx.fillStyle = part.was === 'new' && this.look.mode === 'changes' ? colours.addInk : colours.ink
+    const left = at.x + pad + (pic ? pic + 7 : 0)
+    ctx.fillText(cut(ctx, part.name, at.x + at.width - pad - left), left, at.y + at.height / 2 + 0.5)
+  }
+
+  // ---- a flow: its steps as bows from part to part, with their numbers
+
+  // shown is the smallest part on the way down to one that can be seen now, and where it is.
+  shown(path, at) {
+    const id = path ? this.atlas.at(path) : null
+    if (!id) return null
+    let found = null
+    for (const one of this.atlas.chain(id).slice(1)) {
+      const place = this.scene.at(one)
+      const box = { x: at.x + place.x * at.zoom, y: at.y + place.y * at.zoom, width: place.width * at.zoom, height: place.height * at.zoom }
+      found = { id: one, box }
+      if (this.atlas.get(one).kind !== 'folder' || opened(box.width, box.height) < 0.5) break
+    }
+    return found
+  }
+
+  flow({ flow, step, t = 1 }, at) {
+    const { ctx, colours } = this
+    const drawn = new Map() // how many bows already join two parts
+    flow.steps.forEach((one, i) => {
+      const [from, to] = [this.shown(one.from, at), this.shown(one.to, at)]
+      if (!to) return
+      const now = i === step
+      const colour = now ? colours.uses : colours.muted
+      const middle = ({ box }) => [box.x + box.width / 2, box.y + box.height / 2]
+      let spot = [to.box.x + 14, to.box.y]
+      if (from && from.id !== to.id) {
+        const pair = [from.id, to.id].sort().join()
+        const turn = drawn.get(pair) ?? 0
+        drawn.set(pair, turn + 1)
+        const [a, b] = [edge(from.box, middle(to)), edge(to.box, middle(from))]
+        const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        const bow = Math.min(80, long * 0.22) * (1 + turn * 0.7)
+        const [nx, ny] = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long]
+        const c = [(a[0] + b[0]) / 2 + nx * bow, (a[1] + b[1]) / 2 + ny * bow]
+        ctx.save()
+        ctx.globalAlpha = now ? 1 : 0.55
+        ctx.strokeStyle = ctx.fillStyle = colour
+        ctx.lineWidth = now ? 2.5 : 1.5
+        ctx.beginPath()
+        ctx.moveTo(...a)
+        ctx.quadraticCurveTo(...c, ...b)
+        ctx.stroke()
+        const angle = Math.atan2(b[1] - c[1], b[0] - c[0])
+        const size = now ? 10 : 8
+        ctx.beginPath()
+        ctx.moveTo(...b)
+        ctx.lineTo(b[0] - size * Math.cos(angle - 0.45), b[1] - size * Math.sin(angle - 0.45))
+        ctx.lineTo(b[0] - size * Math.cos(angle + 0.45), b[1] - size * Math.sin(angle + 0.45))
+        ctx.fill()
+        const along = (u) => [0, 1].map((k) => (1 - u) ** 2 * a[k] + 2 * u * (1 - u) * c[k] + u * u * b[k])
+        if (now && t < 1) {
+          ctx.beginPath()
+          ctx.arc(...along(t), 5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.restore()
+        spot = along(0.5)
+      }
+      const words = String(i + 1)
+      ctx.font = font(colours, 11, { weight: 600 })
+      const width = Math.max(20, widthOf(ctx, words) + 12)
+      ctx.beginPath()
+      ctx.roundRect(spot[0] - width / 2, spot[1] - 10, width, 20, 10)
+      ctx.fillStyle = now ? colours.uses : colours.module2
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = now ? colours.uses : colours.rule2
+      ctx.stroke()
+      ctx.fillStyle = now ? colours.desk : colours.ink2
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(words, spot[0], spot[1] + 0.5)
+    })
+    ctx.textAlign = 'left'
+  }
+
+  // mark is the small sign in a card's corner: what a comparison or the health says of it.
+  mark(id, part, at, was, open) {
+    const { ctx, colours, look } = this
+    const level = look.marks?.get(id)
+    const colour = look.mode === 'health' ? { high: colours.red, mid: colours.amber, low: colours.muted }[level] : was === 'changed' ? colours.amber : null
+    if (!colour || at.width < 16 || (open > 0.9 && part.kind === 'folder')) return
+    const size = Math.min(4, Math.max(2, at.width * 0.03))
+    ctx.beginPath()
+    ctx.arc(at.x + at.width - size - 5, at.y + size + 5, size, 0, Math.PI * 2)
+    ctx.fillStyle = colour
+    ctx.fill()
+  }
+}
+
+// factsOf is the line at a folder's foot: how large it is, or what a comparison counts in it.
+export function factsOf(part, mode) {
+  if (part.outside) return part.parts.length ? many(part.parts.length, 'package') : ''
+  if (mode === 'changes' && part.changed) {
+    const { new: fresh, gone } = part.count
+    const other = part.changed - fresh - gone
+    return [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, other && `${count(other)} changed`].filter(Boolean).join(' · ')
+  }
+  return `${many(part.files, 'file')} · ${many(part.lines, 'line')}`
+}
+
+// trace follows the points of a road: straight through a row, and in a curve between two.
+export function trace(ctx, points, square, round) {
+  ctx.beginPath()
+  ctx.moveTo(...points[0])
+  if (square) {
+    for (let i = 1; i < points.length - 1; i++) ctx.arcTo(...points[i], ...points[i + 1], round)
+    ctx.lineTo(...points[points.length - 1])
+    return
+  }
+  for (let i = 1; i < points.length; i++) {
+    const [[x1, y1], [x2, y2]] = [points[i - 1], points[i]]
+    if (Math.abs(x1 - x2) < 0.5) ctx.lineTo(x2, y2)
+    else {
+      const bend = (y2 - y1) / 2
+      ctx.bezierCurveTo(x1, y1 + bend, x2, y2 - bend, x2, y2)
+    }
+  }
+}
+
+// edge is where a line from the middle of a card towards a place leaves the card.
+function edge({ x, y, width, height }, [px, py]) {
+  const [cx, cy] = [x + width / 2, y + height / 2]
+  const [dx, dy] = [px - cx, py - cy]
+  const t = Math.min(dx ? width / 2 / Math.abs(dx) : Infinity, dy ? height / 2 / Math.abs(dy) : Infinity, 1)
+  return [cx + dx * t, cy + dy * t]
+}

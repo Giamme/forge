@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Architecture</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <link rel="stylesheet" href="./architecture.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body class="fd-app">
+    <div id="app" class="fd-columns" data-empty>
+      <aside id="left" class="fd-pane" aria-label="The project">
+        <div id="head"></div>
+        <div id="parts" class="tab"></div>
+        <div id="changes" class="tab" hidden></div>
+        <div id="health" class="tab" hidden></div>
+        <div id="flows" class="tab" hidden></div>
+      </aside>
+      <fd-handle for="left" size="284" min="236" max="560" label="Resize the left pane"></fd-handle>
+      <main id="middle">
+        <div id="map" tabindex="0" role="group" aria-label="The map" aria-describedby="said"></div>
+        <fd-pane-key for="left" room="400" keys="Ctrl \"></fd-pane-key>
+        <fd-pane-key for="right" room="400" keys="Ctrl \"></fd-pane-key>
+        <nav id="way" aria-label="Where you are"></nav>
+        <div id="strip"></div>
+        <div id="legend"></div>
+        <canvas id="small" aria-hidden="true"></canvas>
+        <div id="float"></div>
+        <section id="code" aria-label="The code" hidden></section>
+        <div id="tip" aria-hidden="true" hidden></div>
+        <p id="said" class="unseen" aria-live="polite"></p>
+      </main>
+      <fd-handle for="right" size="288" min="248" max="560" end label="Resize the right pane"></fd-handle>
+      <aside id="right" class="fd-pane" data-side="right" aria-label="What is picked"></aside>
+      <div id="nothing"></div>
+    </div>
+    <fd-popover id="form" aria-label="Choose"></fd-popover>
+  </body>
+</html>
