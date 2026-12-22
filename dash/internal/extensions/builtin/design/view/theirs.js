@@ -2,9 +2,9 @@
 // over the canvas tells it, marks show where, and the view goes along when that is out of sight. It does not while
 // the person has a hand on the canvas: what they just went to stays before them.
 import { html, nothing } from '../~kit/html.js'
+import { union } from '../~kit/snap.js'
 import { named } from './canvas.js'
 import { command } from './commands.js'
-import { union } from './snap.js'
 
 const STAYS = 9000 // ms that a line and its marks are there
 const HANDS = 4000 // ms after a person last touched the canvas in which the view is theirs

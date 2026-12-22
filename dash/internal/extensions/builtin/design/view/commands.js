@@ -1,5 +1,6 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
+import { union } from '../~kit/snap.js'
 import { contentHeight, drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, beside, copyFrame, copyOf, group, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked, ungroup } from '../doc/edit.js'
@@ -7,7 +8,6 @@ import { elements, outer, takes, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
 import { edit, make } from './copies.js'
 import { addAt, FRAME, letGo, placeAt, put, stand, write } from './gestures.js'
-import { union } from './snap.js'
 import { editable, tops } from './studio.js'
 
 export const PRESETS = [

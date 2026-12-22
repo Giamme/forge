@@ -1,34 +1,8 @@
-// Where things line up on the design board.
+// Where in a container of the design board something is put.
 import { describe, expect, it } from 'vitest'
-import { distances, snap, spotIn, spread, union } from '../../../internal/extensions/builtin/design/view/snap.js'
+import { spotIn } from '../../../internal/extensions/builtin/design/view/spot.js'
 
 const box = (x, y, width = 100, height = 50) => ({ x, y, width, height })
-
-describe('snap', () => {
-  it('moves a box to the nearest edge or middle within reach', () => {
-    expect(snap(box(103, 300), [box(0, 0, 100), box(500, 0)], 6)).toMatchObject({ x: -3, y: 0, lines: [{ axis: 'x', at: 100, from: 0, to: 350 }] })
-    expect(snap(box(448, 80), [box(450, 0, 96)], 6)).toMatchObject({ x: 0 }) // its middle is there
-    expect(snap(box(200, 200), [box(0, 0)], 6)).toEqual({ x: 0, y: 0, lines: [] })
-  })
-  it('moves only the parts that may', () => {
-    const other = [box(200, 0)]
-    expect(snap(box(97, 0), other, 6, { x: [1], y: [] })).toMatchObject({ x: 3, y: 0 })
-    expect(snap(box(97, 3), other, 6, { x: [0], y: [] })).toMatchObject({ x: 0, y: 0 })
-  })
-})
-
-it('spreads boxes evenly', () => {
-  expect(spread(box(153, 0), [box(0, 0), box(300, 0)], 6)).toMatchObject({ x: -3, gaps: [{ from: 100, to: 150 }, { from: 250, to: 300 }] })
-  expect(spread(box(318, 0), [box(0, 0), box(160, 0)], 6)).toMatchObject({ x: 2, gaps: [{ from: 100, to: 160 }, { from: 260, to: 320 }] })
-  expect(spread(box(500, 0), [box(0, 0), box(160, 0)], 6).gaps).toEqual([])
-})
-
-it('measures from one box to another', () => {
-  expect(distances(box(10, 10, 20, 20), box(0, 0, 100, 100)).map((d) => [d.axis, d.to - d.from])).toEqual([['x', 10], ['x', 70], ['y', 10], ['y', 70]])
-  expect(distances(box(0, 0, 10, 10), box(50, 0, 10, 10))).toEqual([{ axis: 'x', from: 10, to: 50, at: 5 }])
-  expect(union([box(0, 0), null, box(200, 100)])).toEqual(box(0, 0, 300, 150))
-  expect(union([])).toBeNull()
-})
 
 describe('a spot in a container', () => {
   const column = [box(0, 0), box(0, 60), box(0, 120)]
