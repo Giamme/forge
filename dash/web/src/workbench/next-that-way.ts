@@ -48,13 +48,16 @@ function boxesOf(api: DockviewApi): [DockviewGroupPanel, Box][] {
   return boxes
 }
 
-// neighbour is the group next to `from` that way: any of the page's, or with grid one of the grid's. From a
-// panel that floats, which lies over the page, it is what is beside it, or the page's largest group.
+// neighbour is the group next to `from` that way: any of the page's, or with grid one of the grid's. A panel
+// that floats lies over the page: next to it is what is beside it, else the page's largest group. That one is
+// also next to a panel in a window of its own, whatever the side.
 export function neighbour(api: DockviewApi, from: DockviewGroupPanel, direction: Direction, grid = false): DockviewGroupPanel | undefined {
   const boxes = boxesOf(api)
-  if (from.api.location.type === 'floating') {
+  const at = from.api.location.type
+  if (at === 'floating' || at === 'popout') {
     const area = ([, box]: [unknown, Box]) => (box.right - box.left) * (box.bottom - box.top)
-    return boxThatWay(from.element.getBoundingClientRect(), boxes, direction) ?? boxes.sort((a, b) => area(b) - area(a))[0]?.[0]
+    const beside = at === 'floating' ? boxThatWay(from.element.getBoundingClientRect(), boxes, direction) : undefined
+    return beside ?? boxes.sort((a, b) => area(b) - area(a))[0]?.[0]
   }
   const own = boxes.find(([group]) => group.id === from.id)?.[1]
   return own && boxThatWay(own, boxes.filter(([group]) => group.id !== from.id && (!grid || group.api.location.type === 'grid')), direction)

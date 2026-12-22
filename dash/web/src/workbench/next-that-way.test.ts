@@ -1,8 +1,9 @@
 // The keys that go from panel to panel (Alt Shift and an arrow), on a real dockview whose groups are given a
 // place: jsdom lays nothing out.
+import type { DockviewApi, DockviewGroupPanel } from 'dockview-react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
-import { boxThatWay, type Box } from './next-that-way'
+import { boxThatWay, neighbour, type Box } from './next-that-way'
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom })
 
@@ -30,6 +31,27 @@ describe('boxThatWay', () => {
     expect(boxThatWay(pane, others(pane), 'right')).toBeUndefined()
     expect(boxThatWay(top, others(top), 'up')).toBeUndefined()
     expect(boxThatWay(left, others(left), 'down')).toBeUndefined()
+  })
+})
+
+describe('neighbour', () => {
+  type Location = DockviewGroupPanel['api']['location']
+  const group = (id: string, location: Pick<Location, 'type'>, place: Box) =>
+    ({ id, api: { location }, panels: [{}], element: { getBoundingClientRect: () => place } }) as unknown as DockviewGroupPanel
+  const dock = (...groups: DockviewGroupPanel[]) => ({ groups, isEdgeGroupVisible: () => true }) as unknown as DockviewApi
+
+  it('goes from a panel in a window of its own to the page, whatever the side', () => {
+    const small = group('small', { type: 'grid' }, box(0, 0, 300, 700))
+    const large = group('large', { type: 'grid' }, box(306, 0, 1200, 700))
+    const own = group('own', { type: 'popout' }, box(0, 0, 500, 400))
+    for (const direction of ['left', 'right', 'up', 'down'] as const) expect(neighbour(dock(small, large, own), own, direction)?.id).toBe('large')
+  })
+
+  it('leaves out what a maximised panel hides', () => {
+    const shown = group('shown', { type: 'grid' }, box(0, 0, 1200, 700))
+    const hidden = group('hidden', { type: 'grid' }, box(0, 0, 0, 0))
+    expect(neighbour(dock(shown, hidden), shown, 'right')).toBeUndefined()
+    expect(neighbour(dock(shown, hidden), shown, 'left')).toBeUndefined()
   })
 })
 
