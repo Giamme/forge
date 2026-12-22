@@ -19,6 +19,7 @@ import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
+import { messageBox } from '@/lib/message-boxes'
 import { useOnScreen } from '@/lib/onscreen'
 import { look } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
@@ -246,7 +247,7 @@ function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
     steer.sending ? `${steer.sending} on ${steer.sending === 1 ? 'its' : 'their'} way to attempt ${steer.live ?? 'the running one'}` : null,
   ].filter(Boolean)
   return (
-    <form aria-label={`Steer ${task.id}`} className="group/steer flex flex-col gap-1 border-t border-rule px-3 py-2" onSubmit={submit} noValidate>
+    <form ref={messageBox} aria-label={`Steer ${task.id}`} className="group/steer flex flex-col gap-1 border-t border-rule px-3 py-2" onSubmit={submit} noValidate>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor={field}>Steer</Label>
         <Input

@@ -10,6 +10,7 @@ import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
+import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles, useRepos } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 
@@ -117,6 +118,7 @@ export function Composer({
   }
   return (
     <div
+      ref={messageBox}
       data-slot="composer"
       data-focus-ring="within"
       onDragOver={(event) => {

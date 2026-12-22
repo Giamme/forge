@@ -10,3 +10,4 @@ place no longer opens over the app. The keyboard reaches every box that scrolls,
 names tabs and keys by what they show. A narrow window keeps the name of what you are looking at.
 What extensions say of a run, a finding or a task leaves its title room in the table, and their keys
 stand whole beside it. A long model name gives way before its effort does.
+A notice that is up moves off the box you type in when a chat or a steer line opens under it.

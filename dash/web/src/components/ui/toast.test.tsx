@@ -2,11 +2,12 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import { messageBox } from '@/lib/message-boxes'
 import { toast, Toaster } from './toast'
 
 afterEach(() => vi.restoreAllMocks())
 
-it('stands above a composer in its corner, and in the corner when there is none', async () => {
+it('stands above a message box in its corner, also one that comes later, and in the corner when there is none', async () => {
   const boxes: Record<string, [left: number, top: number, width: number, height: number]> = {
     'toast-viewport': [1260, 860, 324, 100],
     composer: [1320, 880, 270, 88],
@@ -16,12 +17,16 @@ it('stands above a composer in its corner, and in the corner when there is none'
   })
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(360)
   vi.stubGlobal('innerHeight', 1000)
-  const { rerender } = render(<Toaster>{<div data-slot="composer" />}</Toaster>)
+  const { rerender } = render(<Toaster />)
   act(() => void toast.add({ title: 'A run finished' }))
   const notices = (await screen.findByText('A run finished')).closest<HTMLElement>('[data-slot=toast-viewport]')!
+  expect(notices.style.bottom).toBe('')
+  // A chat opens beside the page while the notice is up.
+  rerender(<Toaster>{<div ref={messageBox} data-slot="composer" />}</Toaster>)
+  expect(parseFloat(notices.style.bottom)).toBeCloseTo((1000 - 880 + 8) / 0.9)
+  act(() => void toast.add({ title: 'Another finished' }))
   expect(parseFloat(notices.style.bottom)).toBeCloseTo((1000 - 880 + 8) / 0.9)
   rerender(<Toaster />)
-  act(() => void toast.add({ title: 'Another finished' }))
   expect(notices.style.bottom).toBe('')
   vi.unstubAllGlobals()
 })
