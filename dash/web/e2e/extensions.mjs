@@ -1074,7 +1074,12 @@ try {
   if (!outReady || (await rows(outFrame)) !== runDirs.length) fail('in its own window, the starter did not list the runs')
   else step('the starter in a window of its own, with its runs')
   if (shots && window3) await window3.screenshot({ path: join(shots, 'starter-popout.png') })
+  // Its window closed, it floats over the page again, and would each time: closed there too.
   await window3?.close()
+  await page.waitForSelector('.dv-render-overlay-float iframe[title="Starter runs, Starter"]', { timeout: 10_000 }).catch(() => fail('its window closed, the starter did not come back to the page'))
+  await tabOf('Starter runs').click()
+  await page.keyboard.press('Alt+Shift+KeyW')
+  await page.waitForSelector('.dv-render-overlay-float', { state: 'detached', timeout: 10_000 }).catch(() => fail('the starter did not close'))
 
   // The kit's gallery: axe finds nothing serious, and Ctrl K in the frame opens the app's palette.
   await page.bringToFront()

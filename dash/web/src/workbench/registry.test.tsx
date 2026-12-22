@@ -1,6 +1,6 @@
 // The panel registry (#359): the app's own panels and the ones extensions add, in one list; a layout keeps
 // an extension's panel while the extension is not installed, and the panel says so.
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
@@ -77,13 +77,14 @@ describe('a layout with an extension’s panel', () => {
     expect(mounted.api.getPanel('ext.github.issues')).toBeUndefined()
   })
 
-  it('says when its extension is not installed', () => {
+  it('says when its extension is not installed, once the extensions are read', () => {
     const api = { id: 'ext.github.prs' } as unknown as IDockviewPanelProps['api']
-    const { rerender } = render(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />)
+    render(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />)
+    expect(screen.queryByText('Extension not installed')).toBeNull()
+    act(() => registry.setLayouts([]))
     expect(screen.getByText('Extension not installed')).toBeInTheDocument()
     expect(screen.getByText('github')).toBeInTheDocument()
-    registry.setExtension('github', [PRS])
-    rerender(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />)
+    act(() => registry.setExtension('github', [PRS]))
     expect(screen.getByText('Pull requests')).toBeInTheDocument()
   })
 })

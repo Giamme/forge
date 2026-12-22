@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
+import { report } from './test/harnesses'
 import { runSummary, whole } from './test/runs'
 
 afterEach(() => {
@@ -29,9 +30,9 @@ function areaOn(name: string) {
   return within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name })
 }
 
-async function renderApp(prefs: Record<string, unknown> = {}, hash = '') {
+async function renderApp(prefs: Record<string, unknown> = {}, hash = '', routes: Record<string, unknown> = {}) {
   window.history.replaceState(null, '', `/${hash}`)
-  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs } })
+  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs }, ...routes })
   const socket = fakeSocket()
   const store = new PrefsStore()
   render(<App socket={socket} prefs={store} />)
@@ -55,6 +56,48 @@ describe('App', () => {
     await renderApp()
     await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/home')
+  })
+
+  it('opens Projects at the newest one while none is picked', async () => {
+    const project = (id: string, last: number) => ({ id, name: id, root: `/src/${id}`, exists: true, runs: 1, live: 0, last })
+    await renderApp({}, '#/projects', { '/api/projects': { projects: [project('aaaaaaaa', 1797000000), project('bbbbbbbb', 1797500000)] } })
+    await waitFor(() => expect(window.location.hash).toBe('#/projects/bbbbbbbb'))
+  })
+
+  it('opens again at a workspace of the picked project’s own extension, which comes last', async () => {
+    let answer: (projects: unknown) => void = () => {}
+    const arrangement = {
+      grid: { root: { type: 'branch', data: [{ type: 'leaf', data: { id: 'g1', views: ['findings'], activeView: 'findings' }, size: 1000 }], size: 800 }, width: 1000, height: 800, orientation: 'HORIZONTAL' },
+      panels: { findings: { id: 'findings', contentComponent: 'findings', title: 'Findings' } },
+    }
+    const triage = {
+      key: 'project:own',
+      id: 'own',
+      name: 'Own',
+      source: 'project',
+      trust: 'folder',
+      state: 'on',
+      hash: 'app-test',
+      problems: [],
+      frame: '/ext/own/k/',
+      manifest: { forge_dash_extension: 1, id: 'own', name: 'Own', layouts: ['triage.json'] },
+    }
+    await renderApp({ 'projects.picked': 'aaaaaaaa' }, '#/workspaces/x-own-1', {
+      '/app/layouts': { layouts: [{ id: 'u-aaaaaaaaaa', name: 'Mine', panels: 1, arrangement, saved: 1797500000 }], read_only: false },
+      'GET /api/projects': () => new Promise((resolve) => (answer = resolve)),
+      'GET /app/extensions?project=%2Fsrc%2Fshop': { dir: '', project: '/src/shop', extensions: [triage] },
+      '/ext/own/k/triage.json': { forge_dash_layout: 1, name: 'Triage', panels: 1, arrangement },
+    })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    // The topic's list has no project's own extensions, and no project is read yet.
+    await act(async () => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '', extensions: [] } }))
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent("An extension's workspace")
+    await act(async () => answer({ projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1797000000 }] }))
+    await waitFor(() => expect(trail).toHaveTextContent('Triage'))
+    expect(window.location.hash).toBe('#/workspaces/x-own-1')
   })
 
   it('shows the app status from the socket, and the runs at work once forge data is up', async () => {
@@ -163,6 +206,17 @@ describe('App', () => {
     expect(window.location.hash).toBe('#/home')
   })
 
+  it('keeps a goal half written on Home while Runs shows', async () => {
+    await renderApp()
+    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const before = await goal()
+    fireEvent.change(before, { target: { value: 'Add CSV' } })
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(before).not.toBeInTheDocument())
+    fireEvent.click(areaOn('Home'))
+    expect(await goal()).toHaveValue('Add CSV')
+  })
+
   it('opens on the setup the first time, and again when Settings asks for it', async () => {
     const fetch = stubFetch({ '/app/prefs': {} })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
@@ -177,6 +231,21 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'The first-launch setup' }))
     expect(await screen.findByRole('main', { name: 'Setup' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
+  })
+
+  it('ends the setup on the harness See it named, in Library', async () => {
+    window.history.replaceState(null, '', '/')
+    stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    await screen.findByRole('main', { name: 'Setup' })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
+    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
+    expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/library/harnesses/installed')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Harnesses/)
   })
 
   it('applies the interface size and the motion the settings name', async () => {

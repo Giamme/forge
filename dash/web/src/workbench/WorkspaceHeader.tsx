@@ -34,6 +34,7 @@ import { working } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { saveText } from '@/lib/save'
+import { useSelection } from './context'
 import { fileName, NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { TEMPLATES } from './templates'
@@ -161,7 +162,7 @@ export function WorkspaceRow({ store }: { store: WorkbenchStore }) {
 // ShowsMenu picks the run the workspace shows: its panels that show a run show this one.
 function ShowsMenu({ store }: { store: WorkbenchStore }) {
   const runs = useRuns()
-  const shown = store.address().query.run
+  const [{ run: shown }] = useSelection()
   const list = useMemo(() => {
     const all = runs.value?.runs ?? []
     const busy = all.filter((r) => working(r))
@@ -186,7 +187,7 @@ function ShowsMenu({ store }: { store: WorkbenchStore }) {
             <DropdownMenuLabel>The run this workspace's panels show</DropdownMenuLabel>
             {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs…' : 'forge lists no run.'}</DropdownMenuItem>}
             {list.map((run) => (
-              <DropdownMenuItem key={run.key} onClick={() => store.selection.pickRun(run.key)}>
+              <DropdownMenuItem key={run.key} onClick={() => store.showRunHere(run.key)}>
                 <span className="min-w-0 flex-1 truncate">{runTitle(run)}</span>
                 {working(run) && <DropdownMenuShortcut>at work</DropdownMenuShortcut>}
               </DropdownMenuItem>

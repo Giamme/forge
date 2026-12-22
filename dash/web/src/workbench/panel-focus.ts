@@ -26,6 +26,23 @@ export function focusPanel(panel: string): boolean {
   return false
 }
 
+// keepFocus makes a change of the page's layout that is not the user's, and leaves the keys where they
+// were: splitting a tile moves it in the page, and a field that is moved loses the keys and its caret.
+export function keepFocus<T>(change: () => T): T {
+  const field = document.activeElement
+  const text = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null
+  const caret = text && ([text.selectionStart, text.selectionEnd, text.selectionDirection ?? undefined] as const)
+  try {
+    return change()
+  } finally {
+    if (field instanceof HTMLElement && field.isConnected && document.activeElement !== field) {
+      field.focus({ preventScroll: true })
+      // A number or a date field has no caret to say (null).
+      if (caret && caret[0] !== null) text.setSelectionRange(...caret)
+    }
+  }
+}
+
 // takesFocus says whether a panel takes the keys its own way.
 export function takesFocus(panel: string): boolean {
   return handlers.has(panel)

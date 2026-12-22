@@ -4,6 +4,7 @@
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { LampState } from '@/components/forge/states'
 import { repoName, repoOf, TranscriptEvent } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -58,8 +59,21 @@ export type Plan = Infer<typeof Plan>
 export const PlanList = obj('plan list', { plans: arr(Plan) })
 export type PlanList = Infer<typeof PlanList>
 
+// PLAN_LOOKS is each state's lamp and word in a list of plans.
+export const PLAN_LOOKS: Record<PlanStateName, { lamp: LampState; word: string }> = {
+  planning: { lamp: 'amber', word: 'Planning' },
+  waiting: { lamp: 'hollow-red', word: 'Waits for you' },
+  failed: { lamp: 'red', word: 'No plan' },
+  stopped: { lamp: 'hollow-amber', word: 'Stopped' },
+  unknown: { lamp: 'red', word: 'Cannot be read' },
+  started: { lamp: 'green', word: 'Started' },
+}
+
+const PLANS_EVERY = 5000
+
 // The plans the app started: read again whenever the "plans" topic says the list changed, and every
-// few seconds while one of them plans.
+// few seconds while one of them plans. The seconds are the clock's, so the lists on a page that read it
+// at the same time (the sidebar's, Home's) ask for the same answer once.
 export function usePlans(): { value?: Plan[]; error?: string; loading: boolean } {
   const changed = useTopic<{ at?: number }>('plans')
   const [tick, setTick] = useState(0)
@@ -67,10 +81,24 @@ export function usePlans(): { value?: Plan[]; error?: string; loading: boolean }
   const planning = live.value?.plans.some((p) => p.state === 'planning') ?? false
   useEffect(() => {
     if (!planning) return
-    const timer = setInterval(() => setTick((n) => n + 1), 5000)
+    const timer = setInterval(() => setTick(Math.floor(Date.now() / PLANS_EVERY)), PLANS_EVERY)
     return () => clearInterval(timer)
   }, [planning])
   return { value: live.value?.plans, error: live.error, loading: live.loading }
+}
+
+// useUnlistedPlans are the plans the app started that forge's run list does not hold: it has a plan only
+// once it is made, so not one being made, nor one whose planning ended with none.
+export function useUnlistedPlans(): Plan[] {
+  const plans = usePlans()
+  const runs = useRuns()
+  const listed = new Set(runs.value?.runs.map((run) => run.key))
+  return (plans.value ?? []).filter((plan) => plan.state !== 'started' && !listed.has(plan.key))
+}
+
+// planHref is the address of a plan in New run.
+export function planHref(key: string): string {
+  return `#/new/plan?plan=${encodeURIComponent(key)}`
 }
 
 // LOG_LINES and PLANNER_EVENTS: how much of the planning one plan's view shows.
@@ -81,10 +109,12 @@ export const PLANNER_EVENTS = 60
 // rarely, and is read again more slowly.
 const FOLLOW = { planning: 1500, other: 6000 }
 
+const planPath = (key: string | null | undefined) => (key ? `/app/plans/${encodeURIComponent(key)}?log=${LOG_LINES}&events=${PLANNER_EVENTS}` : null)
+
 // usePlan is one plan, followed: often while it plans (its log and its planner's events as they come),
 // and at once when the app made, started or discarded a plan.
 export function usePlan(key: string | null | undefined) {
-  const path = key ? `/app/plans/${encodeURIComponent(key)}?log=${LOG_LINES}&events=${PLANNER_EVENTS}` : null
+  const path = planPath(key)
   const changed = useTopic<{ at?: number }>('plans')
   const [every, setEvery] = useState(FOLLOW.planning)
   const live = useFollow(path, Plan, every, changed?.at)
@@ -92,6 +122,12 @@ export function usePlan(key: string | null | undefined) {
   const want = state === 'planning' || state === undefined ? FOLLOW.planning : FOLLOW.other
   if (want !== every) setEvery(want) // the pace follows the state the last answer gave
   return live
+}
+
+// usePlanNamed is one plan for its name alone: read once, and as the panels that follow it read it.
+export function usePlanNamed(key: string | null | undefined): Plan | undefined {
+  const [live] = useRead(planPath(key), Plan)
+  return live.value
 }
 
 // ---- the steps

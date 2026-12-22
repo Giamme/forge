@@ -107,6 +107,9 @@ class PanelRegistry {
   private extensionLayouts: readonly ExtensionLayout[] = []
   private extensionApps: readonly ExtensionApp[] = []
   private extensionPieces: ReadonlyMap<string, readonly Piece[]> = new Map()
+  // complete: what the extensions add is all in, the picked project's own among them. Until then, one
+  // that is not here may still come: the app shows its first page before it has read the extensions.
+  complete = false
 
   setCommands(commands: readonly ExtensionCommand[]) {
     if (JSON.stringify(commands) === JSON.stringify(this.extensionCommands)) return
@@ -114,9 +117,12 @@ class PanelRegistry {
     this.changed()
   }
 
-  setLayouts(layouts: readonly ExtensionLayout[]) {
-    if (JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
+  // setLayouts puts the extensions' workspaces in the registry, the last thing a list of extensions adds.
+  // complete: with them everything is in.
+  setLayouts(layouts: readonly ExtensionLayout[], complete = true) {
+    if (complete === this.complete && JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
     this.extensionLayouts = layouts
+    this.complete = complete
     this.changed()
   }
 
@@ -162,12 +168,13 @@ class PanelRegistry {
 
   // clear takes out everything the extensions added.
   clear() {
-    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length && !this.extensionPieces.size) return
+    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length && !this.extensionPieces.size && !this.complete) return
     this.extensions.clear()
     this.extensionApps = []
     this.extensionPieces = new Map()
     this.extensionCommands = []
     this.extensionLayouts = []
+    this.complete = false
     this.changed()
   }
 
@@ -228,6 +235,11 @@ export function usePanels(): readonly PanelDef[] {
 export function usePanel(id: string): PanelDef | undefined {
   useSyncExternalStore(registry.subscribe, registry.panels)
   return registry.get(id)
+}
+
+// useComplete says whether what the extensions add is all in: until then a panel that is not here may come.
+export function useComplete(): boolean {
+  return useSyncExternalStore(registry.subscribe, () => registry.complete)
 }
 
 // useApps is every extension that is an app of its own, read again when the extensions change.

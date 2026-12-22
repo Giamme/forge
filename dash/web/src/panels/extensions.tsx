@@ -51,6 +51,7 @@ import {
   type TriggerInfo,
 } from '@/lib/extensions'
 import { openHarness, useHarnesses } from '@/lib/harnesses'
+import { useKept } from '@/lib/kept'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { showTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -1066,6 +1067,16 @@ function Triggers({ extension: e, project, off }: { extension: Extension; projec
 
 const ELSEWHERE = '' // the "built by" choice for an AI the user runs elsewhere
 
+interface NewForm {
+  name: string
+  description: string
+  chosen: string | null // who builds it
+  prompt?: string // the folder is made: the prompt for the AI elsewhere, copied or not
+  copied?: boolean
+}
+
+const NEW_FORM: NewForm = { name: '', description: '', chosen: null }
+
 // NewExtension (X16): the user names and describes an extension and picks the AI that builds it. The
 // app writes the starter and the skill into a new folder among its drafts and loads it; a harness
 // opens there in a terminal, beside this panel, with the description typed in for the user to send.
@@ -1075,16 +1086,19 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
   const commands = useCommands()
   const report = useHarnesses()
   const installed = (report?.harnesses ?? []).filter((h) => h.state !== 'missing')
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [state, setState] = useState<{ busy?: boolean; error?: string; prompt?: string; copied?: boolean }>({})
-  const builder = chosen ?? installed[0]?.id ?? ELSEWHERE
+  const [form, setForm] = useKept('new-extension', NEW_FORM)
+  const { name, description, prompt } = form
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({})
+  const builder = form.chosen ?? installed[0]?.id ?? ELSEWHERE
   const ready = name.trim() !== '' && description.trim() !== ''
+  const close = () => {
+    setForm(NEW_FORM)
+    onClose()
+  }
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!ready || state.busy || state.prompt) return
+    if (!ready || state.busy || prompt) return
     setState({ busy: true })
     let draft: Extension
     try {
@@ -1096,13 +1110,13 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
     refreshExtensions()
     const dir = draft.dir ?? ''
     if (builder === ELSEWHERE) {
-      const prompt = buildPrompt(description, dir, false)
-      try {
-        await copyText(prompt)
-        setState({ copied: true, prompt })
-      } catch {
-        setState({ prompt })
-      }
+      const text = buildPrompt(description, dir, false)
+      const copied = await copyText(text).then(
+        () => true,
+        () => false,
+      )
+      setForm({ ...form, prompt: text, copied })
+      setState({})
       onStarted(draft.key)
       return
     }
@@ -1111,7 +1125,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
       commands.openPanelBeside('terminals')
       showTerminal(session.id)
       onStarted(draft.key)
-      onClose()
+      close()
     } catch (error) {
       setState({ error: `The folder is ready (${dir}), but ${builder} did not open: ${message(error)}` })
       onStarted(draft.key)
@@ -1125,7 +1139,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
       </h2>
       <Field>
         <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-        <Input id={`${id}-name`} value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="CI board" className="max-w-80" />
+        <Input id={`${id}-name`} value={name} maxLength={60} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="CI board" className="max-w-80" />
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-what`}>What it does</FieldLabel>
@@ -1134,14 +1148,14 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
           value={description}
           maxLength={2000}
           rows={4}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) => setForm({ ...form, description: event.target.value })}
           placeholder="A panel with the repository's GitHub Actions workflows and their last runs; open a run's log; re-run a failed run after I confirm."
         />
         <FieldDescription>Say what it shows, what it may change, and which tools it uses (git, gh, glab).</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-who`}>Built by</FieldLabel>
-        <NativeSelect id={`${id}-who`} size="sm" value={builder} onChange={(event) => setChosen(event.target.value)} className="max-w-80 font-mono">
+        <NativeSelect id={`${id}-who`} size="sm" value={builder} onChange={(event) => setForm({ ...form, chosen: event.target.value })} className="max-w-80 font-mono">
           {installed.map((h) => (
             <NativeSelectOption key={h.id} value={h.id}>
               {h.id}
@@ -1156,20 +1170,20 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
         </FieldDescription>
       </Field>
       <FieldError>{state.error}</FieldError>
-      {state.prompt && (
+      {prompt && (
         <Field>
-          <FieldLabel htmlFor={`${id}-prompt`}>{state.copied ? 'Copied. The prompt:' : 'This window could not reach the clipboard. Select the prompt and copy it:'}</FieldLabel>
-          <Textarea id={`${id}-prompt`} readOnly value={state.prompt} rows={5} onFocus={(event) => event.currentTarget.select()} className="font-mono text-[12px]" />
+          <FieldLabel htmlFor={`${id}-prompt`}>{form.copied ? 'Copied. The prompt:' : 'This window could not reach the clipboard. Select the prompt and copy it:'}</FieldLabel>
+          <Textarea id={`${id}-prompt`} readOnly value={prompt} rows={5} onFocus={(event) => event.currentTarget.select()} className="font-mono text-[12px]" />
         </Field>
       )}
       <div className="flex items-center gap-2">
-        {!state.prompt && (
+        {!prompt && (
           <Button type="submit" size="sm" disabled={!ready || state.busy}>
             {builder === ELSEWHERE ? 'Make the folder and copy the prompt' : `Start with ${builder}`}
           </Button>
         )}
-        <Button type="button" variant={state.prompt ? 'outline' : 'ghost'} size="sm" onClick={onClose}>
-          {state.prompt ? 'Done' : 'Cancel'}
+        <Button type="button" variant={prompt ? 'outline' : 'ghost'} size="sm" onClick={close}>
+          {prompt ? 'Done' : 'Cancel'}
         </Button>
       </div>
     </form>

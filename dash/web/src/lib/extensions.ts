@@ -466,12 +466,16 @@ export function refreshExtensions() {
   refresh()
 }
 
-// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts, and the
-// pieces in the app's own panels.
-function syncAll(list: readonly Extension[]) {
+// whole: the list the registry follows has the picked project's own extensions in it, if it has any.
+let whole = false
+
+// syncAll puts what the extensions that are on add in the registry: panels, the pieces in the app's own
+// panels, commands, layouts.
+export function syncAll(list: readonly Extension[], complete: boolean) {
+  whole = complete
   syncPanels(list)
-  syncContributions(list)
   registry.setPieces(list.flatMap(piecesOf))
+  syncContributions(list, complete)
 }
 
 // manifestScope is the scope an extension's manifest gives its panel (by the panel's id in the
@@ -491,31 +495,38 @@ export function listedExtension(key: string): Extension | undefined {
   return synced.find((e) => e.key === key)
 }
 
+// isListed says whether the list the registry follows has an extension with that id, on or off.
+export function isListed(id: string): boolean {
+  return synced.some((e) => e.id === id)
+}
+
 // useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
 // panels in step with it. The app's root calls it once.
 export function useExtensionPanels() {
   const topic = useTopic<ExtensionList>('extensions')
   const root = usePickedRoot()
+  // No root before the projects are read is not yet no project.
+  const projectsRead = !!useProjects()[0].value
   const [hidden] = usePref(HIDDEN_KEY, {}, isHiddenPieces)
   // A piece hidden or shown again in "Where it shows" leaves or joins the registry at once.
   useEffect(() => {
-    if (setHidden(hidden)) syncAll(synced)
+    if (setHidden(hidden)) syncAll(synced, whole)
   }, [hidden])
   useEffect(() => {
     if (!topic) return
     if (!root) {
       keepWithProject(null)
-      syncAll(topic.extensions ?? [])
+      syncAll(topic.extensions ?? [], projectsRead)
       return
     }
-    if (!withProject) syncAll(topic.extensions ?? [])
+    if (!withProject) syncAll(topic.extensions ?? [], false)
     let live = true
     const read = () =>
       api.get<ExtensionList>(`/app/extensions?project=${encodeURIComponent(root)}`).then(
         (list) => {
           if (!live) return
           keepWithProject(list)
-          syncAll(list.extensions ?? [])
+          syncAll(list.extensions ?? [], true)
         },
         () => {},
       )
@@ -525,5 +536,5 @@ export function useExtensionPanels() {
       live = false
       refresh = () => {}
     }
-  }, [topic, root])
+  }, [topic, root, projectsRead])
 }

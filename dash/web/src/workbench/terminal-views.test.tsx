@@ -60,6 +60,27 @@ describe('the views setting', () => {
     expect(viewNameProblem('deploys', VIEWS)).toBe('Another view has that name.')
     expect(viewNameProblem('Deploys', VIEWS, 'deploys')).toBeNull()
     expect(viewNameProblem('x'.repeat(41), VIEWS)).toMatch(/40 characters/)
+    // Cut at 32 characters, an id does not end in the dash between two words.
+    expect(viewId('Rate limits for the search endpoint', VIEWS)).toBe('rate-limits-for-the-search-endpo')
+    expect(viewId('Rate limits for the search page, the index', VIEWS)).toBe('rate-limits-for-the-search-page')
+  })
+
+  it('names copies of a view whose name is as long as a name may be', () => {
+    const long = 'Add auth: middleware and the token model' // 40 characters
+    expect(long).toHaveLength(40)
+    // Each copy's end stays whole and the name is cut: a cut end would make every copy the same name,
+    // and the search for a free one would never end.
+    const views = [{ id: 'auth', name: long }]
+    const names: string[] = []
+    for (let i = 0; i < 12; i++) {
+      const name = copyName(long, views)
+      names.push(name)
+      views.push({ id: `copy-${i}`, name })
+    }
+    expect(names.slice(0, 2)).toEqual(['Add auth: middleware and the token copy', 'Add auth: middleware and the toke copy 2'])
+    expect(names.at(-1)).toBe('Add auth: middleware and the tok copy 12')
+    expect(new Set(names).size).toBe(12)
+    for (const name of names) expect(name.length).toBeLessThanOrEqual(40)
   })
 
   it('shares tiles among a preset’s slots in their order', () => {

@@ -18,6 +18,13 @@ const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 
 const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
 
+// fit gives the box the height of its text. A box in a tab behind another has no width to measure at: it
+// keeps the height of its rows until it is shown.
+function fit(element: HTMLTextAreaElement) {
+  element.style.height = 'auto'
+  if (element.clientWidth > 0) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+}
+
 export function Composer({
   value,
   onChange,
@@ -60,11 +67,21 @@ export function Composer({
     if (focus > 0) box.current?.focus()
   }, [focus])
   useLayoutEffect(() => {
-    const element = box.current
-    if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+    if (box.current) fit(box.current)
   }, [value])
+  // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
+  useEffect(() => {
+    const element = box.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return
+      width = element.clientWidth
+      fit(element)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return

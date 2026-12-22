@@ -174,6 +174,14 @@ export function Watermark({ group }: IWatermarkPanelProps) {
   if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
   // Workspaces (Z29): the area with none picked, and a workspace with nothing in it yet.
   if (!dock && store.resolved?.page.id === 'workspaces') {
+    if (store.workspaceComing()) {
+      return (
+        <Empty className="h-full justify-center" data-area="workspaces" aria-busy="true">
+          <EmptyTitle>Opening the workspace</EmptyTitle>
+          <EmptyDescription>An extension brings it, and the app is reading its extensions.</EmptyDescription>
+        </Empty>
+      )
+    }
     const picked = !!store.resolved.params.workspace
     return (
       <Empty className="h-full justify-center" data-area="workspaces">

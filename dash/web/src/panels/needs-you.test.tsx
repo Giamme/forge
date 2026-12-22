@@ -142,6 +142,24 @@ describe('Needs you', () => {
     expect(bodies[0]).toEqual({ kind: 'control.decide', run: 'k1', task: 'retry-backoff', reason: 'needs a stronger model', dwarf: 'opus:high' })
   })
 
+  it('keeps an answer, a decision and evidence half written while another page shows', async () => {
+    const { h } = await panel()
+    h.send('runs', { runs: [waitingRun] })
+    h.send('run:k1', waitingDetail())
+    await userEvent.type(within(item('payout-day')).getByRole('textbox'), 'The value')
+    await userEvent.click(within(item('retry-backoff')).getByRole('button', { name: 'Retry' }))
+    await userEvent.selectOptions(within(item('retry-backoff')).getByRole('combobox'), '5')
+    await userEvent.type(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' }), 'the fix is')
+    await userEvent.type(within(item('deploy')).getByRole('textbox'), 'https://ci')
+    h.comeBack()
+    await waitFor(() => expect(item('payout-day')).not.toBeNull())
+    expect(within(item('payout-day')).getByRole('textbox')).toHaveValue('The value')
+    expect(within(item('retry-backoff')).getByRole('button', { name: 'Retry' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(item('retry-backoff')).getByRole('combobox')).toHaveValue('5')
+    expect(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' })).toHaveValue('the fix is')
+    expect(within(item('deploy')).getByRole('textbox')).toHaveValue('https://ci')
+  })
+
   it('marks an external step done with its evidence', async () => {
     const { h, bodies } = await panel()
     h.send('runs', { runs: [waitingRun] })

@@ -58,6 +58,9 @@ type Entry struct {
 	Key  string `json:"key"`
 	Dir  string `json:"dir"`
 	Made int64  `json:"made"` // epoch milliseconds
+	// Started: forge said that its run started. It is a run from then on, which forge's run list
+	// describes, so the plans' list does not ask forge about it again: each answer is a process.
+	Started bool `json:"started,omitempty"`
 }
 
 // Options configure a Manager.
@@ -195,6 +198,18 @@ func (m *Manager) saveLocked() {
 	}
 }
 
+// started keeps that a plan's run has started.
+func (m *Manager) started(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, e := range m.list {
+		if e.Key == key && !e.Started {
+			m.list[i].Started = true
+			m.saveLocked()
+		}
+	}
+}
+
 func (m *Manager) entry(key string) (Entry, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -253,6 +268,9 @@ func (m *Manager) show(ctx context.Context, key, dir string, mine bool, logLines
 	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
 		return nil, errors.New("forge run show did not answer a JSON object")
 	}
+	if mine && string(fields["state"]) == `"started"` {
+		m.started(key)
+	}
 	fields["key"], _ = json.Marshal(key)
 	fields["app"], _ = json.Marshal(mine)
 	return json.Marshal(fields)
@@ -299,7 +317,8 @@ func (m *Manager) read(ctx context.Context, dir string, logLines, events int) (j
 }
 
 // List is every plan the app started, newest first, each as `forge run show` says with no log; a plan
-// forge cannot read says why in error. A plan whose folder is gone leaves the list.
+// forge cannot read says why in error. One whose run started says only that: Show has the rest. A plan
+// whose folder is gone leaves the list.
 func (m *Manager) List(ctx context.Context) []json.RawMessage {
 	entries := m.Entries()
 	out := make([]json.RawMessage, len(entries))
@@ -308,6 +327,10 @@ func (m *Manager) List(ctx context.Context) []json.RawMessage {
 	for i, e := range entries {
 		if _, err := os.Stat(e.Dir); errors.Is(err, os.ErrNotExist) {
 			m.Forget(e.Key)
+			continue
+		}
+		if e.Started {
+			out[i], _ = json.Marshal(map[string]any{"key": e.Key, "plan_dir": e.Dir, "state": "started", "app": true, "made": e.Made / 1000})
 			continue
 		}
 		wg.Add(1)

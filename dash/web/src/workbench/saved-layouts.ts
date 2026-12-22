@@ -25,6 +25,11 @@ export function isUserLayout(id: string): boolean {
   return /^u-[a-z0-9]{6,32}$/.test(id)
 }
 
+// isExtensionWorkspace: the id is of a workspace an extension brings (x-<extension>-<n>), here or not.
+export function isExtensionWorkspace(id: string): boolean {
+  return id.startsWith('x-')
+}
+
 // newLayoutId is an id for a layout of the user's: u- and ten letters or digits.
 export function newLayoutId(): string {
   const letters = 'abcdefghijklmnopqrstuvwxyz0123456789'

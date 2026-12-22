@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useKept } from '@/lib/kept'
 import { saveText } from '@/lib/save'
 import { cn } from '@/lib/utils'
 import { lowPairs } from '@/theme/contrast'
@@ -83,21 +84,21 @@ export function ThemeSettings() {
   const { id, current, custom, all, setId, setCustom } = usePalettes()
   const [choice] = useTheme()
   const mode = shownMode(choice)
-  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useKept<ThemeDef | null>('theme.draft', null) // the theme being edited, as changed
   const [deleting, setDeleting] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useKept('theme.ask', false)
   const file = useRef<HTMLInputElement>(null)
   const own = custom.some((t) => t.id === id)
 
   const customise = () => {
     if (own) {
-      setEditing(id)
+      setDraft(current)
       return
     }
     const copy: ThemeDef = { id: newId(`${current.name}`, all.map((t) => t.id)), name: `My ${current.name}`, base: current.id, dark: {}, light: {} }
     setCustom([...custom, copy])
     setId(copy.id)
-    setEditing(copy.id)
+    setDraft(copy)
   }
 
   const exportTheme = () => {
@@ -153,7 +154,7 @@ export function ThemeSettings() {
               aria-checked={picked}
               onClick={() => {
                 setId(theme.id)
-                setEditing(null)
+                setDraft(null)
                 setDeleting(false)
               }}
               className={cn(
@@ -176,7 +177,7 @@ export function ThemeSettings() {
         })}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={customise} aria-expanded={editing === id}>
+        <Button variant="outline" size="sm" onClick={customise} aria-expanded={draft?.id === id}>
           <Icon name="sliders" size={13} />
           {own ? `Edit ${current.name}` : `Customise ${current.name}`}
         </Button>
@@ -208,18 +209,20 @@ export function ThemeSettings() {
             </Button>
           ))}
       </div>
-      {asking && <MakeWithAI onAdd={(data) => add(data, 'The answer') && setAsking(false)} onClose={() => setAsking(false)} />}
+      {asking && <MakeWithAI onAdd={(data) => add(data, 'The answer')} onClose={() => setAsking(false)} />}
       <FolderThemes custom={custom} onAdd={(file) => add(JSON.parse(file.text!), file.name, file.name)} />
-      {editing && editing === id && own && (
+      {draft && draft.id === id && own && (
         <ThemeEditor
-          key={editing}
+          key={id}
           theme={current}
+          draft={draft}
+          onChange={setDraft}
           startMode={mode}
           onSave={(next) => {
             setCustom(custom.map((t) => (t.id === next.id ? next : t)))
-            setEditing(null)
+            setDraft(null)
           }}
-          onClose={() => setEditing(null)}
+          onClose={() => setDraft(null)}
         />
       )}
     </div>
@@ -228,8 +231,21 @@ export function ThemeSettings() {
 
 // ThemeEditor edits a draft of the user's theme: the page shows the draft while the editor is open, in
 // the mode being edited, and the choice comes back on Save or Cancel.
-function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; startMode: Mode; onSave: (theme: ThemeDef) => void; onClose: () => void }) {
-  const [draft, setDraft] = useState<ThemeDef>(theme)
+function ThemeEditor({
+  theme,
+  draft,
+  onChange: setDraft,
+  startMode,
+  onSave,
+  onClose,
+}: {
+  theme: ThemeDef
+  draft: ThemeDef
+  onChange: (draft: ThemeDef) => void
+  startMode: Mode
+  onSave: (theme: ThemeDef) => void
+  onClose: () => void
+}) {
   const [mode, setMode] = useState<Mode>(startMode)
   const [choice] = useTheme()
   const [filter, setFilter] = useState('')
@@ -393,9 +409,9 @@ function ThemeEditor({ theme, startMode, onSave, onClose }: { theme: ThemeDef; s
 // MakeWithAI: the person describes the look, copies a prompt that carries the theme schema to any
 // assistant, and pastes the answer back; the app checks it and shows it. An agent with the forge theme
 // skill can instead write the file into the themes folder (`forge dash theme add`).
-function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => void; onClose: () => void }) {
-  const [description, setDescription] = useState('')
-  const [answer, setAnswer] = useState('')
+function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => boolean; onClose: () => void }) {
+  const [description, setDescription] = useKept('theme.ask:look', '')
+  const [answer, setAnswer] = useKept('theme.ask:answer', '')
   const [copied, setCopied] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [shown, setShown] = useState<string | null>(null) // the prompt, to copy by hand when nothing could
@@ -412,7 +428,10 @@ function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => void; onClos
   const use = () => {
     try {
       setProblem(null)
-      onAdd(parseAnswer(answer))
+      if (!onAdd(parseAnswer(answer))) return
+      setDescription('')
+      setAnswer('')
+      onClose()
     } catch (error) {
       setProblem(`The answer does not read as a theme: ${error instanceof Error ? error.message : String(error)}.`)
     }

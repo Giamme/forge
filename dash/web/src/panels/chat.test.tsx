@@ -10,10 +10,12 @@ import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import ChatPanel from './chat'
+import { Composer } from './chat-parts'
 import ChatsPanel from './chats'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   FakeWebSocket.all = []
 })
 
@@ -80,6 +82,13 @@ describe('Chat', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Cursor, please.{Shift>}{Enter}{/Shift}Keep the API stable.{Enter}')
     await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Cursor, please.\nKeep the API stable.' } }]))
     expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('')
+  })
+
+  it('keeps a reply you are writing while another page shows', async () => {
+    const { h } = await panel(<ChatPanel />)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your message' }), 'Cursor, ple')
+    h.comeBack()
+    expect(await screen.findByRole('textbox', { name: 'Your message' })).toHaveValue('Cursor, ple')
   })
 
   it('shows what the model reads while it answers, and stops it', async () => {
@@ -169,6 +178,55 @@ describe('Chat', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Add rate limits' }])
+  })
+})
+
+describe('Composer', () => {
+  // jsdom has no layout: a box in a tab behind another measures 0 both ways, a shown one what its text needs.
+  function layout() {
+    const at = { width: 0, height: 0 }
+    const resized: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => at.width)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => at.height)
+    return (width: number, height: number) => {
+      Object.assign(at, { width, height })
+      for (const callback of resized) callback()
+    }
+  }
+  const box = () => screen.getByRole('textbox', { name: 'What should forge build?' })
+  const composer = (value: string) => <Composer value={value} onChange={() => {}} onSend={() => {}} label="What should forge build?" placeholder="" />
+
+  it('takes the height of its text once its tab is shown, when it started behind another', () => {
+    const resize = layout()
+    render(composer(''))
+    expect(box()).toHaveStyle({ height: 'auto' }) // its rows, not the 0 px a hidden box measures
+    resize(600, 62)
+    expect(box()).toHaveStyle({ height: '62px' })
+    // A narrower panel wraps the text on more lines; hidden again, it keeps its rows.
+    resize(300, 104)
+    expect(box()).toHaveStyle({ height: '104px' })
+    resize(0, 0)
+    expect(box()).toHaveStyle({ height: 'auto' })
+  })
+
+  it('grows with its text, up to where it scrolls', () => {
+    const resize = layout()
+    const { rerender } = render(composer('one line'))
+    resize(600, 62)
+    resize(600, 900)
+    rerender(composer('many\n'.repeat(60)))
+    expect(box()).toHaveStyle({ height: '240px' })
   })
 })
 

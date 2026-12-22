@@ -4,10 +4,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { filterKey } from '@/lib/runfilter'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
-import { parse } from './address'
+import { format, parse } from './address'
 import { AreaBar } from './AreaBar'
 import { BAR_VIEWS_KEY, barViewsOf, isShowing, runFilterAddress } from './bar-views'
 import { WorkbenchProvider } from './context'
@@ -48,11 +47,8 @@ describe('views on the bar (Z25)', () => {
       expect(hash()).toBe(first)
     }
     expect(hash()).toBe('#/runs/all/table?show=waiting')
-    // The run filter is laid on as the address opens, even after the user changed it.
-    void m.prefs.set(filterKey('runs/all'), undefined)
-    m.store.go('#/home')
-    m.store.openBarView(views[2])
-    expect(m.prefs.get(filterKey('runs/all'))).toMatchObject({ hiddenStates: ['running', 'planned', 'finished', 'failed', 'stopped'] })
+    // Its other tabs show the same runs.
+    expect(format(m.store.tabAddress('cloud')!)).toBe('#/runs/all/cloud?show=waiting')
   })
 
   it('take Ctrl 8 and Ctrl 9, in bar order', () => {

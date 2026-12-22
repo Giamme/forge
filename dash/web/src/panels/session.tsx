@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
 import { look } from '@/lib/status'
@@ -185,7 +186,7 @@ function SteerFoot({ children }: { children: ReactNode }) {
 function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
   const ask = useAsk()
   const field = useId()
-  const [text, setText] = useState('')
+  const [text, setText] = useKept(`steer:${run.key}:${task.id}`, '')
   if (run.kind !== 'plan') return <SteerFoot>A solo run takes no messages: forge steers the tasks of a plan.</SteerFoot>
   if (task.status === 'MERGED') return <SteerFoot>Merged: there is nothing left to steer.</SteerFoot>
   const steer = steerOf(task)

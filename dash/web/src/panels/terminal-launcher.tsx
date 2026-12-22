@@ -13,7 +13,7 @@ import { usePref } from '@/lib/prefs'
 import type { TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands } from '@/workbench/context'
 import { projectFolders, SHELL, type Launch } from './terminal-parts'
 
 function isText(value: unknown): value is string {
@@ -141,15 +141,12 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
   const box = useRef<HTMLDivElement>(null)
   const usage = useHarnessUsage(box)
   const commands = useCommands()
-  const [, selection] = useSelection()
   const now = useNow(30_000)
   const agents = (usage.uses ?? []).filter((use) => use.kind === 'agent')
   const open = sessions.filter((session) => session.running)
   const ended = sessions.filter((session) => !session.running)
   const follow = (use: Use) => {
-    if (!use.run) return
-    selection.pickTask(use.task ?? null, use.run)
-    commands.openPanel('session')
+    if (use.run) commands.openSession(use.run, use.task ?? null)
   }
   const age = (session: TerminalInfo) => {
     const started = Date.parse(session.started)

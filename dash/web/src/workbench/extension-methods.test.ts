@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { draftNow } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
 import { frameMethods, type FrameEnv } from './extension-methods'
+import { Selection } from './selection'
 
 function env(projectRoot: string, prefs = new PrefsStore()) {
   const openPanel = vi.fn()
@@ -69,5 +70,19 @@ describe('selection.pick', () => {
       expect(() => methods['selection.pick']({ run }, call), String(run)).toThrow(/run's key/)
     }
     expect(pickRun).not.toHaveBeenCalled()
+  })
+
+  it('picks a run and its task as one change, so a run’s page goes to it once', () => {
+    const selection = new Selection()
+    const changes: unknown[] = []
+    selection.subscribe(() => changes.push(selection.get()))
+    const { value } = env('/work/shop')
+    const methods = frameMethods({ ...value, store: { selection } as never })
+    methods['selection.pick']({ run: 'k1', task: 't2' }, call)
+    methods['selection.pick']({ run: 'k2' }, call)
+    expect(changes).toEqual([
+      { run: 'k1', task: 't2' },
+      { run: 'k2', task: null },
+    ])
   })
 })

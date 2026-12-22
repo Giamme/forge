@@ -193,6 +193,67 @@ describe('workspaces (Z24)', () => {
     expect(m.store.hasPanel('inspector')).toBe(false)
   })
 
+  describe('draws the tab strip of every group, since the page header shows no tabs there', () => {
+    // The panels of the groups whose strip is hidden.
+    const hidden = (m: Mounted) => m.api.groups.filter((g) => g.header.hidden).map((g) => g.panels.map((p) => p.id))
+
+    it('back from another page, after a reset, an undo and a restart', async () => {
+      let m = mount()
+      const id = await m.store.newWorkspace('Night', { template: 'review' })
+      await settled()
+      expect(hidden(m)).toEqual([])
+      m.store.go('#/home')
+      m.store.go(`#/workspaces/${id}`)
+      await settled()
+      expect(hidden(m)).toEqual([])
+      m.api.getPanel('run-map')!.api.close()
+      await settled()
+      m.store.undo()
+      expect(m.store.hasPanel('run-map')).toBe(true)
+      expect(hidden(m)).toEqual([])
+      m.store.resetPage()
+      expect(hidden(m)).toEqual([])
+      m = restart(m)
+      expect(m.store.workspaceShown()).toBe(id)
+      expect(hidden(m)).toEqual([])
+    })
+
+    it('in a blank one, once panels are added', async () => {
+      const m = mount()
+      await m.store.newWorkspace('Empty', { blank: true })
+      await settled()
+      m.store.addFromHeader('skills')
+      m.store.addFromHeader('models')
+      await settled()
+      expect(m.api.getPanel('models')!.group.id).toBe(m.api.getPanel('skills')!.group.id)
+      expect(hidden(m)).toEqual([])
+    })
+
+    it('in one made of a page, whose tabs the header drew', async () => {
+      let m = mount()
+      m.store.go('#/runs/k1/tasks')
+      expect(hidden(m)[0]).toContain('tasks')
+      const id = await m.store.saveAsWorkspace('Watch')
+      expect(hidden(m)).toEqual([])
+      expect(m.layouts.get(id)?.arrangement).not.toHaveProperty('forge_tabs')
+      await m.store.saveWorkspace()
+      m = restart(m)
+      expect(m.store.hasPanel('tasks')).toBe(true)
+      expect(hidden(m)).toEqual([])
+    })
+
+    it('in one that an earlier build kept with the header’s group in it', async () => {
+      const id = 'u-night12345'
+      const kept = todays('review')
+      const group = (Object.values(kept.grid as object).find((v) => v?.type === 'branch') as { data: { data: { id: string } }[] }).data[0].data.id
+      const m = mount({ [working(`workspace:${id}`)]: { ...kept, forge_tabs: group } }, [savedLayout(id, 'Night watch', { ...kept, forge_tabs: group })], `#/workspaces/${id}`)
+      expect(m.store.hasPanel('finish-line')).toBe(true)
+      expect(hidden(m)).toEqual([])
+      m.store.resetPage()
+      expect(hidden(m)).toEqual([])
+    })
+  })
+
   it('shows a run of its own: its address names it, and it comes back to it', async () => {
     const m = mount()
     const one = await m.store.newWorkspace('One', { template: 'run' })

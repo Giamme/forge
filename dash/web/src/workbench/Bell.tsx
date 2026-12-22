@@ -233,16 +233,15 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     }
   }
   if (!run) return
-  // A question waits on Home, in Needs you, picked.
+  // A question waits on Home, in Needs you, picked: once there, so the page left keeps its own run.
   if (note.kind === 'needs-you' && note.waiting) {
-    store.selection.pickRun(run)
-    if (note.task) store.selection.pickTask(note.task, run)
     store.go('#/home')
+    if (note.task) store.selection.pickTask(note.task, run)
+    else store.selection.pickRun(run)
     return
   }
   const tab = note.kind === 'review' ? 'changes' : note.kind === 'verification' ? 'verification' : undefined
-  store.openRun(run, tab)
-  if (note.task) store.selection.pickTask(note.task, run)
+  store.openRun(run, tab, note.task)
 }
 
 // reviewOffer asks the user for an action a run event's trigger offered (Contract 5): the confirm

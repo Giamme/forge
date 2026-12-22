@@ -232,10 +232,10 @@ export interface Resolved {
 const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
-const ROOTS: Record<string, string[]> = { runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
+const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
 
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run).
+// #/library/models, #/runs is Every run, #/new a new goal).
 export function canonical(a: Address): Address {
   const root = a.path.length === 1 ? ROOTS[a.path[0]] : undefined
   return root ? address(root, a.query) : a
@@ -279,6 +279,13 @@ function appPage(page: PageDef, app: ExtensionApp): PageDef {
 // appAddress is the address an extension's app opens at: its first panel.
 export function appAddress(app: ExtensionApp): string {
   return format(address(['extensions', app.extension, extensionOf(app.open)?.panel ?? '']))
+}
+
+// hasTabsGroup says whether the page header draws the tabs of one of the page's groups (its tabs group),
+// whose own strip is hidden then. On Terminals and Workspaces the header draws something else, so every
+// group there keeps its strip.
+export function hasTabsGroup(page: PageDef): boolean {
+  return !page.tiles && page.id !== 'workspaces'
 }
 
 // tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its

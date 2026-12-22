@@ -49,8 +49,9 @@ export function viewId(name: string, views: readonly TerminalViewDef[]): string 
       .toLowerCase()
       .normalize('NFKD')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32) || 'view'
+      .replace(/^-/, '')
+      .slice(0, 32)
+      .replace(/-$/, '') || 'view' // the dash a cut may end on too
   const taken = new Set(views.map((view) => view.id))
   if (!taken.has(base)) return base
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
@@ -65,15 +66,21 @@ export function viewNameProblem(name: string, views: readonly TerminalViewDef[],
   return null
 }
 
+// freeName is name, with an end that ends tells for each try (none at first, then " 2", " 3"...) until no
+// view has it. A long name is cut to make room for its end, which stays whole: were the end cut, every try
+// would be the same name.
+export function freeName(name: string, views: readonly TerminalViewDef[], ends: (n: number) => string = (n) => (n === 1 ? '' : ` ${n}`)): string {
+  const taken = new Set(views.map((view) => view.name.trim().toLowerCase()))
+  for (let n = 1; ; n++) {
+    const end = ends(n)
+    const next = `${name.trim().slice(0, MAX_VIEW_NAME - end.length).trimEnd()}${end}`
+    if (!taken.has(next.toLowerCase())) return next
+  }
+}
+
 // copyName is the name a duplicate of a view takes.
 export function copyName(name: string, views: readonly TerminalViewDef[]): string {
-  const names = new Set(views.map((view) => view.name.toLowerCase()))
-  const base = `${name} copy`.slice(0, MAX_VIEW_NAME)
-  if (!names.has(base.toLowerCase())) return base
-  for (let n = 2; ; n++) {
-    const next = `${name} copy ${n}`.slice(0, MAX_VIEW_NAME)
-    if (!names.has(next.toLowerCase())) return next
-  }
+  return freeName(name, views, (n) => (n === 1 ? ' copy' : ` copy ${n}`))
 }
 
 // ---- presets: the six tilings a view can be put in at once

@@ -225,6 +225,54 @@ func TestTheListShowsEachPlanAndSaysWhyForgeCouldNotReadOne(t *testing.T) {
 	}
 }
 
+func TestTheListAsksForgeNoMoreAboutAPlanThatStarted(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "state", "plans.json")
+	ran, waits := mkdir(t, base, "ran"), mkdir(t, base, "waits")
+	forge := &fakeForge{states: map[string]string{
+		ran:   `{"plan_dir":"ran", "state": "waiting", "goal":"Paginate the search"}`,
+		waits: `{"plan_dir":"waits","state":"waiting"}`,
+	}}
+	m, _ := newManager(t, file, forge, nil)
+	m.Remember(ran)
+	m.Remember(waits)
+	states := func(m *Manager) string {
+		var out []string
+		for _, body := range m.List(context.Background()) {
+			var plan struct{ Key, State string }
+			_ = json.Unmarshal(body, &plan)
+			out = append(out, plan.Key+" "+plan.State)
+		}
+		return strings.Join(out, ", ")
+	}
+	want := Key(waits) + " waiting, " + Key(ran) + " waiting"
+	if got := states(m); got != want {
+		t.Fatalf("listed %s, want %s", got, want)
+	}
+	forge.states[ran] = `{"plan_dir":"ran", "state": "started", "goal":"Paginate the search"}`
+	want = Key(waits) + " waiting, " + Key(ran) + " started"
+	if got := states(m); got != want {
+		t.Fatalf("listed %s, want %s", got, want)
+	}
+
+	// Known now, over a restart of the app too: only the plan that waits costs a forge call.
+	for name, m := range map[string]*Manager{"the same app": m, "the next one": New(Options{File: file, Show: forge.show})} {
+		forge.asked = nil
+		if got := states(m); got != want {
+			t.Errorf("%s listed %s, want %s", name, got, want)
+		}
+		if got := strings.Join(forge.asked, ", "); got != "waits 0 0" {
+			t.Errorf("%s asked forge about %s, want the plan that waits alone", name, got)
+		}
+	}
+
+	// Its own view still asks: it says what became of the run.
+	body, err := m.Show(context.Background(), Key(ran), 40, 60)
+	if err != nil || !strings.Contains(string(body), "Paginate the search") {
+		t.Errorf("Show: %s, %v", body, err)
+	}
+}
+
 func TestTheEndOfACommandUpdatesTheList(t *testing.T) {
 	base := t.TempDir()
 	made := mkdir(t, base, "shop-20261217-101500")

@@ -3,13 +3,14 @@
 // that cannot hide its own skills, refuse or run with both), the roles it works as, the instructions put
 // at the top of each attempt, and where it is kept. Save replaces the agent with exactly these fields
 // (`forge agents create NAME --force`, as forge-ui saves one); Delete removes it. Each asks first.
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, type FormEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { agentKey, useAgents, useAgentsProject, useAgentsView, usePickedAgent, type Agent, type AgentsView, type Draft } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import type { AgentFields } from '@/lib/commands'
+import { useKept } from '@/lib/kept'
 import { useProjects } from '@/lib/projects'
 import { useCatalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,7 @@ export default function AgentEditorPanel() {
   return (
     <Editor
       key={picked}
+      item={`${project}:${picked}`}
       agent={agent}
       view={view}
       project={project}
@@ -70,7 +72,15 @@ function Field({ label, htmlFor, error, children }: { label: string; htmlFor?: s
   )
 }
 
+// What the user changed of an agent. Saved, it shows until forge has read the agent again.
+interface Changed {
+  draft: Draft
+  of: Agent | null
+  saved?: true
+}
+
 function Editor({
+  item,
   agent,
   view,
   project,
@@ -79,6 +89,7 @@ function Editor({
   onSaved,
   onRemoved,
 }: {
+  item: string
   agent: Agent | null
   view: AgentsView
   project: string
@@ -88,9 +99,12 @@ function Editor({
   onRemoved: () => void
 }) {
   const ask = useAsk()
-  const [draft, setDraft] = useState<Draft>(() => view.draftOf(agent))
-  const [adding, setAdding] = useState('')
-  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
+  const [changed, setChanged] = useKept<Changed | null>(`agent:${item}`, null)
+  const [adding, setAdding] = useKept(`agent:${item}:skill`, '')
+  const kept = useMemo(() => view.draftOf(agent), [view, agent])
+  const own = changed?.saved && changed.of !== agent ? null : changed
+  const draft = own?.draft ?? kept
+  const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent })
   const check = view.validate(draft, project || null)
   const offered = useMemo(() => (adding.trim() ? view.pickable(catalogue, { text: adding }, draft.skills).slice(0, 8) : []), [view, catalogue, adding, draft.skills])
   const bothRoles = draft.roles.length === 0 || draft.roles.length === 2
@@ -124,7 +138,10 @@ function Editor({
       action: draft.editing ? 'Save' : 'Make it',
       request: { kind: draft.editing ? 'agents.edit' : 'agents.create', ...fields() },
       closeOnDone: true,
-      onDone: () => onSaved(agentKey(draft)),
+      onDone: () => {
+        setChanged(agent ? { draft, of: agent, saved: true } : null)
+        onSaved(agentKey(draft))
+      },
     })
   }
 
@@ -136,7 +153,10 @@ function Editor({
       destructive: true,
       request: { kind: 'agents.remove', ...(project ? { project } : {}), name: draft.name, level: draft.level },
       closeOnDone: true,
-      onDone: onRemoved,
+      onDone: () => {
+        setChanged(null)
+        onRemoved()
+      },
     })
 
   return (
@@ -270,6 +290,11 @@ function Editor({
         {draft.editing && (
           <Button type="button" size="sm" variant="outline" onClick={remove}>
             Delete
+          </Button>
+        )}
+        {own && !own.saved && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setChanged(null)}>
+            Discard changes
           </Button>
         )}
         <span className="flex-1" />

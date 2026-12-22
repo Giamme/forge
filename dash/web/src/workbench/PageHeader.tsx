@@ -45,6 +45,7 @@ import { aboutProject } from '@/lib/extension-pieces'
 import { useExtensions, usePickedRoot } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
 import { usePanelFace } from '@/lib/panel-face'
+import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
@@ -211,7 +212,7 @@ export function PageHeader() {
         <WindowControls />
       </div>
       {r?.page.id === 'new' ? (
-        <NewRunSteps store={store} />
+        <NewRunSteps store={store} added={<AddedTabs store={store} />} />
       ) : r?.page.tiles ? (
         <TerminalViewTabs store={store} />
       ) : r?.page.id === 'workspaces' ? (
@@ -395,6 +396,25 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// AddedTabs are the tabs of the panels the user added to New run, whose header draws its steps in place
+// of the page's tabs, and the actions of the one in front.
+function AddedTabs({ store }: { store: WorkbenchStore }) {
+  const added = store.addedTabs()
+  if (!added.length) return null
+  const front = added.find((panel) => store.shows(panel.id))
+  return (
+    <div className="flex min-w-0 items-center">
+      <span aria-hidden="true" className="mr-1.5 h-4 w-px flex-none bg-rule-2" />
+      <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        {added.map((panel) => (
+          <PageTabKey key={panel.id} store={store} panelId={panel.id} def={undefined} current={panel === front} />
+        ))}
+      </div>
+      {front && <PanelActions panel={front} tabsHere={false} />}
+    </div>
+  )
+}
+
 // openTab shows a page tab: its address when the page names it, else its panel.
 function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefined) {
   const to = def ? store.tabAddress(def.id) : null
@@ -463,8 +483,11 @@ function useItemName(store: WorkbenchStore): string | null {
   const [projects] = useProjects()
   const chats = useChats()
   const extensions = useExtensions()
-  if (!r) return null
   const a = store.address()
+  const planned = r?.page.id === 'new' ? runs.value?.runs.find((x) => x.key === a.query.plan) : undefined
+  // forge's run list does not hold a plan before it is made: it names itself.
+  const plan = usePlanNamed(r?.page.id === 'new' && !planned ? a.query.plan : null)
+  if (!r) return null
   switch (r.page.id) {
     case 'runs/run': {
       const run = runs.value?.runs.find((x) => x.key === r.params.run)
@@ -481,10 +504,7 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'extensions/panel':
       return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     case 'new': {
-      if (a.query.plan) {
-        const run = runs.value?.runs.find((x) => x.key === a.query.plan)
-        return run ? runTitle(run) : a.query.plan
-      }
+      if (a.query.plan) return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
       if (a.query.chat) {
         const chat = chats.value?.find((c) => c.key === a.query.chat)
         return chat ? chatTitle(chat) : null

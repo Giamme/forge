@@ -9,7 +9,7 @@ import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { usePref } from '@/lib/prefs'
 import { showTerminal } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands } from '@/workbench/context'
 import type { PanelProps } from '@/workbench/panels'
 import { usePicked } from './harness-logic'
 
@@ -24,7 +24,6 @@ export default function HarnessUsePanel(_props: PanelProps) {
   const [picked] = usePicked(report)
   const [scope, setScope] = usePref<'all' | 'picked'>('harness.use.scope', 'all', isScope)
   const commands = useCommands()
-  const [, selection] = useSelection()
   const now = useNow(30_000)
   const all = usage.uses
   const uses = scope === 'picked' && picked ? (all ?? []).filter((use) => use.harness === picked) : (all ?? [])
@@ -34,8 +33,7 @@ export default function HarnessUsePanel(_props: PanelProps) {
       commands.openPanel('terminals')
       showTerminal(use.session)
     } else if (use.run) {
-      selection.pickTask(use.task ?? null, use.run)
-      commands.openPanel('session')
+      commands.openSession(use.run, use.task ?? null)
     }
   }
 

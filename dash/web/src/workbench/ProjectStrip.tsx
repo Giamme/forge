@@ -1,5 +1,6 @@
 // A project's strip (Z14, the Project board): its name, folder and branch, its runs, and New run here,
 // which starts New run in this project. Under the page's tabs, whichever tab shows.
+import { useEffect } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -8,10 +9,17 @@ import { useProject, useProjects } from '@/lib/projects'
 import type { WorkbenchStore } from './store'
 
 export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
-  const [list] = useProjects()
+  const [list, again] = useProjects()
   const row = list.value?.projects.find((p) => p.id === id)
-  // Only a project forge lists is read: the address that named it came from outside the page.
-  const [detail] = useProject(row ? row.id : null)
+  const [detail] = useProject(list.value ? id : null)
+  // A project the list does not hold is newer than the list, which is read again then, or gone: its own
+  // answer says which.
+  const newer = !!list.value && !row && !!detail.value
+  const gone = !!list.value && !row && detail.error === 'not found'
+  useEffect(() => {
+    if (newer) again()
+    else if (gone) store.projectGone(id)
+  }, [newer, gone, again, store, id])
   const [, change] = useDraft()
   if (!row) return null
   const branch = detail.value?.checkouts.find((c) => c.root)?.branch ?? detail.value?.checkouts[0]?.branch

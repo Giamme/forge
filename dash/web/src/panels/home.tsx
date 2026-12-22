@@ -2,7 +2,7 @@
 // project it is in, what waits for the user, the runs at work and the recent results, and the cards of
 // the registry (workbench/home-cards.ts). Every item is a link to its address. With no run yet, the
 // feed shows three ways to start.
-import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import type { FormEvent, MouseEvent, ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY, useHarnessUpdates } from '@/lib/harnesses'
+import { useKept } from '@/lib/kept'
 import { usePref } from '@/lib/prefs'
 import { useAppStatus, useRuns } from '@/lib/live'
-import { useDraft } from '@/lib/plans'
+import { PLAN_LOOKS, planHref, planTitle, useDraft, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
-import { useNow } from '@/lib/time'
+import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { registerHomeCard, useHomeCards } from '@/workbench/home-cards'
@@ -32,7 +33,9 @@ export default function HomePanel() {
   const now = useNow(60_000)
   const cards = useHomeCards()
   const list = runs.value?.runs
-  const none = !!list && list.length === 0
+  // Plans being made: forge works on them, and its run list does not hold them yet.
+  const planning = useUnlistedPlans().filter((plan) => plan.state === 'planning')
+  const none = !!list && list.length === 0 && planning.length === 0
   const waiting = (list ?? []).reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now / 1000) ? 1 : 0), 0)
   const working = (list ?? []).filter((run) => runState(run) === 'running').sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
   const recent = (list ?? [])
@@ -54,8 +57,8 @@ export default function HomePanel() {
         </div>
         {!none && (
           <div className="flex max-w-[440px] min-w-0 flex-[1_1_340px] flex-col gap-1.5">
-            <Section title="At work" count={list ? working.length : undefined} action={<AddressLink href="#/runs/all" className="text-[12px] text-ink-2">All runs</AddressLink>}>
-              <RunLinks runs={working} now={now} empty={list ? 'No run is at work.' : "Reading forge's runs."} />
+            <Section title="At work" count={list ? planning.length + working.length : undefined} action={<AddressLink href="#/runs/all" className="text-[12px] text-ink-2">All runs</AddressLink>}>
+              <RunLinks runs={working} plans={planning} now={now} empty={list ? 'No run is at work.' : "Reading forge's runs."} />
             </Section>
             <Section title="Recent results">
               <RunLinks runs={recent} now={now} empty={list ? 'No run has ended yet.' : "Reading forge's runs."} />
@@ -112,7 +115,7 @@ function Composer() {
   const store = useCommands()
   const [draft, change] = useDraft()
   const status = useAppStatus()
-  const [goal, setGoal] = useState('')
+  const [goal, setGoal] = useKept('home.goal', '')
   const readOnly = status?.read_only ?? false
   const start = (event: FormEvent) => {
     event.preventDefault()
@@ -144,18 +147,41 @@ function Composer() {
   )
 }
 
-// RunLinks lists runs, each a link to its page.
-function RunLinks({ runs, now, empty }: { runs: RunSummary[]; now: number; empty: string }) {
+// RunLinks lists runs, each a link to its page, after the plans being made.
+function RunLinks({ runs, plans = [], now, empty }: { runs: RunSummary[]; plans?: Plan[]; now: number; empty: string }) {
   const store = useCommands()
-  if (!runs.length) return <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground">{empty}</p>
+  if (!runs.length && !plans.length) return <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground">{empty}</p>
   return (
     <ul className="m-0 flex list-none flex-col p-1.5">
+      {plans.map((plan) => (
+        <li key={plan.key}>
+          <PlanLink plan={plan} now={now} />
+        </li>
+      ))}
       {runs.map((run) => (
         <li key={run.key}>
           <RunLink run={run} now={now} store={store} />
         </li>
       ))}
     </ul>
+  )
+}
+
+// PlanLink is a plan being made, a link to New run where it is followed and approved.
+function PlanLink({ plan, now }: { plan: Plan; now: number }) {
+  const look = PLAN_LOOKS[plan.state]
+  return (
+    <AddressLink href={planHref(plan.key)} className="flex flex-col gap-1 rounded-small px-2 py-1.5 text-ink hover:bg-key-hover hover:no-underline" title={planTitle(plan)}>
+      <span className="flex min-w-0 items-center gap-2">
+        <Lamp state={look.lamp} label={look.word} />
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{planTitle(plan)}</span>
+      </span>
+      <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
+        <span className="label-small whitespace-nowrap text-ink-2">Being planned</span>
+        {plan.made ? <span className="mono-meta whitespace-nowrap text-muted-foreground">{span(Math.max(0, now / 1000 - plan.made))}</span> : null}
+      </span>
+    </AddressLink>
   )
 }
 

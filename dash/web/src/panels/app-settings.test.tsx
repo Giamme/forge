@@ -324,6 +324,21 @@ describe('themes', () => {
     expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
   })
 
+  it('keeps a theme half made while another page shows', async () => {
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    const editor = () => screen.findByRole('region', { name: 'Edit Mine' })
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
+    fireEvent.change(within(await editor()).getByRole('textbox', { name: 'Route' }), { target: { value: RED } })
+    h.comeBack()
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
+    expect(within(await editor()).getByRole('textbox', { name: 'Route' })).toHaveValue(RED)
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-forge', name: 'Mine', base: 'forge', dark: { route: RED }, light: {} }]))
+    h.comeBack()
+    expect(screen.queryByRole('region', { name: 'Edit Mine' })).toBeNull()
+  })
+
   it('forgets a draft on Cancel, and refuses a value that is not a colour', async () => {
     const custom = [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }]
     const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': custom })

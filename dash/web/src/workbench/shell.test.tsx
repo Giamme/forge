@@ -142,6 +142,39 @@ describe('the page header', () => {
     expect(screen.getByRole('button', { name: 'Talk it through' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('shows a panel added to New run as a tab after the steps, and a step is a click away again', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/new/describe'))
+    act(() => m.store.addFromHeader('skills'))
+    const steps = screen.getByRole('list', { name: 'Steps of a new run' })
+    const describe = () => within(steps).getByRole('button', { name: /Describe/ })
+    const added = screen.getByRole('tablist', { name: 'Panels you added' })
+    expect(within(added).getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Skills', 'true']])
+    expect(screen.getByRole('button', { name: 'More actions for Skills' })).toBeInTheDocument()
+    // The step the address names is behind it, and comes back on a click.
+    expect(window.location.hash).toBe('#/new/describe')
+    expect(describe().closest('li')).not.toHaveAttribute('aria-current')
+    await userEvent.click(describe())
+    expect(m.store.shows('start-run')).toBe(true)
+    expect(describe().closest('li')).toHaveAttribute('aria-current', 'step')
+    await userEvent.click(within(added).getByRole('tab', { name: 'Skills' }))
+    expect(m.store.shows('skills')).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    expect(m.store.shows('chat')).toBe(true)
+    expect(within(added).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('brings a tab back to the front on a click, when a panel with no address of its own is before it', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all/table'))
+    act(() => m.store.addFromHeader('skills'))
+    const tabs = screen.getByRole('tablist', { name: 'Tabs of this page' })
+    expect(within(tabs).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Table' }))
+    expect(within(tabs).getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
+    expect(m.store.shows('every-run')).toBe(true)
+  })
+
   it('marks a page the user rearranged Customized, and Reset puts it back', async () => {
     const m = renderShell()
     act(() => m.store.go('#/runs/all'))

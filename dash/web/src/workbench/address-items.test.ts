@@ -31,6 +31,9 @@ describe('the items an address names', () => {
     expect(wellFormed('extensions/panel', { extension: 'github', panel: 'prs' })).toBe(true)
     expect(wellFormed('extensions/panel', { extension: 'GitHub', panel: 'prs' })).toBe(false)
     expect(wellFormed('extensions/panel', { extension: 'github', panel: 'prs.html' })).toBe(false)
+    expect(wellFormed('new', { step: 'plan' }, { plan: '3fa2c01b77aa' })).toBe(true)
+    expect(wellFormed('new', { step: 'plan' }, { plan: '..' })).toBe(false)
+    expect(wellFormed('new', { step: 'chat' }, { chat: '../plans' })).toBe(false)
     expect(wellFormed('home', {})).toBe(true)
   })
 

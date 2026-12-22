@@ -6,7 +6,6 @@
 import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Spec } from '@/components/forge/spec'
-import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
@@ -15,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAsk } from '@/lib/ask'
 import { clearDesk, NEW_RUN } from '@/lib/chat-desk'
 import { repoName } from '@/lib/forge'
-import { dwarvesOf, planFailure, planTitle, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
+import { dwarvesOf, PLAN_LOOKS, planFailure, planTitle, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { duration, span, useNow } from '@/lib/time'
 import { useCommands, usePickedPlan } from '@/workbench/context'
@@ -29,7 +28,7 @@ export default function ApprovalPanel() {
 
 function PlanView({ planKey }: { planKey: string }) {
   const live = usePlan(planKey)
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const plan = live.value
   // Gone wins over what was read before: the plan was discarded, here or elsewhere.
   if (live.error === 'not found') {
@@ -37,7 +36,7 @@ function PlanView({ planKey }: { planKey: string }) {
       <Empty>
         <EmptyTitle>This plan is gone</EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
-        <Button variant="outline" onClick={() => selection.pickPlan(null)}>
+        <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
           Write a new goal
         </Button>
       </Empty>
@@ -106,7 +105,7 @@ function Log({ lines, label }: { lines: readonly string[] | undefined; label: st
 // Discard throws away a plan `forge run plan` made, after asking: forge stops its planning first.
 function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string }) {
   const ask = useAsk()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   if (plan.made === null || plan.made === undefined) return null
   return (
     <Button
@@ -119,7 +118,8 @@ function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string })
           destructive: true,
           closeOnDone: true,
           request: { kind: 'run.discard', plan: plan.key },
-          onDone: () => selection.pickPlan(null),
+          // Nothing leads back to the plan that is gone.
+          onDone: () => store.showPlan(null, { replace: true }),
         })
       }
     >
@@ -192,6 +192,7 @@ function Waiting({ plan }: { plan: Plan }) {
       onDone: () => {
         clearGoal()
         clearDesk(NEW_RUN)
+        store.planStarted(plan.key)
         store.openRun(plan.key)
       },
     })
@@ -293,27 +294,9 @@ function Started({ plan }: { plan: Plan }) {
 
 // ---- no plan picked
 
-const LAMPS: Record<Plan['state'], LampState> = {
-  planning: 'amber',
-  waiting: 'hollow-red',
-  failed: 'red',
-  stopped: 'hollow-amber',
-  unknown: 'red',
-  started: 'green',
-}
-
-const WORDS: Record<Plan['state'], string> = {
-  planning: 'Planning',
-  waiting: 'Waits for you',
-  failed: 'No plan',
-  stopped: 'Stopped',
-  unknown: 'Cannot be read',
-  started: 'Started',
-}
-
 function NoPlan() {
   const plans = usePlans()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const now = useNow(60_000)
   const open = (plans.value ?? []).filter((p) => p.state !== 'started')
   return (
@@ -333,12 +316,12 @@ function NoPlan() {
                 <button
                   type="button"
                   className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left hover:bg-module-2"
-                  onClick={() => selection.pickPlan(plan.key)}
+                  onClick={() => store.showPlan(plan.key)}
                 >
-                  <Lamp state={LAMPS[plan.state]} label={WORDS[plan.state]} />
+                  <Lamp state={PLAN_LOOKS[plan.state].lamp} label={PLAN_LOOKS[plan.state].word} />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{planTitle(plan)}</span>
                   <span className="mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
-                  <span className="label-small text-ink-2">{WORDS[plan.state]}</span>
+                  <span className="label-small text-ink-2">{PLAN_LOOKS[plan.state].word}</span>
                   {plan.made ? <span className="mono-meta text-muted-foreground">{span(Math.max(0, now / 1000 - plan.made))}</span> : null}
                 </button>
               </li>

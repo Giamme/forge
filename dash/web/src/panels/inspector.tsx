@@ -45,6 +45,7 @@ const enc = encodeURIComponent
 
 export default function InspectorPanel() {
   const [picked, selection] = useSelection()
+  const commands = useCommands()
   const live = useRun(picked.run)
   const [tab, setTab] = usePref<Tab>('inspector.tab', 'task', isTab)
   const run = live.value
@@ -68,7 +69,7 @@ export default function InspectorPanel() {
         {task ? (
           <TaskTab run={run} task={task} />
         ) : node ? (
-          <SubtaskTab node={node} onOpen={() => selection.pickRun(node.run)} />
+          <SubtaskTab node={node} onOpen={() => commands.openRun(node.run)} />
         ) : (
           <PickTask run={run} what="Inspector" />
         )}

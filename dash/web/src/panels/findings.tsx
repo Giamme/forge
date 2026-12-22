@@ -16,6 +16,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { LibraryRequest } from '@/lib/commands'
 import { aboutFinding } from '@/lib/extension-pieces'
+import { useKept } from '@/lib/kept'
 import {
   ALL_FINDINGS,
   countsOf,
@@ -56,6 +57,8 @@ const LAMP: Record<string, LampState> = {
   superseded: 'hollow-amber',
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 export default function FindingsPanel() {
   const [projects] = useProjects()
   const [id] = usePickedProject(projects.value?.projects)
@@ -63,7 +66,7 @@ export default function FindingsPanel() {
   const [version, setVersion] = useState(0)
   const [findings, again] = useFindings(id, version)
   const [filter, setFilter] = useState<FindingFilter>(ALL_FINDINGS)
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [checked, setChecked] = useKept<ReadonlySet<string>>(`findings:${id}`, NONE)
   const [selected, setSelected] = useState<string | null>(null)
   const rows = useMemo(() => findings.value?.rows ?? [], [findings.value])
   const shown = useMemo(() => filterFindings(rows, filter), [rows, filter])
@@ -79,9 +82,9 @@ export default function FindingsPanel() {
       const next = new Set(old)
       if (on) next.add(fp)
       else next.delete(fp)
-      return next
+      return next.size ? next : NONE
     })
-  }, [])
+  }, [setChecked])
   const root = project?.root ?? ''
   const columns = useMemo(() => findingColumns(checked, toggle, root), [checked, toggle, root])
   const table = useDataGrid({ id: 'findings', columns, data: shown, getRowId: rowId, sort: [{ id: 'severity', desc: false }] })
@@ -101,7 +104,7 @@ export default function FindingsPanel() {
     (s) => s === 'all' || s === 'open' || (counts[s] ?? 0) > 0,
   )
   const done = () => {
-    setChecked(new Set())
+    setChecked(NONE)
     setVersion((n) => n + 1)
   }
 
@@ -145,7 +148,7 @@ export default function FindingsPanel() {
           </Button>
         </Tip>
       </Bar>
-      {picked.length > 0 && <Actions project={id} rows={picked} onDone={done} onClear={() => setChecked(new Set())} />}
+      {picked.length > 0 && <Actions project={id} rows={picked} onDone={done} onClear={() => setChecked(NONE)} />}
       <div className="min-h-0 flex-1">
         {!findings.value ? (
           <Say busy={findings.loading} alert={!!findings.error}>
@@ -327,8 +330,8 @@ const ACTION_WORDS: Record<Action, { key: string; field?: string; placeholder?: 
 // title the command needs, asked before the dialog shows the command.
 function Actions({ project, rows, onDone, onClear }: { project: string; rows: Finding[]; onDone: () => void; onClear: () => void }) {
   const ask = useAsk()
-  const [action, setAction] = useState<Action | null>(null)
-  const [text, setText] = useState('')
+  const [action, setAction] = useKept<Action | null>(`findings:${project}:do`, null)
+  const [text, setText] = useKept(`findings:${project}:why`, '')
   const fps = [...new Set(rows.map(fpOf).filter((fp): fp is string => fp !== null))]
   const open = rows.filter(isOpen).length
   const n = `${fps.length} ${fps.length === 1 ? 'finding' : 'findings'}`

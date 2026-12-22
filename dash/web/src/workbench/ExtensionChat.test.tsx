@@ -113,7 +113,7 @@ async function open({ chats = [], one = chat(), projects = [SHOP] }: { chats?: C
         'GET /app/chats/c1?events=40': () => now,
         'POST /app/chats': (body: Record<string, unknown>) => {
           sent.push({ path: 'new', body })
-          const images = (body.pictures as unknown[]).map((_, i) => `turns/1/picture-${i + 1}.png`)
+          const images = ((body.pictures ?? []) as unknown[]).map((_, i) => `turns/1/picture-${i + 1}.png`)
           return chat({ state: 'replying', messages: [{ n: 1, role: 'user', kind: 'message', text: String(body.text), at: NOW, images }] })
         },
         'POST /app/chats/c1/say': (body: Record<string, unknown>) => {

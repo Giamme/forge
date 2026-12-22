@@ -157,7 +157,8 @@ let generation = 0
 
 // syncContributions puts the commands and layouts of the extensions that are on in the registry, and
 // takes out the rest. Layout files are read in the background; a later list wins over an earlier one.
-export function syncContributions(list: readonly Extension[]) {
+// complete: the list is whole, so once its layouts are read, so is the registry.
+export function syncContributions(list: readonly Extension[], complete = true) {
   const now = ++generation
   const taken = new Map<string, string>()
   const on = list.filter((e) => e.state === 'on' && e.manifest && e.frame)
@@ -184,6 +185,6 @@ export function syncContributions(list: readonly Extension[]) {
       if (problems.length) layoutProblems.set(e.key, problems)
       layouts.push(...results.filter((r): r is ExtensionLayout => typeof r !== 'string'))
     }
-    registry.setLayouts(layouts)
+    registry.setLayouts(layouts, complete)
   })
 }

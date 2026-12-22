@@ -72,6 +72,44 @@ describe('a view that follows a run', () => {
     }
   })
 
+  it('leaves the keys with the field the user writes in, at its caret, as tiles join and go', () => {
+    mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
+    const m = mounted
+    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a']))
+    const mine = m.api.getPanel(taskTileId('k1', 'a'))!
+    expect(m.api.activePanel).toBe(mine)
+    const field = document.createElement('input')
+    mine.view.content.element.append(field)
+    field.value = 'Use the value date'
+    field.focus()
+    field.setSelectionRange(4, 9)
+    const kept = () => {
+      expect(m.api.activePanel).toBe(mine)
+      expect(document.activeElement).toBe(field)
+      expect([field.selectionStart, field.selectionEnd]).toEqual([4, 9])
+    }
+    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a', 'b'])) // splits the tile written in
+    expect(m.api.groups).toHaveLength(2)
+    kept()
+    m.store.setHideEnded('auth', true)
+    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a']))
+    expect(m.api.groups).toHaveLength(1)
+    kept()
+  })
+
+  it('joins as a tab behind the tile in front once there is no room for one more', () => {
+    mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
+    const m = mounted
+    const ids = Array.from({ length: 24 }, (_, i) => `t${i + 1}`)
+    m.store.syncFollow('auth', 'k1', at(ids, ids.slice(0, 1)))
+    const first = m.api.activePanel!
+    m.store.syncFollow('auth', 'k1', at(ids, ids))
+    const tabbed = m.api.groups.filter((g) => g.panels.length > 1)
+    expect(tabbed.length).toBeGreaterThan(0)
+    for (const group of tabbed) expect(group.activePanel).toBe(group.panels[0])
+    expect(m.api.activePanel).toBe(first)
+  })
+
   it('hides the tiles of tasks no longer at work while the switch is on', () => {
     mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
     const m = mounted

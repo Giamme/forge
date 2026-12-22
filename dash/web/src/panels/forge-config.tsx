@@ -16,6 +16,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useAsk } from '@/lib/ask'
 import { rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit } from '@/lib/config'
+import { useKept } from '@/lib/kept'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { shellWord } from '@/lib/utils'
 import { Bar, Say } from './library-parts'
@@ -28,7 +29,7 @@ export default function ForgeConfigPanel() {
   const known = !project || choices.some((p) => p.id === project) || !projects.value
   const asked = known ? project : ''
   const [show, again] = useConfig(asked, version)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useKept<string | null>('config.row', null)
   const rows = useMemo(() => (show.value ? rowsOf(show.value, !!asked) : []), [show.value, asked])
   const table = useDataGrid({ id: 'config', columns: COLUMNS, data: rows, getRowId: (row) => row.id })
   const root = choices.find((p) => p.id === asked)
@@ -117,12 +118,14 @@ const COLUMNS: GridColumn<ConfigRow>[] = [
   },
 ]
 
+const NOTHING: Record<string, string> = {}
+
 // Editor is the picked key's edit: its value, the command it will run, and Set or Unset.
 function Editor({ row, project, onChanged }: { row: ConfigRow; project: ProjectRow | undefined; onChanged: () => void }) {
   const ask = useAsk()
   const [which, setWhich] = useState(0)
   const edit: Edit | undefined = row.edits[which]
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [values, setValues] = useKept<Record<string, string>>(`config:${project?.id ?? ''}:${row.id}`, NOTHING)
   if (!edit)
     return (
       <section aria-label="Edit" className="flex-none border-t border-rule px-3 py-2.5">
@@ -143,7 +146,10 @@ function Editor({ row, project, onChanged }: { row: ConfigRow; project: ProjectR
         : 'Writes your forge settings: every run reads them.',
       action: 'Set',
       request: { kind: 'config.set', key: edit.key, value, ...(repoKey && project ? { project: project.id } : {}) },
-      onDone: onChanged,
+      onDone: () => {
+        setValues(NOTHING)
+        onChanged()
+      },
     })
   const unset = () =>
     ask({
@@ -152,7 +158,10 @@ function Editor({ row, project, onChanged }: { row: ConfigRow; project: ProjectR
       action: 'Unset',
       destructive: repoKey,
       request: { kind: 'config.unset', key: edit.key, ...(repoKey && project ? { project: project.id } : {}) },
-      onDone: onChanged,
+      onDone: () => {
+        setValues(NOTHING)
+        onChanged()
+      },
     })
   const change = (next: string) => setValues((all) => ({ ...all, [edit.key]: next }))
   return (

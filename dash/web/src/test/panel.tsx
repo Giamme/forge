@@ -1,7 +1,7 @@
 // A panel in jsdom with what it stands on in the app: the settings, the socket that brings forge's runs,
 // and a workbench store (with no dock attached: the commands a panel gives are spied on).
 import { act, render, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { expect } from 'vitest'
 import { PrefsStore } from '@/lib/prefs'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -19,6 +19,8 @@ export interface PanelHarness {
   send(topic: string, value: unknown): void
   // event delivers a raw stream message on topic: an update, a heartbeat, an error.
   event(topic: string, message: unknown): void
+  // comeBack builds the panel anew, as another page and back does.
+  comeBack(): void
 }
 
 // renderPanel draws ui with settings values, forge answers for the fetches in routes (path → answer),
@@ -33,11 +35,15 @@ export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: {
   window.history.replaceState(null, '', '/')
   const store = new WorkbenchStore(prefs)
   const socket = fakeSocket()
-  render(
+  let visit = 1
+  const page = () => (
     <Providers socket={socket} prefs={prefs}>
-      <WorkbenchProvider store={store}>{ui}</WorkbenchProvider>
-    </Providers>,
+      <WorkbenchProvider store={store}>
+        <Fragment key={visit}>{ui}</Fragment>
+      </WorkbenchProvider>
+    </Providers>
   )
+  const { rerender } = render(page())
   // The settings the provider reads on start arrive before the test changes any.
   await waitFor(() => expect(fetch.mock.calls.some(([path]) => path === '/app/prefs')).toBe(true))
   await act(async () => {
@@ -57,6 +63,10 @@ export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: {
     },
     event(topic, message) {
       act(() => ws.deliver({ type: 'event', topic, data: message }))
+    },
+    comeBack() {
+      visit++
+      rerender(page())
     },
   }
 }
