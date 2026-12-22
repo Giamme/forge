@@ -3,7 +3,7 @@
 import { html, nothing, render } from '../~kit/html.js'
 import { labelOf } from '../map/names.js'
 import { iconOf } from '../map/sorts.js'
-import { search } from './find.js'
+import { search } from '../map/find.js'
 import { number, plural } from './words.js'
 
 export class Parts {

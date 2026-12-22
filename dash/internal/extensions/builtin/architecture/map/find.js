@@ -1,6 +1,6 @@
 // find.js: looking for something in the project by a few letters: a part, a system, and what files define or answer:
 // functions, types, addresses, tables, settings.
-import { titleOf } from '../map/names.js'
+import { titleOf } from './names.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 
 // score says how well a text answers a query: the whole word first, then its beginning, then the beginning of a word

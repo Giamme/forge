@@ -6,7 +6,7 @@ import { labelOf, titleOf } from '../map/names.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 
 export const number = (n) => n.toLocaleString('en')
-export const plural = (n, one, more = `${one}s`) => `${number(n)} ${n === 1 ? one : more}`
+export { many as plural } from '../map/names.js'
 
 // sizes is how many lines came and went in something: +12 −3.
 export const sizes = ({ more, less }) => html`${more ? html`<span data-was="new">+${number(more)}</span>` : nothing}${more && less ? ' ' : nothing}${less ? html`<span data-was="gone">−${number(less)}</span>` : nothing}`

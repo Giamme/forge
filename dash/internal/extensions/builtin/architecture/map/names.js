@@ -1,6 +1,9 @@
 // names.js: what a part is called. People and the AI may have given it a name; else it is that of its folder or file.
 import { baseOf, dirOf } from '../read/resolve.js'
 
+// many says how many there are of something: '1 file', '1,240 files'.
+export const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
+
 // So many are called this that it says nothing without the folder over it.
 const COMMON = /^(src|source|sources|lib|libs|app|apps|internal|pkg|packages|cmd|main|core|common|shared|utils?|helpers?|types|test|tests|api|server|client|components|public|static|assets|scripts|index|mod|init|__init__|__main__|setup|config|build|include|java|python|js|css)$/i
 const isCommon = (path) => COMMON.test(baseOf(path).replace(/\.[^.]+$/, ''))

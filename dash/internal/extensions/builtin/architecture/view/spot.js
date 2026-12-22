@@ -1,6 +1,6 @@
 // spot.js: what the map lights: a part with all it uses and all that use it, a road, a change or a finding with its
 // links; and what the rest is tinted by. It says which, the painter how.
-import { layerOf } from '../map/rules.js'
+import { brokenRules, layerOf } from '../map/rules.js'
 
 // spotOf gathers what stays bright: the links, the parts they join, and all that hold those, in the atlas the scene
 // shows, which may be another than the one the links were asked of (map/layered.js).
@@ -23,6 +23,52 @@ export function spotOfParts(atlas, shown, ids, { dims = true } = {}) {
   // Of several, what joins them.
   const between = ids.flatMap((one) => ids.filter((other) => other !== one && !atlas.holds(one, other) && !atlas.holds(other, one)).flatMap((other) => atlas.between(one, other)))
   return spotOf(shown, { parts: ids, uses: between, dims })
+}
+
+// spotFor lights what one looks at, the first of these there is: a road, parts, a change or a finding (one), a step of
+// a flow; null when it is nothing.
+export function spotFor(atlas, shown, { road, parts = [], one, step }) {
+  const known = (id) => id !== null && id !== undefined && atlas.get(id)
+  if (road) return spotOf(shown, { parts: [road.from, road.to], uses: atlas.between(road.from, road.to) })
+  if (parts.length && !(parts.length === 1 && parts[0] === '')) return spotOfParts(atlas, shown, parts)
+  if (one) return spotOf(shown, { parts: one.parts.filter(known), uses: one.links ?? [] })
+  // A step of a flow has its own line on the map, so the roads stay as they are.
+  if (step) return spotOf(shown, { parts: [step.from, step.to].map((path) => (path ? atlas.at(path) : null)).filter(known) })
+  return null
+}
+
+// ---- what is found, on the parts and roads
+
+const LEVEL = { low: 1, mid: 2, high: 3 }
+
+// marksOf says on which parts something is found, and how grave: on the part itself, and what is grave also on all
+// that hold it; and which roads.
+export function marksOf(shown, findings) {
+  const marks = new Map()
+  const bad = new Set()
+  const put = (id, level) => LEVEL[level] > (LEVEL[marks.get(id)] ?? 0) && marks.set(id, level)
+  const against = (link) => bad.add(roadOf(shown, link))
+  for (const one of findings) {
+    for (const id of one.parts.flatMap((part) => shown.standing(part))) {
+      put(id, one.level)
+      if (one.level === 'high') for (const over of shown.chain(id).slice(1)) put(over, one.level)
+    }
+    for (const road of one.cut ?? []) road.links.forEach(against)
+    if (one.kind === 'rule') one.links.forEach(against)
+  }
+  return { marks, bad }
+}
+// againstOf are the roads that lead from a layer up to one over it.
+export const againstOf = (atlas, shown) => new Set(brokenRules(atlas).filter((one) => one.layers).flatMap((one) => one.links.map(({ link }) => roadOf(shown, link))))
+
+// wrongOf are the links a comparison finds fault with, for the painter to mark: those that close a circle, or go against
+// a rule or the layers.
+export const wrongOf = (changes) => ({ links: new Set(changes.filter((one) => one.tone === 'bad').flatMap((one) => one.links)), kept: new Map() })
+
+// roadOf names the road on which a link goes where its two ends part.
+function roadOf(shown, link) {
+  const { from, to } = shown.meet(link)
+  return `${from}\n${to}`
 }
 
 // ---- lenses: what a part's colour says

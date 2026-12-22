@@ -12,6 +12,8 @@ import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
 const HEADLINES = 240 // kept in the store
+const HEADLINE = 1 // the form of them: what an older version kept is told anew
+const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
 const COMMITS = 500 // of which it is counted what changes together
 
 // The branch others start from, by the name most projects give it.
@@ -25,7 +27,16 @@ export class Desk {
     this.keep = new Keep(bridge.store)
     this.book = new Book(bridge)
     this.states = new Map()
+    this.pairs = new Map()
     this.kept = null
+  }
+
+  // lend has the desk work through another bridge from now on: that of the call it is asked by.
+  lend(bridge) {
+    this.bridge = bridge
+    this.git.forge = bridge
+    this.keep.store = bridge.store
+    this.book.bridge = bridge
   }
 
   // ---- what there is
@@ -33,6 +44,12 @@ export class Desk {
   async open() {
     await this.book.read()
     this.names = null
+    this.said = null
+  }
+  // mapped tells whether somebody has had this project read before: then it is quickly read again.
+  async mapped() {
+    await this.keep.load()
+    return this.keep.all.size > 0
   }
 
   // status is what is not committed yet: {branch, commit, files}.
@@ -162,42 +179,95 @@ export class Desk {
 
   // ---- what a branch, a run or a commit does, in a few words
 
-  // told answers {words, bad, count} for two commits: from the store when they were compared before.
-  async told({ from, to, direct, signal }) {
+  // told answers {words, first, bad, good, count, files, one, two} for two commits, from the store when they were
+  // compared before. With known it reads nothing: null when it is not kept.
+  async told({ from, to, direct, signal }, { known = false } = {}) {
     const [start, two] = [await this.resolve(from), await this.resolve(to)]
     const one = direct ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
     const name = `${one.slice(0, 12)}..${two.commit.slice(0, 12)}`
-    if (!two.now) {
-      this.headlines ??= (await this.bridge.store.get({ key: 'headlines', scope: 'project' })).value ?? {}
-      if (this.headlines[name]) return { ...this.headlines[name], one, two: two.commit }
-    }
+    const kept = two.now ? null : (await this.headlines())[name]
+    if (kept || known) return kept ? { ...kept, one, two: two.commit } : null
     const both = await this.between({ from: one, to: two.now ? 'now' : two.commit, direct: true, signal })
-    const atlas = this.atlas(both)
-    const said = tell(atlas)
-    if (!two.now) {
-      this.headlines[name] = said
-      const names = Object.keys(this.headlines)
-      for (const old of names.slice(0, Math.max(0, names.length - HEADLINES))) delete this.headlines[old]
-      await this.bridge.store.set({ key: 'headlines', scope: 'project', value: this.headlines }).catch(() => {}) // a full store keeps none
-    }
+    const said = tell(this.atlas(both))
+    if (!two.now) await this.keepHeadline(name, said)
     return { ...said, one, two: two.commit }
   }
+  // headlines are those kept, by '<one>..<two>'. The names, layers and rules people gave are in them, so with
+  // another map file they are told anew.
+  async headlines() {
+    const sign = `${HEADLINE} ${hash(this.book.text ?? '')}`
+    if (this.said?.sign !== sign) {
+      const { value } = await this.bridge.store.get({ key: 'headlines', scope: 'project' })
+      this.said = value?.sign === sign ? value : { sign, all: {} }
+    }
+    return this.said.all
+  }
+  async keepHeadline(name, said) {
+    const { store } = this.bridge
+    // The extension's other pages keep some too.
+    const { value } = await store.get({ key: 'headlines', scope: 'project' })
+    const all = { ...(value?.sign === this.said.sign && value.all), ...this.said.all, [name]: said }
+    this.said = { sign: this.said.sign, all: Object.fromEntries(Object.entries(all).slice(-HEADLINES)) }
+    await store.set({ key: 'headlines', scope: 'project', value: this.said }).catch(() => {}) // a full store keeps none
+  }
 
+  // run is all that forge knows of a run, by its key.
+  async run(key) {
+    const said = await this.bridge.runs.get({ run: key })
+    return said.run && typeof said.run === 'object' ? said.run : said
+  }
+  // pairOf is runPair for a row of one of the app's lists, {run, status, branch}: a run whose branch stands where it
+  // stood is not asked for again.
+  async pairOf({ run, status, branch }) {
+    const at = branch ? (await this.refs()).find((ref) => ref.name === branch)?.commit : ''
+    const sign = `${status} ${at}`
+    const known = this.pairs.get(run)
+    if (known?.sign === sign) return known.pair
+    const pair = await this.runPair(await this.run(run))
+    this.pairs.set(run, { sign, pair })
+    return pair
+  }
+  // pairFor is what a run changed, or one task of it, with a title; it says why when there is nothing to compare.
+  async pairFor({ run, task }) {
+    const one = await this.run(run)
+    const pair = task ? await this.taskPair(one, task) : await this.runPair(one)
+    if (!pair) throw Object.assign(new Error(task ? `The task ${task} has no commits here` : 'This run’s branch and commits are no longer in the repository'), { kind: 'gone' })
+    if (pair.from === pair.to) throw Object.assign(new Error('Nothing is committed for this run yet'), { kind: 'early' })
+    return { ...pair, title: task || one.goal || one.run_id, called: task ? ['before it', task] : [one.repo_branch || 'its start', 'the run'] }
+  }
   // runPair is what a run changed: where it began, and where it stands. The branch it gathers its work on goes away
   // once that is merged; then the commit its review looked at says it. null when the repository knows none of them.
   async runPair(run) {
-    const first = async (refs) => {
-      for (const ref of refs) {
-        const commit = ref ? await this.git.commit(ref) : null
-        if (commit) return commit
-      }
-      return null
-    }
     const { integration, final_review: review, run_id: id } = run
-    const to = await first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip])
-    const from = to && (await first([integration?.base, review?.base, run.base]))
+    const to = await this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip])
+    const from = to && (await this.first([integration?.base, review?.base, run.base]))
     return from ? { from, to } : null
   }
+  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far.
+  async taskPair(run, task) {
+    const pair = await this.runPair(run)
+    if (!pair) return null
+    if (this.steps?.of !== pair.to) this.steps = { of: pair.to, all: await this.git.history(pair.to, 0, STEPS) }
+    const merged = this.steps.all.find((one) => one.parent && taskOf(one.about) === task)
+    if (merged) return { from: merged.parent, to: merged.commit, direct: true }
+    const branch = await this.first([`forge/${run.run_id}/${task}`])
+    return branch && branch !== pair.to ? { from: pair.to, to: branch } : null
+  }
+  // first is the commit of the first of some names that leads to one.
+  async first(names) {
+    const refs = await this.refs()
+    for (const name of names) {
+      const commit = name ? (refs.find((ref) => ref.name === name && ref.kind === 'branch')?.commit ?? (await this.git.commit(name))) : null
+      if (commit) return commit
+    }
+    return null
+  }
+}
+
+// taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
+export function taskOf(about) {
+  const [, group, one, branch] = /^forge: merge (?:group \S+ \(([^)]+)\)|(\S+))|^Merge (?:remote-tracking )?(?:branch|pull request) '?([^' ]+)'?/.exec(about) ?? []
+  return group ?? one ?? branch?.replace(/^forge\/[^/]+\//, '') ?? ''
 }
 
 // tell says a comparison in few words, and how it is to be marked.

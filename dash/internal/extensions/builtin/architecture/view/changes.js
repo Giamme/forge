@@ -1,35 +1,15 @@
 // changes.js: what changed in the architecture. First the list of what can be compared: what is not committed yet, the
 // branch, forge's runs, the latest commits, each with what it does in a few words. Then one of them, said from the top.
 import { html, nothing, ref, render } from '../~kit/html.js'
+import { taskOf } from '../desk.js'
 import { wordsOf } from '../map/compare.js'
+import { grouped, markdownOf, noteKey } from '../map/told.js'
 import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
+import { iconOfChange } from './icons.js'
 import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
-
-// The groups a comparison is read in, and what of it goes where.
-const GROUPS = [
-  { title: 'Look at these first', has: (one) => one.tone === 'bad' },
-  { title: 'Parts and links', has: (one) => ['part', 'link', 'system', 'moved', 'cycle', 'rule'].includes(one.kind) },
-  { title: 'What it answers, stores and needs', has: (one) => ['route', 'table', 'setting', 'package'].includes(one.kind) },
-  { title: 'Inside the parts', has: () => true },
-]
-const ICONS = {
-  rule: ['shield-alert', 'shield-check'],
-  cycle: ['refresh-cw', 'refresh-cw'],
-  system: ['plug-zap', 'unplug'],
-  part: ['package-plus', 'package-minus'],
-  link: ['link', 'unlink'],
-  moved: ['folder-input'],
-  route: ['globe', 'globe'],
-  table: ['database', 'database'],
-  package: ['package', 'package'],
-  setting: ['settings', 'settings'],
-  size: ['trending-up'],
-  small: ['ellipsis', 'ellipsis'],
-}
-export const iconOfChange = ({ kind, was, tone }) => (kind === 'size' && tone === 'good' ? 'trending-down' : (ICONS[kind][was === 'gone' ? 1 : 0] ?? ICONS[kind][0]))
 
 export class Changes {
   constructor(studio, el) {
@@ -131,10 +111,8 @@ export class Changes {
   // specOf is what a row compares; of a run it is asked for when it is needed.
   async specOf(row) {
     if (row.spec !== undefined) return row.spec
-    const { desk, forge } = this.studio
-    const { run } = await forge.runs.get({ run: row.run.key }).then((said) => (said.run ? said : { run: said }))
-    const pair = await desk.runPair(run)
-    row.spec = pair && { ...pair, run: row.run.key }
+    const run = row.run.key
+    row.spec = await this.studio.desk.pairFor({ run }).then(({ from, to, called }) => ({ from, to, called, run }), () => null)
     return row.spec
   }
 
@@ -184,16 +162,11 @@ export class Changes {
     const { compare, atlas } = studio
     const { changes = [] } = compare
     const note = studio.book.notes[noteKey(compare)]
-    const left = new Set(changes)
-    const groups = GROUPS.map(({ title, has }) => {
-      const own = [...left].filter(has)
-      own.forEach((one) => left.delete(one))
-      return { title, own }
-    }).filter(({ own }) => own.length)
+    const groups = grouped(changes)
     if (this.steps?.of !== stepsKey(compare)) this.readSteps()
     return html`<div class="fd-scroll list" @keydown=${(event) => this.down(event)}>
       <header class="about">
-        <p class="fd-line"><button type="button" class="fd-tool" aria-label="Back to what can be compared" data-tip="Back" data-keys="Escape" @click=${() => this.back()}><fd-icon name="arrow-left" size="15"></fd-icon></button><b class="fd-grow" title=${compare.title}>${compare.title}</b>
+        <p class="fd-line">${studio.canLeave ? html`<button type="button" class="fd-tool" aria-label=${studio.home ? 'Back to what the run does' : 'Back to what can be compared'} data-tip="Back" data-keys="Escape" @click=${() => this.back()}><fd-icon name="arrow-left" size="15"></fd-icon></button>` : nothing}<b class="fd-grow" title=${compare.title}>${compare.title}</b>
           <button type="button" class="fd-tool" aria-label="More about this comparison" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         <h2>${compare.headline}</h2>
         <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>
@@ -296,7 +269,7 @@ export class Changes {
     const { studio } = this
     const { compare } = studio
     studio.forge.menu(at, [
-      { title: 'Compare the other way round', icon: 'arrow-right-left', disabled: compare.now, run: () => studio.attempt(() => studio.compareWith({ ...specOnly(compare), from: compare.two, to: compare.one, direct: true })) },
+      { title: 'Compare the other way round', icon: 'arrow-right-left', disabled: compare.now, run: () => studio.attempt(() => studio.compareWith({ ...specOnly(compare), from: compare.two, to: compare.one, direct: true, run: undefined, called: compare.called?.toReversed() })) },
       { title: 'Compare with another version …', icon: 'git-compare', run: () => studio.ask('two', at) },
       null,
       { title: 'Copy as text', icon: 'copy', run: () => this.copy() },
@@ -307,38 +280,16 @@ export class Changes {
   copy() {
     const { studio } = this
     return studio.attempt(async () => {
-      await studio.forge.ui.copy({ text: markdownOf(studio) })
+      await studio.forge.ui.copy({ text: markdownOf({ compare: studio.compare, atlas: studio.atlas, book: studio.book }) })
       await studio.forge.ui.toast({ title: 'Copied', lamp: 'green' })
     })
   }
 }
 
-const specOnly = ({ id, title, icon, note, from, to, direct, run }) => ({ id, title, icon, note, from, to, direct, run })
+const specOnly = ({ id, title, icon, note, from, to, direct, run, task, called }) => ({ id, title, icon, note, from, to, direct, run, task, called })
 const stepsKey = ({ one, two, now }) => `${one} ${now ? 'now' : two}`
-export const noteKey = ({ one, two, now }) => `${one.slice(0, 12)}..${now ? 'now' : two.slice(0, 12)}`
-export const nameOfEnd = (ref, commit) => (/^[0-9a-f]{12,}$/.test(ref) ? commit.slice(0, 8) : ref)
 // A merge says which branch it took in: that is what the step is about.
-const titleOfCommit = (about) => /^Merge (?:remote-tracking )?(?:branch|pull request) '?([^' ]+)'?/.exec(about)?.[1]?.replace(/^forge\/[^/]+\//, '') ?? about
-
-// markdownOf writes a comparison for a pull request, a message or a note.
-export function markdownOf(studio) {
-  const { compare, atlas, book } = studio
-  const note = book.notes[noteKey(compare)]
-  const left = new Set(compare.changes)
-  const lines = [`## Architecture: ${compare.title}`, '', `**${compare.headline}.** From \`${nameOfEnd(compare.from, compare.one)}\` to \`${compare.now ? 'now' : nameOfEnd(compare.to, compare.two)}\`, ${plural(atlas.root.changed, 'file')} changed.`]
-  if (note) lines.push('', note.text)
-  for (const { title, has } of GROUPS) {
-    const own = [...left].filter(has)
-    own.forEach((one) => left.delete(one))
-    if (!own.length) continue
-    lines.push('', `### ${title}`, '')
-    for (const one of own) {
-      const at = [...new Set(one.at.filter(({ line }) => line > 0).map(({ path, line }) => `\`${path}:${line}\``))]
-      lines.push(`- ${wordsOf(atlas, one.say)}${at.length ? ` (${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''})` : ''}`)
-    }
-  }
-  return `${lines.join('\n')}\n`
-}
+const titleOfCommit = (about) => taskOf(about) || about
 
 // ---- forge's runs of the project
 

@@ -21,6 +21,9 @@ export class Git {
     this.forge = forge
     this.running = 0
     this.line = []
+    // What can never be another: that a commit is there, and where two of them part.
+    this.there = new Set()
+    this.bases = new Map()
   }
 
   // ask runs an action once it has a place, and once more when the extension's other pages took them all.
@@ -49,7 +52,10 @@ export class Git {
   // commit is the full id of the commit a name leads to; null when there is none.
   async commit(ref) {
     if (!/^[^\s~^:?*[\\-][^\s~^:?*[\\]*$/.test(ref)) return null
-    return (await this.ask('commit', { ref }, { codes: [0, 1, 128] })).trim() || null
+    if (this.there.has(ref)) return ref
+    const id = (await this.ask('commit', { ref }, { codes: [0, 1, 128] })).trim() || null
+    if (id) this.there.add(id)
+    return id
   }
 
   // refs are the branches and tags, the latest first.
@@ -61,7 +67,9 @@ export class Git {
       .map((line) => {
         const [full, at, tagged, time, about] = fields0(line)
         const [, kind, name] = /^refs\/(heads|remotes|tags)\/(.+)$/.exec(full) ?? []
-        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit: tagged || at, time: Number(time) || 0, about }
+        const commit = tagged || at
+        this.there.add(commit)
+        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about }
       })
       .filter((ref) => ref.name && !ref.name.endsWith('/HEAD'))
   }
@@ -131,7 +139,10 @@ export class Git {
 
   // base is the last commit two have in common; null when they share none.
   async base(one, two) {
-    return (await this.ask('base', { one, two }, { codes: [0, 1] })).trim().split('\n')[0] || null
+    if (one === two) return one
+    const name = `${one} ${two}`
+    if (!this.bases.has(name)) this.bases.set(name, (await this.ask('base', { one, two }, { codes: [0, 1] })).trim().split('\n')[0] || null)
+    return this.bases.get(name)
   }
 
   // status is what the working tree holds that its last commit does not:

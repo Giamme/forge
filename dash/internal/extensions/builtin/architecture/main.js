@@ -5,7 +5,8 @@ import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
 import { layerOf } from './map/rules.js'
-import { Changes, nameOfEnd, noteKey } from './view/changes.js'
+import { nameOfEnd, noteKey } from './map/told.js'
+import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
 import { chord, command, COMMANDS, press } from './view/commands.js'
 import { Findings } from './view/findings.js'
@@ -50,7 +51,7 @@ const map = (studio.map = new MapView($('map'), {
   moved,
 }))
 
-const TABS = { parts: 'Parts', changes: 'Changes', health: 'Health', flows: 'Flows' }
+const TABS = scoped ? { changes: 'Changes', parts: 'Parts' } : { parts: 'Parts', changes: 'Changes', health: 'Health', flows: 'Flows' }
 const lists = { parts: new Parts(studio, $('parts')), changes: new Changes(studio, $('changes')), health: new Findings(studio, $('health')), flows: new Flows(studio, $('flows')) }
 const inspector = new Inspector(studio, $('right'))
 const code = new Code(studio, $('code'))
@@ -58,6 +59,8 @@ const forms = new Forms(studio, $('form'))
 const small = new Small(studio, $('small'))
 const theirs = new Theirs(studio)
 const sides = [...document.querySelectorAll('fd-pane-key')]
+// Among a run's other panels there is less room, and the map goes first.
+if (scoped) for (const key of sides) key.setAttribute('room', '560')
 
 // ---- what the parts of the page ask of each other
 
@@ -98,9 +101,10 @@ Object.assign(studio, {
     lists.parts.focus()
   },
   tab(tab) {
+    if (!(tab in TABS)) return undefined
     if (tab !== 'flows') lists.flows.stop()
     if (tab !== 'health') studio.finding = null
-    studio.set({ tab })
+    return studio.set({ tab })
   },
   // All that shows goes away; then what stands beside the map comes back, or what is picked over it.
   panes() {
@@ -180,7 +184,7 @@ function paint(what) {
   render(missing(), $('nothing'))
   if (!empty) {
     render(head(), $('head'))
-    for (const id of Object.keys(TABS)) $(id).hidden = id !== view.tab
+    for (const id of Object.keys(lists)) $(id).hidden = id !== view.tab
     lists[view.tab].draw()
     inspector.draw()
     render(tools(studio), $('float'))
@@ -238,7 +242,7 @@ function head() {
   const now = studio.ref === 'now'
   const label = now ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
   const branch = now ? (studio.desk.last?.branch ?? '') : ''
-  const [from, to] = compare ? [nameOfEnd(compare.from, compare.one), compare.now ? 'now' : nameOfEnd(compare.to, compare.two)] : []
+  const [from, to] = compare ? (compare.called ?? [nameOfEnd(compare.from, compare.one), compare.now ? 'now' : nameOfEnd(compare.to, compare.two)]) : []
   const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare ? 0 : studio.findings.filter((one) => one.level === 'high').length }
   const count = { changes, health: findings }
   return html`<div class="fd-pane-head">
@@ -254,15 +258,12 @@ function head() {
 async function versions(at) {
   await studio.attempt(async () => {
     const refs = await studio.desk.refs()
-    const look = (ref) => () => studio.attempt(async () => {
-      if (studio.compare) studio.leaveCompare()
-      await studio.load(ref)
-    })
+    const look = (ref) => () => studio.attempt(() => studio.load(ref))
     const rows = (kind, icon, most) => refs.filter((one) => one.kind === kind && !one.name.startsWith('forge/')).slice(0, most).map((one) => ({ title: one.name, icon, checked: studio.ref === one.name, run: look(one.name) }))
     const tags = rows('tag', 'tag', 40)
     const remote = rows('remote', 'cloud', 60)
     await forge.menu(at, [
-      ...(studio.compare ? [{ title: 'Leave the comparison', icon: 'x', run: () => studio.leaveCompare() }, null] : []),
+      ...(studio.canLeave ? [{ title: studio.home ? 'What the run does' : 'Leave the comparison', icon: studio.home ? 'rocket' : 'x', run: () => studio.leaveCompare() }, null] : []),
       { title: 'As it is now, with what is not committed', icon: 'map', checked: studio.ref === 'now', run: look('now') },
       null,
       ...rows('branch', 'git-branch', 18),
@@ -359,7 +360,7 @@ function actions() {
 
 const tell = soon(() => {
   const { compare, atlas } = studio
-  once('title', { title: compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
+  if (!scoped) once('title', { title: compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = atlas ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -413,7 +414,7 @@ document.addEventListener('keydown', (event) => {
   if (press(studio, event)) event.preventDefault()
   else if (event.key === 'Escape') {
     if (!here) map.el.focus({ preventScroll: true })
-    else if (studio.compare && !scoped) studio.leaveCompare()
+    else studio.leaveCompare()
   }
 })
 
@@ -443,12 +444,17 @@ for (const key of sides) {
 
 // ---- which project, and what in it
 
-// asked is what the page was opened to show: a part, a road, a comparison, a run, a tab.
+// show goes to what the page was opened for: a comparison, a run or one of its tasks, and in it a part, a road, a
+// change, a finding, a file with its line, or a tab.
 async function show(context) {
-  if (!context || !studio.atlas) return
-  const { part, parts = part ? [part] : [], road, compare, run: key, branch, base, tab, find, finding } = context
+  if (!context) return
+  const { part, parts = part ? [part] : [], road, compare, run: key, task, change, tab, find, found, file } = context
   if (compare) await studio.compareWith({ title: compare.title ?? `${compare.to} against ${compare.from}`, icon: 'git-compare', id: `two ${compare.from} ${compare.to}`, ...compare })
-  else if (key) await compareRun(key, { branch, base })
+  else if (key) {
+    const id = `run ${key}${task ? ` ${task}` : ''}`
+    if (studio.compare?.id !== id) await studio.compareWith({ id, run: key, task })
+  }
+  if (!studio.atlas) return
   if (tab in TABS) studio.tab(tab)
   if (find) {
     studio.seek()
@@ -457,29 +463,31 @@ async function show(context) {
   const at = (path) => studio.atlas.at(path) ?? path
   if (road) studio.pickRoad(at(road[0]), at(road[1]), { show: true })
   else if (parts.length) studio.pick(parts.map(at), { show: true })
-  if (finding) studio.pickFinding(finding)
+  if (change) studio.pickChange(change)
+  if (found) {
+    studio.tab('health')
+    studio.pickFinding(found)
+  }
+  if (file) await showFile(file)
 }
 
-// compareRun shows what one of forge's runs did.
-async function compareRun(key) {
-  const got = await forge.runs.get({ run: key })
-  const one = got.run && typeof got.run === 'object' ? got.run : got
-  const pair = await studio.desk.runPair(one)
-  if (!pair) {
-    studio.problemOfRun = true
-    return studio.draw()
-  }
-  studio.problemOfRun = false
-  return studio.compareWith({ id: `run ${key}`, title: one.goal || one.run_id, icon: 'rocket', kind: 'run', run: key, ...pair })
+// showFile goes to a file, or to one of its lines: 'path' or 'path:12'.
+async function showFile(file) {
+  const [, path, line] = /^(.+?)(?::(\d+))?(?:[:-]\d+)*$/.exec(file) ?? []
+  const states = () => (studio.compare ? [studio.compare.after, studio.compare.before] : [studio.state])
+  if (studio.atlas.at(path) === null && states().some((state) => state?.files.get(path)?.test)) studio.set({ tests: true })
+  if (studio.atlas.at(path) === null) return forge.ui.toast({ title: `${path} is not on the map`, description: 'It holds the code: programs, pages and what they store.' })
+  studio.pick([studio.atlas.at(path)], { show: true })
+  return line ? studio.peek({ path, line: Number(line) }) : undefined
 }
 
 async function begin(project, context = null) {
-  if (project?.id !== studio.project?.id || (!studio.atlas && !studio.work)) {
+  if (project?.id !== studio.project?.id || (!studio.atlas && !studio.problem)) {
     for (const list of [...Object.values(lists), inspector]) list.fresh()
     await studio.open(project)
     if (!project || project.missing) return
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
-    if (studio.atlas) {
+    if (studio.atlas && !studio.compare) {
       const at = kept.places[project.id]
       room()
       if (at && studio.atlas.get(at.id)) map.hold(at)
@@ -489,13 +497,39 @@ async function begin(project, context = null) {
   await show(context)
 }
 
+// next has things done one after the other: what one asks for while a project is read waits until it is there. Another
+// project does not wait for the one that is being read.
+let line = Promise.resolve()
+function next(work, project = studio.project) {
+  if (project?.id !== studio.project?.id) studio.abort?.abort()
+  return (line = line.then(() => studio.attempt(work)))
+}
+
 if (scoped) {
-  const at = await forge.scope.get()
-  await studio.attempt(async () => begin(await forge.project.get(), { run: at.run }))
+  let context = hello.context
+  const about = async ({ run }) => {
+    const project = await forge.project.get()
+    if (!run) return
+    if (studio.home?.run !== run) {
+      studio.home = { id: `run ${run}`, run }
+      if (studio.project?.id === project?.id && studio.desk) await studio.start()
+    }
+    const { run: same = run, ...more } = context ?? {}
+    context = null
+    await begin(project, same === run ? more : null)
+  }
+  const follow = (project) => next(async () => about(await forge.scope.get()), project)
+  forge.on('scope.changed', () => follow())
+  forge.on('project.changed', follow)
+  forge.on('opened', (what) => {
+    context = what.context
+    return follow()
+  })
+  follow()
 } else {
-  forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
+  forge.on('project.changed', (project) => next(() => begin(project), project))
   // What opens it may have picked another project just before.
-  forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
+  forge.on('opened', ({ context }) => next(async () => begin(await forge.project.get(), context)))
 }
 forge.on('files.changed', () => studio.attempt(async () => studio.desk && (await studio.desk.book.read()) && studio.atlas && studio.use()))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.desk && studio.attempt(async () => (await studio.desk.book.read(), studio.draw())))
@@ -506,8 +540,10 @@ forge.on('theme.changed', () => {
 })
 // The project goes on while the page is out of sight: it is looked at again when one comes back.
 const again = soon(() => studio.attempt(async () => (await studio.refresh()) && lists.changes.again()), 400)
-forge.on('visible.changed', ({ visible }) => visible && studio.atlas && again())
+forge.on('visible.changed', ({ visible }) => visible && (studio.atlas || studio.problem) && again())
 forge.on('run.ended', again)
+// A task that was merged is more to see of its run.
+forge.on('task.status', ({ data }) => (studio.compare ?? studio.home)?.run === data.run && again())
 studio.draw()
-if (!scoped) await studio.attempt(async () => begin(await forge.project.get(), hello.context))
+if (!scoped) next(async () => begin(await forge.project.get(), hello.context))
 Object.assign(window, { studio, map, theirs }) // for the pass that drives the app in a browser

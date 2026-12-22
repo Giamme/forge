@@ -2,11 +2,11 @@
 // mend it. A finding is a hint, not a verdict: people can accept one, with a reason, and it is not said again.
 import { dirOf } from '../read/resolve.js'
 import { cyclesOf } from './cycles.js'
-import { hiddenLinks } from './together.js'
+import { many } from './names.js'
 import { brokenRules, layerWords, ruleWords } from './rules.js'
+import { hiddenLinks } from './together.js'
 
 const LEVELS = { high: 0, mid: 1, low: 2 }
-const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
 const BIG = 1000
 
 const usesOf = (links) => links.flatMap((link) => link.after.map(({ from, line, kind, names }) => ({ path: from, line, side: 'after', kind, ...(names && { names }) })))

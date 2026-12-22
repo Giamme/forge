@@ -10,15 +10,17 @@ const SYSTEM = { width: 176, height: 52 }
 // What a card keeps free around its inside, as a share of itself: the name stands at the top.
 const FREE = { top: 0.17, side: 0.03, bottom: 0.045 }
 const HIGH = 0.62 // a folder's card, for each one it is wide
+const AIR = 0.6 // of the usual room between two rows, where all cards are small
 // How much wider than high the inside of a card is: what is in it is laid out for that.
 const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 
 export class Scene {
   // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
-  // shows the whole.
-  constructor(atlas, { layers = false, shape = 1.2 } = {}) {
+  // shows the whole. card: the size of every card, where none is to look larger than another.
+  constructor(atlas, { layers = false, shape = 1.2, card = null } = {}) {
     this.layers = layers && !!atlas.book?.layers.length
     this.shape = shape
+    this.card = card
     // By its layers the project has other folders at the top, so the scene has an atlas of its own.
     this.atlas = this.layers ? layered(atlas) : atlas
     this.insides = new Map()
@@ -28,6 +30,7 @@ export class Scene {
   // size is a card's own, by how much of its folder it is: a large part looks large.
   size(id, share) {
     const { kind } = this.atlas.get(id)
+    if (this.card) return this.card
     if (kind === 'file') return FILE
     if (kind === 'system' || kind === 'package') return SYSTEM
     const width = Math.round(196 + 344 * Math.sqrt(share))
@@ -53,7 +56,7 @@ export class Scene {
     const { roads } = atlas.inside(id)
     // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
     const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
-    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE }), own: new Map(roads.map((road) => [road.id, road])) }
+    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : 1 }), own: new Map(roads.map((road) => [road.id, road])) }
     this.insides.set(id, map)
     return map
   }
@@ -92,6 +95,24 @@ export class Scene {
     const at = this.at(id)
     const hold = this.hold(id, box)
     return { x: at.x + hold.x * at.scale, y: at.y + hold.y * at.scale, scale: at.scale * hold.scale }
+  }
+
+  // view is where the sheet must lie, {x, y, zoom}, for some parts to fill a part of the window: {x, y, width, height}.
+  view(some, clear) {
+    const ids = some.flatMap((id) => this.atlas.standing(id))
+    const boxes = ids.map((id) => this.at(id))
+    const x = Math.min(...boxes.map((box) => box.x))
+    const y = Math.min(...boxes.map((box) => box.y))
+    const width = Math.max(...boxes.map((box) => box.x + box.width)) - x
+    const height = Math.max(...boxes.map((box) => box.y + box.height)) - y
+    const small = ids.every((id) => this.atlas.get(id).kind !== 'folder')
+    const pad = Math.min(28, clear.width * 0.04)
+    // One card alone does not fill the view: it is as large as one reads it.
+    const most = small ? (ids.length === 1 ? 420 / width : 190 / Math.max(...boxes.map((box) => box.width))) : Infinity
+    // A small project is not blown up.
+    const own = ids.includes('') ? 1.25 : Infinity
+    const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most, own)
+    return { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
   }
 
   // door is where a road leaves a card or comes to it, as a share of the card: {x, y}. Streets inside lead there.

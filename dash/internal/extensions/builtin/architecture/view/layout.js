@@ -16,7 +16,8 @@ const MOST_PASSED = 260 // of more parts than this the roads are not led around
 //                                              last: it stands under all the others
 //   roads: [{id, from, to, weight}]
 //   aspect: how much wider than high the place is that the picture is made for
-export function place(items, roads, { aspect = 1.6 } = {}) {
+//   air: how much of the usual room is between two rows; a small picture has less
+export function place(items, roads, { aspect = 1.6, air = 1 } = {}) {
   const all = new Map(items.map((item) => [item.id, item]))
   const own = roads.filter((road) => road.from !== road.to && all.has(road.from) && all.has(road.to))
   const joined = new Set(own.flatMap((road) => [road.from, road.to]))
@@ -31,9 +32,9 @@ export function place(items, roads, { aspect = 1.6 } = {}) {
   const rows = bands ? banded(linked, own, room) : layered(linked, own, room, aspect)
   const lines = passes(rows, own, linked.length <= MOST_PASSED)
   sort(lines)
-  const { spread, wide } = roomier(lines, aspect)
+  const { spread, wide } = roomier(lines, aspect, air)
   across(lines, Math.max(room, wide), spread)
-  return finish({ lines, own, alone, room, aspect, bands: bands ? rows.map((row) => row.band) : null })
+  return finish({ lines, own, alone, room, aspect, air, bands: bands ? rows.map((row) => row.band) : null })
 }
 
 // ---- rows
@@ -209,12 +210,12 @@ const apart = (a, b, spread) => (a.width + b.width) / 2 + gap(a, b) * spread
 
 // How high a row is, and how much room is over it: more where many roads run to it.
 const highOf = (line) => Math.max(20, ...line.filter((node) => node.item).map((node) => node.item.height))
-const overOf = (lines, row) => (row ? GAP.y + Math.min(46, sum(lines[row - 1].map((node) => node.near.length)) * 1.3) : 0)
+const overOf = (lines, row, air) => (row ? air * (GAP.y + Math.min(46, sum(lines[row - 1].map((node) => node.near.length)) * 1.3)) : 0)
 
 // roomier is how much wider the gaps may be: a picture that is high for its place leaves room at its sides, and roads
 // are told apart more easily where the parts stand further from each other.
-function roomier(lines, aspect) {
-  const high = sum(lines.map((line, row) => highOf(line) + overOf(lines, row)))
+function roomier(lines, aspect, air) {
+  const high = sum(lines.map((line, row) => highOf(line) + overOf(lines, row, air)))
   const wanted = high * aspect * 0.95
   let spread = MOST_SPREAD.x
   for (const line of lines) {
@@ -274,14 +275,14 @@ function across(lines, room, spread) {
 
 // ---- the picture
 
-function finish({ lines, own, alone, room, aspect, bands }) {
+function finish({ lines, own, alone, room, aspect, air, bands }) {
   const boxes = new Map()
   const rows = []
   let y = 0
   const nodes = lines.flat()
   const left = nodes.length ? Math.min(...nodes.map((node) => node.x - node.width / 2)) : 0
   const heights = lines.map(highOf)
-  const over = lines.map((_, row) => overOf(lines, row))
+  const over = lines.map((_, row) => overOf(lines, row, air))
   // A picture that is wide for its place has the rest of its height for the roads.
   const long = nodes.length ? Math.max(...nodes.map((node) => node.x + node.width / 2)) - left : 0
   const free = alone.length ? 0 : (long / aspect - sum(heights)) / sum(over)
@@ -303,7 +304,7 @@ function finish({ lines, own, alone, room, aspect, bands }) {
   if (alone.length) {
     const line = [...alone].sort((a, b) => b.height - a.height || b.width - a.width || (a.id < b.id ? -1 : 1))
     const most = lines.length ? Math.max(width, Math.min(room, widthOf(line)), ...line.map((item) => item.width)) : fitting(line, aspect)
-    if (lines.length) y += GAP.y
+    if (lines.length) y += GAP.y * air
     for (const row of filled(line, most)) {
       const height = heightOf(row)
       let x = lines.length ? (most - widthOf(row)) / 2 : 0

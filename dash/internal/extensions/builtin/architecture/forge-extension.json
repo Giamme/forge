@@ -18,7 +18,37 @@
       "page": "index.html",
       "icon": "waypoints",
       "role": "main"
+    },
+    {
+      "id": "run",
+      "title": "Architecture",
+      "summary": "What the run does to the project's architecture, on the map and in words.",
+      "page": "index.html",
+      "icon": "waypoints",
+      "role": "main",
+      "scope": "run"
+    },
+    {
+      "id": "parts",
+      "title": "Parts",
+      "summary": "The parts of the project, to open one on the map or to attach it to a message.",
+      "page": "pieces.html",
+      "icon": "boxes",
+      "role": "detail"
     }
+  ],
+  "background": "background.html",
+  "pieces": [
+    { "id": "run-mark", "slot": "run.header", "kind": "mark", "title": "Architecture", "icon": "waypoints", "open": "run" },
+    { "id": "run-part", "slot": "run.sections", "kind": "section", "title": "Architecture", "icon": "waypoints", "page": "pieces.html", "state": true },
+    { "id": "runs-mark", "slot": "runs.row", "kind": "mark", "title": "Architecture", "icon": "waypoints", "open": "map" },
+    { "id": "runs-entry", "slot": "runs.row", "kind": "menu", "title": "What it does to the architecture", "icon": "waypoints", "open": "map", "state": true },
+    { "id": "task-entry", "slot": "task.row", "kind": "menu", "title": "What it does to the architecture", "icon": "waypoints", "open": "map", "state": true },
+    { "id": "diff-key", "slot": "diff.toolbar", "kind": "key", "title": "Show it on the map", "icon": "waypoints", "open": "run" },
+    { "id": "finding-entry", "slot": "finding.row", "kind": "menu", "title": "Show it on the map", "icon": "waypoints", "open": "map", "state": true },
+    { "id": "project-entry", "slot": "project.row", "kind": "menu", "title": "Open its map", "icon": "waypoints", "open": "map" },
+    { "id": "project-part", "slot": "project.sections", "kind": "section", "title": "Architecture", "icon": "waypoints", "page": "pieces.html", "state": true },
+    { "id": "attach", "slot": "composer", "kind": "provider", "title": "Attach a part of the project", "icon": "boxes", "open": "parts" }
   ],
   "chats": [
     {
@@ -46,8 +76,20 @@
   "permissions": {
     "runs": "read",
     "programs": ["git"],
-    "folders": ["docs/architecture"]
+    "folders": ["docs/architecture"],
+    "notify": true
   },
+  "settings": {
+    "tell": {
+      "type": "switch",
+      "title": "Tell me when a run goes against the architecture",
+      "help": "A note in the bell when a run of the picked project ended with a new circle, or against a rule or the layers.",
+      "default": true
+    }
+  },
+  "commands": [
+    { "id": "open", "title": "Open the architecture map", "open": "map" }
+  ],
   "actions": {
     "commit": {
       "title": "Find the commit of a branch or tag",

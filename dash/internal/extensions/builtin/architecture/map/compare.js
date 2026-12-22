@@ -4,13 +4,12 @@
 import { baseOf, dirOf } from '../read/resolve.js'
 import { runs } from './atlas.js'
 import { cyclesOf, round } from './cycles.js'
-import { titleOf } from './names.js'
+import { many, titleOf } from './names.js'
 import { brokenRules, layerWords, ruleWords } from './rules.js'
 
 // How much a change says of the architecture; the list is in this order.
 const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, table: 45, package: 40, setting: 35, size: 20, small: 10 }
 
-const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
 const lineUses = (link, side) => link[side].map(({ from, line, kind, names, text, to, answered }) => ({ path: from, line, side, kind, ...(names && { names }), ...(text && { text }), ...(answered && { to, answered }) }))
 const evidence = (links, side) => links.flatMap((link) => lineUses(link, side))
 
@@ -272,6 +271,16 @@ function movedAll(atlas, part) {
     moved++
   }
   return from !== null && from !== part.path && moved >= Math.max(1, atlas.under(part.id).length * 0.6) && !atlas.at(from) ? from : null
+}
+
+// placeOf is the smallest folder that holds all that changed: where to look first.
+export function placeOf(atlas) {
+  let at = ''
+  for (;;) {
+    const some = atlas.get(at).parts.filter((id) => atlas.get(id).was)
+    if (some.length !== 1 || atlas.get(some[0]).kind !== 'folder' || !atlas.get(some[0]).parts.length) return at
+    at = some[0]
+  }
 }
 
 // headline says a comparison in a few words: '2 new parts, 1 circle, 3 new links'.

@@ -28,7 +28,7 @@ export class Painter {
   }
 
   // draw paints one picture. look says how it is looked at:
-  //   {hover, picked, lit, mode, show, only, lens, marks, bad, road, flow, morph}
+  //   {hover, picked, lit, mode, show, only, lens, marks, bad, wrong, road, flow, morph}
   draw({ scene, at, size, scale, colours, look }) {
     const { ctx, canvas } = this
     const [w, h] = [Math.round(size.width * scale), Math.round(size.height * scale)]
@@ -171,7 +171,9 @@ export class Painter {
     for (const [name, line] of map.roads) {
       const road = map.own.get(name)
       const paint = this.paintOf(road, line, state)
-      if (paint) all.push([line, road, paint])
+      if (!paint) continue
+      all.push([line, road, paint])
+      if (this.isWrong(road)) this.top.push(() => this.warn(line, x, y, unit))
     }
     // What is looked at lies over the rest.
     all.sort((a, b) => a[2].over - b[2].over)
@@ -188,6 +190,31 @@ export class Painter {
         this.line(line, x, y, unit, (1.8 + Math.min(3.4, Math.log2(road.weight + 1) * 0.6)) * small, { ...this.paintOf(road, line, 'full'), colour: news ?? this.colours.uses, alpha: 1 }, true)
       }
     }
+  }
+
+  // isWrong says whether a comparison finds fault with what a road brings (look.wrong, links); warn marks it there.
+  isWrong(road) {
+    const { wrong, show } = this.look
+    if (!wrong?.links.size || show === 'before') return false
+    if (!wrong.kept.has(road)) wrong.kept.set(road, road.links.some((link) => wrong.links.has(link)))
+    return wrong.kept.get(road)
+  }
+  warn({ points }, x, y, unit) {
+    const { ctx, colours } = this
+    const i = points.length >> 1
+    const [[x1, y1], [x2, y2]] = [points[i - 1], points[i]]
+    const at = [x + ((x1 + x2) / 2) * unit, y + ((y1 + y2) / 2) * unit]
+    const size = Math.min(8, Math.max(4.5, 8 * unit))
+    ctx.beginPath()
+    ctx.arc(...at, size, 0, Math.PI * 2)
+    ctx.fillStyle = colours.red
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = colours.desk
+    ctx.stroke()
+    ctx.fillStyle = colours.desk
+    ctx.fillRect(at[0] - size * 0.12, at[1] - size * 0.55, size * 0.24, size * 0.62)
+    ctx.fillRect(at[0] - size * 0.12, at[1] + size * 0.26, size * 0.24, size * 0.26)
   }
 
   line({ points, side, under }, x, y, unit, wide, { colour, alpha, dash }, head) {
@@ -338,7 +365,9 @@ export class Painter {
 
   folderName(id, part, at, open) {
     const { ctx, colours, atlas } = this
-    if (at.width < 40 || at.height < 20) return
+    // On a flat card the name stands in the middle.
+    const flat = at.height < at.width * 0.5
+    if (at.width < 40 || at.height < (flat ? 13 : 20)) return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
     const title = labelOf(atlas, id)
@@ -349,10 +378,11 @@ export class Painter {
       const pad = Math.min(14, at.width * 0.08)
       const size = Math.min(14, Math.max(10, at.width * 0.088))
       const pic = at.width > 100 ? size + 3 : 0
-      if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + pad, pic, colours.muted)
+      const top = flat ? (at.height - (pic || size)) / 2 : pad
+      if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + top, pic, colours.muted)
       ctx.fillStyle = colours.strong
       const left = at.x + pad + (pic ? pic + 7 : 0)
-      const line = at.y + pad + size * 0.98 + (pic ? 0.5 : 0)
+      const line = at.y + top + size * 0.98 + (pic ? 0.5 : 0)
       this.write(title, left, line, at.x + at.width - pad - left, size, { weight: 600 })
       let y = line + 19
       const foot = at.height > 74 && at.width > 120

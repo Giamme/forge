@@ -2,7 +2,7 @@
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { wordsOf } from '../map/compare.js'
-import { markdownOf } from './changes.js'
+import { markdownOf } from '../map/told.js'
 import { flowText } from './flows.js'
 import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
@@ -16,7 +16,7 @@ export async function save(studio, what) {
   const name = slug(`${project.name} ${here === '' ? 'architecture' : titleOf(atlas, here)}`)
   if (what === 'mermaid') return studio.copy(mermaidOf(studio, here))
   if (what === 'text') return forge.ui.save({ name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) })
-  if (what === 'changes') return forge.ui.save({ name: `${slug(studio.compare.title)}.md`, text: markdownOf(studio) })
+  if (what === 'changes') return forge.ui.save({ name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book }) })
   if (what === 'flow') return forge.ui.save({ name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) })
   if (what === 'svg') return forge.ui.save({ name: `${name}.svg`, text: svgOf(studio) })
   const picture = document.createElement('canvas')

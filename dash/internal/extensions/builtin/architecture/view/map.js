@@ -255,23 +255,8 @@ export class MapView {
   }
 
   // viewOf is the view that shows these parts together.
-  viewOf(some) {
-    const ids = some.flatMap((id) => this.scene.atlas.standing(id))
-    const boxes = ids.map((id) => this.scene.at(id))
-    const x = Math.min(...boxes.map((box) => box.x))
-    const y = Math.min(...boxes.map((box) => box.y))
-    const width = Math.max(...boxes.map((box) => box.x + box.width)) - x
-    const height = Math.max(...boxes.map((box) => box.y + box.height)) - y
-    const { clear } = this
-    const [w, h] = [clear.width, clear.height]
-    const small = ids.every((id) => this.scene.atlas.get(id).kind !== 'folder')
-    const pad = Math.min(28, w * 0.04)
-    // One card alone does not fill the view: it is as large as one reads it.
-    const most = small ? (ids.length === 1 ? 420 / width : 190 / Math.max(...boxes.map((box) => box.width))) : Infinity
-    // A small project is not blown up.
-    const own = ids.includes('') ? 1.25 : Infinity
-    const zoom = Math.min((w - pad * 2) / width, (h - pad * 2) / height, most, own)
-    return { zoom, x: clear.x + w / 2 - (x + width / 2) * zoom, y: clear.y + h / 2 - (y + height / 2) * zoom }
+  viewOf(ids) {
+    return this.scene.view(ids, this.clear)
   }
 
   go(to, { smooth = true } = {}) {

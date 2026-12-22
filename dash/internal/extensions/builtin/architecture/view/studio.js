@@ -1,15 +1,13 @@
 // studio.js: what the page knows and does: the project, the state of it the map shows, the one that is compared with
 // it, what is picked, and how the map is looked at. The parts of the page draw from it and call it.
-import { changesOf, headline } from '../map/compare.js'
+import { changesOf, headline, placeOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
-import { brokenRules } from '../map/rules.js'
 import { Desk } from '../desk.js'
 import { Scene } from './scene.js'
-import { lensOf, spotOf, spotOfParts } from './spot.js'
+import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spot.js'
 
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, minimap: true }
-const LEVEL = { low: 1, mid: 2, high: 3 }
 
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
@@ -17,6 +15,7 @@ export class Studio {
     Object.assign(this, { forge, readOnly, paint })
     this.view = { ...VIEW, ...Object.fromEntries(Object.entries(view).filter(([key]) => key in VIEW)) }
     this.map = null
+    this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
     this.project = null
     this.waits = new Set()
     this.clear()
@@ -69,7 +68,21 @@ export class Studio {
     this.draw()
     if (!project || project.missing) return
     this.desk = new Desk(this.forge)
-    await this.load()
+    await this.start()
+  }
+  // start shows what the page is about: the project as it is now, or what its run changed.
+  async start() {
+    const { desk, home } = this
+    if (!home) return this.load()
+    this.problem = null
+    try {
+      await desk.open()
+      return await this.compareWith(home)
+    } catch (error) {
+      if (desk !== this.desk || error?.name === 'AbortError') return undefined
+      this.problem = problemOf(error)
+      return this.draw()
+    }
   }
 
   // during shows a piece of work over the map while it goes on; a second one takes the place of the first.
@@ -103,7 +116,7 @@ export class Studio {
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
         const state = await desk.state(commit, { now, ...how })
         if (desk !== this.desk) return
-        Object.assign(this, { state, ref })
+        Object.assign(this, { state, ref, compare: null })
         this.use()
       })
     } catch (error) {
@@ -134,20 +147,20 @@ export class Studio {
     const { desk, compare } = this
     if (!desk || this.work) return false
     if (this.problem || !this.atlas) {
-      await this.load()
+      await this.start()
       return true
     }
     const book = await desk.book.read()
     await desk.refs({ fresh: true })
     let same = !book
     if (compare) {
-      if (compare.moves !== false) {
-        const both = await desk.between(compare)
-        if (desk !== this.desk || this.compare !== compare) return false
-        if (both.before !== compare.before || both.after !== compare.after) {
-          Object.assign(compare, both)
-          same = false
-        }
+      // A run that goes on changes more.
+      if (compare.run && !compare.step) Object.assign(compare, await desk.pairFor(compare).then(({ from, to }) => ({ from, to }), () => ({})))
+      const both = await desk.between(compare)
+      if (desk !== this.desk || this.compare !== compare) return false
+      if (both.before !== compare.before || both.after !== compare.after) {
+        Object.assign(compare, both)
+        same = false
       }
     } else {
       const { commit, now } = await desk.resolve(this.ref)
@@ -174,6 +187,7 @@ export class Studio {
     if (compare) {
       compare.changes = changesOf(this.atlas)
       compare.headline = headline(this.atlas, compare.changes)
+      compare.wrong = wrongOf(compare.changes)
       if (!compare.changes.some((one) => one.id === this.change)) this.change = null
     }
     this.picked = this.picked.filter((id) => this.atlas.get(id))
@@ -232,10 +246,12 @@ export class Studio {
 
   // ---- comparing
 
-  // compareWith shows what one state does to another: {id, title, note, kind, from, to, direct, run}.
-  async compareWith(spec, { show = true } = {}) {
+  // compareWith shows what one state does to another: {id, title, note, from, to, direct}, or what a run or one of its
+  // tasks did: {id, run, task}.
+  async compareWith(asked, { show = true } = {}) {
     const { desk } = this
     await this.during('Comparing', async (how) => {
+      const spec = asked.from ? asked : { icon: 'rocket', ...(await desk.pairFor(asked)), ...asked }
       const both = await desk.between({ ...spec, ...how })
       if (desk !== this.desk) return
       this.letGo()
@@ -243,24 +259,17 @@ export class Studio {
       this.view = { ...this.view, tab: 'changes' }
       this.use()
     })
-    if (show && this.compare && desk === this.desk) this.map?.fit(this.changedFolder())
+    if (show && this.compare && desk === this.desk) this.map?.fit(placeOf(this.atlas))
   }
-  // changedFolder is the smallest folder that holds all that changed.
-  changedFolder() {
-    const { atlas } = this
-    let at = ''
-    for (;;) {
-      const some = atlas.get(at).parts.filter((id) => atlas.get(id).was)
-      if (some.length !== 1 || atlas.get(some[0]).kind !== 'folder' || !atlas.get(some[0]).parts.length) return at
-      at = some[0]
-    }
+  get canLeave() {
+    return this.home ? this.compare?.id !== this.home.id : !!this.compare
   }
   leaveCompare() {
-    if (!this.compare) return
+    if (!this.canLeave) return undefined
+    if (this.home) return this.attempt(() => this.compareWith(this.home))
     this.compare = null
     this.letGo()
-    if (this.state) this.use()
-    else this.load()
+    return this.state ? this.use() : this.load()
   }
 
   // ---- what is picked
@@ -341,19 +350,7 @@ export class Studio {
     return this.lights.spot
   }
   makeSpot() {
-    const { atlas, picked } = this
-    const shown = this.scene.atlas
-    const known = (id) => id !== null && id !== undefined && atlas.get(id)
-    if (this.road) {
-      const { from, to } = this.road
-      return spotOf(shown, { parts: [from, to], uses: atlas.between(from, to) })
-    }
-    if (picked.length && !(picked.length === 1 && picked[0] === '')) return spotOfParts(atlas, shown, picked)
-    const one = this.openChange ?? this.openFinding
-    if (one) return spotOf(shown, { parts: one.parts.filter(known), uses: one.links ?? [] })
-    // A step of a flow has its own line on the map, so the roads stay as they are.
-    if (this.openStep) return spotOf(shown, { parts: [this.openStep.from, this.openStep.to].map((path) => (path ? atlas.at(path) : null)).filter(known) })
-    return null
+    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep })
   }
 
   // look is how the map is painted now.
@@ -370,6 +367,7 @@ export class Studio {
       road: road && { over: road.over, id: `${road.from}\n${road.to}` },
       show: compare?.show,
       only: compare?.only,
+      wrong: compare?.wrong,
       lens: compare ? null : this.lens,
       ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
       flow: this.step ? { flow: this.openFlow, step: this.step.step } : null,
@@ -384,31 +382,13 @@ export class Studio {
     return this.made.lens
   }
 
-  // marks says on which parts something is found, and how grave: on the part itself, and what is grave also on all
-  // that hold it; and which roads.
   get marks() {
-    const { history } = this
     const { atlas } = this.scene
-    return atlas.once(`marks ${!!history}`, () => {
-      const marks = new Map()
-      const bad = new Set()
-      const put = (id, level) => LEVEL[level] > (LEVEL[marks.get(id)] ?? 0) && marks.set(id, level)
-      const against = (link) => bad.add(roadOf(atlas, link))
-      for (const one of this.findings) {
-        for (const id of one.parts.flatMap((part) => atlas.standing(part))) {
-          put(id, one.level)
-          if (one.level === 'high') for (const over of atlas.chain(id).slice(1)) put(over, one.level)
-        }
-        for (const road of one.cut ?? []) road.links.forEach(against)
-        if (one.kind === 'rule') one.links.forEach(against)
-      }
-      return { marks, bad }
-    })
+    return atlas.once(`marks ${!!this.history}`, () => marksOf(atlas, this.findings))
   }
-  // against are the roads that lead from a layer up to one over it.
   get against() {
     const { atlas } = this.scene
-    return atlas.once('against', () => new Set(brokenRules(this.atlas).filter((one) => one.layers).flatMap((one) => one.links.map(({ link }) => roadOf(atlas, link)))))
+    return atlas.once('against', () => againstOf(this.atlas, atlas))
   }
 
   // ---- what is written of the project
@@ -451,14 +431,10 @@ export class Studio {
   }
 }
 
-// roadOf names the road on which a link goes where its two ends part.
-function roadOf(atlas, link) {
-  const { from, to } = atlas.meet(link)
-  return `${from}\n${to}`
-}
-
 // problemOf says why there is no map, and what to do about it.
 function problemOf(error) {
+  if (error?.kind === 'gone') return { icon: 'git-branch', title: 'The commits of this run are not here', text: 'Its branch was deleted, and git has cleaned up after it, or it ran in another copy of the project.' }
+  if (error?.kind === 'early') return { icon: 'rocket', title: 'Nothing is committed yet', text: 'What this run does to the architecture shows here with the first task that is merged.' }
   if (error?.kind === 'none') return { icon: 'git-branch', title: 'This project is not a git repository', text: 'The map reads a project through git, so that it can show any branch or commit. Make it one with git init and a first commit.' }
   if (error?.kind === 'empty') return { icon: 'git-commit-horizontal', title: 'Nothing is committed yet', text: 'The map reads the project through git. It shows here after the first commit.' }
   if (error?.kind === 'unavailable' && /git/.test(error.message)) return { icon: 'git-branch', title: 'git was not found', text: 'The map reads a project through git. Install it, then scan again.', mend: true }
