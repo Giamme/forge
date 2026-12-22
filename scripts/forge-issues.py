@@ -236,7 +236,7 @@ def parse_known(text):
     """Findings of a known_issues.md as the gate's tolerated blocks, in whatever form the reviewer wrote them."""
     out = []
     for block in contract().parse_findings(text or ""):
-        if block.status != "CONFIRMED" or block.severity is None:
+        if block.status not in ("CONFIRMED", "DECISION") or block.severity is None:
             continue
         first = block.text.splitlines()[0]
         # Only the block's own first line: a nested bullet under it is another finding, not this one.

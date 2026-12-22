@@ -29,8 +29,13 @@ block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
 Besides correctness, the prompt asks the reviewer what a hostile value can do. It follows each value
 the change takes from outside the program (a request, a file, a template, a model's answer) to where
 it is used, such as HTML, SQL, a shell, a header or a file path, and tries one made to break out. A
-way in is a finding at P1 or worse, whether or not the task mentions security. The implementer gets
-the same rule: escape, check or refuse such a value where it is used.
+way in is a finding at P1 or worse, whether or not the task mentions security. So is a guard that
+lists known attacks where it could allow only what the feature needs. The implementer gets the same
+rule: escape free text, allow the names, identifiers and paths the feature needs, and refuse the rest.
+
+A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
+could not settle it: the task leaves the choice open, asks for what causes it, or the problem was there
+before. Such a finding never blocks, whatever its severity; the run's report lists it for you to decide.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its

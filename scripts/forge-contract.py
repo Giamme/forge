@@ -44,13 +44,16 @@ DEFAULT_THRESHOLD, P2, and `none` (any case) means P3, nothing tolerated.
 
 The gate. A finding is BLOCKING when it is CONFIRMED with a severity at the threshold or
 worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold or worse.
-PLAUSIBLE findings never block. Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
+PLAUSIBLE findings never block, and neither do DECISION ones: a fixing reviewer (`qa --fixes`) marks
+so what a retry could not settle, because the task leaves the choice open, asks for what causes it, or
+the problem was there before the change. They wait for the person who asked, whatever their severity.
+Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
 `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) also block, regardless of
 finding severities. decision is one of:
   - `fail` when the verdict is PASS and at least one finding is blocking or failing tests
     are reported;
   - `accept` when ALL of these hold: the verdict is FAIL; no failing tests are reported;
-    at least one CONFIRMED finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0,
+    at least one CONFIRMED or DECISION finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0,
     and every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold;
   - `keep` otherwise, and always for UNKNOWN.
 The decision is a statement about the findings only; wiring it into a verdict is the
@@ -69,7 +72,7 @@ Fields: worst_confirmed is the most severe label among CONFIRMED labelled findin
 (`-` if none); n_confirmed counts CONFIRMED findings; n_unlabelled counts CONFIRMED
 findings with no recognisable severity, plus located findings carrying a severity but
 no CONFIRMED/PLAUSIBLE tag at all (neither can ever be tolerated); n_below counts
-CONFIRMED labelled findings strictly below the threshold. They are the tolerated ones,
+CONFIRMED labelled findings strictly below the threshold, and DECISION ones. They are the tolerated ones,
 listed in OUT whenever n_below >= 1, whatever the decision.
 
 Parsing. The reply is cut into finding blocks. A block starts at a bullet (`-`, `*`,
@@ -78,7 +81,8 @@ severity/status tag and a file:line; it runs until the next such line at the sam
 lower indentation. Nested bullets and indented or lazy continuation lines belong to the
 block; a flush-left paragraph after a blank line does not. A block is CONFIRMED when it
 contains the uppercase word CONFIRMED (or a bracketed/bold `[confirmed]` in its first
-line); CONFIRMED beats PLAUSIBLE; PLAUSIBLE-only blocks are ignored; "NOT CONFIRMED" and
+line); a [DECISION] tag beside the severity beats both; CONFIRMED beats PLAUSIBLE; PLAUSIBLE-only
+blocks are ignored; "NOT CONFIRMED" and
 lowercase prose do not count. The severity is the first P0-P3 token of the block's first
 line (`[P2]`, `(P2)`, `**P2**`, `P2:`, `P2 -` or a standalone `P2`; uppercase only).
 
@@ -131,8 +135,8 @@ QA_TEST_MINUTES = 5        # the reviewer's own test time, beyond which it says 
 
 Finding = collections.namedtuple('Finding', 'status severity located line text')
 Finding.__doc__ = (
-    'One finding block. status: CONFIRMED, PLAUSIBLE or UNSTATED (a located, severity-'
-    'tagged block with neither status word). severity: 0-3 or None. line: 1-based '
+    'One finding block. status: CONFIRMED, PLAUSIBLE, DECISION or UNSTATED (a located, severity-'
+    'tagged block with none of these words). severity: 0-3 or None. line: 1-based '
     'line number of the block start in the original text. text: the block, verbatim.')
 GateResult = collections.namedtuple(
     'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated reason')
@@ -163,8 +167,12 @@ _HOSTILE_CHECK = [
     'Check what a hostile value can do: follow each value the change takes from outside the program',
     "(a request, a file, a user's text, a template, a model's answer, an argument of a public",
     'function) to where it uses it, such as HTML, SQL, a shell, a header, a URL, a file path, an',
-    'expression or an attribute looked up by name, and try one made to break out. One that does is',
-    'a finding at P1 or worse, whether or not the task mentions security.',
+    'expression or a lookup on an object, and try one made to break out. One that does is a finding',
+    'at P1 or worse, whether or not the task mentions security. Where the change has a guard, try',
+    'what lies next to the cases it blocks and every other way in (by attribute and by key, say): a',
+    'guard that lists known attacks where it could allow only what the feature needs is a finding.',
+    'What the task itself asks for, such as running code a user wrote, is not one: say once what it',
+    'leaves open, and do not go on looking for ways around it.',
 ]
 
 _HEAD = {
@@ -239,7 +247,11 @@ _FIX_FINDINGS = [
     'forge takes your changes to tracked files as a commit on top of this change; a new file counts',
     'once you `git add` it. Do not commit, and leave no scratch files behind. Fix only what you',
     'would report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its',
-    "fix is large, needs a decision, or lies outside the task's files: the implementer gets it back.",
+    "fix is large or lies outside the task's files: the implementer gets it back. Mark it",
+    '[DECISION] in place of [CONFIRMED], with its severity, when the implementer could not settle',
+    'it either: the task leaves the choice open, the task itself asks for what causes it, or the',
+    'problem was there before this change. It goes to the person who asked, and it does not fail',
+    'the change.',
     '',
     'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
     'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
@@ -364,11 +376,13 @@ _SWEEP_STATUS = [
 ]
 
 _FIXED_FORM = ['A finding you fixed takes the same form, with FIXED for CONFIRMED:',
-               '  - [P2][FIXED] path/file.py:123 — what broke, and what you changed (trigger input)']
+               '  - [P2][FIXED] path/file.py:123 — what broke, and what you changed (trigger input)',
+               'and so does one for the person who asked, with DECISION:',
+               '  - [P2][DECISION] path/file.py:123 — what breaks, and what they have to decide']
 _CHECKED_FIXES = [
     'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED finding',
     'is turned into FAIL. Judge the change as your fixes leave it: a finding you marked [FIXED] is',
-    'settled and does not block.',
+    'settled, and neither it nor a [DECISION] blocks.',
 ]
 _CHECKED = [
     'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED',
@@ -504,10 +518,16 @@ _BUILD_WHAT_WAS_ASKED = (
 # names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
 _HOSTILE_INPUT = (
     '- Your code must hold when a value from outside the program is hostile: a request, a file, a',
-    "  user's text, a template, a model's answer, an argument of a public function. Where such a",
-    '  value reaches something with rules of its own (HTML, SQL, a shell, a header, a URL, a file',
-    '  path, an expression, an attribute looked up by name), escape, check or refuse it there, and',
-    '  try one made to break out. That is part of the task even when the task does not mention it.',
+    "  user's text, a template, a model's answer, an argument of a public function. That is part of",
+    '  the task even when the task does not mention it. Where such a value goes into something with',
+    '  rules of its own (HTML, SQL, a shell, a header, a URL, a file path, an expression, a lookup',
+    '  on an object):',
+    '  - escape free text; check a name, an identifier or a path against what the feature needs, and',
+    '    refuse anything else with an error instead of repairing it;',
+    '  - allow what is needed rather than list the attacks you know, and do so on every way in (by',
+    '    attribute and by key, say);',
+    '  - make a check that decides what is allowed read all of its input, and say no when unsure.',
+    '  Try a value made to break out at each such place.',
 )
 
 _DWARF = [
@@ -595,6 +615,8 @@ _CONFIRMED = re.compile(r'\bCONFIRMED\b')
 _NOT_CONFIRMED = re.compile(r'\b(?i:not)\s+CONFIRMED\b|\bNON-CONFIRMED\b')
 _CONFIRMED_TAG = re.compile(r'\[\s*confirmed\s*\]|\*\*\s*confirmed\s*\*\*', re.IGNORECASE)
 _PLAUSIBLE = re.compile(r'\bPLAUSIBLE\b')
+# Only the tag beside the severity: a finding's prose may well speak of a decision.
+_DECISION = re.compile(r'\bP[0-3][\]):*_ \t]*[\[(*_]+[ \t]*DECISION\b|\[[ \t]*DECISION[ \t]*\][\[(*_ \t]*P[0-3]\b')
 _MIN_ECHO = 25
 
 
@@ -743,7 +765,9 @@ def _finding(number: int, lines: list):
     body = _NOT_CONFIRMED.sub('', '\n'.join(lines))
     severity = _severity(first)
     located = bool(_LOCATION.search(first))
-    if _CONFIRMED.search(body) or _CONFIRMED_TAG.search(first):
+    if _DECISION.search(first):
+        status = 'DECISION'
+    elif _CONFIRMED.search(body) or _CONFIRMED_TAG.search(first):
         status = 'CONFIRMED'
     elif _PLAUSIBLE.search(body):
         status = 'PLAUSIBLE'
@@ -943,7 +967,7 @@ def finding_blocks(finding, threshold=None) -> bool:
     """Whether one finding blocks at the threshold: the gate's per-finding rule.
 
     CONFIRMED or UNSTATED blocks when it has no severity, or a severity at the threshold
-    or worse. PLAUSIBLE never blocks. `none` is P3, and an empty threshold is the default."""
+    or worse. PLAUSIBLE and DECISION never block. `none` is P3, and an empty threshold is the default."""
     rank = _rank(threshold)
     return (finding.status in ('CONFIRMED', 'UNSTATED')
             and (finding.severity is None or finding.severity <= rank))
@@ -960,17 +984,19 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
                   + sum(1 for f in findings if f.status == 'UNSTATED'))
     worst = 'P%d' % min(f.severity for f in labelled) if labelled else '-'
     below = tuple(f for f in labelled if f.severity > rank)
+    # In the reply's order: what the person who asked still has to look at.
+    tolerated = tuple(f for f in findings if f.status == 'DECISION' or f in below)
     failed_tests = bool(tests_failed(text))
     blocking = any(finding_blocks(f, threshold) for f in findings)
     if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
-    elif (verdict == 'FAIL' and not failed_tests and confirmed and unlabelled == 0
+    elif (verdict == 'FAIL' and not failed_tests and (confirmed or tolerated) and unlabelled == 0
           and len(below) == len(confirmed)):
         decision = 'accept'
     else:
         decision = 'keep'
     reason = 'findings' if blocking else ('tests' if failed_tests else '-')
-    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below, reason)
+    return GateResult(decision, worst, len(confirmed), unlabelled, len(tolerated), tolerated, reason)
 
 
 # A reviewer's own word on whether its tests ran (#117) and whether any failed (#171). Only a
@@ -1086,6 +1112,9 @@ def known_issues_text(threshold, tolerated) -> str:
              'QA confirmed these findings at a severity less than %s, the blocking' % name,
              'threshold (%s and worse block). They are recorded for follow-up and do not' % name,
              'by themselves block the task.']
+    if any(finding.status == 'DECISION' for finding in tolerated):
+        lines += ['', 'One marked DECISION is for you, at any severity: the task leaves the choice open, asks for',
+                  'what causes it, or the problem was there before this change.']
     for finding in tolerated:
         lines += ['', finding.text]
     return '\n'.join(lines) + '\n'

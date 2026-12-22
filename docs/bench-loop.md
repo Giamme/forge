@@ -144,3 +144,4 @@ planned every one of these requests. Nothing over 10,300 characters was measured
 | 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | running | – |
 | 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
 | 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | [one task or a plan](#one-task-or-a-plan) | yes |
+| 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 09e65df | running | – |

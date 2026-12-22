@@ -48,6 +48,24 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.gate('PASS', FIXED + '\nFORGE_VERDICT: PASS\n').decision, 'keep')
         self.assertEqual(contract.gate('PASS', FIXED + '\n' + LEFT + '\nFORGE_VERDICT: PASS\n').decision, 'fail')
 
+    def test_what_the_person_who_asked_has_to_decide_never_fails_the_change(self):
+        # docs/bench-loop.md, iteration 6: "both need a design decision, so I didn't fix them" came back as FAIL,
+        # and a second round of 8 minutes could not settle them either.
+        fixing = ' '.join(contract.qa_text('tail', 'task', 'P2', fixes=True).split())
+        for phrase in ('Mark it [DECISION] in place of [CONFIRMED]', 'the task leaves the choice open',
+                       'the task itself asks for what causes it', 'the problem was there before this change'):
+            self.assertIn(phrase, fixing)
+        self.assertNotIn('DECISION', contract.qa_text('tail', 'task', 'P2'))
+        ask = '- [P1][DECISION] a.txt:3 — the task asks for `open`, so its code can read any file {reach=unusual origin=new evidence=ran}\n  CONFIRMED by running it.'
+        for verdict, reply, decision, tolerated in (
+                ('PASS', ask, 'keep', 1), ('FAIL', ask, 'accept', 1), ('FAIL', ask + '\n' + LEFT, 'keep', 1),
+                ('PASS', ask + '\n- [P3][CONFIRMED] a.txt:4 — nit', 'keep', 2),
+                ('PASS', '- [P1][CONFIRMED] a.txt:3 — wrong, and it needs a DECISION', 'fail', 0)):
+            with self.subTest(verdict=verdict, reply=reply):
+                got = contract.gate(verdict, reply + '\nFORGE_VERDICT: %s\n' % verdict)
+                self.assertEqual((got.decision, got.n_below), (decision, tolerated))
+        self.assertIn('is for you, at any severity', contract.known_issues_text('P2', contract.gate('PASS', ask).tolerated))
+
     def test_unfix_opens_what_the_reviewer_marked_and_keeps_the_verdict_last(self):
         reply = 'Two things.\n\n' + FIXED + '\n- Earlier round: the crash is gone (fixed)\n\nFORGE_VERDICT: PASS\n'
         text = contract.unfix(reply, 'it changed 300 lines,\nover the limit')

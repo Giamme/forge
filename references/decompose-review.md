@@ -142,7 +142,10 @@ review that ends in a verdict, forge compares the copy's tracked content with th
   finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
 
 `FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
-still fails the task; its retry starts from the fixed change and is told so. A review that stops
+still fails the task; its retry starts from the fixed change and is told so. One marked
+`[DECISION]` never fails it: the task leaves the choice open, the task itself asks for what causes
+the problem, or the problem was there before the change, so another round could not settle it.
+`known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
 `review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
 reads the fix. `plan --no-review-fixes` turns it off.

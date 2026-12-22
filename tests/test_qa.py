@@ -835,7 +835,7 @@ class DwarfRulesTests(unittest.TestCase):
                        'actual', 'say so explicitly instead of claiming it passed',
                        'which verification commands you ran'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        self.assertLessEqual(len(text.splitlines()), 29)          # 24 before the hostile-input rule
+        self.assertLessEqual(len(text.splitlines()), 34)          # 24 before the hostile-input rule
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 97)
 
@@ -851,7 +851,10 @@ class DwarfRulesTests(unittest.TestCase):
 
     def test_both_roles_ask_what_a_hostile_value_can_do(self):
         # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.
-        places = ('HTML, SQL, a shell, a header, a URL', 'attribute looked up by name', 'break out')
+        # Of the guards that did not hold, most blocked the attacks their author knew: `__globals__` but not
+        # `__init__`, an attribute but not the same name as a key.
+        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object', 'break out',
+                  'by attribute and by key', 'what the feature needs')
         for phrase in ('a value from outside the program is hostile', 'even when the task does not mention it') + places:
             self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
         for kind in ('task', 'script', 'group', 'solo', 'final'):

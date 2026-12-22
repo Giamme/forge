@@ -1708,6 +1708,23 @@ report_known_issues() { # report_known_issues <plan>
     printf '  %-*s %s finding(s)  %s\n' "$id_w" adopted "$(grep -c '^- ' "$plan/$dir/known_issues.md" 2>/dev/null)" "$plan/$dir/known_issues.md"
   done
   [ "$n" -gt 0 ] && echo
+  report_decisions "$plan"
+  return 0
+}
+
+# What a fixing reviewer (plan --review-fixes) left for the person who asked: shown here, not only
+# counted, because no later step takes it up again.
+report_decisions() { # report_decisions <plan>
+  local plan="$1" id n=0 line
+  for id in $(all_ids "$plan/tasks.tsv"); do
+    case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
+    while IFS= read -r line; do
+      [ "$n" = 0 ] && echo "for you to decide (the reviewer left these open; they did not fail the change):"
+      n=$((n+1))
+      printf '  %s: %s\n' "$id" "$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*+][[:space:]]*//; s/[[:space:]]*\{reach=[^}]*\}.*$//' | cut -c1-240)"
+    done < <(grep -E '^[[:space:]]*[-*+][[:space:]].*P[0-3].{0,6}DECISION' "$plan/tasks/$id/known_issues.md" 2>/dev/null)
+  done
+  [ "$n" -gt 0 ] && echo
   return 0
 }
 
