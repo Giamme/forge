@@ -1399,7 +1399,7 @@
    "group": "Shadows",
    "label": "Shadow: pop",
    "kind": "shadow",
-   "default": "0 18px 50px rgba(0, 0, 0, 0.65)",
+   "default": "0 18px 50px light-dark(rgba(20, 30, 26, 0.24), rgba(0, 0, 0, 0.65))",
    "usage": "Menus, dialogs, the command palette."
   },
   {
@@ -1407,7 +1407,7 @@
    "group": "Shadows",
    "label": "Shadow: float",
    "kind": "shadow",
-   "default": "0 16px 44px rgba(0, 0, 0, 0.65)",
+   "default": "0 16px 44px light-dark(rgba(20, 30, 26, 0.24), rgba(0, 0, 0, 0.65))",
    "usage": "A panel while it is dragged or floats in its own window."
   },
   {
