@@ -67,11 +67,11 @@ function add(to, x, y, w) {
 
 // misfit is how far off points are from the line and from the circle nearest to them, squared and summed. long and chord
 // are how long the piece is along its edge and from end to end: a line is as long either way, and an arc by as much
-// longer as its circle says.
+// longer as its circle says. least says that there is no shorter piece: an edge may turn back within it, and has to go on.
 const off = { line: 0, arc: 0 }
-function misfit(m, long, chord) {
+function misfit(m, long, chord, least) {
   const slack = long * 0.12 + 1
-  off.line = long - chord > slack ? Infinity : 0
+  off.line = long - chord > slack && !least ? Infinity : 0
   off.arc = off.line
   if (m[10] < 3) return
   const s = m[0]
@@ -131,10 +131,10 @@ function cut({ P, S, W, bend, n, open }, { sigma, price, stride: least = 1 }) {
         const some = end ? late : all
         for (let start = 0; start < 2; start++) {
           if (cost[start][a] === Infinity) continue
-          if (start) misfit(some, long, chord)
+          if (start) misfit(some, long, chord, b === a + 1)
           else {
             for (let i = 0; i < SUMS; i++) both[i] = some[i] + head[i]
-            misfit(both, long, chord)
+            misfit(both, long, chord, b === a + 1)
           }
           const [line, arc] = [price + off.line * per, price * 1.4 + off.arc * per]
           cheapest = min(cheapest, line, arc)

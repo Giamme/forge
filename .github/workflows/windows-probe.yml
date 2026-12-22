@@ -6,13 +6,17 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: macOS probe ${{ matrix.n }}
-    runs-on: macos-latest
+    name: Probe ${{ matrix.os }} ${{ matrix.what }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        include:
+          - { os: macos-latest, what: extensions, n: 1, exe: '' }
+          - { os: macos-latest, what: extensions, n: 2, exe: '' }
+          - { os: windows-latest, what: pass, n: 1, exe: .exe }
+          - { os: windows-latest, what: pass, n: 2, exe: .exe }
     defaults:
       run:
         shell: bash
@@ -38,12 +42,9 @@ jobs:
         run: npm run build
       - name: Build the binary
         working-directory: dash
-        run: go build -trimpath -o bin/forge-dash .
-      - name: SVG Studio's part, again and again, telling what it did
-        if: matrix.n < 3
+        run: go build -trimpath -o bin/forge-dash${{ matrix.exe }} .
+      - name: The pass, twice on macOS
         working-directory: dash/web
-        run: for i in 1 2 3; do AGAIN=1 node e2e/zz-svg.mjs 2>&1 | cut -c1-3000 || true; done
-      - name: The whole pass of the extensions, twice
-        if: matrix.n == 3
-        working-directory: dash/web
-        run: for i in 1 2; do node e2e/extensions.mjs 2>&1 | cut -c1-3000 || true; done
+        run: |
+          node e2e/${{ matrix.what }}.mjs 2>&1 | cut -c1-3000 || true
+          if [ "${{ matrix.os }}" = macos-latest ]; then node e2e/${{ matrix.what }}.mjs 2>&1 | cut -c1-3000 || true; fi

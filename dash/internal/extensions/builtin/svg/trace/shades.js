@@ -6,25 +6,36 @@ import { EDGE, eye } from './picture.js'
 const { hypot, abs, min, max, sqrt, round, floor, PI } = Math
 const BINS = 48
 const SAMPLES = 3000
+const NEAR = 0.012 // how far off its gradient a part may be, where white is 1 from black
+const PLAIN = 0.022 // what differs by less than this in itself is one colour
 
 // shades finds them: {shades, of}: each {rgba (its mean), mix, look, weight, at(x, y), line, or point and round, stops:
 // [{at, rgba}]}, and of each pixel which it is part of; -1 for none.
 export function shades(picture) {
-  const { width, height, n, mix } = picture
+  const { width, height, n, mix, solid } = picture
   const of = new Int16Array(n).fill(-1)
+  const own = new Uint8Array(n) // what has a colour of its own
   const found = []
-  const all = Int32Array.from({ length: n }, (_, p) => p).filter((p) => picture.solid[p] !== EDGE && mix[p * 4 + 3] > 0.02)
+  const all = Int32Array.from({ length: n }, (_, p) => p).filter((p) => solid[p] !== EDGE && mix[p * 4 + 3] > 0.02)
   const steep = min(0.06, max(0.018, 4.5 / max(width, height)))
   const todo = even(all, steep, picture).map((part) => ({ part, tries: 0 })).sort((a, b) => b.part.length - a.part.length)
   for (const { part, tries } of todo) {
     const some = sample(part, picture)
-    if (spread(some) < 0.022) continue
-    // The same as one that was found already, only elsewhere? Letters often share one.
-    const known = found.findIndex((shade) => rms(some, shade) < 0.012)
+    const wide = spread(some)
+    const plain = wide < PLAIN
+    // The same as one that was found already, only elsewhere? Letters often share one, and what a line goes around has the
+    // colours of the ground, where they may hardly change: a colour of its own would say no more of it.
+    const known = found.findIndex((shade, i) => {
+      const more = shared(shade, some, plain ? max(NEAR, wide) : NEAR)
+      if (more) found[i] = { ...more, weight: shade.weight + part.length }
+      return more
+    })
     if (known >= 0) {
-      const both = [...found[known].some, ...some]
-      found[known] = { ...(fit(both) ?? found[known]), some: both, weight: found[known].weight + part.length }
       for (const p of part) of[p] = known
+      continue
+    }
+    if (plain) {
+      for (const p of part) own[p] = 1
       continue
     }
     const shade = found.length < 60 ? fit(some) : null
@@ -53,6 +64,24 @@ export function shades(picture) {
       far[q] = far[p] + 1
       next.push(q)
     }
+  }
+  // So is what is left of a picture's grain, or lies in a place too small to be looked at above, where it is no further off
+  // than the rest is.
+  const [boxes, most] = [found.map(() => [width, height, 0, 0]), found.map(({ off }) => max(NEAR, off * 3) ** 2)]
+  for (let p = 0; p < n; p++) {
+    if (of[p] < 0) continue
+    const [box, x, y] = [boxes[of[p]], p % width, floor(p / width)]
+    boxes[of[p]] = [min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)]
+  }
+  for (let p = 0; p < n; p++) {
+    if (of[p] >= 0 || own[p] || solid[p] === EDGE || mix[p * 4 + 3] < 0.02) continue
+    const [x, y] = [p % width, floor(p / width)]
+    of[p] = found.findIndex(({ at }, i) => {
+      const [x0, y0, x1, y1] = boxes[i]
+      if (x < x0 || y < y0 || x > x1 || y > y1) return false
+      const color = at(x + 0.5, y + 0.5)
+      return (color[0] - mix[p * 4]) ** 2 + (color[1] - mix[p * 4 + 1]) ** 2 + (color[2] - mix[p * 4 + 2]) ** 2 + (color[3] - mix[p * 4 + 3]) ** 2 <= most[i]
+    })
   }
   return { shades: found.map(({ some, ...shade }) => ({ ...shade, ...colorOf({ rgba: mean(some), weight: shade.weight }) })), of }
 }
@@ -205,11 +234,25 @@ const mean = (some) => {
   return [r / a, g / a, b / a, a].map((v) => round(min(1, v) * 255))
 }
 
-const rms = (some, shade) =>
-  sqrt(some.reduce((sum, one) => {
+// shared is a gradient that some more pixels are of, or null when they are not: they may be off by most. With them it is
+// found anew, as the middle of a light can lie in what a line goes around; it stays as it was where that says it better.
+function shared(shade, some, most) {
+  if (!same(some, shade, most * 2)) return null
+  const both = [...shade.some, ...some].filter((_, i, all) => all.length < 2 * SAMPLES || i % 2 === 0)
+  const anew = fit(both)
+  if (anew && anew.off <= max(NEAR, shade.off * 1.1) && same(some, anew, most)) return { ...anew, some: both }
+  return same(some, shade, most) ? { ...shade, some: both } : null
+}
+
+// same says whether pixels have the colours of a gradient where they are, all in all no further off than most.
+function same(some, shade, most) {
+  let left = some.length * most ** 2
+  return some.every((one) => {
     const color = shade.at(one[0], one[1])
-    return sum + (one[2] - color[0]) ** 2 + (one[3] - color[1]) ** 2 + (one[4] - color[2]) ** 2 + (one[5] - color[3]) ** 2
-  }, 0) / some.length)
+    left -= (one[2] - color[0]) ** 2 + (one[3] - color[1]) ** 2 + (one[4] - color[2]) ** 2 + (one[5] - color[3]) ** 2
+    return left > 0
+  })
+}
 
 // along says how good a way of counting is on which every pixel's colour is to depend: off is how much the colours differ
 // from those with nearly the same count, and bins the colour at each.

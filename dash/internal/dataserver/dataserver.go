@@ -56,11 +56,15 @@ type Config struct {
 	// check asks every HealthEvery, so this only fires when the app died without stopping it.
 	IdleExit    int
 	HealthEvery time.Duration
+	HealthWait  time.Duration // how long one health check may take
 	BuildEvery  time.Duration // how often to compare forge-ui's code on disk with the running build
 	StartWait   time.Duration // how long a start may take before it counts as failed
 	MinBackoff  time.Duration // the first wait before a restart; it doubles up to MaxBackoff
 	MaxBackoff  time.Duration
-	FailLimit   int // health checks that may fail in a row before the server is restarted
+	// FailLimit is how many health checks may fail in a row before the server is restarted. A server that ended is
+	// seen at once, so this is for one that hangs, and must not take a busy computer for that: it is silent for
+	// HealthWait times FailLimit first.
+	FailLimit int
 }
 
 func (c *Config) defaults() {
@@ -69,6 +73,9 @@ func (c *Config) defaults() {
 	}
 	if c.HealthEvery == 0 {
 		c.HealthEvery = 2 * time.Second
+	}
+	if c.HealthWait == 0 {
+		c.HealthWait = 5 * time.Second
 	}
 	if c.BuildEvery == 0 {
 		c.BuildEvery = 10 * time.Second
@@ -83,7 +90,7 @@ func (c *Config) defaults() {
 		c.MaxBackoff = 30 * time.Second
 	}
 	if c.FailLimit == 0 {
-		c.FailLimit = 3
+		c.FailLimit = 4
 	}
 }
 
@@ -373,13 +380,11 @@ func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, update
 	}
 }
 
-var client = &http.Client{
-	Timeout:   2 * time.Second,
-	Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
-}
+var direct = &http.Transport{Proxy: nil, DisableKeepAlives: true}
 
 func (s *Supervisor) health(port int) (Health, error) {
 	var health Health
+	client := &http.Client{Timeout: s.cfg.HealthWait, Transport: direct}
 	response, err := client.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/health")
 	if err != nil {
 		return health, err
