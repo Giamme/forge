@@ -324,7 +324,7 @@ async function openBoard(name, { frame: id = null, file = null, element = null }
   play.close()
   return studio.attempt(async () => {
     if (studio.board?.name !== name) {
-      await studio.open(name)
+      if (!(await studio.open(name))) return
       layers.fresh()
       studio.now()
       const at = kept.views[`${studio.project.id}/${name}`]
@@ -354,21 +354,27 @@ async function begin(project, context = null) {
   }
   studio.project = project ?? null
   // The project may be told again before the board is there: it is the board of this project from now on.
-  if (project && (wanted || home)) kept.boards[project.id] = wanted ?? null
+  if (project && (wanted || home)) {
+    kept.boards[project.id] = wanted ?? null
+    studio.went++
+  }
+  const { went } = studio
   studio.draw()
   if (!project || project.missing) return
+  let stayed // whether the person is still where they were once the boards are read
   beginning++
   try {
     const list = await studio.list()
     await forge.files.watch({ folder: FOLDER })
+    stayed = went === studio.went
     const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
-    if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
-    else if (home) studio.close()
+    if (stayed && list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
+    else if (stayed && home) studio.close()
   } finally {
     beginning--
   }
   keepSoon()
-  if (fresh) boards.ask()
+  if (stayed && fresh) boards.ask()
 }
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))

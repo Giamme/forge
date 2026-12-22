@@ -13,12 +13,14 @@ export const isPicture = (file) => /^image\/(png|jpeg|webp|gif|avif|bmp|x-icon|v
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 
-// add makes files of texts, {name, text}, in a folder or in one of their own, and shows them there unless the person goes
-// on where they are.
+// add makes files of texts, {name, text}, in a folder or in one of their own, and shows them there: unless the person goes
+// on where they are, or has gone somewhere else before the files were there. Then it says so.
 export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false } = {}) {
+  const { went } = studio
   const { paths } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title))
-  if (open) await studio.open(paths[0])
-  else if (stay) {
+  const left = went !== studio.went
+  if (open && !left) await studio.open(paths[0])
+  else if (stay || left) {
     const folders = [...new Set(paths.map(folderOf))]
     studio.say(paths.length === 1 ? `${nameOf(paths[0])} added` : `${upper(drawings(paths.length))} added`, folders.length > 1 ? `In ${folders.length} folders.` : `In ${folders[0] || 'the project’s own folder'}.`)
   } else studio.show(paths)

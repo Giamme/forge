@@ -37,6 +37,7 @@ export class Make {
   async open(way, ...with_) {
     const { studio } = this
     this.way = way
+    studio.went++
     studio.go('make')
     studio.draw()
     await this.now.begin(...with_)

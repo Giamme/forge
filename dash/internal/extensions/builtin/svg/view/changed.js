@@ -64,9 +64,10 @@ export class Changed {
       this.about = { run, task }
       studio.draw()
     }
+    const { went } = studio
     await studio.bridge.runs.follow({ run })
     await this.load(file)
-    if (file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
+    if (went === studio.went && file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
   }
 
   async load(file = this.path) {
