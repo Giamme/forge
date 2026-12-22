@@ -6,8 +6,8 @@ import { Takes } from '../../../internal/extensions/builtin/svg/doc/takes.js'
 import { keep, openTake } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { Make } from '../../../internal/extensions/builtin/svg/view/make.js'
 import { FromWords } from '../../../internal/extensions/builtin/svg/view/make-words.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 const icon = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${body}</svg>\n`
 const SET = Object.fromEntries(['M4 12h16', 'M12 4v16', 'M4 4l16 16', 'M20 4L4 20'].map((d, i) => [`src/icons/${i}.svg`, icon(`<path d="${d}"/>`)]))
@@ -52,7 +52,7 @@ describe('the page that draws from words', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} })
     disk = fakeBridge(SET)
     chat = { send: vi.fn(async () => {}), open: vi.fn(async () => {}) }
-    studio = new Studio({ ...disk.bridge, chat, ui: { ...disk.bridge.ui, toast: vi.fn(async () => {}) } })
+    studio = studioOn({ ...disk.bridge, chat, ui: { ...disk.bridge.ui, toast: vi.fn(async () => {}) } })
     await studio.start({ id: 'p', name: 'Shop', root: '/' })
     await Promise.all(studio.library.entries.map((entry) => studio.library.facts(entry)))
     on = { look: vi.fn(), menu: vi.fn(), open: vi.fn(), take: vi.fn(() => 'one'), takes: vi.fn(() => 'some'), away: vi.fn(), pane: vi.fn(), tellChat: vi.fn(async () => {}) }
@@ -209,7 +209,7 @@ describe('results', () => {
   let disk
   beforeEach(async () => {
     disk = fakeBridge(SET)
-    studio = new Studio({ ...disk.bridge, ui: { ...disk.bridge.ui, toast: vi.fn(async () => {}) } })
+    studio = studioOn({ ...disk.bridge, ui: { ...disk.bridge.ui, toast: vi.fn(async () => {}) } })
     await studio.start({ id: 'p', name: 'Shop', root: '/' })
     await studio.takes.add({ title: 'van', text: icon(''), folder: 'src/icons' }, { title: 'fox', text: icon(''), folder: 'art' }, { title: 'leaf', text: icon('') })
   })

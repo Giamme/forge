@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import { trace } from '../../../internal/extensions/builtin/svg/trace/trace.js'
 import { FromPicture } from '../../../internal/extensions/builtin/svg/view/make-picture.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { Tracing } from '../../../internal/extensions/builtin/svg/view/tracing.js'
 import { Where } from '../../../internal/extensions/builtin/svg/view/where.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 // A worker that answers when it is told to.
 const worker = () => ({ postMessage: vi.fn(), terminate: vi.fn(), says(data) { this.onmessage({ data }) } })
@@ -64,7 +64,7 @@ let studio
 let disk
 beforeEach(async () => {
   const { bridge } = (disk = fakeBridge(SET))
-  studio = new Studio({ ...bridge, ui: { ...bridge.ui, toast: vi.fn(async () => {}) } })
+  studio = studioOn({ ...bridge, ui: { ...bridge.ui, toast: vi.fn(async () => {}) } })
   await studio.start({ id: 'p', name: 'Shop', root: '/' })
   await Promise.all(studio.library.entries.map((entry) => studio.library.facts(entry)))
 })

@@ -7,9 +7,9 @@ import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js
 import { linesFor, OWN, shownAs, styleOf, writtenAs } from '../../../internal/extensions/builtin/svg/doc/icon.js'
 import { boxOf } from '../../../internal/extensions/builtin/svg/doc/measure.js'
 import { FromIcons } from '../../../internal/extensions/builtin/svg/view/make-icons.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { Marks, Wall } from '../../../internal/extensions/builtin/svg/view/wall.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 const all = new Map(Object.entries(JSON.parse(readFileSync('../internal/extensions/kit/lucide.json', 'utf8'))))
 const root = (text) => Object.fromEntries(new Drawing(text).root.attrs.map((one) => [one.name, one.value]))
@@ -174,7 +174,7 @@ describe('icons for a project', () => {
   let way
   beforeEach(async () => {
     const { bridge } = (disk = fakeBridge(files))
-    studio = new Studio({ ...bridge, ui: { toast: vi.fn(async () => {}), copy: vi.fn(async () => {}) } })
+    studio = studioOn({ ...bridge, ui: { toast: vi.fn(async () => {}), copy: vi.fn(async () => {}) } })
     await studio.start({ id: 'p', name: 'Shop', root: '/' })
     await Promise.all(studio.library.entries.map((entry) => studio.library.facts(entry)))
     way = new FromIcons(studio, { pack: vi.fn() })

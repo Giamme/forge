@@ -2,8 +2,8 @@
 // and are kept once the person is done.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspector.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 const PATH = 'src/icons/bell.svg'
 const BELL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n  <title>Bell</title>\n  <path id="cup" fill="#111" d="M6 8h12v9H6z"/>\n  <text id="says" x="4" y="22">Ring</text>\n</svg>\n'
@@ -36,7 +36,7 @@ beforeEach(async () => {
   lab = fakeBridge({ [PATH]: BELL })
   el = document.body.appendChild(document.createElement('div'))
   let inspector = null
-  studio = new Studio({ ...lab.bridge, ui: { ...lab.bridge.ui, toast: vi.fn(async () => {}) } }, { draw: () => studio.doc && inspector?.draw() })
+  studio = studioOn({ ...lab.bridge, ui: { ...lab.bridge.ui, toast: vi.fn(async () => {}) } }, { draw: () => studio.doc && inspector?.draw() })
   await studio.start({ id: 'shop', name: 'Shop', root: '/' })
   await studio.open(PATH)
   studio.canvas = { scene: { el: () => null } }

@@ -16,8 +16,8 @@ import { finished, half, loops, shown } from '../../../internal/extensions/built
 import { pick, Writer } from '../../../internal/extensions/builtin/svg/model/writer.js'
 import { ByModel } from '../../../internal/extensions/builtin/svg/view/by-model.js'
 import { Model } from '../../../internal/extensions/builtin/svg/view/model.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 const here = import.meta.url
 const own = (path) => fileURLToPath(new URL(`../../../internal/extensions/builtin/svg/${path}`, here))
@@ -325,7 +325,7 @@ describe('the small model on the studio’s page', () => {
   const start = async (model, how) => {
     lab = windowOf(model, how)
     const bridge = lab.page()
-    studio = new Studio({ ...bridge, ui: { toast: vi.fn(async () => {}), openUrl: vi.fn(async () => {}) } })
+    studio = studioOn({ ...bridge, ui: { toast: vi.fn(async () => {}), openUrl: vi.fn(async () => {}) } })
     studio.model = new Model(studio)
     bridge.on('bus.message', ({ topic, data }) => studio.model.heard(topic, data))
     await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })

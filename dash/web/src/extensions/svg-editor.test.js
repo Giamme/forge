@@ -6,11 +6,11 @@ import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
 import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import { partsApart } from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 const page = (body, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${body}</svg>`
 const shapes = '<rect id="a" x="2" y="2" width="4" height="4"/><circle id="b" cx="12" cy="12" r="2"/><g id="g"><path id="c" d="M1 20h4"/><path id="d" d="M8 20h4"/></g>'
@@ -21,7 +21,7 @@ let copied
 async function open(text) {
   const { bridge } = fakeBridge({ 'art.svg': text })
   copied = null
-  studio = new Studio({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
+  studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
   await studio.start({ id: 'p', name: 'Shop', root: '/' })
   studio.canvas = { pen: { works: false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
   await studio.open('art.svg')
@@ -120,7 +120,7 @@ describe('the open drawing', () => {
 describe('drawing the page', () => {
   it('draws all of it when that is asked for at once, whatever waits', () => {
     const drawn = []
-    const studio = new Studio(fakeBridge({}).bridge, { draw: (part) => drawn.push(part) })
+    const studio = studioOn(fakeBridge({}).bridge, { draw: (part) => drawn.push(part) })
     studio.draw('canvas')
     studio.now()
     expect(drawn).toEqual(['canvas'])

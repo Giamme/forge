@@ -14,8 +14,8 @@ import { placesOf } from '../../../internal/extensions/builtin/svg/doc/places.js
 import { Source } from '../../../internal/extensions/builtin/svg/doc/tile.js'
 import { Steps } from '../../../internal/extensions/builtin/svg/doc/steps.js'
 import { AppIcons } from '../../../internal/extensions/builtin/svg/view/pack.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
 
 // This page draws no dots: a picture is the words of what it is.
 vi.mock('../../../internal/extensions/builtin/svg/view/tile.js', async (whole) => ({
@@ -360,7 +360,7 @@ describe('the page that makes them', () => {
   let icons
   beforeEach(async () => {
     lab = fakeBridge({ 'src/bell.svg': ICON, 'src/disc.svg': page('<circle cx="12" cy="12" r="9" fill="#c33"/>'), 'src/none.svg': page('') })
-    studio = new Studio({ ...lab.bridge, ui: { ...lab.bridge.ui, toast: vi.fn(async () => {}) } })
+    studio = studioOn({ ...lab.bridge, ui: { ...lab.bridge.ui, toast: vi.fn(async () => {}) } })
     await studio.start({ id: 'shop', name: 'Shop', root: '/' })
     icons = new AppIcons(studio)
   })

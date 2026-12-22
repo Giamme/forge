@@ -3,9 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { changesOf, textsOf } from '../../../internal/extensions/builtin/svg/doc/run.js'
 import { render } from '../../../internal/extensions/kit/html.js'
 import { Changed } from '../../../internal/extensions/builtin/svg/view/changed.js'
-import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitProject } from './git-project.js'
+import { studioOn } from './svg-studio.js'
 
 // This page draws no pictures to compare.
 const other = vi.hoisted(() => ({ came: 0.2, went: 0.1, other: 0 }))
@@ -132,7 +132,7 @@ describe('the page that shows them', () => {
   const start = async (files) => {
     disk = fakeBridge(files)
     const { bridge } = disk
-    studio = new Studio({ ...bridge, runs, act: project.actOf('svg'), ui: { ...bridge.ui, toast: vi.fn(async () => {}) } })
+    studio = studioOn({ ...bridge, runs, act: project.actOf('svg'), ui: { ...bridge.ui, toast: vi.fn(async () => {}) } })
     await studio.start({ id: 'p', name: 'Shop', root: '/' })
     page = new Changed(studio)
     studio.open = vi.fn()
