@@ -94,7 +94,7 @@ workspaces with where it shows, and a switch hides any one of them.
 
 ### With your AI
 
-In the Extensions area, **New extension…** asks whether it is a panel or an app, for a name and a
+In the Extensions area, **New extension** asks whether it is a panel or an app, for a name and a
 sentence of what it should do, and which of your AI CLIs builds it. The app writes that starter and the
 `forge-extension` skill into a new folder, loads it, and opens a terminal with that CLI there, the
 description typed in for you to send.
@@ -275,7 +275,7 @@ served to its pages.
 
 **The index** is a section of [Giamme/forge-skills](https://github.com/Giamme/forge-skills)
 (`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
-Extensions area lists it under **From the index…**, with what each extension asks for. To list
+Extensions area lists it under **From the index**, with what each extension asks for. To list
 yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
