@@ -16,7 +16,7 @@ export function checksPane(page, pull) {
   const parts = [[n('red'), 'failed'], [n('amber'), n('amber') === 1 ? 'runs' : 'run'], [n('green'), 'passed'], [n('off'), 'left out']].filter(([count]) => count)
   return html`<div class="checks">
     <p class="sum" role="status">${parts.map(([count, word], i) => html`${i ? ', ' : ''}<b>${count}</b> ${word}`)} of ${plural(checks.length, 'check')}</p>
-    ${[...groups].map(([name, own]) => html`<section class="fd-section"><h3>${name}<span class="fd-spacer"></span>${own[0].run && page.ci ? tool('workflow', 'Open the run in CI', () => page.inCI(own[0]), { size: 14 }) : nothing}</h3>${own.map((check) => row(page, pull, check))}</section>`)}
+    ${[...groups].map(([name, own]) => html`<section class="fd-section"><h3>${name}<span class="fd-spacer"></span>${own[0].run && page.others.ci ? tool('workflow', 'Open the run in CI', () => page.inCI(own[0]), { size: 14 }) : nothing}</h3>${own.map((check) => row(page, pull, check))}</section>`)}
   </div>`
 }
 
@@ -29,7 +29,7 @@ function row(page, pull, check) {
     <div class="check-row">
       ${check.job && failed ? html`<button type="button" class="fold" aria-expanded=${open} aria-label=${open ? `Fold the log of ${check.name}` : `Show the log of ${check.name}`} @click=${() => page.flag(id, !open)}>${icon(open ? 'chevron-down' : 'chevron-right', 14)}</button>` : html`<span class="fold"></span>`}
       <fd-lamp state=${check.lamp} label=${check.word}></fd-lamp><b>${check.name}</b><span>${check.word}</span><span class="fd-spacer"></span><span>${time || ''}</span>
-      ${check.job && page.ci ? tool('workflow', 'Open the job in CI', () => page.inCI(check), { size: 14 }) : nothing}
+      ${check.job && page.others.ci ? tool('workflow', 'Open the job in CI', () => page.inCI(check), { size: 14 }) : nothing}
       ${check.url ? tool('external-link', check.job ? 'Open it on GitHub' : 'Open it', () => page.visit(check.url), { size: 14 }) : nothing}
     </div>
     ${open && failed ? logOf(page, pull, check) : nothing}

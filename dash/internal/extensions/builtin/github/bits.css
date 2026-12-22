@@ -42,10 +42,6 @@ button.words:hover {
 time {
   white-space: nowrap;
 }
-/* The search field shows its own ring around all of it. */
-fd-search > input:focus-visible {
-  outline: 0;
-}
 .keys {
   display: flex;
   flex-wrap: wrap;

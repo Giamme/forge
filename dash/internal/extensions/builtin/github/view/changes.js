@@ -41,7 +41,7 @@ export function changesPane(page, pull) {
     ${diff.cut ? html`<p class="notice">${icon('alert', 14)} This is more than GitHub gives at once. Some of the changes do not show here. ${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
     <div class="board" ?data-tree=${page.kept.tree !== false}>
       ${page.kept.tree === false ? nothing : tree(page, files, seen, sha)}
-      <div class="files" @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha }))}</div>
+      <div class="files" id="reading" tabindex="0" @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha }))}</div>
     </div>
   </div>`
 }

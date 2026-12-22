@@ -5,6 +5,7 @@
 const AT_ONCE = 3
 const BUSY_MS = 250
 const TRIES = 40
+const LONG = 10 * 60_000 // ms after which an answer that is kept goes
 
 const WORDS = {
   missing: ['gh is not installed', 'This page reads GitHub through the program gh. Install it, sign in once, and the repository shows here.'],
@@ -89,12 +90,17 @@ export class Gh {
     })
       .then((result) => (raw ? textOf(result) : dataOf(result)))
       .then((value) => {
-        if (this.under.get(key) === answer) this.kept.set(key, { at: Date.now(), value })
+        if (age && this.under.get(key) === answer) this.keep(key, value)
         return value
       })
       .finally(() => this.under.get(key) === answer && this.under.delete(key))
     this.under.set(key, answer)
     return answer
+  }
+
+  keep(key, value) {
+    for (const [old, { at }] of this.kept) if (Date.now() - at > LONG) this.kept.delete(old)
+    this.kept.set(key, { at: Date.now(), value })
   }
 
   // forget has everything asked anew: what is kept goes, and what is still being read is for those who asked for it.

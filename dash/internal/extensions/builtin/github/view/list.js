@@ -14,7 +14,7 @@ export function listPane(page) {
   return html`${head(page)}
     <div class="sections"><fd-segmented label="What to list" .options=${Object.entries(TITLES).filter(([id]) => id !== 'issue' || desk.repo?.issues !== false).map(([value, title], i) => ({ value, title: desk.counts[value] ? `${title} ${desk.counts[value]}` : title, keys: String(i + 1) }))} .value=${live(section)} @change=${({ detail }) => page.show(detail.value)}></fd-segmented></div>
     <div class="find">
-      <fd-search id="find" label=${`Find in the ${TITLES[section].toLowerCase()}`} placeholder=${HINTS[section]} .value=${live(list.text)} @input=${({ detail }) => page.type(detail.value)} @change=${() => desk.find()}></fd-search>
+      <fd-search id="find" label=${`Find in the ${TITLES[section].toLowerCase()}`} placeholder=${HINTS[section]} .value=${live(list.text)} @input=${({ detail }) => page.type(detail.value)} @change=${() => desk.find()} @keydown=${(event) => page.finding(event)}></fd-search>
       ${section === 'milestone' ? nothing : tool('funnel', 'Narrow the list', (event) => narrow(page, event.currentTarget), { on: list.query.terms.length > 0, size: 14 })}
       ${section === 'milestone' ? nothing : tool('arrow-up-down', 'Order and groups', (event) => order(page, event.currentTarget), { size: 14 })}
     </div>

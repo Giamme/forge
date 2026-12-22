@@ -23,6 +23,7 @@ export class Page {
     Object.assign(this, { forge, desk, picker, names, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map(), seen: {} })
     this.picture = pictures.of
     this.how = null // the way to merge that the person chose
+    this.others = {} // other extensions that can show something of what is here: {ci, architecture}
     this.clear()
   }
 
@@ -68,6 +69,11 @@ export class Page {
   }
   inCI({ run, job }) {
     this.forge.ui.open({ extension: 'ci', panel: 'ci', context: { run, job } }).catch((error) => this.desk.fail(error))
+  }
+  // onMap shows what a pull request that is still open does to the project's architecture.
+  hasMap = ({ kind, state }) => !!this.others.architecture && kind === 'pr' && (state === 'open' || state === 'draft')
+  onMap({ head, base, sha, number, title }) {
+    this.forge.ui.open({ extension: 'architecture', panel: 'map', context: { branch: head, base, commit: sha, pull: number, title } }).catch((error) => this.desk.fail(error))
   }
 
   act(action, fields, say) {
@@ -118,6 +124,14 @@ export class Page {
     const to = by === Infinity ? rows.length - 1 : by === -Infinity ? 0 : at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))
     this.open(rows[to], { back: false })
     this.draw(() => document.getElementById(`row-${rows[to].kind}-${rows[to].number}`)?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  // finding is a key in the field over the list: Down goes into what was found, Escape leaves the field once it is empty.
+  finding(event) {
+    if (event.key !== 'ArrowDown' && event.key !== 'Escape') return
+    event.preventDefault()
+    if (event.key === 'ArrowDown') this.step(0)
+    this.focus('rows')
   }
 
   // move is a key pressed in the list.
@@ -503,6 +517,7 @@ export class Page {
       item.kind === 'pr' ? { title: `Copy the branch ${item.head.slice(0, 40)}`, icon: 'git-branch', run: () => this.copy(item.head) } : false,
       null,
       { title: 'Ask the maintainer about it', icon: 'bot', run: () => this.ask(`Look at #${number} (${item.title}): what is it about, and what does it wait for?`) },
+      this.hasMap(item) ? { title: 'What it does to the architecture', icon: 'waypoints', run: () => this.onMap(item) } : false,
       item.kind === 'issue' ? { title: 'Start a run on it', icon: 'rocket', disabled: desk.readOnly || !live, run: () => this.startRun(item) } : { title: 'Check it out in a terminal', icon: 'terminal', disabled: desk.readOnly, run: () => this.checkout(item) },
       null,
       { title: 'Edit the title', icon: 'pencil', disabled: !may, run: () => this.open(item, { back: !desk.isShown(item) }) && this.name(item) },

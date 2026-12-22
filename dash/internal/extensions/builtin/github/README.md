@@ -38,6 +38,11 @@ What holds it together:
 
 At most four commands read at a time, which is the app's rule: `gh.js` lets what the person waits for go first.
 
+Other extensions open the page with `forge.ui.open({ extension: 'github', panel: 'github', context })`: `{ pr: 31 }` or
+`{ issue: 27 }` for one of them, `{ branch, base, goal }` for the pull request of a branch, which is begun with the goal
+as its title where there is none. It leads to two others where they are on: a check opens in CI, and **What it does to
+the architecture** opens an open pull request on the Architecture map.
+
 ## Trying it
 
 - `npx vitest run src/extensions/github` in `dash/web`: what is asked, the AI's tools, the whole page and its pieces, on

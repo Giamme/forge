@@ -174,6 +174,23 @@ describe('the list', () => {
     expect($('#rows').hasAttribute('aria-activedescendant')).toBe(false)
   })
 
+  it('is reached from the field over it, which Escape empties first and then leaves', async () => {
+    await open()
+    const field = $('#find input')
+    field.focus()
+    await type(field, 'cart')
+    await key(field, 'ArrowDown')
+    await quiet()
+    expect([document.activeElement.id, window.desk.shown.number]).toEqual(['rows', 31])
+    field.focus()
+    await key(field, 'Escape')
+    expect([document.activeElement, field.value]).toEqual([field, ''])
+    await key(field, 'Escape')
+    expect(document.activeElement.id).toBe('rows')
+    await key($('#rows'), 'Enter')
+    expect(document.activeElement.id).toBe('reading')
+  })
+
   it('shows issues and milestones by their keys, and says when nothing fits', async () => {
     await open()
     await key(document.body, '2')
@@ -271,6 +288,20 @@ describe('a pull request', () => {
     item('Make it a draft').run()
     await until(() => expect(last()).toBe('gh pr ready 31 --undo'))
     await until(() => expect(words($('.pill'))).toBe('Draft'))
+  })
+
+  it('leads to the architecture map with what it changes, while it is open', async () => {
+    await open()
+    await pull(31)
+    const { sha } = window.desk.item()
+    expect(sha).toMatch(/^[0-9a-f]{40}$/)
+    press('What it does to the architecture', $('.head-row'))
+    expect(shop.bridge.ui.open).toHaveBeenLastCalledWith({ extension: 'architecture', panel: 'map', context: { branch: 'feat/checkout', base: 'main', commit: sha, pull: 31, title: 'Keep the cart when a payment fails' } })
+    press('More', $('.head-row'))
+    expect(item('What it does to the architecture')).toBeTruthy()
+    await pull(23)
+    press('More', $('.head-row'))
+    expect([button('What it does to the architecture'), item('What it does to the architecture')]).toEqual([undefined, undefined])
   })
 })
 
@@ -455,6 +486,14 @@ describe('a new pull request', () => {
     press('Open the pull request')
     await until(() => expect(last()).toMatch(/^gh pr create --head fix\/size-picker --base main --title Reach the size picker by keyboard --body-file - --draft=false/))
     await until(() => expect(window.desk.shown).toEqual({ kind: 'pr', number: 32 }))
+  })
+
+  it('is begun for the branch that another extension names, unless it has one', async () => {
+    await open({}, { branch: 'feat/checkout', base: 'main', goal: 'Not this' })
+    expect(window.desk.shown).toEqual({ kind: 'pr', number: 31 })
+    await emit('opened', { context: { branch: 'fix/size-picker', base: 'main', goal: 'Reach the size picker by keyboard\nIt cannot be now.' }, from: { extension: 'architecture' } })
+    await until(() => expect($('#title')?.value).toBe('Reach the size picker by keyboard'))
+    expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'fix/size-picker', base: 'main' })
   })
 })
 

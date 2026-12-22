@@ -2,7 +2,7 @@
 import { html, render } from '../~kit/html.js'
 
 const PARTS = [
-  ['The list', [['1 2 3', 'Pull requests, issues, milestones'], ['/', 'Find something'], ['J K', 'The next one, the one before'], ['Left Right', 'Fold a group, or open it'], ['Alt Left', 'Back to what was open before'], ['H', 'The overview'], ['R', 'Refresh']]],
+  ['The list', [['1 2 3', 'Pull requests, issues, milestones'], ['/', 'Find something'], ['Down', 'From there into what was found'], ['Esc', 'Empty that field, and once more to leave it'], ['J K', 'The next one, the one before'], ['Enter', 'From the list into what is open'], ['Left Right', 'Fold a group, or open it'], ['Alt Left', 'Back to what was open before'], ['H', 'The overview'], ['R', 'Refresh'], ['Ctrl \\', 'Put the list away, or bring it back']]],
   ['A pull request', [['[ ]', 'The tab before, the next tab'], ['N P', 'The next file, the file before'], ['T', 'Go to a file by its name'], ['Down Up', 'From line to line, once the number of one is picked'], ['Shift Down', 'Take the next line too; Shift and a press does the same'], ['Enter', 'Write a comment on it']]],
   ['Writing', [['C', 'A new issue'], ['Ctrl Enter', 'Send it: the app shows the command and asks first'], ['Ctrl B', 'Bold'], ['Ctrl I', 'Slanted'], ['Ctrl E', 'Code'], ['@', 'Name a person'], ['#', 'Name an issue or a pull request']]],
 ]

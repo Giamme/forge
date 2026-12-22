@@ -41,10 +41,10 @@ export function nothingHere(page) {
 export function strip(page) {
   const { trouble, at, repo } = page.desk
   if (!trouble || !repo) return nothing
-  const since = ago(new Date(at).toISOString())
+  const since = at && ago(new Date(at).toISOString())
   return html`<div class="strip" role="status">
     <fd-lamp state=${trouble.kind === 'offline' || trouble.kind === 'limit' ? 'amber' : 'red'} decorative></fd-lamp>
-    <span><b>${trouble.whole ? trouble.message : 'GitHub’s answer could not be read'}.</b> ${trouble.whole ? '' : `${trouble.detail}. `}What you see was read ${since === 'now' ? 'just now' : since}.</span>
+    <span><b>${trouble.whole ? trouble.message : 'GitHub’s answer could not be read'}.</b> ${trouble.whole ? '' : `${trouble.detail}. `}${since ? `What you see was read ${since === 'now' ? 'just now' : since}.` : ''}</span>
     ${helps(page, trouble)}
   </div>`
 }

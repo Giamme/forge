@@ -26,7 +26,7 @@ export function readingPane(page) {
   return html`${head(page, item)}
     ${tabs ? tablist(page, tabs, tab) : nothing}
     ${state.trouble && !desk.trouble ? trouble(state.trouble, { title: 'It could not be read again', again: () => desk.load(shown, { again: true }) }) : nothing}
-    ${tab === 'changes' ? changesPane(page, item) : html`<div class="reading" id="reading">
+    ${tab === 'changes' ? changesPane(page, item) : html`<div class="reading" id="reading" tabindex="0">
       <div class="column">${!state.whole ? wait([92, 84, 70, 40], 'Reading it') : tab === 'talk' ? talkPane(page, item) : tab === 'checks' ? checksPane(page, item) : commitsPane(page, item)}</div>
       ${tab === 'talk' ? factsPane(page, item) : nothing}
     </div>`}`
@@ -38,7 +38,7 @@ function head(page, item) {
   const { desk } = page
   const may = (item.can?.write || item.mine) && !desk.readOnly
   const naming = page.naming?.number === item.number && page.naming.kind === item.kind ? page.naming : null
-  return html`${headRow(page, html`${mark(item)}<button type="button" class="words" data-tip="Copy the link" @click=${() => page.copy(item.url)}>#${item.number}</button>`, html`${item.kind === 'pr' ? pullKeys(page, item) : issueKeys(page, item)}${tool('external-link', 'Open it on GitHub', () => page.visit(item.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, item), { size: 16 })}`)}
+  return html`${headRow(page, html`${mark(item)}<button type="button" class="words" data-tip="Copy the link" @click=${() => page.copy(item.url)}>#${item.number}</button>`, html`${item.kind === 'pr' ? pullKeys(page, item) : issueKeys(page, item)}${page.hasMap(item) ? tool('waypoints', 'What it does to the architecture', () => page.onMap(item), { size: 14 }) : nothing}${tool('external-link', 'Open it on GitHub', () => page.visit(item.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, item), { size: 16 })}`)}
   <header class="top">
     ${naming ? html`<input class="name" aria-label="Its title" .value=${live(naming.text)} @input=${(event) => (page.naming.text = event.target.value)} @keydown=${(event) => named(event, page, item)} @blur=${() => page.name(null)} />` : html`<h1 @dblclick=${() => may && page.name(item)}>${item.title}</h1>`}
     <div class="top-line">${pill(item)}${item.kind === 'pr' ? way(page, item) : html`<span><b>${item.author}</b> opened it ${when(item.created)}</span>`}${item.auto ? html`<span class="pill">${icon('git-merge', 13)}Merges by itself</span>` : nothing}${item.pinned ? html`<span title="Pinned">${icon('pin', 13)}</span>` : nothing}</div>
@@ -112,7 +112,7 @@ function milestonePane(page, stone, state) {
       <h1>${stone.title}</h1>
       <div class="top-line">${pill(stone)}<span class="bar" role="img" aria-label=${`${stone.done} of ${all} done`}><i style=${`width:${all ? (stone.done / all) * 100 : 0}%`}></i></span><span><b>${stone.done}</b> of ${all} done</span>${stone.due && stone.state === 'open' ? html`<span ?data-late=${/late$/.test(due(stone.due))}>${icon('calendar', 13)} ${due(stone.due)}</span>` : nothing}</div>
     </header>
-    <div class="reading"><div class="column">
+    <div class="reading" id="reading" tabindex="0"><div class="column">
       ${stone.about?.trim() ? prose(page, stone.about) : nothing}
       ${state.trouble ? trouble(state.trouble, { again: () => desk.load(desk.shown, { again: true }) }) : !state.whole ? wait([60, 72, 48, 66], 'Reading what is in it') : sorted.length ? html`<div class="things">${sorted.map((one) => html`<button type="button" class="todo" ?data-done=${shut(one)} @click=${() => page.open(one)}>${mark(one)}<span class="words"><b>${one.title}</b><span>#${one.number} · ${one.author} · ${when(one.at)}</span></span><span class="labels">${one.labels.slice(0, 3).map(label)}</span>${one.kind === 'pr' ? checksLamp(shut(one) ? 'off' : one.lamp) : people(one.people, 2)}</button>`)}</div>` : html`<fd-empty heading="Nothing is in it yet" description="Put issues and pull requests in it, from the pane beside each."></fd-empty>`}
       ${stone.more > 0 ? html`<p class="fd-caption">And ${stone.more} more. ${key('See them on GitHub', () => page.visit(stone.url), { variant: 'ghost' })}</p>` : nothing}

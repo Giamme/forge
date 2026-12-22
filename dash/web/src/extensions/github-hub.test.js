@@ -49,12 +49,24 @@ describe('gh', () => {
   it('gives an answer again while it is young, and none after a change', async () => {
     const act = vi.fn(async () => answer([1]))
     const gh = new Gh({ act })
-    await gh.read('labels')
+    await gh.read('labels', {}, { age: 1000 })
     await gh.read('labels', {}, { age: 1000 })
     expect(act).toHaveBeenCalledTimes(1)
     await gh.change('label-new', { label: 'x' })
     await gh.read('labels', {}, { age: 1000 })
     expect(act).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps no answer that nobody takes twice, and none for long', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const gh = new Gh({ act: async () => answer([1]) })
+    await gh.read('log')
+    await gh.read('labels', {}, { age: 1000 })
+    expect([...gh.kept.keys()]).toEqual(['["labels",{}]'])
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await gh.read('repo', {}, { age: 1000 })
+    expect([...gh.kept.keys()]).toEqual(['["repo",{}]'])
+    vi.useRealTimers()
   })
 
   it('waits its turn while the app is busy, and takes a no for an answer', async () => {

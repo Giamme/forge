@@ -203,7 +203,7 @@ document.addEventListener('picture', ({ detail }) => page.visit(detail.address))
 // ---- the panes
 
 const handle = document.querySelector('fd-handle')
-if (kept.left) $('app').style.setProperty('--left', `${kept.left}px`)
+handle.value = kept.left
 handle.addEventListener('change', ({ detail }) => {
   kept.left = detail.value
   keepSoon()
@@ -222,9 +222,9 @@ document.addEventListener('keydown', (event) => {
 
 // ---- which project, and what of it
 
-// goTo opens what the page was opened for: {pr, tab, file, line, side}, {issue}, {milestone}, {number}, a form with
-// something in it ({newIssue: {…}}, {newPull: {…}}, {form}), or a row of the app's own: a run, a finding. It answers
-// whether there was something to open.
+// goTo opens what the page was opened for: {pr, tab, file, line, side}, {issue}, {milestone}, {number}, the pull request
+// of a branch ({branch, base, goal}), a form with something in it ({newIssue: {…}}, {newPull: {…}}, {form}), or a row of
+// the app's own: a run, a finding. It answers whether there was something to open.
 async function goTo(context) {
   if (!context || typeof context !== 'object') return false
   const number = (key) => (Number.isInteger(Number(context[key])) && Number(context[key]) > 0 ? Number(context[key]) : null)
@@ -238,6 +238,7 @@ async function goTo(context) {
   } else if (issue) await page.open({ kind: 'issue', number: issue })
   else if (milestone) await page.open({ kind: 'milestone', number: milestone })
   else if (any) await page.openNumber(any)
+  else if (typeof context.branch === 'string' && context.branch) return ofBranch(context)
   else if (context.section in desk.lists) page.show(context.section)
   else if (Object.hasOwn(FORMS, context.form)) page.open({ form: context.form })
   else {
@@ -248,12 +249,23 @@ async function goTo(context) {
   return true
 }
 
-// ofRun opens the pull request with a run's work, or begins one.
-async function ofRun({ branch, base, goal = '' }) {
-  const [pull] = await pullsOfRuns({ calm: async () => desk.repo, list: (kind, { state = 'open' } = {}) => desk.page(kind, state) }, [{ branch, base }])
+const pullOf = async (row) => (await pullsOfRuns({ calm: async () => desk.repo, list: (kind, { state = 'open' } = {}) => desk.page(kind, state) }, [row]))[0]
+
+// ofRun opens the pull request with a run's work, or begins one. base is the branch the project was on, which may have
+// one already.
+async function ofRun({ branch, base, goal }) {
+  const pull = await pullOf({ branch, base })
+  if (!pull) return !!branch && ofBranch({ branch, goal })
+  await page.open(pull)
+  return true
+}
+
+// ofBranch opens the pull request of a branch, or begins one into base.
+async function ofBranch({ branch, base, goal }) {
+  const pull = await pullOf({ branch })
   if (pull) await page.open(pull)
-  else if (branch) page.begin('pull', { branch, title: firstLine(goal).slice(0, 200), body: '' })
-  return !!pull || !!branch
+  else page.begin('pull', { branch, ...(typeof base === 'string' && base && { base }), title: firstLine(String(goal ?? '')).slice(0, 200), body: '' })
+  return true
 }
 
 // ofFinding opens the issue that a finding was filed as, or begins one that forge will know again.
@@ -332,10 +344,13 @@ forge.on('runs.changed', () => desk.followRuns().catch(() => {}))
 forge.on('chat.changed', ({ running }) => running || anew()) // what it did on GitHub shows
 
 draw()
-forge.ui.openers({ extension: 'ci', panel: 'ci' }).then(({ openers }) => {
-  page.ci = openers.length > 0
-  draw()
-}, () => {})
+// What of it another extension can show: a check in CI, a change on the Architecture map.
+for (const [extension, panel] of [['ci', 'ci'], ['architecture', 'map']]) {
+  forge.ui.openers({ extension, panel }).then(({ openers }) => {
+    page.others[extension] = openers.length > 0
+    draw()
+  }, () => {})
+}
 forge.runs.follow({}).catch(() => {}) // runs.changed comes from here on
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk, html }) // for the pass that drives the app in a browser
