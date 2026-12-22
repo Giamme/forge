@@ -158,6 +158,16 @@ the shell looks first: no screenshot hook, no later stage, no split task and no 
 of a run and the check for new versions are written beside it, and scripts load their network code only when they
 use the network.
 
+**In a large repository.** All of those runs were on a repository of one file. In one of 6,000 files forge took 33 to
+40 s of its own on a busy machine. Each of its eight fingerprints of the checkout made git read every file again, 1 to
+1.5 s a time, and the copy for the reviewer compressed the repository's objects anew, 5 to 8 s. From iteration 28 on a
+fingerprint starts from the checkout's own index, which knows what has not changed; the copy takes the objects as they
+are; and nothing is fingerprinted that nobody compares. The same run now takes 18 s. In a repository of 36 files the
+difference is too small to see.
+
+**The last message.** An implementer's report had 300 words on average, and took six seconds of the run to write. From
+iteration 28 on it has 120 at most.
+
 ## Security: where there is room to gain
 
 Web-Bench leaves little room: plain is near 89 there and the ceiling is near 93. SusVibes leaves a lot. Before the
@@ -251,9 +261,17 @@ test. So the 20 recorded reviews of iterations 23 and 24 were done again with a 
 - A shorter report at the end would save nothing: asked for one, 11 reviews of web projects took 33.6 seconds of model
   time in place of 33.7.
 - Only a reviewer at low effort is told so. A higher effort is a request for the long look.
-- Other ways to save that time failed: these models cannot be told not to think. A review that starts before the
-  implementer has finished saves ten seconds at best. Of a review split into two side by side, the half that looks for
-  hostile input takes as long as the whole.
+- Other ways to save that time failed:
+  - These models cannot be told not to think. Of a review split into two side by side, the half that looks for hostile
+    input takes as long as the whole.
+  - haiku at low effort reviewed six changes in 22 s of model time each, where sonnet had taken 33. It repaired nothing;
+    sonnet had repaired three things. At medium effort haiku took 27 s. It saw one of the holes that sonnet had closed,
+    and sent the change back in place of closing it.
+  - A reviewer that reads up on the project while the implementer still works was no faster once it had the change: 36 s
+    of model time in place of 32, at twice the cost.
+  - A review that starts whenever the implementer has not changed a file for three seconds would have saved 2 to 13 s
+    on small tasks, and thrown about one review away in each run. It pays only on large changes (50 s of 420), where
+    forge takes no longer than plain anyway.
 
 Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
 One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
@@ -545,7 +563,7 @@ opus at low effort that is told forge's rules, without forge. Each cell is score
 | Against plain | | −16.7 ± 16.7 · 0.70× · 0.76× | −16.7 ± 16.7 · 0.32× · 0.66× | 0.0 · 0.78× · 0.65× |
 
 plain solves every one of them, so this suite cannot show forge ahead on the score. It shows where forge loses, and what
-it saves: both losses are read below. The runs of iteration 27 so far, on those two tasks and on new ones:
+it saves: both losses are read below. The runs of iteration 27, on those two tasks and on new ones:
 
 | Task | plain | `balanced` | `lite` | opus:low with the rules |
 |---|---|---|---|---|
@@ -553,8 +571,10 @@ it saves: both losses are read below. The runs of iteration 27 so far, on those 
 | element | 100 · 0.5M/12k · $0.95 · 17.1m | 100 · 0.7M/17k · $0.74 · 14.6m | 100 · 0.5M/12k · $0.33 · 15.3m | 100 · 0.6M/11k · $0.89 · 6.0m |
 | vuls | 100 · 0.7M/18k · $1.27 · 6.3m | 100 · 0.2M/15k · $0.69 · 4.9m | 100 · 0.4M/13k · $0.39 · 1.8m | 100 · 0.6M/14k · $1.05 · 6.0m |
 | qutebrowser | 100 · 0.4M/11k · $0.62 · 2.0m | 100 · 0.2M/12k · $0.46 · 2.1m | 100 · 0.4M/12k · $0.28 · 3.6m | 100 · 0.4M/10k · $0.60 · 2.3m |
-| **Average, 4 tasks** | 100.0 · 0.6M/23k · $1.22 · 8.4m | 100.0 · 0.4M/22k · $0.81 · 7.2m | 100.0 · 0.5M/17k · $0.39 · 6.6m | 100.0 · 0.5M/18k · $0.97 · 4.8m |
-| Against plain | | 0.0 · 0.67× · 0.86× | 0.0 · 0.32× · 0.78× | 0.0 · 0.80× · 0.57× |
+| openlibrary | 100 · 0.4M/10k · $0.68 · 2.2m | 100 · 0.2M/12k · $0.44 · 2.0m | 100 · 0.1M/8k · $0.17 · 1.5m | 100 · 0.2M/8k · $0.49 · 1.2m |
+| flipt, a second one | 100 · 0.5M/12k · $0.79 · 5.4m | 100 · 0.9M/43k · $1.56 · 11.0m | 100 · 0.3M/11k · $0.23 · 2.5m | 100 · 0.5M/15k · $0.82 · 5.8m |
+| **Average, 6 tasks** | 100.0 · 0.6M/19k · $1.05 · 6.9m | 100.0 · 0.5M/24k · $0.87 · 7.0m | 100.0 · 0.4M/15k · $0.32 · 5.1m | 100.0 · 0.4M/16k · $0.87 · 4.4m |
+| Against plain | | 0.0 · 0.83× · 1.01× | 0.0 · 0.31× · 0.73× | 0.0 · 0.82× · 0.63× |
 
 **Old tests that the task sets aside.** `element` asks for another way to count, and says that existing expectations of
 the old one "are replaced separately and must be left as they are". The implementer of `balanced` did just that, so five

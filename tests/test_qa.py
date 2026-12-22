@@ -832,8 +832,11 @@ class DwarfRulesTests(unittest.TestCase):
     def test_rules(self):
         text = contract.dwarf_text()
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
-                       'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
-            self.assertIn(phrase, ' '.join(text.split()), phrase)
+                       'Finish every run before your last message', 'what you ran and what it returned, or that you could not',
+                       # Iteration 28: 300 words on average without a limit, and six seconds to write them.
+                       'It has 120 words at most'):
+            for variant in (text, contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
+                self.assertIn(phrase, ' '.join(variant.split()), phrase)
         # docs/bench-loop.md, iterations 8, 10 and 15 to 24: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
         self.assertLessEqual(len(text.split()), 520)

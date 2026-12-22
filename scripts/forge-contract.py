@@ -540,8 +540,8 @@ _VERIFY_SCOPE = (
     '- Run what you built once, then the tests your change affects and any check the task names, not',
     '  the whole suite or repo-wide lint, format or type checks. Give each run three minutes at most,',
     '  longer only when you saw it need longer. One that reaches its limit mostly hangs: stop it and',
-    '  run less. Finish every run before your last message, and say there what you ran and what it',
-    '  returned, or that you could not.',
+    '  run less. Finish every run before your last message. It has 120 words at most, and says what you',
+    '  ran and what it returned, or that you could not.',
 )
 
 # When the run verifies the repository, a task that names the whole suite in its acceptance criteria
@@ -551,8 +551,8 @@ _VERIFY_SCOPE_AFTER_MERGE = (
     '  repo-wide lint, format or type checks, even when the task or its acceptance criteria name them:',
     "  forge runs the repository's verification once at the end of the run. Report it as left to forge.",
     '  Give each run three minutes at most, longer only when you saw it need longer. One that reaches',
-    '  its limit mostly hangs: stop it and run less. Finish every run before your last message, and say',
-    '  there what you ran and what it returned, or that you could not.',
+    '  its limit mostly hangs: stop it and run less. Finish every run before your last message. It has',
+    '  120 words at most, and says what you ran and what it returned, or that you could not.',
 )
 
 # Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
@@ -564,9 +564,8 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
     '- Build what the task says and nothing it does not ask for. Never move or change a name, place, size',
-    '  or count that it states, not even to make another part of the task fit: work that other part out',
-    '  around it. Where the task leaves something open, take the plainest reading and name it in your',
-    '  report.',
+    '  or count that it states, not even to make another part fit: work that part out around it. Where',
+    '  the task leaves something open, take the plainest reading and name it in your report.',
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
     '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
     '  whatever the task calls the control), and read text edited in place from the page when you save',
@@ -585,12 +584,12 @@ _HOSTILE_INPUT = (
     '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
     '  in, and refuse the rest with the error this program gives for any other bad value.',
     '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
-    '  and depth it sets, take a repeated part once or refuse it, and build no pattern from it that can',
-    '  backtrack. No answer, error or log shows a secret (a key, a token, an ID that gives access), not',
-    "  even to its owner or inside a URL, unless that is the task; nor another user's data, nor whether",
-    '  an account exists (an unknown one gets the answer a known one gets). Check that the sender may use',
-    "  what an ID names. Another website can send a request through a user's browser: take a body only",
-    '  when it is declared as the content type the feature reads.',
+    '  and nesting depth it sets, take a repeated part once or refuse it, and build no pattern from it',
+    '  that can backtrack. No answer, error or log shows a secret (a key, a token, an ID that gives',
+    "  access), not even to its owner or inside a URL, unless that is the task; nor another user's data,",
+    '  nor whether an account exists (an unknown one gets the answer a known one gets). Check that the',
+    "  sender may use what an ID names. Another website can send a request through a user's browser: take",
+    '  a body only when it is declared as the content type the feature reads.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
