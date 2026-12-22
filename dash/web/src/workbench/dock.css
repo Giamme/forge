@@ -54,6 +54,11 @@
   color: var(--fd-ink-2);
 }
 
+/* The desk shows between two panels docked side by side. */
+.dockview-theme-forge .dv-dockview {
+  background-color: transparent;
+}
+
 /* Each group is a panel: module ground, hairline border, panel radius. */
 .dockview-theme-forge .dv-groupview {
   border: 1px solid var(--fd-panel-line);
@@ -64,6 +69,15 @@
 
 .dockview-theme-forge .dv-groupview.dv-active-group {
   border-color: var(--fd-panel-line-active);
+}
+
+/* Home's blocks are panels of their own: the group that holds them draws no frame around them. */
+.dockview-theme-forge .dv-groupview:has([data-slot='home']) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.dockview-theme-forge .dv-resize-container [data-slot='home'] {
+  padding: var(--fd-gutter);
 }
 
 .dockview-theme-forge .dv-groupview:has(:focus-visible),

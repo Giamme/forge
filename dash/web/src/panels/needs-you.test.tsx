@@ -196,7 +196,7 @@ describe('Needs you', () => {
     })
     const row = (key: string) => document.querySelector<HTMLElement>(`[data-plan="${key}"]`)
     const mine = row('p1')!
-    expect(within(mine).getByText('Approval')).toBeInTheDocument()
+    expect(within(mine).getByText('Plan to approve')).toBeInTheDocument()
     expect(within(mine).getByText('Plan ready: Paginate the product search')).toBeInTheDocument()
     expect(within(mine).getByText('6 tasks · catalog-service')).toBeInTheDocument()
     expect(row('p3')).toBeNull() // waited more than a week

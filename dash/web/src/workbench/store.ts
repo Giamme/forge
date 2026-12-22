@@ -771,7 +771,7 @@ export class WorkbenchStore {
   // leaveRunFilter takes the run filter All runs' address names out of it: the user changed it.
   leaveRunFilter() {
     const a = this.address()
-    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model)) this.stay(() => this.history.go(withQuery(a, { show: null, model: null }), { replace: true }))
+    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model || a.query.ended)) this.stay(() => this.history.go(withQuery(a, { show: null, model: null, ended: null }), { replace: true }))
   }
 
   // activeChanged follows a panel brought to the front in the tabs group: the address names its tab.

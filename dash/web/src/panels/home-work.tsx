@@ -1,0 +1,119 @@
+// At work (Home): the plans being made and the runs at work, each a link to its page. The first runs say
+// what each of their agents does now, live, and each agent is a link to its task.
+import { Lamp } from '@/components/forge/lamp'
+import { Strip } from '@/components/forge/strip'
+import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { useRun } from '@/lib/live'
+import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
+import { runAge, runTag, runTitle } from '@/lib/runview'
+import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { nowText } from '@/lib/tasknow'
+import { span, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { useCommands } from '@/workbench/context'
+import { runHref } from '@/workbench/pages'
+import { AddressLink, More, ROW, Section } from './home-parts'
+
+const DETAILED = 3 // how many runs say what their agents do: each is read live
+const AGENTS = 4 // how many agents of a run show
+
+export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plans: Plan[]; loading: boolean; now: number }) {
+  const none = !runs.length && !plans.length
+  return (
+    <Section title="At work" count={loading ? undefined : runs.length + plans.length} action={<More href="#/runs/all">All runs</More>}>
+      {none ? (
+        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground">{loading ? "Reading forge's runs." : 'No run is at work.'}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col p-1.5">
+          {plans.map((plan) => (
+            <li key={plan.key}>
+              <PlanLink plan={plan} now={now} />
+            </li>
+          ))}
+          {runs.map((run, i) => (
+            <li key={run.key}>
+              <WorkingRun run={run} now={now} detailed={i < DETAILED} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+// PlanLink is a plan being made, a link to New run where it is followed and approved.
+function PlanLink({ plan, now }: { plan: Plan; now: number }) {
+  const look = PLAN_LOOKS[plan.state]
+  return (
+    <AddressLink href={planHref(plan.key)} className={cn(ROW, 'flex flex-col gap-1 px-2 py-1.5')} title={planTitle(plan)}>
+      <span className="flex min-w-0 items-center gap-2">
+        <Lamp state={look.lamp} label={look.word} />
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{planTitle(plan)}</span>
+      </span>
+      <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
+        <span className="label-small whitespace-nowrap text-ink-2">Being planned</span>
+        {plan.made ? <span className="mono-meta whitespace-nowrap text-muted-foreground">{span(Math.max(0, now / 1000 - plan.made))}</span> : null}
+      </span>
+    </AddressLink>
+  )
+}
+
+function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; detailed: boolean }) {
+  const store = useCommands()
+  const live = useRun(detailed ? run.key : null)
+  const state = runState(run)
+  const tag = runTag(run)
+  const busy = (live.value?.tasks ?? []).filter((task) => task.now)
+  const more = busy.length - AGENTS
+  return (
+    <>
+      <AddressLink href={runHref(run.key)} onOpen={() => store.openRun(run.key)} className={cn(ROW, 'flex flex-col gap-1 px-2 py-1.5')} title={runTitle(run)}>
+        <span className="flex min-w-0 items-center gap-2">
+          <Lamp state={RUN_STATES[state].lamp} label={RUN_STATES[state].word} />
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{runTitle(run)}</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
+          <Strip tasks={stripOf(run)} wrap />
+          <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+          <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, state === 'running', now)}</span>
+        </span>
+      </AddressLink>
+      {busy.length > 0 && (
+        <ul aria-label={`At work in ${runTitle(run)}`} className="m-0 mb-1 ml-[25px] flex list-none flex-col gap-px border-l border-rule p-0 pl-1.5">
+          {busy.slice(0, AGENTS).map((task) => (
+            <li key={task.id}>
+              <Agent run={run.key} task={task} />
+            </li>
+          ))}
+          {more > 0 && (
+            <li className="px-2 py-0.5 text-[12px] text-muted-foreground">
+              {more} more {more === 1 ? 'task runs' : 'tasks run'}
+            </li>
+          )}
+        </ul>
+      )}
+    </>
+  )
+}
+
+// Agent is what a running task does now, and for how long.
+function Agent({ run, task }: { run: string; task: Task }) {
+  const now = useNow(1000) / 1000
+  const words = nowText(task, now)
+  const command = !!task.now?.call // a command has a line of its own
+  return (
+    <AddressLink href={runHref(run, task.id)} className={cn(ROW, 'flex flex-col px-2 py-1')} title={task.title}>
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+          {words.text}
+          {!command && words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
+        </span>
+        {words.quiet && <span className="flex-none label-small text-warn-ink">{words.quiet}</span>}
+      </span>
+      {command && words.detail && <span className="truncate font-mono text-[11.5px] leading-4 text-muted-foreground">{words.detail}</span>}
+    </AddressLink>
+  )
+}

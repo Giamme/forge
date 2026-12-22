@@ -6,6 +6,8 @@ import { useChatModels } from '@/lib/chats'
 import { draftProblem, planRequest, useDraft } from '@/lib/plans'
 import { useCommands } from '@/workbench/context'
 
+const MAX_FILE = 256 << 10 // a goal is a paragraph or a short spec
+
 const say = (problem: string | null) => changeDesk(NEW_RUN, { problem })
 
 export function useNextRun() {
@@ -45,5 +47,12 @@ export function useNextRun() {
     })
   }
 
-  return { draft, change, desk, talk, plan, ready: !!draft.goal.trim() || desk.attached.length > 0 }
+  // read takes the goal from a text file: a spec written elsewhere.
+  const read = async (file: File) => {
+    if (file.size > MAX_FILE) return say(`${file.name} is over 256 KB: a goal is a paragraph or a short spec.`)
+    change({ goal: await file.text() })
+    say(null)
+  }
+
+  return { draft, change, desk, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
 }

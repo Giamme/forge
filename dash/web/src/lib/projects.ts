@@ -2,9 +2,9 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
-import { repoOf, type RunSummary } from './forge'
+import { repoOf, working, type RunSummary } from './forge'
 import { usePref } from './prefs'
-import { useFollow, useRead } from './live'
+import { useFollow, useRead, useRuns } from './live'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
 
 export const ProjectRow = obj('project', {
@@ -142,8 +142,11 @@ export type Triage = Infer<typeof Triage>
 
 // ---- reads
 
+// useProjects is the list of them, read again when a run is added and when one starts or ends.
 export function useProjects() {
-  return useRead('/api/projects', ProjectList)
+  const runs = useRuns().value?.runs
+  const version = runs && `${runs.length} ${runs.filter(working).length}`
+  return useRead('/api/projects', ProjectList, version)
 }
 
 export function useProject(id: string | null) {
