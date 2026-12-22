@@ -26,6 +26,7 @@ import { WorkbenchProvider } from '@/workbench/context'
 import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
 import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { ChatsAtWork } from '@/workbench/ChatsAtWork'
 import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
@@ -217,6 +218,7 @@ function LoadedDesk() {
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
       {blocker ? null : <LiveTools />}
+      {blocker ? null : <ChatsAtWork />}
     </WorkbenchProvider>
   )
 }

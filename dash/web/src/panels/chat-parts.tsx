@@ -1,6 +1,7 @@
-// The planning chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a
-// new line), and the chips in it that pick the repository and the model to talk with.
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+// A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
+// a picture is pasted, dropped or picked where the chat takes them), and the chips in it that pick the
+// repository and the model to talk with.
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -13,6 +14,9 @@ import { useRepos } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
+const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
+
+const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
 
 export function Composer({
   value,
@@ -27,6 +31,9 @@ export function Composer({
   extra,
   autoFocus = false,
   minRows = 2,
+  above,
+  onPictures,
+  focus = 0,
 }: {
   value: string
   onChange: (text: string) => void
@@ -40,8 +47,16 @@ export function Composer({
   extra?: ReactNode // another action beside the send key
   autoFocus?: boolean
   minRows?: number
+  above?: ReactNode // over the text: what the message is about, its pictures
+  onPictures?: (files: File[]) => void // the chat takes pictures
+  focus?: number // the box takes the keys each time this counts up
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (focus > 0) box.current?.focus()
+  }, [focus])
   useLayoutEffect(() => {
     const element = box.current
     if (!element) return
@@ -54,12 +69,37 @@ export function Composer({
     event.preventDefault()
     if (ready) onSend()
   }
+  const takes = !!onPictures && !disabled
+  const paste = (event: ClipboardEvent) => {
+    const files = takes ? picturesIn(event.clipboardData.files) : []
+    if (!files.length) return
+    event.preventDefault()
+    onPictures?.(files)
+  }
+  const drop = (event: DragEvent) => {
+    setOver(false)
+    const files = takes ? picturesIn(event.dataTransfer.files) : []
+    if (!files.length) return
+    event.preventDefault()
+    onPictures?.(files)
+  }
   return (
     <div
       data-slot="composer"
       data-focus-ring="within"
-      className="flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30"
+      onDragOver={(event) => {
+        if (!takes || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={drop}
+      className={cn(
+        'flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
+        over && 'border-route bg-key-hover',
+      )}
     >
+      {above}
       <textarea
         ref={box}
         aria-label={label}
@@ -70,9 +110,30 @@ export function Composer({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={keyDown}
+        onPaste={paste}
         className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
       />
       <div className="flex min-w-0 items-center gap-1.5 px-2 pb-2">
+        {onPictures && (
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+              <Icon name="kit:image-plus" size={15} />
+            </Button>
+            <input
+              ref={file}
+              type="file"
+              accept={PICTURES}
+              multiple
+              hidden
+              aria-label="Pictures"
+              onChange={(event) => {
+                const files = picturesIn(event.target.files)
+                event.target.value = ''
+                if (files.length) onPictures(files)
+              }}
+            />
+          </>
+        )}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{chips}</div>
         {value.length > MAX_MESSAGE && <span className="mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}

@@ -212,11 +212,11 @@ export interface Forge {
     end(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
-    /** Opens one of the extension's chats, with words in its composer for the user to send: {chat, text}. */
+    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. */
     open(params?: Params, options?: CallOptions): Promise<any>
-    /** Sends the user's words, typed in the frame, to one of the extension's chats: {chat, text}. The chat's context goes with them. Only after a click or key in the frame. */
+    /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer. Only after a click or key in the frame. */
     send(params?: Params, options?: CallOptions): Promise<any>
-    /** What one of its chats is about now, as chips on the composer that go with the next message: {chat, items: [{id, title, icon, text}]}, 8 at most, 8,000 characters in all; in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends. */
+    /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends. */
     context(params?: Params, options?: CallOptions): Promise<any>
   }
 }

@@ -416,8 +416,8 @@ const WHERE: Record<ReturnType<typeof regionOf>, { where: string; slot: string }
   sidebar: { where: 'The Extensions sidebar', slot: 'sidebar' },
 }
 
-// piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its commands
-// and its workspaces.
+// piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its chats, its
+// commands and its workspaces.
 function piecesOf(e: Extension): Piece[] {
   const m = e.manifest
   if (!m) return []
@@ -427,6 +427,7 @@ function piecesOf(e: Extension): Piece[] {
     if (region === 'main' && p.scope) return { name: piece.panel(p.id), where: p.scope === 'project' ? 'A project page' : 'A run page', slot: `${p.scope}.tabs`, what: `Tab: ${p.title}` }
     return { name: piece.panel(p.id), ...WHERE[region], what: `${region === 'main' ? (p.id === m.app?.open ? 'App' : 'Tab') : 'Panel'}: ${p.title}` }
   })
+  const chats = (m.chats ?? []).map((c): Piece => ({ name: piece.panel(c.id), ...WHERE[m.app?.drawer?.includes(c.id) ? 'drawer' : 'detail'], what: `Chat: ${c.title}` }))
   const commands = (m.commands ?? []).map((c): Piece => ({ name: piece.command(c.id), where: 'The palette', slot: 'command', what: `Command: ${c.title}${c.keys ? ` (${c.keys})` : ''}` }))
   const workspaces = (m.layouts ?? []).map((path, i): Piece => ({
     name: piece.workspace(path),
@@ -434,7 +435,7 @@ function piecesOf(e: Extension): Piece[] {
     slot: 'workspace',
     what: `Workspace: ${registry.layout(`x-${e.id}-${i + 1}`)?.name ?? path}`,
   }))
-  return [...tile, ...panels, ...commands, ...workspaces]
+  return [...tile, ...panels, ...chats, ...commands, ...workspaces]
 }
 
 // WhereItShows lists each piece the extension adds, where it shows, and a switch that hides that

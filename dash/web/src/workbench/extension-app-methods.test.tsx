@@ -3,9 +3,10 @@
 // tool answered by its background page.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { IDockviewPanelProps } from 'dockview-react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { aboutAt, carried, changeDesk, chatPlace, deskAt, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
@@ -40,6 +41,8 @@ function extension(): Extension {
       ],
       permissions: { folders: ['design'] },
       tools: { add: { handler: 'page', description: 'Add a frame', changes: 'document' } },
+      agents: { artist: { title: 'Artist', file: 'agents/artist.md' } },
+      chats: [{ id: 'artist', title: 'Draw with AI', agent: 'artist', tools: ['add'] }],
     },
     settings: {},
   }
@@ -225,6 +228,46 @@ describe('what a frame says of its panel', () => {
     p.close()
     cleanup()
     expect(faceOf('ext.draw.canvas')).toBeUndefined()
+  })
+})
+
+describe('the chats of an extension, from its page', () => {
+  const place = chatPlace('draw', 'artist', '')
+  afterEach(() => {
+    changeDesk(place, { text: '', send: null })
+    setAbout('draw', 'artist', [])
+  })
+
+  it('open beside it with words to send, which only a click sends', async () => {
+    const p = page(canvas(), 'c1')
+    const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({})
+    expect(open).toHaveBeenCalledWith('ext.draw.artist')
+    expect(deskAt(place)).toMatchObject({ text: 'Redraw this', send: null })
+    expect((await p.call('chat.open', { chat: 'gone' })).error?.data.kind).toBe('invalid')
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).error?.data.kind).toBe('permission')
+    expect(deskAt(place).send).toBeNull()
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    canvas().focus()
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({})
+    expect(deskAt(place).send).toBe('Go')
+    p.close()
+  })
+
+  it('are told what they are about, within bounds', async () => {
+    const p = page(canvas(), 'c2')
+    const items = [{ id: 'a', title: 'Circle', icon: 'circle', text: 'r=4' }]
+    expect((await p.call('chat.context', { chat: 'artist', items })).result).toEqual({ running: false })
+    expect(carried(aboutAt('draw', 'artist'))).toMatchObject(items)
+    for (const bad of [[{ id: 'a' }], [{ id: 'a', title: 'A', image: 'data:' }], Array.from({ length: 9 }, (_, i) => ({ id: `${i}`, title: 'A' }))]) {
+      expect((await p.call('chat.context', { chat: 'artist', items: bad })).error?.data.kind).toBe('invalid')
+    }
+    expect((await p.call('chat.context', { chat: 'artist', items: [1, 2].map((id) => ({ id: `${id}`, title: 'A', text: 'x'.repeat(5000) })) })).error?.data.kind).toBe('too_large')
+    expect(carried(aboutAt('draw', 'artist'))).toHaveLength(1)
+    p.close()
   })
 })
 

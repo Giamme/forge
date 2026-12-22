@@ -1,10 +1,11 @@
 // The body of an extension's panel: its page in a sandboxed frame (ExtensionFrame) while the extension is
-// on; whenever the extension is not installed or is turned off, it says so (not before the list of
+// on, or a chat with its agent, which the app draws (ExtensionChat); whenever the extension is not installed or is turned off, it says so (not before the list of
 // extensions has come). A layout keeps the panel either way, so the panel comes back when the extension does.
 import type { IDockviewPanelProps } from 'dockview-react'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useExtensions } from '@/lib/extensions'
 import { PanelBoundary } from './PanelFrame'
+import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
 import { extensionOf, isExtensionPanel, usePanel } from './registry'
 
@@ -24,6 +25,13 @@ export function ExtensionPanel({ api }: IDockviewPanelProps) {
           </EmptyDescription>
         </Empty>
       </div>
+    )
+  }
+  if (isExtensionPanel(def) && def.chat) {
+    return (
+      <PanelBoundary def={def}>
+        <ExtensionChat def={{ ...def, chat: def.chat }} />
+      </PanelBoundary>
     )
   }
   const src = isExtensionPanel(def) ? def.src : undefined

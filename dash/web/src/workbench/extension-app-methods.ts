@@ -1,10 +1,12 @@
 // The bridge's methods that make a page an app of its own (contracts 6, 7 and 11 of the extensions plan):
 // the app's menus and dialogs, saving a file, the panel's tab and the page header's keys, commands for the
-// palette, the channel between the extension's frames, files as bytes, its models and its long jobs. The
-// rest is extension-methods.ts, which puts the two together.
+// palette, the channel between the extension's frames, files as bytes, its models, its long jobs and its
+// chats. The rest is extension-methods.ts, which puts the two together.
 import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
+import { MAX_MESSAGE } from '@/lib/chats'
+import { changeDesk, chatPlace, deskAt, isAnswering, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, setAbout, type ContextItem } from '@/lib/extension-chats'
 import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
 import { changeModel, listModels, MODELS_TOPIC, type ModelState } from '@/lib/extension-models'
@@ -14,7 +16,7 @@ import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } fr
 import { saveBytes, saveText } from '@/lib/save'
 import { tellFrames } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
-import { extensionPanelId } from './registry'
+import { extensionPanelId, registry } from './registry'
 
 const MAX_KEYS = 8
 const MAX_COMMANDS = 40
@@ -98,6 +100,24 @@ export function appMethods(env: FrameEnv): PageMethods {
     } catch (error) {
       throw new BridgeError('unavailable', error instanceof Error ? error.message : String(error))
     }
+  }
+
+  // chatIn is the chat a call names, by its id in the manifest.
+  const chatIn = (params: Params) => {
+    const id = text(params, 'chat', 64)
+    if (!env.extension()?.manifest?.chats?.some((c) => c.id === id)) throw new BridgeError('invalid', `there is no chat ${JSON.stringify(id)} in the manifest`)
+    return id
+  }
+  // showChat opens a chat beside the page, with something for it to do there.
+  const showChat = (params: Params, call: CallContext, part: { text?: string; send?: string }) => {
+    fromPanel(env, call, 'open a chat')
+    const chat = chatIn(params)
+    const panel = extensionPanelId(env.id, chat)
+    if (!registry.get(panel)) throw new BridgeError('unavailable', 'the user hid this chat')
+    const place = chatPlace(env.id, chat, rootOf(env, call))
+    changeDesk(place, { ...part, focus: deskAt(place).focus + 1 })
+    env.store.openHere(panel)
+    return {}
   }
 
   return {
@@ -233,6 +253,34 @@ export function appMethods(env: FrameEnv): PageMethods {
       const { done } = params
       if (done !== undefined && done !== null && (typeof done !== 'number' || !(done >= 0 && done <= 1))) throw new BridgeError('invalid', 'done is from 0 to 1')
       return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: text(params, 'text', 120, false) || undefined }) }
+    },
+
+    'chat.open': (params, call) => {
+      const words = text(params, 'text', MAX_MESSAGE, false)
+      return showChat(params, call, words ? { text: words } : {})
+    },
+
+    'chat.send': (params, call) => showChat(params, call, { send: text(params, 'text', MAX_MESSAGE) }),
+
+    'chat.context': (params, call) => {
+      const chat = chatIn(params)
+      const items = listOf(params, 'items', MAX_ITEMS).map((item): ContextItem => {
+        const { image } = item
+        if (given(item, 'image') && !(isBytes(image) && image instanceof Blob && /^image\/(png|jpeg|webp|gif)$/.test(image.type))) {
+          throw new BridgeError('invalid', 'an item’s image is a Blob of a PNG, JPEG, WebP or GIF')
+        }
+        return {
+          id: text(item, 'id', 128),
+          title: text(item, 'title', 200),
+          icon: text(item, 'icon', 80, false) || undefined,
+          text: text(item, 'text', MAX_CONTEXT, false) || undefined,
+          image: image instanceof Blob ? image : undefined,
+        }
+      })
+      if (items.reduce((sum, i) => sum + (i.text?.length ?? 0), 0) > MAX_CONTEXT) throw new BridgeError('too_large', `the texts of a chat’s items are ${MAX_CONTEXT} characters at most in all`)
+      if (items.filter((i) => i.image).length > MAX_PICTURES) throw new BridgeError('invalid', `${MAX_PICTURES} items at most have an image`)
+      setAbout(env.id, chat, items)
+      return { running: isAnswering(env.id, chat, rootOf(env, call)) }
     },
 
     'jobs.end': (params, call) => {

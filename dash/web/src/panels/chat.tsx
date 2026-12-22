@@ -3,24 +3,19 @@
 // commands, and changes nothing. While it works, what it reads and runs shows under the talk. When the
 // talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit in Plan settings.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Lamp } from '@/components/forge/lamp'
-import { Markdown } from '@/components/forge/markdown'
-import { Spec } from '@/components/forge/spec'
+import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { RequestError } from '@/lib/api'
-import { useAsk } from '@/lib/ask'
-import { chatApi, chatTitle, lastGoal, specWithEffort, useChat, useChatModels, useChats, type Chat, type ChatMessage } from '@/lib/chats'
+import { chatApi, chatTitle, specWithEffort, useChat, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
-import { planRequest, useDraft } from '@/lib/plans'
-import { duration, useNow, ago } from '@/lib/time'
-import { eventLines } from '@/lib/transcript'
+import { useDraft } from '@/lib/plans'
+import { ago, useNow } from '@/lib/time'
 import { useChatPick, useCommands } from '@/workbench/context'
+import { Messages, Problem } from './chat-messages'
 import { Composer, ModelChip, RepoChip } from './chat-parts'
 import { Note } from './controls-parts'
-import { copyText } from '@/lib/clipboard'
 
 export default function ChatPanel() {
   const [key] = useChatPick()
@@ -217,184 +212,6 @@ function Talk({ chat }: { chat: Chat }) {
             </>
           }
         />
-      </div>
-    </div>
-  )
-}
-
-function Problem({ text }: { text: string | null }) {
-  if (!text) return null
-  return (
-    <p role="alert" className="m-0 px-1 text-[12px] text-alert-ink">
-      {text}
-    </p>
-  )
-}
-
-// ---- the messages
-
-function Messages({ chat }: { chat: Chat }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [follow, setFollow] = useState(true)
-  const events = chat.turn?.events.length ?? 0
-  const writing = chat.turn?.text?.length ?? 0
-  useLayoutEffect(() => {
-    const element = box.current
-    if (follow && element) element.scrollTop = element.scrollHeight
-  }, [chat.messages.length, events, writing, chat.state, follow])
-  const scrolled = () => {
-    const element = box.current
-    if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 32)
-  }
-  const goal = lastGoal(chat)
-  return (
-    <div ref={box} role="log" aria-label="The chat" tabIndex={0} onScroll={scrolled} className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-5 py-5">
-        {chat.messages.length === 0 && !chat.turn && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
-        {chat.messages.map((message, i) => (
-          <Message key={message.n} message={message} chat={chat} latestGoal={goal?.n === message.n} newModel={message.model !== modelBefore(chat.messages, i)} />
-        ))}
-        {chat.turn && <Working chat={chat} />}
-      </div>
-    </div>
-  )
-}
-
-// modelBefore is the model of the answer before message i: an answer names its model only when it changed.
-function modelBefore(messages: ChatMessage[], i: number): string | undefined {
-  for (let j = i - 1; j >= 0; j--) if (messages[j].role === 'assistant' && messages[j].model) return messages[j].model
-  return undefined
-}
-
-function Message({ message, chat, latestGoal, newModel }: { message: ChatMessage; chat: Chat; latestGoal: boolean; newModel: boolean }) {
-  if (message.role === 'user') {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap text-ink">{message.text}</div>
-      </div>
-    )
-  }
-  switch (message.kind) {
-    case 'goal':
-      return <GoalCard message={message} chat={chat} latest={latestGoal} />
-    case 'error':
-      return (
-        <div className="flex gap-2.5 rounded-panel border border-lamp-red/50 px-3 py-2.5 text-[13px]">
-          <Lamp state="red" decorative className="mt-1.5" />
-          <Markdown text={message.text} className="text-ink-2" />
-        </div>
-      )
-    case 'stopped':
-      return <p className="m-0 text-[13px] text-muted-foreground italic">{message.text}</p>
-    default:
-      return (
-        <div className="flex flex-col gap-1.5">
-          <Markdown text={message.text} className="text-[14px] leading-[1.6] text-ink" />
-          {message.model && newModel && (
-            <span className="flex items-center gap-1.5 opacity-70">
-              <Spec spec={message.model} />
-            </span>
-          )}
-        </div>
-      )
-  }
-}
-
-// GoalCard is the goal the model drafted for forge's planner: plan it, or edit it first in Plan settings.
-function GoalCard({ message, chat, latest }: { message: ChatMessage; chat: Chat; latest: boolean }) {
-  const ask = useAsk()
-  const store = useCommands()
-  const [draft, change] = useDraft()
-  const status = useAppStatus()
-  const repo = chat.repo ?? ''
-  const plan = () => {
-    const next = { ...draft, goal: message.text, repo }
-    change({ goal: message.text, repo })
-    ask({
-      title: 'Plan this run?',
-      text: 'forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do.',
-      action: 'Plan it',
-      closeOnDone: true,
-      request: planRequest(next),
-      onDone: (state) => {
-        if (state.plan) store.openPlan(state.plan)
-      },
-    })
-  }
-  const edit = () => {
-    change({ goal: message.text, repo })
-    store.openPlan(null)
-  }
-  return (
-    <div data-slot="goal" className="flex flex-col overflow-hidden rounded-panel border border-rule-2 bg-module">
-      <div className="flex items-center gap-2 border-b border-rule px-3 py-1.5">
-        <Icon name="target" size={13} className="text-route" />
-        <span className="label-small text-ink-2">The goal for the planner</span>
-        <span className="flex-1" />
-        {message.model && <Spec spec={message.model} />}
-      </div>
-      <Markdown text={message.text} className="px-3.5 py-3 text-[13.5px] leading-[1.55] text-ink" />
-      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">
-        <Button size="sm" onClick={plan} disabled={status?.read_only || !repo}>
-          Plan it
-          <Icon name="arrow" size={12} />
-        </Button>
-        <Button size="sm" variant="outline" onClick={edit}>
-          Edit in Plan settings
-        </Button>
-        <span className="flex-1" />
-        {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
-        <Button size="sm" variant="ghost" onClick={() => void copyText(message.text).catch(() => undefined)} aria-label="Copy the goal">
-          <Icon name="copy" size={12} />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-// Working is the answer on its way: the text the model is writing now (claude and openclaude stream it,
-// other harnesses show each message once it is whole), how long it has taken, and the last things it read
-// and ran. The text is hidden from screen readers while it grows: the chat's log reads the answer once,
-// whole, when it lands.
-function Working({ chat }: { chat: Chat }) {
-  const now = useNow(1000)
-  const turn = chat.turn!
-  const text = turn.text?.trim() ?? ''
-  const lines = useMemo(
-    () =>
-      turn.events
-        // What the model says is the text above, not a line here.
-        .filter((event) => !text || event.kind !== 'message')
-        .flatMap((event, i) => eventLines(event, i, 'model'))
-        .filter((line) => line.label && line.label !== 'prompt' && line.text.trim())
-        .slice(-4),
-    [turn.events, text],
-  )
-  const word = turn.kind === 'goal' ? 'Drafting the goal' : text ? 'Writing' : 'Thinking'
-  return (
-    <div className="flex flex-col gap-2">
-      {text && (
-        <div data-slot="chat-writing" aria-hidden="true">
-          <Markdown text={text} className="text-[14px] leading-[1.6] text-ink" />
-        </div>
-      )}
-      <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <Lamp state="amber" decorative />
-          <span className="text-[13px] text-ink-2">{word}</span>
-          <span className="mono-meta text-muted-foreground">{turn.started ? duration(now / 1000 - turn.started) : ''}</span>
-          {turn.model && <Spec spec={turn.model} />}
-        </div>
-        {lines.length > 0 && (
-          <div className="flex flex-col gap-0.5 border-l border-rule pl-3">
-            {lines.map((line) => (
-              <span key={line.key} className="truncate font-mono text-[12px] text-muted-foreground">
-                <span className="mr-2 text-ink-2">{line.label}</span>
-                {line.text.split('\n')[0]}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   )

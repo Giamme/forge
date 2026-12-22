@@ -333,11 +333,13 @@ export function roleOf(p: ManifestPanel): Role {
   return p.role ?? ROLE_OF_HOME[p.home ?? 'center']
 }
 
-// panelsOf is an extension's panels as the registry takes them: none unless it is on, and none the
-// user hid.
+// panelsOf is an extension's panels as the registry takes them, its chats among them: none unless it is
+// on, and none the user hid.
 export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'id'>[] {
   if (e.state !== 'on' || !e.frame || !e.manifest) return []
-  return (e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => ({
+  const shown = (p: { id: string }) => !isHidden(e.id, piece.panel(p.id))
+  const chats = (e.manifest.chats ?? []).filter(shown).map((c) => chatPanel(e, c))
+  const panels = (e.manifest.panels ?? []).filter(shown).map((p) => ({
     panel: p.id,
     title: p.title,
     summary: p.summary ?? '',
@@ -353,7 +355,28 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     extensionName: e.name,
     extensionKey: e.key,
     capabilities: e.manifest?.capabilities,
+    frame: e.frame,
   }))
+  return [...panels, ...chats]
+}
+
+// chatPanel is one of an extension's chats as a panel: the app draws it, in the detail pane unless the
+// extension's app puts it in its drawer.
+function chatPanel(e: Extension, c: ManifestChat): Omit<ExtensionPanelDef, 'extension' | 'id'> {
+  const agent = e.manifest?.agents?.[c.agent]
+  return {
+    panel: c.id,
+    title: c.title,
+    summary: agent?.about ?? '',
+    icon: iconOf(c.icon, e.frame) ?? 'chat',
+    role: 'detail',
+    closable: false,
+    needsRun: false,
+    extensionName: e.name,
+    extensionKey: e.key,
+    frame: e.frame,
+    chat: { agent: agent?.title ?? c.title, hello: c.hello ?? agent?.about ?? '', starters: c.starters ?? [], tools: (c.tools ?? []).length > 0 },
+  }
 }
 
 // appOf is the extension as an app of its own, when its manifest says so and it is on: its first panel and

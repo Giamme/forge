@@ -22,6 +22,16 @@ export interface ExtensionPanelDef extends PanelDef {
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
   capabilities?: readonly string[] // what its frame may use beyond drawing (lib/bridge.ts)
+  frame?: string // where the extension's files are served (/ext/<id>/<key>/), while it is on
+  chat?: PanelChat // the panel is a chat with an agent of the extension's, which the app draws
+}
+
+// PanelChat is a chat of an extension's (its manifest's chats): who answers, and how a talk may start.
+export interface PanelChat {
+  agent: string // the agent's title
+  hello: string
+  starters: readonly string[]
+  tools: boolean // it works in the extension with tools
 }
 
 // ExtensionApp is an extension that is an app of its own (its manifest's app): a tile on the area bar, and

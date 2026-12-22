@@ -52,18 +52,20 @@ function listen() {
   channel = new BroadcastChannel(CHANNEL)
   channel.onmessage = (event: MessageEvent) => {
     const said = event.data as Partial<Said> | null
-    if (typeof said?.key === 'string' && typeof said.event === 'string') here(said.key, said.event, said.params)
+    if (typeof said?.key === 'string' && typeof said.event === 'string') tellHere(said.key, said.event, said.params)
   }
 }
 
-function here(key: string, event: string, params: unknown, except?: BridgeHost) {
+// tellHere sends an event to every frame of the extension in this window, but the one it comes from: what
+// each window finds out for itself.
+export function tellHere(key: string, event: string, params: unknown, except?: BridgeHost) {
   for (const frame of [...(frames.get(key) ?? [])]) if (frame.host !== except) frame.host.emit(event, params)
 }
 
 // tellFrames sends an event to every frame of the extension but the one it comes from, in this window
 // and in the app's others.
 export function tellFrames(key: string, event: string, params: unknown, except?: BridgeHost) {
-  here(key, event, params, except)
+  tellHere(key, event, params, except)
   try {
     channel?.postMessage({ key, event, params } satisfies Said)
   } catch {

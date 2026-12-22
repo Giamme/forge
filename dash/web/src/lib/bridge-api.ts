@@ -209,14 +209,14 @@ export const METHODS: MethodDef[] = [
     name: 'chat.open',
     permission: '',
     answers: 'page',
-    about: "Opens one of the extension's chats, with words in its composer for the user to send: {chat, text}",
+    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}",
   },
   {
     name: 'chat.send',
     permission: '',
     answers: 'page',
     click: true,
-    about: "Sends the user's words, typed in the frame, to one of the extension's chats: {chat, text}. The chat's context goes with them",
+    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer",
   },
   {
     name: 'chat.context',
@@ -224,7 +224,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['chat.changed'],
     about:
-      "What one of its chats is about now, as chips on the composer that go with the next message: {chat, items: [{id, title, icon, text}]}, 8 at most, 8,000 characters in all; in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
+      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
   },
 ]
 
@@ -245,7 +245,7 @@ export const EVENTS: EventDef[] = [
   { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
-  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running}" },
+  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
   { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },

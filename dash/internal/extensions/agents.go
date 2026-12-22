@@ -133,29 +133,29 @@ func (c ChatAgent) Brief(project string) string {
 	if a := c.Extension.Manifest.App; a != nil && a.Title != "" {
 		name = a.Title
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "You are %s, the AI of %s, an app inside forge's dashboard", c.Agent.Title, name)
-	if about := strings.TrimSpace(c.Extension.About); about != "" {
-		fmt.Fprintf(&b, " (%s)", strings.TrimSuffix(about, "."))
+	about := ""
+	if text := strings.TrimSuffix(strings.TrimSpace(c.Extension.About), "."); text != "" {
+		about = " (" + text + ")"
 	}
-	fmt.Fprintf(&b, `. You talk with the person who uses it, in a chat beside the app's page. Your working
-directory is the project they have open, %s.
-
-`, project)
+	lines := []string{
+		fmt.Sprintf("You are %s, the AI of %s, an app inside forge's dashboard%s. You talk with the person who uses it, "+
+			"in a chat beside the app's page. Your working directory is the project they have open, %s.", c.Agent.Title, name, about, project),
+		"",
+	}
 	if len(c.Tools) > 0 {
 		names := make([]string, len(c.Tools))
 		for i, t := range c.Tools {
 			names[i] = t.Name
 		}
-		fmt.Fprintf(&b, `- You work through the app's own tools: %s. What a tool changes shows on their screen at
-  once, and each call is one step they can undo. Prefer several small steps to one large one, and look at the result
-  before you say it is done.
-`, strings.Join(names, ", "))
+		lines = append(lines, "- You work through the app's own tools: "+strings.Join(names, ", ")+". What a tool changes shows on "+
+			"their screen at once, and each call is one step they can undo. Prefer several small steps to one large one, "+
+			"and look at the result before you say it is done.")
 	}
-	b.WriteString(`- You may read the project and run read-only commands when it helps. You cannot change its files any other way.
-- A message can come with what the person has selected, under <context>, and with pictures: "this" and "here" in
-  their words usually mean those.
-- Be brief. Say what you did in a sentence or two, since they see the result, and ask only when you cannot
-  sensibly choose yourself. Markdown is fine.`)
-	return b.String()
+	lines = append(lines,
+		"- You may read the project and run read-only commands when it helps. You cannot change its files any other way.",
+		"- A message can come with what the person has selected, under <context>, and with pictures: \"this\" and \"here\" in "+
+			"their words usually mean those.",
+		"- Be brief. Say what you did in a sentence or two, since they see the result, and ask only when you cannot "+
+			"sensibly choose yourself. Markdown is fine.")
+	return strings.Join(lines, "\n")
 }
