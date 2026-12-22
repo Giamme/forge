@@ -19,8 +19,10 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
   const step = planKey ? stepOf(live.value ?? { state: 'planning' }) : 1
   const states = stepStates(tab, step)
   const aside = store.addedTabs().some((panel) => store.shows(panel.id))
+  // The step shown already shows again: a panel the user added may be before it.
   const go = (i: number) => {
-    if (i === 0) store.go(tab === 'chat' ? '#/new/chat' : '#/new/describe')
+    if (states[i] === 'now') store.go(store.address())
+    else if (i === 0) goTab(store, 'describe')
     else if (planKey) store.openPlan(planKey)
   }
   return (
@@ -63,20 +65,26 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
       {added}
       {states[0] === 'now' && (
         <div role="group" aria-label="How to describe it" className="ml-auto flex items-center gap-0.5">
-          <DescribeKey store={store} on={!aside && tab !== 'chat'} href="#/new/describe" label="Write the goal" />
-          <DescribeKey store={store} on={!aside && tab === 'chat'} href="#/new/chat" label="Talk it through" />
+          <DescribeKey store={store} on={!aside && tab !== 'chat'} tab="describe" label="Write the goal" />
+          <DescribeKey store={store} on={!aside && tab === 'chat'} tab="chat" label="Talk it through" />
         </div>
       )}
     </div>
   )
 }
 
-function DescribeKey({ store, on, href, label }: { store: WorkbenchStore; on: boolean; href: string; label: string }) {
+// goTab goes to a tab of New run, about the same plan and chat.
+function goTab(store: WorkbenchStore, tab: string) {
+  const to = store.tabAddress(tab)
+  if (to) store.go(to)
+}
+
+function DescribeKey({ store, on, tab, label }: { store: WorkbenchStore; on: boolean; tab: string; label: string }) {
   return (
     <button
       type="button"
       aria-pressed={on}
-      onClick={() => store.go(href)}
+      onClick={() => goTab(store, tab)}
       className={cn(
         'h-[26px] cursor-pointer rounded-small border-0 bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink-strong',
         on && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',

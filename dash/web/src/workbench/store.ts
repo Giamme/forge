@@ -14,6 +14,7 @@ import type { PrefsStore } from '@/lib/prefs'
 import { filterKey } from '@/lib/runfilter'
 import { manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
+import type { RunState } from '@/lib/status'
 import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
 import { narrowWindow } from './narrow'
@@ -123,11 +124,13 @@ export interface LayoutEntry {
   extension?: string // an extension's, by its name
 }
 
-// The run fields One arrangement per project needs: its project is its repository.
+// What the store needs of a run: its project, which is its repository (One arrangement per project), and
+// its state, which says whether its plan has started.
 export interface RunProject {
   key: string
   repo: string | null
   repo_root?: string | null
+  state?: RunState
 }
 
 const POSITION: Record<Direction, 'left' | 'right' | 'top' | 'bottom'> = { left: 'left', right: 'right', up: 'top', down: 'bottom' }
@@ -180,6 +183,10 @@ export class WorkbenchStore {
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
+  // The plans that have started: the ones the run list says so of, and the ones started here, which the
+  // list calls planned until their first task runs.
+  private startedRuns = new Set<string>()
+  private startedHere = new Set<string>()
   private before = new Map<string, Place>()
   private closing: { id: string; title: string; place: Place | undefined }[] = []
   private lastClosed: { key: string; ids: string[] } | null = null
@@ -341,11 +348,23 @@ export class WorkbenchStore {
     return this.resolved?.page.area ?? areaOf(this.address())
   }
 
-  // goArea goes to an area: where the user last was in it, or to its root when it is the area shown.
+  // goArea goes to an area: where the user last was in it, or to its root when it is the area shown. New
+  // run goes back to a plan being made or waiting there; one that has started is a run now, and New run a
+  // new goal.
   goArea(id: AreaId) {
     const root = AREA_BY_ID[id].root
-    if (this.area() === id) return this.go(root)
-    this.go(this.navLast().areas?.[id] ?? root)
+    const last = this.area() === id ? undefined : this.navLast().areas?.[id]
+    const plan = id === 'new' && last ? parse(last)?.query.plan : undefined
+    this.go(last && !(plan && this.planHasStarted(plan)) ? last : root)
+  }
+
+  private planHasStarted(key: string): boolean {
+    return this.startedRuns.has(key) || this.startedHere.has(key)
+  }
+
+  // planStarted says that a plan was just approved and started here.
+  planStarted(key: string) {
+    this.startedHere.add(key)
   }
 
   private navLast(): NavLast {
@@ -353,13 +372,15 @@ export class WorkbenchStore {
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as NavLast) : {}
   }
 
-  // show makes the page show an address: called for every address, from the history.
+  // show makes the page show an address: called for every address, from the history. With no dock (the
+  // first setup, a forge that cannot be read) what the address names is picked all the same.
   private show(a: Address) {
     if (this.showing) return
-    if (!this.api) return
     this.showing = true
     try {
-      this.showResolved(a)
+      const r = this.api ? null : resolve(a)
+      if (r) this.applyParams(r, canonical(a))
+      else if (this.api) this.showResolved(a)
     } finally {
       this.showing = false
     }
@@ -501,7 +522,8 @@ export class WorkbenchStore {
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
     if (r.page.id === 'new') {
-      if ('plan' in a.query || r.tab?.id === 'plan') this.selection.pickPlan(a.query.plan ?? null)
+      // New run's address names its plan at every step: one that names none is about a new goal.
+      this.selection.pickPlan(a.query.plan ?? null)
       if ('chat' in a.query || r.tab?.id === 'chat') this.selection.pickChat(a.query.chat ?? null)
     }
     if (r.page.id === 'settings' && section && SECTIONS.some((s) => s.id === section)) queueMicrotask(() => showSection(section as SectionId))
@@ -515,12 +537,12 @@ export class WorkbenchStore {
     void this.prefs.set(NAV_LAST, { address: text, areas: { ...(last.areas ?? {}), [r.page.area]: text } })
   }
 
-  // tabAddress is the address of a tab of the page shown.
+  // tabAddress is the address of a tab of the page shown: of the same run and task, the same plan or chat.
   tabAddress(tabId: string): Address | null {
     const r = this.resolved
     if (!r) return null
-    const keep = r.page.id === 'runs/run' && this.address().query.task ? { task: this.address().query.task } : {}
-    return pageAddress(r.page, r.params, tabId, keep)
+    const { task, plan, chat } = this.address().query
+    return pageAddress(r.page, r.params, tabId, r.page.id === 'runs/run' ? { task } : r.page.id === 'new' ? { plan, chat } : {})
   }
 
   // activeChanged follows a panel brought to the front in the tabs group: the address names its tab.
@@ -1209,6 +1231,7 @@ export class WorkbenchStore {
     this.projects = new Map(runs.map((run) => [run.key, run.repo_root ?? run.repo ?? '']))
     const first = this.knownRuns === null
     this.knownRuns = new Set(runs.map((r) => r.key))
+    this.startedRuns = new Set(runs.filter((r) => r.state && r.state !== 'planned').map((r) => r.key))
     const run = this.resolved?.page.id === 'runs/run' ? this.resolved.params.run : undefined
     if (first && run && !this.knownRuns.has(run) && runs.length) this.show(this.address())
   }
@@ -1736,14 +1759,19 @@ export class WorkbenchStore {
   }
 
   // openPlan shows a plan in New run: one being planned or waiting for approval; null, a new goal.
-  openPlan(key: string | null) {
-    this.selection.pickPlan(key)
-    this.go(key ? `#/new/plan?plan=${encodeURIComponent(key)}` : '#/new/describe')
+  openPlan(key: string | null, options: { replace?: boolean } = {}) {
+    this.go(key ? `#/new/plan?plan=${encodeURIComponent(key)}` : '#/new/describe', options)
+  }
+
+  // showPlan shows a plan (null: none) from a panel about plans: on New run at its address, as openPlan
+  // does; on any other page that holds the panel (a workspace), in place.
+  showPlan(key: string | null, options: { replace?: boolean } = {}) {
+    if (this.resolved?.page.id === 'new') this.openPlan(key, options)
+    else this.selection.pickPlan(key)
   }
 
   // openChat shows a planning chat in New run; null, a new one.
   openChat(key: string | null) {
-    this.selection.pickChat(key)
     this.go(key ? `#/new/chat?chat=${encodeURIComponent(key)}` : '#/new/chat')
   }
 
@@ -2070,7 +2098,7 @@ export class WorkbenchStore {
       case 'region':
         return this.toggleRegion(command.region)
       case 'new-run':
-        return this.go('#/new')
+        return this.openPlan(null)
       case 'back':
         return this.back()
       case 'forward':

@@ -230,10 +230,10 @@ export interface Resolved {
 const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
-const ROOTS: Record<string, string[]> = { runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
+const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
 
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run).
+// #/library/models, #/runs is Every run, #/new a new goal).
 export function canonical(a: Address): Address {
   const root = a.path.length === 1 ? ROOTS[a.path[0]] : undefined
   return root ? address(root, a.query) : a

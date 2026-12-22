@@ -28,7 +28,7 @@ export default function ApprovalPanel() {
 
 function PlanView({ planKey }: { planKey: string }) {
   const live = usePlan(planKey)
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const plan = live.value
   // Gone wins over what was read before: the plan was discarded, here or elsewhere.
   if (live.error === 'not found') {
@@ -36,7 +36,7 @@ function PlanView({ planKey }: { planKey: string }) {
       <Empty>
         <EmptyTitle>This plan is gone</EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
-        <Button variant="outline" onClick={() => selection.pickPlan(null)}>
+        <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
           Write a new goal
         </Button>
       </Empty>
@@ -105,7 +105,7 @@ function Log({ lines, label }: { lines: readonly string[] | undefined; label: st
 // Discard throws away a plan `forge run plan` made, after asking: forge stops its planning first.
 function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string }) {
   const ask = useAsk()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   if (plan.made === null || plan.made === undefined) return null
   return (
     <Button
@@ -118,7 +118,8 @@ function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string })
           destructive: true,
           closeOnDone: true,
           request: { kind: 'run.discard', plan: plan.key },
-          onDone: () => selection.pickPlan(null),
+          // Nothing leads back to the plan that is gone.
+          onDone: () => store.showPlan(null, { replace: true }),
         })
       }
     >
@@ -190,6 +191,7 @@ function Waiting({ plan }: { plan: Plan }) {
       // Approved: the goal is spent, and the app goes to the run's page.
       onDone: () => {
         clearGoal()
+        store.planStarted(plan.key)
         store.openRun(plan.key)
       },
     })
@@ -311,7 +313,7 @@ const WORDS: Record<Plan['state'], string> = {
 
 function NoPlan() {
   const plans = usePlans()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const now = useNow(60_000)
   const open = (plans.value ?? []).filter((p) => p.state !== 'started')
   return (
@@ -331,7 +333,7 @@ function NoPlan() {
                 <button
                   type="button"
                   className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left hover:bg-module-2"
-                  onClick={() => selection.pickPlan(plan.key)}
+                  onClick={() => store.showPlan(plan.key)}
                 >
                   <Lamp state={LAMPS[plan.state]} label={WORDS[plan.state]} />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{planTitle(plan)}</span>

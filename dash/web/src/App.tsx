@@ -12,6 +12,7 @@ import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
@@ -156,7 +157,7 @@ function LoadedDesk() {
     stopMeasure.current = el ? narrowWindow.measure(el) : null
   }, [])
   useEffect(() => {
-    if (list) store.setRuns(list)
+    if (list) store.setRuns(list.map((run) => ({ key: run.key, repo: run.repo, repo_root: run.repo_root, state: runState(run) })))
   }, [store, list])
 
   // Not when the settings could not be read: the setup would come back on every load.

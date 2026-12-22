@@ -24,8 +24,10 @@ const ITEMS: Record<string, Record<string, RegExp>> = {
 }
 
 // QUERY is the shape of each item a page's query names: a workspace shows its own run and project
-// (?run=, ?project=), which go into the picked run and project and the workspace's kept picks.
+// (?run=, ?project=), which go into the picked run and project and the workspace's kept picks; New run
+// its plan and chat (?plan=, ?chat=), which it reads by their keys.
 const QUERY: Record<string, Record<string, RegExp>> = {
+  new: { plan: PLAIN, chat: PLAIN },
   workspaces: { run: RUN_KEY, project: PLAIN },
 }
 
