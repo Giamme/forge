@@ -842,8 +842,8 @@ class DwarfRulesTests(unittest.TestCase):
     def test_a_run_gets_a_time_limit(self):
         # Iteration 21: five runs of the loop waited 10 to 30 minutes for a test that hung, with its output behind a `tail`.
         for text in (contract.dwarf_text(), contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
-            self.assertIn('Give each run a time limit: three minutes, or what it is known to need. One that takes longer '
-                          'mostly hangs: stop it and run less.', ' '.join(text.split()))
+            self.assertIn('Give each run three minutes at most, longer only when you saw it need longer. One that '
+                          'reaches its limit mostly hangs: stop it and run less.', ' '.join(text.split()))
 
     def test_a_task_that_owns_the_repository_is_not_told_about_files_outside_it(self):
         text = contract.dwarf_text(whole_repo=True)
