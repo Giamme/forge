@@ -111,9 +111,10 @@ describe('the app settings', () => {
     const h = await renderSettings({ 'app.ui-scale': 110 })
     const appearance = within(screen.getByRole('region', { name: 'Appearance' }))
     expect(appearance.queryByRole('button', { name: 'Reset Motion' })).toBeNull() // as it comes already
+    const set = vi.spyOn(h.prefs, 'set')
     fireEvent.click(appearance.getByRole('button', { name: 'Reset Interface size' }))
     await waitFor(() => expect(appearance.getByRole('button', { name: '90%' })).toHaveAttribute('aria-pressed', 'true'))
-    expect([...h.saved]).toEqual([['app.ui-scale', undefined]]) // forgotten, not written: a later default counts
+    expect(set.mock.calls).toEqual([['app.ui-scale', undefined]]) // forgotten, not written: a later default counts
     expect(appearance.queryByRole('button', { name: 'Reset Interface size' })).toBeNull()
   })
 
