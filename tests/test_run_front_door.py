@@ -69,7 +69,8 @@ class FrontDoorCase(auto.AutoCase):
 class PlanTests(FrontDoorCase):
     def test_plan_stops_at_the_approval_table_with_the_command_that_starts_it(self):
         plan, shown = self.planned(task('a'), task('b'))
-        self.assertEqual(plan.parent, Path(os.environ['FORGE_DATA_HOME']).resolve() / 'plans')
+        real = plan.resolve()   # macOS's /var is /private/var
+        self.assertEqual(real.parent, Path(os.environ['FORGE_DATA_HOME']).resolve() / 'plans')
         self.assertTrue(plan.name.startswith('repo-'), plan)
         self.assertEqual(shown['repo'], str(self.repo.resolve()))
         self.assertEqual(shown['goal'], 'Add a limits section to the config.')
@@ -86,7 +87,7 @@ class PlanTests(FrontDoorCase):
         self.assertEqual((plan / 'plan.done').read_text().strip(), '0')
         self.assertIn('auto: dispatching the planner', (plan / 'plan.log').read_text())
         # The plan is registered, as every plan is, so forge-ui lists it.
-        self.assertIn(str(plan), forge_registry.runs_registry(self.repo).read_text())
+        self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
 
     def test_the_goal_can_come_from_stdin_into_a_plan_dir_of_your_choice(self):
         self.planner_says(reply(task('a'), task('b')))
@@ -189,11 +190,12 @@ class StartTests(FrontDoorCase):
 class DiscardTests(FrontDoorCase):
     def test_discard_removes_a_plan_that_never_ran(self):
         plan, _ = self.planned(task('a'), task('b'))
+        real = str(plan.resolve())   # what discard prints and the registry holds: macOS's /var is /private/var
         result = self.front('discard', plan)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.state(result), {'plan_dir': str(plan), 'state': 'discarded'})
+        self.assertEqual(self.state(result), {'plan_dir': real, 'state': 'discarded'})
         self.assertFalse(plan.exists())
-        self.assertNotIn(str(plan), forge_registry.runs_registry(self.repo).read_text())
+        self.assertNotIn(real, forge_registry.runs_registry(self.repo).read_text())
 
     def test_discard_stops_a_planning_first(self):
         self.scenario({'change.qa.*': {'findings': reply(task('a')), 'verdict': 'none', 'sleep': 60}})
