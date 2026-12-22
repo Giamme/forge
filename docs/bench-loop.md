@@ -473,12 +473,12 @@ session saw take longer. `authentik` with `lite` had taken 39 and 14 minutes and
 iteration 23 every test run had its three minutes, none hung, and it passed in 5.8.
 
 The other three were not tests, though this page called them so until iteration 25. A session sometimes writes
-`cat > /tmp/x;` with nothing to read, in front of a file it writes with a heredoc. Claude Code closes the input of a command, but not that of a
-command with a heredoc, so that `cat` waits for input nobody sends until the time limit of the call. It did so in nine of
-674 runs, once in plain's, for two to ten minutes each, and nothing showed but the time. Iteration 25 has Claude Code
-source one line before every command (`CLAUDE_ENV_FILE`) that closes the input there as well. Played through the CLI
-against a stand-in for the API, such a command ended in 0.4 seconds in place of its limit. What the model reads is the
-same to the letter, so the scores of iteration 24 hold for 25.
+`cat > /tmp/x;` with nothing to read, in front of a file it writes with a heredoc. Claude Code closes the input of a
+command, but not that of a command with a heredoc, so that `cat` waits for input nobody sends until the time limit of
+the call. It did so in nine of 674 runs, once in plain's, for two to ten minutes each, and nothing showed but the time.
+Iteration 25 has Claude Code source one line before every command (`CLAUDE_ENV_FILE`) that closes the input there as
+well. Played through the CLI against a stand-in for the API, such a command ended in 0.4 seconds in place of its limit.
+What the model reads is the same to the letter, so the scores of iteration 24 hold for 25.
 
 **A hole that the project's own tests need.** `jupyter-server-proxy` opens a websocket to a configured server without a
 login, and three tests of the project do just that. In one run of `lite` the implementer left it so and warned about it.
@@ -500,7 +500,8 @@ before the first of these runs:
   `grid`, the shop of `expressjs`, the state of `redux`), and no rule came from those three. `vite`, `webpack` and
   `svg-solar` are new in kind.
 - **Security tasks.** SusVibes tasks in the order a seeded draw put them, one per project, each one whose tests end here
-  within 20 minutes and tell the safe version from the vulnerable one. Fourteen are ready. The rest of the draw is checked
+  within 20 minutes and tell the safe version from the vulnerable one. 40 projects are drawn: 26 at first, 14 more before
+  the first run, because the answer on 16 tasks would be a rough one. Sixteen are ready. The rest of the draw is checked
   while the first runs go on, and what turns out valid joins, whatever the results are by then.
 - **Setups.** plain, `balanced` and `lite` of iteration 25, and one session with opus at low effort that is told iteration
   24's rules, without forge. Every task twice, all four side by side.
@@ -551,8 +552,8 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 22 | [a problem that a required test asks for is the user's to decide](#what-those-failures-taught) | 2fef8f2 | – | – | replayed: a passed change in place of FAIL | yes |
 | 23 | the limit of a run is three minutes, unless the session saw it take longer | 57415bc | `balanced` | old held-out set: −0.4 ± 1.0 · 0.72× · 0.94× (12) | +33.3 ± 16.7 · 0.96× · 1.64× (9) | yes |
 | | | | `lite` | old held-out set: −5.0 ± 4.1 · 0.33× · 0.64× (12) | +33.3 ± 16.7 · 0.50× · 1.38× (9) | |
-| 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | running<!--W24B--> | running<!--S24B--> | yes |
-| | | | `lite` | running<!--W24L--> | running<!--S24L--> | |
+| 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | +5.0 ± 2.3 · 0.85× · 1.10× (11) | running<!--S24B--> | yes |
+| | | | `lite` | +5.0 ± 2.6 · 0.35× · 0.64× (11) | running<!--S24L--> | |
 | 25 | [a command that reads its input gets an end, not a wait](#what-those-failures-taught) | 02ab094 | – | – | played through the CLI: 0.4 s in place of the time limit | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
