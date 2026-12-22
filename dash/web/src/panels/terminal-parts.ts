@@ -130,15 +130,6 @@ export function loadView(): View {
   return { panes: [], focus: 0 }
 }
 
-// The launcher (F4): what it opens. SHELL is a plain shell; anything else a harness's id.
-export const SHELL = 'shell'
-
-export interface Launch {
-  harness: string // SHELL, or a harness's id
-  dir: string // "": the home folder
-  model: string // a registry alias; "": the harness's own default
-}
-
 // projectFolders are the repositories forge's runs worked in, the most recent first.
 export function projectFolders(runs: { repo_root?: string | null; repo: string | null; updated: number | null }[] | undefined): string[] {
   const latest = new Map<string, number>()

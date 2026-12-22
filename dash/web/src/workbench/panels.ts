@@ -217,10 +217,10 @@ export const PANELS = [
   }),
   panel({
     id: 'disk',
-    title: 'Disk',
+    title: 'Storage',
     icon: 'disk',
     role: 'main',
-    summary: 'What forge keeps on disk, by kind and by repository, and what can go.',
+    summary: 'What forge and the extensions keep on disk, by kind, by project and by run, and what can go.',
     load: () => import('@/panels/disk'),
   }),
   panel({
@@ -257,10 +257,10 @@ export const PANELS = [
   }),
   panel({
     id: 'harness-settings',
-    title: 'Update settings',
+    title: 'Harness defaults',
     icon: 'sliders',
     role: 'main',
-    summary: 'Whether the app looks for harness updates once a day, and whether an update waits for your key.',
+    summary: 'What a session you open in each harness starts with, and whether the harnesses are updated by themselves or when you say so.',
     load: () => import('@/panels/harness-settings'),
   }),
   panel({
@@ -413,7 +413,7 @@ export const PANELS = [
     title: 'The app',
     icon: 'sliders',
     role: 'main',
-    summary: "The app's own settings: appearance, permissions, harness updates, terminals, notifications, layouts and keys, each with where it is kept.",
+    summary: "The app's own settings: appearance, permissions, terminals, notifications, layouts and keys, each with where it is kept.",
     load: () => import('@/panels/app-settings'),
   }),
   panel({
@@ -421,7 +421,7 @@ export const PANELS = [
     title: 'forge configuration',
     icon: 'sliders',
     role: 'main',
-    summary: 'Every key of forge’s configuration, where it comes from, and the command that changes it; the default profile.',
+    summary: 'Every key of forge’s configuration: what it does, where it comes from, and the command that changes it; the default profile.',
     load: () => import('@/panels/forge-config'),
   }),
   panel({

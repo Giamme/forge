@@ -252,9 +252,25 @@ describe('Terminals: the launcher and the session list', () => {
     expect(requests.filter((r) => r.method === 'POST')).toEqual([
       { method: 'POST', path: '/app/harnesses/codex/sessions', body: { dir: '/src/forge', model: 'sol', cols: 120, rows: 32 } },
     ])
-    // What to open and where is kept for next time; the model is the harness's own each time.
+    // What to open and where is kept for next time; the model is the one Settings has, or the harness's own.
     expect(m.saved.get('terminal.launch.harness')).toBe('codex')
     expect(m.saved.get('terminal.launch.dir')).toBe('/src/forge')
+    expect(m.saved.get('terminal.launch.models')).toBeUndefined()
+  })
+
+  it('starts a harness with the model Settings has for it, when the harness has that model', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />, { values: { 'terminal.launch.harness': 'codex', 'terminal.launch.models': { codex: 'luna', claude: 'gone' } } })
+    const requests = app(m)
+    m.event('terminals', list([]))
+    await launcher()
+    m.event('harnesses', report())
+    expect(select(/^Model/)).toHaveValue('luna')
+    await userEvent.selectOptions(select(/^Open/), 'claude')
+    expect(select(/^Model/)).toHaveValue('') // no model of claude has that name any more
+    await userEvent.selectOptions(select(/^Open/), 'codex')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(requests.some((r) => r.path === '/app/harnesses/codex/sessions')).toBe(true))
+    expect(requests.find((r) => r.path === '/app/harnesses/codex/sessions')?.body).toMatchObject({ model: 'luna' })
   })
 
   it('opens a plain shell in the folder chosen last time', async () => {

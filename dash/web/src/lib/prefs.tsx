@@ -109,6 +109,21 @@ export function usePref<T>(key: string, fallback: T, valid?: (value: unknown) =>
   return [value, set]
 }
 
+export interface PrefState<T> {
+  value: T
+  set(value: T): void
+  changed: boolean // it is not as the app comes
+  reset(): void // back to how the app comes
+}
+
+// usePrefState is usePref with what Settings shows of a setting: whether it was changed, and the way back.
+export function usePrefState<T>(key: string, fallback: T, valid?: (value: unknown) => value is T): PrefState<T> {
+  const store = usePrefsStore()
+  const [value, set] = usePref(key, fallback, valid)
+  const reset = useCallback(() => void store.set(key, undefined), [store, key])
+  return { value, set, changed: value !== fallback, reset }
+}
+
 // usePrefsLoaded is whether the settings have arrived.
 export function usePrefsLoaded(): boolean {
   const store = usePrefsStore()

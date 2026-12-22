@@ -44,5 +44,14 @@ export function AddressLink({ href, onOpen, className, children, ...props }: { h
   )
 }
 
+// TextLink is a link inside a sentence, so it is underlined at all times.
+export function TextLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <AddressLink href={href} className="text-ink-2 underline decoration-rule-2 underline-offset-2">
+      {children}
+    </AddressLink>
+  )
+}
+
 // ROW is a link that is a whole row of a list.
 export const ROW = 'rounded-small text-ink hover:bg-key-hover hover:no-underline'

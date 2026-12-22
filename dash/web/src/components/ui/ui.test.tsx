@@ -19,6 +19,7 @@ import { Input } from './input'
 import { Item, ItemGroup, ItemTitle } from './item'
 import { NativeSelect, NativeSelectOption } from './native-select'
 import { Stepper, StepperItem } from './stepper'
+import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table'
 import { Toaster, toast } from './toast'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
@@ -80,6 +81,27 @@ describe('ToggleGroup', () => {
     expect(all).toHaveAttribute('aria-pressed', 'true')
     expect(active).toHaveAttribute('aria-pressed', 'false')
     expect(change).toHaveBeenLastCalledWith(['all'], expect.anything())
+  })
+})
+
+describe('Switch', () => {
+  it('is on or off, by a press or by Space, and says which', async () => {
+    const change = vi.fn()
+    render(<Switch aria-label="Tell me" onCheckedChange={change} />)
+    const lever = screen.getByRole('switch', { name: 'Tell me' })
+    expect(lever).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(lever)
+    expect(lever).toHaveAttribute('aria-checked', 'true')
+    await userEvent.keyboard(' ')
+    expect(lever).toHaveAttribute('aria-checked', 'false')
+    expect(change.mock.calls.map(([on]) => on)).toEqual([true, false])
+  })
+
+  it('stays as it is while disabled', async () => {
+    const change = vi.fn()
+    render(<Switch aria-label="Tell me" disabled onCheckedChange={change} />)
+    await userEvent.click(screen.getByRole('switch', { name: 'Tell me' }))
+    expect(change).not.toHaveBeenCalled()
   })
 })
 

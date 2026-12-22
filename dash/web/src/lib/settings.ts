@@ -15,8 +15,7 @@ export const SECTIONS = [
   { id: 'appearance', title: 'Appearance', words: ['Light or dark', 'Theme', 'Interface size', 'Motion'] },
   { id: 'themes', title: 'Themes', words: ['Palette', 'Colours', 'Custom theme'] },
   { id: 'permissions', title: 'Permissions', words: ['What the app may do', 'Read-only', 'Ask first'] },
-  { id: 'harness-updates', title: 'Harness updates', words: ['Look for updates', 'Install them'] },
-  { id: 'terminals', title: 'Terminals', words: ['Shell', 'Text size', 'Scrollback', 'Screen readers'] },
+  { id: 'terminals', title: 'Terminals', words: ['Shell', 'Text size', 'Lines kept', 'Scrollback', 'Screen reader'] },
   { id: 'notifications', title: 'Notifications', words: ['Tell me when', 'System notifications'] },
   { id: 'layouts', title: 'Pages', words: ['One arrangement per project', 'Locked pages', 'Unlock'] },
   { id: 'keyboard', title: 'Keyboard', words: ['Keys', 'Shortcuts'] },
@@ -25,9 +24,9 @@ export const SECTIONS = [
 
 // SETTING_WORDS are the names of the settings in Settings' other tabs, by tab.
 export const SETTING_WORDS: Record<string, readonly string[]> = {
-  forge: ['config.toml', 'Profiles', 'Models', 'Reviewers', 'Thresholds', 'Budget'],
-  harnesses: ['Harness defaults', 'Default harness', 'Model', 'Folder'],
-  storage: ['Disk', 'Housekeeping', 'Worktrees', 'Old runs', 'Logs'],
+  forge: ['Retro', 'Brief', 'Summaries', 'Default profile', 'Verify command', 'Setup command', 'Gates', 'Registry', 'Dataset', 'Environment'],
+  harnesses: ['Harness updates', 'Look for updates', 'Install updates', 'Model of a session', 'Folder of a session'],
+  storage: ['Disk', 'Compact', 'Worktrees', 'Largest runs', 'Logs', 'Models of extensions'],
 }
 
 // settingMatch is the first name of a setting that has the filter's words, or null.

@@ -1,6 +1,6 @@
-// forge configuration (H7, board 20 right): every key `forge config show` prints with where it comes from,
-// an edit that shows the command it runs and goes through the confirm dialog, values from the
-// environment shown and never edited, and the default profile.
+// forge configuration (H7, board 20 right): every key `forge config show` prints, in words, with who set it; a
+// choice that asks at once and a text written in place, both with the command they run; values from the environment
+// shown and never edited; and the default profile.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -63,7 +63,7 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 60 }
 }
 
-async function render(values: Record<string, unknown> = { 'config.project': 'p1' }) {
+async function show(values: Record<string, unknown> = { 'config.project': 'p1' }) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(<ForgeConfigPanel />, {
     values,
@@ -78,43 +78,63 @@ async function render(values: Record<string, unknown> = { 'config.project': 'p1'
       'POST /app/commands/c1/run': { ...prepared('c1', 'config.set'), state: 'running' },
     },
   })
+  await screen.findByRole('region', { name: 'Every run' })
   return { h, bodies }
 }
 
-const grid = () => screen.getByLabelText('forge configuration', { selector: 'table' })
-const row = (id: string) => {
-  const found = within(grid())
-    .getAllByRole('row')
-    .find((r) => r.getAttribute('data-row') === id)
-  if (!found) throw new Error(`no row ${id}`)
+const group = (name: string) => within(screen.getByRole('region', { name }))
+function row(key: string) {
+  const found = document.querySelector<HTMLElement>(`[data-key="${key}"]`)
+  if (!found) throw new Error(`no row ${key}`)
   return found
 }
-const cells = (id: string) => within(row(id)).getAllByRole('gridcell').map((c) => c.textContent)
+const picked = (key: string) =>
+  within(row(key))
+    .getAllByRole('button')
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+    .map((b) => b.textContent)
 
 describe('forge configuration', () => {
-  it('lists every key with its value and where it comes from', async () => {
-    await render()
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    expect(cells('repo.verify')).toEqual(['repo.verify', 'pytest -q', '.forge'])
-    expect(cells('repo.setup')).toEqual(['repo.setup', '—', 'not set'])
-    expect(cells('summaries.model')).toEqual(['summaries.model', 'haiku:medium', 'user'])
-    expect(cells('storage.compact')).toEqual(['storage.compact', 'auto', 'default'])
-    expect(cells('decide.gate.findings')).toEqual(['decide.gate.findings', 'shadow · ollama/qwen3', 'user'])
-    expect(cells('env:FORGE_TIMEOUT')).toEqual(['FORGE_TIMEOUT', '2700', 'environment'])
-    expect(cells('registry')).toEqual(['registry', '2 rows', '/opt/forge/registry.tsv'])
+  it('lists every key in words, with its value and who set it', async () => {
+    await show()
+    expect(row('repo.verify')).toHaveTextContent(/^Verify command\s*repo\.verify/)
+    expect(row('repo.verify')).toHaveTextContent('pytest -q')
+    expect(row('repo.setup')).toHaveTextContent('Not set')
+    expect(row('summaries.model')).toHaveTextContent('haiku:medium')
+    expect(picked('summaries')).toEqual(['On'])
+    expect(picked('storage.compact')).toEqual(['Auto'])
+    expect(picked('decide.gate.findings')).toEqual(['Shadow'])
+    expect(row('decide.gate.findings')).toHaveTextContent('set by you')
+    expect(within(row('decide.gate.findings')).getByRole('button', { name: /^The model that/ })).toHaveTextContent('ollama/qwen3')
+    expect(row('decide.gate.drift')).not.toHaveTextContent('set by')
+    expect(group('From the environment').getByText('FORGE_TIMEOUT')).toBeInTheDocument()
+    expect(row('registry')).toHaveTextContent('2 rows')
+    expect(within(row('registry')).getByRole('button', { name: 'Copy the registry’s path' })).toBeInTheDocument()
   })
 
-  it("edits a repository's key with the command it runs, and reads the configuration again after", async () => {
-    const { h, bodies } = await render()
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    fireEvent.click(row('repo.verify'))
-    const edit = screen.getByRole('region', { name: 'Edit' })
-    const field = within(edit).getByRole('textbox', { name: 'Verify command' })
+  it('shows only what is set, on request', async () => {
+    const { h } = await show()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(document.querySelector('[data-key="retro"]')).toBeNull()
+    expect(row('decide.gate.findings')).toBeInTheDocument()
+    expect(row('repo.verify')).toBeInTheDocument()
+    expect(document.querySelector('[data-key="repo.setup"]')).toBeNull()
+    h.comeBack()
+    await screen.findByRole('region', { name: 'Every run' })
+    expect(document.querySelector('[data-key="retro"]')).toBeNull() // the choice is kept
+  })
+
+  it("writes a repository's key in place with the command it runs, and reads the configuration again after", async () => {
+    const { h, bodies } = await show()
+    expect(screen.queryByRole('form')).toBeNull()
+    fireEvent.click(within(row('repo.verify')).getByRole('button', { name: 'Edit Verify command' }))
+    const edit = within(screen.getByRole('form', { name: 'Edit Verify command' }))
+    const field = edit.getByRole('textbox', { name: 'Verify command' })
     expect(field).toHaveValue('pytest -q')
-    expect(within(edit).getByRole('button', { name: 'Set' })).toBeDisabled()
+    expect(edit.getByRole('button', { name: 'Set' })).toBeDisabled()
     fireEvent.change(field, { target: { value: 'pytest -q -x' } })
-    expect(within(edit).getByText(`forge config set repo.verify 'pytest -q -x' --repo ${REPO}`)).toBeInTheDocument()
-    fireEvent.click(within(edit).getByRole('button', { name: 'Set' }))
+    expect(edit.getByText(`forge config set repo.verify 'pytest -q -x' --repo ${REPO}`)).toBeInTheDocument()
+    fireEvent.click(edit.getByRole('button', { name: 'Set' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Set repo.verify?')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'config.set', key: 'repo.verify', value: 'pytest -q -x', project: 'p1' }]))
@@ -123,47 +143,71 @@ describe('forge configuration', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Set' }))
     h.event('command:c1', { ...prepared('c1', 'config.set'), state: 'done', exit: 0 })
     await waitFor(() => expect(reads()).toBeGreaterThan(before))
+    expect(screen.queryByRole('form')).toBeNull() // written: the field closes
+  })
+
+  it('takes back what was typed, and removes what the repository says', async () => {
+    const { bodies } = await show()
+    fireEvent.click(within(row('repo.verify')).getByRole('button', { name: 'Edit Verify command' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Verify command' }), { target: { value: 'make test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('textbox', { name: 'Verify command' })).toHaveValue('pytest -q')
+    expect(within(row('repo.setup')).queryByRole('button', { name: 'Unset Setup command' })).toBeNull() // nothing to unset
+    fireEvent.click(within(row('repo.verify')).getByRole('button', { name: 'Unset Verify command' }))
+    expect(await screen.findByText('Removes .forge/verify from payments-api.')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'config.unset', key: 'repo.verify', project: 'p1' }]))
   })
 
   it('keeps a value half written while another page shows', async () => {
-    const { h } = await render()
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    fireEvent.click(row('repo.verify'))
+    const { h } = await show()
+    fireEvent.click(within(row('repo.verify')).getByRole('button', { name: 'Edit Verify command' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Verify command' }), { target: { value: 'pytest -q -' } })
     h.comeBack()
     expect(await screen.findByRole('textbox', { name: 'Verify command' })).toHaveValue('pytest -q -')
   })
 
-  it("sets a gate's mode, a user key that names no repository", async () => {
-    const { bodies } = await render()
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    fireEvent.click(row('decide.gate.drift'))
-    const edit = screen.getByRole('region', { name: 'Edit' })
-    expect(within(edit).getByRole('combobox', { name: 'Which' })).toHaveValue('0')
-    fireEvent.change(within(edit).getByRole('combobox', { name: 'Mode' }), { target: { value: 'shadow' } })
-    expect(within(edit).getByText('forge config set decide.gate.drift shadow')).toBeInTheDocument()
-    expect(within(edit).queryByRole('button', { name: 'Unset' })).toBeNull()
-    fireEvent.click(within(edit).getByRole('button', { name: 'Set' }))
+  it("asks at once for a choice: a check's mode, a key of yours that names no repository", async () => {
+    const { bodies } = await show()
+    fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: 'Off' })) // what it is already
+    expect(bodies).toEqual([])
+    fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: 'Shadow' }))
+    expect(await screen.findByText('Set decide.gate.drift?')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'config.set', key: 'decide.gate.drift', value: 'shadow' }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(picked('decide.gate.drift')).toEqual(['Off'])) // it was not set
   })
 
-  it('shows what comes from the environment without an edit', async () => {
-    await render()
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    fireEvent.click(row('env:FORGE_TIMEOUT'))
-    const edit = screen.getByRole('region', { name: 'Edit' })
-    expect(within(edit).getByText('set in the environment the app started with')).toBeInTheDocument()
-    expect(within(edit).queryByRole('button')).toBeNull()
+  it('has the provider and the model of a check behind its Model key', async () => {
+    await show()
+    fireEvent.click(within(row('decide.gate.findings')).getByRole('button', { name: /^The model that/ }))
+    expect(within(row('decide.gate.findings')).getByRole('textbox', { name: 'Provider' })).toHaveValue('ollama')
+    const model = within(row('decide.gate.findings')).getByRole('textbox', { name: 'Model' })
+    fireEvent.change(model, { target: { value: 'qwen3:8b' } })
+    expect(screen.getByText('forge config set decide.gate.findings.model qwen3:8b')).toBeInTheDocument()
   })
 
-  it('makes a profile the default, and lists no repository key without a repository', async () => {
-    const { bodies } = await render({})
-    await screen.findByLabelText('forge configuration', { selector: 'table' })
-    expect(within(grid()).getAllByRole('row').some((r) => r.getAttribute('data-row')?.startsWith('repo.'))).toBe(false)
-    const profiles = screen.getByRole('region', { name: /Profiles/ })
-    expect(within(profiles).getByText('Profiles · none is the default')).toBeInTheDocument()
-    fireEvent.click(within(profiles).getByRole('button', { name: 'Make default: balanced' }))
+  it('shows what comes from the environment without a key to change it', async () => {
+    await show()
+    expect(row('FORGE_TIMEOUT')).toHaveTextContent('2700')
+    expect(within(row('FORGE_TIMEOUT')).queryByRole('button')).toBeNull()
+  })
+
+  it('makes a profile the default', async () => {
+    const { bodies } = await show()
+    const profile = group('Every run').getByRole('combobox', { name: 'Profile' })
+    expect(within(profile).getAllByRole('option').map((o) => o.textContent)).toEqual(['None: each run asks', 'balanced (built in)', 'lite (built in)'])
+    fireEvent.change(profile, { target: { value: 'balanced' } })
     expect(await screen.findByText('Use balanced by default?')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', name: 'balanced' }]))
+  })
+
+  it('asks for a repository before it shows the keys of one', async () => {
+    const { h } = await show({})
+    expect(document.querySelector('[data-key^="repo."]')).toBeNull()
+    const own = group('A repository’s own')
+    expect(own.getByText(/^Pick one to read and change/)).toBeInTheDocument()
+    fireEvent.change(own.getByRole('combobox', { name: 'Repository' }), { target: { value: 'p1' } })
+    await waitFor(() => expect(row('repo.verify')).toBeInTheDocument())
+    expect(h.saved.get('config.project')).toBe('p1')
   })
 })

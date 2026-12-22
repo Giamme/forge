@@ -9,16 +9,12 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { useRuns } from '@/lib/live'
-import { usePref } from '@/lib/prefs'
+import { SHELL, useLaunchDir, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
 import type { TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { projectFolders, SHELL, type Launch } from './terminal-parts'
-
-function isText(value: unknown): value is string {
-  return typeof value === 'string'
-}
+import { projectFolders } from './terminal-parts'
 
 function base(path: string): string {
   return path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
@@ -26,19 +22,22 @@ function base(path: string): string {
 
 // Launcher is the form behind the chevron beside "+": what to open (a harness or a plain shell), in
 // which folder, with which model. "+" itself opens a plain shell at once. For one harness (only) it asks
-// the folder and the model.
+// the folder and the model. The harness and the folder are the ones picked last, the model the one Settings
+// has for the harness.
 export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?: string; onOpen: (launch: Launch) => void }) {
   const report = useHarnesses()
   const runs = useRuns()
   const installed = useMemo(() => (report?.harnesses ?? []).filter((f) => f.state !== 'missing'), [report])
   const folders = useMemo(() => projectFolders(runs.value?.runs), [runs.value])
-  const [chosen, setChosen] = usePref('terminal.launch.harness', SHELL, isText)
-  const [dirChosen, setDir] = usePref('terminal.launch.dir', '', isText)
-  const [models, setModels] = useState<Record<string, string>>({})
+  const [chosen, setChosen] = useLaunchHarness()
+  const [dirChosen, setDir] = useLaunchDir()
+  const [usual] = useLaunchModels()
+  const [models, setModels] = useState<Record<string, string>>({}) // as picked here, for this session
   const harness = only ?? (chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL)
   const dir = dirChosen === '' || folders.includes(dirChosen) ? dirChosen : ''
   const rows = installed.find((f) => f.id === harness)?.models ?? []
-  const model = rows.some((row) => row.alias === models[harness]) ? models[harness] : ''
+  const wanted = models[harness] ?? usual[harness]
+  const model = rows.some((row) => row.alias === wanted) ? wanted : ''
 
   const submit = (event: FormEvent) => {
     event.preventDefault()

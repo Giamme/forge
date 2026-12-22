@@ -1,5 +1,4 @@
-// In use, History and Update settings (G4): what uses each harness and where it opens, what the app did
-// to the harnesses, and the two settings.
+// In use and History (G4): what uses each harness and where it opens, and what the app did to the harnesses.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryRecord } from '@/lib/harnesses'
@@ -10,7 +9,6 @@ import { renderPanel } from '@/test/panel'
 import type { PanelDef } from '@/workbench/panels'
 import HarnessHistoryPanel from './harness-history'
 import { whatText } from './harness-logic'
-import HarnessSettingsPanel from './harness-settings'
 import HarnessUsePanel from './harness-use'
 
 afterEach(() => {
@@ -92,19 +90,5 @@ describe('History', () => {
   it('says so when nothing was done yet', async () => {
     await renderPanel(<HarnessHistoryPanel def={DEF} />, { routes: { '/app/harnesses/history': { records: [] } } })
     expect(await screen.findByText('Nothing done yet')).toBeInTheDocument()
-  })
-})
-
-describe('Update settings', () => {
-  it('saves the checks and the updates settings', async () => {
-    const m = await renderPanel(<HarnessSettingsPanel def={DEF} />)
-    m.event('harnesses', report())
-    expect(screen.getByRole('button', { name: 'Once a day' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'When I say so' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Only on Check now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'When no session uses it' }))
-    expect(m.saved.get('harnesses.checks')).toBe('off')
-    expect(m.saved.get('harnesses.updates')).toBe('idle')
-    expect(screen.getByText(/Installs a newer version once nothing uses the harness/)).toBeInTheDocument()
   })
 })

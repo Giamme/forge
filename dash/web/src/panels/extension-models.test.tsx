@@ -11,7 +11,7 @@ import { toast } from '@/components/ui/toast'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from '@/workbench/context'
 import { StatusBar } from '@/workbench/StatusBar'
-import { ExtensionModels, UnusedModels } from './extension-models'
+import { ExtensionModels, KeptModels, UnusedModels } from './extension-models'
 
 let mounted: Mounted | undefined
 afterEach(() => {
@@ -65,7 +65,8 @@ function show(ui: React.ReactElement, routes: Record<string, unknown> = {}) {
   )
   const ws = FakeWebSocket.last()
   act(() => ws.open())
-  return { fetch, told: (data: ModelList) => act(() => ws.deliver({ type: 'event', topic: 'extension-models', data })) }
+  // The app tells of the models alone, as its server does: what nobody uses is only in the answer that is read.
+  return { fetch, told: ({ models }: ModelList) => act(() => ws.deliver({ type: 'event', topic: 'extension-models', data: { models } })) }
 }
 
 describe('an extension’s models', () => {
@@ -94,6 +95,32 @@ describe('an extension’s models', () => {
     expect(await screen.findByText(/790 MB of model files that no extension uses any more \(3 files\)/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Delete them' }))
     expect(JSON.parse(String(h.fetch.mock.lastCall?.[1]?.body))).toEqual({ do: 'clean' })
+  })
+})
+
+describe('the models in Storage', () => {
+  const posts = (h: ReturnType<typeof show>) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/extensions/models' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+
+  it('are the ones that take space, each with its extension, its size and Delete', async () => {
+    const here: ModelState = { ...MODEL, state: 'ready', have: MODEL.size }
+    const answer: ModelList = { models: [here, { ...MODEL, id: 'other', title: 'Not here' }], unused: { files: 3, bytes: 790_000_000 }, read_only: false }
+    const h = show(<KeptModels />, { '/app/extensions': { extensions: [E], extensions_folder: '', read_only: false }, '/app/extensions/models': answer })
+    const kept = within(await screen.findByRole('region', { name: 'Models of extensions' }))
+    expect(kept.getByText('Unlimited-SVG')).toBeInTheDocument()
+    expect(kept.getByText('2.6 GB')).toBeInTheDocument()
+    expect(kept.queryByText('Not here')).toBeNull()
+    expect(kept.getByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
+    // the app tells of the models alone: the files nobody uses stay as they were read
+    h.told(answer)
+    expect(kept.getByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
+    await userEvent.click(kept.getByRole('button', { name: 'Delete Unlimited-SVG' }))
+    expect(posts(h)).toEqual([{ key: 'built-in:svg', model: 'unlimited', do: 'remove' }])
+  })
+
+  it('take no room on the page when there are none', async () => {
+    const h = show(<KeptModels />)
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/extensions/models')).toBe(true))
+    expect(screen.queryByRole('region', { name: 'Models of extensions' })).toBeNull()
   })
 })
 

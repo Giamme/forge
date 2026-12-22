@@ -2,6 +2,8 @@
 // says why there is nothing to show, a model as its plate, a bank of counted choices, a panel's foot.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -79,15 +81,14 @@ export function Setting({ label, htmlFor, children }: { label: string; htmlFor: 
   )
 }
 
-// Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
-// command itself is its accessible name and its tip.
-export function Copy({ command, children = 'Copy command', title }: { command: string; children?: ReactNode; title?: string }) {
+// useCopied copies a text, and says for a moment that it did.
+function useCopied() {
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = async () => {
+  const copy = async (text: string) => {
     try {
-      await copyText(command)
+      await copyText(text)
     } catch {
       return // no clipboard here (not a secure context, or refused)
     }
@@ -95,9 +96,28 @@ export function Copy({ command, children = 'Copy command', title }: { command: s
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setCopied(false), 1600)
   }
+  return { copied, copy }
+}
+
+// Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
+// command itself is its accessible name and its tip.
+export function Copy({ command, children = 'Copy command', title }: { command: string; children?: ReactNode; title?: string }) {
+  const { copied, copy } = useCopied()
   return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label={`Copy: ${command}`} title={title ? `${title}: ${command}` : command}>
+    <Button variant="ghost" size="sm" onClick={() => void copy(command)} aria-label={`Copy: ${command}`} title={title ? `${title}: ${command}` : command}>
       {copied ? 'Copied' : children}
     </Button>
+  )
+}
+
+// CopyKey is Copy as an icon alone, beside the text it copies: a path. what names it: "the path of forge".
+export function CopyKey({ text, what }: { text: string; what: string }) {
+  const { copied, copy } = useCopied()
+  return (
+    <Tip label={copied ? 'Copied' : `Copy ${what}`}>
+      <Button variant="ghost" size="icon-sm" className="align-middle" onClick={() => void copy(text)} aria-label={`Copy ${what}`}>
+        <Icon name={copied ? 'check' : 'copy'} size={13} />
+      </Button>
+    </Tip>
   )
 }

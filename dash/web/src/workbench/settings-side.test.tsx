@@ -39,7 +39,6 @@ describe('the Settings sidebar', () => {
       'Appearance',
       'Themes',
       'Permissions',
-      'Harness updates',
       'Terminals',
       'Notifications',
       'Pages',

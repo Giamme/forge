@@ -209,14 +209,3 @@ export function useStorage(version: unknown) {
   }
   return { live, measure }
 }
-
-// Each kind's colour: the chart tokens in storageview.js PARTS order, so a kind keeps its colour whatever
-// else is on screen. The kinds are always named in text beside them.
-export const PART_CLASS: Record<string, string> = {
-  snapshots: 'bg-chart-1',
-  logs: 'bg-chart-2',
-  other: 'bg-chart-3',
-  strays: 'bg-chart-4',
-  worktrees: 'bg-chart-5',
-  home: 'bg-chart-6',
-}

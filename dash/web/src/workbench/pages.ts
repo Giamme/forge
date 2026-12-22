@@ -255,11 +255,14 @@ export const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 // A bare area root that is no page of its own, and the page it stands for.
 const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
 
+// Addresses that moved, and where to: the harnesses' updates stood among the app's own settings.
+const MOVED: Record<string, string[]> = { 'settings/harness-updates': ['settings', 'harnesses'] }
+
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run, #/new a new goal).
+// #/library/models, #/runs is Every run, #/new a new goal), and an address that moved is its new one.
 export function canonical(a: Address): Address {
-  const root = a.path.length === 1 ? ROOTS[a.path[0]] : undefined
-  return root ? address(root, a.query) : a
+  const path = a.path.length === 1 ? ROOTS[a.path[0]] : MOVED[a.path.join('/')]
+  return path ? address(path, a.query) : a
 }
 
 // resolve finds the page an address shows, or null when none of the app's patterns match it.

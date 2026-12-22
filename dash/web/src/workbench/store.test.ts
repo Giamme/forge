@@ -133,6 +133,13 @@ describe('addresses (Z1)', () => {
     await vi.waitFor(() => expect(m.store.page()?.id).toBe('settings'))
   })
 
+  it('shows an address that moved under its new one', () => {
+    const m = mount()
+    m.store.go('#/settings/harness-updates') // it stood among the app's own settings
+    expect(hash()).toBe('#/settings/harnesses')
+    expect(m.api.activePanel?.id).toBe('harness-settings')
+  })
+
   it('goes to an area where the user last was in it, and to its root from inside it', () => {
     const m = mount()
     m.store.go('#/library/agents')

@@ -1,5 +1,6 @@
 // The keyboard map (#309): every command of the app with its keys, from the one table in keys.ts. The
 // `?` key shows it over the desk; Settings shows the same map.
+import { Fragment } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
@@ -25,7 +26,8 @@ export function KeysSheet() {
 
 interface Row {
   what: string
-  keys: string
+  // keys are the chords that do it, the one tooltips show first.
+  keys: string[]
 }
 
 // rowsOf is a group of the keyboard map as rows: the areas by name, and Back and Forward (the
@@ -50,30 +52,34 @@ function rowsOf(kinds: Command['kind'][]): Row[] {
     }
   }
   const { back, forward } = historyKeys()
-  if (kinds.includes('area')) rows.push({ what: 'Back', keys: back }, { what: 'Forward', keys: forward })
+  if (kinds.includes('area')) rows.push({ what: 'Back', keys: [back] }, { what: 'Forward', keys: [forward] })
   return rows
 }
 
-// chordsOf is every chord of a command, the one tooltips show first: "Ctrl 1 or Alt Shift 1".
-function chordsOf(command: Command): string {
-  return KEYMAP.filter(([, c]) => sameCommand(c, command))
-    .map(([chord]) => describe(chord))
-    .join(' or ')
+function chordsOf(command: Command): string[] {
+  return KEYMAP.filter(([, c]) => sameCommand(c, command)).map(([chord]) => describe(chord))
 }
 
+// The groups are of very different lengths, so they fill columns of text rather than the cells of a grid: a short
+// group leaves no hole beside a long one.
 export function KeyboardMap() {
-  const groups = [...KEY_GROUPS.map((g) => ({ title: g.title, rows: rowsOf(g.kinds) })), { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys, what })) }]
+  const groups = [...KEY_GROUPS.map((g) => ({ title: g.title, rows: rowsOf(g.kinds) })), { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys: [keys], what })) }]
   return (
-    <div className="grid gap-x-6 gap-y-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+    <div className="-mb-4 columns-[300px] gap-x-6">
       {groups.map((group) => (
-        <section key={group.title} aria-label={group.title} className="flex flex-col">
+        <section key={group.title} aria-label={group.title} className="flex break-inside-avoid flex-col pb-4">
           <h3 className="m-0 pb-1 label-small text-muted-foreground">{group.title}</h3>
           <dl className="m-0 flex flex-col">
             {group.rows.map((row) => (
               <div key={row.what} className="flex min-h-7 items-center gap-3 border-b border-rule py-1 last:border-b-0">
                 <dt className="min-w-0 flex-1 text-[13px] text-ink">{row.what}</dt>
-                <dd className="m-0 flex-none">
-                  <Kbd>{row.keys}</Kbd>
+                <dd className="m-0 flex-none text-[11.5px] text-muted-foreground">
+                  {row.keys.map((keys, i) => (
+                    <Fragment key={keys}>
+                      {i > 0 && ' or '}
+                      <Kbd>{keys}</Kbd>
+                    </Fragment>
+                  ))}
                 </dd>
               </div>
             ))}

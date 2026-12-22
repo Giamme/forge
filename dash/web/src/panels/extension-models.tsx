@@ -1,16 +1,18 @@
 // The models an extension brings (Contract 11), on its page under Manage: what each is and asks of the
 // computer, how much of it is here, and getting, pausing and deleting it. Nothing is fetched before the user
 // presses Get, here or in the dialog the extension's own page asks for. UnusedModels offers the files no
-// extension names any more.
+// extension names any more, and KeptModels is what all of them take, for Storage.
 import { useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { changeModel, sizeText, timeLeft, useModels, type ModelPhase, type ModelState } from '@/lib/extension-models'
-import type { Extension } from '@/lib/extensions'
+import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
 import { Failure, Section } from './extension-parts'
+import { AddressLink } from './home-parts'
+import { SettingsGroup } from './setting-parts'
 import { message } from './use-extension'
 
 const PHASES: Record<ModelPhase, { lamp: LampState; word: string }> = {
@@ -111,6 +113,52 @@ function Model({ model: m, off, change }: { model: ModelState; off?: string; cha
         )}
       </p>
     </li>
+  )
+}
+
+// KeptModels is every model file the app keeps, by the extension that brought it, with what each takes and the key
+// that deletes it: it can be fetched again.
+export function KeptModels() {
+  const list = useModels()
+  const extensions = useExtensions()?.extensions ?? []
+  const [failure, setFailure] = useState('')
+  const kept = (list?.models ?? []).filter((m) => m.have > 0).sort((a, b) => b.have - a.have)
+  if (!list || (!kept.length && !list.unused.files)) return null
+  const remove = async (m: ModelState) => {
+    setFailure('')
+    try {
+      await changeModel({ key: m.extension, model: m.id, do: 'remove' })
+    } catch (error) {
+      setFailure(message(error))
+    }
+  }
+  return (
+    <SettingsGroup id="disk-models" title="Models of extensions" about="Small models that run in an extension’s own pages. The app fetched them; one that is deleted can be fetched again.">
+      {kept.map((m) => {
+        const from = extensions.find((e) => e.key === m.extension)
+        return (
+          <div key={`${m.extension} ${m.id}`} className="flex min-h-10 items-center gap-3 border-b border-rule px-4 py-1.5 last:border-b-0">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[13px] text-ink-strong">{m.title}</span>
+              <span className="truncate text-[12px] text-muted-foreground">
+                {from ? <AddressLink href={manageAddress(from, extensions)}>{from.name}</AddressLink> : m.extension}
+                {m.state !== 'ready' && ` · ${PHASES[m.state].word}`}
+              </span>
+            </span>
+            <span className="flex-none text-right mono-value text-ink-strong">{sizeText(m.have)}</span>
+            <Button size="sm" variant="ghost" disabled={list.read_only} title={list.read_only ? 'The app is read-only.' : undefined} aria-label={`Delete ${m.title}`} onClick={() => void remove(m)}>
+              Delete
+            </Button>
+          </div>
+        )
+      })}
+      {list.unused.files > 0 && (
+        <div className="px-4 py-2.5">
+          <UnusedModels readOnly={list.read_only} />
+        </div>
+      )}
+      <Failure>{failure}</Failure>
+    </SettingsGroup>
   )
 }
 

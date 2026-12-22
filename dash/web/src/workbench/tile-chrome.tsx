@@ -10,11 +10,11 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
+import { SHELL, type Launch } from '@/lib/launch'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { sessionOf, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from './context'
 import { Launcher } from '@/panels/terminal-launcher'
-import { SHELL, type Launch } from '@/panels/terminal-parts'
 import { askToEnd, metaOf, terminalOf, type TerminalLaunch } from './tiles'
 
 // launchFrom is what the launcher's choice starts: a harness with its model, or a shell, in a folder.
