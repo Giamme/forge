@@ -5,6 +5,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Extension, ExtensionList } from '@/lib/extensions'
+import ExtensionOverviewPanel from '@/panels/extension-overview'
 import ExtensionsPanel from '@/panels/extensions'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
@@ -73,6 +74,7 @@ describe('the Extensions sidebar', () => {
       <Providers socket={fakeSocket()} prefs={m.prefs}>
         <WorkbenchProvider store={m.store}>
           <PageHeader />
+          <ExtensionOverviewPanel />
           <ExtensionsPanel />
         </WorkbenchProvider>
       </Providers>,
@@ -92,7 +94,7 @@ describe('the Extensions sidebar', () => {
     // The list under Manage opens the same pages.
     act(() => m.store.go('#/extensions/manage'))
     const list = screen.getByRole('navigation', { name: 'Extensions' })
-    await userEvent.click(within(list).getByRole('button', { name: /^Our GitHub/ }))
+    await userEvent.click(within(list).getByRole('link', { name: 'Our GitHub' }))
     expect(m.store.address().path).toEqual(['extensions', 'manage', mine.key])
   })
 

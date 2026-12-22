@@ -303,6 +303,9 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
     case 'terminals':
       parts.push(data.terminalViews.find((x) => x.id === p.view)?.name ?? 'Terminals')
       break
+    case 'extensions/extension':
+      parts.push(data.extensions.find((x) => x.manage === `#/extensions/manage/${encodeURIComponent(p.extension)}`)?.name ?? p.extension)
+      break
     case 'extensions/panel': {
       const e = data.extensions.find((x) => x.id === p.extension)
       const title = e?.panels.find((x) => x.panel === p.panel)?.title ?? p.panel

@@ -53,6 +53,33 @@
     color: var(--fd-route-ink);
   }
 
+  /* What folds away has the app's own chevron before its words, pointing down while it is open: the
+     browser's triangle is a shape of its own on each system. */
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 0 2px;
+    vertical-align: 1px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    transition: transform 100ms;
+  }
+  details[open] > summary::before {
+    transform: translateY(-1px) rotate(45deg);
+  }
+
   /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
   [data-glass] {
     --fd-lamp-green: var(--fd-glass-green);

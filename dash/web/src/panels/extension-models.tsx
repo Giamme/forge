@@ -2,7 +2,7 @@
 // computer, how much of it is here, and getting, pausing and deleting it. Nothing is fetched before the user
 // presses Get, here or in the dialog the extension's own page asks for. UnusedModels offers the files no
 // extension names any more.
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,8 @@ import { Progress } from '@/components/ui/progress'
 import { changeModel, sizeText, timeLeft, useModels, type ModelPhase, type ModelState } from '@/lib/extension-models'
 import type { Extension } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
+import { Failure, Section } from './extension-parts'
+import { message } from './use-extension'
 
 const PHASES: Record<ModelPhase, { lamp: LampState; word: string }> = {
   missing: { lamp: 'off', word: 'not here yet' },
@@ -20,10 +22,7 @@ const PHASES: Record<ModelPhase, { lamp: LampState; word: string }> = {
   failed: { lamp: 'red', word: 'not fetched' },
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function ExtensionModels({ extension: e, off }: { extension: Extension; off?: string }) {
-  const id = useId()
   const list = useModels()
   const [failure, setFailure] = useState('')
   const mine = (list?.models ?? []).filter((m) => m.extension === e.key)
@@ -37,22 +36,18 @@ export function ExtensionModels({ extension: e, off }: { extension: Extension; o
     }
   }
   return (
-    <section aria-labelledby={id} data-slot="extension-models" className="flex flex-col gap-2">
-      <h3 id={id} className="m-0 text-body font-semibold text-ink-strong">
-        Models
-      </h3>
-      <p className="m-0 text-body text-muted-foreground">They run on this computer, in the extension’s own pages. The app fetches them once, checks every file, and keeps them outside the extension.</p>
+    <Section
+      title="Models"
+      slot="extension-models"
+      about="They run on this computer, in the extension’s own pages. The app fetches them once, checks every file, and keeps them outside the extension."
+    >
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {mine.map((m) => (
           <Model key={m.id} model={m} off={off} change={(what) => void change(m.id, what)} />
         ))}
       </ul>
-      {failure && (
-        <p role="alert" className="m-0 text-body text-alert-ink">
-          {failure}
-        </p>
-      )}
-    </section>
+      <Failure>{failure}</Failure>
+    </Section>
   )
 }
 
@@ -133,18 +128,14 @@ export function UnusedModels({ readOnly }: { readOnly: boolean }) {
     }
   }
   return (
-    <section aria-label="Model files nobody uses" data-slot="unused-models" className="flex flex-wrap items-center gap-3 border-t border-rule px-3 py-2.5 text-body text-ink-2">
+    <section aria-label="Model files nobody uses" data-slot="unused-models" className="flex flex-wrap items-center gap-3 text-body text-ink-2">
       <span>
         {sizeText(unused.bytes)} of model files that no extension uses any more ({unused.files} {unused.files === 1 ? 'file' : 'files'}).
       </span>
       <Button size="sm" variant="outline" disabled={readOnly} title={readOnly ? 'The app is read-only.' : undefined} onClick={() => void clean()}>
         Delete them
       </Button>
-      {failure && (
-        <span role="alert" className="text-alert-ink">
-          {failure}
-        </span>
-      )}
+      <Failure>{failure}</Failure>
     </section>
   )
 }

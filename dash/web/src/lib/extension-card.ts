@@ -3,6 +3,7 @@
 // since it was allowed, the lines say what is new and what it no longer asks for.
 import { ROLE_OF_HOME } from '@/workbench/panels'
 import SLOTS from '@/workbench/slots.json'
+import { whenWords } from './extension-events'
 import { sizeText } from './extension-models'
 import type { Asks, ManifestAction, ManifestPanel } from './extensions'
 
@@ -30,8 +31,10 @@ export interface CardLine {
   key: string // the same thing asked again has the same key, so a difference can be told
   kind: CardKind
   text: string
+  title?: string // an action's or a tool's own name: enough where a heading says how all below it run
   code?: string // a command line or a path, shown as code
   tone?: 'reads' | 'changes' | 'destructive' // an action's
+  tool?: 'own' | 'asks' | 'reads' // a tool's: it changes the extension's own documents, asks first, or reads
   change?: 'new' | 'gone'
 }
 
@@ -121,17 +124,14 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     const tone = action.destructive ? 'destructive' : action.changes ? 'changes' : 'reads'
     const where = action.cwd === 'none' ? 'in an empty folder' : 'in the picked project'
     const how = tone === 'reads' ? 'runs at once' : 'asks you first, with this line'
-    lines.push({ key: `action:${name}:${code}:${tone}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, code, tone })
+    lines.push({ key: `action:${name}:${code}:${tone}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, title: action.title, code, tone })
   }
   for (const [name, secret] of Object.entries(asks?.secrets ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const hosts = secret.hosts.join(', ')
     lines.push({ key: `secret:${name}:${secret.header}:${hosts}`, kind: 'secret', text: `Keep a secret, ${secret.title}, that you type in; it goes only in the ${secret.header} header to ${hosts}` })
   }
   for (const [i, t] of (asks?.on ?? []).entries()) {
-    const when = Object.entries(t.when ?? {})
-      .map(([k, v]) => `${k} is ${v}`)
-      .join(' and ')
-    lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `When ${t.event}${when ? ` and ${when}` : ''}: ${t.title}`, code: t.act })
+    lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `${whenWords(t.event, t.when)}: ${t.title}`, code: t.act })
   }
   // Tools (X26): an AI in a harness session may call these actions; a change still asks you first. A
   // live one (handler page) changes nothing but the extension's own documents, and asks nothing.
@@ -146,7 +146,7 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
         : action?.changes
           ? 'it asks you first, as the extension does'
           : 'it runs at once'
-    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, code: name })
+    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, title, code: name, tool: tool.handler === 'page' ? (tool.changes ? 'own' : 'reads') : action?.changes ? 'asks' : 'reads' })
   }
   // What makes it an app of its own (round 2): its page, its agents and chats, its pieces, its models.
   if (asks?.app) lines.push({ key: `app:${asks.app.title ?? ''}:${asks.app.icon}`, kind: 'app', text: `Have an icon of its own on the bar${asks.app.title ? `, ${asks.app.title},` : ''} and a page that fills the window` })

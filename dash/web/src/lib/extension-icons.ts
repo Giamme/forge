@@ -1,6 +1,7 @@
 // The icon an extension names, in its manifest or from a frame: one of the app's, else one of the kit's,
 // else a drawing of its own (a file name that ends in .svg), else the extensions' mark.
 import { ICON_NAMES, type IconName, type OwnIcon } from '@/components/icon-paths'
+import type { Extension } from './extensions'
 import { KIT_ICONS } from './kit-icons'
 
 const OWN = new Set<string>(ICON_NAMES)
@@ -20,3 +21,7 @@ export function iconOf(name: string | undefined, frame?: string): IconName | und
   if (isOwnIcon(name)) return name
   return Object.hasOwn(KIT_ICONS, name) ? `kit:${name}` : undefined
 }
+
+// extensionIcon is the icon of an extension as a whole: its app's, else its first panel's that has one.
+export const extensionIcon = (e: Extension): IconName =>
+  iconOf(e.manifest?.app?.icon, e.frame) ?? iconOf(e.manifest?.panels?.find((p) => p.icon)?.icon, e.frame) ?? 'blocks'

@@ -1,0 +1,321 @@
+// An extension's page under Manage (X7, Z17): what it is and its state, with the key to turn it on or off;
+// while it waits for you, its consent card; where each of its pieces shows; and its models, settings,
+// secrets and triggers. Nothing it asks for runs before you accept its card here: the card names every
+// permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
+import { useId, useState } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
+import {
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { api } from '@/lib/api'
+import { cardDiff, cardLines } from '@/lib/extension-card'
+import { useExtensionProblems } from '@/lib/extension-problems'
+import { refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
+import { showTerminal, type TerminalInfo } from '@/lib/terminals'
+import { useCommands } from '@/workbench/context'
+import { useApps } from '@/workbench/registry'
+import { AskGroups, ChangedLines } from './extension-asks'
+import { ExtensionModels } from './extension-models'
+import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
+import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
+import { WhereItShows } from './extension-places'
+import { ProblemKeys, ProblemList } from './extension-problem-list'
+import { STATES, trustOf, waitsForOk } from './extension-words'
+import { AddressLink } from './home-parts'
+import { change, message, useExtensionHere, type ExtensionHere } from './use-extension'
+
+// How many problems its page lists before "All of them".
+const PROBLEMS_SHOWN = 3
+
+export default function ExtensionPanel() {
+  const here = useExtensionHere()
+  if (!here.extension) return <NoExtension here={here} what="page" />
+  return <Overview key={here.extension.key} here={here} extension={here.extension} />
+}
+
+function Overview({ here, extension: e }: { here: ExtensionHere; extension: Extension }) {
+  const store = useCommands()
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const problems = useExtensionProblems(e)
+  const { off, scope, building } = here
+  const run = async (path: string, body: unknown): Promise<boolean> => {
+    setBusy(true)
+    setFailure('')
+    try {
+      await change(path, body)
+      return true
+    } catch (error) {
+      setFailure(message(error))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  // Removed, it has no page: the list of the others takes its place.
+  const remove = async () => {
+    if ((await run('/app/extensions/remove', { key: e.key })) && here.slug) store.go('#/extensions/manage', { replace: true })
+  }
+  const allowed = e.state === 'on' || e.state === 'off'
+  const has = (values: object | undefined) => Object.keys(values ?? {}).length > 0
+  return (
+    <div data-slot="extension-page" data-scroll-key={`extension:${e.key}`} className="@container h-full overflow-auto">
+      <div className="flex max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
+        <Head extension={e} building={building} busy={busy} off={off} run={(path) => void run(path, { key: e.key, project: scope })} failure={failure} />
+        {waitsForOk(e) && <Card extension={e} busy={busy} off={off} onAllow={() => void run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })} />}
+        {problems.count > 0 && (
+          <Section title="Problems" count={problems.count} keys={<ProblemKeys extension={e} problems={problems} building={building} readOnly={here.readOnly} />}>
+            <ProblemList problems={problems} limit={PROBLEMS_SHOWN} />
+            {problems.count > PROBLEMS_SHOWN && (
+              <p className="m-0 text-body">
+                <AddressLink href={`${here.address}/problems`} className="text-ink underline">
+                  All {problems.count}
+                </AddressLink>
+              </p>
+            )}
+          </Section>
+        )}
+        <WhereItShows extension={e} />
+        {allowed && <ExtensionModels extension={e} off={off} />}
+        {/* Keyed by the values in effect: saved here or elsewhere, the form shows them. */}
+        {allowed && has(e.manifest?.settings) && <ExtensionSettings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />}
+        {allowed && has(e.manifest?.secrets) && <ExtensionSecrets extension={e} scope={scope} off={off} />}
+        {allowed && (e.triggers ?? []).length > 0 && <ExtensionTriggers extension={e} project={here.project} off={off} />}
+        {(e.source === 'user' || e.draft) && <Remove extension={e} busy={busy} off={off} onRemove={() => void remove()} />}
+      </div>
+    </div>
+  )
+}
+
+function Head({ extension: e, building, busy, off, run, failure }: { extension: Extension; building?: TerminalInfo; busy: boolean; off?: string; run: (path: string) => void; failure: string }) {
+  const commands = useCommands()
+  const app = useApps().find((a) => a.key === e.key)
+  return (
+    <header className="flex flex-wrap items-start gap-x-3.5 gap-y-3">
+      <ExtensionPlate extension={e} large />
+      <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="m-0 text-panel text-ink-strong">{e.name}</h2>
+          {e.version && <Badge>{e.version}</Badge>}
+          <Badge variant="label">{trustOf(e)}</Badge>
+        </div>
+        {e.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{e.about}</p>}
+        <p className="m-0 flex items-center gap-2 text-body text-ink">
+          <Lamp state={STATES[e.state].lamp} decorative />
+          {stateLine(e, !!app)}
+        </p>
+        {building && (
+          <p className="m-0 flex flex-wrap items-center gap-2 text-body text-ink-2">
+            <Lamp state="amber" decorative />
+            <span>
+              Being built in <span className="mono-meta text-ink">{building.title}</span>. Its panels reload on each save.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                commands.openPanelBeside('terminals')
+                showTerminal(building.id)
+              }}
+            >
+              Show the terminal
+            </Button>
+          </p>
+        )}
+        {e.origin && <Origin extension={e} off={off} />}
+        {e.dir && <p className="m-0 mono-meta wrap-anywhere text-muted-foreground">{e.dir}</p>}
+        <Failure>{failure}</Failure>
+      </div>
+      {(e.state === 'on' || e.state === 'off') && (
+        <div className="flex flex-none items-center gap-2">
+          {app && (
+            <Button onClick={() => commands.goApp(app.extension)}>
+              <Icon name={app.icon} size={14} />
+              Open {app.title}
+            </Button>
+          )}
+          <Button variant="outline" disabled={busy || !!off} title={off} onClick={() => run(e.state === 'on' ? '/app/extensions/disable' : '/app/extensions/enable')}>
+            {e.state === 'on' ? 'Turn off' : 'Turn on'}
+          </Button>
+        </div>
+      )}
+    </header>
+  )
+}
+
+function stateLine(e: Extension, app: boolean): string {
+  switch (e.state) {
+    case 'on':
+      return app ? 'It is on, as an app of its own.' : 'It is on: its panels are in the palette and the Extensions sidebar.'
+    case 'off':
+      return 'It is off: nothing of it runs.'
+    case 'consent':
+      return 'It waits for your OK: nothing of it runs yet.'
+    case 'changed':
+      return 'It asks for something new, and stays off until you allow it.'
+    case 'problems':
+      return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
+  }
+}
+
+// Card is what it asks for and the key that allows it. The key stays in sight while a long card scrolls.
+function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy: boolean; off?: string; onAllow: () => void }) {
+  const id = useId()
+  const changed = e.state === 'changed'
+  const panels = e.manifest?.panels
+  const diff = changed ? cardDiff(e.allowed, e.asks, e.programs, e.unsure, panels) : []
+  const moved = diff.filter((line) => line.change)
+  const same = diff.filter((line) => !line.change)
+  return (
+    <section aria-labelledby={id} data-slot="consent-card" className="rounded-panel border border-rule-2 bg-module-2">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-panel border-b border-rule bg-module-2 px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
+          <h3 id={id} className="m-0 text-item text-ink-strong">
+            {changed ? `${e.name} now asks for something else` : `${e.name} asks to`}
+          </h3>
+          <p className="m-0 text-body text-muted-foreground">{changed ? 'It stays off until you allow the change.' : 'You can turn it off or remove it at any time.'}</p>
+        </div>
+        <Button disabled={busy || !!off} title={off} onClick={onAllow}>
+          {changed ? 'Allow the change' : 'Allow and turn on'}
+        </Button>
+      </div>
+      <div className="flex flex-col gap-4 px-3.5 py-3">
+        {changed ? (
+          <>
+            <ChangedLines lines={moved} />
+            {same.length > 0 && (
+              <details>
+                <summary className="text-body text-ink-2 hover:text-ink-strong">
+                  What stays as you allowed it <span className="mono-meta text-muted-foreground">{same.length}</span>
+                </summary>
+                <div className="pt-3">
+                  <AskGroups lines={same} open empty="" />
+                </div>
+              </details>
+            )}
+          </>
+        ) : (
+          <AskGroups lines={cardLines(e.asks, e.programs, e.unsure, panels)} open empty="It asks for nothing: it shows its panels and nothing else." />
+        )}
+      </div>
+    </section>
+  )
+}
+
+const short = (commit: string) => commit.slice(0, 7)
+const pinned = (ref: string | undefined) => !!ref && /^[0-9a-f]{40}$/.test(ref)
+
+// Origin names the repository and commit an extension came from, and looks for a newer commit of its
+// ref. Putting one in is the user's click; one that asks for more is off until its card is accepted.
+function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
+  const origin = e.origin!
+  const [found, setFound] = useState<ExtensionUpdate | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState('')
+  const post = async (check: boolean) => {
+    setBusy(true)
+    setSaid('')
+    try {
+      const result = await api.post<ExtensionUpdate>('/app/extensions/update', { key: e.key, check })
+      if (check) {
+        setFound(result)
+        const followed = origin.index ? 'the index' : pinned(origin.ref) ? 'its pinned commit' : (origin.ref ?? 'its default branch')
+        setSaid(result.to === result.from ? `Up to date: ${followed} is still at ${short(result.to)}.` : '')
+      } else {
+        setFound(null)
+        setSaid(`Updated to ${short(result.to)}.`)
+        refreshExtensions()
+      }
+    } catch (error) {
+      setSaid(message(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const newer = found && found.to !== found.from ? found : null
+  return (
+    <div data-slot="extension-origin" className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <p className="m-0 text-body text-ink-2">
+        From{' '}
+        <span className="mono-meta wrap-anywhere text-ink">
+          {origin.repo}
+          {origin.path ? `/${origin.path}` : ''}
+        </span>
+        {origin.ref && !pinned(origin.ref) ? (
+          <>
+            {' '}
+            at <span className="mono-meta text-ink">{origin.ref}</span>
+          </>
+        ) : null}
+        {origin.index ? ', as the index pins it' : ''}, commit{' '}
+        <span className="mono-meta text-ink" title={origin.commit}>
+          {short(origin.commit)}
+        </span>
+        .
+      </p>
+      {newer ? (
+        <Button size="sm" variant="outline" disabled={busy || !!off} title={off} onClick={() => void post(false)}>
+          Update to {short(newer.to)}
+        </Button>
+      ) : (
+        <Button size="sm" variant="ghost" disabled={busy || !!off} title={off} onClick={() => void post(true)}>
+          Look for an update
+        </Button>
+      )}
+      {newer && <span className="text-body text-ink-2">A newer commit is there. If it asks for more than now, it stays off until you accept the difference.</span>}
+      {said && (
+        <span role="status" className="text-body text-ink-2">
+          {said}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; busy: boolean; off?: string; onRemove: () => void }) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-3">
+      <p className="m-0 min-w-0 flex-[1_1_280px] text-body text-pretty text-muted-foreground">
+        {e.draft ? 'Removing it deletes its folder, with everything the AI wrote there.' : 'Removing it deletes its folder, your OK and the secrets you typed for it.'}
+      </p>
+      <Button variant="destructive" size="sm" disabled={busy || !!off} title={off} onClick={() => setAsking(true)}>
+        Remove…
+      </Button>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
+          <AlertDialogBody>
+            <AlertDialogTitle>Remove {e.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {e.draft
+                ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
+                : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
+            </AlertDialogDescription>
+            {e.dir && <code className="break-all mono-meta text-ink-2">{e.dir}</code>}
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setAsking(false)
+                onRemove()
+              }}
+            >
+              Remove
+            </Button>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

@@ -552,12 +552,9 @@ function Output({ text, title = 'Output', open }: { text: string | undefined; ti
 
 function Fold({ summary, peek, open, children }: { summary: ReactNode; peek?: string; open?: boolean; children: ReactNode }) {
   return (
-    <details open={open || undefined} className="group mt-0.5">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] text-muted-foreground select-none hover:text-ink-strong focus-visible:text-ink-strong [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
-          ›
-        </span>
-        <span className="flex-none">{summary}</span>
+    <details open={open || undefined} className="mt-0.5">
+      <summary className="flex items-center text-[12px] text-muted-foreground select-none hover:text-ink-strong focus-visible:text-ink-strong">
+        <span className="mr-1.5 flex-none">{summary}</span>
         {peek && <span className="min-w-0 truncate text-muted-foreground">{peek}</span>}
       </summary>
       {children}

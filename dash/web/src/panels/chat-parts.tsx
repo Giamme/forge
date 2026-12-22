@@ -220,7 +220,7 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
     onPick(name)
     setOpen(false)
   }
-  const row = 'flex items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover'
+  const row = 'flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover'
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={cn(chip, missing && 'border-warn-ink text-warn-ink')} disabled={disabled} title="The profile: which model plans, writes and reviews">
@@ -267,7 +267,7 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
 function SpecChoices({ picked, models, none, onPick }: { picked: string; models: string[]; none?: ReactNode; onPick: (spec: string) => void }) {
   const [typed, setTyped] = useState('')
   const id = useId()
-  const row = 'flex items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover aria-pressed:bg-key-hover'
+  const row = 'flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover aria-pressed:bg-key-hover'
   return (
     <>
       {none && (
@@ -436,7 +436,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
             aria-pressed={r.path === repo}
             onClick={() => pick(r.path)}
             title={r.path}
-            className="flex items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
+            className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
           >
             <span className="truncate">{r.label}</span>
             <span className="flex-1" />

@@ -28,7 +28,7 @@ describe('the consent card', () => {
       ['action', 'Comment: asks you first, with this line, in the picked project', '/usr/bin/gh pr comment {number} --body-file - < {body}', 'changes'],
       ['action', 'View a pull request: runs at once, in the picked project', '/usr/bin/gh pr view {number} --json title', 'reads'],
       ['secret', 'Keep a secret, A token, that you type in; it goes only in the Authorization header to api.github.com', '', ''],
-      ['trigger', 'When run.ended and outcome is done: Show the pull request', 'view', ''],
+      ['trigger', 'When a run ends, if its outcome is done: Show the pull request', 'view', ''],
     ])
   })
 

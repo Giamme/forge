@@ -60,6 +60,7 @@ export interface PageDef {
   drawer?: string[]
   needs?: 'run' | 'project' // what the address must name; without it the page's panels show pick in place
   sidebar?: false // the page has no sidebar (Home)
+  opensFirst?: true // an address that names no tab shows the first, not the one last in front: it is what an item is about
   detailOpen?: false // the detail pane starts hidden
   drawerOpen?: true // the drawer starts shown
   // build lays out the main area when it is not a row of tabs (Home); the tabs group is the group of
@@ -184,11 +185,23 @@ export const PAGES: readonly PageDef[] = [
     detail: ['harness'],
   },
   {
+    // Every extension there is, and the ways to get more (?get=index, ?get=new).
     id: 'extensions',
     area: 'extensions',
     title: 'Manage',
-    match: '/extensions/manage/:extension?',
+    match: '/extensions/manage',
     tabs: [tab('manage', 'Extensions', 'extensions')],
+  },
+  {
+    // One extension: what it adds and where, its problems, what it did; beside it, what it may do.
+    id: 'extensions/extension',
+    area: 'extensions',
+    title: 'Extension',
+    match: '/extensions/manage/:extension/:tab?',
+    tabs: [tab('overview', 'Overview', 'extension-overview'), tab('problems', 'Problems', 'extension-problems'), tab('activity', 'Activity', 'extension-activity')],
+    detail: ['extension-permissions'],
+    // What one asks for is on its first tab: a link to it must not land on another's Problems.
+    opensFirst: true,
   },
   {
     // An extension's own panel: its tabs are made from the address (tabsOf). An extension that is an app
@@ -272,7 +285,7 @@ export function resolve(a: Address): Resolved | null {
       if (!found && page.id !== 'new' && page.id !== 'extensions/panel' && !(SCOPE_OF_PAGE[page.id] && isExtensionTab(tabId))) return null
       // An address of an app that names a panel it no longer has is the app's.
       if (!found && app && !registry.get(extensionPanelId(params.extension, params.panel))) found = tabs[0]
-    }
+    } else if (page.opensFirst) found = tabs[0]
     return { page: app ? appPage(page, app) : page, params, tabs, tab: found, key: keyOf(page, params), ...(app ? { app } : {}) }
   }
   return null

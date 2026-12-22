@@ -376,7 +376,7 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
               aria-selected={picked?.key === choice.key}
               onClick={() => pick(choice)}
               className={cn(
-                'flex cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route',
+                'flex min-h-7 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route',
                 picked?.key === choice.key && 'bg-key-hover',
               )}
             >
@@ -393,7 +393,7 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
         </div>
         {shown.length === 0 && <p className="m-0 px-1.5 text-[12px] text-muted-foreground">No model matches.</p>}
         {olderHidden > 0 && (
-          <button type="button" onClick={() => setLatest(false)} className="cursor-pointer self-start rounded-small px-1.5 py-1 text-left text-[12px] text-ink-2 outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route">
+          <button type="button" onClick={() => setLatest(false)} className="min-h-7 cursor-pointer self-start rounded-small px-1.5 py-1 text-left text-[12px] text-ink-2 outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route">
             {`Show ${olderHidden} older ${olderHidden === 1 ? 'version' : 'versions'}`}
           </button>
         )}

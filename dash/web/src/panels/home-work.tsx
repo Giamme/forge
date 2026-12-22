@@ -104,7 +104,7 @@ function Agent({ run, task }: { run: string; task: Task }) {
   const words = nowText(task, now)
   const command = !!task.now?.call // a command has a line of its own
   return (
-    <AddressLink href={runHref(run, task.id)} className={cn(ROW, 'flex flex-col px-2 py-1')} title={task.title}>
+    <AddressLink href={runHref(run, task.id)} className={cn(ROW, 'flex min-h-7 flex-col justify-center px-2 py-1')} title={task.title}>
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
         <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">

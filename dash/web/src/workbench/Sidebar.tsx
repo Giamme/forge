@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
+import { extensionIcon } from '@/lib/extension-icons'
 import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
@@ -643,7 +644,7 @@ type ExtMode = 'views' | 'manage'
 function ExtensionsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const pageId = store.resolved?.page.id
   const [chosen, setChosen] = useState<{ page?: string; mode: ExtMode } | null>(null)
-  const mode: ExtMode = chosen && chosen.page === pageId ? chosen.mode : pageId === 'extensions' ? 'manage' : 'views'
+  const mode: ExtMode = chosen && chosen.page === pageId ? chosen.mode : pageId === 'extensions' || pageId === 'extensions/extension' ? 'manage' : 'views'
   return (
     <>
       <div className="px-0.5 pt-1 pb-1.5">
@@ -704,21 +705,21 @@ const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', co
 
 function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useExtensions()
-  const panels = usePanels()
+  usePanels() // the workspaces they bring come with their panels
   const r = store.resolved
-  const slug = r?.page.id === 'extensions' ? r.params.extension : undefined
+  const slug = r?.page.id === 'extensions/extension' ? r.params.extension : undefined
+  const get = r?.page.id === 'extensions' ? store.address().query.get : undefined
   const all = list?.extensions ?? []
   const extensions = all.filter((e) => matches(filter, e.name, e.id))
   const building = extensions.filter((e) => e.draft || e.source === 'dev')
   const installed = extensions.filter((e) => !building.includes(e))
   const workspaces = store.workspaces().filter((w) => !w.user)
-  const iconOf = (e: Extension): IconName => panels.find((p) => isExtensionPanel(p) && p.extension === e.id)?.icon ?? 'blocks'
   const row = (e: Extension, lamp?: LampState) => (
     <SideRow
       key={e.key}
       href={manageAddress(e, all)}
       label={e.name}
-      icon={lamp ? undefined : iconOf(e)}
+      icon={lamp ? undefined : extensionIcon(e)}
       lamp={lamp}
       meta={e.draft ? 'draft' : EXT_STATE[e.state]}
       alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
@@ -742,8 +743,8 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
         </SideGroup>
       )}
       <SideGroup id="extensions.more" title="Get more">
-        <SideRow href="#/extensions/manage?get=index" label="From the index" icon="search" />
-        <SideRow href="#/extensions/manage?get=new" label="New extension" icon="plus" />
+        <SideRow href="#/extensions/manage?get=index" label="From the index" icon="search" current={get === 'index'} />
+        <SideRow href="#/extensions/manage?get=new" label="New extension" icon="plus" current={get === 'new'} />
       </SideGroup>
     </>
   )

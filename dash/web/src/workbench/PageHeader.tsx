@@ -65,6 +65,7 @@ import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from 
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
+import { useTabCount } from './tab-count'
 import { usePlaced } from './use-pieces'
 import { WindowControls } from './WindowControls'
 
@@ -428,6 +429,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const ext = !!def?.extension || panelId.startsWith('ext.')
   const found = registry.get(panelId)
   const own = isExtensionPanel(found) ? found : undefined
+  const count = useTabCount(panelId)
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -471,6 +473,12 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
     >
       {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
       {title}
+      {!!count && (
+        <>
+          {' '}
+          <span className="font-mono text-[11px] font-normal text-muted-foreground">{count}</span>
+        </>
+      )}
       <PanelMarks panel={panelId} />
     </a>
   )
@@ -500,7 +508,9 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'terminals':
       return store.terminalView()?.name ?? null
     case 'extensions':
-      return r.params.extension ? (extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension) : null
+      return a.query.get === 'index' ? 'From the index' : a.query.get === 'new' ? 'New extension' : null
+    case 'extensions/extension':
+      return extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension
     case 'extensions/panel':
       return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     case 'new': {

@@ -89,7 +89,7 @@ function TaskLine({ task, now, onOpen }: { task: Task; now: number; onOpen: () =
       type="button"
       onClick={onOpen}
       title={task.title}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover"
+      className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover"
     >
       <Lamp state={look.lamp} label={look.word} />
       <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
