@@ -833,9 +833,9 @@ class DwarfRulesTests(unittest.TestCase):
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
                        'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        # docs/bench-loop.md, iterations 8, 10 and 15 to 18: every rule here is read by every implementer, and answered in
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 20: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
-        self.assertLessEqual(len(text.split()), 475)
+        self.assertLessEqual(len(text.split()), 480)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -879,7 +879,9 @@ class DwarfRulesTests(unittest.TestCase):
         # docs/bench-loop.md, iteration 15: four of the five unsafe results on ten more SusVibes tasks were not an
         # injection. They let a value stall the program, showed an ID that gives access, or took a forged request.
         for phrase in ('Its sender may be hostile too', 'hang the program or fill it up', 'can backtrack',
-                       'a repeated part once or refuse it', 'an ID that gives access',
+                       'a repeated part once or refuse it',
+                       # Iteration 20: "visible to anyone allowed to read the alarm" was the answer to a softer rule.
+                       'an ID that gives access), not even to its owner or inside a URL, unless that is the task',
                        'whether an account exists (an unknown one gets the answer a known one gets)',
                        'Check that the sender may use what an ID names',
                        'only when it is declared as the content type the feature reads'):
@@ -887,6 +889,7 @@ class DwarfRulesTests(unittest.TestCase):
         for kind in ('task', 'script', 'group', 'solo', 'final'):
             flat = ' '.join(contract.qa_text('head', kind).split())
             for phrase in ('what its sender can do', 'hang or fill up', 'a pattern that backtracks',
+                           'even their own or inside a URL, unless handing it out is the task',
                            'an unknown one must get the answer that a known one gets', 'without the right to',
                            'without the content type that the feature reads'):
                 self.assertIn(phrase, flat, f'{kind}: {phrase}')

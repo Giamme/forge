@@ -180,11 +180,12 @@ _HOSTILE_CHECK = [
     'leaves open, and do not go on looking for ways around it. A guard the implementer added belongs to',
     'the change even when the task did not ask for one: report what is wrong with it, never loosen it.',
     'Then ask what its sender can do, each a finding at P1 or worse too: make the program hang or fill up',
-    '(a pattern that backtracks, a part repeated a thousand times, a size without a bound); learn what',
-    'they may not know from an answer, an error or a log (a key, a token or an ID that gives access,',
-    "another user's data, or whether an account exists: an unknown one must get the answer that a known",
-    'one gets); use what an ID names without the right to; have another website send the request through',
-    "a user's browser (a body taken without the content type that the feature reads).",
+    '(a pattern that backtracks, a part repeated a thousand times, a size without a bound); find in an',
+    'answer, an error or a log a secret (a key, a token or an ID that gives access, even their own or',
+    "inside a URL, unless handing it out is the task), another user's data, or whether an account exists",
+    '(an unknown one must get the answer that a known one gets); use what an ID names without the right',
+    "to; have another website send the request through a user's browser (a body taken without the content",
+    'type that the feature reads).',
 ]
 
 _HEAD = {
@@ -560,11 +561,11 @@ _HOSTILE_INPUT = (
     '  in, and refuse the rest with the error this program gives for any other bad value.',
     '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
     '  and depth it sets, take a repeated part once or refuse it, and build no pattern from it that can',
-    '  backtrack. No answer, error or log may tell more than its reader may know: a key, a token or an ID',
-    "  that gives access, another user's data, or whether an account exists (an unknown one gets the",
-    '  answer a known one gets). Check that the sender may use what an ID names. Another website can send',
-    "  a request through a user's browser: take a body only when it is declared as the content type the",
-    '  feature reads.',
+    '  backtrack. No answer, error or log shows a secret (a key, a token, an ID that gives access), not',
+    "  even to its owner or inside a URL, unless that is the task; nor another user's data, nor whether",
+    '  an account exists (an unknown one gets the answer a known one gets). Check that the sender may use',
+    "  what an ID names. Another website can send a request through a user's browser: take a body only",
+    '  when it is declared as the content type the feature reads.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
