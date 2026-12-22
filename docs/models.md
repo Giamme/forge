@@ -40,9 +40,9 @@ time against plain.
 
 | Builder | Web-Bench, 11 projects of 20 features | SusVibes, 9 features that once shipped a CVE | Cost of a run |
 |---|---|---|---|
-| `opus:low` | +5.0 ± 2.4 · 0.81× · 1.04× | +33.3 ± 16.7 · 0.76× · 1.20× | $0.98 and $0.52 |
-| `sonnet:medium` | −2.5 ± 1.7 · 0.38× · 0.72× | +33.3 ± 16.7 · 0.51× · 1.25× | $0.45 and $0.35 |
-| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.03× | $0.41 and $0.32 |
+| `opus:low` | +4.5 ± 2.5 · 0.81× · 1.03× | +33.3 ± 16.7 · 0.75× · 1.17× | $0.98 and $0.52 |
+| `sonnet:medium` | −1.4 ± 1.8 · 0.38× · 0.78× | +33.3 ± 16.7 · 0.51× · 1.22× | $0.46 and $0.35 |
+| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.04× | $0.41 and $0.32 |
 | plain, opus at high effort | 87.3 | 33.3 | $1.20 and $0.69 |
 
 What it says:
@@ -50,17 +50,17 @@ What it says:
 - **Low effort is enough to build.** All three builders pass twice as many security tasks as plain, and both low-effort
   ones score at least as high on the projects.
 - **`opus:low` scores highest**, at about 19% less than plain's cost and about its time.
-- **`sonnet:low` is the bargain**: −2.3 ± 1.4 points against `opus:low` on the projects and the same result on the
+- **`sonnet:low` is the bargain**: −1.8 ± 1.5 points against `opus:low` on the projects and the same result on the
   security tasks, for 34 to 46% of plain's cost.
-- **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −6.0 ± 3.4 against `opus:low`.
+- **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
 
 The recommendation:
 
 - Dwarfs: low `haiku:xhigh`, medium `sonnet:low`, high `opus:low` (`sonnet:low` for a cheaper run).
 - Reviewer: `sonnet:low` for every task, with `--review-fixes`, so that a small finding is repaired in the review
   instead of buying another attempt.
-- A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). No task of
-  the loop failed twice, so this step is a precaution, not a measurement.
+- A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). Only 3 of
+  the loop's 222 runs failed twice, all before iteration 5, so this step is a precaution, not a measurement.
 - Planner: `sonnet:high`. In an earlier round (#86, SWE-bench Pro, 2026-10-28) `sonnet:xhigh` cost about what
   `opus:xhigh` did per plan and was slower, and most of a planner's cost is exploring the repository. The low tier comes
   from there too: `haiku:xhigh` passed 4 of 4 low tasks at the first attempt, for $0.02 and 1.9 minutes each.

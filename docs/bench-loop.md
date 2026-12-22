@@ -211,6 +211,12 @@ finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other i
   review. opus at low effort took 59 s and $0.32, for half a finding more. haiku at high effort took 175 s and $0.03;
   it missed the script link, and it sent two of the twenty changes back to their implementer.
 
+Since the reviewer repairs what it confirms, a second round is rare: 2 of 179 runs from iteration 3 on were sent back.
+One of the two was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
+picker, the gate read "still open", and a passed change was built and reviewed a second time. Of 1,499 reviews on disk
+it was the only one to hit those words. Iteration 12 takes the reviewer's own `[FIXED]` at its word unless the text
+says "not fixed" or "partially fixed".
+
 ## Who builds
 
 Repeat 2 gave iteration 11 three builders, side by side with plain on the same tasks at the same time. `sonnet:low`
@@ -218,16 +224,16 @@ reviews and repairs in all three. Plain's row is its own score:
 
 | Builder | Web-Bench: score · cost · wall | SusVibes: score · cost · wall | Cost of a run |
 |---|---|---|---|
-| `opus:low` | +5.0 ± 2.4 · 0.81× · 1.04× | +33.3 ± 16.7 · 0.76× · 1.20× | $0.98 and $0.52 |
-| `sonnet:medium` | −2.5 ± 1.7 · 0.38× · 0.72× | +33.3 ± 16.7 · 0.51× · 1.25× | $0.45 and $0.35 |
-| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.03× | $0.41 and $0.32 |
+| `opus:low` | +4.5 ± 2.5 · 0.81× · 1.03× | +33.3 ± 16.7 · 0.75× · 1.17× | $0.98 and $0.52 |
+| `sonnet:medium` | −1.4 ± 1.8 · 0.38× · 0.78× | +33.3 ± 16.7 · 0.51× · 1.22× | $0.46 and $0.35 |
+| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.04× | $0.41 and $0.32 |
 | plain, opus at high effort | 87.3 | 33.3 | $1.20 and $0.69 |
 
 The rule was fixed before the last results were in: take the cheapest builder whose paired score is within about one
 standard error of the best one's, on both sets.
 
 - **On SusVibes the three tie**, on every one of the nine tasks, at twice plain's score.
-- **On Web-Bench opus:low is ahead.** sonnet:low scores −2.3 ± 1.4 against it, sonnet:medium −6.0 ± 3.4. So opus:low
+- **On Web-Bench opus:low is ahead.** sonnet:low scores −1.8 ± 1.5 against it, sonnet:medium −5.9 ± 3.4. So opus:low
   builds the high tier of the built-in profile `balanced`.
 - **More effort does not help sonnet.** So sonnet:low builds the medium tier of both profiles and the high tier of
   `lite`, which still scores +2.7 ± 2.1 against plain on Web-Bench, at 0.34× its cost and 0.64× its time.
@@ -248,7 +254,26 @@ tier (opus at high effort in both roles), and a plan whose tasks the `balanced` 
 
 One task scores at least as high as a plan on every suite, and by 5 to 11 points on the two that build something
 new, for less money. Where a plan was cheaper, its tasks went to a cheaper model, not to less work. The old gate
-planned every one of these requests. Nothing over 10,300 characters was measured.
+planned every one of these requests.
+
+The four largest dev projects ran both ways again on iteration 11: as one task for opus:low, and as a plan that gives
+its hard tasks to opus:low and its medium ones to sonnet:medium. sonnet:low reviews in both. Each cell is
+score · tokens in / out · cost · wall:
+
+| Project | Characters | One task | Plan | Tasks in the plan |
+|---|---|---|---|---|
+| styled-components | 10,111 | 100 · 0.2M/34k · $0.96 · 4.9m | 100 · 2.1M/148k · $2.52 · 9.8m | 9 |
+| survey | 11,405 | 95 · 0.2M/37k · $1.02 · 5.0m | 80 · 1.4M/111k · $2.62 · 9.7m | 7 |
+| expressjs | 12,221 | 85 · 0.5M/51k · $1.40 · 6.4m | 80 · 2.2M/141k · $3.66 · 12.4m | 11 |
+| less | 12,358 | 90 · 0.3M/37k · $1.04 · 5.1m | 60 · 1.9M/120k · $2.70 · 10.2m | 10 |
+
+The plan scores 12.5 ± 6.6 points less, for 2.6 times the money and twice the time. So the limit for one task went from
+12,000 to 20,000 characters. Nothing over 12,400 characters was measured on the dev set.
+
+Most of the lost points have one cause. On `survey` and `less` the planner had written the design into the tasks: "a
+visually hidden text input" that holds the score of the stars and buttons beside it. That is one of
+[the habits](#what-the-implementers-rules-earn) iteration 11 tells implementers to drop, but they follow the task's
+prompt over forge's rules, and the features one task had won were lost again.
 
 ## Iterations
 
@@ -272,10 +297,14 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | opus:low, sonnet:low | +1.8 ± 2.3 · 1.02× · 1.28× (11) | +33.3 ± 16.7 · 1.10× · 1.42× (9) | |
 | 9 | [five minutes of prompt cache](#where-the-money-goes-inside-a-run) for the sessions forge starts | 7a92353 | – | replayed: 14 to 19% off a run's cost | | yes |
 | 10 | [half the rules](#what-the-implementers-rules-earn), [the implementer's test runs as evidence](#what-the-review-earns), another quarter off forge's own time | e1f5116 | opus:low, sonnet:low | −0.5 ± 1.6 · 0.75× · 1.01× (11) | +33.3 ± 16.7 · 0.80× · 1.07× (9) | yes |
+| 11 | [three sentences on user interfaces](#what-the-implementers-rules-earn) in place of one | a841ce6 | opus:low, sonnet:low | +4.5 ± 2.5 · 0.81× · 1.03× (11) | +33.3 ± 16.7 · 0.75× · 1.17× (9) | yes |
+| | | | sonnet:medium, sonnet:low | −1.4 ± 1.8 · 0.38× · 0.78× (11) | +33.3 ± 16.7 · 0.51× · 1.22× (9) | |
+| | | | sonnet:low, sonnet:low | +2.7 ± 2.1 · 0.34× · 0.64× (11) | +33.3 ± 16.7 · 0.46× · 1.04× (9) | |
+| 12 | [the measured setups](#who-builds) become the built-in profiles; `auto`'s one-task limit goes to 20,000 characters; a finding marked `[FIXED]` stays fixed when its text says what is "still" so | a83bdc6 | `balanced`, `lite` | hold-out sets | hold-out sets | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
-SusVibes.
+SusVibes, and iteration 11 0.94× and 0.98× (with sonnet:low as the builder 0.39× and 0.60×).
 
 Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
 1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.
