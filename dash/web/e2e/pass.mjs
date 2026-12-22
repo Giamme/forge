@@ -181,11 +181,14 @@ async function brokenPanels(where, place = where) {
 
 const reported = new Set()
 
-async function axeCheck(where) {
-  // A tooltip the pointer left open after a click would be read half faded in: move the pointer off
-  // the keys and let it close first.
-  await page.mouse.move(1, 1)
-  await page.waitForFunction(() => !document.querySelector('[data-slot=tooltip-content]'), null, { timeout: 2000 }).catch(() => {})
+// axeCheck runs axe over the page once nothing on it fades, which axe would read half drawn: a tooltip the
+// pointer left open after a click closes with the pointer off the keys, and a notice goes by itself after
+// 5 s. With notices, axe reads them too: they stay while the pointer is on one.
+async function axeCheck(where, { notices = false } = {}) {
+  if (notices) await page.locator('[data-slot=toast]').first().hover({ timeout: 2000 }).catch(() => {})
+  else await page.mouse.move(1, 1)
+  const fading = notices ? '[data-slot=tooltip-content]' : '[data-slot=tooltip-content], [data-slot=toast]'
+  await page.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
   await page.evaluate(axe.source)
   const violations = await page.evaluate(
     async (tags) =>
@@ -496,7 +499,7 @@ try {
     )
     if (blank) fail(`${blank} tile(s) blank after ${preset}`)
   }
-  await axeCheck('the Terminals view with twelve tiles')
+  await axeCheck('the Terminals view with twelve tiles', { notices: true })
   await page.evaluate(async (ids) => {
     for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   }, opened.ids ?? [])
