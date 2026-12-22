@@ -70,7 +70,7 @@ forge run discard PLAN_DIR
   planner is the only model called. Every other flag goes to `auto` as it is (`--planner`, `--profile`,
   `--decompose-level`, `--plan auto|always|never`, plan flags); the run flags after `--` are kept for `start`.
   The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A goal of up to
-  12,000 characters takes `auto`'s one-task path, as any goal does with `--plan never`: it becomes a one-task
+  20,000 characters takes `auto`'s one-task path, as any goal does with `--plan never`: it becomes a one-task
   plan and no planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
   `plan` copies that output to stderr, waits, and exits with `auto`'s code; with `--detach` it prints the state
   (`planning`) at once and exits 0, and the planning goes on when the terminal or the program that started it
@@ -1244,10 +1244,10 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 `auto` also adds `--collapse-chains` unless `--no-collapse`.
 
 1. **Gate.** `--plan auto` (the default) runs `forge-planner.py gate`, which prints
-   `one-task` when the request is at most 12,000 characters, otherwise `plan`, and records
+   `one-task` when the request is at most 20,000 characters, otherwise `plan`, and records
    `plan-gate.json` (`decision`, `signals` of `chars`, `requirements` and `paths`,
-   `thresholds`, `rule` `size`). `always` plans. `never` is one task. Up to that size one
-   task did at least as well as a plan on every benchmark that ran both
+   `thresholds`, `rule` `size`). `always` plans. `never` is one task. One task did at
+   least as well as a plan on every benchmark that ran both, up to 12,400 characters
    ([One task or a plan](bench-loop.md#one-task-or-a-plan)).
 2. **One task.** `forge-planner.py one-task`, with `--one-task-difficulty` when it is given.
    Without it the task is `medium` when the request has at most 1500 characters and 6

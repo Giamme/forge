@@ -145,12 +145,12 @@ into one review each (`review` becomes `group`, one QA pass for the members). Wi
 every group stays `review` `task` and `qa` `-`, and each member is reviewed on its own. Editing
 `groups.tsv` is the other way to opt in.
 
-**`gate`** decides before any planner is paid for: `one-task` when the request has at most 12,000
+**`gate`** decides before any planner is paid for: `one-task` when the request has at most 20,000
 characters, else `plan`. It prints the decision and records the signals (`requirements` is counted
 by `split_requirements` of `forge_jev/coverage.py`), the threshold and the rule in
-`$PLAN/plan-gate.json`. The limit is where the measurements end: on every benchmark that ran the same
-requests both ways, one task on the high tier did at least as well as a plan
-([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
+`$PLAN/plan-gate.json`. On every benchmark that ran the same requests both ways, up to
+12,400 characters, one task on the high tier did at least as well as a plan
+([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)); the limit leaves some room above that.
 
 **`one-task`** writes a one-row plan with no planner: id `task`, files `.`, the request as the
 prompt followed by one acceptance criterion, and the request's first line as the title. Without

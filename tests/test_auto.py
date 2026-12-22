@@ -26,7 +26,7 @@ from forge_dataset import harvest  # noqa: E402
 
 SMALL_GOAL = 'Add a limits section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
 MIDDLE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 100 + '\n'
-LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 600 + '\n'
+LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 1000 + '\n'
 USAGE_LIMIT = {'rc': 1, 'stderr': 'Claude AI usage limit reached|1760000000'}
 CRITERIA = '\n\n## Acceptance criteria\n\n- the file exists'
 

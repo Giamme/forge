@@ -60,10 +60,10 @@ import forge_groups  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 
 # The gate: a request up to this size skips the planner. On every benchmark that ran the same requests
-# both ways (2,200 to 10,300 characters, up to 30 features each), one task on the high tier scored at
-# least as well as a plan, for less money on the larger ones: docs/bench-loop.md, "One task or a plan".
-# Nothing larger was measured, so larger requests are planned.
-MAX_CHARS = 12000
+# both ways (1,400 to 12,400 characters, up to 30 features each), one task on the high tier scored at
+# least as well as a plan, and the largest ones cost less than half: docs/bench-loop.md, "One task or a
+# plan". The limit leaves some room above them; what is much larger than anything measured is planned.
+MAX_CHARS = 20000
 # One task is `medium` up to here and `high` above it.
 SMALL_CHARS = 1500
 SMALL_REQUIREMENTS = 6
