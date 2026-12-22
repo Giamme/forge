@@ -44,16 +44,17 @@ what they did not try. Without such a command, or from a harness whose log does 
 ran, the prompt has no such block and the reviewer tests the change itself.
 
 A reviewer at `low` effort, which the built-in `balanced` and `lite` profiles use, is also told to be
-quick: read the diff once, then try the two or three things it trusts least instead of working everything
-out first. In the benchmarks such a review took a third less time and repaired about as much. For a long
-look, give the reviewer a higher effort (`--qa opus:high`); a shadow reviewer at a higher effort takes one
-too.
+quick: read the diff once, then try the two or three things it trusts least, one of them what a hostile
+sender would send first, instead of working everything out. In the benchmarks a quick review took a third
+less time and repaired about as much. For a long look, give the reviewer a higher effort
+(`--qa opus:high`); a shadow reviewer at a higher effort takes one too.
 
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
 causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's
-report lists it for you to decide. What a hostile sender could do with the change is left to you only when
-a test that has to pass needs it open; otherwise the reviewer closes it.
+report lists it for you to decide. What a hostile sender could do through the change is left to you only
+when a test that has to pass needs it open. Otherwise the reviewer closes it, also where the weak code was
+there before.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its

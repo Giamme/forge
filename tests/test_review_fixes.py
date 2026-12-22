@@ -73,7 +73,9 @@ class ContractTests(unittest.TestCase):
                        # that closed, failed the change for the tests that broke, and the task ended in FAIL.
                        'the task itself or a test that has to pass asks for what causes it', 'the problem was there before this change',
                        # Iteration 15: a reviewer proved a forged request got through, and left it "to decide".
-                       'What a hostile sender can do with the change is not open',
+                       'What a hostile sender can do through the change is not open',
+                       # Iteration 28: a parser crashed on 2,000 nested brackets, "before this change too".
+                       'or the weak code was there before',
                        'close it, in the way that keeps every use the feature needs and every test that has to pass'):
             self.assertIn(phrase, fixing)
         self.assertNotIn('DECISION', contract.qa_text('tail', 'task', 'P2'))
@@ -122,7 +124,9 @@ class ContractTests(unittest.TestCase):
     def test_a_reviewer_at_low_effort_is_told_to_be_quick_and_no_other(self):
         # docs/bench-loop.md, iteration 26: nearly all of a review was one long thought before its first test.
         quick = contract.qa_text('quick')
-        self.assertIn('one try settles more than a long thought', ' '.join(quick.split()))
+        for phrase in ('One try settles more than a long thought', 'in one script that gives each of them ten seconds',
+                       'One of them is the input that a hostile sender would try first'):
+            self.assertIn(phrase, ' '.join(quick.split()))
         self.assertLessEqual(max(len(line) for line in quick.splitlines()), 100)
         self.assertEqual(contract.gate('PASS', quick + 'FORGE_VERDICT: PASS\n').decision, 'keep')     # an echoed prompt is no finding
         for kind in contract.FIX_KINDS:
