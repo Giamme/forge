@@ -34,7 +34,11 @@ export function signsOf(desks) {
       // Its page says what.
       return said === null ? null : said?.bad ? { lamp: 'red' } : {}
     }),
-    'runs-entry': each(async (desk, row) => ((await desk.pairOf(row)) ? {} : null)),
+    // Where the mark shows, the row's menu has that one.
+    'runs-entry': each(async (desk, row) => {
+      const said = await toldOf(desk, row)
+      return said === null || said?.bad ? null : {}
+    }),
     'task-entry': each(async (desk, row) => ((await desk.taskPair(await desk.run(row.run), row.task)) ? {} : null)),
     'finding-entry': each(async (_desk, { file }) => (file ? {} : null)),
     'project-part': each(async (desk) => ((await desk.first(['HEAD'])) ? {} : null)),

@@ -117,7 +117,7 @@ function ofProject() {
     <div>
       <p class="lead">${many(root.files, 'file')} in ${many(root.parts.filter((id) => !atlas.get(id).outside).length, 'part')}</p>
       <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : 'nothing that needs mending'].filter(Boolean).join(' · ')}</p>
-      <ul class="rows">${found.slice(0, most).map((one) => html`<li><button type="button" class="row" data-was=${one.level === 'high' ? 'bad' : ''} @click=${() => open('map', { finding: one.id })}><fd-icon name=${one.kind === 'cycle' ? 'refresh-cw' : one.kind === 'rule' ? 'shield-alert' : 'activity'} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>
+      <ul class="rows">${found.slice(0, most).map((one) => html`<li><button type="button" class="row" data-was=${one.level === 'high' ? 'bad' : ''} @click=${() => open('map', { found: one.id })}><fd-icon name=${one.kind === 'cycle' ? 'refresh-cw' : one.kind === 'rule' ? 'shield-alert' : 'activity'} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>
     </div>
   </div>`
 }
@@ -202,12 +202,11 @@ function attach(ids) {
       const { atlas } = shown
       const items = []
       for (const [i, id] of ids.entries()) {
-        const part = atlas.get(id)
         const near = aroundOf(atlas, id)
         items.push({
           id: id.slice(0, 120),
           title: titleOf(atlas, id).slice(0, 80),
-          icon: part.kind === 'file' ? 'file-code' : 'package',
+          icon: iconOf(atlas, id),
           text: partWords(atlas, id, { most: 8, lines: 2 }).slice(0, Math.floor(7600 / ids.length)),
           ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, scale: 1.5, ground: 'desk' })) }),
         })

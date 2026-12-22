@@ -80,7 +80,9 @@ export class Studio {
       return await this.compareWith(home)
     } catch (error) {
       if (desk !== this.desk || error?.name === 'AbortError') return undefined
-      this.problem = problemOf(error)
+      // What another run did does not stay on the map under this one's name.
+      Object.assign(this, { compare: null, atlas: null, scene: null, problem: problemOf(error) })
+      this.letGo()
       return this.draw()
     }
   }

@@ -5,6 +5,7 @@ import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
 import { layerOf } from './map/rules.js'
+import { iconOf } from './map/sorts.js'
 import { nameOfEnd, noteKey } from './map/told.js'
 import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
@@ -59,8 +60,6 @@ const forms = new Forms(studio, $('form'))
 const small = new Small(studio, $('small'))
 const theirs = new Theirs(studio)
 const sides = [...document.querySelectorAll('fd-pane-key')]
-// Among a run's other panels there is less room, and the map goes first.
-if (scoped) for (const key of sides) key.setAttribute('room', '560')
 
 // ---- what the parts of the page ask of each other
 
@@ -176,6 +175,7 @@ function paint(what) {
   const { atlas, view, compare } = studio
   const empty = !atlas?.root.parts.length
   $('app').toggleAttribute('data-empty', empty)
+  share()
   if (studio.step && JSON.stringify(studio.step) !== step) map.play()
   step = JSON.stringify(studio.step)
   map.draw()
@@ -196,6 +196,23 @@ function paint(what) {
   moved()
   tell()
   return undefined
+}
+
+// share says which side pane goes away first where the map would have too little room: what one reads stays. Of a
+// comparison that is what changed, on the left, else it is what is known of the picked part.
+let shared = ''
+function share() {
+  const words = scoped || !!studio.compare
+  const style = getComputedStyle($('app'))
+  const [left, right] = ['--left', '--right'].map((name) => parseFloat(style.getPropertyValue(name)))
+  const now = `${words} ${left} ${right}`
+  if (now === shared) return
+  shared = now
+  // Among a run's other panels the map is seldom as large as on its own page.
+  const least = scoped ? 560 : 400
+  sides[0].setAttribute('room', words ? least - right : least)
+  sides[1].setAttribute('room', words ? least + left : least)
+  for (const key of sides) key.fits($('app').clientWidth)
 }
 
 // room tells the map what lies over its edges: the way and the tools, the code, and the panes where there is little room.
@@ -380,7 +397,7 @@ function about() {
   ]
   for (const id of picked.filter((one) => one !== '').slice(0, 5)) {
     const part = atlas.get(id)
-    items.push({ id, title: studio.nameOf(id), icon: part.kind === 'file' ? 'file-code' : 'package', text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
+    items.push({ id, title: studio.nameOf(id), icon: iconOf(atlas, id), text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
   }
   const road = studio.openRoad
   if (road) items.push({ id: 'road', title: `${studio.nameOf(road.from)} → ${studio.nameOf(road.to)}`.slice(0, 80), icon: 'arrow-right', text: `Picked: what \`${road.from}\` uses of \`${road.to}\`:\n${road.links.slice(0, 20).flatMap((link) => (link.after.length ? link.after : link.before).slice(0, 2).map((use) => `${use.from}:${use.line}${use.names ? ` ${use.names.join(', ')}` : ''}`)).join('\n')}` })
@@ -431,6 +448,7 @@ for (const id of ['left', 'right', 'code']) {
   if (kept[id]) handle.parentElement.style.setProperty(`--${id}`, `${kept[id]}px`)
   handle.addEventListener('change', ({ detail }) => {
     kept[id] = detail.value
+    share()
     keepSoon()
   })
 }
@@ -476,7 +494,7 @@ async function showFile(file) {
   const [, path, line] = /^(.+?)(?::(\d+))?(?:[:-]\d+)*$/.exec(file) ?? []
   const states = () => (studio.compare ? [studio.compare.after, studio.compare.before] : [studio.state])
   if (studio.atlas.at(path) === null && states().some((state) => state?.files.get(path)?.test)) studio.set({ tests: true })
-  if (studio.atlas.at(path) === null) return forge.ui.toast({ title: `${path} is not on the map`, description: 'It holds the code: programs, pages and what they store.' })
+  if (studio.atlas.at(path) === null) return forge.ui.toast({ title: `${path} is not on the map`, description: 'The map holds code: programs, pages and what they store.' })
   studio.pick([studio.atlas.at(path)], { show: true })
   return line ? studio.peek({ path, line: Number(line) }) : undefined
 }
