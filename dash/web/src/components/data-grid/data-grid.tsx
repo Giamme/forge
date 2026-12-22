@@ -39,6 +39,7 @@ import { columnTitle, noRoom, type GridFeatures, type GridTable } from './grid'
 export interface GridGroups<T extends object> {
   of: (row: T) => string
   head: (group: string, rows: T[]) => ReactNode
+  note?: (group: string, rows: T[]) => ReactNode // at the end of the heading: what of the group to know
   order?: readonly string[] // these first, the others after them
   closed?: readonly string[] // folded: the heading stays, its rows go
   onFold?: (group: string, closed: boolean) => void
@@ -305,6 +306,10 @@ export function DataGrid<T extends object>({
                       line.group,
                       line.rows.map((row) => row.original),
                     )}
+                    note={groups?.note?.(
+                      line.group,
+                      line.rows.map((row) => row.original),
+                    )}
                     span={columns.length + (grow ? 0 : 1)}
                     rowIndex={at + 2}
                     onFold={groups?.onFold}
@@ -379,6 +384,7 @@ interface GroupRowProps {
   closed: boolean
   count: number
   head: ReactNode
+  note?: ReactNode
   span: number
   rowIndex: number
   onFold?: (group: string, closed: boolean) => void
@@ -387,7 +393,7 @@ interface GroupRowProps {
 }
 
 // GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds.
-function GroupRow({ group, closed, count, head, span, rowIndex, onFold, measure, virtualIndex }: GroupRowProps) {
+function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, measure, virtualIndex }: GroupRowProps) {
   return (
     <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} aria-rowindex={rowIndex}>
       <td role="gridcell" colSpan={span} aria-colspan={span} className="border-b border-rule bg-panel-head px-1.5 py-1">
@@ -400,6 +406,7 @@ function GroupRow({ group, closed, count, head, span, rowIndex, onFold, measure,
           <Icon name={closed ? 'chev-r' : 'chev-d'} size={12} className="flex-none text-muted-foreground" />
           <span className="flex min-w-0 items-center gap-2 truncate">{head}</span>{' '}
           <span className="mono-meta font-normal text-muted-foreground">{count}</span>
+          {note && <span className="ml-auto flex flex-none items-center gap-3 pl-3 text-[12px] font-normal text-ink-2">{note}</span>}
         </button>
       </td>
     </tr>

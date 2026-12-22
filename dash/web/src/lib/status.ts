@@ -91,7 +91,7 @@ export function runWaitingWord(run: Pick<RunSummary, 'counts'>): string | null {
   const c = run.counts
   if (c.NEEDS_INPUT) return 'Needs input'
   if (c.NEEDS_DECISION) return 'Needs decision'
-  if (c.EXTERNAL) return 'Waiting on a person'
+  if (c.EXTERNAL) return 'Needs a person'
   if (c.IMPLEMENTED) return 'Needs group review'
   return null
 }

@@ -16,6 +16,7 @@ export function endingOf(run: RunSummary): Ending | null {
 
 export interface Verdict {
   text: string
+  word: string // under a heading that says what of: a table's column
   lamp: LampState
   alert: boolean
 }
@@ -23,20 +24,20 @@ export interface Verdict {
 // reviewOf is what the final review said of a run, in words.
 export function reviewOf(run: Pick<RunSummary, 'final_review' | 'final_review_outdated'>): Verdict | null {
   if (!run.final_review) return null
-  if (run.final_review_outdated) return { text: 'Review outdated', lamp: 'off', alert: false }
-  if (run.final_review.toUpperCase() === 'PASS') return { text: 'Review passed', lamp: 'green', alert: false }
-  return { text: 'Review asks for changes', lamp: 'red', alert: true }
+  if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
+  if (run.final_review.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
+  return { text: 'Review asks for changes', word: 'Asks changes', lamp: 'red', alert: true }
 }
 
 // verificationOf is what the checks after the last merge said.
 export function verificationOf(run: Pick<RunSummary, 'verification_status'>): Verdict | null {
   switch (run.verification_status) {
     case 'PASS':
-      return { text: 'Verified', lamp: 'green', alert: false }
+      return { text: 'Verified', word: 'Passed', lamp: 'green', alert: false }
     case 'FAIL':
-      return { text: 'Verification failed', lamp: 'red', alert: true }
+      return { text: 'Verification failed', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
-      return { text: 'Verifying', lamp: 'amber', alert: false }
+      return { text: 'Verifying', word: 'Running', lamp: 'amber', alert: false }
     default:
       return null
   }

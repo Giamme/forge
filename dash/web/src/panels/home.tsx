@@ -8,6 +8,7 @@ import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
 import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
+import { needsOf, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
 import { runAge, runTitle } from '@/lib/runview'
@@ -15,13 +16,13 @@ import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { useHomeCards } from '@/workbench/home-cards'
+import { registerHomeCard, useHomeCards } from '@/workbench/home-cards'
 import { runHref } from '@/workbench/pages'
 import { FirstRun } from './first-run'
-import './home-cards'
+import { HarnessesCard, ProjectsCard } from './home-cards'
 import { AddressLink, More, ROW, Section } from './home-parts'
 import { AtWork } from './home-work'
-import { NeedKinds, needsOf, NeedsYouList, type Need } from './needs-you'
+import { NeedKinds, NeedsYouList } from './needs-you'
 import { NextRunComposer } from './next-run'
 import { RunActivity } from './run-activity'
 import { RunPath } from './run-path'
@@ -185,3 +186,7 @@ function WaysToStart() {
     </Section>
   )
 }
+
+// The app's own cards, after any that wants to come first.
+registerHomeCard({ id: 'projects', order: 100, Card: ProjectsCard })
+registerHomeCard({ id: 'harnesses', order: 110, Card: HarnessesCard })

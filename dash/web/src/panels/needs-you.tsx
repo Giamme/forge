@@ -16,6 +16,7 @@ import type { SlotContext } from '@/lib/extension-pieces'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun, useRuns } from '@/lib/live'
+import { NEEDS, needsOf, waitsOnYou, type Need } from '@/lib/needs'
 import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
 import { span, useNow } from '@/lib/time'
@@ -23,29 +24,6 @@ import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
 import { runHref } from '@/workbench/pages'
-
-// The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
-const WAITS = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
-
-export type Need = 'question' | 'decision' | 'step' | 'plan'
-
-const NEED_OF: Record<string, Need> = { NEEDS_INPUT: 'question', NEEDS_DECISION: 'decision', EXTERNAL: 'step' }
-const NEEDS: { need: Need; many: string }[] = [
-  { need: 'question', many: 'Questions' },
-  { need: 'decision', many: 'Decisions' },
-  { need: 'step', many: 'Steps' },
-  { need: 'plan', many: 'Plans' },
-]
-
-// needsOf counts what waits for you, by kind. now is in epoch seconds.
-export function needsOf(runs: readonly RunSummary[], now: number): Record<Need, number> {
-  const counts = { question: 0, decision: 0, step: 0, plan: 0 }
-  for (const run of runs) {
-    for (const task of run.task_statuses) if (WAITS.has(task.status)) counts[NEED_OF[task.status]]++
-    if (waitsForApproval(run, now)) counts.plan++
-  }
-  return counts
-}
 
 // NeedKinds picks the kind of thing to show, while more than one kind waits.
 export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, number>; value: Need | null; onChange: (need: Need | null) => void }) {
@@ -96,7 +74,7 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
     )
   }
   const only = asked && needsOf(list, now / 1000)[asked] > 0 ? asked : null
-  const waiting = list.filter((run) => run.task_statuses.some((t) => waits(t.status, only)))
+  const waiting = list.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only)))
   const plans = only && only !== 'plan' ? [] : list.filter((run) => waitsForApproval(run, now / 1000))
   if (waiting.length === 0 && plans.length === 0) {
     return (
@@ -116,8 +94,6 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
     </ul>
   )
 }
-
-const waits = (status: string, only: Need | null) => WAITS.has(status) && (!only || NEED_OF[status] === only)
 
 // Plans at their approval table. Review plan opens one in New run, where its table is; a plan the app
 // planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
@@ -179,7 +155,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
   const run = live.value
   if (!run) {
     return summary.task_statuses
-      .filter((t) => waits(t.status, only))
+      .filter((t) => waitsOnYou(t.status, only))
       .map((t) => (
         <li key={t.id} className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" aria-busy="true">
           <Kind
@@ -195,7 +171,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
         </li>
       ))
   }
-  const tasks = run.tasks.filter((t) => waits(t.status, only) && !sent.has(sentKey(t)))
+  const tasks = run.tasks.filter((t) => waitsOnYou(t.status, only) && !sent.has(sentKey(t)))
   const markSent = (task: Task) => setSent((before) => new Set(before).add(sentKey(task)))
   return tasks.map((task) => <Item key={task.id} run={summary} task={task} onSent={() => markSent(task)} />)
 }

@@ -1,0 +1,69 @@
+// The cells of the runs table (run-columns.tsx).
+import { useRef } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { ModelPlate } from '@/components/forge/plate'
+import { aboutRun } from '@/lib/extension-pieces'
+import { working, type RunSummary } from '@/lib/forge'
+import type { Verdict } from '@/lib/results'
+import { runTitle, tookOf } from '@/lib/runview'
+import { RUN_STATES, runState, runWaitingWord } from '@/lib/status'
+import { ago, span, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { useRowSlot } from '@/workbench/use-pieces'
+
+export function RunCell({ run }: { run: RunSummary }) {
+  const cell = useRef<HTMLSpanElement>(null)
+  const placed = useRowSlot('runs.row', aboutRun(run), cell)
+  const look = RUN_STATES[runState(run)]
+  return (
+    <span ref={cell} className="relative flex min-w-0 items-center gap-2">
+      <Lamp state={look.lamp} label={look.word} />
+      <span className="min-w-0 flex-1 truncate font-semibold text-ink-strong" title={runTitle(run)}>
+        {runTitle(run)}
+      </span>
+      <PieceMarks placed={placed} plain />
+      <RowKeys placed={placed} className="-top-1 right-0" />
+    </span>
+  )
+}
+
+export function VerdictCell({ verdict }: { verdict: Verdict | null }) {
+  if (!verdict) return null
+  return (
+    <span className={cn('block truncate text-[13px]', verdict.alert ? 'text-alert-ink' : 'text-ink-2')} title={verdict.text}>
+      {verdict.word}
+    </span>
+  )
+}
+
+export function StateCell({ run }: { run: RunSummary }) {
+  const state = runState(run)
+  const waits = runWaitingWord(run)
+  return <span className={cn('block truncate text-[13px]', state === 'needs-you' || state === 'failed' ? 'text-alert-ink' : 'text-ink-2')}>{waits ?? RUN_STATES[state].word}</span>
+}
+
+// TookCell is how long a run took, or has worked so far.
+export function TookCell({ run }: { run: RunSummary }) {
+  const live = working(run)
+  const now = useNow(live ? 30_000 : 3_600_000) / 1000
+  const took = tookOf(run, now)
+  return <span className="mono-meta text-muted-foreground">{took === null ? '' : span(took)}</span>
+}
+
+export function AgoCell({ run }: { run: RunSummary }) {
+  const now = useNow(60_000)
+  return <span className="mono-meta text-muted-foreground">{run.updated ? ago(now - run.updated * 1000) : ''}</span>
+}
+
+// ModelsCell is the models a run used: the first by name, and how many more.
+export function ModelsCell({ specs }: { specs: string[] }) {
+  const names = [...new Set(specs.map((spec) => spec.split(':')[0]))]
+  if (!names.length) return null
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={specs.join(', ')}>
+      <ModelPlate model={names[0]} />
+      {names.length > 1 && <span className="mono-meta text-muted-foreground">+{names.length - 1}</span>}
+    </span>
+  )
+}

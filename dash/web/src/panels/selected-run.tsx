@@ -1,43 +1,21 @@
-// Selected run (board 13, right): the run picked in Runs or Every run, in readouts: its tasks, the
-// attempts they took, their findings and the time it has run; what works now; then Open, which shows
-// it in the Run layout.
+// Selected run (board 13, right): the run picked in All runs, summed up: where it stands, its numbers, its
+// tasks with what each does now, what its review and checks said, and the keys that open it.
 import { Lamp } from '@/components/forge/lamp'
-import { ModelPlate } from '@/components/forge/plate'
-import { Readout, ReadoutValue } from '@/components/forge/readout'
-import { Severity } from '@/components/forge/severity'
 import { Strip } from '@/components/forge/strip'
 import { KeyValue } from '@/components/key-value'
 import { Button } from '@/components/ui/button'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
+import { repoName, repoOf, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { totalsOf } from '@/lib/runtotals'
+import { RUN_STATES, runState, stripOf, taskLook } from '@/lib/status'
+import { nowText } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
-
-// totals adds up a run's tasks: attempts, and confirmed findings by severity.
-function totals(run: RunDetail) {
-  const findings = [0, 0, 0, 0]
-  let attempts = 0
-  for (const task of run.tasks) {
-    attempts += task.attempts_total
-    if (task.findings) {
-      findings[0] += task.findings.P0
-      findings[1] += task.findings.P1
-      findings[2] += task.findings.P2
-      findings[3] += task.findings.P3
-    }
-  }
-  return { attempts, findings }
-}
-
-function spec(model: string | null): [string, string | undefined] | null {
-  if (!model) return null
-  const [alias, effort] = model.split(':')
-  return [alias, effort]
-}
+import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 
 export default function SelectedRunPanel() {
   const [picked] = useSelection()
@@ -53,94 +31,73 @@ export default function SelectedRunPanel() {
     )
   }
   const state = RUN_STATES[runState(run)]
-  const tasks = stripOf(run)
-  const merged = run.tasks.filter((t) => t.status === 'MERGED').length
-  const sums = totals(run)
-  const start = run.timeline.started ?? run.created
-  const end = working(run) ? now / 1000 : (run.timeline.ended ?? run.updated)
-  const runningTasks = run.tasks.filter((t) => t.status === 'RUNNING').map((t) => t.id)
-  const planner = spec(run.models[0] ?? null)
-  const split = run.tasks.filter((t) => t.decomposition?.decision === 'split').length
-
+  const totals = totalsOf(run, now / 1000)
   return (
-    <div data-slot="selected-run" className="flex h-full min-h-0 flex-col overflow-auto">
-      <div className="flex flex-col gap-1.5 p-3">
-        <div className="flex gap-2">
-          <Lamp state={state.lamp} label={state.word} className="mt-[5px]" />
-          <h2 className="m-0 min-w-0 flex-1 text-[15px] leading-5 font-semibold text-ink-strong">{runTitle(run)}</h2>
+    <div data-slot="selected-run" className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="flex flex-col gap-1.5 p-3">
+          <div className="flex gap-2">
+            <Lamp state={state.lamp} label={state.word} className="mt-[5px]" />
+            <h2 className="m-0 min-w-0 flex-1 text-[15px] leading-5 font-semibold text-balance text-ink-strong">{runTitle(run)}</h2>
+          </div>
+          <Strip tasks={stripOf(run)} room={180} className="pl-[17px]" />
+          <div className="pl-[17px] mono-meta text-muted-foreground">
+            {[repoName(repoOf(run)), run.repo_branch, `started ${clock(totals.started, now)}`].filter(Boolean).join(' · ')}
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 pl-[17px]">
-          <Strip tasks={tasks} count={false} />
-          <span className="mono-value text-ink">
-            {merged}/{run.tasks.length}
-          </span>
-          <span className="flex-1" />
-          {start && (
-            <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
-              {duration((end ?? start) - start)}
-            </span>
-          )}
+        <div className="px-3 pb-3">
+          <RunStats totals={totals} />
         </div>
-        <div className="pl-[17px] mono-meta text-muted-foreground">
-          {repoName(repoOf(run))} · started {clock(start, now)}
+        <section aria-label="Tasks of this run" className="border-t border-rule">
+          <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">Tasks</h3>
+          <ul className="m-0 flex list-none flex-col px-1.5 pb-2">
+            {run.tasks.map((task) => (
+              <li key={task.id}>
+                <TaskLine task={task} now={now / 1000} onOpen={() => commands.openTask(run.key, task.id)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+        <div className="border-t border-rule px-3 py-0.5">
+          <KeyValue name="Kind">
+            <span>{run.kind === 'solo' ? 'Solo' : totals.split ? `Plan, ${totals.split} of its tasks split` : 'Plan'}</span>
+          </KeyValue>
+          <FindingCounts totals={totals} />
+          <RunVerdicts run={run} />
+          <RunModels run={run} />
         </div>
+        <PieceSections slot="run.sections" context={aboutRun(run)} className="mt-1.5" />
       </div>
-      <div className="px-3 pb-2">
-        <Readout className="w-full justify-between" aria-label="Tasks, attempts and findings">
-          <ReadoutValue value={run.tasks.length} unit={run.tasks.length === 1 ? 'task' : 'tasks'} />
-          <ReadoutValue value={sums.attempts} unit={sums.attempts === 1 ? 'attempt' : 'attempts'} />
-          <ReadoutValue value={sums.findings.reduce((a, b) => a + b, 0)} unit="findings" />
-        </Readout>
-      </div>
-      <div className="border-t border-rule px-3 py-0.5">
-        <KeyValue name="Kind">
-          <span>{run.kind === 'solo' ? 'Solo' : split ? 'Decomposed' : 'Plan'}</span>
-          <span className="mono-meta text-muted-foreground">
-            {run.tasks.length} {run.tasks.length === 1 ? 'task' : 'tasks'}
-            {split ? `, ${split} split` : ''}
-          </span>
-        </KeyValue>
-        <KeyValue name="Now">
-          <span className="mono-value">{runningTasks.length ? runningTasks.join(', ') : state.word.toLowerCase()}</span>
-        </KeyValue>
-        {sums.findings.some(Boolean) && (
-          <KeyValue name="Findings">
-            {sums.findings.map((n, p) =>
-              n ? (
-                <span key={p} className="inline-flex items-center gap-1">
-                  <Severity p={p as 0 | 1 | 2 | 3} />
-                  <span className="mono-meta">{n}</span>
-                </span>
-              ) : null,
-            )}
-          </KeyValue>
-        )}
-        {planner && (
-          <KeyValue name="Models">
-            {run.models.slice(0, 3).map((model) => {
-              const [alias, effort] = spec(model)!
-              return <ModelPlate key={model} model={alias} effort={effort} />
-            })}
-          </KeyValue>
-        )}
-        {run.final_review && (
-          <KeyValue name="Review">
-            <Lamp state={run.final_review.verdict === 'PASS' ? 'green' : run.final_review.verdict ? 'red' : 'off'} decorative />
-            <span>{run.final_review.verdict ?? run.final_review.state}</span>
-            {run.final_review_outdated && <span className="mono-meta text-muted-foreground">outdated</span>}
-          </KeyValue>
-        )}
-      </div>
-      <PieceSections slot="run.sections" context={aboutRun(run)} className="mt-1.5" />
-      <div className="flex-1" />
-      <div className="flex flex-wrap gap-1.5 border-t border-rule px-3 py-2.5">
+      <div className="flex flex-none flex-wrap gap-1.5 border-t border-rule px-3 py-2.5">
         <Button size="sm" onClick={() => commands.openRun(run.key)}>
           Open
         </Button>
-        <Button variant="outline" size="sm" onClick={() => commands.openPanel('tasks')}>
-          Tasks
+        <Button variant="outline" size="sm" onClick={() => commands.openRun(run.key, 'changes')}>
+          Changes
         </Button>
       </div>
     </div>
+  )
+}
+
+// TaskLine is one task: its lamp, its name, and what it does now or how it stands.
+function TaskLine({ task, now, onOpen }: { task: Task; now: number; onOpen: () => void }) {
+  const look = taskLook(task)
+  const words = nowText(task, now)
+  const since = task.now?.call?.started ?? task.now?.phase_started
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={task.title}
+      className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover"
+    >
+      <Lamp state={look.lamp} label={look.word} />
+      <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
+      <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', words.tone === 'stop' || words.quiet ? 'text-warn-ink' : 'text-muted-foreground')}>
+        {words.quiet ?? (words.tasks ? `waits on ${words.tasks.map((t) => t.id).join(', ')}` : words.text)}
+      </span>
+      {words.tone === 'live' && since && !words.quiet ? <span className="flex-none mono-meta text-muted-foreground">{duration(now - since)}</span> : null}
+    </button>
   )
 }

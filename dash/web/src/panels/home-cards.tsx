@@ -1,4 +1,4 @@
-// The app's own cards of Home's registry (workbench/home-cards.ts): the projects worked in last, and the
+// The app's own cards of Home (home.tsx registers them): the projects worked in last, and the
 // harnesses here, with their use and the updates that are ready. A card with nothing to say draws nothing.
 import { useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
@@ -7,14 +7,13 @@ import { useProjects, type ProjectRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { registerHomeCard } from '@/workbench/home-cards'
 import { harnessLamp, usePicked, usesText } from './harness-logic'
 import { AddressLink, More, ROW, Section } from './home-parts'
 
 const PROJECTS = 5 // the Projects area has them all
 const USAGE_EVERY = 30_000 // ms, a glance
 
-function ProjectsCard() {
+export function ProjectsCard() {
   const [list] = useProjects()
   const now = useNow(60_000)
   const projects = list.value?.projects ?? []
@@ -51,7 +50,7 @@ function ProjectLink({ project, now }: { project: ProjectRow; now: number }) {
   )
 }
 
-function HarnessesCard() {
+export function HarnessesCard() {
   const report = useHarnesses()
   const skipped = useSkipped()
   const box = useRef<HTMLUListElement>(null)
@@ -110,6 +109,3 @@ function HarnessLink({ found, update, uses }: { found: Found; update?: string; u
     </AddressLink>
   )
 }
-
-registerHomeCard({ id: 'projects', order: 100, Card: ProjectsCard })
-registerHomeCard({ id: 'harnesses', order: 110, Card: HarnessesCard })

@@ -2,7 +2,7 @@
 // A run that does not match fades and stays where it is, as in forge-ui. Filters are kept per layout.
 import { repoName, repoOf, type RunSummary } from './forge'
 import { dayKey, endingOf } from './results'
-import { runState, type RunState } from './status'
+import { RUN_STATES, runState, type RunState } from './status'
 
 export type Age = 'today' | '7d' | '30d' | 'all'
 export type Review = 'any' | 'pass' | 'fail' | 'none'
@@ -51,6 +51,33 @@ export function filtering(filter: RunFilter): boolean {
     filter.review !== 'any' ||
     !!filter.ended
   )
+}
+
+const AGE_WORDS: Record<Exclude<Age, 'all'>, string> = { today: 'Started today', '7d': 'Started in the last 7 days', '30d': 'Started in the last 30 days' }
+const REVIEW_WORDS: Record<Exclude<Review, 'any'>, string> = { pass: 'Final review passed', fail: 'Final review asks for changes', none: 'No final review' }
+
+// filterWords is each part of a filter that is on, in words, with the change that takes it off. One state
+// alone is not among them: the bank of states shows it.
+export function filterWords(filter: RunFilter): { text: string; off: Partial<RunFilter> }[] {
+  const words: { text: string; off: Partial<RunFilter> }[] = []
+  const hidden = filter.hiddenStates
+  if (hidden.length > 0 && hidden.length < STATES - 1)
+    words.push({ text: `Without ${hidden.map((state) => RUN_STATES[state].word.toLowerCase()).join(', ')}`, off: { hiddenStates: [] } })
+  if (filter.hiddenRepos.length === 1) words.push({ text: `Without ${filter.hiddenRepos[0]}`, off: { hiddenRepos: [] } })
+  else if (filter.hiddenRepos.length) words.push({ text: `Without ${filter.hiddenRepos.length} repositories`, off: { hiddenRepos: [] } })
+  if (filter.kind !== 'any') words.push({ text: filter.kind === 'plan' ? 'Planned runs' : 'Solo runs', off: { kind: 'any' } })
+  if (filter.model !== null) words.push({ text: `Used ${filter.model}`, off: { model: null } })
+  if (filter.age !== 'all') words.push({ text: AGE_WORDS[filter.age], off: { age: 'all' } })
+  if (filter.ended) words.push({ text: `Ended ${dayText(filter.ended)}`, off: { ended: null } })
+  if (filter.review !== 'any') words.push({ text: REVIEW_WORDS[filter.review], off: { review: 'any' } })
+  return words
+}
+
+const STATES = Object.keys(RUN_STATES).length
+
+function dayText(key: string): string {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 function startOfDay(now: number): number {

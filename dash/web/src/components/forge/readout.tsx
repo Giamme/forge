@@ -40,7 +40,7 @@ export function Stats({ className, ...props }: React.ComponentProps<'dl'>) {
     <dl
       data-slot="stats"
       data-glass=""
-      className={cn('m-0 grid grid-cols-[repeat(auto-fit,minmax(72px,1fr))] gap-x-3 gap-y-2.5 rounded-key px-3 py-2.5', className)}
+      className={cn('m-0 grid grid-cols-[repeat(auto-fit,minmax(52px,1fr))] gap-x-2 gap-y-2.5 rounded-key px-3 py-2.5', className)}
       {...props}
     />
   )
