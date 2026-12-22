@@ -183,10 +183,12 @@ names the task unless `plan --max-attempts` raises it.
 
 Two outcomes are not a further try of the model.
 
-**Reason `plan`.** Task, solo and group reviews ask for this brace. Sweep, adopt and final
-reviews do not. A finding whose only fix is a file the task did not declare ends its first line
-with `{outside=<path>}`, several paths comma-separated, in its own braces immediately before
-the facts brace:
+**Reason `plan`.** Task and group reviews ask for this brace. Sweep, adopt, final and solo
+reviews do not, and neither does the review of a task that declares the whole repository (`.`,
+as `auto` does for a request it builds as one task): no file lies outside it, and with
+`--review-fixes` its reviewer may repair a file that the change did not touch. A finding whose
+only fix is a file the task did not declare ends its first line with `{outside=<path>}`,
+several paths comma-separated, in its own braces immediately before the facts brace:
 
 ```
 - [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}
@@ -645,6 +647,8 @@ your working tree with the rest of the change, uncommitted.
 - A `FIXED` finding does not block. What the reviewer leaves `CONFIRMED` still fails the task at
   the blocking threshold, and the retry starts from the fixed change.
 - Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
+- The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
+  is the whole repository.
 - forge refuses a fix that is too large (over 200 changed lines) or that touches files outside the
   task. The attempt then stays as it was, and the findings are open again.
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run

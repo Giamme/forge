@@ -4,13 +4,15 @@
 Subcommands, stdlib only, no network:
 
   qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
-     [--brief FILE] [--fixes]
+     [--brief FILE] [--fixes] [--whole-repo]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
       "Place any learning notes before the final FORGE_VERDICT ..." sentence). --brief
       names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
       lists its entries and says they bind (task, script and solo kinds). --fixes tells the
-      reviewer to repair small confirmed findings in its own copy (task kind only).
+      reviewer to repair small confirmed findings in its own copy (task and solo kinds).
+      --whole-repo: the task owns every file, so the tail has no rule about files outside it,
+      and with --fixes a small fix may lie in a file that the change does not touch.
   dwarf [--pre-review] [--whole-repo]
       Prints the implementer rules block that callers append to the dwarf prompt;
       --pre-review adds that forge runs the affected tests before the review (#85), and
@@ -269,6 +271,20 @@ _FIX_FINDINGS = [
     'it.',
 ]
 FIX_KINDS = ('task', 'solo')               # a sweep, script or group review changes nothing
+# A task that owns the whole repository (one task, a solo run) has no file outside it. Its reviewer was told the same as
+# any other, and sent a two-line fix it had worked out back for a second round because the file was not in the change.
+_BACK_WHEN_OUTSIDE = [
+    'report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its fix is',
+    "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
+]
+_FIX_IN_ANY_FILE = [
+    'report: no refactoring, no restyling, no features. The task owns the whole repository, so a',
+    'small fix is yours in every file, also in one that the change does not touch. Leave a finding',
+    'CONFIRMED when its fix is large: the implementer gets it back. Mark it [DECISION] in',
+]
+_at = _FIX_FINDINGS.index(_BACK_WHEN_OUTSIDE[0])
+assert _FIX_FINDINGS[_at:_at + 2] == _BACK_WHEN_OUTSIDE
+_FIX_FINDINGS_ANYWHERE = _FIX_FINDINGS[:_at] + _FIX_IN_ANY_FILE + _FIX_FINDINGS[_at + 2:]
 # #69: task reviews returned a few findings per round. These two lines follow _FINDINGS for
 # task, solo, adopt and group, so the findings rules stay one paragraph. Final and sweep omit them.
 _ALL_CONFIRMED = ['List every CONFIRMED finding you find, not only the most important few.']
@@ -449,12 +465,13 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
 
 
 def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None,
-            fixes: bool = False) -> str:
+            fixes: bool = False, whole_repo: bool = False) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
 
     out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
     script, solo or group review; other kinds and an empty list print no paragraph.
-    fixes: the reviewer repairs what it confirms (FIX_KINDS only)."""
+    fixes: the reviewer repairs what it confirms (FIX_KINDS only).
+    whole_repo: the task owns every file, so no fix lies outside it."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     if fixes and kind not in FIX_KINDS:
@@ -467,12 +484,13 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     minutes = QA_TEST_MINUTES if test_minutes is None else int(test_minutes)
     if minutes < 0:
         raise ValueError('test_minutes must be non-negative')
-    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else _FIX_FINDINGS if fixes else _FINDINGS)
+    fixing = _FIX_FINDINGS_ANYWHERE if whole_repo else _FIX_FINDINGS
+    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else fixing if fixes else _FINDINGS)
     if kind in ('task', 'solo', 'adopt', 'group', 'script'):
         lines += _ALL_CONFIRMED + _SOLO_EXTRA
     lines += [''] + _verify_lines(minutes)
     lines += [''] + _SEVERITY + (_FIXED_FORM if fixes else [])
-    if kind in ('task', 'solo', 'group', 'script'):
+    if kind in ('task', 'solo', 'group', 'script') and not whole_repo:
         lines += [''] + _OUTSIDE
     if kind == 'group':
         lines += [''] + _GROUP_ATTRIB
@@ -612,7 +630,8 @@ def retro_text(role: str) -> str:
 def without_fixes(prompt: str) -> str:
     """A review prompt written with `fixes`, for a second reviewer of the same change that must not repair it
     (forge-shadow.py)."""
-    for told, plain in ((_FIX_FINDINGS, _FINDINGS), (_FIXED_FORM, []), (_CHECKED_FIXES, _CHECKED)):
+    for told, plain in ((_FIX_FINDINGS, _FINDINGS), (_FIX_FINDINGS_ANYWHERE, _FINDINGS), (_FIXED_FORM, []),
+                        (_CHECKED_FIXES, _CHECKED)):
         head, found, tail = prompt.rpartition('\n'.join(told) + '\n')     # the last one: a task may quote the text
         if found:
             prompt = head + ''.join(line + '\n' for line in plain) + tail
@@ -1250,7 +1269,9 @@ def _parser() -> argparse.ArgumentParser:
                     help='reviewer test-time guideline in minutes, 0 = no minute cap (default: %d)'
                          % QA_TEST_MINUTES)
     qa.add_argument('--fixes', action='store_true',
-                    help='the reviewer repairs small confirmed findings in its own copy (kind task)')
+                    help='the reviewer repairs small confirmed findings in its own copy (kinds task and solo)')
+    qa.add_argument('--whole-repo', action='store_true',
+                    help='the task owns every file, so no rule about files outside it')
     qa.add_argument('--brief', metavar='FILE', default=None,
                     help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
                          'script, solo and group); an unreadable file or no section adds nothing')
@@ -1299,7 +1320,7 @@ def main(argv=None) -> int:
                 entries = None      # a missing brief binds nothing; the review still runs
         if args.fixes and args.kind not in FIX_KINDS:
             _parser().error('--fixes goes with --kind ' + ' or '.join(FIX_KINDS))
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes))
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes, args.whole_repo))
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo))

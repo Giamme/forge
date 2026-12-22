@@ -201,6 +201,7 @@ class RepairTests(SoloRequestCase):
         self.assertNotIn('implemented', diff)
         self.assertEqual((run / 'verdict').read_text().strip(), 'PASS')
         self.assertIn(f'fixes:  the reviewer repaired what it found: 2 line(s) in 1 file(s), now in the tree too ({run}/review.fixes.diff)', said)
+        self.assertIn('small fix is yours in every file', ' '.join((run / 'qa.input').read_text().split()))
 
     def test_a_repair_in_a_run_of_one_folder_of_the_repository(self):
         part = self.repo / 'part'

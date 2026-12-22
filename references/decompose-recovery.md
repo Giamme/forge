@@ -275,9 +275,10 @@ counts toward the cap. It does not escalate, and `--retry-failed` does not re-qu
 is what stops the task. The implementer is told not to edit a file outside its `files`, and to
 end with `FORGE_BLOCKED: <path>: <why>`, one line per path. Those lines are copied into
 `qa.input` as a claim ("The implementer says these fixes need files outside the task"), for the
-reviewer to confirm with `{outside=<path>}` or refute. Task, solo and group reviews are taught
-the brace; sweep, adopt and final reviews are not. The brace is its own, immediately before the
-facts brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
+reviewer to confirm with `{outside=<path>}` or refute. Task and group reviews are taught the
+brace; sweep, adopt, final and solo reviews are not, nor is the review of a task whose `files`
+is `.`, which has no file outside it. The brace is its own, immediately before the facts
+brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
 
 `tasks/<id>/decision.md` gives the reasons and the choices. Nothing else resumes the task: not a
 re-run, not `--retry-failed`, not a retry budget and not a pin. A plain `retry` exits 2.

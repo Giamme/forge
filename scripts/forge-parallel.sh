@@ -2873,7 +2873,7 @@ for r in json.load(sys.stdin):
     done
     # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
-      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md"
+      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md" $([ "$(field "$T" "$id" files)" != . ] || echo --whole-repo)
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'

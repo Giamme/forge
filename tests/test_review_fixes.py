@@ -117,6 +117,21 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(contract.without_fixes('Task.\n' + fixing), 'Task.\n' + contract.qa_text('tail', 'task', threshold, 3, ['the docs']))
         self.assertEqual(contract.without_fixes('Nothing of it.\n'), 'Nothing of it.\n')
 
+    def test_the_reviewer_of_a_task_that_owns_the_repository_may_repair_any_file(self):
+        # docs/bench-loop.md, iteration 19: told that a fix outside the change goes back, two reviewers sent back the two
+        # lines they had already worked out, for a second round of eight minutes.
+        some = contract.qa_text('tail', 'task', 'P1', fixes=True)
+        self.assertIn("lies outside the task's files", ' '.join(some.split()))
+        self.assertNotIn('in every file', some)
+        for kind in contract.FIX_KINDS:
+            with self.subTest(kind=kind):
+                every = contract.qa_text('tail', kind, 'P1', fixes=True, whole_repo=True)
+                self.assertIn('small fix is yours in every file', ' '.join(every.split()))
+                self.assertIn('Leave a finding CONFIRMED when its fix is large: the implementer gets it back', ' '.join(every.split()))
+                self.assertNotIn('outside', every)
+                self.assertLessEqual(max(len(line) for line in every.splitlines()[:-2]), 95)
+                self.assertEqual(contract.without_fixes('Task.\n' + every), 'Task.\n' + contract.qa_text('tail', kind, 'P1', whole_repo=True))
+
 
 class TakeFixesTests(unittest.TestCase):
     """forge_take_fixes on a task whose attempt wrote a.txt, with the reviewer's copy at hand."""
@@ -342,9 +357,9 @@ class RunTests(unittest.TestCase):
     scenario = fixtures.ForgeTests.scenario
     calls = fixtures.ForgeTests.calls
 
-    def plan(self, *flags):
+    def plan(self, *flags, files='a.txt'):
         p = self.root / 'plan'; (p / 'tasks/a').mkdir(parents=True)
-        (p / 'tasks.tsv').write_text('a\t-\tlow\ta.txt\tsol\topus\tA\n')
+        (p / 'tasks.tsv').write_text(f'a\t-\tlow\t{files}\tsol\topus\tA\n')
         (p / 'tasks/a/prompt.md').write_text('Implement change. REQUIREMENT_SENTINEL TASK_a')
         result = self.run_script('forge-parallel.sh', 'plan', p, '--repo', self.repo, '--no-memory', *flags)
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -396,6 +411,19 @@ class RunTests(unittest.TestCase):
         self.assertIn("refused it changed base.txt, which is not one of the task's files", (task / 'review.fixes').read_text())
         self.assertIn('[P2][CONFIRMED] a.txt:1', (task / 'qa.last').read_text())
         self.assertFalse((task / 'merged').exists())
+
+    def test_one_task_on_the_whole_repository_takes_a_repair_in_a_file_it_did_not_touch(self):
+        p, _table = self.plan('--review-fixes', files='.')
+        self.scenario({'a.qa.1': {'writes': {'base.txt': 'repaired\n'}, 'findings': FIXED, 'verdict': 'PASS'}})
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa'])
+        task = p / 'tasks/a'
+        self.assertTrue((task / 'review.fixes').read_text().startswith('taken '))
+        self.assertIn('+repaired', (task / 'changes.diff').read_text())
+        told = ' '.join((task / 'qa.input').read_text().split())
+        self.assertIn('small fix is yours in every file', told)
+        self.assertNotIn('{outside=', told)
 
     def test_a_file_the_reviewers_tests_rewrote_does_not_merge(self):
         p, _table = self.plan('--review-fixes')
