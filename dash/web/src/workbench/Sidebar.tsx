@@ -14,6 +14,7 @@ import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useRuns, useTopic } from '@/lib/live'
+import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
@@ -336,6 +337,8 @@ const RUN_GROUPS: { id: string; title: string; states: string[] }[] = [
 function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const runs = useRuns()
   const all = runs.value?.runs
+  // Being made: a run once it is planned and approved, so it is listed here from the start.
+  const making = useUnlistedPlans().filter((plan) => plan.state === 'planning' && planMatches(plan, filter))
   const r = store.resolved
   const current = r?.page.id === 'runs/run' ? r.params.run : undefined
   const tab = r?.page.id === 'runs/run' ? (r.tab?.id ?? 'tasks') : 'tasks'
@@ -356,21 +359,25 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
       />
       {!all ? (
         <Say>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
-      ) : !all.length ? (
+      ) : !all.length && !making.length ? (
         <AreaEmpty area="runs" compact />
       ) : (
         RUN_GROUPS.map((group) => {
+          const plans = group.id === 'runs.planned' ? making : []
           const rows = shown
             .filter((run) => group.states.includes(runState(run)))
             .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
             .slice(0, group.id === 'runs.recent' && !filter ? 30 : undefined)
-          if (!rows.length) return null
+          if (!rows.length && !plans.length) return null
           return (
-            <SideGroup key={group.id} id={group.id} title={group.title} count={rows.length}>
+            <SideGroup key={group.id} id={group.id} title={group.title} count={rows.length + plans.length}>
+              {plans.map((plan) => (
+                <PlanRow key={plan.key} plan={plan} store={store} />
+              ))}
               {rows.map((run) =>
                 // A run being planned is New run's: its plan, where it is approved.
                 group.id === 'runs.planned' ? (
-                  <RunRow key={run.key} run={run} href={`#/new/plan?plan=${encodeURIComponent(run.key)}`} current={false} onOpen={() => store.openPlan(run.key)} />
+                  <RunRow key={run.key} run={run} href={planHref(run.key)} current={false} onOpen={() => store.openPlan(run.key)} />
                 ) : (
                   <RunRow key={run.key} run={run} href={format(pageAddress(page, { run: run.key }, tab))} current={run.key === current} />
                 ),
@@ -389,8 +396,17 @@ function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string;
   return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
+const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)
+
+// PlanRow is a plan forge's run list does not hold: being made, or ended with none.
+function PlanRow({ plan, store, current = false }: { plan: Plan; store: WorkbenchStore; current?: boolean }) {
+  const { lamp, word } = PLAN_LOOKS[plan.state]
+  return <SideRow href={planHref(plan.key)} label={planTitle(plan)} lamp={lamp} meta={word} current={current} onOpen={() => store.openPlan(plan.key)} />
+}
+
 function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const runs = useRuns()
+  const unlisted = useUnlistedPlans().filter((plan) => planMatches(plan, filter))
   const chats = useChats()
   const r = store.resolved
   const a = store.address()
@@ -400,12 +416,15 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
     <>
       <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
       <SideRow href="#/new/chat" label="Talk it through first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
-      {planned.length > 0 && (
-        <SideGroup id="new.plans" title="Being planned" count={planned.length}>
+      {planned.length + unlisted.length > 0 && (
+        <SideGroup id="new.plans" title="Being planned" count={planned.length + unlisted.length}>
+          {unlisted.map((plan) => (
+            <PlanRow key={plan.key} plan={plan} store={store} current={a.query.plan === plan.key} />
+          ))}
           {planned.map((run) => (
             <SideRow
               key={run.key}
-              href={`#/new/plan?plan=${encodeURIComponent(run.key)}`}
+              href={planHref(run.key)}
               label={runTitle(run)}
               lamp={RUN_STATES.planned.lamp}
               current={a.query.plan === run.key}

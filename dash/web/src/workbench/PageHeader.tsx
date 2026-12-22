@@ -37,6 +37,7 @@ import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
 import { useExtensions } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
+import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
@@ -403,8 +404,11 @@ function useItemName(store: WorkbenchStore): string | null {
   const [projects] = useProjects()
   const chats = useChats()
   const extensions = useExtensions()
-  if (!r) return null
   const a = store.address()
+  const planned = r?.page.id === 'new' ? runs.value?.runs.find((x) => x.key === a.query.plan) : undefined
+  // forge's run list does not hold a plan before it is made: it names itself.
+  const plan = usePlanNamed(r?.page.id === 'new' && !planned ? a.query.plan : null)
+  if (!r) return null
   switch (r.page.id) {
     case 'runs/run': {
       const run = runs.value?.runs.find((x) => x.key === r.params.run)
@@ -421,10 +425,7 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'extensions/panel':
       return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     case 'new': {
-      if (a.query.plan) {
-        const run = runs.value?.runs.find((x) => x.key === a.query.plan)
-        return run ? runTitle(run) : a.query.plan
-      }
+      if (a.query.plan) return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
       if (a.query.chat) {
         const chat = chats.value?.find((c) => c.key === a.query.chat)
         return chat ? chatTitle(chat) : null

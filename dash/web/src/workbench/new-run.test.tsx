@@ -3,9 +3,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RunSummary } from '@/lib/forge'
 import type { Plan } from '@/lib/plans'
 import ApprovalPanel from '@/panels/approval'
-import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
+import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { AreaBar } from './AreaBar'
 import { WorkbenchProvider } from './context'
@@ -40,6 +42,13 @@ async function renderShell({ values = {}, routes = {}, at = '' }: { values?: Rec
   // The settings the page reads on start arrive before the test changes any.
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
   return m
+}
+
+// listRuns is forge's run list arriving on the stream.
+function listRuns(list: RunSummary[]) {
+  const ws = FakeWebSocket.last()
+  act(() => ws.open())
+  act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs: list }, 1) }))
 }
 
 const tile = () => within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name: 'New run' })
@@ -137,5 +146,37 @@ describe('the plan New run shows', () => {
     await userEvent.click(within(list).getByRole('button', { name: /Paginate the product search/ }))
     expect(m.store.selection.getPlan()).toBe('p1')
     expect(hash()).toBe(at)
+  })
+})
+
+describe('a plan being made', () => {
+  const made = (over: Partial<Plan> = {}) => plan({ key: 'p2', state: 'planning', goal: 'Add CSV export', plan: { pid: 1, log: null, started: 1797000000 }, ...over })
+  const side = (name: string) => within(screen.getByRole('complementary', { name: `${name} sidebar` }))
+  const rows = (name: string) => within(side(name).getByRole('region', { name: 'Being planned' })).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+
+  it('is listed under Being planned before forge lists it as a run, and leads back to it', async () => {
+    const m = await renderShell({
+      routes: { '/app/plans': { plans: [made(), made({ key: 'p3', state: 'failed', goal: 'Drop Python 3.9' }), plan({ key: 'p4', state: 'started' })] } },
+      at: '#/new/describe',
+    })
+    await waitFor(() => expect(rows('New run')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2'], ['Drop Python 3.9No plan', '#/new/plan?plan=p3']]))
+    await userEvent.click(side('New run').getByRole('link', { name: /Add CSV export/ }))
+    expect(m.store.selection.getPlan()).toBe('p2')
+    expect(side('New run').getByRole('link', { name: /Add CSV export/ })).toHaveAttribute('aria-current', 'page')
+    // Runs lists the one at work too, and not one whose planning ended.
+    act(() => m.store.go('#/runs/all'))
+    listRuns([])
+    expect(rows('Runs')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2']])
+    // Once made, forge lists it as a run: one row, the run's.
+    listRuns([runSummary({ key: 'p2', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })])
+    expect(rows('Runs')).toEqual([[expect.stringContaining('Add CSV export'), '#/new/plan?plan=p2']])
+    expect(rows('Runs')[0][0]).not.toContain('Planning')
+  })
+
+  it('has its goal in the breadcrumb, not its key', async () => {
+    await renderShell({ routes: { '/app/plans/p2?log=40&events=60': made() }, at: '#/new/plan?plan=p2' })
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    await waitFor(() => expect(trail).toHaveTextContent(/New run.*Add CSV export.*Plan/))
+    expect(trail).not.toHaveTextContent('p2')
   })
 })

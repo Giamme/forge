@@ -40,6 +40,18 @@ describe('Home', () => {
     expect(open).toHaveBeenCalledWith('k1')
   })
 
+  it('shows a plan being made as work, the very first one too, each a link to New run', async () => {
+    const making = { key: 'p1', app: true, plan_dir: '/plans/p1', state: 'planning', repo: '/src/shop', goal: 'Add CSV export', made: Math.floor(Date.now() / 1000) - 120 }
+    const h = await renderPanel(<HomePanel />, { routes: { '/app/plans': { plans: [making, { ...making, key: 'p2', state: 'started', goal: 'Ran already' }] } } })
+    h.send('runs', { runs: [] })
+    const work = await screen.findByRole('region', { name: 'At work' })
+    expect(within(work).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/runs/all', '#/new/plan?plan=p1'])
+    expect(within(work).getByRole('link', { name: /Add CSV export/ })).toHaveTextContent(/shop.*Being planned.*2m/)
+    // Planned, forge lists it as a run that waits: Needs you has it then.
+    h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })] })
+    expect(within(work).queryByRole('link', { name: /Add CSV export/ })).toBeNull()
+  })
+
   it('starts a run: New run, with the goal written in', async () => {
     const h = await renderPanel(<HomePanel />)
     h.send('runs', { runs: [runSummary()] })
