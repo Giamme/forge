@@ -99,24 +99,27 @@ export function StatusBar({ connection, status, working, waiting, address = true
   )
 }
 
-// AddressItem is the address shown: every view has one, and a click copies it.
+// AddressItem is the address shown: every view has one, and a click copies it. It is cut before the bar takes a
+// second line.
 function AddressItem() {
   const here = format(useAddress())
   return (
-    <button
-      type="button"
-      data-slot="status-address"
-      title="Copy this address"
-      onClick={() =>
-        void copyText(here).then(
-          () => toast.add({ title: 'Address copied', description: here }),
-          () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
-        )
-      }
-      className="max-w-[40ch] cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
-    >
-      {here}
-    </button>
+    <span className="flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end">
+      <button
+        type="button"
+        data-slot="status-address"
+        title={`Copy this address: ${here}`}
+        onClick={() =>
+          void copyText(here).then(
+            () => toast.add({ title: 'Address copied', description: here }),
+            () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+          )
+        }
+        className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
+      >
+        {here}
+      </button>
+    </span>
   )
 }
 

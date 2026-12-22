@@ -102,10 +102,14 @@ export function PageHeader() {
           </Tip>
         </span>
         <nav aria-label="Where you are" className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5">
+          {/* Without the room, the names between the area and what is shown give way. */}
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             return (
-              <span key={index} className={cn('flex items-center gap-1.5', last ? 'min-w-0' : 'flex-none')}>
+              <span
+                key={index}
+                className={cn('flex items-center gap-1.5', last ? (index > 1 ? 'max-w-[60%] flex-none' : 'min-w-0') : index > 0 ? 'min-w-0' : 'flex-none')}
+              >
                 {index > 0 && (
                   <span aria-hidden="true" className="flex text-muted-foreground">
                     <Icon name="chev-r" size={12} />
@@ -119,7 +123,8 @@ export function PageHeader() {
                 ) : (
                   <a
                     href={crumb.href}
-                    className="whitespace-nowrap text-ink-2 no-underline hover:text-ink-strong hover:underline"
+                    title={index > 0 ? crumb.label : undefined}
+                    className="truncate whitespace-nowrap text-ink-2 no-underline hover:text-ink-strong hover:underline"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()

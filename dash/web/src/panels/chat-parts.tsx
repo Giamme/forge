@@ -145,7 +145,8 @@ export function Composer({
         onPaste={paste}
         className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
       />
-      <div className="flex min-w-0 items-end gap-1.5 px-2 pb-2">
+      {/* Keys of its own go below the chips where one line has no room for both. */}
+      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
         {onPictures && (
           <>
             <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
@@ -186,7 +187,7 @@ export function Composer({
           </>
         )}
         {attach}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{chips}</div>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>{chips}</div>
         {value.length > MAX_MESSAGE && <span className="self-center mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}
         {keys ?? (busy && onStop ? (

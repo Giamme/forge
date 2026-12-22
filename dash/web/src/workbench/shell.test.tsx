@@ -304,7 +304,7 @@ describe('the status bar', () => {
     expect(bar).toHaveTextContent('forge data down, retry in 4s')
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('Read only')
-    expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address')
+    expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address: #/home')
     expect(bar).toHaveTextContent('forge 0.24')
   })
 })
