@@ -578,7 +578,16 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   if (!inPage || !(await closes())) return fail(`Escape in a page of Play does not go back to the board (the page has the keyboard: ${inPage})`)
   step('Escape goes back from Play to the board: after the press on its key, and in the page it shows')
 
-  // ---- For everyone: the page itself, without the pages on its canvas, which are the board's own.
+  // ---- For everyone: the page itself, without the pages on its canvas, which are the board's own. The board goes
+  // to the frame that Play ended at: axe reads the page in several steps, so nothing may move under it.
+  const stands = () =>
+    frame.evaluate(async () => {
+      const { stage } = window.studio.canvas
+      const { x, y, zoom } = stage.at
+      for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next))
+      return stage.at.x === x && stage.at.y === y && stage.at.zoom === zoom
+    })
+  if (!(await until(stands))) fail('Design: the board never comes to rest after Play')
   await frame.evaluate(axe.source)
   const serious = []
   for (const tab of ['Layers', 'Assets', 'Tokens', 'Notes']) {

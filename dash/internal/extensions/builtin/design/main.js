@@ -303,7 +303,7 @@ const keepSoon = soon(() => {
 }, 500)
 for (const id of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
-  if (kept[id]) handle.setAttribute('size', kept[id])
+  handle.value = kept[id]
   handle.addEventListener('change', ({ detail }) => {
     kept[id] = detail.value
     keepSoon()
