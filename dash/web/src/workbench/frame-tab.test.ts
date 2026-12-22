@@ -77,6 +77,35 @@ describe('tabInto', () => {
     expect(tabInto(dock, document, more, false)).toBeNull()
   })
 
+  it.each([
+    ['an extension\'s page, which shows no tabs', ''],
+    ['a page with a row of its own', '<div data-slot="page-tabs-row"><button>Undo</button></div>'],
+  ])('seats the frame after the page header on %s', (_, row) => {
+    document.body.innerHTML = `
+      <nav><button>Home</button></nav>
+      <div data-slot="page-header"><button>Back</button><button>Search</button>${row}</div>
+      <div id="g1"><div class="dv-tab" tabindex="0" style="display: none">Design</div></div>
+      <footer><button>Status</button></footer>
+      <div class="dv-render-overlay"><div id="c1"><iframe data-slot="extension-frame" title="Design"></iframe></div></div>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('iframe') as HTMLIFrameElement
+    const dock: DockLike = {
+      groups: [{ element: q('#g1'), activePanel: { id: 'design', api: { renderer: 'always' }, view: { content: { element: q('#c1') } } } }],
+    }
+    const last = [...q('[data-slot="page-header"]').querySelectorAll('button')].at(-1)!
+    const status = q('footer button')
+    expect(tabInto(dock, document, last, false)).toEqual({ frame, from: 'start' })
+    expect(tabInto(dock, document, status, true)).toEqual({ frame, from: 'end' })
+    expect(leaveFrame(dock, frame, true)).toBe(true)
+    expect(document.activeElement).toBe(last)
+    expect(leaveFrame(dock, frame, false)).toBe(true)
+    expect(document.activeElement).toBe(status)
+    // Nothing follows: on from the start of the page, never held in the frame.
+    status.remove()
+    expect(leaveFrame(dock, frame, false)).toBe(true)
+    expect(document.activeElement?.textContent).toBe('Home')
+  })
+
   it('leaves every other Tab alone', () => {
     const { q, dock } = page()
     expect(tabInto(dock, document, q('#g1 .dv-tab'), false)).toBeNull()
