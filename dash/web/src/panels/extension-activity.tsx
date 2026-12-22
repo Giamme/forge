@@ -2,6 +2,7 @@
 // ran, the live tools your AI called, and what its triggers did on run events.
 import { useCallback, useEffect, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { ScrollBox } from '@/components/scroll-pre'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { api } from '@/lib/api'
 import type { CommandEntry } from '@/lib/commands'
@@ -79,13 +80,13 @@ export default function ExtensionActivityPanel() {
       <Bar>
         <Choices label="Who asked" value={count(filter) ? filter : 'all'} options={FILTERS.filter((f) => f.value === 'all' || count(f.value)).map((f) => ({ ...f, count: count(f.value) }))} onChange={setFilter} />
       </Bar>
-      <div data-scroll-key="extension-activity" className="min-h-0 flex-1 overflow-auto">
+      <ScrollBox label={`What ${e.name} did`} data-scroll-key="extension-activity" className="min-h-0 flex-1 overflow-auto">
         <ol aria-label={`What ${e.name} did, newest first`} className="m-0 list-none p-0">
           {shown.map((did) => (
             <Entry key={did.key} did={did} />
           ))}
         </ol>
-      </div>
+      </ScrollBox>
       <Foot>
         <span className="text-pretty">Commands from the app’s log, tool calls since the app started. What its own pages only read is not listed.</span>
       </Foot>

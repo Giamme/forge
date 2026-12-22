@@ -4,6 +4,7 @@
 // runs in the Runs table. The Models panel's filters apply.
 import { useMemo, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { ScrollBox } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import {
   afterMisses,
@@ -64,7 +65,7 @@ export default function ModelPanel() {
 
   return (
     <div data-slot="model" className="flex h-full min-h-0 flex-col">
-      <div data-scroll-key="model" className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <ScrollBox label={`What ${alias} did`} data-scroll-key="model" className="flex min-h-0 flex-1 flex-col overflow-auto">
         <header className="flex flex-col gap-2 px-3 pt-3 pb-3">
           <Alias alias={alias} />
           <OnThisMachine alias={alias} scan={models.scan} />
@@ -108,7 +109,7 @@ export default function ModelPanel() {
             {reviewer.agreement.n > 0 && <Line name="Agreed with the primary" value={pct(reviewer.agreement.p)} />}
           </Section>
         )}
-      </div>
+      </ScrollBox>
       {ran && (
         <div className="flex border-t border-rule px-3 py-2.5">
           <Button variant="outline" size="sm" onClick={() => commands.go(modelRunsAddress(alias))}>

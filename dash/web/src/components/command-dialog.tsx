@@ -35,8 +35,8 @@ import {
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { useAppStatus } from '@/lib/live'
+import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
-import { copyText } from '@/lib/clipboard'
 
 interface Watched {
   id: string
@@ -297,7 +297,7 @@ function CommandDialog({
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />
-          {step && !(readOnly && ask.dryRun) && <CopyKey text={step.copy} />}
+          {step && !(readOnly && ask.dryRun) && <CopyCommand text={step.copy} />}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -310,7 +310,7 @@ function Command({ state, label, copy = false }: { state: CommandState; label: s
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <span className="label-small flex-1 text-[11px] text-muted-foreground">{label}</span>
-        {copy && <CopyKey text={state.copy} small />}
+        {copy && <CopyCommand text={state.copy} small />}
       </div>
       <Lines state={state} />
       {state.input && (
@@ -454,22 +454,10 @@ function StepMark({ line, first = false }: { line: string; first?: boolean }) {
   return <span data-slot="step-mark" className="text-glass-dim">{`${first ? '' : '\n'}$ ${line}\n`}</span>
 }
 
-function CopyKey({ text, small = false }: { text: string; small?: boolean }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await copyText(text)
-    } catch {
-      return // no clipboard here: the line stays selectable above
-    }
-    setCopied(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setCopied(false), 1600)
-  }
+function CopyCommand({ text, small = false }: { text: string; small?: boolean }) {
+  const { copied, copy } = useCopied()
   return (
-    <Button variant="outline" size={small ? 'sm' : 'default'} onClick={copy}>
+    <Button variant="outline" size={small ? 'sm' : 'default'} onClick={() => copy(text)}>
       {copied ? 'Copied' : 'Copy command'}
     </Button>
   )

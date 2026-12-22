@@ -5,6 +5,7 @@
 // environment and the registry are shown, never edited.
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
+import { CopyKey } from '@/components/copy-key'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -19,7 +20,7 @@ import { useKept } from '@/lib/kept'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { cn, shellWord } from '@/lib/utils'
 import { TextLink } from './home-parts'
-import { Choices, CopyKey, Say } from './library-parts'
+import { Choices, Say } from './library-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
 type Which = 'all' | 'set'
@@ -57,7 +58,7 @@ export default function ForgeConfigPanel() {
 
   if (!show.value) {
     if (show.error) return <Say alert>Could not read forge's configuration: {show.error}</Say>
-    return <Say busy>Reading forge's configuration…</Say>
+    return <Say busy>Reading forge's configuration.</Say>
   }
   const change = { project: root, aliases: aliasesOf(show.value), onChanged: changed }
   const own = shown.filter((row) => row.group === 'repo')

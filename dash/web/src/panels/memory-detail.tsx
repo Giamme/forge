@@ -2,6 +2,7 @@
 // checkouts it is kept.
 import { PathName } from '@/components/forge/path-name'
 import { KeyValue } from '@/components/key-value'
+import { ScrollBox } from '@/components/scroll-pre'
 import { Progress } from '@/components/ui/progress'
 import { CATEGORIES, CATEGORY_HEAD, learningState, linesOf, ROLES, TOLD, useMemories, type Category, type ProjectRow, type Role } from '@/lib/projects'
 import { Say } from './library-parts'
@@ -24,7 +25,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
   const told = value.learnings.filter((learning) => learningState(learning) === 'in_memory')
   const of = (category: Category) => told.filter((learning) => learning.category === category).length
   return (
-    <div data-slot="memory-detail" className="flex h-full min-h-0 flex-col overflow-auto">
+    <ScrollBox label="The memory of this project" data-slot="memory-detail" className="flex h-full min-h-0 flex-col overflow-auto">
       <p className="m-0 px-3 pt-3 pb-2.5 text-[13px] leading-[19px] text-ink-2">
         At the end of its work an agent writes down what the next one should know. A check or a trap is told from the next run on, a finding once a second run finds it too.
       </p>
@@ -71,6 +72,6 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
           {value.differs && <p className="m-0 pt-2 text-[12.5px] leading-[18px] text-muted-foreground">They differ: a run is told the one of the checkout it starts in.</p>}
         </section>
       )}
-    </div>
+    </ScrollBox>
   )
 }

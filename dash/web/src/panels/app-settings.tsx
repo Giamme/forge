@@ -3,6 +3,7 @@
 // a group into view (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
 import { useEffect, useState, type ReactNode } from 'react'
+import { CopyKey } from '@/components/copy-key'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -33,7 +34,6 @@ import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
-import { CopyKey } from './library-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
 import { ThemeSettings } from './theme-settings'
 

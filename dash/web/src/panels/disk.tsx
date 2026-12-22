@@ -5,6 +5,7 @@
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
+import { CopyKey } from '@/components/copy-key'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
@@ -19,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
 import { AddressLink } from './home-parts'
-import { CopyKey, Say } from './library-parts'
+import { Say } from './library-parts'
 import { SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
 const MOST = 8 // the projects and the runs listed: the largest
@@ -41,7 +42,7 @@ export default function DiskPanel() {
 
   if (!view) {
     if (failure) return <Say alert>Could not load forge-ui's disk report: {failure}</Say>
-    return <Say busy>Reading the disk report…</Say>
+    return <Say busy>Reading the disk report.</Say>
   }
   if (live.error && !answer) return <Say alert>Could not read the disk report: {live.error}</Say>
   if (!answer) return <Say busy>Asking forge-ui…</Say>

@@ -2,17 +2,18 @@
 // first, each with who made it: `ui` for the app and forge-ui, the name a terminal gave for one made
 // with `forge control`, `scheduler` for its answers to a queued request. A change made in a terminal
 // shows at the run's next update.
+import { ScrollBox } from '@/components/scroll-pre'
 import { logLine, useControls } from '@/lib/controls'
 import { clock, useNow } from '@/lib/time'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { ControlsGate, Note } from './controls-parts'
 
 export default function ChangeLogPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   const now = useNow(60_000)
   return (
-    <div data-slot="change-log" className="flex h-full min-h-0 flex-col overflow-auto">
+    <ScrollBox label="Changes to this run" data-slot="change-log" className="flex h-full min-h-0 flex-col overflow-auto">
       <ControlsGate data={data}>
         {(controls) =>
           controls.log.length === 0 ? (
@@ -40,6 +41,6 @@ export default function ChangeLogPanel() {
           )
         }
       </ControlsGate>
-    </div>
+    </ScrollBox>
   )
 }
