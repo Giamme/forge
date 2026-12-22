@@ -133,8 +133,9 @@ change both while a run works; `plan --no-pre-review-tests` turns it off.
 
 ### Fixes in review (opt-in)
 
-`plan --review-fixes` (`$PLAN/review_fixes`) lets the reviewer of a task repair small confirmed
-findings in its review snapshot instead of sending them back. It applies to task reviews only: a
+`plan --review-fixes` (`$PLAN/review_fixes`), or a profile with `policy.review_fixes` such as the built-in
+`balanced` and `lite`, lets the reviewer of a task repair small confirmed findings in its review
+snapshot instead of sending them back. It applies to task reviews only: a
 sweep, script, group, solo or whole-run review changes nothing. The reviewer is dispatched with
 the implementer's permissions in that copy, and its prompt tells it to fix only what it would
 report, to check the fix, and to write the finding with `[FIXED]` for `[CONFIRMED]`. After a
@@ -214,8 +215,8 @@ turns shadow reviews off again.
   for at least 30 pairs per comparison. Each pair is one more review, so agree on its cost first.
 - **Which attempts:** a deterministic sample per (run, task, attempt), so a QA-only
   resume decides the same way.
-- **Same evidence, separate everything else.** The shadow reviews a byte-identical copy of
-  the primary's prompt, in its own snapshot, from its own dir
+- **Same evidence, separate everything else.** The shadow reviews a copy of the primary's
+  prompt (without the instructions of `--review-fixes`), in its own snapshot, from its own dir
   (`<plan>/shadow/<task>/<attempt>-<k>/`). Nothing reads that dir. It writes no status,
   memory, ledger, gate or retry findings, and a reviewer that edits its snapshot is
   recorded as `invalid`.

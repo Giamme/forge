@@ -645,5 +645,6 @@ fix is small and local, it makes the fix there, checks it, and reports the findi
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` shows it, and the run's
   verification covers it like the rest of the task.
 
-It is off by default. See
+The built-in profiles `balanced` and `lite` turn it on; without a profile it is off. `--no-review-fixes`
+turns it off for a plan, and `forge config profile set NAME policy.review_fixes off` for a profile of yours. See
 [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in).

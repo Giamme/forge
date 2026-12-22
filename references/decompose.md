@@ -168,11 +168,11 @@ their quota. The explicit value `script` is reserved for a command, and it is no
 pool. See [Scripted tasks](#scripted-tasks).
 
 QA has no tier rules by default and falls back to `opus` at `high`, matching single-task forge.
-When the user names no reviewers, offer reviewers sized to the task's difficulty, which is what
-the `--qa-<tier>` rules key on (a task's [risk](#the-two-axes-decompose-level-and-difficulty) is
-recorded but routes nothing yet; never add them unprompted): `--qa-low sonnet:medium --qa-medium sonnet:high --qa-high opus:high`. In the
-SWE-bench Pro benchmark (#89) Sonnet reviewers gave no false PASS at about a seventh of an
-`opus:xhigh` review's cost.
+When the user names no reviewers, offer `--qa sonnet:low --review-fixes`, the reviewer of the built-in
+profiles, which also repairs the small findings it confirms; never add it unprompted. In the
+[benchmark loop](../docs/bench-loop.md#what-the-review-earns) such a review cost $0.14 against $0.32 for
+`opus:low`, for half a finding less. The `--qa-<tier>` rules size reviewers to a task's difficulty (its
+[risk](#the-two-axes-decompose-level-and-difficulty) is recorded but routes nothing yet).
 
 ### Exploratory routing (on by default)
 
@@ -192,7 +192,7 @@ needs some randomized picks, so `plan` makes a few: `--explore E`, with E betwee
   `--dwarf-low luna,haiku --dwarf-medium sol,sonnet` pairs luna with sol and haiku with
   sonnet. A different effort is a different candidate, so pools that differ only in
   effort (`--dwarf-low sol --dwarf-high sol:xhigh`) compare the two efforts. A row whose
-  tier has no neighbour is not explored.
+  tier has no neighbour is not explored, and neither is one whose next tier runs the same spec.
 - **How often:** with probability E the row is drawn uniformly between the two, so it
   actually changes model with probability E/2 (10% at the default).
 - **Never a model you did not name.**

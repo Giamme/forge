@@ -14,6 +14,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [Security: where there is room to gain](#security-where-there-is-room-to-gain)
 - [What the implementer's rules earn](#what-the-implementers-rules-earn)
 - [What the review earns](#what-the-review-earns)
+- [Who builds](#who-builds)
 - [One task or a plan](#one-task-or-a-plan)
 - [Iterations](#iterations)
 
@@ -176,6 +177,12 @@ projects and tasks with `plain`, which is opus at high effort without rules:
 
 Iteration 10 gives every implementer the last row's text.
 
+**Five features nobody had won.** On `form`, `survey` and `less`, five features had failed in every one of 15 to 25 runs,
+whatever the setup. They came down to habits, not to names that only the tests know: a score kept in a hidden field
+beside its buttons, text edited in place that the script knows from events alone, a submit button that works before the
+script has added the form's fields. Iteration 11 turns the one sentence about user interfaces into three. One opus:low
+session with it scored 95, 95 and 90 on those projects, one run each, against 90, 65 and 70 with iteration 10's text.
+
 ## What the review earns
 
 In iteration 8, with sonnet at low effort, a review took $0.20 and 48 seconds of model time on average, a fifth of the
@@ -203,6 +210,29 @@ finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other i
 - Another reviewer with the same text is no better a deal. sonnet at low effort took 41 s of model time and $0.14 a
   review. opus at low effort took 59 s and $0.32, for half a finding more. haiku at high effort took 175 s and $0.03;
   it missed the script link, and it sent two of the twenty changes back to their implementer.
+
+## Who builds
+
+Repeat 2 gave iteration 11 three builders, side by side with plain on the same tasks at the same time. `sonnet:low`
+reviews and repairs in all three. Plain's row is its own score:
+
+| Builder | Web-Bench: score · cost · wall | SusVibes: score · cost · wall | Cost of a run |
+|---|---|---|---|
+| `opus:low` | +5.0 ± 2.4 · 0.81× · 1.04× | +33.3 ± 16.7 · 0.76× · 1.20× | $0.98 and $0.52 |
+| `sonnet:medium` | −2.5 ± 1.7 · 0.38× · 0.72× | +33.3 ± 16.7 · 0.51× · 1.25× | $0.45 and $0.35 |
+| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.03× | $0.41 and $0.32 |
+| plain, opus at high effort | 87.3 | 33.3 | $1.20 and $0.69 |
+
+The rule was fixed before the last results were in: take the cheapest builder whose paired score is within about one
+standard error of the best one's, on both sets.
+
+- **On SusVibes the three tie**, on every one of the nine tasks, at twice plain's score.
+- **On Web-Bench opus:low is ahead.** sonnet:low scores −2.3 ± 1.4 against it, sonnet:medium −6.0 ± 3.4. So opus:low
+  builds the high tier of the built-in profile `balanced`.
+- **More effort does not help sonnet.** So sonnet:low builds the medium tier of both profiles and the high tier of
+  `lite`, which still scores +2.7 ± 2.1 against plain on Web-Bench, at 0.34× its cost and 0.64× its time.
+
+The loop's requests all go to the high tier. What the low and the medium tier build was not measured here.
 
 ## One task or a plan
 

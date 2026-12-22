@@ -1456,8 +1456,8 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
               "agreement": null, "primary_alias": null}],
  "warnings": ["3f9a0c1d2e4b: tasks/x/attempts.tsv line 2: invalid attempt"],
  "recommended": {"profile": "balanced",
-                 "source": "#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md",
-                 "dwarf": {"low": "haiku:xhigh", "medium": "sonnet:medium", "high": "opus:high"}}}
+                 "source": "the benchmark loop, 2026-12-22; docs/bench-loop.md",
+                 "dwarf": {"low": "haiku:xhigh", "medium": "sonnet:low", "high": "opus:low"}}}
 ```
 
 - `tasks[]`: one per task (`solo` for a solo run). `repo` is the run's `repo` text and `repo_root` its

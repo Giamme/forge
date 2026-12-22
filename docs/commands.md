@@ -560,8 +560,7 @@ A profile is a named bundle of routing, policy, gates and budget, stored in `dec
 One name resolves user, then repo, then built-in: a user profile hides a repo profile of
 the same name, which hides a built-in. The built-ins `balanced` and `lite` are read-only
 and carry the [recommended routing](models.md#recommended-routing). `forge config profile
-show balanced` prints `balanced`; `lite` is the same routing with the high tier on
-`sonnet:high` for both dwarf and reviewer.
+show balanced` prints `balanced`; `lite` is the same with `sonnet:low` implementing the high tier too.
 
 ```
 forge config profile list [--repo DIR] [--json]
@@ -1066,14 +1065,14 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--setup-before-verify` | plan, run, retry, integrate, verify | `setup_before_verify` | re-run worktree setup in the integration checkout before verification whenever commits (or `.forge/setup-inputs` entries, when present) changed since setup (off by default; `--no-setup-before-verify` turns it off). Without it, a failed verify after a lockfile or `.forge/setup-inputs` merge warns about stale setup |
 | `--escalate-after N` | run, retry | `escalate_after` | failed attempts on one model before the next goes a tier up (default `3`, `0` = off). When `retry_per_model` is set, that count is the trigger instead |
 | `--pre-review-tests` | plan | `pre_review_tests` | before each review, run only the tests the attempt affects; a red attempt goes back to its implementer unreviewed (off by default; `--no-pre-review-tests` turns it off). See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in) |
-| `--review-fixes` | plan | `review_fixes` | a task's reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task, so they need no retry and no second review (off by default; `--no-review-fixes` turns it off). See [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in) |
+| `--review-fixes` | plan | `review_fixes` | a task's reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task, so they need no retry and no second review (off by default, on in the built-in profiles; `--no-review-fixes` turns it off). See [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in) |
 | `--pre-review-parallel N` | plan | `pre_review_parallel` | how many of those checks run at once across tasks, 1 to 64 (default `2`) |
 | `--sweep Pn` | run | no — this run only | once every task has merged, fix the open findings at `Pn` or worse in a few extra tasks, one per file, each with a narrow review; the plan goes to `sweep/plan.md`. Once per plan; what it does not fix stays for `forge issues`. See [the finding sweep](reviews.md#fixing-them-in-the-run-the-finding-sweep-opt-in) |
 | `--sweep-plausible` | run | no — this run only | the sweep also takes PLAUSIBLE findings of passed tasks |
 | `--sweep-max N` | run | no — this run only | at most `N` fix tasks (default `5`) |
 | `--sweep-ahead` | run | `sweep_ahead` | a task is also told the open findings in files it owns, to fix on its way (off by default; `--no-sweep-ahead` turns it off) |
 | `--attribute` | run | `attribute_on` | when the run's combined verification fails, search the merge order for a merge that breaks it, right after the failure is reported (off by default; `--no-attribute` turns it off). Without it the summary says how to run `attribute` later |
-| `--escalate-effort` | run, retry | `escalate_effort` | at the top tier, retry the same model once more at its next accepted effort before stopping (off by default; `--no-escalate-effort` turns it off) |
+| `--escalate-effort` | run, retry | `escalate_effort` | at the top tier, retry the same model once more at its next accepted effort before stopping (off by default, on in the built-in profiles; `--no-escalate-effort` turns it off) |
 | `--profile NAME` | plan | `profile.json` | that profile's routing and policy, frozen at `plan`. A flag of this call replaces just that value. Mutually exclusive with `--no-profile`. See [below](#profile-and---no-profile) |
 | `--no-profile` | plan | removes `profile.json` | no profile. `routed.json` stays |
 | `--fast ROLES` | plan | `fast` | which of `dwarf`, `qa`, `planner`, `review` ask for the fast tier (`all` or `none`). Omitted on a re-plan, the file stays; `none` removes it. See [below](#the-fast-tier) |

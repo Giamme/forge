@@ -8,8 +8,9 @@ turns this on for a sampled share of reviewed attempts (`--shadow-rate`, default
   forge-shadow.py run --plan P --task ID --worktree W --base B --reviewed R --attempt N --qa SPEC [--yolo]
       Started in the background by the task, just before the primary review. Exits at once
       unless this attempt is sampled. Otherwise it builds its own review snapshot and run
-      dir under <plan>/shadow/<id>/<attempt>-<k>/, reviews a byte-identical copy of the
-      primary's qa.input, and returns. Never exits nonzero.
+      dir under <plan>/shadow/<id>/<attempt>-<k>/, reviews a copy of the primary's qa.input
+      (without the instructions of plan --review-fixes: nobody takes a shadow's repairs), and
+      returns. Never exits nonzero.
   forge-shadow.py preflight --plan P
       Which listed shadow specs resolve here; writes <plan>/shadow_qa.ok. A spec that
       cannot run here is skipped. A fast-tier refusal stops the run with dispatch's

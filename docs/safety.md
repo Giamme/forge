@@ -53,6 +53,10 @@ passes.
 What protects your work whatever the harness: a dwarf works in a worktree or on your uncommitted
 tree as described above, a reviewer works on a disposable snapshot, and forge fingerprints the
 tree before and after each review, so a reviewer that changed what it was judging does not pass.
+The exception is [fixes in review](reviews.md#fixes-in-review-opt-in), which the built-in profiles
+turn on: a task's reviewer then has the dwarf's permissions in its own snapshot, may repair the small
+findings it confirms there, and forge takes the repair as one more commit only when it is small and
+is what the findings report. `--no-review-fixes` turns it off.
 None of that stops a shell command from writing elsewhere on your machine. If you need that, run
 the harness inside its own sandbox (a container, or the harness's sandbox setting).
 

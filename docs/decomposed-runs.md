@@ -48,12 +48,13 @@ exist yet. Naming a dwarf per task would mean guessing how the goal will split. 
 ```
 
 `--qa`, `--qa-high`, `--qa-medium`, `--qa-low` mirror it exactly. QA has no tier rules by
-default and falls back to `opus` (at `high`). Sizing the reviewer to the task's risk costs less
-for the same verdicts: the SWE-bench Pro benchmark (#89) saw no false PASS from Sonnet reviewers,
-at about a seventh of an `opus:xhigh` review's cost. A set to start from:
+default and falls back to `opus` (at `high`). A light reviewer is the better deal: in the
+[benchmark loop](bench-loop.md#what-the-review-earns) a review by `sonnet:low` cost $0.14 against $0.32 for
+`opus:low`, for half a finding less, and a reviewer that fixes the small ones itself saves the retry. To
+start from:
 
 ```bash
---qa-low sonnet:medium --qa-medium sonnet:high --qa-high opus:high
+--qa sonnet:low --review-fixes
 ```
 
 Resolution order per task: **explicit column value → the tier's rule → plain `--dwarf` →
@@ -71,7 +72,7 @@ it's spent.
 - **What changes:** now and then such a row gets its *neighbouring* tier's spec from your own
   pools: the next cheaper tier for medium and high rows, the next stronger for low rows.
   Pools that differ only in effort (`--dwarf-low sol --dwarf-high sol:xhigh`) compare the
-  two efforts.
+  two efforts. A row whose next tier runs the same spec keeps its own.
 - **How often:** about one row in ten at the default.
 - **What you see:** each explored row is marked `*` in the table, before anything is spent.
 - **What it's for:** `forge dataset routing` reads the draws back as pass rates per model and

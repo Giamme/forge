@@ -213,23 +213,17 @@ class CheckSpecTests(unittest.TestCase):
 class BuiltinTests(unittest.TestCase):
     def test_the_table(self):
         found = profiles.available(None)
-        want = {
-            'balanced': (('haiku:xhigh', 'sonnet:medium', 'opus:high'),
-                         ('sonnet:medium', 'sonnet:high', 'opus:high')),
-            'lite': (('haiku:xhigh', 'sonnet:medium', 'sonnet:high'),
-                     ('sonnet:medium', 'sonnet:high', 'sonnet:high')),
-        }
-        for name, (dwarf, qa) in want.items():
+        want = {'balanced': ('haiku:xhigh', 'sonnet:low', 'opus:low'), 'lite': ('haiku:xhigh', 'sonnet:low', 'sonnet:low')}
+        for name, dwarf in want.items():
             body = found[name]['body']
             with self.subTest(name=name):
-                self.assertEqual(body['source'],
-                                 '#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md')
-                tiers = ('low', 'medium', 'high')
-                self.assertEqual(tuple(body['routing']['dwarf'][t][0] for t in tiers), dwarf)
-                self.assertEqual(tuple(body['routing']['qa'][t][0] for t in tiers), qa)
+                self.assertEqual(body['source'], 'the benchmark loop, 2026-12-22; docs/bench-loop.md')
+                self.assertEqual(tuple(body['routing']['dwarf'][t] for t in ('low', 'medium', 'high')), tuple([s] for s in dwarf))
+                self.assertEqual(body['routing']['qa'], dict.fromkeys(('low', 'medium', 'high'), ['sonnet:low']))
                 self.assertEqual(body['routing']['planner'], 'sonnet:high')
-                self.assertEqual((body['policy']['retry_failed'], body['routing']['escalate_after']),
-                                 (2, 2))
+                # A light reviewer pays off because it repairs what it confirms; a failing builder thinks harder next.
+                self.assertEqual(body['policy'], {'retry_failed': 2, 'review_fixes': True})
+                self.assertEqual((body['routing']['escalate_after'], body['routing']['escalate_effort']), (2, True))
 
     def test_both_validate_against_the_real_registry(self):
         env = {k: v for k, v in os.environ.items() if k != 'FORGE_REGISTRY'}
