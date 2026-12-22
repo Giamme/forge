@@ -36,7 +36,7 @@ describe('boxThatWay', () => {
 
 describe('neighbour', () => {
   type Location = DockviewGroupPanel['api']['location']
-  const group = (id: string, location: Pick<Location, 'type'>, place: Box) =>
+  const group = (id: string, location: Pick<Location, 'type'> & { position?: string }, place: Box) =>
     ({ id, api: { location }, panels: [{}], element: { getBoundingClientRect: () => place } }) as unknown as DockviewGroupPanel
   const dock = (...groups: DockviewGroupPanel[]) => ({ groups, isEdgeGroupVisible: () => true }) as unknown as DockviewApi
 
@@ -45,6 +45,16 @@ describe('neighbour', () => {
     const large = group('large', { type: 'grid' }, box(306, 0, 1200, 700))
     const own = group('own', { type: 'popout' }, box(0, 0, 500, 400))
     for (const direction of ['left', 'right', 'up', 'down'] as const) expect(neighbour(dock(small, large, own), own, direction)?.id).toBe('large')
+  })
+
+  it('leaves out a panel that the pane of a narrow window covers whole, but goes on from it', () => {
+    const covered = group('covered', { type: 'grid' }, box(600, 0, 820, 700))
+    const seen = group('seen', { type: 'grid' }, box(306, 0, 594, 700))
+    const pane = group('pane', { type: 'edge', position: 'right' }, box(460, 0, 820, 700))
+    const page = dock(covered, seen, pane)
+    expect(neighbour(page, pane, 'left')?.id).toBe('seen')
+    expect(neighbour(page, seen, 'right')?.id).toBe('pane')
+    expect(neighbour(page, covered, 'left')?.id).toBe('seen')
   })
 
   it('leaves out what a maximised panel hides', () => {
