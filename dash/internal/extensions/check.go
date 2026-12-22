@@ -66,22 +66,28 @@ func (p Problem) String() string {
 
 // Manifest is forge-extension.json, as the app uses it.
 type Manifest struct {
-	Version     int                `json:"forge_dash_extension"`
-	ID          string             `json:"id"`
-	Name        string             `json:"name"`
-	About       string             `json:"about,omitempty"`
-	Release     string             `json:"version,omitempty"`
-	Panels      []Panel            `json:"panels,omitempty"`
-	Commands    []Command          `json:"commands,omitempty"`
-	Layouts     []string           `json:"layouts,omitempty"`
-	Actions     map[string]Action  `json:"actions,omitempty"`
-	Permissions Permissions        `json:"permissions"`
-	Secrets     map[string]Secret  `json:"secrets,omitempty"`
-	Settings    map[string]Setting `json:"settings,omitempty"`
-	On          []Trigger          `json:"on,omitempty"`
-	Tools       map[string]Tool    `json:"tools,omitempty"`
-	Background  string             `json:"background,omitempty"`
-	Skills      []string           `json:"skills,omitempty"`
+	Version      int                `json:"forge_dash_extension"`
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	About        string             `json:"about,omitempty"`
+	Release      string             `json:"version,omitempty"`
+	Capabilities []string           `json:"capabilities,omitempty"`
+	App          *App               `json:"app,omitempty"`
+	Panels       []Panel            `json:"panels,omitempty"`
+	Commands     []Command          `json:"commands,omitempty"`
+	Layouts      []string           `json:"layouts,omitempty"`
+	Actions      map[string]Action  `json:"actions,omitempty"`
+	Permissions  Permissions        `json:"permissions"`
+	Secrets      map[string]Secret  `json:"secrets,omitempty"`
+	Settings     map[string]Setting `json:"settings,omitempty"`
+	On           []Trigger          `json:"on,omitempty"`
+	Tools        map[string]Tool    `json:"tools,omitempty"`
+	Background   string             `json:"background,omitempty"`
+	Agents       map[string]Agent   `json:"agents,omitempty"`
+	Chats        []Chat             `json:"chats,omitempty"`
+	Pieces       []Piece            `json:"pieces,omitempty"`
+	Models       []Model            `json:"models,omitempty"`
+	Skills       []string           `json:"skills,omitempty"`
 }
 
 // Panel is one panel of an extension; its id in the workbench is ext.<extension>.<panel>.
@@ -463,6 +469,10 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 	}
 	triggerProblems(m, add)
 	toolProblems(m, add)
+	appProblems(m, panels, add, file)
+	agentProblems(m, fsys, root, panels, add, file)
+	pieceProblems(m, panels, add, file)
+	modelProblems(m, fsys, root, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}

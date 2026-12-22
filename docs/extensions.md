@@ -274,6 +274,13 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
 | `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |
 | `version` | string |  | `^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$` |  |
+| `app` | object |  |  | Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says, edge to edge, with the sidebar closed. |
+| `app.detail` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Panels and chats of the extension in the page's detail pane, on the right, in order. |
+| `app.detail_open` | boolean |  |  | The detail pane starts shown; it starts hidden when left out. |
+| `app.drawer` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Its panels in the page's drawer, at the bottom. |
+| `app.icon` | string | yes | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
+| `app.open` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | The panel its icon opens, with role main. |
+| `app.title` | string |  | not empty; at most 24 characters | Its name on the bar; the extension's name when left out. |
 | `panels` | list |  | at most 32 |  |
 | `panels[]` | object |  |  |  |
 | `panels[].home` | one of the values |  | `left`, `right`, `bottom`, `center` | Read as a role when there is none: center is main, right is detail, bottom is stream, left is tool. Give role instead. |
@@ -295,6 +302,19 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `commands[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel of this extension to open. |
 | `commands[].title` | string | yes | not empty; at most 80 characters |  |
 | `layouts` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`; at most 16 | Files in the app's layout export format (forge_dash_layout: 1). |
+| `pieces` | list |  | at most 32 | Pieces it adds to the app's own panels. The app draws a key, a menu entry and a mark itself; a section is a small frame of the extension. A piece never replaces, hides or moves a built-in control, and the user can switch each off. |
+| `pieces[]` | object |  |  |  |
+| `pieces[].act` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension to run; one that changes something asks first. |
+| `pieces[].fields` | object |  | at most 16 | The action's fields: literals, or {context.&lt;name>} from the slot's context. |
+| `pieces[].height` | integer |  | from 40; up to 320 | With kind section: its height in pixels, 160 when left out. |
+| `pieces[].icon` | string |  | `^[a-z0-9-]{1,24}$` | A name from the app's icon set. |
+| `pieces[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
+| `pieces[].kind` | one of the values | yes | `key`, `menu`, `mark`, `section`, `provider` | key: a key with a title and an icon. menu: an entry of the row's or panel's menu. mark: a lamp, a short text, or both, that the background page reports (piece.state). section: a titled frame inside the panel. provider: a key of a composer that opens a panel to pick something, which comes back as a chip of context. |
+| `pieces[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel or chat of this extension to open, which hears piece.pressed with the slot's context. |
+| `pieces[].page` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | With kind section: an HTML file inside the folder. |
+| `pieces[].slot` | one of the values | yes | `app.header`, `runs.row`, `run.header`, `run.sections`, `task.row`, `task.actions`, `needs-you.item`, `finding.row`, `project.row`, `project.sections`, `diff.toolbar`, `composer` | Where it shows. |
+| `pieces[].title` | string | yes | not empty; at most 40 characters |  |
+| `pieces[].when` | object |  | at most 8 | Fields of the slot's context and the values they must equal for the piece to show. |
 | `background` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | One hidden page, for watching and notifications. |
 | `settings` | object |  | at most 32 | A flat form the app draws in Settings. |
 | `settings.{name}` | object |  |  |  |
@@ -313,6 +333,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
+| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`; at most 6 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
@@ -326,6 +347,31 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
 | `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
 | `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
+| `tools` | object |  | at most 32 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
+| `tools.{name}` | object |  |  |  |
+| `tools.{name}.action` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
+| `tools.{name}.changes` | one of the values |  | `document` | With handler page: "document" when it changes the extension's own document, which is its declared folders and its store. It runs without a dialog, is one undo step, and read-only mode refuses it. Left out for a tool that only reads. |
+| `tools.{name}.description` | string | yes | not empty; at most 2048 characters | What it does and when to use it, for the AI. |
+| `tools.{name}.fields` | object |  | at most 16 | What each of the action's fields means, for the AI. |
+| `tools.{name}.handler` | one of the values |  | `page` | page: the extension's background page answers the call (forge.tools.handle). |
+| `tools.{name}.input` | object |  | at most 16 | With handler page: what the tool takes, as a JSON Schema of type object (type, properties, required, items, enum, const, pattern, the limits, description and default). The app checks each call against it. |
+| `tools.{name}.timeout` | integer |  | from 1; up to 600 | With handler page: seconds, 120 when left out. |
+| `tools.{name}.title` | string |  | not empty; at most 80 characters | Its name for people, as the app shows it. |
+| `agents` | object |  | at most 8 | The agents of its chats: a Markdown file of instructions, and skills from the extension's folder that load for that chat only. |
+| `agents.{name}` | object |  |  |  |
+| `agents.{name}.about` | string |  | at most 200 characters | What it is good at, in a sentence. |
+| `agents.{name}.file` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.md$`; at most 200 characters | Its instructions, a Markdown file. |
+| `agents.{name}.skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders of the extension. |
+| `agents.{name}.title` | string | yes | not empty; at most 40 characters |  |
+| `chats` | list |  | at most 4 | Its own chats: the app's chat panel, with the AI the user picks, run as one of its agents and wired to its tools. Each is a panel of the extension, under its own id. The AI reads the project and changes nothing there but through the tools. |
+| `chats[]` | object |  |  |  |
+| `chats[].agent` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | One of its agents. |
+| `chats[].hello` | string |  | at most 300 characters | What an empty chat says it is for. |
+| `chats[].icon` | string |  | `^[a-z0-9-]{1,24}$` | A name from the app's icon set. |
+| `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
+| `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
+| `chats[].title` | string | yes | not empty; at most 40 characters |  |
+| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 32 | The tools the chat's AI may call; all of them when left out. |
 | `secrets` | object |  | at most 8 | Named secrets: the header each fills and the hosts it may go to. A secret never reaches a frame. |
 | `secrets.{name}` | object |  |  |  |
 | `secrets.{name}.header` | string | yes | `^[A-Za-z][A-Za-z0-9-]{0,63}$` |  |
@@ -340,12 +386,21 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `on[].title` | string | yes | not empty; at most 80 characters | What the bell says when it offers the action. |
 | `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
 | `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
-| `tools` | object |  | at most 16 | Tools an AI may call from a harness session (forge dash mcp, forge dash ext call). Each runs one of the extension's actions under the same permissions; one that changes something asks the user first, in the app. |
-| `tools.{name}` | object |  |  |  |
-| `tools.{name}.action` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
-| `tools.{name}.description` | string | yes | not empty; at most 1024 characters | What it does and when to use it, for the AI. |
-| `tools.{name}.fields` | object |  | at most 16 | What each of the action's fields means, for the AI. |
-| `tools.{name}.title` | string |  | not empty; at most 80 characters | Its name for people, as the app shows it. |
+| `models` | list |  | at most 8 | Models it runs on the user's computer, in its own frame: the files are data, fetched by the app after a click or shipped in the folder, checked against their hash and served to this extension only. |
+| `models[]` | object |  |  |  |
+| `models[].about` | string |  | at most 300 characters | What it does, in a sentence. |
+| `models[].files` | list | yes | at most 64 | Its files. One with only a path ships in the extension's folder; one with url, sha256 and size is fetched by the app into its model store. |
+| `models[].files[]` | object |  |  |  |
+| `models[].files[].path` | string | yes | `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`; at most 200 characters | Its path under ~models/&lt;model>/. |
+| `models[].files[].sha256` | string |  | `^[0-9a-f]{64}$` |  |
+| `models[].files[].size` | integer |  | from 1; up to 8.589934592e+09 | Bytes. |
+| `models[].files[].url` | string |  | `^https://[^\s]+$`; at most 1000 characters | Where it is fetched from: https, a public address. |
+| `models[].home` | string |  | `^https://[^\s]+$`; at most 300 characters | The page about it, over https. |
+| `models[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
+| `models[].license` | string | yes | not empty; at most 80 characters | Its licence, as an SPDX name where there is one. |
+| `models[].memory` | integer |  | from 1; up to 262144 | The graphics or main memory it takes, in megabytes, for the card. |
+| `models[].needs` | list |  | each `gpu`; at most 1 | gpu: it runs only where the frame can use the graphics card (WebGPU). |
+| `models[].title` | string | yes | not empty; at most 60 characters |  |
 
 ### The bridge's methods
 
@@ -363,14 +418,22 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
-| `ui.open` | none | the page | Opens one of its own panels, or an app panel, by id: {panel} |
+| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context |
 | `ui.toast` | none | the page | A toast: {title, description, lamp} |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta} |
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
+| `ui.menu` | none | the page | The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it |
+| `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed} |
+| `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
+| `ui.save` | none, after a click | the page | Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
 | `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
+| `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
+| `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
+| `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
+| `bus.send` | none | the page | Tells the extension's other open frames something at once: {topic, data}; they hear bus.message |
 | `state.get` | none | the page | This panel's own small state, kept with the layout |
 | `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
 | `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |
@@ -385,8 +448,21 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame |
 | `files.read` | folders | the app's server | Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode |
+| `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
+| `files.move` | folders | the app's server | Gives a file another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
+| `files.remove` | folders | the app's server | Moves a file to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes |
+| `files.restore` | folders | the app's server | Puts a file files.remove took back: {folder, path, trash} |
 | `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder} |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
+| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
+| `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
+| `models.pause` | none | the page | Stops a model's download and keeps what came: {model} |
+| `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
+| `jobs.progress` | none | the page | How far it is: {id, done, text}; done from 0 to 1, left out when it is not known |
+| `jobs.end` | none | the page | It ended: {id} |
+| `chat.open` | none | the page | Opens one of the extension's chats, with words in its composer for the user to send: {chat, text} |
+| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats: {chat, text}. The chat's context goes with them |
+| `chat.context` | none | the page | What one of its chats is about now, as chips on the composer that go with the next message: {chat, items: [{id, title, icon, text}]}, 8 at most, 8,000 characters in all; in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 
 ### The bridge's events
 
@@ -402,6 +478,13 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open |
+| `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
+| `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |
+| `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
+| `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
+| `jobs.stop` | none | The user pressed Stop on the job: {id} |
+| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running} |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
 | `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
 | `task.needs_you` | runs | A task asks a question, needs a decision or waits on a person: data {run, project, task, which} |
@@ -409,6 +492,15 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `run.verification` | runs | A run's verification failed: data {run, project, goal} |
 | `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
 | `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch} |
+
+### What the app asks of a page
+
+Requests the app sends the background page over the same port. `forge.tools.handle` and `forge.pieces.handle` answer them.
+
+| Request | What it asks |
+|---|---|
+| `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
+| `piece.state` | A slot of the app’s own panels shows a mark of the extension: {piece, rows: [the context of each row]}, 50 rows at most. Answers {states: [{lamp, text, title, hidden} or null]}, one per row |
 
 ### Errors and limits
 

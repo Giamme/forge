@@ -162,11 +162,20 @@ func Run(ctx context.Context, cfg Config) error {
 	if stateDir != "" {
 		extData = filepath.Join(stateDir, "extensions")
 	}
+	// The models extensions bring are large: they stay with the user's data, not among the settings.
+	models := ""
+	if dir, err := paths.DataDir(); err == nil {
+		models = filepath.Join(dir, "models")
+	}
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
 		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		Models:  models,
+		ModelsChanged: func(states []extensions.ModelState) {
+			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
+		},
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},

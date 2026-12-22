@@ -191,14 +191,14 @@ describe("the kit's elements", () => {
 })
 
 // components.json is what `forge dash ext schema` tells an author about the elements: the tags
-// elements.js defines, each attribute an element watches, and each property it has.
+// elements.js and controls.js define, each attribute an element watches, and each property it has.
 describe("the kit's list of elements", () => {
   it('is the elements as they are', async () => {
     const { components } = (await import('../../../internal/extensions/kit/components.json')).default as {
       components: { tag: string; attributes?: Record<string, string>; properties?: Record<string, string>; methods?: Record<string, string> }[]
     }
     const listed = components.map((c) => c.tag).sort()
-    expect(listed).toHaveLength(15)
+    expect(listed).toHaveLength(27)
     for (const c of components) {
       const element = customElements.get(c.tag) as (CustomElementConstructor & { observedAttributes?: string[] }) | undefined
       expect(element, c.tag).toBeDefined()

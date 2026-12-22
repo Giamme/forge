@@ -18,6 +18,10 @@ import (
 //	GET /ext/<id>/<key>/~project/<folder>/<path>
 //	                                  a file of a folder the extension lists in permissions.folders, in
 //	                                  the project the app's page last gave its calls (X20)
+//	GET /ext/<id>/<key>/~projects/<project>/<folder>/<path>
+//	                                  the same in the project a live tool's call was for, by its id
+//	GET /ext/<id>/<key>/~models/<model>/<path>
+//	                                  a file of one of its models, once it is here, with ranges (Y26)
 //
 // The key is the extension's frame key (extensions.Manager.Frame): 32 random bytes, new at each start,
 // one per extension. It opens that extension's files and the kit, by GET, and nothing else; it is not
@@ -27,9 +31,10 @@ import (
 //
 // Their answers carry their own headers in place of the app's: the page runs sandboxed even when its
 // address is opened in a tab, loads scripts, styles and images only from its own folder, connects
-// nowhere else, and may be framed only by the app's own page.
+// nowhere else, and may be framed only by the app's own page. A capability the manifest declares
+// (extensions.CapWasm…) opens one limit of that sandbox, and none reaches the app or the network.
 func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
-	extensionHeaders(w, r, "")
+	extensionHeaders(w, r, "", nil)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -42,7 +47,11 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	extensionHeaders(w, r, "/ext/"+id+"/"+key+"/")
+	extensionHeaders(w, r, "/ext/"+id+"/"+key+"/", e.Manifest)
+	if rest, ok := strings.CutPrefix(name, "~models/"); ok {
+		s.serveModel(w, r, e, rest)
+		return
+	}
 	var file fs.File
 	var err error
 	switch {
@@ -53,7 +62,13 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(name, "~project/"):
 		// A file of a folder the extension lists, in the project the page last gave its calls.
 		projectHeaders(w, r, "/ext/"+id+"/"+key+"/~project/")
-		file, err = s.opts.Extensions.ProjectFile(e, strings.TrimPrefix(name, "~project/"))
+		file, err = s.opts.Extensions.ProjectFile(e, "", strings.TrimPrefix(name, "~project/"))
+	case strings.HasPrefix(name, "~projects/"):
+		project, rest, _ := strings.Cut(strings.TrimPrefix(name, "~projects/"), "/")
+		projectHeaders(w, r, "/ext/"+id+"/"+key+"/~projects/"+project+"/")
+		if err = fs.ErrNotExist; project != "" {
+			file, err = s.opts.Extensions.ProjectFile(e, project, rest)
+		}
 	case strings.HasPrefix(name, "~"):
 		err = fs.ErrNotExist
 	case e.Dir != "":
@@ -86,6 +101,25 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", info.ModTime(), reader)
 }
 
+// serveModel serves <model>/<path>, a file of one of the extension's models. It is data to the browser
+// (application/octet-stream), but its settings (.json, .txt) and a runtime (.wasm), never a page or a
+// script.
+func (s *Server) serveModel(w http.ResponseWriter, r *http.Request, e extensions.Extension, name string) {
+	id, file, _ := strings.Cut(name, "/")
+	reader, modified, err := s.opts.Extensions.OpenModelFile(e, id, file)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer reader.Close()
+	kind := map[string]string{".json": "application/json", ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm"}[strings.ToLower(path.Ext(file))]
+	if kind == "" {
+		kind = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", kind)
+	http.ServeContent(w, r, "", modified, reader)
+}
+
 // servable says whether name is a path the /ext/ routes may serve: clean, inside the folder, no dot
 // files, and a file type of extensions.FileTypes.
 func servable(name string) bool {
@@ -97,13 +131,17 @@ func servable(name string) bool {
 			return false
 		}
 	}
+	if strings.HasPrefix(name, "~models/") {
+		return true // the manifest lists a model's files one by one
+	}
 	_, ok := extensions.FileTypes[strings.ToLower(path.Ext(name))]
 	return ok
 }
 
 // extensionHeaders set the /ext/ routes' headers. base is the extension's folder address, the only
-// place its page may load from and connect to; "" while the request is not yet known to be one.
-func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
+// place its page may load from and connect to, and m its manifest, whose capabilities open a limit
+// each; "" and nil while the request is not yet known to be one.
+func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *extensions.Manifest) {
 	h := w.Header()
 	for _, name := range []string{"X-Frame-Options", "Cross-Origin-Opener-Policy", "Content-Security-Policy"} {
 		h.Del(name)
@@ -121,11 +159,20 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 	// frame, its own included, must stay there: the embedder's frame-src holds it.
 	frames := "'none'"
 	if base != "" {
-		frames = self + "~project/"
+		frames = self + "~project/ " + self + "~projects/"
 	}
-	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'none'; script-src "+self+
-		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+"; media-src "+self+" blob:"+
-		"; connect-src "+self+"; frame-src "+frames+"; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"+
+	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
+	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.
+	scripts, workers := self, "'none'"
+	if m.Can(extensions.CapWasm) {
+		scripts += " 'wasm-unsafe-eval'"
+	}
+	if m.Can(extensions.CapWorkers) {
+		workers = "blob:"
+	}
+	h.Set("Content-Security-Policy", "sandbox "+extensions.Sandbox(m)+"; default-src 'none'; script-src "+scripts+
+		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+" data:; media-src "+self+" data: blob:"+
+		"; connect-src "+self+" data: blob:; frame-src "+frames+"; worker-src "+workers+"; object-src 'none'; base-uri 'none'; form-action 'none'"+
 		"; frame-ancestors "+origin)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -133,8 +180,16 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string) {
 	// CORS, and the app's same-origin resource policy would block them.
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), "+
-		"bluetooth=(), display-capture=(), fullscreen=(), clipboard-read=(), clipboard-write=()")
+	// Never asked for: what reaches the user's surroundings or devices. Fullscreen and the clipboard
+	// only with their capability.
+	never := "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), display-capture=()"
+	if !m.Can(extensions.CapFullscreen) {
+		never += ", fullscreen=()"
+	}
+	if !m.Can(extensions.CapClipboard) {
+		never += ", clipboard-read=(), clipboard-write=()"
+	}
+	h.Set("Permissions-Policy", never)
 	h.Set("Cache-Control", "no-store")
 }
 

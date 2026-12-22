@@ -54,6 +54,10 @@ func Reference() string {
 			Permission string `json:"permission"`
 			About      string `json:"about"`
 		} `json:"events"`
+		Requests []struct {
+			Name  string `json:"name"`
+			About string `json:"about"`
+		} `json:"requests"`
 		Errors map[string]int `json:"errors"`
 		Limits map[string]int `json:"limits"`
 	}
@@ -84,6 +88,12 @@ func Reference() string {
 			perm = "none"
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", e.Name, perm, cell(e.About))
+	}
+	b.WriteString("\n### What the app asks of a page\n\n")
+	b.WriteString("Requests the app sends the background page over the same port. `forge.tools.handle` and `forge.pieces.handle` answer them.\n\n")
+	b.WriteString("| Request | What it asks |\n|---|---|\n")
+	for _, r := range api.Requests {
+		fmt.Fprintf(&b, "| `%s` | %s |\n", r.Name, cell(r.About))
 	}
 	b.WriteString("\n### Errors and limits\n\n")
 	kinds := make([]string, 0, len(api.Errors))
@@ -155,7 +165,7 @@ func walkSchema(b *strings.Builder, path string, n *schemaNode, needed bool) {
 	}
 }
 
-var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "panels", "commands", "layouts", "background", "settings", "permissions", "actions", "secrets", "on", "skills"}
+var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "app", "panels", "commands", "layouts", "pieces", "background", "settings", "permissions", "capabilities", "actions", "tools", "agents", "chats", "secrets", "on", "skills", "models"}
 
 func manifestOrder(names []string) []string {
 	rank := map[string]int{}

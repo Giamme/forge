@@ -171,6 +171,11 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
 		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
 		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
+		s.mux.HandleFunc("POST /app/extensions/tool/result", s.resultTool)
+		s.mux.HandleFunc("GET /app/extensions/activity", s.toolActivity)
+		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
+		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
+		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it
@@ -305,7 +310,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //  3. The token: the cookie, or the X-Forge-Dash-Token header.
 //  4. Origin, when sent, must be this server's own; Sec-Fetch-Site, when sent, must be same-origin
 //     (or none), except for a plain navigation to a page.
-//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send.
+//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send;
+//     the one route that takes a file's bytes takes application/octet-stream, which none can send either.
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	if !hostAllowed(r.Host) {
 		refuse(w, r, http.StatusForbidden, "This address is not the dashboard app's.")
@@ -326,8 +332,12 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-		if !strings.EqualFold(strings.TrimSpace(kind), "application/json") {
-			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be application/json.")
+		want := "application/json"
+		if r.URL.Path == "/app/extensions/file" {
+			want = "application/octet-stream"
+		}
+		if !strings.EqualFold(strings.TrimSpace(kind), want) {
+			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be "+want+".")
 			return false
 		}
 	}

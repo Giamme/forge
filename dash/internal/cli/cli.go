@@ -81,8 +81,8 @@ commands:
                      --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
   board schema       print the schemas of board.json and comments.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
-                     and output (--project DIR, else the folder it starts in): claude mcp add
-                     forge-dash -- forge dash mcp
+                     and output (--project DIR, else the folder it starts in; --extension ID and
+                     --tools A,B offer only those): claude mcp add forge-dash -- forge dash mcp
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also

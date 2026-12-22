@@ -109,13 +109,15 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	if !reflect.DeepEqual(got.Bridge, Bridge) {
 		t.Fatal("the bridge is not the broker's method table")
 	}
-	source, err := os.ReadFile(filepath.Join("kit", "elements.js"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	var defined []string
-	for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z]+)'`).FindAllStringSubmatch(string(source), -1) {
-		defined = append(defined, m[1])
+	for _, name := range []string{"elements.js", "controls.js"} {
+		source, err := os.ReadFile(filepath.Join("kit", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z]+)'`).FindAllStringSubmatch(string(source), -1) {
+			defined = append(defined, m[1])
+		}
 	}
 	var listed []string
 	for _, c := range got.Kit.Components {
@@ -126,8 +128,8 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	slices.Sort(defined)
 	slices.Sort(listed)
-	if len(defined) != 15 || !reflect.DeepEqual(defined, listed) {
-		t.Fatalf("elements.js defines %v, components.json lists %v", defined, listed)
+	if len(defined) != 27 || !reflect.DeepEqual(defined, listed) {
+		t.Fatalf("elements.js and controls.js define %v, components.json lists %v", defined, listed)
 	}
 }
 
