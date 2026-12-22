@@ -1,9 +1,12 @@
 ## Planning
 
-By default **you** plan: before dispatching, decide the approach and put it in the prompt,
-so the dwarf builds the agreed thing rather than inventing a shape nobody has seen. In a
-decomposed run that matters more, because the capsule prevents two dwarves from touching
-one *file* but nothing stops them inventing incompatible *interfaces* at a seam they share.
+One implementation needs no plan: the implementer reads the code and decides, and a plan written
+for it costs as much as the run does. Pass an approach (`forge-solo.sh --approach <file>`) only when
+the user agreed to one or asked for one first.
+
+A decomposed run needs one, because the capsule prevents two dwarves from touching one *file* but
+nothing stops them inventing incompatible *interfaces* at a seam they share. By default **you** write
+it: read the repository, decide the approach, and put it in the tasks' prompts.
 
 `--planner <spec>` hands that stage to a named model instead — one dispatch for the whole
 run, never one per task. A single planner is the point: one mind designs both sides of every

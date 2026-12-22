@@ -104,6 +104,9 @@ That's the whole minimum. `sol` builds it at `high` effort on Codex, `opus` revi
 `high` (the default reviewer), and you get back a summary of the change plus qa's findings.
 
 ```text
+# a profile picks both models, by the size of the request
+/forge "add rate limiting to the public API, per key and per address" --profile balanced
+
 # pick both sides
 /forge "fix the off-by-one in the pagination cursor" --dwarf luna:max --qa sol:xhigh
 

@@ -112,21 +112,22 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
 
 )
 
-# forge_take_fixes (opt-in, plan --review-fixes): what the reviewer repaired in its own copy, as one more commit on
-# the task's branch. Only tracked content counts, as for the review's fingerprint (#95): a new file once the
-# reviewer `git add`ed it. The new commit's tree must be exactly the tree the reviewer left, so what merges is what
-# it checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
+# forge_take_fixes (opt-in, --review-fixes): what the reviewer repaired in its own copy, as one more commit on the
+# task's branch; without a message, in a solo run, as further changes to the user's working tree, whose index stays
+# as it is. Only tracked content counts, as for the review's fingerprint (#95): a new file once the reviewer
+# `git add`ed it. The tree that results must be exactly the tree the reviewer left, so what merges is what it
+# checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
 # path under .forge/ or one that neither the task declares nor the attempt changed, a repair that begins to use a new
 # file the reviewer never added (forge-fixes.py), and more than FORGE_FIX_MAX_LINES changed lines (default 200), past
 # which it is a change of its own that nobody reviewed.
-#   review.fixes       `taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when the reply marks no
-#                      finding [FIXED], so the changes are not a repair (a test run rewrote a lockfile, say); no file
-#                      when the copy did not change
+#   review.fixes       `taken <commit, or the tree when nothing is committed> <files> <lines>`, `refused <why>`, or
+#                      `left <lines>` when the reply marks no finding [FIXED], so the changes are not a repair (a
+#                      test run rewrote a lockfile, say); no file when the copy did not change
 #   review.fixes.diff  what changed
 # Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git or python3 failed.
-forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, declared files (comma list or -), message
-  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="$7"
-  local old new head lines files=0 f d ok said why="" max="${FORGE_FIX_MAX_LINES:-200}"
+forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task dir, declared files (comma list or -), [message]
+  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="${7:-}"
+  local old new head lines files=0 f d ok said top why="" max="${FORGE_FIX_MAX_LINES:-200}"
   case "$max" in ''|*[!0-9]*) max=200 ;; esac
   rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
   old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
@@ -161,6 +162,21 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, decl
     done < <(git -C "$snap" diff --name-only --no-renames -z "$old" "$new")
   fi
   [ -n "$why" ] || why="${said#refused }"
+  if [ -z "$msg" ]; then
+    # From the top of the repository: below it, git apply skips the paths outside without a word.
+    top="$(git -C "$wt" rev-parse --show-toplevel)" || return 2
+    if [ -z "$why" ]; then
+      if ! git -C "$top" apply --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+        why="its changes do not apply to the working tree"
+      elif [ "$(forge_tree "$wt")" != "$new" ]; then
+        git -C "$top" apply -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null || return 2
+        why="the working tree did not end up as the reviewer left its copy"
+      fi
+    fi
+    if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+    printf 'taken %s %s %s\n' "$new" "$files" "$lines" > "$dir/review.fixes"
+    return 0
+  fi
   if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
     why="its changes do not apply to the task's worktree"
   fi

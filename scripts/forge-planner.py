@@ -758,12 +758,12 @@ def cmd_gate(args) -> int:
 
 # --- one-task ------------------------------------------------------------------------------
 
-def request_title(request: str) -> str:
+def request_title(request: str, limit: int = 80) -> str:
     for line in request.splitlines():
         line = line.strip()
         if line:
             title = LINE_BREAKS_RE.sub(' ', re.sub(r'^#+\s*', '', line)).strip()
-            return title[:80] or 'task'
+            return title[:limit] or 'task'
     return ''
 
 
@@ -772,16 +772,20 @@ def request_difficulty(request: str) -> str:
     return 'medium' if small else 'high'
 
 
+def one_task_prompt(request: str) -> str:
+    """What the implementer and the reviewer of a whole request get, here and in a solo run (forge-solo.sh
+    --request). The request stays a verbatim prefix; only a missing final newline is supplied."""
+    return (request + ('' if request.endswith('\n') else '\n')
+            + f'\n## Acceptance criteria\n\n{ONE_TASK_CRITERION}\n')
+
+
 def cmd_one_task(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     title = request_title(request)
     if not title:
         die(f'goal file {args.goal_file} is empty')
-    # The request stays a verbatim prefix; only a missing final newline is supplied.
-    prompt = (request + ('' if request.endswith('\n') else '\n')
-              + f'\n## Acceptance criteria\n\n{ONE_TASK_CRITERION}\n')
-    write_atomic(plan / 'tasks' / 'task' / 'prompt.md', prompt)
+    write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
     row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request), '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0

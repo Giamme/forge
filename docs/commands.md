@@ -880,23 +880,40 @@ The whole single-task run: memory injection, prompt assembly, the dwarf dispatch
 capture, the QA dispatch, and the ledger writes.
 
 ```
-forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]
+forge-solo.sh [<run-dir>] --repo <dir> --dwarf <spec> [--qa <spec>] [--request <file>|-]
               [--approach <file>] [--yolo-dwarf] [--yolo-qa]
               [--native-review] [--no-memory] [--timeout <s>] [--dry-run] [--ui | --no-ui]
               [--gate NAME=MODE[,...]] [--no-gates] [--decide-budget tokens=N[,usd=X]]
               [--fail-first] [--qa-threshold P0|P1|P2|P3|none]
+              [--review-fixes | --no-review-fixes]
               [--fast dwarf|qa|none] [--profile NAME | --no-profile]
-              [--retry]
+```
+
+`--request` takes the request as it was asked, from a file or, with `-`, from stdin. Both roles read it
+word for word, followed by the acceptance criterion `auto` gives a one-task plan. Without a run
+directory forge makes one beside its plans and prints it, so this is a whole run:
+
+```bash
+bash scripts/forge-solo.sh --repo ~/dev/api --profile balanced --request - <<'END'
+Add exponential backoff to src/http.py, capped at 5 attempts.
+END
 ```
 
 `--profile` and `--fast` are the same flags as on `plan`, with two solo limits: `--fast`
 accepts only `dwarf`, `qa` or `none` (`planner`, `review` and `all` are refused), and the
-profile's dwarf and qa are its medium pool, else its `any` pool. See
+profile's dwarf and qa come from one tier: `medium` for a request of up to 1,500 characters and six
+requirements, `high` for a larger one, as in a one-task plan (a tier the profile leaves out falls back
+to its `any` pool, then its `medium` one). See
 [profiles on a run](#profile-and---no-profile) and [the fast tier](#the-fast-tier).
+
+`--review-fixes` lets the reviewer repair small findings it confirmed in its own copy; forge takes the
+repair into your working tree, uncommitted like the rest. It is `policy.review_fixes` of a profile (on in
+`balanced` and `lite`), and `--no-review-fixes` turns it off. See
+[fixes in review](reviews.md#fixes-in-review-opt-in).
 
 `--qa-threshold` sets the blocking level for this run: `P0`..`P3`, or `none` (P3); the default is `P2`. The gate's decision is in `qa.gate` and the tolerated findings are in `known_issues.md`. See [the verdict rule](reviews.md#verdicts-and-failure).
 
-You write two files into the run directory; forge does the rest:
+Without `--request` you write two files into the run directory; forge does the rest:
 
 | You write | Is |
 |---|---|
@@ -905,9 +922,11 @@ You write two files into the run directory; forge does the rest:
 
 | It writes | Is |
 |---|---|
-| `dwarf.last` / `qa.last` | each role's final message |
+| `request.md`, `prompt.md`, `goal.txt` | with `--request`: the request as given, what both roles read, its first line |
+| `dwarf.last` / `qa.last` | each role's final message, also printed at the end (up to 12,000 characters each) |
 | `changes.diff` | exactly what the reviewer read |
 | `verdict` | `PASS`, `FAIL`, `UNKNOWN` or `NOCHANGES` |
+| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left` |
 | `<role>.{input,log,resolved,cmd}` | the prompt, the transcript, the resolution, the command |
 
 A solo run has one implementer: `--dwarf-low`, `--dwarf-medium` and `--dwarf-high`, which only
@@ -1065,7 +1084,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--setup-before-verify` | plan, run, retry, integrate, verify | `setup_before_verify` | re-run worktree setup in the integration checkout before verification whenever commits (or `.forge/setup-inputs` entries, when present) changed since setup (off by default; `--no-setup-before-verify` turns it off). Without it, a failed verify after a lockfile or `.forge/setup-inputs` merge warns about stale setup |
 | `--escalate-after N` | run, retry | `escalate_after` | failed attempts on one model before the next goes a tier up (default `3`, `0` = off). When `retry_per_model` is set, that count is the trigger instead |
 | `--pre-review-tests` | plan | `pre_review_tests` | before each review, run only the tests the attempt affects; a red attempt goes back to its implementer unreviewed (off by default; `--no-pre-review-tests` turns it off). See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in) |
-| `--review-fixes` | plan | `review_fixes` | a task's reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task, so they need no retry and no second review (off by default, on in the built-in profiles; `--no-review-fixes` turns it off). See [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in) |
+| `--review-fixes` | plan, solo | `review_fixes` | a task's reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task (in a solo run into the working tree, uncommitted), so they need no retry and no second review (off by default, on in the built-in profiles; `--no-review-fixes` turns it off). See [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in) |
 | `--pre-review-parallel N` | plan | `pre_review_parallel` | how many of those checks run at once across tasks, 1 to 64 (default `2`) |
 | `--sweep Pn` | run | no — this run only | once every task has merged, fix the open findings at `Pn` or worse in a few extra tasks, one per file, each with a narrow review; the plan goes to `sweep/plan.md`. Once per plan; what it does not fix stays for `forge issues`. See [the finding sweep](reviews.md#fixing-them-in-the-run-the-finding-sweep-opt-in) |
 | `--sweep-plausible` | run | no — this run only | the sweep also takes PLAUSIBLE findings of passed tasks |
@@ -1147,7 +1166,9 @@ file has one, else the profile's spec, and prints `final review: SPEC, from the 
 The other routing and policy keys were copied into plan files when the profile was frozen.
 
 Solo freezes the same file in the solo run dir. From a profile it takes the dwarf and the
-qa at the medium tier, else the `any` tier, plus the QA threshold, the timeout and the
+qa of one tier, chosen by the size of the request as for a one-task plan (`medium` up to
+1,500 characters and six requirements, `high` above; else the `any` tier, else `medium`),
+plus the QA threshold, the timeout, `policy.review_fixes` and the
 fast roles (`dwarf` and `qa` only) that no flag gave. It prints the profile line before
 it takes the run lock. It writes `profile.json` only under that lock, not on `--dry-run`,
 and only when this call chose a new profile. With neither flag, a later run of the same

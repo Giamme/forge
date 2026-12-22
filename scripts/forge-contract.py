@@ -240,28 +240,27 @@ _FINDINGS = [
     'what breaks, and a concrete input that triggers it. Mark each CONFIRMED if you traced',
     'it in the code, or PLAUSIBLE if you could not fully verify it.',
 ]
-# Opt-in (plan --review-fixes): the reviewer repairs what it confirms, in its own copy, and forge takes the
-# repair as a commit of the task (forge_take_fixes). A finding sent back costs an implementation and a second
-# review: on the benches of docs/bench-loop.md, more than the first review itself. A repaired finding is written
-# [FIXED], which parse_findings skips like a recap's, so only what is left can block.
+# Opt-in (--review-fixes): the reviewer repairs what it confirms, in its own copy, and forge takes the repair as
+# a commit of the task, or into a solo run's working tree (forge_take_fixes). A finding sent back costs an
+# implementation and a second review: on the benches of docs/bench-loop.md, more than the first review itself. A
+# repaired finding is written [FIXED], which parse_findings skips like a recap's, so only what is left can block.
 _FIX_FINDINGS = [
     'Your working directory is your own copy of this change, and you finish the change there. When',
     'you confirm a finding and its fix is small and local, make the fix in your copy, check that it',
     'works, and report the finding with [FIXED] in place of [CONFIRMED], saying what you changed.',
-    'forge takes your changes to tracked files as a commit on top of this change; a new file counts',
-    'once you `git add` it. Do not commit, and leave no scratch files behind. Fix only what you',
-    'would report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its',
-    "fix is large or lies outside the task's files: the implementer gets it back. Mark it",
-    '[DECISION] in place of [CONFIRMED], with its severity, when the implementer could not settle',
-    'it either: the task leaves the choice open, the task itself asks for what causes it, or the',
-    'problem was there before this change. It goes to the person who asked, and it does not fail',
-    'the change.',
+    'forge takes your changes to tracked files on top of this change; a new file counts once you',
+    '`git add` it. Do not commit, and leave no scratch files behind. Fix only what you would',
+    'report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its fix is',
+    "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
+    'place of [CONFIRMED], with its severity, when the implementer could not settle it either: the',
+    'task leaves the choice open, the task itself asks for what causes it, or the problem was there',
+    'before this change. It goes to the person who asked, and it does not fail the change.',
     '',
     'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
     'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
     'it.',
 ]
-FIX_KINDS = ('task',)                       # a sweep, script or group review changes nothing
+FIX_KINDS = ('task', 'solo')               # a sweep, script or group review changes nothing
 # #69: task reviews returned a few findings per round. These two lines follow _FINDINGS for
 # task, solo, adopt and group, so the findings rules stay one paragraph. Final and sweep omit them.
 _ALL_CONFIRMED = ['List every CONFIRMED finding you find, not only the most important few.']

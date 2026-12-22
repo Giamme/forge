@@ -281,6 +281,28 @@ class TakeFixesTests(unittest.TestCase):
         self.git('rm', '-q', '-f', 'a.txt', at=self.snap)          # the same tree, reached by hand
         self.refused('its copy no longer holds the reviewed change')
 
+    def test_without_a_message_it_goes_into_the_working_tree_and_nothing_is_committed(self):
+        # A solo run (forge-solo.sh): the change is uncommitted work, so what was reviewed are two trees.
+        trees = [self.git('rev-parse', name + '^{tree}') for name in (self.base, self.reviewed)]
+        self.git('reset', '-q', self.base)
+        take = lambda: self.sh('forge_take_fixes "$@"', self.snap, self.wt, *trees, self.dir, '.')
+        self.write(self.snap, {'a.txt': 'fixed\n', 'new.txt': 'new\n'}); self.git('add', 'new.txt', at=self.snap)
+        self.write(self.wt, {'keep.txt': 'edited since\n'})         # not what the reviewer saw: nothing is taken
+        self.assertEqual(take().returncode, 1)
+        self.assertEqual(self.state(), 'refused the working tree did not end up as the reviewer left its copy')
+        self.assertEqual((self.wt / 'a.txt').read_text(), 'implemented\n')
+        self.assertFalse((self.wt / 'new.txt').exists())
+        self.write(self.wt, {'keep.txt': 'keep\n', 'a.txt': 'something else\n'})
+        self.assertEqual(take().returncode, 1)
+        self.assertEqual(self.state(), 'refused its changes do not apply to the working tree')
+        self.write(self.wt, {'a.txt': 'implemented\n'})
+        self.assertEqual(take().returncode, 0)
+        state, tree, files, lines = self.state().split()
+        self.assertEqual((state, files, lines), ('taken', '2', '3'))
+        self.assertEqual(self.sh('forge_tree "$1"', self.wt).stdout.strip(), tree)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+        self.assertEqual(self.git('status', '--porcelain').split(), ['??', 'a.txt', '??', 'new.txt'])
+
 
 class DispatchTests(dispatch_fixtures.DispatchBase):
     def argv(self, role='qa'):

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import importlib.util
 import json
 import math
 import os
@@ -760,22 +761,37 @@ def freeze_plan(plan: Path, repo, name, none, given, check_only=False, validate_
 
 
 SOLO_GIVEN = {'dwarf': None, 'qa': None, 'qa_threshold': 'policy.qa_threshold',
-              'timeout': 'policy.timeout', 'fast': 'policy.fast'}
+              'timeout': 'policy.timeout', 'fast': 'policy.fast', 'review_fixes': 'policy.review_fixes'}
 
 
-def _first(body, pool):
-    """The first spec of `pool` (dwarf or qa) at the medium tier, else the any tier."""
+def _first(body, pool, tier):
+    """The first spec of `pool` (dwarf or qa) at the run's tier, else the any tier, else the medium one."""
     pools = flat(body)
-    for tier in ('medium', 'any'):
-        specs = pools.get(f'routing.{pool}.{tier}')
+    for name in (tier, 'any', 'medium'):
+        specs = pools.get(f'routing.{pool}.{name}')
         if isinstance(specs, list) and specs:
-            return f'routing.{pool}.{tier}', specs[0]
+            return f'routing.{pool}.{name}', specs[0]
     return None, None
+
+
+def _solo_tier(run: Path) -> str:
+    """The tier `auto` gives a one-task plan of the run's request (forge-planner.py): medium for a small one, else
+    high. The request is request.md, else the prompt.md somebody wrote. Medium before there is either: forge-solo.sh
+    asks again once it has written the request."""
+    path = next((run / name for name in ('request.md', 'prompt.md') if (run / name).is_file()), None)
+    if path is None:
+        return 'medium'
+    request = path.read_bytes().decode('utf-8', 'replace')
+    spec = importlib.util.spec_from_file_location('forge_planner', Path(__file__).resolve().parents[1] / 'forge-planner.py')
+    planner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(planner)
+    return planner.request_difficulty(request)
 
 
 def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True) -> list:
     """The solo run's values from a profile, as `key<TAB>value` lines; writes the frozen copy
-    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, line."""
+    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, review_fixes, line, decide. The dwarf and the qa
+    come from the tier of the request's size (_solo_tier)."""
     frozen_path = run / FROZEN
     action, chosen = _choose(repo, name, none, frozen_path, use_frozen, validate_it)
     if action == 'remove':
@@ -789,10 +805,11 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         return []
     body = chosen['body']
     keys = flat(body)
+    tier = _solo_tier(run)
     overridden = []
     for token in given:
         if token in ('dwarf', 'qa'):
-            key, _ = _first(body, token)
+            key, _ = _first(body, token, tier)
             overridden.append(key)
         else:
             overridden.append(SOLO_GIVEN.get(token))
@@ -802,7 +819,7 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
     out = []
     for token in ('dwarf', 'qa'):
         if token not in given:
-            _, spec = _first(body, token)
+            _, spec = _first(body, token, tier)
             if spec:
                 out.append(f'{token}\t{spec}')
     if 'qa_threshold' not in given and 'policy.qa_threshold' in keys:
@@ -811,6 +828,8 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         out.append(f'timeout\t{keys["policy.timeout"]}')
     if 'fast' not in given and isinstance(keys.get('policy.fast'), list):
         out.append(f'fast\t{_fast_roles(keys["policy.fast"], SOLO_FAST_ROLES)}')
+    if 'review_fixes' not in given and isinstance(keys.get('policy.review_fixes'), bool):
+        out.append(f'review_fixes\t{"on" if keys["policy.review_fixes"] else "off"}')
     out.append(f'line\t{table_line(shown)}')
     out.append(f'decide\t{frozen_decide(json.dumps(record)) or ""}')
     if write and action == 'new':

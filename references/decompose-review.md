@@ -135,8 +135,8 @@ change both while a run works; `plan --no-pre-review-tests` turns it off.
 
 `plan --review-fixes` (`$PLAN/review_fixes`), or a profile with `policy.review_fixes` such as the built-in
 `balanced` and `lite`, lets the reviewer of a task repair small confirmed findings in its review
-snapshot instead of sending them back. It applies to task reviews only: a
-sweep, script, group, solo or whole-run review changes nothing. The reviewer is dispatched with
+snapshot instead of sending them back. It applies to task reviews and to a
+[solo run's](solo.md#what-the-reviewer-repairs): a sweep, script, group or whole-run review changes nothing. The reviewer is dispatched with
 the implementer's permissions in that copy, and its prompt tells it to fix only what it would
 report, to check the fix, and to write the finding with `[FIXED]` for `[CONFIRMED]`. After a
 review that ends in a verdict, forge compares the copy's tracked content with the reviewed commit:

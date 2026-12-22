@@ -31,9 +31,12 @@ A solo run also records, for forge-ui and for you:
 ```
 <run-dir>/
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
+  request.md          with --request: the request as it was given
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
+  review_fixes        on when the reviewer may repair small findings (--review-fixes, or the profile)
+  review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, `refused <why>`, or `left <lines>`), and the change
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
 

@@ -12,23 +12,32 @@
 # Decomposed runs never had this problem because forge-parallel.sh owns the
 # plumbing. Solo runs should not either.
 #
-# What stays with the orchestrator is the judgment: it writes prompt.md, it reads
-# dwarf.last and qa.last, and it reports. Only the plumbing moved.
+# What stays with the orchestrator is the judgment: it hands over the request, it reads
+# what this prints at the end, and it reports. Only the plumbing moved.
 #
 # Usage:
-#   forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]
+#   forge-solo.sh [<run-dir>] --repo <dir> --dwarf <spec> [--qa <spec>] [--request <file>|-]
 #                 [--approach <file>] [--yolo-dwarf] [--yolo-qa]
 #                 [--native-review] [--no-memory] [--timeout <s>] [--dry-run] [--ui]
 #                 [--fail-first] [--qa-threshold P0|P1|P2|P3|none] [--qa-test-minutes N]
+#                 [--request F|-]  the request as it was given, from a file or stdin: kept as
+#                                  <run-dir>/request.md, and written to <run-dir>/prompt.md with
+#                                  the acceptance criterion of a one-task plan. Without <run-dir>
+#                                  forge makes one of its own and prints it
+#                 [--review-fixes | --no-review-fixes]   the reviewer repairs small confirmed
+#                                  findings in its copy, and forge takes the repair into the
+#                                  working tree; kept in <run-dir>/review_fixes (default off)
 #                 [--fast ROLES]   dwarf, qa or none (planner, review and all are refused);
 #                                  kept in <run-dir>/fast. none removes it; omitting it keeps it
 #                 [--profile NAME | --no-profile]   a named profile (forge config profile list) picks
-#                                  the dwarf and qa (its medium pool, else its any pool), the QA
-#                                  threshold, the timeout and the fast roles that no flag gives;
-#                                  frozen in <run-dir>/profile.json, which later runs of the dir keep.
+#                                  the dwarf and qa, the QA threshold, the timeout, the review
+#                                  fixes and the fast roles that no flag gives. The models come
+#                                  from its medium pool for a small request and from its high pool
+#                                  for a larger one (else its any pool). It is frozen in
+#                                  <run-dir>/profile.json, which later runs of the dir keep.
 #                                  With neither flag, that copy, else the default profile, applies
 #
-# Reads  <run-dir>/prompt.md   the implementation instruction (required)
+# Reads  <run-dir>/prompt.md   the implementation instruction (required without --request)
 #        <run-dir>/goal.txt    one line, what the user asked for (optional)
 # Writes <run-dir>/dwarf.{input,last,log,resolved}
 #        <run-dir>/changes.diff
@@ -36,6 +45,7 @@
 #        <run-dir>/verdict      PASS | FAIL | UNKNOWN, when qa emitted one (after the severity gate)
 #        <run-dir>/qa.gate, known_issues.md   the gate's decision and the tolerated findings
 #        <run-dir>/qa_threshold  with --qa-threshold: the blocking level (default P2)
+#        <run-dir>/review.fixes, review.fixes.diff   with --review-fixes: what the reviewer repaired
 #        <run-dir>/profile.json  with a profile: the frozen copy of it
 #        <run-dir>/failfirst.json  with --fail-first: do the change's tests fail without it?
 #        <run-dir>/status       RUNNING, then this invocation's outcome
@@ -61,7 +71,6 @@ source "$SKILL_DIR/scripts/forge-lib-task.sh"
 JEV_OPTS=0
 [ -f "$SKILL_DIR/scripts/forge-jev-options.sh" ] \
   && source "$SKILL_DIR/scripts/forge-jev-options.sh" 2>/dev/null && JEV_OPTS=1
-ORIGINAL_ARGS=("$@")
 
 die()  { printf 'forge: %s\n' "$1" >&2; exit "${2:-2}"; }
 note() { printf 'forge: %s\n' "$*" >&2; }
@@ -106,19 +115,39 @@ forge_metric_on_exit() {
 }
 
 if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
-  sed -n '18,47s/^# *//p' "$0"
+  awk '/^# Usage:/ { on = 1 } on && !/^#/ { exit } on { sub(/^# ?/, ""); print }' "$0"
   exit 0
 fi
-RUN="${1:-}"; [ -n "$RUN" ] || die "usage: forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]"
-case "$RUN" in -*) die "first argument must be the run directory, got '$RUN'" ;; esac
-shift
+RUN=""
+case "${1:-}" in ''|-*) ;; *) RUN="$1"; shift ;; esac
+# --request is taken out here: forge-solo-lock.py writes it, and starts this script again without it.
+REQUEST=""; ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --request) REQUEST="${2:?--request needs a file, or - for stdin}"; shift 2 ;;
+    *) ARGS+=("$1"); shift ;;
+  esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+[ -n "$RUN$REQUEST" ] || die "usage: forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]; the run directory may be left out with --request <file>|-"
+# stdin holds the request: nothing before forge-solo-lock.py may read from it.
+[ "$REQUEST" != - ] || exec 3<&0 </dev/null
+
+# Starts this script again under the run's lock, which that process holds to the end.
+solo_lock() { # solo_lock <run dir>, or solo_lock --new for a run directory of forge's own
+  local again=(python3 "$SKILL_DIR/scripts/forge-solo-lock.py" ${REQUEST:+--request "$REQUEST"})
+  if [ "$1" = --new ]; then again+=(--new "$REPO" "$0"); else again+=("$1" "$0" "$1"); fi
+  again+=(${ARGS[@]+"${ARGS[@]}"})
+  if [ "$REQUEST" = - ]; then exec "${again[@]}" <&3 3<&-; fi
+  exec "${again[@]}"
+}
 
 # --- profiles (#48): the same reading, freezing and exporting as forge-parallel.sh's plan ---
 forge_profile_py() { PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" python3 -m forge_decide.profiles "$@"; }
 
 OUTPUT=summary
 REPO="$PWD"; DWARF=""; QA="opus"; APPROACH=""; YD=""; YQ=""; NATIVE=""; TIMEOUT=""; DRY=0; FAIL_FIRST=0; QA_THR=; QA_TEST_MINS=
-FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; PF_NAME=""; PF_NONE=0
+FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; PF_NAME=""; PF_NONE=0; REVIEW_FIXES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) OUTPUT="${2:?}"; shift 2 ;;
@@ -136,6 +165,8 @@ while [ $# -gt 0 ]; do
     --timeout)    TIMEOUT="${2:?--timeout needs seconds}"; shift 2 ;;
     --dry-run)    DRY=1; shift ;;
     --fail-first) FAIL_FIRST=1; shift ;;
+    --review-fixes)    REVIEW_FIXES=on; shift ;;
+    --no-review-fixes) REVIEW_FIXES=off; shift ;;
     --fast)
       [ -n "${2:-}" ] || die "--fast needs a comma list of roles (dwarf, qa, planner, review), all or none"
       forge_fast_parse "$2" solo
@@ -184,8 +215,11 @@ pf_args=()
 [ -z "$QA_THR" ] || pf_args+=(--given qa_threshold)
 [ -z "$TIMEOUT" ] || pf_args+=(--given timeout)
 [ "$FAST_GIVEN" != 1 ] || pf_args+=(--given fast)
+[ -z "$REVIEW_FIXES" ] || pf_args+=(--given review_fixes)
 PF_LINE=""
-pf_out="$(forge_profile_py solo "$RUN" --repo "$REPO" ${pf_args[@]+"${pf_args[@]}"})" || exit $?
+# A run directory forge has still to make is `-` here. Under the lock this is read again, by then for the
+# size of the request that --request gave.
+pf_out="$(forge_profile_py solo "${RUN:--}" --repo "$REPO" ${pf_args[@]+"${pf_args[@]}"})" || exit $?
 while IFS="$(printf '\t')" read -r pf_key pf_val; do
   case "$pf_key" in
     dwarf) DWARF="$pf_val" ;;
@@ -193,6 +227,7 @@ while IFS="$(printf '\t')" read -r pf_key pf_val; do
     qa_threshold) QA_THR="$pf_val" ;;
     timeout) TIMEOUT="$pf_val" ;;
     fast) forge_fast_parse "$pf_val" solo; FAST_GIVEN=1 ;;
+    review_fixes) REVIEW_FIXES="$pf_val" ;;
     line) PF_LINE="$pf_val" ;;
     # The gates and budget of the copy this run uses, for it and everything it starts.
     decide) [ -z "$pf_val" ] || export FORGE_DECIDE_PROFILE_JSON="$pf_val" ;;
@@ -204,11 +239,15 @@ EOF
 # Forge never picks the model: every dispatch spends the user's quota, and choosing
 # for them is not the tool's call.
 [ -n "$DWARF" ] || die "--dwarf is required"
-mkdir -p "$RUN" || die "cannot create run dir '$RUN'"
-[ -s "$RUN/prompt.md" ] || die "no prompt.md in '$RUN' — write the implementation instruction there first"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
 (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
   || die "'$REPO' is not a git repository — there is no way to capture a diff to review" 3
+if [ -z "$RUN" ]; then
+  [ -z "$PF_LINE" ] || echo "$PF_LINE"
+  solo_lock --new
+fi
+mkdir -p "$RUN" || die "cannot create run dir '$RUN'"
+[ -n "$REQUEST" ] || [ -s "$RUN/prompt.md" ] || die "no prompt.md in '$RUN' — write the implementation instruction there first, or give the request with --request"
 
 # The run dir must live outside the working tree: anything forge writes inside the
 # repo turns up in the dwarf's own diff and reaches QA as if the dwarf wrote it.
@@ -233,8 +272,9 @@ REPO="$(cd "$REPO" && pwd)"
 forge_repo_memory_off "$REPO" && export FORGE_MEMORY=off   # forge setup: memory off here
 # Before any decision-model step: the privacy floor and the run budget read these.
 [ "$JEV_OPTS" = 1 ] && forge_decide_env "$REPO" "$RUN"
-if [ "$DRY" != 1 ] && [ "$(forge_posix_path "${FORGE_SOLO_LOCK:-}")" != "$RUN" ]; then
-  exec python3 "$SKILL_DIR/scripts/forge-solo-lock.py" "$RUN" "$0" "${ORIGINAL_ARGS[@]}"
+# A dry run needs no lock of its own, but its --request must not replace an active run's prompt.
+if { [ "$DRY" != 1 ] && [ "$(forge_posix_path "${FORGE_SOLO_LOCK:-}")" != "$RUN" ]; } || [ -n "$REQUEST" ]; then
+  solo_lock "$RUN"
 fi
 # After the lock re-exec, so the process that dispatches is the one that writes it.
 forge_fast_store "$RUN"
@@ -265,17 +305,12 @@ fi
 # --- dwarf --------------------------------------------------------------------
 /bin/bash "$MEMORY" inject "$REPO" dwarf --run-dir "$RUN" > "$RUN/dwarf.memory"
 python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --memory "$RUN/dwarf.memory" > "$RUN/context.md" || exit 3
+# The words of a one-task plan (forge-parallel.sh): what to do, then forge's rules, which also say how to test
+# and what to do where the request leaves something open.
 {
   cat "$RUN/context.md"
-  cat <<'EOF'
-
-Edit the files in this repository directly. When you are done, run whatever tests
-or checks the project already has and report the result.
-
-You are running headless: nobody is at the other end and no one can answer a
-question. If something is ambiguous, pick the most reasonable interpretation,
-proceed, and state the assumption in your final message.
-EOF
+  echo "Implement this task in the repository."
+  { [ -z "$APPROACH" ] || [ ! -s "$APPROACH" ]; } || echo "Follow the intended approach unless it is wrong; explain deviations."
   echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf --whole-repo
   echo; /bin/bash "$MEMORY" note dwarf
 } > "$RUN/dwarf.input"
@@ -323,12 +358,51 @@ END="$(forge_tree "$REPO")" || die "cannot capture implementation" 3
 echo "$END" > "$RUN/reviewed.tree"
 git -C "$REPO" diff --binary "$START" "$END" -- . ':(exclude).forge' > "$RUN/changes.diff" || die "cannot create diff" 3
 
+# A role's last message, so that whoever started the run needs to read nothing else to report it.
+solo_message() { # solo_message <title> <file>
+  [ -s "$2" ] || return 0
+  echo "--- $1 ($2) ---"
+  awk -v file="$2" '{ n += length($0) + 1 } n > 12000 { print "[... cut here; the rest is in " file "]"; exit } { sub(/\r$/, ""); print }' "$2"
+  echo
+}
+
+# What the reviewer repaired in its own copy, taken into the working tree like the rest of the change: uncommitted,
+# and the user's staging as it was. A repair forge refuses leaves the tree alone, and the findings the reviewer had
+# marked [FIXED] are open again for the gate, as in a decomposed run (task_take_fixes).
+fixed_note=""
+solo_take_fixes() {
+  local rc state tree files lines
+  forge_take_fixes "$REVIEW" "$REPO" "$START" "$END" "$RUN" .; rc=$?
+  [ "$rc" != 2 ] || die "could not take the reviewer's fixes from its copy (git or python3 failed) — the dwarf's changes are still in the tree; see $RUN/review.fixes.diff" 3
+  [ -s "$RUN/review.fixes" ] || return 0
+  read -r state tree files lines < "$RUN/review.fixes"
+  case "$state" in
+    taken)
+      END="$tree"
+      echo "$END" > "$RUN/reviewed.tree"
+      git -C "$REPO" diff --binary "$START" "$END" -- . ':(exclude).forge' > "$RUN/changes.diff" \
+        && forge_fingerprint "$REPO" > "$RUN/source.fingerprint" || die "cannot create diff" 3
+      forge_dataset_event review_fixes --dir "$RUN" --set state=taken --set files="$files" --set lines="$lines" --file fixes="$RUN/review.fixes.diff"
+      fixed_note="the reviewer repaired what it found: $lines line(s) in $files file(s), now in the tree too ($RUN/review.fixes.diff)" ;;
+    left)
+      forge_dataset_event review_fixes --dir "$RUN" --set state=left --set lines="$tree" --file fixes="$RUN/review.fixes.diff"
+      note "files changed in the reviewer's copy ($tree line(s)), but it reported no fix, so they were left there (see $RUN/review.fixes.diff)" ;;
+    *)
+      state="$(sed -n 's/^refused //p' "$RUN/review.fixes")"
+      python3 "$SKILL_DIR/scripts/forge-contract.py" unfix --qa-last "$RUN/qa.last" --why "$state" > "$RUN/.qa.last.tmp" \
+        && mv "$RUN/.qa.last.tmp" "$RUN/qa.last" || { rm -f "$RUN/.qa.last.tmp"; die "could not reopen the findings whose fixes were refused ($state)" 3; }
+      forge_dataset_event review_fixes --dir "$RUN" --set state=refused --set reason="$state" --file fixes="$RUN/review.fixes.diff"
+      fixed_note="not taken from the reviewer: $state ($RUN/review.fixes.diff)" ;;
+  esac
+}
+
 if [ ! -s "$RUN/changes.diff" ]; then
   # An exit-0 harness with an empty final message and no changes never really ran.
   grep -qx 'class=empty' "$RUN/dwarf.infra" 2>/dev/null && die "the dwarf returned nothing (empty output, no changes) — an infrastructure failure, not a refusal; fix the cause and run again (see $RUN/dwarf.infra)" 8
   # Nor did one its CLI cancelled before it changed anything.
   grep -qx 'class=cancelled' "$RUN/dwarf.infra" 2>/dev/null && die "the dwarf was cancelled by its CLI before it changed anything — an infrastructure failure, not a refusal: $(sed -n 's/^detail=//p' "$RUN/dwarf.infra"); fix the cause and run again (see $RUN/dwarf.infra)" 8
   note "the dwarf produced no changes at all — see $RUN/dwarf.last for what it said"
+  solo_message "The implementer's report" "$RUN/dwarf.last"
   echo NOCHANGES > "$RUN/verdict"
   exit 5
 fi
@@ -351,7 +425,11 @@ forge_metric_phase preparation
 [ -z "$QA_THR" ] || printf '%s\n' "$QA_THR" > "$RUN/qa_threshold"
 THR="$(head -1 "$RUN/qa_threshold" 2>/dev/null | tr -d ' \r' | tr 'a-z' 'A-Z')"
 case "$THR" in P0|P1|P2|P3) ;; NONE) THR=P3 ;; *) THR="$FORGE_QA_THRESHOLD_DEFAULT" ;; esac
-rm -f "$RUN/qa.gate" "$RUN/known_issues.md"
+# Whether the reviewer repairs what it confirms (--review-fixes), kept the same way. codex's own reviewer cannot.
+case "$REVIEW_FIXES" in on) : > "$RUN/review_fixes" ;; off) rm -f "$RUN/review_fixes" ;; esac
+FIXES=()
+[ ! -f "$RUN/review_fixes" ] || [ -n "$NATIVE" ] || FIXES=(--fixes)
+rm -f "$RUN/qa.gate" "$RUN/known_issues.md" "$RUN/review.fixes" "$RUN/review.fixes.diff"
 rm -f "$RUN/failfirst.json" "$RUN/failfirst.txt"
 if [ "$FAIL_FIRST" = 1 ]; then
   # Opt-in and advisory: the reviewer reads the evidence; nothing here changes a verdict.
@@ -360,7 +438,8 @@ if [ "$FAIL_FIRST" = 1 ]; then
 fi
 /bin/bash "$MEMORY" inject "$REPO" qa --run-dir "$RUN" > "$RUN/qa.memory"
 {
-  python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --goal "$RUN/goal.txt" --memory "$RUN/dwarf.memory" --memory "$RUN/qa.memory"
+  # A request forge wrote (request.md) is all in prompt.md: its first line, goal.txt, adds nothing.
+  python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --goal "$([ -s "$RUN/request.md" ] || echo "$RUN/goal.txt")" --memory "$RUN/dwarf.memory" --memory "$RUN/qa.memory"
   python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo
   echo
   cat "$RUN/review.deps"
@@ -375,7 +454,8 @@ fi
   _SOLO_TM="$(head -1 "$RUN/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
   _SOLO_TM_FLAG=()
   case "$_SOLO_TM" in ''|*[!0-9]*) ;; *) _SOLO_TM_FLAG=(--test-minutes "$_SOLO_TM") ;; esac
-  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"} --brief "$RUN/prompt.md"
+  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"} \
+    ${FIXES[@]+"${FIXES[@]}"} --brief "$RUN/prompt.md"
   echo
   # --irreversible-delete: a deleted file shows as a header, not every line it had (one deleted
   # data directory once made a 7.1M-character prompt that the reviewer's CLI refused).
@@ -387,14 +467,19 @@ fi
 forge_metric_phase dispatch
 note "qa $QA on $(wc -l < "$RUN/changes.diff" | tr -d ' ') diff lines"
 /bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
-  --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT"
+  --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT" ${FIXES[@]+"${FIXES[@]}"}
 rc=$?
 forge_metric_phase verification
 verdict="$(forge_verdict "$RUN/qa.last")"
 [ -n "$NATIVE" ] && verdict=UNKNOWN
-if [ "$(forge_fingerprint "$REPO")" != "$SOURCE_FP" ] || [ "$(forge_fingerprint "$REVIEW" --tracked)" != "$REVIEW_FP" ]; then
+# With --review-fixes a changed copy is the reviewer's repair, which solo_take_fixes judges below.
+if [ "$(forge_fingerprint "$REPO")" != "$SOURCE_FP" ] \
+   || { [ "${#FIXES[@]}" = 0 ] && [ "$(forge_fingerprint "$REVIEW" --tracked)" != "$REVIEW_FP" ]; }; then
   echo INVALIDATED > "$RUN/verdict"
   die "source or review artifact changed during QA; review invalidated" 5
+fi
+if [ "$rc" = 0 ] && [ "${#FIXES[@]}" -gt 0 ]; then
+  case "$verdict" in PASS|FAIL) solo_take_fixes ;; esac
 fi
 dur_qa="$(sed -n 's/^duration_s=//p' "$RUN/qa.resolved" 2>/dev/null | tail -1)"
 /bin/bash "$MEMORY" record "$REPO" --last "$RUN/qa.last" --role qa \
@@ -431,10 +516,12 @@ fi
 echo "${verdict:-UNKNOWN}" > "$RUN/verdict"
 
 echo
+solo_message "The implementer's report" "$RUN/dwarf.last"
+solo_message "The review" "$RUN/qa.last"
 echo "dwarf:  $DWARF   ${dur_dwarf:-?}s"
 echo "qa:     $QA   ${dur_qa:-?}s   verdict: ${verdict:-UNKNOWN}$gate_note"
+[ -z "$fixed_note" ] || echo "fixes:  $fixed_note"
 echo "diff:   $RUN/changes.diff"
-echo "read:   $RUN/dwarf.last and $RUN/qa.last"
 echo
 if grep -q '^self-commit' "$RUN/guard.txt" 2>/dev/null; then
   echo "The dwarf COMMITTED in $REPO although it was told not to. The review above covers its"
