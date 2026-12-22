@@ -74,7 +74,9 @@ forge_decompose_snapshot() { # forge_decompose_snapshot <plan>
 
 forge_sub_prepare_all() { # forge_sub_prepare_all <plan>: every sub-plan under it that has no waves yet
   local sub rc=0
-  ls -d "$1"/tasks/*/sub >/dev/null 2>&1 || return 0   # most plans have none
+  # Most plans have none, and a look at the files says so without a process.
+  for sub in "$1"/tasks/*/sub; do [ -d "$sub" ] && break; sub=""; done
+  [ -n "$sub" ] || return 0
   while IFS= read -r sub; do
     [ -n "$sub" ] || continue
     [ -s "$sub/waves.tsv" ] && continue

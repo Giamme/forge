@@ -293,7 +293,7 @@ class ForgeTests(unittest.TestCase):
   self.assertEqual((p/'verification.status').read_text().strip(),'PASS')
   self.assertIn('REQUIREMENT_SENTINEL',(p/'tasks/a/qa.input').read_text())
   dwarf=(p/'tasks/a/dwarf.input').read_text()
-  self.assertIn('Run the tests your change affects',dwarf)
+  self.assertIn('then the tests your change affects',dwarf)
   # A first attempt has nothing to fix, and a run of two tasks still says who owns which files.
   self.assertIn('Implement this task in the repository.',dwarf); self.assertNotIn('Fix the findings above',dwarf)
   self.assertIn('## Ownership and baseline',dwarf); self.assertIn('FORGE_BLOCKED',dwarf)
