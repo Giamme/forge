@@ -1,0 +1,392 @@
+/* log.css: the log of a job, beside the list of the run's jobs, and the file of a workflow. The heights of a line and
+   of a step's head are the ones view/log.js counts with. */
+
+.logs {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.jobs {
+  flex: none;
+  width: 212px;
+  padding: 8px;
+  border-right: 1px solid var(--fd-rule);
+}
+.jobs h3 {
+  margin: 8px 9px 3px;
+  color: var(--fd-muted);
+  font: 600 11.5px / 1.5 var(--fd-font-sans);
+}
+.jobs > [role="group"] {
+  padding-bottom: 6px;
+}
+.jobs > [role="group"] > .job {
+  padding-left: 16px;
+}
+button.job {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-key);
+  color: var(--fd-ink);
+}
+button.job:hover {
+  background: var(--fd-module-2);
+}
+button.job[aria-current] {
+  border-color: var(--fd-rule-2);
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+}
+.job > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--fd-glass);
+}
+.log-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+.log-tools > fd-search {
+  flex: 0 1 260px;
+  min-width: 120px;
+  margin-right: 6px;
+}
+.log-count:empty {
+  display: none;
+}
+.log-count {
+  min-width: 52px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.job-pick {
+  display: none;
+  min-width: 0;
+  max-width: 200px;
+  margin-right: 6px;
+}
+.job-pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container pane (max-width: 819px) {
+  .jobs {
+    display: none;
+  }
+  .job-pick {
+    display: inline-flex;
+  }
+}
+.log-pane > .notice {
+  margin: 8px;
+}
+.log-pane > fd-empty,
+.log-pane > .trouble {
+  margin: auto;
+}
+.log-pane:has(> :is(fd-empty, .trouble)) {
+  background: transparent;
+}
+.log-wait {
+  padding: 18px;
+}
+.log-wait .wait > i {
+  background: var(--fd-glass-off);
+}
+
+/* ---- the log itself */
+ci-log {
+  /* The pane is dark in every theme, and so are its lamps meant for the dark. */
+  --fd-lamp-green: var(--fd-glass-green);
+  --fd-lamp-amber: var(--fd-glass-amber);
+  --fd-lamp-red: var(--fd-glass-red);
+  --fd-lamp-off: var(--fd-glass-off);
+
+  position: relative;
+  display: block;
+  flex: 1;
+  min-height: 0;
+}
+.log-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: 0;
+  scrollbar-color: var(--fd-glass-off) transparent;
+  scrollbar-width: thin;
+}
+.log-scroll:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+}
+.log-sheet {
+  position: relative;
+  min-width: 100%;
+}
+.log-probe {
+  position: absolute;
+  visibility: hidden;
+  font: 12px / 20px var(--fd-font-mono);
+  white-space: pre;
+}
+ci-log .log-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  padding-right: 14px;
+}
+ci-log .log-line:hover {
+  background: color-mix(in srgb, var(--fd-glass-off) 34%, transparent);
+}
+ci-log .log-line[data-hit] {
+  background: color-mix(in srgb, var(--fd-glass-amber) 15%, transparent);
+}
+ci-log .log-line[data-picked] {
+  background: var(--fd-term-selection-inactive);
+}
+ci-log .log-no {
+  flex: none;
+  align-self: flex-start;
+  width: 60px;
+  padding-right: 15px;
+  cursor: pointer;
+}
+ci-log .log-no:hover {
+  color: var(--fd-glass-ink);
+}
+ci-log .log-line[data-picked] > .log-no {
+  color: var(--fd-glass-ink);
+}
+.log-time {
+  flex: none;
+  width: 56px;
+  color: var(--fd-glass-dim);
+  font-size: 11px;
+  user-select: none;
+}
+ci-log .log-line > code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+ci-log:not([wrap]) .log-line > code {
+  overflow: hidden;
+  white-space: pre;
+}
+.log-line mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fd-glass-amber) 42%, transparent);
+  color: var(--fd-glass-ink);
+}
+.log-line[data-hit] mark {
+  outline: 1px solid var(--fd-glass-amber);
+}
+.log-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  margin: -2px 0 -2px -13px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--fd-glass-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.log-group > fd-icon {
+  color: var(--fd-glass-dim);
+}
+.log-step {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+.log-now {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 12px;
+  left: 0;
+  background: var(--fd-glass);
+  box-shadow: 0 1px 0 var(--fd-glass-off);
+}
+.log-now[hidden] {
+  display: none;
+}
+button.log-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  background: none;
+  color: var(--fd-glass-dim);
+  font: 12.5px / 1 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+button.log-head:disabled {
+  cursor: default;
+}
+button.log-head:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fd-glass-off) 40%, transparent);
+}
+.log-head > .fold {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+}
+.log-head > b {
+  overflow: hidden;
+  color: var(--fd-glass-ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-head > span:not(.fold, .fd-spacer) {
+  flex: none;
+}
+.log-head > time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.log-hits {
+  padding: 2px 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fd-glass-amber) 30%, transparent);
+  color: var(--fd-glass-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* The strip at the right edge: where it went wrong, and where the words are. */
+.log-map {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: pointer;
+}
+.log-map > i {
+  position: absolute;
+  right: 2px;
+  width: 8px;
+  height: 2px;
+  background: var(--fd-glass-red);
+}
+.log-map > i[data-kind="hit"] {
+  background: var(--fd-glass-amber);
+}
+.log-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 8px 0 14px;
+  border-top: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+.log-bar > b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the file of a workflow */
+.file {
+  overflow: hidden;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-panel);
+}
+.file > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--fd-rule);
+  background: var(--fd-module-2);
+  color: var(--fd-muted);
+}
+.file > header > b {
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file > .wait {
+  padding: 16px;
+}
+.file > .notice {
+  margin: 8px;
+}
+.code {
+  padding: 8px 0;
+  overflow-x: auto;
+  outline-offset: -2px;
+}
+.code-line {
+  display: grid;
+  grid-template-columns: 48px max-content;
+  min-width: max-content;
+  color: var(--fd-ink);
+  font: 12.5px / 20px var(--fd-font-mono);
+}
+.code-line > code {
+  padding-right: 16px;
+  font: inherit;
+  white-space: pre;
+}
+.code-line > .log-no {
+  color: var(--fd-muted);
+}
+.code-line[data-mark] {
+  background: var(--fd-key);
+}
+.code-line i {
+  font-style: normal;
+}
+.code-line i[data-tone="name"] {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.code-line i[data-tone="remark"] {
+  color: var(--fd-muted);
+}
+.code-line i[data-tone="text"] {
+  color: var(--fd-add-ink);
+}
+.code-line i[data-tone="number"] {
+  color: var(--fd-warn-ink);
+}
+.code-line i[data-tone="held"] {
+  color: var(--fd-sev-p1);
+}

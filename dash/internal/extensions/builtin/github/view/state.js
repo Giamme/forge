@@ -1,0 +1,50 @@
+// state.js: what the page says when there is no repository to show: no project, its folder gone, gh missing or not
+// signed in, no copy on GitHub, no network. Each says what helps, with a key that does it.
+import { html, nothing } from '../~kit/html.js'
+import { ago } from '../hub/words.js'
+import { icon, key, wait } from './bits.js'
+
+const ICONS = { missing: 'terminal', 'signed-out': 'log-in', 'no-git': 'folder-git-2', 'no-repo': 'cloud-upload', offline: 'globe', limit: 'hourglass', unpicked: 'folder-search', folder: 'folder-search' }
+const OWN = {
+  unpicked: ['No project is picked', 'Pick a project in the app, and its pull requests and issues show here.'],
+  folder: ['The project’s folder is gone', 'It was moved, renamed or deleted. Pick another project, or put the folder back.'],
+}
+
+// helps are the keys for a trouble: a command to type in a terminal, or a page to open.
+function helps(page, { kind }) {
+  const { forge } = page
+  const type = (line, title) => () => forge.terminal.open({ line, title }).catch((error) => page.desk.fail(error))
+  const again = key('Try again', () => page.desk.refresh(), { icon: 'refresh-cw', small: false })
+  return {
+    missing: [key('How to install gh', () => page.visit('https://cli.github.com'), { icon: 'external-link', small: false, variant: 'primary' }), again],
+    'signed-out': [key('Sign in in a terminal', type('gh auth login', 'Sign in to GitHub'), { icon: 'terminal', small: false, variant: 'primary' }), again],
+    'no-git': [key('Run git init', type('git init', 'Make a repository'), { icon: 'terminal', small: false }), again],
+    'no-repo': [key('Put it on GitHub', type('gh repo create --source . --push', 'Put the project on GitHub'), { icon: 'terminal', small: false, variant: 'primary' }), again],
+  }[kind] ?? (kind === 'unpicked' ? [] : [again])
+}
+
+export function nothingHere(page) {
+  const { trouble, repo, busy } = page.desk
+  if (!trouble) return busy || !repo ? html`<div class="void">${wait([34, 60, 48], 'Reading the repository')}</div>` : nothing
+  const [title, text] = OWN[trouble.kind] ?? [trouble.whole ? trouble.message : 'GitHub’s answer could not be read', trouble.whole ? trouble.help : trouble.detail]
+  return html`<div class="void" role="status">
+    <span class="void-icon">${icon(ICONS[trouble.kind] ?? 'alert', 26)}</span>
+    <h1>${title}</h1>
+    <p>${text}</p>
+    ${trouble.kind === 'folder' && trouble.detail ? html`<code>${trouble.detail}</code>` : nothing}
+    <div class="keys">${helps(page, trouble)}</div>
+    ${trouble.whole ? nothing : html`<p class="fd-caption">This is what gh said.</p>`}
+  </div>`
+}
+
+// strip says over the page that what shows is from earlier, and why nothing newer comes.
+export function strip(page) {
+  const { trouble, at, repo } = page.desk
+  if (!trouble || !repo) return nothing
+  const since = at && ago(new Date(at).toISOString())
+  return html`<div class="strip" role="status">
+    <fd-lamp state=${trouble.kind === 'offline' || trouble.kind === 'limit' ? 'amber' : 'red'} decorative></fd-lamp>
+    <span><b>${trouble.whole ? trouble.message : 'GitHub’s answer could not be read'}.</b> ${trouble.whole ? '' : `${trouble.detail}. `}${since ? `What you see was read ${since === 'now' ? 'just now' : since}.` : ''}</span>
+    ${helps(page, trouble)}
+  </div>`
+}

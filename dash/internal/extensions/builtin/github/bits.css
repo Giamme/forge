@@ -1,0 +1,293 @@
+/* bits.css: the small things of view/bits.js, on the page and in the pieces: a person, a label, a state, what waits
+   and what went wrong. The one thing with a colour of its own is a label's dot, which is GitHub's. */
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+button.words,
+button.path,
+button.branch,
+button.repo,
+button.fact,
+button.pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.todo {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.words {
+  color: var(--fd-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
+  text-underline-offset: 3px;
+}
+button.words:hover {
+  color: var(--fd-ink-strong);
+  text-decoration-color: currentColor;
+}
+time {
+  white-space: nowrap;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.n {
+  margin-left: 5px;
+  color: var(--fd-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.fd-key .n {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* ---- a person, a label, a state */
+.who {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.who > i {
+  --tone: var(--fd-chart-1);
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 24%, var(--fd-module));
+  color: var(--fd-ink-strong);
+  font: 600 10.5px / 1 var(--fd-font-sans);
+  letter-spacing: 0.02em;
+}
+.who[data-small] > i {
+  width: 20px;
+  height: 20px;
+  font-size: 8.5px;
+}
+.who > i[data-tone="2"] {
+  --tone: var(--fd-chart-2);
+}
+.who > i[data-tone="3"] {
+  --tone: var(--fd-chart-3);
+}
+.who > i[data-tone="4"] {
+  --tone: var(--fd-chart-4);
+}
+.who > i[data-tone="5"] {
+  --tone: var(--fd-chart-5);
+}
+.who > i[data-tone="6"] {
+  --tone: var(--fd-chart-6);
+}
+.who > b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people {
+  display: inline-flex;
+}
+.people > .who + .who {
+  margin-left: -6px;
+}
+.people > .who > i {
+  box-shadow: 0 0 0 1.5px var(--fd-module);
+}
+.people > em {
+  margin-left: 3px;
+  font-style: normal;
+}
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 19px;
+  padding: 0 7px 0 6px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 10px;
+  color: var(--fd-ink-2);
+  font: 11.5px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.label > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--fd-lamp-edge);
+}
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mark {
+  display: inline-flex;
+  flex: none;
+}
+:is(.mark, .pill > fd-icon) {
+  color: var(--fd-muted);
+}
+.mark[data-state="open"],
+.pill[data-state="open"] > fd-icon {
+  color: var(--fd-lamp-green);
+}
+.mark[data-state="merged"],
+.mark[data-state="closed"]:has(fd-icon[name="circle-check"]),
+.pill[data-state="merged"] > fd-icon,
+.pill[data-state="closed"] > fd-icon[name="circle-check"] {
+  color: var(--fd-sev-p1);
+}
+.mark[data-state="closed"]:has(fd-icon[name="git-pull-request-closed"]),
+.pill[data-state="closed"] > fd-icon[name="git-pull-request-closed"] {
+  color: var(--fd-lamp-red);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 11px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.delta {
+  display: inline-flex;
+  gap: 6px;
+  font: 12px / 1 var(--fd-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.delta ins {
+  color: var(--fd-add-ink);
+  text-decoration: none;
+}
+.delta del {
+  color: var(--fd-del-ink);
+  text-decoration: none;
+}
+.sha {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-mono);
+}
+button.sha {
+  cursor: pointer;
+}
+button.sha:hover {
+  color: var(--fd-ink-strong);
+}
+.bar {
+  display: block;
+  flex: 1;
+  min-width: 60px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fd-muted) 28%, transparent);
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fd-lamp-green);
+}
+[data-late] {
+  color: var(--fd-alert-ink);
+}
+.wait {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0;
+}
+.wait > i {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--fd-rule);
+  animation: wait 1.4s ease-in-out infinite alternate;
+}
+.wait > i:nth-child(2n) {
+  animation-delay: 0.25s;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+.turning {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--fd-muted);
+}
+.turning > fd-icon {
+  animation: turning 1s linear infinite;
+}
+@keyframes turning {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait > i,
+  .turning > fd-icon {
+    animation: none;
+  }
+}
+.trouble,
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
+}
+.trouble > div {
+  flex: 1;
+  min-width: 0;
+}
+.trouble p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.trouble b {
+  color: var(--fd-ink-strong);
+}
+.notice {
+  margin: 0;
+}
+.fd-spacer {
+  flex: 1;
+}

@@ -1,1 +1,0 @@
-[{"id":101,"name":"Tests","path":".github/workflows/tests.yml","state":"active"},{"id":102,"name":"Release","path":".github/workflows/release.yml","state":"active"},{"id":103,"name":"Nightly","path":".github/workflows/nightly.yml","state":"disabled_manually"}]

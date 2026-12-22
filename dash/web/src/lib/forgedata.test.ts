@@ -148,6 +148,9 @@ describe('ForgeData reads', () => {
     const get = (path: string) => new Promise<unknown>((resolve, reject) => pending.push({ path, resolve, reject }))
     return { pending, get }
   }
+  const settled = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
 
   it('reads once for every panel that asks for the same answer, and again when it changes', async () => {
     const { pending, get } = answers()
@@ -209,6 +212,74 @@ describe('ForgeData reads', () => {
     // Read for that version already: nothing to wait for.
     await data.read(path, Detail, 1)
     expect(pending).toHaveLength(1)
+  })
+
+  // The app is there before forge's data server is, by seconds on a slow computer: a page that is open by then is
+  // refused, and asks again by itself.
+  it('asks again for what was refused while forge started, once it runs', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const seen = vi.fn()
+    socket.deliver('status', { data_server: { state: 'starting' } })
+    data.watchRead('/api/projects', seen)
+    data.read('/api/projects', Detail)
+    pending[0].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    expect(data.readState('/api/projects')).toEqual({ error: 'the data server is not running', loading: false })
+    socket.deliver('status', { data_server: { state: 'starting' } })
+    expect(pending).toHaveLength(1)
+
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ id: 'all' })
+    await settled()
+    expect(data.readState('/api/projects')).toEqual({ value: { id: 'all' }, loading: false })
+    expect(seen).toHaveBeenCalledTimes(2)
+
+    // What was answered stays as it is when forge's data server starts anew; what went in the middle does not.
+    data.watchRead('/api/runs/k1/tasks/a', () => {})
+    data.read('/api/runs/k1/tasks/a', Detail, 1)
+    pending[2].reject(new RequestError(502, 'the data server did not answer'))
+    await settled()
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending.map((one) => one.path)).toEqual(['/api/projects', '/api/projects', '/api/runs/k1/tasks/a', '/api/runs/k1/tasks/a'])
+    pending[3].resolve({ id: 'a' })
+    await settled()
+    data.read('/api/runs/k1/tasks/a', Detail, 1)
+    expect(pending).toHaveLength(4)
+  })
+
+  it('asks once more when forge came up while its refusal was on the way, and not for ever', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', Detail)
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(1) // it may still be answered
+    pending[0].reject(new TypeError('Failed to fetch'))
+    await settled()
+    expect(pending).toHaveLength(2)
+    pending[1].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    expect(pending).toHaveLength(2)
+    expect(data.readState('/api/projects').error).toBe('the data server is not running')
+  })
+
+  it('leaves what forge did answer, and what nobody looks at until somebody does', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.watchRead('/api/runs/k1/tasks/zz', () => {})
+    data.read('/api/runs/k1/tasks/zz', Detail)
+    pending[0].reject(new RequestError(404, 'task not found'))
+    const stop = data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', Detail)
+    pending[1].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    stop()
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(2)
+    data.read('/api/projects', Detail)
+    expect(pending).toHaveLength(3)
   })
 
   it('drops the oldest answers nobody watches past those it keeps', async () => {

@@ -3,8 +3,8 @@
 The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, keys and
 marks inside its own panels, and whole apps, each with a page, a document in your project and an AI
 beside it. They read forge's runs, run the commands they declare, and tell the bell when something
-happens. Three come built in (GitHub, CI and Design); you can make your own in a few minutes, or have
-your AI make one.
+happens. Four come built in (GitHub, CI, Design and Architecture); you can make your own in a few
+minutes, or have your AI make one.
 
 An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
 no package to install and no server to run.
@@ -22,7 +22,9 @@ no package to install and no server to run.
 - [Run events, controls and triggers](#run-events-controls-and-triggers)
 - [Tools for your AI](#tools-for-your-ai)
 - [The kit](#the-kit)
+- [GitHub](#github)
 - [Design and its boards](#design-and-its-boards)
+- [Architecture, the map of a project](#architecture-the-map-of-a-project)
 - [Commands](#commands)
 - [Reference](#reference)
 
@@ -57,16 +59,17 @@ These hold for every extension, built in or not:
 
 | Extension | What it shows | What it runs |
 |---|---|---|
-| **GitHub** | The picked project's pull requests, issues and milestones, a detail panel with checks, the conversation and the changes; the picked forge run's pull request, the runs on a milestone's branches; Start a run from an issue | `gh`, which you are already signed in to. Merge, comment, close and open a pull request ask first. It offers a pull request when a run on a branch finishes (in the bell) |
-| **CI** | Workflow runs with their lamps, a run's jobs, steps and logs, the workflows with their state; a failed job becomes the goal of a new run | `gh`. Re-run, cancel, start with inputs, turn a workflow on or off ask first. A watched run tells the bell when it ends |
+| **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. It offers a pull request when a run finishes on a branch such as `feat/login` (in the bell) |
+| **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
-The app holds no GitHub token anywhere: both GitHub extensions go through `gh`.
+The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
-GitHub's pull requests and issues and CI's workflows are tabs of each project's page, after the app's
-own tabs; CI's runs are a tab of each run's page. Each one is also a page of its own under Extensions.
-Design is an app, with a page that fills the window; a project's page shows its boards, and a run's page
-the frames it builds.
+All four are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
+workflows are also tabs of each project's page, after the app's own tabs, and CI's runs and Architecture are
+tabs of each run's page. A project's page shows how its main branch stands and its boards, and a run's page
+its pull request, its checks and the frames it builds.
 
 ## Make one
 
@@ -337,12 +340,12 @@ diff, say): its page opens with `{file, project, run, task}` as its context. Ano
 One extension leads to another's page, where the user would want to go on there: from a failed check to CI, say.
 
 ```js
-const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'job' })
-if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'job', context: { run: '812', job: '4401' } })
+const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'ci' })
+if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'ci', context: { run: '812', job: '4401' } })
 ```
 
 `openers` is empty while that extension is not there or off: leave the key out then. The page that opens gets
-`{context, from}`, with `from` as `github/detail`. Whatever another extension sends is a wish: look it up, show
+`{context, from}`, with `from` as `github/github`. Whatever another extension sends is a wish: look it up, show
 it, and change nothing because of it.
 
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
@@ -447,19 +450,33 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 380 icons.
 
-Beside it are nine modules, for a page that needs them:
+Beside it are ten modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
 | `~kit/html.js` | templates that redraw only what changed ([lit-html](https://lit.dev/docs/libraries/standalone-templates/)), with no build step |
 | `~kit/history.js` | undo and redo with titles, and who did each step |
 | `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
+| `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
 | `~kit/icons.js` | the drawings of the icons |
 | `~kit/lucide.js` | every icon of Lucide, for a page that puts icons in what it makes |
+
+`fd-markdown` reads a text as GitHub does and is safe with one from a stranger: nothing in it runs, and it loads
+nothing. A picture of another host shows once your page brings it, and a name can lead somewhere:
+
+```js
+const text = document.querySelector('fd-markdown')
+text.picture = async (address) => {
+  const { body, headers, base64 } = await forge.net.fetch({ url: address }) // its host is in permissions.hosts
+  return base64 ? `data:${headers['content-type']};base64,${body}` : null
+}
+text.reference = ({ kind, number }) => (kind === 'issue' ? { href: `https://github.com/acme/shop/issues/${number}` } : null)
+text.text = 'Fixes #12\n\n- [x] The form\n- [ ] The session'
+```
 
 `<body class="fd-app">` with `.fd-bar`, `.fd-columns`, `.fd-pane` and `.fd-status` lays a page out as the
 app's own are. A panel can be narrow, with a chat beside it on a laptop: an `<fd-pane-key>` with a `room` has a
@@ -478,6 +495,87 @@ Enter keeps the words, Escape takes them back, and leaving the field keeps them 
 Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app.
+
+## GitHub
+
+**GitHub** is where you read and answer what happens in the project's repository, on a page that fills the window.
+It asks GitHub through the `gh` you signed in to, so it sees what you may see there, and the app never holds a token.
+
+- **The overview** begins with what waits for you: reviews you were asked for, pull requests of yours that can be
+  merged or need work, issues that are yours. Below are the finished runs that nobody opened a pull request for, how
+  the milestones stand, and what changed last.
+- **The list** groups the pull requests by what each waits for, such as your review, a merge or more work. The search
+  field takes GitHub's own words (`author:@me`, `label:bug`, `no:assignee`), and can ask GitHub's own search too.
+- **A conversation** reads as it does on GitHub, with its tables, boxes and pictures, and the reviews with the lines
+  they are about. At its end stands what is between a pull request and its merge, and the key that merges it.
+- **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask.
+  Pick a line, or several, and write, or suggest other lines in their place: your comments wait in the page until you
+  send them as one review.
+- **The checks** show the end of the log of the one that failed. **Ask why it failed** gives it to the maintainer, and
+  **Start a run that mends it** writes it into Start a run.
+- **What you began to write** is kept until you send it, for each pull request and issue, also when the app is closed.
+
+`?` lists the keys. Its settings say how often it looks for news while its page is open, and whether it shows the
+pictures in descriptions and comments, which come from GitHub's hosts and `img.shields.io`.
+
+Nothing is changed on GitHub without the app's dialog, which shows the exact `gh` command and the text that goes with
+it. When no project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no
+network, the page says which it is and what helps. What it read last stays in view.
+
+**With an AI.** The Maintainer, in the chat beside the page, reads pull requests and issues with you, reviews the
+changes and writes the answers. It has 32 tools. What it writes waits in the page as a draft, for you to read, change
+and send; what would change something on GitHub at once opens the same dialog. It knows what you have open and which
+words you picked. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)).
+
+**In the app's own pages.** A run shows its pull request on its row, as a key in its header and as a section of its
+page, which merges it once nothing is in the way. A run without one offers to push its branch and open one. **File as
+an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
+it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
+on an issue makes it the run's goal.
+
+A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
+extension keeps no list of its own for it.
+
+## CI
+
+**CI** is where you see whether the project's branches pass, on a page that fills the window. It reads GitHub Actions
+through the `gh` you signed in to, so it sees what you may see there, and the app never holds a token.
+
+- **The overview** says how the main branch stands and why something fails on it, what waits for somebody's approval,
+  what runs now, which other branches are broken, and how each workflow has gone of late.
+- **The list** has the branches by how they stand, the runs day by day, or the workflows. A branch shows the newest run
+  of each workflow, and the commits before it with theirs.
+- **A run that failed** begins with the reason: the test or the error, the lines of the log that say it, and the file
+  and line they name. Jobs that failed of the same, such as one test on three systems, are one reason. Below stands
+  since when it fails, what was committed since it last passed, and the jobs with their steps on a line of time.
+- **A log** is cut into its steps, which fold. The search goes through all of it, by words or by a pattern, and `N` goes
+  to the next place where something went wrong. Pick lines by their numbers to copy them or to ask about them. While a
+  job runs, you can read the steps that have ended.
+- **A workflow** shows how its last runs went and how long they took, which jobs come and go, what makes it run and
+  when it runs next, which job waits for which, and its file. You start it with the inputs it asks for.
+- **Mend it in a run** writes a failure into Start a run, with what the log says, the places it names and the commits
+  since it last passed. **Run again** takes the jobs that failed, all jobs, or those that failed with a longer log.
+
+`?` lists the keys. Its settings say which runs the bell tells you of: yours that fail, all of yours, or only those you
+follow with the bell at their head. A run that waits for your approval is told too, unless you chose the last. They
+also say how often the page looks for news while it is open.
+
+Nothing is started, stopped, approved or deleted without the app's dialog, which shows the exact `gh` command. When no
+project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no network, the
+page says which it is and what helps. What it read last stays in view.
+
+**With an AI.** The Mechanic, in the chat beside the page, finds out why something failed and whether trying again would
+help. What it found stays on the failed job, with the goal of a run that mends it. It has 18 tools, and any AI you run
+in a terminal can have the same ones (see [Tools for your AI](#tools-for-your-ai)): `why` says in one answer why the
+newest run of a branch failed, `wait` answers once a branch's checks have ended, and `show` opens a line of a log in
+front of you. What would run, stop or start something opens the same dialog.
+
+**In the app's own pages.** A run has a lamp for its checks on its row, a key in its header, and a section and a tab on
+its page. A project's page says how its main branch stands. They show only where there are checks. **From a failed
+check** in a message attaches a failure with what its log says.
+
+A run's checks are those of its own work branch, once that is on GitHub, and before that those of the branch it began
+on.
 
 ## Design and its boards
 
@@ -543,6 +641,66 @@ in a sandboxed window, where its own scripts run: they load only files of the bo
 Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+
+## Architecture, the map of a project
+
+**Architecture** draws what the picked project is made of. Its folders are the parts, and a line goes from one
+part to another wherever its code uses the other's. All of it is read from the repository, at any commit and
+without a checkout, so the same map shows a project as it is, as it was, and what a branch or a run makes of it.
+
+**On the map** what uses something stands above what it uses. A closed folder names the largest things in it.
+Scroll to zoom: it opens to the parts it holds, down to its files, and a wide line parts into the lines between
+those. A press on a part lights up what it uses and what uses it. A press on a line lists the places in the code,
+and a press on one of those reads the file there. Beside the project's own parts stand the databases, services and
+programs it talks to. `/` finds a file, a function, an address or a table, `0` shows the whole again, and `?` lists
+all keys: the arrows alone are enough to walk over the map.
+
+| Tab beside it | What it shows |
+|---|---|
+| **Parts** | The folders and files as a tree |
+| **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
+| **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run. What may stay is accepted, with a reason |
+| **Flows** | How one thing, such as an order, goes through the project: played step by step on the map |
+
+**What you say of it.** The code shows what uses what. You and your AI say the rest: what a part is for, what people
+call it and which picture it has, the layers, the rules, the flows, and the links that no import shows, such as a
+queue. All of it is one file of the repository, `docs/architecture/map.json`, so git keeps it and a change of it is a
+small diff. Every step can be taken back, also after a restart of the app.
+
+- **Layers** go from the top down: a part may use its own layer and those under it. `L` stands the parts in
+  their layers, and a line that goes up is red.
+- **Rules** say one thing more, with a reason: "Only Storage uses PostgreSQL", "Pages never use the services".
+
+**What a change does to it.** `C` compares two versions: branches, commits, runs, one task of a run, or your files
+as they are now. The list says it in words, "web now uses Storage, against a rule", first what goes against a rule or
+closes a circle. The map shows what is new in green and what is gone in red, before, after or both at once; `O`
+leaves only what changed. **Explain it** has the Architect write a note over the change, which stays with it, and
+**Copy as text** takes all of it along. With GitHub on, the menu of a comparison leads to the branch's pull request, or
+starts one with this text.
+
+**In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
+in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
+extension's settings). A task's menu shows what that task alone did, a key over a diff finds the file on the map,
+and a finding leads to its place. A project's page shows its map and what is worth mending. **Attach from** in a
+message takes a part, with what it is for, what it uses and what uses it.
+
+**With an AI.** The Architect, in the chat beside the map, has 19 tools: it reads the parts, their links and what two
+versions differ in, looks at the map as a picture, and writes names, layers, rules and flows. What it writes shows on
+your map at once, as one step you can take back, and the view goes along with it unless you have a hand on the map.
+Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
+`forge-architecture` skill tells it to read the map before it changes code, and to see afterwards what its change did.
+
+**To take along**: the map as a picture, as SVG or as a Mermaid diagram for a README, and all of it as Markdown.
+
+**How it reads.** It asks `git` for the files and looks in them for imports, the addresses one part answers and
+another calls, tables, and the systems behind the packages. It knows JavaScript and TypeScript (in Vue, Svelte and
+Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++, Objective-C, Swift,
+Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and Terraform.
+Nothing of the project is run and nothing leaves the machine. A project of 1,400 files takes about three seconds the
+first time; after that only what changed is read. Of a project with more than 24,000 source files it reads those
+nearest to the top. What a program puts together only while it runs, such as a plugin found by its name, no reading of
+the code shows: write such a link down by hand. Imports that lead nowhere are listed under Health, where you say which
+folder a short name stands for.
 
 ## Commands
 
@@ -861,7 +1019,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-empty` | What a panel shows when it has nothing to show, and what to do about it. | `description`: what to do next; `heading`: the one line |  |  |
 | `fd-log` | A log that follows its end and keeps its last 2,000 lines. |  | `append(...texts)`: add text, split into lines; `clear()`: empty it |  |
 | `fd-diff` | A unified diff, with added, removed, hunk and file lines marked. |  | `text`: the diff |  |
-| `fd-markdown` | Markdown as safe text: headings, lists, code, emphasis and https links, which open in the user's browser through the app. |  | `text`: the markdown |  |
+| `fd-markdown` | Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text. | `comment`: present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text; `tasks`: present when the boxes of a task list can be ticked | `link`: (address) => an address that is not whole, made whole, or null; `picture`: (address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link; `reference`: ({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words; `text`: the markdown; set the rest first | `picture`: detail {address, src, alt}: a picture was pressed; `reference`: detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it; `task`: detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text |
 | `fd-icon` | An icon of the kit (icons.js, about 400 of them) in the text colour. The manifest names icons from the same set. | `name`: the icon, such as layers, pencil, git-branch; `size`: its size in pixels (default 16) |  |  |
 | `fd-number` | A number field as design tools have it: type a number or a sum (24*2), step with the arrows (Shift for 10, Alt for a tenth), or drag its label. | `clearable`: present when it may be empty (the value is then null); `digits`: decimals kept; `disabled`: present when it cannot be changed; `icon`: an icon in place of the label; `label`: the letter or word before it, which drags; `max`: the most; `min`: the least; `placeholder`: shown when there is no value, such as Mixed; `step`: one step (default 1); `tip`: its accessible name and tooltip; `unit`: the unit shown after it; `units`: other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%; `value`: the number; `words`: words it also takes, such as auto | `value`: the number, one of the words, a text with another unit, or null | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-slider` | A slider. | `disabled`: present when it cannot be changed; `label`: its accessible name; `max`: the most (100); `min`: the least (0); `step`: one step (1); `value`: the value | `value`: the value | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
@@ -907,6 +1065,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
+| `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
 | `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field. |

@@ -1,0 +1,286 @@
+// git.js: what the extension asks git, by the actions its manifest declares. All of them read, at any commit and
+// without a checkout, but for fetch, which the app asks the person about first. The app runs four reads of an extension
+// at once, over all its pages, and answers 1 MB at most: so the calls wait in line here, and what would be too much is
+// asked for in parts.
+const AT_ONCE = 3
+// The contents one call may ask for: written as JSON for the bridge they grow by a tenth, or by a third at worst.
+const MOST_BYTES = 660_000
+const MOST_IDS = 900
+
+export class GitError extends Error {
+  constructor(message, kind = 'git') {
+    super(message)
+    this.kind = kind // git: git itself said no · none: no repository here · otherwise the bridge's kind
+  }
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const fields0 = (text) => text.split('\0')
+// evenly has the lines of a text all end one way, whatever system it was written on.
+const evenly = (text) => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text)
+
+export class Git {
+  constructor(forge) {
+    this.forge = forge
+    this.running = 0
+    this.line = []
+    // What can never be another: that a commit is there, and where two of them part.
+    this.there = new Set()
+    this.bases = new Map()
+  }
+
+  // ask runs an action once it has a place, and once more when the extension's other pages took them all.
+  async ask(name, fields = {}, { codes = [0] } = {}) {
+    if (this.running >= AT_ONCE) await new Promise((resolve) => this.line.push(resolve))
+    this.running++
+    try {
+      for (let turn = 0; ; turn++) {
+        try {
+          const { stdout, stderr, code, truncated } = await this.forge.act(name, fields)
+          if (truncated) throw new GitError('git answered with more than the app takes', 'too_large')
+          if (codes.includes(code)) return stdout
+          const said = String(stderr).trim().split('\n').pop().replace(/^(fatal|error): /, '')
+          throw new GitError(said || `git ended with ${code}`, /not a git repository/i.test(stderr) ? 'none' : 'git')
+        } catch (error) {
+          if (error.kind !== 'busy' || turn > 60) throw error
+          await wait(60 + Math.random() * 120)
+        }
+      }
+    } finally {
+      this.running--
+      this.line.shift()?.()
+    }
+  }
+
+  // commit is the full id of the commit a name leads to, such as main, v2.1 or HEAD~3; null when there is none.
+  async commit(ref) {
+    if (!/^[^\s~^:?*[\\-][^\s~^:?*[\\]*([~^]\d{0,4}){0,4}$/.test(ref)) return null
+    if (this.there.has(ref)) return ref
+    const id = (await this.ask('commit', { ref }, { codes: [0, 1, 128] })).trim() || null
+    if (id) this.there.add(id)
+    return id
+  }
+
+  // refs are the branches and tags, the latest first.
+  async refs() {
+    const out = await this.ask('refs')
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [full, at, tagged, time, about] = fields0(line)
+        const [, kind, name] = /^refs\/(heads|remotes|tags)\/(.+)$/.exec(full) ?? []
+        const commit = tagged || at
+        this.there.add(commit)
+        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about }
+      })
+      .filter((ref) => ref.name && !ref.name.endsWith('/HEAD'))
+  }
+
+  // fetch brings a branch or a pull request of a remote into this clone, once the person said yes to the command. It
+  // answers the newest commit of it; null when they said no.
+  async fetch(remote, ref) {
+    const { code, stderr } = await this.forge.act('fetch', { remote, ref }).catch((error) => {
+      if (error.kind === 'cancelled') return { code: null }
+      throw error
+    })
+    if (code) throw new GitError(String(stderr).trim().split('\n').pop().replace(/^(fatal|error): /, '') || `git ended with ${code}`)
+    return code === 0 ? this.commit('FETCH_HEAD') : null
+  }
+
+  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for folder by folder.
+  async tree(commit) {
+    const files = (out) =>
+      fields0(out)
+        .filter(Boolean)
+        .map((entry) => {
+          const [, , kind, blob, size, path] = /^(\d+) (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
+          return { kind, blob, size: Number(size) || 0, path }
+        })
+    const deep = async (path) => {
+      try {
+        return files(await this.ask('tree', { commit, path }))
+      } catch (error) {
+        if (error.kind !== 'too_large') throw error
+        const level = files(await this.ask('level', { commit, path }))
+        const inside = await Promise.all(level.filter((one) => one.kind === 'tree').map((one) => deep(`${one.path}/`)))
+        return [...level, ...inside.flat()]
+      }
+    }
+    return (await deep('.')).filter((one) => one.kind === 'blob').map(({ path, blob, size }) => ({ path, blob, size }))
+  }
+
+  // blobs reads contents: [{blob, size}] in, and work(blob, text) for each as it comes. A mark no file holds is asked
+  // for after each: git says it is missing, and there one ends and the next begins.
+  async blobs(wanted, work, { signal } = {}) {
+    const batches = []
+    let batch = null
+    for (const one of wanted) {
+      if (!batch || batch.size + one.size > MOST_BYTES || batch.ids.length >= MOST_IDS) batches.push((batch = { ids: [], size: 0 }))
+      batch.ids.push(one.blob)
+      batch.size += one.size + 80
+    }
+    const read = async (ids) => {
+      if (signal?.aborted) throw signal.reason
+      const mark = `end-${Math.random().toString(36).slice(2, 12)}`
+      let out
+      try {
+        out = await this.ask('blobs', { ids: ids.map((id) => `${id}\n${mark}\n`).join('') })
+      } catch (error) {
+        if (error.kind !== 'too_large' || ids.length === 1) {
+          if (error.kind === 'too_large') return
+          throw error
+        }
+        await read(ids.slice(0, ids.length >> 1))
+        await read(ids.slice(ids.length >> 1))
+        return
+      }
+      const parts = out.split(`\n${mark} missing\n`)
+      ids.forEach((id, i) => {
+        const part = parts[i] ?? ''
+        const head = part.indexOf('\n')
+        if (/ blob \d+$/.test(part.slice(0, head < 0 ? undefined : head))) work(id, head < 0 ? '' : evenly(part.slice(head + 1)))
+      })
+    }
+    await Promise.all(batches.map(({ ids }) => read(ids)))
+  }
+
+  async blob(id) {
+    let text = null
+    await this.blobs([{ blob: id, size: 0 }], (_, said) => (text = said))
+    return text
+  }
+
+  // base is the last commit two have in common; null when they share none.
+  async base(one, two) {
+    if (one === two) return one
+    const name = `${one} ${two}`
+    if (!this.bases.has(name)) this.bases.set(name, (await this.ask('base', { one, two }, { codes: [0, 1] })).trim().split('\n')[0] || null)
+    return this.bases.get(name)
+  }
+
+  // status is what the working tree holds that its last commit does not:
+  // {branch, commit, files: [{path, state, from}]}, state new, changed or gone.
+  async status() {
+    const out = { branch: '', commit: null, files: [] }
+    const entries = fields0(await this.ask('status'))
+    for (let i = 0; i < entries.length; i++) {
+      const line = entries[i]
+      const [, key, value] = /^# branch\.(oid|head) (.+)$/.exec(line) ?? []
+      if (key === 'oid') out.commit = /^[0-9a-f]+$/.test(value) ? value : null
+      else if (key === 'head') out.branch = value === '(detached)' ? '' : value
+      else if (line.startsWith('? ')) out.files.push({ path: line.slice(2), state: 'new' })
+      else if (/^[12u] /.test(line)) {
+        const steps = { 1: 8, 2: 9, u: 10 }[line[0]]
+        const words = line.split(' ')
+        const path = words.slice(steps).join(' ')
+        const from = line[0] === '2' ? entries[++i] : undefined
+        const gone = words[1].includes('D') && words[1][1] !== 'M'
+        if (from !== undefined) out.files.push({ path: from, state: 'gone' })
+        out.files.push({ path, state: gone ? 'gone' : words[1][0] === 'A' || from !== undefined ? 'new' : 'changed', ...(from !== undefined && !gone && { from }) })
+      }
+    }
+    return out
+  }
+
+  // now reads files as they stand in the working tree: path to text. git grep prints whole files when any line will do.
+  async now(paths) {
+    const out = new Map()
+    const read = async (some) => {
+      const asked = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i + 1}`, some[i] ?? some[0]]))
+      let said
+      try {
+        said = await this.ask('now', asked, { codes: [0, 1] })
+      } catch (error) {
+        if (error.kind !== 'too_large') throw error
+        if (some.length > 1) for (const half of [some.slice(0, some.length >> 1), some.slice(some.length >> 1)]) await read(half)
+        return
+      }
+      const lines = new Map(some.map((path) => [path, []]))
+      let into = null
+      for (const line of said.split('\n')) {
+        const cut = line.indexOf('\0')
+        if (cut > 0) into?.push(line.slice(cut + 1))
+        else if (line) into = lines.get(line)
+      }
+      for (const [path, all] of lines) out.set(path, all.length ? evenly(`${all.join('\n')}\n`) : '')
+    }
+    const batches = []
+    for (let i = 0; i < paths.length; i += 12) batches.push(paths.slice(i, i + 12))
+    await Promise.all(batches.map(read))
+    return out
+  }
+
+  // history is a branch's own line of commits, the latest first: what each commit or merge changed on it.
+  // [{commit, parent, time, who, about, files: [{path, state, blob, was}]}]
+  async history(commit, skip = 0, count = 100) {
+    const out = await this.ask('history', { commit, skip: String(skip), count: String(count) })
+    return out
+      .split('\x01')
+      .filter(Boolean)
+      .map((entry) => {
+        const [head, ...rows] = entry.split('\n')
+        const [id, parent, time, who, about] = fields0(head)
+        const files = rows
+          .map((row) => /^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) (\w)\d*\t(.+)$/.exec(row))
+          .filter(Boolean)
+          .map(([, was, blob, state, path]) => ({ path: unquote(path), state: state === 'A' ? 'new' : state === 'D' ? 'gone' : 'changed', blob, was }))
+        return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who, about, files }
+      })
+  }
+
+  // together tells what the last commits changed, file by file, merges left out: [{commit, time, who, files: [[path, lines]]}].
+  async together(commit, count = 500) {
+    const out = await this.ask('together', { commit, count: String(count) })
+    return out
+      .split('\x01')
+      .filter(Boolean)
+      .map((entry) => {
+        const [head, ...rows] = entry.split('\n')
+        const [id, time, who] = fields0(head)
+        const files = rows
+          .map((row) => /^(-|\d+)\t(-|\d+)\t(.+)$/.exec(row))
+          .filter(Boolean)
+          .map(([, more, less, path]) => [unquote(path), (Number(more) || 0) + (Number(less) || 0)])
+        return { commit: id, time: Number(time) || 0, who, files }
+      })
+  }
+
+  // changed lists the files two commits differ in, a moved one with where it was, and how many lines came and went in
+  // each: [{path, state, from, more, less}]. Without two it is what git knows of the files on the disk.
+  async changed(one, two = null) {
+    const entries = fields0(await (two ? this.ask('changed', { one, two }) : this.ask('changed-now', { one })))
+    const out = new Map()
+    for (let i = 0; i < entries.length; i++) {
+      const state = /^:\d+ \d+ [0-9a-f]+ [0-9a-f]+ (\w)\d*$/.exec(entries[i])?.[1]
+      const count = state ? null : /^(-|\d+)\t(-|\d+)\t([\s\S]*)$/.exec(entries[i])
+      if (state) {
+        const from = state === 'R' || state === 'C' ? entries[++i] : undefined
+        const path = entries[++i]
+        out.set(path, { path, state: { A: 'new', C: 'new', D: 'gone', R: 'moved' }[state] ?? 'changed', ...(from !== undefined && { from }), more: 0, less: 0 })
+      } else if (count) {
+        // Of one that moved both its places follow.
+        const path = count[3] || entries[(i += 2)]
+        if (out.has(path)) Object.assign(out.get(path), { more: Number(count[1]) || 0, less: Number(count[2]) || 0 })
+      }
+    }
+    return [...out.values()]
+  }
+
+  // diff is the change of one file between two commits, or between one and the working tree; old is where it was, when
+  // it moved.
+  diff(one, two, path, old = path) {
+    return two ? this.ask('diff', { one, two, path, old }) : this.ask('diff-now', { one, path, old })
+  }
+}
+
+// unquote reads a path as git writes one with odd letters in it: "caf\303\251.js".
+export function unquote(path) {
+  if (!/^".*"$/.test(path)) return path
+  const bytes = []
+  for (const [, octal, sign, plain] of path.slice(1, -1).matchAll(/\\([0-7]{3})|\\(.)|([^\\]+)/g)) {
+    if (octal) bytes.push(parseInt(octal, 8))
+    else bytes.push(...new TextEncoder().encode(sign ? ({ n: '\n', t: '\t', r: '\r' }[sign] ?? sign) : plain))
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes))
+}

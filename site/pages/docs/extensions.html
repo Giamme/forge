@@ -1,6 +1,6 @@
 <!--
 title: Extensions of the dashboard app
-description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and Design, a design tool for screens, come built in.
+description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI, Design, a design tool for screens, and Architecture, a map of the project, come built in.
 source: docs/extensions.md
 station: plan,approve,build,review,merge
 side: the dashboard app
@@ -30,9 +30,10 @@ side: the dashboard app
 
 <h2>Built in</h2>
 <dl class="terms">
-  <dt>GitHub</dt><dd>The project's pull requests and issues, as tabs of its page, and its milestones, through <code>gh</code>, which you are already signed in to; merge, comment and close ask first. It offers a pull request when a run on a branch ends.</dd>
-  <dt>CI</dt><dd>Workflow runs, their jobs, steps and logs, and the workflows, as tabs of the project's and the run's pages; a failed job becomes the goal of a new run.</dd>
+  <dt>GitHub</dt><dd>The project's pull requests, issues and milestones as an app of its own, through <code>gh</code>, which you are already signed in to: what waits for you, the conversations, the changes with your review on their lines, and the checks. A maintainer in the chat beside it reads and writes with you. A run shows its pull request on its page, a finding can be filed as an issue, and an issue can become a run. Every change asks first, with its exact command.</dd>
+  <dt>CI</dt><dd>The project's GitHub Actions as an app of its own, through <code>gh</code>: which branches pass, why something failed and since when, each log cut into its steps, and how every workflow goes. A mechanic in the chat beside it finds out why with you. A run shows the checks of its branch on its page, and a failure can become the goal of a run that mends it. Every change asks first, with its exact command.</dd>
   <dt>Design</dt><dd>Where you draw screens, by hand and with an AI on the same canvas: layers, styles, tokens, components, a prototype and notes. A board is a folder of plain HTML and CSS in <code>design/boards/</code>, so git keeps it and a run can build from it. The Designer works beside the canvas with 24 tools; each of its changes is one step you can take back.</dd>
+  <dt>Architecture</dt><dd>The project as a map, read from its code at any commit: its parts and what uses what, from the whole down to a line. It says what a branch or a run does to the architecture (new parts and links, circles, what goes against your layers and rules), and each run has it as a tab. The Architect works beside the map with 19 tools; names, layers, rules and flows are one file of the project, <code>docs/architecture/map.json</code>.</dd>
 </dl>
 
 <h2>Make one, or have your AI make one</h2>

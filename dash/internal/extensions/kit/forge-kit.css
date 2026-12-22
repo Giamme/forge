@@ -537,18 +537,231 @@ fd-diff > [data-line="file"] {
 fd-markdown {
   display: block;
   color: var(--fd-ink-2);
+  font: var(--fd-text-body-weight) var(--fd-text-body-size) / 1.55 var(--fd-font-sans);
+  overflow-wrap: anywhere;
 }
-fd-markdown pre {
-  overflow: auto;
-  padding: var(--fd-space-2) var(--fd-space-3);
-  border-radius: var(--fd-radius-key);
-  background: var(--fd-module-2);
+fd-markdown > :last-child,
+fd-markdown :is(li, blockquote, details, td, .fd-alert) > :last-child {
+  margin-bottom: 0;
+}
+fd-markdown :is(h2, h3, h4, h5, h6) {
+  margin: var(--fd-space-5) 0 var(--fd-space-2);
+  color: var(--fd-ink-strong);
+  font: 600 var(--fd-text-item-size) / var(--fd-text-item-line) var(--fd-font-sans);
+}
+fd-markdown h2 {
+  font-size: var(--fd-text-panel-size);
+}
+fd-markdown :is(h4, h5, h6) {
+  font-size: var(--fd-text-body-size);
+}
+fd-markdown > :is(h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+fd-markdown strong {
+  color: var(--fd-ink);
+  font-weight: 600;
+}
+fd-markdown :is(ul, ol) {
+  margin: 0 0 var(--fd-space-2);
+  padding-left: var(--fd-space-6);
+}
+fd-markdown li + li,
+fd-markdown li > :is(ul, ol) {
+  margin-top: 3px;
+}
+fd-markdown li > p + :is(ul, ol),
+fd-markdown li:has(> p) + li {
+  margin-top: var(--fd-space-2);
+}
+fd-markdown .fd-task {
+  list-style: none;
+}
+fd-markdown .fd-task > input {
+  width: 14px;
+  height: 14px;
+  margin: 0 6px 0 -20px;
+  vertical-align: -2px;
+  accent-color: var(--fd-ink-2);
+}
+fd-markdown .fd-task > input:enabled {
+  cursor: pointer;
+}
+fd-markdown .fd-task > input + p {
+  display: inline;
 }
 fd-markdown code {
   color: var(--fd-ink);
 }
-fd-markdown ul,
-fd-markdown ol {
+fd-markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module-2);
+}
+fd-markdown pre {
+  overflow: auto;
+  margin: 0;
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-module-2);
+  line-height: 1.5;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+fd-markdown .fd-code {
+  position: relative;
   margin: 0 0 var(--fd-space-2);
-  padding-left: var(--fd-space-5);
+}
+fd-markdown pre [data-line="add"] {
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+}
+fd-markdown pre [data-line="del"] {
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+}
+fd-markdown pre [data-line="hunk"] {
+  color: var(--fd-muted);
+}
+fd-markdown pre [data-line] {
+  display: block;
+  margin: 0 calc(-1 * var(--fd-space-3));
+  padding: 0 var(--fd-space-3);
+}
+fd-markdown .fd-copy {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-key);
+  color: var(--fd-ink-2);
+  font: 12px / 1 var(--fd-font-sans);
+  opacity: 0;
+  cursor: pointer;
+}
+fd-markdown .fd-copy:hover {
+  background: var(--fd-key-hover);
+  color: var(--fd-ink);
+}
+fd-markdown .fd-code:hover > .fd-copy,
+fd-markdown .fd-copy:focus-visible {
+  opacity: 1;
+}
+fd-markdown kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-key);
+  color: var(--fd-ink);
+  font-size: 11px;
+}
+fd-markdown blockquote {
+  margin: 0 0 var(--fd-space-2);
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
+}
+fd-markdown .fd-alert {
+  margin: 0 0 var(--fd-space-2);
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-key);
+}
+fd-markdown .fd-alert-title {
+  margin-bottom: 2px;
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+fd-markdown .fd-alert:is([data-kind="warning"], [data-kind="caution"]) {
+  border-color: var(--fd-warn-rule);
+  background: var(--fd-warn-wash);
+}
+fd-markdown .fd-alert:is([data-kind="warning"], [data-kind="caution"]) > .fd-alert-title {
+  background: var(--fd-warn-wash);
+  color: var(--fd-warn-ink);
+}
+fd-markdown .fd-table-box {
+  overflow: auto;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 var(--fd-space-3);
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-key);
+}
+fd-markdown table {
+  border-collapse: collapse;
+}
+fd-markdown :is(th, td) {
+  padding: 5px var(--fd-space-3);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+fd-markdown th {
+  background: var(--fd-module-2);
+  color: var(--fd-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+fd-markdown tbody tr + tr > td,
+fd-markdown thead + tbody > tr:first-child > td {
+  border-top: 1px solid var(--fd-rule);
+}
+fd-markdown [data-align="center"] {
+  text-align: center;
+}
+fd-markdown [data-align="right"] {
+  text-align: right;
+}
+fd-markdown hr {
+  height: 1px;
+  margin: var(--fd-space-4) 0;
+  border: 0;
+  background: var(--fd-rule);
+}
+fd-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--fd-radius-small);
+  vertical-align: middle;
+}
+fd-markdown img[data-address] {
+  cursor: zoom-in;
+}
+fd-markdown a img[data-address] {
+  cursor: pointer;
+}
+fd-markdown span.fd-picture {
+  color: var(--fd-muted);
+}
+fd-markdown details {
+  margin: 0 0 var(--fd-space-2);
+}
+fd-markdown details > summary {
+  color: var(--fd-ink);
+  cursor: pointer;
+}
+fd-markdown details[open] > summary {
+  margin-bottom: var(--fd-space-2);
+}
+fd-markdown sup,
+fd-markdown sub {
+  font-size: 10px;
+  line-height: 1;
+}
+fd-markdown .fd-notes {
+  margin-top: var(--fd-space-4);
+  padding-top: var(--fd-space-3);
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+fd-markdown a[data-ref] {
+  color: var(--fd-ink);
+  font-weight: 500;
+  text-decoration-color: var(--fd-rule-2);
 }

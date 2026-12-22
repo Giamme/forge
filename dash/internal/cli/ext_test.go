@@ -123,7 +123,7 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 			added++
 		}
 	}
-	if added != 1 || builtIn < 3 || added+builtIn != len(list.Extensions) {
+	if added != 1 || builtIn < 5 || added+builtIn != len(list.Extensions) {
 		t.Fatalf("listed %d of the app's and %d added, of %d", builtIn, added, len(list.Extensions))
 	}
 	if code, _, errOut := runCLI("ext", "enable", "github-viewer"); code != launcher.ExitState || !strings.Contains(errOut, "accept its card") {
