@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -18,6 +20,9 @@ import (
 //	GET /ext/<id>/<key>/~project/<folder>/<path>
 //	                                  a file of a folder the extension lists in permissions.folders, in
 //	                                  the project the app's page last gave its calls (X20)
+//	GET /ext/<id>/<key>/~project-dark/<folder>/<path>, and ~project-light/
+//	                                  the same, for a browser that prefers that colour scheme (scheme.go);
+//	                                  a page tells the one around it where it is (live.go)
 //	GET /ext/<id>/<key>/~projects/<project>/<folder>/<path>
 //	                                  the same in the project a live tool's call was for, by its id
 //	GET /ext/<id>/<key>/~models/<model>/<path>
@@ -54,7 +59,16 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	var file fs.File
 	var err error
+	scheme := ""
+	for _, one := range []string{"dark", "light"} {
+		if rest, ok := strings.CutPrefix(name, "~project-"+one+"/"); ok {
+			projectHeaders(w, r, "/ext/"+id+"/"+key+"/~project-"+one+"/")
+			name, scheme = rest, one
+		}
+	}
 	switch {
+	case scheme != "":
+		file, err = s.opts.Extensions.ProjectFile(e, "", name)
 	case strings.HasPrefix(name, "~kit/fonts/"):
 		file, err = s.kitFont(strings.TrimPrefix(name, "~kit/fonts/"))
 	case strings.HasPrefix(name, "~kit/"):
@@ -97,7 +111,20 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", extensions.FileTypes[strings.ToLower(path.Ext(name))])
+	kind := strings.ToLower(path.Ext(name))
+	w.Header().Set("Content-Type", extensions.FileTypes[kind])
+	if scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if data = inScheme(data, scheme); kind == ".html" {
+			data = withLive(data)
+		}
+		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))
+		return
+	}
 	http.ServeContent(w, r, "", info.ModTime(), reader)
 }
 
@@ -159,7 +186,7 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	// frame, its own included, must stay there: the embedder's frame-src holds it.
 	frames := "'none'"
 	if base != "" {
-		frames = self + "~project/ " + self + "~projects/"
+		frames = self + "~project/ " + self + "~project-dark/ " + self + "~project-light/ " + self + "~projects/"
 	}
 	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
 	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.
@@ -193,9 +220,10 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	h.Set("Cache-Control", "no-store")
 }
 
-// projectHeaders are a project file's: a page of the project (a design board's frame) runs in a sandbox
+// projectHeaders are a project file's: a page of the project (a prototype that Design plays) runs in a sandbox
 // of its own, loads only files of the extension's project folders (its inline scripts and styles too,
-// as a mock-up's are), connects nowhere, and cannot reach the extension's page, its kit or the app.
+// as a mock-up's are), connects nowhere, and cannot reach the extension's page, its kit or the app. Its forms
+// tell its scripts that they were sent, and send nothing.
 // It has no frame-ancestors: its parent is the extension's page, whose origin is opaque and matches no
 // source, so the 32-byte key alone guards who frames it, as it guards who loads it.
 func projectHeaders(w http.ResponseWriter, r *http.Request, base string) {
@@ -204,7 +232,7 @@ func projectHeaders(w http.ResponseWriter, r *http.Request, base string) {
 		host = Host
 	}
 	folders := "http://" + host + base
-	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src "+folders+" 'unsafe-inline'"+
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'none'; script-src "+folders+" 'unsafe-inline'"+
 		"; style-src "+folders+" 'unsafe-inline'; img-src "+folders+" data: blob:; font-src "+folders+" data:; media-src "+folders+" blob:"+
 		"; connect-src 'none'; frame-src "+folders+"; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
 }

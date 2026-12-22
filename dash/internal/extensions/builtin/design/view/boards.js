@@ -1,0 +1,168 @@
+// boards.js: the project's boards, each with a picture of its first frame: to open one, make one, copy one or
+// take one away. It fills the page while no board is open, and what is there to say when there is none.
+import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { Board, FOLDER } from '../doc/board.js'
+import { copyBoard, dropBoard, newBoard } from '../doc/begin.js'
+import { PRESETS } from './commands.js'
+import './preview.js'
+import { Shelf } from './shelf.js'
+
+const SIZES = [
+  { ...PRESETS[0], id: 'phone' },
+  { ...PRESETS[2], id: 'tablet' },
+  { ...PRESETS[3], id: 'laptop' },
+  { ...PRESETS[4], id: 'desktop' },
+]
+const SAID = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+function ago(at) {
+  const by = (at - Date.now()) / 1000
+  for (const [unit, size] of [['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3600], ['minute', 60]]) if (Math.abs(by) >= size) return SAID.format(Math.round(by / size), unit)
+  return 'just now'
+}
+const bytes = async (address) => (await fetch(address)).arrayBuffer()
+
+export class Boards {
+  // open(name) opens a board.
+  constructor(studio, el, { open }) {
+    this.studio = studio
+    this.el = el
+    this.go = open
+    this.find = ''
+    this.shelf = new Shelf((name) => Board.peek(studio.bridge, name), () => studio.draw())
+    this.gone = null // the board taken away last: {title, back}
+  }
+
+  draw() {
+    const { studio } = this
+    render(studio.board ? nothing : this.page(), this.el)
+  }
+
+  page() {
+    const { studio } = this
+    const { project, boards, readOnly } = studio
+    if (project === undefined) return nothing
+    if (!project) return this.empty('Pick a project', 'A board is a folder of a project. Pick one in the sidebar, and its boards show here.')
+    if (project.missing) return this.empty('Its folder is not there', `${project.root} cannot be found. Mend its folder in Projects.`)
+    if (!boards) return nothing
+    const make = html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    if (!boards.length && !this.gone) {
+      return html`<div class="first">
+        <div class="drawing" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h1>Draw what ${project.name} should be</h1>
+        <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}, so what you draw here your AI reads and changes too, and git keeps its history.</p>
+        <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button></div>
+      </div>`
+    }
+    const list = boards.filter((one) => `${one.title} ${one.about}`.toLowerCase().includes(this.find.toLowerCase()))
+    return html`<div class="home">
+      <header>
+        <h1>Boards</h1>
+        <span class="fd-spacer"></span>
+        ${boards.length > 6 ? html`<fd-search placeholder="Find a board" @input=${({ detail }) => ((this.find = detail.value), this.draw())}></fd-search>` : nothing}
+        ${make}
+      </header>
+      ${this.gone ? html`<p class="gone">${this.gone.title} is deleted. <button type="button" class="fd-key" data-size="small" @click=${() => this.back()}>Put it back</button></p>` : nothing}
+      <div class="cards">${repeat(list, (one) => one.name, (one) => this.card(one))}</div>
+      ${list.length || !this.find ? nothing : html`<fd-empty heading="No board is called that"></fd-empty>`}
+    </div>`
+  }
+
+  empty = (heading, description) => html`<fd-empty heading=${heading} description=${description}></fd-empty>`
+
+  card(one) {
+    const peek = this.shelf.get(one)
+    const frame = peek?.start
+    return html`<article class="board" @contextmenu=${(event) => (event.preventDefault(), this.menu(event, one))}>
+      <button type="button" class="open" aria-label=${`Open ${one.title}`} ?disabled=${!!one.broken} @click=${() => this.go(one.name)}>
+        ${frame ? html`<design-view .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
+      </button>
+      <footer>
+        <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>
+        <button type="button" class="fd-tool" aria-label=${`More about ${one.title}`} @click=${(event) => this.menu(event.currentTarget, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
+      </footer>
+    </article>`
+  }
+
+  menu(at, one) {
+    const { readOnly, bridge } = this.studio
+    const run = (work) => () => this.studio.attempt(work)
+    bridge.menu(at, [
+      { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) },
+      { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
+      { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(`${FOLDER}/${one.name}`) },
+      null,
+      { title: 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: run(() => this.drop(one)) },
+    ])
+  }
+
+  async copy(one) {
+    const { bridge, boards } = this.studio
+    const { value: title } = await bridge.ui.prompt({ title: `Copy ${one.title}`, label: 'Its name', value: `${one.title} copy`, confirm: 'Copy it' })
+    if (!title?.trim()) return
+    const from = new Board(bridge, one.name)
+    await copyBoard(bridge, one.name, title.trim(), (path) => bytes(from.address(path)))
+    if (boards) await this.studio.list()
+  }
+
+  async drop(one) {
+    const { studio } = this
+    this.gone = { title: one.title, back: await dropBoard(studio.bridge, one.name) }
+    if (studio.board?.name === one.name) studio.close()
+    await studio.list()
+  }
+
+  back() {
+    const { back } = this.gone
+    this.studio.attempt(async () => {
+      await back()
+      this.gone = null
+      await this.studio.list()
+    })
+  }
+
+  // ask is the form of a new board.
+  ask() {
+    const { studio } = this
+    const said = { title: '', about: '', size: 'laptop' }
+    const dialog = Object.assign(document.createElement('dialog'), { className: 'ask' })
+    dialog.setAttribute('aria-label', 'New board')
+    const make = (draws) => (event) => {
+      event.preventDefault()
+      if (!said.title.trim() || dialog.busy) return
+      dialog.busy = true
+      studio.attempt(async () => {
+        try {
+          const { width, height } = SIZES.find((size) => size.id === said.size)
+          const title = said.title.trim()
+          const name = await newBoard(studio.bridge, { title, about: said.about.trim(), frame: { title: 'Home', width, height } })
+          dialog.close()
+          await this.go(name)
+          if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\nIts first frame, home, is ${width} × ${height}. Start with the screens that tell the story, and say what you left out.` })
+        } finally {
+          dialog.busy = false
+        }
+      })
+    }
+    const show = () =>
+      render(
+        html`<form method="dialog" @submit=${make(false)}>
+          <header><h2>New board</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
+          <fd-field label="Its name"><input required maxlength="80" placeholder="Checkout" .value=${live(said.title)} @input=${(event) => ((said.title = event.target.value), show())} /></fd-field>
+          <fd-field label="What it should be" help="Who it is for, what they do on it, how it should feel. Your AI reads this first."><textarea rows="4" maxlength="2000" .value=${live(said.about)} @input=${(event) => ((said.about = event.target.value), show())}></textarea></fd-field>
+          <div class="sizes" role="radiogroup" aria-label="The first frame">
+            ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
+          </div>
+          <footer>
+            <button type="button" class="fd-key" ?disabled=${!said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
+            <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>Make the board</button>
+          </footer>
+        </form>`,
+        dialog,
+      )
+    show()
+    dialog.addEventListener('close', () => dialog.remove())
+    document.body.append(dialog)
+    dialog.showModal()
+    dialog.querySelector('input').focus()
+  }
+}

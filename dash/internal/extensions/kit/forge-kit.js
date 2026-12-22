@@ -10,11 +10,12 @@
 // per call, events by name. The theme follows the app's: the tokens are set again at each change. A key
 // chord the page does not use (Ctrl K, the layout keys) goes to the app, so the workbench's keys work
 // from the frame. Beside it are modules a page imports when it needs them: html.js (templates),
-// stage.js (a surface that pans and zooms), history.js (undo and redo).
+// stage.js (a surface that pans and zooms), history.js (undo and redo), picture.js (an element as a picture).
 // The types are in forge-kit.d.ts; the method table is api.js.
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
 const sheet = new URL('./forge-kit.css', import.meta.url).href
@@ -118,11 +119,20 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'focus.entered') enterFocus(message.params?.from)
+    if (message.method === 'panel.action') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
     if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     emit(message.method, message.params)
   }
+}
+
+// leaveField ends the typing in a field, whose value counts from then on: a press on a key of the page's
+// header leaves the focus where it is, and is about what the person sees.
+function leaveField() {
+  let el = document.activeElement
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
+  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
 }
 
 // pump sends queued calls while fewer than the app's limit are on their way: a page that asks for many
@@ -199,7 +209,7 @@ function contentOf(value) {
 async function picture(source, { type = 'image/png', quality } = {}) {
   let blob = source
   if (typeof source === 'string') blob = await (await fetch(source)).blob()
-  else if (source instanceof HTMLCanvasElement) blob = await new Promise((resolve) => source.toBlob(resolve, type, quality))
+  else if (source instanceof HTMLCanvasElement) blob = await toBlob(source, type, quality)
   else if (typeof OffscreenCanvas !== 'undefined' && source instanceof OffscreenCanvas) blob = await source.convertToBlob({ type, quality })
   if (!(blob instanceof Blob)) throw new ForgeError('invalid', 'a picture is a canvas, a Blob or a data: address')
   return { type: 'image', mime: blob.type, data: await base64(blob) }
@@ -322,7 +332,7 @@ forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
 
 // forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a piece with a
 // state shows in the app's panels: one {lamp, text, title} per row, with disabled for a key that cannot be
-// pressed now, or null to show nothing there. The rows are of one project, which call.act, call.files and
+// pressed now, or null to show nothing there (a section too). The rows are of one project, which call.act, call.files and
 // the rest work in. After a change, forge.pieces.changed({piece}) has the app ask again.
 forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
@@ -420,6 +430,19 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault()
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
 })
+
+// ---- files
+
+// A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
+// place.
+for (const name of ['dragover', 'drop']) {
+  window.addEventListener(name, (event) => {
+    if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return
+    if (event.target instanceof Element && event.target.closest('input[type=file]')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'none'
+  })
+}
 
 // ---- focus
 

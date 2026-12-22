@@ -1,0 +1,617 @@
+// canvas.js: the board as a surface: every frame where it stands, and over them what a person sees of what
+// they do: what the pointer is on, what is picked, the guides of a drag. The frames are pictures (frame.js);
+// one surface over them all takes every press and says what is under it.
+import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
+import { stage } from '../~kit/stage.js'
+import { isLocked, linksOf, nameOf } from '../doc/edit.js'
+import { elements, inside, isText } from '../doc/markup.js'
+import { notesOf } from '../doc/notes.js'
+import { hug } from './commands.js'
+import { FrameView, leadsTo } from './frame.js'
+import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
+import { guides, point, rulers } from './rulers.js'
+import { distances, inside as holds, touch, union } from './snap.js'
+import { editable, sameItem } from './studio.js'
+import { editWords } from './words.js'
+
+const FAR = 4 // px a press moves before it is a drag
+const EDGE = 28 // px from the edge of the view where a drag pans it
+const SIDES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw']
+const NAME = 22 // px that a frame's name is high over it
+const LEAST = 12 // px in which a name can still be read
+const SMALL = 160 // px that a frame is long at least for a press to find what is in it
+
+const make = (name) => Object.assign(document.createElement('div'), { className: name })
+const round = (n) => Math.round(n * 10) / 10
+const css = ({ x, y, width, height }) => `transform: translate(${x}px, ${y}px); width: ${width}px; height: ${height}px`
+
+const rooms = new WeakMap() // a board's frames -> Map(a frame's id -> what is free over it)
+// roomOver is how much of the board is free over a frame, up to the next one there: the room its name has.
+export function roomOver(frames, { id }) {
+  if (!rooms.has(frames)) {
+    const free = (one) => frames.filter((other) => other.y < one.y && other.x < one.x + one.width && other.x + other.width > one.x).map((other) => Math.max(0, one.y - other.y - other.height))
+    rooms.set(frames, new Map(frames.map((one) => [one.id, Math.min(...free(one))])))
+  }
+  return rooms.get(frames).get(id)
+}
+
+// named is the place of a frame with the name over it, and with what stands beside that: about as long as the
+// words are, however far out the board is seen from.
+export function named(frame, zoom, beside = '') {
+  const long = ((frame.title || frame.id).length + beside.length) * 7 + 40
+  return { x: frame.x, y: frame.y - NAME / zoom, width: Math.max(frame.width, long / zoom), height: frame.height + NAME / zoom }
+}
+
+export class Canvas {
+  constructor(studio, el) {
+    this.studio = studio
+    this.el = el
+    this.world = make('world')
+    this.surface = make('surface')
+    this.layer = make('over')
+    el.replaceChildren(this.world, this.surface, this.layer)
+    this.shown = new Map() // frame id -> {frame, host, view}
+    this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, changed: () => this.moved() })
+    this.surface.addEventListener('pointerdown', (event) => this.down(event))
+    this.surface.addEventListener('pointermove', (event) => this.hover(event))
+    this.surface.addEventListener('pointerleave', () => this.over(null))
+    el.addEventListener('pointermove', (event) => point(this, event))
+    el.addEventListener('pointerleave', () => point(this, null))
+    el.addEventListener('dblclick', (event) => this.twice(event))
+    el.addEventListener('contextmenu', (event) => this.menu(event))
+    new ResizeObserver(() => studio.draw()).observe(el)
+  }
+
+  // moved is told that the surface panned or zoomed. While it does, the frames move as pictures; at rest they
+  // are drawn sharp.
+  moved() {
+    this.world.style.willChange = 'transform'
+    clearTimeout(this.resting)
+    this.resting = setTimeout(() => (this.world.style.willChange = ''), 160)
+    this.studio.draw('canvas')
+    this.onmoved?.(this.stage.at)
+  }
+
+  // ---- the frames
+
+  draw() {
+    const { board } = this.studio
+    const frames = board?.frames ?? []
+    for (const [id, { host, view }] of this.shown) {
+      if (frames.some((f) => f.id === id)) continue
+      view.stop()
+      host.remove()
+      this.shown.delete(id)
+    }
+    const seen = this.stage.seen()
+    const later = []
+    frames.forEach((frame, i) => {
+      let at = this.shown.get(frame.id)
+      if (!at) {
+        const host = make('frame')
+        host.setAttribute('aria-hidden', 'true')
+        this.world.append(host)
+        at = { host, view: new FrameView(host) }
+        this.shown.set(frame.id, at)
+      }
+      at.frame = frame
+      const spot = `left: ${frame.x}px; top: ${frame.y}px; width: ${frame.width}px; height: ${frame.height}px; z-index: ${i + 1}`
+      if (at.spot !== spot) at.host.style.cssText = at.spot = spot
+      if (touch(frame, seen)) this.viewOf(frame.id)
+      else later.push(frame.id)
+    })
+    this.rest(later)
+    this.drawOver()
+  }
+
+  // rest draws the frames out of sight one at a time, when there is nothing else to do, so that they are
+  // there when they come into view.
+  rest(ids) {
+    cancelIdleCallback(this.idle)
+    this.waiting = ids.length > 0
+    if (!ids.length) return
+    this.idle = requestIdleCallback(() => {
+      this.viewOf(ids[0])
+      this.rest(ids.slice(1))
+    })
+  }
+
+  // viewOf is a frame as it is drawn now.
+  viewOf(id) {
+    const at = this.shown.get(id)
+    const { board, scheme } = this.studio
+    const frame = board.frame(id)
+    if (!at || !frame) return null
+    at.view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme })
+    return at.view
+  }
+
+  hostOf = (id) => this.shown.get(id)?.host
+
+  // ---- where things are
+
+  frameAt(p) {
+    return this.studio.board?.frames.findLast((frame) => holds(frame, p)) ?? null
+  }
+
+  // isSmall says that a frame is drawn too small to point at something in it. Far out it is the frames that a
+  // person picks and moves.
+  isSmall({ width, height }) {
+    return Math.max(width, height) * this.stage.at.zoom < SMALL
+  }
+
+  // at says what is under the pointer: the place on the board, the frame, and the keys of its elements, the
+  // one in front first.
+  at(event) {
+    const p = this.stage.world(event)
+    const frame = this.frameAt(p)
+    const view = frame && this.viewOf(frame.id)
+    return { p, frame, view, keys: view?.page && !this.isSmall(frame) ? view.under(event.clientX, event.clientY) : [] }
+  }
+
+  // item is what a press on a spot picks: the innermost element there that is not locked, a text or a drawing
+  // whole; the frame itself on its bare ground; null beside the frames.
+  item({ frame, view, keys }) {
+    if (!frame) return null
+    const none = { frame: frame.id, key: null }
+    const { page } = view
+    const node = keys.map((key) => page.node(key)).find((one) => one && !isLocked(one))
+    if (!node || node === page.root || /^(html|body)$/.test(node.tag)) return none
+    let whole = node
+    for (let up = node; up?.type === 'element'; up = up.parent) if (up.tag === 'svg' || (isText(page.text, up) && !/^(html|body)$/.test(up.tag))) whole = up
+    return { frame: frame.id, key: whole.key }
+  }
+
+  // screen is a box of the board in the pixels of the view.
+  screen({ x, y, width, height }) {
+    const { zoom } = this.stage.at
+    return { ...this.stage.view(x, y), width: width * zoom, height: height * zoom }
+  }
+
+  // boxOf is where an item is on the board: a frame, or an element of one.
+  boxOf({ frame: id, key }) {
+    const frame = this.studio.board?.frame(id)
+    if (!frame || !key) return frame
+    const box = this.viewOf(id)?.box(key)
+    return box && { ...box, x: box.x + frame.x, y: box.y + frame.y }
+  }
+
+  show(item, options) {
+    const box = this.boxOf(item)
+    if (box) this.stage.show(box, options)
+  }
+
+  fit(boxes = this.studio.board?.frames ?? [], options) {
+    const box = union(boxes)
+    // The frames' names stand over them.
+    if (box) this.stage.fit({ ...box, y: box.y - 24 / this.stage.at.zoom, height: box.height + 24 / this.stage.at.zoom }, options)
+  }
+
+  // ---- the pointer
+
+  hover(event) {
+    const { studio } = this
+    if (event.buttons || studio.gesture || studio.editing) return
+    this.alt = event.altKey
+    this.pointer = event
+    this.looking ||= requestAnimationFrame(() => {
+      this.looking = 0
+      if (this.pointer && !studio.gesture) this.over(this.item(this.at(this.pointer)))
+    })
+  }
+
+  over(item) {
+    if (!item) this.pointer = null
+    const { studio } = this
+    if (sameItem(item, studio.over) && this.alt === this.said) return
+    this.said = this.alt
+    studio.over = item
+    studio.draw('all')
+  }
+
+  down(event) {
+    const { studio, stage: surface } = this
+    this.pressed = null
+    this.el.focus({ preventScroll: true })
+    if (event.button === 2 && studio.board) {
+      const item = this.item(this.at(event))
+      const within = item && studio.picked.some((p) => this.contains(p, item))
+      if (!within) studio.pick(item ? [item] : [])
+      return
+    }
+    if (event.button !== 0 || !studio.board) return
+    const { tool } = studio
+    if (tool === 'hand') return surface.drag(event)
+    if (studio.readOnly && tool !== 'move') return
+    if (tool === 'note') return pinNote(this, event)
+    if (tool !== 'move') return draw(this, event, tool)
+
+    const spot = this.at(event)
+    const item = this.item(spot)
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      // A click adds to what is picked; a drag adds what it goes over.
+      const had = studio.picked
+      return marquee(this, event, item, { had, click: () => item && studio.toggle(item) })
+    }
+    if (!item) return marquee(this, event, null, { click: () => studio.pick([]) })
+    const held = studio.picked.some((p) => this.contains(p, item))
+    if (!item.key) {
+      const small = this.isSmall(spot.frame)
+      if (small && !held) studio.pick([item])
+      if (held || small) return moveFrames(this, event, { click: () => studio.pick([item]) })
+      return marquee(this, event, item, { click: () => studio.pick([item]) })
+    }
+    if (!held) studio.pick([item])
+    // The frame is picked and the press is on something in it: that is what moves.
+    else if (studio.picked.some((p) => p.frame === item.frame && !p.key)) return moveFrames(this, event, { click: () => studio.pick([item]) })
+    return move(this, event, { click: () => studio.pick([item]) })
+  }
+
+  // contains says that one item is, or holds, another.
+  contains(outer, item) {
+    if (outer.frame !== item.frame) return false
+    if (!outer.key || !item.key) return !outer.key
+    const page = this.studio.board.page(this.studio.board.frame(item.frame).file)
+    const [a, b] = [page.node(item.key), page.node(outer.key)]
+    return !!a && !!b && inside(a, b)
+  }
+
+  // twice is a double click. A press has the canvas take the pointer, so this comes to it from wherever it
+  // was; pressed says on what.
+  twice(event) {
+    const { studio, pressed } = this
+    if (studio.tool !== 'move' || (event.target !== this.el && event.target !== this.surface)) return undefined
+    const frame = pressed ? null : this.frameAt(this.stage.world(event))
+    if (frame && this.isSmall(frame)) return this.fit([frame])
+    if (studio.readOnly) return undefined
+    if (pressed?.label) return this.rename(pressed.label)
+    if (pressed?.side) return studio.attempt(() => hug(studio, pressed.side))
+    const { one } = studio
+    if (one && editable(one)) return this.words(one, event)
+    return one?.node.tag === 'img' ? this.onpicture?.(one) : undefined
+  }
+
+  words(item, event = null, options) {
+    editWords(this, item, event, options)
+  }
+
+  menu(event) {
+    event.preventDefault()
+    this.onmenu?.(event)
+  }
+
+  // drag follows the pointer from a press: move is called once a picture with how far it went on the board,
+  // drop when it is let go, click when it never moved, cancel on Escape. At the edge of the view it pans it.
+  drag(event, { begin, move: go, drop, click, cancel, cursor = '', pans: atEdge = true }) {
+    event.preventDefault()
+    const start = this.stage.world(event)
+    const keys = { shift: event.shiftKey, alt: event.altKey, free: event.ctrlKey || event.metaKey }
+    const listening = new AbortController()
+    const { signal } = listening
+    let last = event
+    let far = false
+    let frame = 0
+    const step = () => {
+      frame = 0
+      const pans = atEdge && this.reach(last)
+      const to = this.stage.world(last)
+      go?.({ x: to.x - start.x, y: to.y - start.y, start, to, event: last, ...keys })
+      this.studio.now()
+      if (pans) frame = requestAnimationFrame(step)
+    }
+    const soon = () => (frame ||= requestAnimationFrame(step))
+    const end = () => {
+      listening.abort()
+      cancelAnimationFrame(frame)
+      this.el.style.cursor = ''
+      this.studio.gesture = null
+      this.studio.draw()
+    }
+    const stop = () => {
+      end()
+      cancel?.()
+      this.studio.board?.show(null)
+    }
+    const mods = (e) => Object.assign(keys, { shift: e.shiftKey, alt: e.altKey, free: e.ctrlKey || e.metaKey })
+    this.el.setPointerCapture(event.pointerId)
+    if (cursor) this.el.style.cursor = cursor
+    this.el.addEventListener('pointermove', (e) => {
+      last = e
+      mods(e)
+      if (!far && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < FAR) return
+      if (!far) {
+        far = true
+        this.studio.over = null
+        begin?.()
+      }
+      soon()
+    }, { signal })
+    this.el.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== event.pointerId) return
+      if (!far) {
+        end()
+        return click?.(e)
+      }
+      last = e
+      if (frame) step()
+      end()
+      this.studio.attempt(() => drop?.())
+    }, { signal })
+    this.el.addEventListener('pointercancel', stop, { signal })
+    window.addEventListener('keydown', (e) => {
+      mods(e)
+      if (e.key === 'Escape') stop()
+      else if (far) soon()
+      e.preventDefault()
+      e.stopPropagation()
+    }, { signal, capture: true })
+    window.addEventListener('keyup', (e) => {
+      mods(e)
+      if (far) soon()
+    }, { signal, capture: true })
+  }
+
+  // covers says that the pointer is over the canvas, not over a pane.
+  covers({ clientX, clientY }) {
+    const { left, right, top, bottom } = this.el.getBoundingClientRect()
+    return clientX > left && clientX < right && clientY > top && clientY < bottom
+  }
+
+  // reach pans the view while a drag is at its edge, and says whether it did.
+  reach({ clientX, clientY }) {
+    const box = this.el.getBoundingClientRect()
+    const by = (at, from, to) => (at < from + EDGE ? Math.min(EDGE, from + EDGE - at) : at > to - EDGE ? -Math.min(EDGE, at - to + EDGE) : 0) / 2
+    const [x, y] = [by(clientX, box.left, box.right), by(clientY, box.top, box.bottom)]
+    if (!x && !y) return false
+    const { at } = this.stage
+    this.stage.set({ x: at.x + x, y: at.y + y })
+    return true
+  }
+
+  // ---- what lies over the frames
+
+  drawOver() {
+    const { studio } = this
+    const { board, gesture, editing, tool } = studio
+    this.el.dataset.tool = tool
+    this.el.toggleAttribute('data-editing', !!editing)
+    if (!board) {
+      render(nothing, this.layer)
+      return
+    }
+    const seen = this.stage.seen()
+    const frames = board.frames.filter((frame) => touch({ ...frame, y: frame.y - 40 / this.stage.at.zoom, height: frame.height + 40 / this.stage.at.zoom }, seen))
+    render(
+      html`
+        ${repeat(frames, (frame) => frame.id, (frame) => this.label(frame))}
+        ${studio.links ? this.links(frames) : nothing}
+        ${studio.rulers ? guides(this, frames) : nothing}
+        ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
+        ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
+        ${editing ? this.outline(editing, 'words') : this.picks()}
+        ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
+        ${this.notes(frames)}
+        ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
+        ${studio.rulers ? rulers(this) : nothing}
+      `,
+      this.layer,
+    )
+  }
+
+  // hint says over an empty frame how to begin.
+  hint(frame) {
+    const { studio } = this
+    const page = studio.board.page(frame.file)
+    const spot = this.screen(frame)
+    if (!page || elements(page.body).length || spot.width < 150 || spot.height < 120) return nothing
+    return html`<div class="hint" style=${css(spot)}><p>Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.</p></div>`
+  }
+
+  // label is a frame's name over it. Far out, where the next frame is close above, it gets smaller and then
+  // goes; the one of a frame that is picked, under the pointer or just changed by an AI is always read whole, over
+  // all else.
+  label(frame) {
+    const { studio } = this
+    const { x, y, width } = this.screen(frame)
+    const item = { frame: frame.id, key: null }
+    const on = studio.isPicked(item)
+    const mark = studio.marks.find((one) => sameItem(one, item))
+    const title = frame.title || frame.id
+    if (this.renaming === frame.id) {
+      const end = (keep) => (event) => {
+        if (this.renaming !== frame.id) return
+        this.renaming = null
+        const next = event.target.value.trim()
+        if (keep && next && next !== title) studio.attempt(() => studio.act(`Rename ${title}`, (draft) => draft.set(frame.id, { title: next })))
+        studio.draw()
+        this.el.focus({ preventScroll: true })
+      }
+      return html`<div class="label" style="transform: translate(${x}px, ${y - 26}px)">
+        <input aria-label="The frame's name" maxlength="80" .value=${title} style="width: ${Math.max(120, title.length * 8)}px" @blur=${end(true)} @keydown=${(event) => {
+          event.stopPropagation()
+          if (event.key === 'Enter') end(true)(event)
+          if (event.key === 'Escape') end(false)(event)
+        }} />
+      </div>`
+    }
+    const over = sameItem(studio.over, item) || !!mark
+    const room = roomOver(studio.board.frames, frame) * this.stage.at.zoom
+    if (!on && !over && room < LEAST) return nothing
+    const high = on || over || room > NAME + 2 ? NAME : Math.min(NAME, Math.floor(room))
+    return html`<div class="label" ?data-on=${on} ?data-over=${over} ?data-tight=${high < 16} style="transform: translate(${x}px, ${y - high - (room > NAME + 2 ? 2 : 0)}px); height: ${high}px; max-width: ${on || over ? 'none' : `${Math.max(width, 28)}px`}">
+      <button
+        type="button"
+        aria-pressed=${on}
+        @pointerdown=${(event) => this.pressLabel(event, frame)}
+        @click=${(event) => event.detail === 0 && studio.pick([item], { show: true })}
+        @pointerenter=${() => this.over(item)}
+        @pointerleave=${() => this.over(null)}
+      >
+        ${studio.board.start?.id === frame.id ? html`<fd-icon name="play" size="11"></fd-icon>` : nothing}
+        <span>${title}</span>
+        ${on ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
+      </button>
+      ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
+      ${this.shown.get(frame.id)?.view.missing ? html`<small>${frame.file} is not there</small>` : nothing}
+    </div>`
+  }
+
+  rename(id) {
+    if (this.studio.readOnly) return
+    this.renaming = id
+    this.studio.now()
+    const input = this.layer.querySelector('.label > input')
+    input?.focus()
+    input?.select()
+  }
+
+  pressLabel(event, frame) {
+    if (event.button !== 0) return
+    const { studio } = this
+    const item = { frame: frame.id, key: null }
+    this.pressed = { label: frame.id }
+    this.el.focus({ preventScroll: true })
+    if (event.shiftKey || event.ctrlKey || event.metaKey) return studio.toggle(item)
+    if (!studio.isPicked(item)) studio.pick([item])
+    moveFrames(this, event, { click: () => studio.pick([item]) })
+  }
+
+  outline(item, kind) {
+    const box = this.boxOf(item)
+    if (!box) return nothing
+    const spot = this.screen(box)
+    if (kind !== 'hover' || !item.key) return html`<div class="outline" data-kind=${kind} style=${css(spot)}></div>`
+    const page = this.studio.board.page(this.studio.board.frame(item.frame).file)
+    const node = page?.node(item.key)
+    return html`<div class="outline" data-kind=${kind} style=${css(spot)}><span class="name">${node ? nameOf(page, node) : ''}</span></div>`
+  }
+
+  // picks draws the outlines of what is picked, and the handles that change its size.
+  picks() {
+    const { studio } = this
+    const { picked, gesture } = studio
+    if (!picked.length) return nothing
+    const boxes = picked.map((item) => this.boxOf(item))
+    const all = union(boxes)
+    if (!all) return nothing
+    const spot = this.screen(all)
+    const alone = picked.length === 1
+    const locked = studio.items.some(({ node }) => isLocked(node))
+    const sized = alone && !locked && !studio.readOnly && studio.tool === 'move' && !gesture?.carries
+    const small = { x: spot.width < 26, y: spot.height < 26 }
+    const sides = SIDES.filter((side) => side.length === 2 || !(/[ns]/.test(side) ? small.x : small.y))
+    return html`
+      ${boxes.map((box, i) => (box ? html`<div class="outline" data-kind=${picked[i].key ? 'picked' : 'frame'} style=${css(this.screen(box))}></div>` : nothing))}
+      ${alone ? nothing : html`<div class="outline" data-kind="all" style=${css(spot)}></div>`}
+      ${sized && (!small.x || !small.y)
+        ? html`<div class="handles" style=${css(spot)}>
+            ${sides.map((side) => html`<i data-side=${side} @pointerdown=${(event) => this.size(event, side)}></i>`)}
+          </div>`
+        : nothing}
+      ${sized && studio.links && picked[0].key ? html`<i class="link-from" style="transform: translate(${spot.x + spot.width}px, ${spot.y + spot.height / 2}px)" data-tip="Drag to a frame to link it" @pointerdown=${(event) => link(this, event, studio.one)}></i>` : nothing}
+      ${gesture?.carries ? nothing : html`<div class="size" style="transform: translate(${spot.x + spot.width / 2}px, ${spot.y + spot.height + 7}px)"><span>${locked ? html`<fd-icon name="lock" size="10"></fd-icon>` : nothing}${round(all.width)} × ${round(all.height)}</span></div>`}
+    `
+  }
+
+  size(event, side) {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    this.pressed = { side }
+    this.el.focus({ preventScroll: true })
+    const { studio } = this
+    if (studio.one) resize(this, event, studio.one, side)
+    else resizeFrame(this, event, studio.frames[0], side)
+  }
+
+  // guides draws what a drag shows: {lines, gaps, box, line, into, words, from, tag}.
+  guides({ lines = [], gaps = [], box, line, into, words, from, tag }) {
+    const bar = ({ axis, at, from: a, to: b }) => {
+      const one = this.stage.view(axis === 'x' ? at : a, axis === 'x' ? a : at)
+      const { zoom } = this.stage.at
+      return html`<div class="guide" style=${css({ ...one, width: axis === 'x' ? 1 : (b - a) * zoom, height: axis === 'x' ? (b - a) * zoom : 1 })}></div>`
+    }
+    return html`
+      ${into ? html`<div class="outline" data-kind="into" style=${css(this.screen(into))}></div>` : nothing}
+      ${line ? html`<div class="insert" style=${css(this.thick(this.screen(line)))}></div>` : nothing}
+      ${lines.map(bar)}
+      ${gaps.map((gap) => this.distance(gap))}
+      ${box ? html`<div class="rubber" data-kind=${box.kind ?? ''} style=${css(this.screen(box))}></div>` : nothing}
+      ${box && words ? html`<div class="size" style="transform: translate(${this.screen(box).x + this.screen(box).width / 2}px, ${this.screen(box).y + this.screen(box).height + 7}px)"><span>${words}</span></div>` : nothing}
+      ${from ? svg`<svg class="lines"><path d=${curve(this.point(from.a), this.point(from.b))} /></svg>` : nothing}
+      ${tag ? html`<div class="tag" ?data-off=${tag.off} style="transform: translate(${this.point(tag.at).x + 12}px, ${this.point(tag.at).y + 14}px)">${tag.words}</div>` : nothing}
+    `
+  }
+
+  thick = (spot) => ({ x: spot.x - (spot.width ? 0 : 1), y: spot.y - (spot.height ? 0 : 1), width: spot.width || 2, height: spot.height || 2 })
+  point = (p) => this.stage.view(p.x, p.y)
+
+  // distance is a measure between two things, along one axis, with its length.
+  distance({ axis, from, to, at }) {
+    const { zoom } = this.stage.at
+    const one = this.stage.view(axis === 'x' ? from : at, axis === 'x' ? at : from)
+    const far = (to - from) * zoom
+    return html`<div class="measure" data-axis=${axis} style=${css({ ...one, width: axis === 'x' ? far : 1, height: axis === 'x' ? 1 : far })}><span>${round(to - from)}</span></div>`
+  }
+
+  // distances measures, with Alt held, from what is picked to what the pointer is on.
+  distances() {
+    const { studio } = this
+    const box = union(studio.picked.map((item) => this.boxOf(item)))
+    const other = studio.over && !studio.isPicked(studio.over) ? this.boxOf(studio.over) : null
+    if (!box || !other) return nothing
+    return distances(box, other).map((d) => this.distance(d))
+  }
+
+  // links draws a line from each element that leads to a frame of the board.
+  links(frames) {
+    const { board } = this.studio
+    const paths = []
+    for (const frame of frames) {
+      const page = board.page(frame.file)
+      if (!page) continue
+      for (const { key, address } of linksOf(page)) {
+        const to = leadsTo(board, frame, address)
+        const box = to && this.boxOf({ frame: frame.id, key })
+        if (!box) continue
+        const right = to.x + to.width / 2 > box.x + box.width / 2
+        const a = this.stage.view(right ? box.x + box.width : box.x, box.y + box.height / 2)
+        const b = this.stage.view(right ? to.x : to.x + to.width, Math.min(Math.max(box.y + box.height / 2, to.y + 24), to.y + to.height - 24))
+        paths.push(svg`<path d=${curve(a, b)} marker-end="url(#arrow)" ?data-on=${this.studio.isPicked({ frame: frame.id, key })} />`)
+      }
+    }
+    return svg`<svg class="lines"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 7 4 1 7" /></marker></defs>${paths}</svg>`
+  }
+
+  // mark shows what an AI just changed, and who it was: a frame's name says that.
+  mark({ frame, key, by }) {
+    const box = this.boxOf({ frame, key })
+    return box ? html`<div class="outline" data-kind="mark" style=${css(this.screen(box))}>${key ? html`<span class="name">${by}</span>` : nothing}</div>` : nothing
+  }
+
+  notes(frames) {
+    const { studio } = this
+    if (studio.quiet) return nothing
+    return notesOf(studio.board).map((note, i) => {
+      const frame = frames.find((f) => f.id === note.frame)
+      if (!frame) return nothing
+      const spot = this.stage.view(frame.x + Math.min(note.x, frame.width), frame.y + Math.min(note.y, frame.height))
+      if (note.done && studio.note !== note.id && studio.tab !== 'notes') return nothing
+      return html`<button
+        type="button"
+        class="pin"
+        ?data-done=${!!note.done}
+        aria-pressed=${studio.note === note.id}
+        aria-label=${`Note ${i + 1}${note.done ? ', done' : ''}: ${note.text.slice(0, 80)}`}
+        style="transform: translate(${spot.x}px, ${spot.y}px)"
+        @click=${() => this.onnote?.(note.id)}
+      ><b>${i + 1}</b></button>`
+    })
+  }
+}
+
+// curve is a line that leaves a point sideways and comes to the other sideways.
+function curve(a, b) {
+  const bend = Math.max(24, Math.abs(b.x - a.x) / 2)
+  const way = b.x >= a.x ? 1 : -1
+  return `M${a.x} ${a.y} C${a.x + bend * way} ${a.y} ${b.x - bend * way} ${b.y} ${b.x} ${b.y}`
+}

@@ -41,5 +41,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // A page of a built-in extension asks for the kit at the address its frame has it.
+    alias: [{ find: /^.*\/~kit\//, replacement: `${kit}/` }],
   },
 })

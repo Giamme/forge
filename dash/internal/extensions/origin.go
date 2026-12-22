@@ -96,8 +96,14 @@ func CheckPath(p string) error {
 	return nil
 }
 
-// git runs git with no prompt, no config of the user's that runs programs, and no hooks.
+// git runs git as gitOutput does, and answers what it says without the blanks around it.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := gitOutput(ctx, dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitOutput runs git with no prompt, no config of the user's that runs programs, and no hooks.
+func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	full := append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
 		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal],
@@ -118,7 +124,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 		}
 		return "", fmt.Errorf("git %s: %s", args[0], said)
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.String(), nil
 }
 
 // FetchRepo gets o's repository at o.Ref (its default branch when empty) into a new folder under

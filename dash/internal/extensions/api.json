@@ -78,7 +78,13 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
+    },
+    {
+      "name": "ui.openers",
+      "permission": "",
+      "answers": "page",
+      "about": "The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with"
     },
     {
       "name": "ui.toast",
@@ -262,19 +268,19 @@
       "name": "files.list",
       "permission": "folders",
       "answers": "broker",
-      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame"
+      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out"
     },
     {
       "name": "files.read",
       "permission": "folders",
       "answers": "broker",
-      "about": "Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most"
+      "about": "Reads a file of a declared folder, or of its kinds in the folder \".\": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most"
     },
     {
       "name": "files.write",
       "permission": "folders",
       "answers": "broker",
-      "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode"
+      "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder \".\", only the kinds of permissions.files.write, and an .svg that brings a script is refused"
     },
     {
       "name": "files.put",
@@ -287,19 +293,19 @@
       "name": "files.move",
       "permission": "folders",
       "answers": "broker",
-      "about": "Gives a file another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go"
+      "about": "Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go"
     },
     {
       "name": "files.remove",
       "permission": "folders",
       "answers": "broker",
-      "about": "Moves a file to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes"
+      "about": "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes"
     },
     {
       "name": "files.restore",
       "permission": "folders",
       "answers": "broker",
-      "about": "Puts a file files.remove took back: {folder, path, trash}"
+      "about": "Puts back what files.remove took: {folder, path, trash}"
     },
     {
       "name": "files.watch",
@@ -308,7 +314,7 @@
       "events": [
         "files.changed"
       ],
-      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}"
+      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, looked at less often"
     },
     {
       "name": "terminal.open",
@@ -455,7 +461,7 @@
     {
       "name": "opened",
       "permission": "",
-      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open"
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
     },
     {
       "name": "context.changed",
@@ -535,7 +541,7 @@
     },
     {
       "name": "piece.state",
-      "about": "The app’s own panels show a mark of the extension, or a key or menu entry that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project"
+      "about": "The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project"
     }
   ],
   "errors": {

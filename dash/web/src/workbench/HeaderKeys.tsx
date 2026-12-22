@@ -1,6 +1,7 @@
 // What an extension's open panel says of itself (lib/panel-face.ts), where the app draws it: its keys in the
 // page header (or in its own header, when it is docked beside something else), its badge and its unsaved mark
 // beside its title, and the AI at work in it.
+import { useRef, type MouseEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { MenuItems } from '@/components/extension-menu'
@@ -17,13 +18,18 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
   return (
     <div role="group" aria-label={`Keys of ${face.extension}`} data-slot="header-keys" className="flex flex-none items-center gap-1">
       {face.keys.map((key) => (
-        <Key key={key.id} def={key} quiet={quiet} press={(item) => face.press(key.id, item)} />
+        <Key key={key.id} def={key} quiet={quiet} press={(item) => face.press(key.id, item)} focus={face.focus} />
       ))}
     </div>
   )
 }
 
-function Key({ def, quiet, press }: { def: HeaderKey; quiet: boolean; press(item?: string): void }) {
+// A press on a key leaves the keyboard with the extension's page, or gives it to it, as a key in the page
+// itself would. Did the press first take it into the app's page, a page that moves the focus as its answer
+// could lose it again: a press on Play, and Escape did nothing. (The kit has a field being typed in take its
+// value before the press.) Pressed from the keyboard, a key keeps the focus.
+function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; press(item?: string): void; focus(): void }) {
+  const picked = useRef(false)
   const words = def.label && !quiet
   const look = def.primary && !quiet ? 'default' : words ? 'outline' : 'ghost'
   const face = (
@@ -41,20 +47,35 @@ function Key({ def, quiet, press }: { def: HeaderKey; quiet: boolean; press(item
     ...(def.on === undefined ? {} : { 'aria-pressed': def.on }),
   } as const
   if (def.menu) {
+    const left = (how: string) => {
+      if (how === 'keyboard' && !picked.current) return true
+      focus()
+      return false
+    }
     return (
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => open && (picked.current = false)}>
         <Tip label={def.title}>
           <DropdownMenuTrigger render={<Button {...props} />}>{face}</DropdownMenuTrigger>
         </Tip>
-        <DropdownMenuContent align="end" className="min-w-44">
-          <MenuItems items={def.menu} pick={(item) => press(item)} />
+        <DropdownMenuContent align="end" className="min-w-44" finalFocus={left}>
+          <MenuItems
+            items={def.menu}
+            pick={(item) => {
+              picked.current = true
+              press(item)
+            }}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
     )
   }
+  const hold = (event: MouseEvent) => {
+    event.preventDefault()
+    focus()
+  }
   return (
     <Tip label={def.title}>
-      <Button {...props} onClick={() => press()}>
+      <Button {...props} onMouseDown={hold} onClick={() => press()}>
         {face}
       </Button>
     </Tip>

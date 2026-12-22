@@ -23,6 +23,8 @@ package the page ships is missing here or carries a licence outside the allowed 
   the stage's rules in forge-ui's `style.css`.
 - `internal/extensions/kit/icons.js`: icons of Lucide 1.94.0, some under a shorter name, for the
   extensions' pages. https://lucide.dev, ISC; those that come from Feather, MIT.
+- `internal/extensions/kit/lucide.json`: all the icons of Lucide 1.94.0 with the words they are
+  found by, for the pages that Design draws. The same licenses.
 - `internal/extensions/kit/html.js`: lit-html as one module (`web/scripts/kit.mjs` writes it from the
   package below), for the extensions' pages. https://lit.dev, BSD-3-Clause.
 

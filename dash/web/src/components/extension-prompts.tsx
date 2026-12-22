@@ -168,7 +168,7 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
         <AlertDialogDescription>
           {prompt.extension} asks to send it{prompt.secret ? `, with your secret ${prompt.secret}` : ''}. Nothing is sent until you confirm.
         </AlertDialogDescription>
-        <code data-slot="request-line" className="block overflow-x-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre text-ink">
+        <code data-slot="request-line" className="block rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta wrap-anywhere whitespace-pre-wrap text-ink">
           {prompt.method} {prompt.url}
         </code>
         {body && (

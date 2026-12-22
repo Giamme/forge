@@ -1,7 +1,7 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
 // panel shows or hides and takes the focus when Tab comes to it.
-import { useEffect, useSyncExternalStore } from 'react'
-import type { DockviewPanelApi } from 'dockview-react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
@@ -23,12 +23,15 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
-export function ExtensionFrame({ def, src, api }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi }) {
+export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
   const where = useLocation(api)
   const list = useExtensions()
   const extension = list?.extensions?.find((e) => e.key === key)
-  const { frame, connection, listen } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, ask: useAsk(), where })
+  // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
+  // until the first change of them (dockview's getParameters).
+  const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
+  const { frame, connection, listen } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)

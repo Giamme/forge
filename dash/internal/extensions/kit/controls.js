@@ -14,6 +14,7 @@
 //   <fd-search placeholder="Find a layer"></fd-search>
 //   <fd-popover>…</fd-popover>: el.open(anchor), el.close()
 //   <fd-handle for="left" min="180" max="420">             the bar between two panes: it sets --left
+//   <fd-pane-key for="left" room="420">                    puts a side pane away and brings it back: el.open
 //   <fd-tree>: el.rows = [{id, depth, title, icon, open}]  a tree of any length, drawn as it scrolls
 //   <fd-progress value="0.4" label="Fetching"></fd-progress>
 import { ICONS } from './icons.js'
@@ -224,6 +225,15 @@ define(
     get words() {
       return (this.getAttribute('words') ?? '').split(/\s+/).filter(Boolean)
     }
+    // other reads a value in one of the units attribute's: '50%' is [50, '%'].
+    other(value) {
+      const [, n, unit] = /^(-?\d*\.?\d+)\s*([a-z%]+)$/i.exec(value ?? '') ?? []
+      return unit && (this.getAttribute('units') ?? '').split(/\s+/).includes(unit.toLowerCase()) ? [Number(n), unit.toLowerCase()] : null
+    }
+    // now is the number the value holds, whatever its unit.
+    get now() {
+      return typeof this.value === 'number' ? this.value : (this.other(this.value)?.[0] ?? null)
+    }
     build() {
       this.grip = make('span', 'fd-grip')
       this.input = make('input', '', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false' })
@@ -242,7 +252,7 @@ define(
           this.input.blur()
         } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          const typed = sum(this.input.value) ?? (typeof this.value === 'number' ? this.value : 0)
+          const typed = sum(this.input.value) ?? this.now ?? 0
           this.move(typed + (event.key === 'ArrowUp' ? 1 : -1) * this.stepOf(event), 'input')
           this.moved = true
           this.input.select()
@@ -257,7 +267,7 @@ define(
       this.grip.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || this.hasAttribute('disabled')) return
         event.preventDefault()
-        const from = typeof this.value === 'number' ? this.value : (Number(this.getAttribute('from')) || 0)
+        const from = this.now ?? (Number(this.getAttribute('from')) || 0)
         let last = event.clientX
         let far = 0
         let dragged = false
@@ -295,7 +305,8 @@ define(
       return Number(clamp(value, least, most).toFixed(digits))
     }
     move(value, event) {
-      const next = this.fit(value)
+      const unit = this.other(this.value)?.[1]
+      const next = unit ? `${this.fit(value)}${unit}` : this.fit(value)
       if (next === this.value) return
       this._value = next
       this.draw(true)
@@ -305,7 +316,7 @@ define(
       const text = this.input.value.trim()
       const shown = this.shown()
       if (text === shown) return
-      const word = this.words.find((w) => w === text.toLowerCase())
+      const word = this.words.find((w) => w === text.toLowerCase()) ?? (this.other(text) && this.other(text).join(''))
       const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
       if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
         this.draw(true)
@@ -788,6 +799,7 @@ define(
       const label = this.getAttribute('label') ?? 'Colour'
       this.chip.style.setProperty('--of', this.shows ?? 'transparent')
       this.chip.toggleAttribute('data-none', !this.shows)
+      this.chip.toggleAttribute('data-mixed', !this.shows && this.getAttribute('placeholder') === 'Mixed')
       this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
       this.off(this.chip, this.input)
       this.input.setAttribute('aria-label', label)
@@ -909,6 +921,7 @@ define(
 define(
   'fd-handle',
   class extends Valued {
+    static observedAttributes = ['size']
     connectedCallback() {
       if (this.wired) return
       this.wired = true
@@ -917,24 +930,18 @@ define(
       const across = () => this.getAttribute('axis') === 'y'
       this.setAttribute('aria-orientation', across() ? 'horizontal' : 'vertical')
       this.setAttribute('aria-label', this.getAttribute('label') ?? 'Resize')
-      const name = () => `--${this.getAttribute('for') ?? 'size'}`
-      const now = () => parseFloat(getComputedStyle(this.parentElement).getPropertyValue(name())) || Number(this.getAttribute('size')) || 240
-      const least = Number(this.getAttribute('min')) || 120
-      const most = Number(this.getAttribute('max')) || 640
-      this.setAttribute('aria-valuemin', String(least))
-      this.setAttribute('aria-valuemax', String(most))
-      this.setAttribute('aria-valuenow', String(Math.round(now())))
+      this.setAttribute('aria-valuemin', String(this.least))
+      this.setAttribute('aria-valuemax', String(this.most))
+      this.lay(this._value ?? this.first)
       const set = (size, done) => {
-        const value = Math.round(clamp(size, least, most))
-        this.parentElement.style.setProperty(name(), `${value}px`)
-        this.setAttribute('aria-valuenow', String(value))
-        this.tell(done ? 'change' : 'input', value)
+        this.value = size
+        this.tell(done ? 'change' : 'input', this._value)
       }
       this.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return
         event.preventDefault()
         this.setPointerCapture(event.pointerId)
-        const from = now()
+        const from = this.value
         const start = across() ? event.clientY : event.clientX
         const sign = this.hasAttribute('end') ? -1 : 1
         this.toggleAttribute('data-dragging', true)
@@ -948,16 +955,126 @@ define(
         }
         this.addEventListener('pointerup', up, { once: true })
       })
-      this.addEventListener('dblclick', () => {
-        if (this.hasAttribute('size')) set(Number(this.getAttribute('size')), true)
-      })
+      this.addEventListener('dblclick', () => this.first && set(this.first, true))
       this.addEventListener('keydown', (event) => {
         const sign = this.hasAttribute('end') ? -1 : 1
         const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
         if (!by) return
         event.preventDefault()
-        set(now() + sign * by * (event.shiftKey ? 40 : 8), true)
+        set(this.value + sign * by * (event.shiftKey ? 40 : 8), true)
       })
+    }
+    attributeChangedCallback() {
+      if (this.wired && !this._value) this.lay(this.first)
+    }
+    get least() {
+      return Number(this.getAttribute('min')) || 120
+    }
+    get most() {
+      return Number(this.getAttribute('max')) || 640
+    }
+    // first is the size it has until somebody gives it another.
+    get first() {
+      return Number(this.getAttribute('size')) || null
+    }
+    get side() {
+      return `--${this.getAttribute('for') ?? 'size'}`
+    }
+    // value is the size now; a page that keeps it gives it back here.
+    get value() {
+      return parseFloat(getComputedStyle(this.parentElement).getPropertyValue(this.side)) || this.first || 240
+    }
+    set value(size) {
+      this._value = size ? Math.round(clamp(Number(size), this.least, this.most)) : null
+      if (this.wired) this.lay(this._value ?? this.first)
+    }
+    lay(size) {
+      if (size) this.parentElement.style.setProperty(this.side, `${size}px`)
+      this.setAttribute('aria-valuenow', String(Math.round(this.value)))
+    }
+  },
+)
+
+// ---- a side pane that goes away
+
+// fd-pane-key puts a pane of .fd-columns away and brings it back. Where what is between the panes would have less
+// than its room, the pane lies over it and is away until it is asked for, the left one first. That is a state of
+// its own: the attribute closed is how it stands side by side, which a page that keeps it hears of by change.
+define(
+  'fd-pane-key',
+  class extends Valued {
+    static observedAttributes = ['closed']
+    #over = false
+    connectedCallback() {
+      if (this.button) return
+      this.called = false // whether it was asked for while it lies over the middle
+      this.button = make('button', 'fd-tool', { type: 'button', 'data-keys': this.getAttribute('keys') })
+      this.button.append(icon(this.end ? 'panel-right' : 'panel-left', 16))
+      this.button.addEventListener('click', () => this.set(!this.open))
+      this.append(this.button)
+      if (!this.pane) return
+      // Escape puts a pane away that lies over the page, as it does a popover.
+      this.pane.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !this.over || event.defaultPrevented || event.target.closest('input, textarea, select, [contenteditable]')) return
+        event.stopPropagation()
+        this.set(false)
+        this.button.focus()
+      })
+      new ResizeObserver(([{ contentRect }]) => contentRect.width && this.fits(contentRect.width)).observe(this.pane.parentElement)
+      this.draw()
+    }
+
+    attributeChangedCallback() {
+      if (this.button) this.draw()
+    }
+
+    get end() {
+      return this.getAttribute('for') === 'right'
+    }
+
+    get pane() {
+      const columns = this.closest('.fd-columns') ?? document.querySelector('.fd-columns')
+      return columns?.querySelector(this.end ? ':scope > .fd-pane[data-side="right"]' : ':scope > .fd-pane:not([data-side="right"])')
+    }
+
+    // Whether the pane lies over the middle.
+    get over() {
+      return this.#over
+    }
+
+    get open() {
+      return this.over ? this.called : !this.hasAttribute('closed')
+    }
+
+    set open(open) {
+      if (this.over) this.called = open
+      else this.toggleAttribute('closed', !open)
+      this.draw()
+    }
+
+    set(open) {
+      this.open = open
+      this.tell('change', open)
+    }
+
+    fits(width) {
+      const columns = this.pane.parentElement
+      const wide = (name, first) => parseFloat(getComputedStyle(columns).getPropertyValue(name)) || first
+      const right = columns.querySelector(':scope > .fd-pane[data-side="right"]') ? wide('--right', 264) : 0
+      const over = width - right - (this.end ? 0 : wide('--left', 240)) < Number(this.getAttribute('room') ?? 0)
+      if (over === this.over) return
+      this.#over = over
+      this.called = false
+      this.draw()
+    }
+
+    draw() {
+      const { pane, open } = this
+      pane?.toggleAttribute('data-over', this.over)
+      pane?.toggleAttribute('data-away', !open)
+      const title = `${open ? 'Hide' : 'Show'} ${this.getAttribute('label') ?? `the ${this.end ? 'right' : 'left'} pane`}`
+      this.button.setAttribute('aria-label', title)
+      this.button.dataset.tip = title
     }
   },
 )
@@ -1057,8 +1174,14 @@ define(
     }
     row(row, at, old) {
       const chosen = this.selected.has(row.id)
-      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, this._renaming === row.id])
+      const renaming = this._renaming === row.id
+      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, renaming])
       if (old && old.mark === mark) return old
+      // The row whose name is being typed keeps its field, whatever is picked or pointed at meanwhile.
+      if (renaming && old?.querySelector('.fd-rename')) {
+        old.style.top = `${at * ROW}px`
+        return old
+      }
       const node = make('div', 'fd-row', {
         id: this.idOf(row.id),
         role: 'treeitem',
@@ -1085,9 +1208,10 @@ define(
       node.append(arrow)
       if (row.lamp) node.append(make('fd-lamp', '', { state: row.lamp, decorative: '' }))
       if (row.icon) node.append(icon(row.icon, 14))
-      if (this._renaming === row.id) {
+      if (renaming) {
         const input = make('input', 'fd-rename', { 'aria-label': 'Name' })
         input.value = row.title
+        input.addEventListener('select', (event) => event.stopPropagation()) // of its text: a row's own is told by the tree
         const end = (keep) => {
           if (this._renaming !== row.id) return
           this._renaming = null

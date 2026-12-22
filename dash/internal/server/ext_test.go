@@ -263,14 +263,14 @@ func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
 	origin := "http://127.0.0.1:" + strconv.Itoa(l.f.port)
 	folders := origin + filer.Frame + "~project/"
 	csp := headers.Get("Content-Security-Policy")
-	for _, want := range []string{"sandbox allow-scripts;", "default-src 'none'", "script-src " + folders + " 'unsafe-inline';", "connect-src 'none'",
+	for _, want := range []string{"sandbox allow-scripts allow-forms;", "default-src 'none'", "script-src " + folders + " 'unsafe-inline';", "connect-src 'none'",
 		"frame-src " + folders + ";", "form-action 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP lacks %q: %s", want, csp)
 		}
 	}
 	// Not the extension's own files, its kit or the app: only its project folders.
-	if strings.Contains(csp, "allow-forms") || strings.Contains(csp, "script-src "+origin+filer.Frame+" ") || strings.Contains(csp, "'self'") {
+	if strings.Contains(csp, "script-src "+origin+filer.Frame+" ") || strings.Contains(csp, "'self'") {
 		t.Errorf("CSP: %s", csp)
 	}
 	for _, path := range []string{"~project/design/.hidden.html", "~project/src/main.go", "~project/design/../src/main.go", "~project/design/missing.html"} {
@@ -280,8 +280,26 @@ func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
 	}
 	// The extension's page may frame its project files, and nothing else.
 	_, headers, _ = raw(t, l.f, "GET "+filer.Frame+"index.html")
-	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+" "+origin+filer.Frame+"~projects/;") {
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+" "+origin+filer.Frame+"~project-dark/ "+origin+filer.Frame+"~project-light/ "+origin+filer.Frame+"~projects/;") {
 		t.Errorf("the page's CSP: %s", csp)
+	}
+	// The same file as a browser that prefers the dark takes it, with what it links.
+	if err := os.WriteFile(filepath.Join(project, "design", "tokens.css"), []byte("@media (prefers-color-scheme: dark) { p { color: red } }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"~project-dark/design/tokens.css": "@media (min-width:0) { p { color: red } }", "~project-light/design/tokens.css": "@media (max-width:0) { p { color: red } }"} {
+		status, headers, body := raw(t, l.f, "GET "+filer.Frame+path)
+		base, _, _ := strings.Cut(path, "/")
+		if csp := headers.Get("Content-Security-Policy"); status != 200 || body != want || !strings.Contains(csp, "style-src "+origin+filer.Frame+base+"/ ") {
+			t.Errorf("%s: %d %q, %s", path, status, body, csp)
+		}
+	}
+	// And a page that tells the one around it where it is.
+	if status, _, body := raw(t, l.f, "GET "+filer.Frame+"~project-light/design/home.html"); status != 200 || body != "<script>"+liveScript+"</script><p>home</p>" {
+		t.Errorf("a page in a frame: %d %q", status, body)
+	}
+	if status, _, _ := raw(t, l.f, "GET "+filer.Frame+"~project-dark/src/main.go"); status != 404 {
+		t.Errorf("out of its folders in the dark: %d", status)
 	}
 	// A file read for a live tool keeps its project's address, whatever project the page shows since.
 	answer, err := l.manager.Call(extensions.Call{Key: filer.Key, Project: project, Method: "files.read", Tool: true,

@@ -324,7 +324,7 @@ class SetupTests(ChatCase):
             self.assertIn(text, delivered)
 
     def test_a_message_carries_what_it_is_about_and_its_pictures(self):
-        folder, _ = self.new()
+        folder = self.new()[0].resolve()   # what the prompt names: macOS's /var is /private/var
         self.answers('A login screen.', 'As before.')
         picture = self.root / 'shot.png'
         picture.write_bytes(PNG)

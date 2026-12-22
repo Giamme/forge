@@ -174,7 +174,7 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z]+)'`).FindAllStringSubmatch(string(source), -1) {
+		for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z-]+)'`).FindAllStringSubmatch(string(source), -1) {
 			defined = append(defined, m[1])
 		}
 	}
@@ -187,7 +187,7 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	slices.Sort(defined)
 	slices.Sort(listed)
-	if len(defined) != 27 || !reflect.DeepEqual(defined, listed) {
+	if len(defined) != 28 || !reflect.DeepEqual(defined, listed) {
 		t.Fatalf("elements.js and controls.js define %v, components.json lists %v", defined, listed)
 	}
 }

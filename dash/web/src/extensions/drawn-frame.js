@@ -1,0 +1,62 @@
+import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
+import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
+import { fakeBridge } from './fake-bridge.js'
+
+// What a browser says of the style of an element that nobody gave any.
+const FIRST = {
+  display: 'block', position: 'static', float: 'none', direction: 'ltr', visibility: 'visible', boxSizing: 'border-box',
+  width: '0px', height: '0px', minWidth: '0px', minHeight: '0px', maxWidth: 'none', maxHeight: 'none', left: 'auto', top: 'auto', right: 'auto', bottom: 'auto',
+  flexDirection: 'row', flexWrap: 'nowrap', flexGrow: '0', flexShrink: '1', flexBasis: 'auto', alignSelf: 'auto', justifySelf: 'auto', alignItems: 'normal', justifyItems: 'legacy',
+  gridTemplateColumns: 'none', gridAutoFlow: 'row', marginLeft: '0px', marginTop: '0px',
+  paddingLeft: '0px', paddingRight: '0px', paddingTop: '0px', paddingBottom: '0px', borderLeftWidth: '0px', borderRightWidth: '0px', borderTopWidth: '0px', borderBottomWidth: '0px',
+  color: 'rgb(0, 0, 0)', fontSize: '16px', fontWeight: '400', overflowX: 'visible', overflowY: 'visible', textOverflow: 'clip', webkitLineClamp: 'none',
+}
+
+const page = (body, css = '') => `<!doctype html>\n<html lang="en">\n  <head>\n    <link rel="stylesheet" href="../tokens.css" />\n    <style>\n${css}    </style>\n  </head>\n  <body>\n    ${body}\n  </body>\n</html>\n`
+
+// boardOf is a board of pages in memory: pages {name: [what is in its body, its own rules]}.
+export async function boardOf(pages, files = {}) {
+  const names = Object.keys(pages)
+  const project = fakeBridge({
+    'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', frames: names.map((id, i) => ({ id, title: id, file: `frames/${id}.html`, x: i * 500, y: 0, width: 400, height: 800 })) }),
+    'shop/tokens.css': ':root { --ink: #222; }\n',
+    ...Object.fromEntries(names.map((id) => [`shop/frames/${id}.html`, page(...pages[id])])),
+    ...files,
+  })
+  return { project, board: await Board.open(project.bridge, 'shop') }
+}
+
+// drawnFrame is a frame drawn in jsdom, which lays nothing out: styles {id: {...}} and boxes {id: [x, y, width,
+// height]} say what a browser would of an element, by its id or its tag. The others lie one below the other.
+export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
+  const { file, width, height } = board.frame(name)
+  const view = new FrameView(document.body.appendChild(document.createElement('div')))
+  view.draw(board, file, { width, height, scheme: 'light' })
+  const of = (from, key) => {
+    const node = view.page.node(key)
+    return from[value(node, 'id')] ?? from[node.tag]
+  }
+  view.style = (key) => (view.el(key) ? { ...FIRST, ...of(styles, key) } : null)
+  const order = [...view.page.keys.keys()]
+  view.box = (key) => {
+    const [x, y, wide, high] = of(boxes, key) ?? [0, order.indexOf(key) * 30, 100, 24]
+    return { x, y, width: wide, height: high }
+  }
+  const key = (name) => [...walk(view.page.root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
+  return { view, key }
+}
+
+// studioOf is a board open in the studio, with a canvas that draws a frame as said has it: {frame: {styles, boxes}}.
+// key names an element by its id or its tag, pick picks some.
+export async function studioOf(pages, said = {}, files = {}) {
+  const { project, board } = await boardOf(pages, files)
+  const studio = new Studio({ ...project.bridge, ui: { toast: async () => {}, copy: async () => {} } })
+  studio.board = board
+  studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(board, id, said[id]).view, show() {} }
+  const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
+  const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
+  const text = async (frame = 'home') => (await board.saved, project.text(`shop/${board.frame(frame).file}`))
+  return { studio, board, project, key, pick, text, said }
+}

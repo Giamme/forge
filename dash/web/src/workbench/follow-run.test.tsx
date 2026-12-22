@@ -174,6 +174,7 @@ describe('a view that follows a run', () => {
   it('comes back from a Reset with the tasks at work, and from its Undo as it was', async () => {
     const m = mountView()
     now(m, 'a', 'b', 'c')
+    await settled() // what the app opens and what the user closes are not of one moment
     m.api.getPanel(taskTileId('k1', 'a'))!.api.close()
     await settled()
     hideEnded(m, true, 'a', 'b')

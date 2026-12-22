@@ -251,7 +251,7 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 | A program found elsewhere | The card shows each program's full path; that path is part of what the user accepted. When `PATH` finds the program somewhere else, the card is shown again, and an action never runs a path other than the accepted one. | `TestAProgramPATHFindsElsewhereIsAskedForAgain`, `TestTheCardGetsEachProgramsFullPath` |
 | The network | `net.fetch` reaches only listed hosts, over https on the default port. The app's own transport dials the address it checked: never loopback, private, link-local, multicast, shared or unspecified (NAT64 addresses are read as the IPv4 they carry), so DNS cannot be turned against the check. A redirect is followed only to a listed host. Answers are capped at 960 KB and 30 s. | `TestAFetchReachesOnlyAListedHostOverHTTPS`, `TestPublicAddresses` |
 | Secrets | Typed into a box the app owns, kept in a file only the user can read (0600), filled into the named header on requests to the secret's hosts only, dropped on a redirect to another host, taken out of every answer, never returned to a page, forgotten when the extension is removed. | `TestASecretGoesOnlyInItsHeaderToItsHostsAndNeverComesBack` |
-| Project files | Only inside the listed folders of the picked project, never a dot folder or a dot file, never through a link out of the folder; writes are a temporary file and a rename, and read-only mode refuses them. `~project/` answers carry a stricter sandbox: no `connect-src`, scripts only from the listed folders, and the extension's page may frame only them. | `TestFilesStayInsideTheirFolderLinksIncluded`, `TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt`, `TestAProjectFileIsServedInASandboxOfItsOwn` |
+| Project files | Only inside the listed folders of the picked project, never a dot folder or a dot file, never through a link out of the folder; writes are a temporary file and a rename, and read-only mode refuses them. `~project/` answers carry a stricter sandbox: no `connect-src`, forms that send nothing (`form-action 'none'`), scripts only from the listed folders, and the extension's page may frame only them. A page shown in a colour scheme (`~project-dark/`, `~project-light/`) starts with a script of the app's (`live.js`) that posts its own path, title and the links pressed that lead out to the page around it, which takes them as the page's words. | `TestFilesStayInsideTheirFolderLinksIncluded`, `TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt`, `TestAProjectFileIsServedInASandboxOfItsOwn`, `TestAPageInAFrameStartsWithItsScript` |
 | Consent | Each extension is off until the user accepts its card in the page. Consent is kept as a digest of what it asks (permissions, programs with their paths, actions, secrets, controls, triggers); any change to it turns the extension off until a card showing the difference is accepted. No command and no route an extension can reach accepts a card or turns on a trigger's Run without asking; `ext enable` refuses an extension with no consent. A repository's own extension is offered, never on; consent is per clone. A broken consent file turns everything off. | `TestNothingIsOnWithoutConsent`, `TestConsentFollowsWhatTheExtensionAsks`, `TestTheControlsAreInTheDigest`, `TestAProjectsConsentIsForThatClone`, `TestABrokenConsentFileTurnsEverythingOff`, `TestTheExtensionsRoutesKeepConsentAndReadOnly` |
 | Triggers | A read runs; a change only puts a note in the bell, unless the user turns on Run without asking for that trigger in that project, in the page. A changed command line turns it off. At most 10 firings an hour per extension, each event once; one older than 10 minutes is listed as missed. Never in read-only mode. | `TestAnEventFiresItsTriggersOnceWithinTheLimits`, `TestOnlyTheUserLetsAChangeRunWithoutAskingAndAChangedLineTurnsItOff`, `TestAChangeRunsWithoutAskingOnlyWithTheSwitchAndNeverReadOnly` |
 | Tools for AIs | A tool is one of the extension's declared actions, offered on its card (a new tool turns it off until accepted). `forge dash mcp` and `ext call` hold no code of the extension and reach only the running app's tool routes, which check the call as a panel's: the extension is on for that project, the fields match. A read runs at once and is logged with the tool's name. A change is sent only to the page that runs the background pages, which opens the confirm dialog with the exact line; the call waits (10 minutes at most) and answers that the user declined when they did. The server takes back only a command of that extension and that tool. Read-only mode refuses a change before anyone is asked. | `TestAHarnessCallsAnExtensionsToolsUnderItsRules`, `TestToolsAreOfferedOnlyOnceTheirCardIsAccepted`, `TestTheCheckReadsTools` |
@@ -260,13 +260,23 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 The e2e (`npm run e2e:extensions`, on the three systems in CI) loads a hostile extension that tries
 each way out (the app's routes and websocket with and without credentials, the cookie, local storage,
 `window.parent` and `top`, navigating the top window, a pop-up, another site, a frame and a form post of
-its own, methods it was not granted, a link with no click) and fails on any that works. The design board's
-step frames a probe page that tries eight ways out of a board frame, behind a proxy that fails on any
-host but Chrome's own services.
+its own, methods it was not granted, a link with no click) and fails on any that works. Design's steps
+(`e2e/design.mjs`) put a page on the canvas that holds everything that runs or loads with no script of its own,
+play a probe page that tries nine ways out of its frame, and press a link that leads out, behind a proxy that
+fails on any host but Chrome's own services.
+
+**A board's pages on Design's canvas.** The canvas shares Design's own page, so nothing of a board's page may
+run there. Design never hands it to the browser as HTML: it reads the text itself and makes each element with
+`createElementNS`, in a shadow tree. A script, style, link, meta, base or template stands there empty; a frame
+or an object shows its box with no address; handlers (`on…`), `srcdoc`, `autofocus`, `autoplay` and the like
+are left out; its stylesheets are written anew for the frame. A layer over the frames takes the pointer, so no
+link of a page is pressed. Behind that stands the policy of Design's own frame: `script-src` its own address
+with no `'unsafe-inline'` (so no `javascript:` address either), pictures and fonts from its own address alone,
+no frame but the project's files. The pictures the tools take of a page are made the same way.
 
 **Known limit.** Full Chrome's predictor may open a connection (a DNS lookup and a TLS handshake) to
-the host of an outside link in a board frame, before `frame-src` blocks the navigation itself. Nothing
-is sent over it. The board's README says so.
+the host of an outside page that a press or a script leads to in Play, before the app stops it. Nothing
+is sent over it. Design's README says so.
 
 **Accepted, by design.**
 - A user who accepts a card lets the extension do what the card says, including changes, each asked
