@@ -64,7 +64,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
           </KeyValue>
           {row.branch && (
             <KeyValue name="Branch">
-              <span className="min-w-0 font-mono text-[12.5px] break-all">{row.branch}</span>
+              <span className="min-w-0 font-mono text-[12.5px] wrap-anywhere">{row.branch}</span>
               {row.merged && <span className="text-[12.5px] text-muted-foreground">merged</span>}
             </KeyValue>
           )}

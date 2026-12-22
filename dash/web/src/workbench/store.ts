@@ -711,7 +711,8 @@ export class WorkbenchStore {
     // A workspace shows its own run and project: the ones it showed last, when the address names none.
     if (r.page.id === 'workspaces' && r.params.workspace && !a.query.run && !a.query.project) {
       const picks = this.workspacePicks()[r.params.workspace]
-      if (picks && (picks.run || picks.project)) return withQuery(a, picks)
+      const { run, task } = this.selection.get()
+      if (picks && (picks.run || picks.project)) return withQuery(a, { ...picks, task: picks.run === run ? task : null })
     }
     if (r.page.tiles && !r.params.view) return pageAddress(r.page, { view: this.terminalViews()[0].id })
     return null
@@ -732,8 +733,8 @@ export class WorkbenchStore {
     if (run) this.selection.pickTask(a.query.task ?? null, run)
     if (project && this.knowsProject(project)) this.pickProject(project)
     if (r.page.id === 'workspaces' && r.params.workspace) {
-      const { run: shows, project: in_ } = a.query
-      if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
+      const { run: shows, task, project: in_ } = a.query
+      if (shows && (task || shows !== this.selection.get().run)) this.selection.pickTask(task ?? null, shows)
       if (in_) this.pickProject(in_)
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
@@ -793,12 +794,12 @@ export class WorkbenchStore {
   private selectionChanged() {
     const r = this.resolved
     if (r && !this.showing && r.page.id === 'workspaces' && r.params.workspace) {
-      // A workspace's address names the run it shows.
-      const run = this.selection.get().run ?? undefined
+      // A workspace's address names the run it shows, and the task picked in it.
+      const { run, task } = this.selection.get()
       const a = this.address()
-      if (run === a.query.run) return
-      this.keepPicks(r.params.workspace, { run, project: a.query.project })
-      return this.stay(() => this.history.go(withQuery(a, { run: run ?? null }), { replace: true }))
+      if ((run ?? undefined) === a.query.run && (task ?? undefined) === a.query.task) return
+      this.keepPicks(r.params.workspace, { run: run ?? undefined, project: a.query.project })
+      return this.stay(() => this.history.go(withQuery(a, { run, task }), { replace: true }))
     }
     if (!r || this.showing || r.page.id !== 'runs/run') return
     const { run, task } = this.selection.get()

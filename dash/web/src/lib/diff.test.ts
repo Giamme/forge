@@ -2,8 +2,8 @@
 // sources an endpoint names.
 import { describe, expect, it } from 'vitest'
 import { diffDetail } from '@/test/diffs'
-import { runDetail } from '@/test/runs'
-import { defaultDiff, diffModel, diffURL, placeOf, reviewsOf, reviewWords, said, whereOf } from './diff'
+import { execution, runDetail, task } from '@/test/runs'
+import { defaultDiff, diffModel, diffURL, lastMerged, noDiff, placeOf, reviewsOf, reviewWords, said, whereOf } from './diff'
 import { DiffDetail } from './diff'
 import { problemsOf } from './shape'
 import type { FinalReviewSummary } from './forge'
@@ -115,6 +115,28 @@ describe('diff sources', () => {
     expect(defaultDiff(runDetail(), 'tests')).toBe('/api/runs/k1/tasks/tests/diff')
     expect(defaultDiff(runDetail(), null)).toBe('/api/runs/k1/tasks/token-model/diff')
     expect(defaultDiff(runDetail({ tasks: [] }), null)).toBeNull()
+  })
+
+  it('says in words why a diff is not there', () => {
+    const why = (reason: string | null, of = task(), kind = 'task', warnings: string[] = []) =>
+      Object.values(noDiff({ reason, warnings, source: { kind, id: of.id, which: 'current', execution: null, attempt: 1, file: null } }, of)).join('. ')
+    const none = 'no changes.diff'
+    expect(why(none, task({ id: 'docs', status: 'RUNNING' }))).toBe('No changes yet. docs is at work. Its changes show here once they go to review.')
+    expect(why(none, task({ id: 'cleanup', status: 'PENDING', executions: [] }))).toBe('No changes yet. cleanup has not started. Its changes show here once they go to review.')
+    expect(why(none, task({ id: 'rate-limit', status: 'FAIL', executions: [execution()] }))).toBe('No changes kept. rate-limit stopped before its changes went to review.')
+    expect(why('not inlined (larger than 400 KB)', task(), 'final_review')).toContain('forge keeps no copy of a diff over 400 KB')
+    expect(why('unreadable (see warnings)', task(), 'task', ['tasks/docs/changes.diff: not a file'])).toBe('forge could not read this diff. tasks/docs/changes.diff: not a file')
+    expect(why('no review of this attempt', task(), 'execution')).toContain('Nobody reviewed this attempt')
+    expect(why('no diff in the review prompt', task(), 'execution')).toContain('This review kept no diff')
+    expect(why('something new', task(), 'execution')).toBe('No diff to show. forge-ui says: something new.')
+    expect(why(null, task(), 'execution')).toBe('No diff to show. forge-ui found none.')
+  })
+
+  it('knows the task that merged last, for a task that has no diff', () => {
+    const run = { tasks: [task({ id: 'a', merged_at: 10 }), task({ id: 'b', merged_at: 30 }), task({ id: 'c', merged_at: 20 }), task({ id: 'd', merged_at: null })] }
+    expect(lastMerged(run, 'd')).toBe('b')
+    expect(lastMerged(run, 'b')).toBe('c')
+    expect(lastMerged({ tasks: [task({ id: 'd', merged_at: null })] }, null)).toBeNull()
   })
 
   it('words a finding without its head, and its review', () => {

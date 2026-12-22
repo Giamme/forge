@@ -325,7 +325,7 @@ function Read({ row }: { row: ConfigRow }) {
   return (
     <div data-key={row.key} className="border-b border-rule last:border-b-0">
       <SettingRow id={`config-${row.id}`} label={row.title} mono={!fixed} about={fixed ? <Where row={row} /> : undefined}>
-        <span className="max-w-[420px] min-w-0 text-right mono-value break-all text-ink">{row.value}</span>
+        <span className="max-w-[420px] min-w-0 text-right mono-value wrap-anywhere text-ink">{row.value}</span>
       </SettingRow>
     </div>
   )
@@ -337,7 +337,7 @@ function Where({ row }: { row: ConfigRow }): ReactNode {
     <>
       {row.about} {row.id === 'registry' && <TextLink href="#/library/models">Models and what each did</TextLink>}
       <span className="flex items-center gap-1">
-        <span className="min-w-0 mono-meta break-all">{row.from}</span>
+        <span className="min-w-0 mono-meta wrap-anywhere">{row.from}</span>
         {path && <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />}
       </span>
     </>

@@ -93,7 +93,7 @@ export function ForgeAbout({ className }: { className?: string }) {
             forge {forge.version}
             {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
           </span>
-          <span className="mono-meta break-all text-ink-2">{forge.root}</span>
+          <span className="mono-meta wrap-anywhere text-ink-2">{forge.root}</span>
           {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{FOUND_BY[forge.source]}</span>}
         </>
       )}

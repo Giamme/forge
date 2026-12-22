@@ -12,6 +12,7 @@ import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   bestReview,
@@ -19,6 +20,8 @@ import {
   DiffDetail,
   diffModel,
   diffURL,
+  lastMerged,
+  noDiff,
   pathOf,
   placeOf,
   reviewsOf,
@@ -86,11 +89,35 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
           {live.error ? `forge-ui could not read this diff: ${live.error}.` : 'Reading the diff.'}
         </Say>
       ) : !detail.available ? (
-        <Say>No diff to show: {detail.reason ?? 'forge-ui found none'}.</Say>
+        <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (
         <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
       )}
     </div>
+  )
+}
+
+// NoDiff says why there is nothing to read, and offers the changes that merged last.
+function NoDiff({ run, detail, task, onShow }: { run: RunDetail; detail: DiffDetail; task: string | null; onShow: (url: string) => void }) {
+  const { title, text } = noDiff(
+    detail,
+    run.tasks.find((t) => t.id === task),
+  )
+  const other = lastMerged(run, task)
+  return (
+    <Empty>
+      <EmptyIcon name="split" />
+      <EmptyTitle>{title}</EmptyTitle>
+      <EmptyDescription>{text}</EmptyDescription>
+      {other && (
+        <EmptyContent>
+          <Button size="sm" onClick={() => onShow(diffURL.task(run.key, other))}>
+            Show {other}'s changes
+          </Button>
+        </EmptyContent>
+      )}
+      <Warnings detail={detail} />
+    </Empty>
   )
 }
 
@@ -381,7 +408,7 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
   )
   useImperativeHandle(ref, () => ({ file: (step) => goFile(spot.file + step), finding: goFinding }))
   const label = `Diff of ${files.length} ${files.length === 1 ? 'file' : 'files'}${counted ? `, ${counted} ${counted === 1 ? 'finding' : 'findings'}` : ''}`
-  const draw = (row: DiffRow) => <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} spot={spot} />
+  const draw = (row: DiffRow) => <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} spot={spot} first={row === model.rows[0]} />
   return (
     <div className="flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <nav aria-label="Changed files" className="w-[clamp(170px,26%,260px)] flex-none overflow-auto border-r border-rule [@container(max-width:760px)]:hidden">
@@ -420,7 +447,7 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
         tabIndex={0}
         data-scroll-key={url}
         onScroll={onScroll}
-        className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-offset-[-2px]"
+        className="relative min-w-0 flex-1 overflow-auto bg-field pb-1 outline-offset-[-2px]"
       >
         {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
         {detail.truncated && <p className="m-0 px-3 py-1 mono-meta text-warn-ink">forge-ui cut this diff short: it reads at most 8 MiB and 300 files.</p>}
@@ -445,14 +472,19 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
             </div>
           ))
         )}
-        {detail.warnings.length > 0 && (
-          <details className="mx-3 my-2 mono-meta text-muted-foreground">
-            <summary className="cursor-pointer">forge-ui's reader warnings ({detail.warnings.length})</summary>
-            <pre className="m-0 mt-1 whitespace-pre-wrap">{detail.warnings.join('\n')}</pre>
-          </details>
-        )}
+        <Warnings detail={detail} />
       </div>
     </div>
+  )
+}
+
+function Warnings({ detail }: { detail: DiffDetail }) {
+  if (!detail.warnings.length) return null
+  return (
+    <details className="mx-3 my-2 mono-meta text-muted-foreground">
+      <summary className="cursor-pointer">forge-ui's reader warnings ({detail.warnings.length})</summary>
+      <pre className="m-0 mt-1 whitespace-pre-wrap">{detail.warnings.join('\n')}</pre>
+    </details>
   )
 }
 
@@ -484,10 +516,10 @@ const SIGN_CLASS = {
 
 const STATUS_WORD: Record<string, string> = { added: 'new file', deleted: 'deleted', renamed: 'renamed', copied: 'copied' }
 
-function Row({ row, file, model, spot }: { row: DiffRow; file: DiffFile | undefined; model: DiffModel; spot: Spot }) {
+function Row({ row, file, model, spot, first }: { row: DiffRow; file: DiffFile | undefined; model: DiffModel; spot: Spot; first: boolean }) {
   switch (row.kind) {
     case 'file':
-      return <FileHead file={file as DiffFile} count={model.count[row.file]} current={row.file === spot.file} />
+      return <FileHead file={file as DiffFile} count={model.count[row.file]} current={row.file === spot.file} first={first} />
     case 'hunk':
       return <div className="px-3 pt-2.5 pb-1 font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">{row.text}</div>
     case 'line':
@@ -513,12 +545,17 @@ function Row({ row, file, model, spot }: { row: DiffRow; file: DiffFile | undefi
   }
 }
 
-function FileHead({ file, count, current }: { file: DiffFile; count: number; current: boolean }) {
+// FileHead is a file's name over its lines; the first stands at the top edge, level with the files beside it.
+function FileHead({ file, count, current, first }: { file: DiffFile; count: number; current: boolean; first: boolean }) {
   const renamed = file.status === 'renamed' && file.old && file.new && file.old !== file.new
   return (
     <div
       data-file={pathOf(file)}
-      className={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-y border-rule bg-panel-head px-3 py-1.5', current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule bg-panel-head px-3 py-1.5',
+        !first && 'mt-1 border-t',
+        current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+      )}
     >
       <h3 className="m-0 min-w-0 flex-1 font-mono text-[13px] font-semibold [overflow-wrap:anywhere] text-ink-strong">
         {renamed ? `${file.old} → ${file.new}` : pathOf(file)}

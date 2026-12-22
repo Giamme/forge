@@ -647,7 +647,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
           <>
             <div className="flex flex-wrap items-center gap-2">
               <Lamp state={lamp.state} label={lamp.word} />
-              <code className="font-mono text-[12px] break-all text-ink">{event.command || '(no command)'}</code>
+              <code className="font-mono text-[12px] wrap-anywhere text-ink">{event.command || '(no command)'}</code>
               {event.exit !== undefined && event.exit !== null ? <Tag bad={event.exit !== 0}>exit {event.exit}</Tag> : event.running ? <Tag>running</Tag> : null}
               {took !== null && took >= 0 && <span className="mono-meta text-muted-foreground">{duration(took)}</span>}
             </div>
@@ -669,7 +669,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
               {event.tool && event.tool.toLowerCase() !== 'edit' && <span className="mono-meta text-muted-foreground">{event.tool}</span>}
               {files.map((file) => (
                 <span key={file} className="inline-flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[12px] break-all text-ink">{file}</span>
+                  <span className="font-mono text-[12px] wrap-anywhere text-ink">{file}</span>
                   {onDiff && (
                     <button
                       type="button"
@@ -705,7 +705,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
           <>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[12px] text-ink">{event.tool || '?'}</span>
-              {event.target && <span className="font-mono text-[12px] break-all text-ink-2">{relPath(event.target, repo, base)}</span>}
+              {event.target && <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{relPath(event.target, repo, base)}</span>}
               {event.error && <Tag bad>failed</Tag>}
             </div>
             <Output text={event.input} title="Input" />

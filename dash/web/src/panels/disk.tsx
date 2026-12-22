@@ -264,7 +264,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
       about={
         home && (
           <span className="flex items-center gap-1">
-            <span className="min-w-0 mono-meta break-all">{home.path}</span>
+            <span className="min-w-0 mono-meta wrap-anywhere">{home.path}</span>
             <CopyKey text={home.path} what="the path of forge’s data" />
           </span>
         )

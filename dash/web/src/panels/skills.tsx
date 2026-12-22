@@ -353,8 +353,8 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {links.map((l) => (
             <li key={l.path} className="flex flex-col">
-              <span className="font-mono text-[12px] break-all text-ink">{l.path}</span>
-              <span className="mono-meta break-all text-muted-foreground">
+              <span className="font-mono text-[12px] wrap-anywhere text-ink">{l.path}</span>
+              <span className="mono-meta wrap-anywhere text-muted-foreground">
                 → {l.target}
                 {l.readers.length ? ` · read by ${l.readers.join(', ')}` : ''}
               </span>

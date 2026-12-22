@@ -196,7 +196,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-meta break-all text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          <span className="mono-meta wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -209,7 +209,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         )}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-meta break-all text-ink">{task.branch}</span>
+            <span className="mono-meta wrap-anywhere text-ink">{task.branch}</span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
@@ -383,7 +383,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
                     type="button"
                     onClick={() => onOpen(i)}
                     aria-label={`Open ${finding.location ?? 'this finding'} in the diff`}
-                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] break-all text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] wrap-anywhere text-ink-2 underline underline-offset-2 hover:text-ink-strong"
                   >
                     {finding.location ?? 'in the diff'}
                   </button>
@@ -464,7 +464,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
                     type="button"
                     onClick={() => openConversation(task.id, execution.execution, check.index)}
                     aria-label={`${check.command}: open it in the conversation`}
-                    className="cursor-pointer border-0 bg-transparent p-0 text-left mono-value break-all text-ink hover:text-ink-strong hover:underline hover:underline-offset-2"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-left mono-value wrap-anywhere text-ink hover:text-ink-strong hover:underline hover:underline-offset-2"
                   >
                     {check.command}
                   </button>
@@ -485,7 +485,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
           {attempt.criteria.map((criterion) => (
             <div key={criterion.command} className="flex items-center gap-2">
               <Lamp state={criterion.status === 'ran' ? 'green' : criterion.status === 'similar' ? 'hollow-green' : 'hollow-red'} decorative />
-              <span className="mono-meta min-w-0 flex-1 break-all text-ink">{criterion.command}</span>
+              <span className="mono-meta min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
               <span className="label-small text-muted-foreground">
                 {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'similar ran' : 'not run'}
               </span>
@@ -545,7 +545,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
             <KeyValue name="Checks">
               <Lamp state={look(verification.status).lamp} decorative />
               {look(verification.status).word}
-              {verification.command && <span className="mono-meta break-all text-muted-foreground">{verification.command}</span>}
+              {verification.command && <span className="mono-meta wrap-anywhere text-muted-foreground">{verification.command}</span>}
             </KeyValue>
           )}
         </div>

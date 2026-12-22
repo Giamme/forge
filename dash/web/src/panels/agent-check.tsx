@@ -68,7 +68,7 @@ function Saved({
     <section aria-label={`Agent ${agent.name}`} data-slot="agent-check" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-3 py-3" data-scroll-key="agent">
         <header className="flex flex-col gap-1.5">
-          <h3 className="m-0 text-[15px] font-semibold break-all text-ink-strong">{agent.name}</h3>
+          <h3 className="m-0 text-[15px] font-semibold wrap-anywhere text-ink-strong">{agent.name}</h3>
           {agent.description && <p className="m-0 text-body text-ink">{agent.description}</p>}
           <span className="text-[12px] text-muted-foreground">
             {worksAs(agent.roles)}, {view.whereText(agent, listing)}

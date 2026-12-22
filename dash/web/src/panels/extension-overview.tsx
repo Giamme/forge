@@ -300,7 +300,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
                 : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
             </AlertDialogDescription>
-            {e.dir && <code className="break-all mono-meta text-ink-2">{e.dir}</code>}
+            {e.dir && <code className="wrap-anywhere mono-meta text-ink-2">{e.dir}</code>}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button

@@ -294,4 +294,22 @@ describe('workspaces (Z24)', () => {
     expect(hash()).toBe(`#/workspaces/${one}?run=k1`)
     expect(m.store.selection.get().run).toBe('k1')
   })
+
+  it('names the task picked in it too, so an address of it goes to that task', async () => {
+    const m = mount()
+    const id = await m.store.newWorkspace('Desk', { template: 'review' })
+    m.store.go(`#/workspaces/${id}?run=k1&task=t1`)
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 't1' })
+    m.store.go(`#/workspaces/${id}?run=k1&task=t2`)
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 't2' })
+    m.store.selection.pickTask('t3')
+    expect(hash()).toBe(`#/workspaces/${id}?run=k1&task=t3`)
+    // Back from another page, it is on the task it was on.
+    m.store.go('#/home')
+    m.store.go(`#/workspaces/${id}`)
+    expect(hash()).toBe(`#/workspaces/${id}?run=k1&task=t3`)
+    // Another run has other tasks.
+    m.store.selection.pickRun('k2')
+    expect(hash()).toBe(`#/workspaces/${id}?run=k2`)
+  })
 })

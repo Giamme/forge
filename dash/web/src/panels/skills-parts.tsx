@@ -11,7 +11,7 @@ function Lines({ lines, empty }: { lines: OutcomeLine[]; empty: string }) {
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {lines.map((line, i) => (
         <li key={`${line.folder}:${i}`} className={cn('flex flex-col', line.ok ? 'text-ink' : 'text-warn-ink')}>
-          {line.folder && <span className="font-mono text-[12px] break-all">{line.folder}</span>}
+          {line.folder && <span className="font-mono text-[12px] wrap-anywhere">{line.folder}</span>}
           <span className="mono-meta">{line.text}</span>
         </li>
       ))}
