@@ -50,10 +50,15 @@ describe('a project’s drawings', () => {
   it('have a home for the next one', async () => {
     const { bridge } = fakeBridge(files)
     const library = new Library(bridge)
-    expect(library.home()).toBe('design/svg')
+    expect(library.home).toBe('design/svg')
     await library.load()
-    expect(library.home()).toBe('web/icons')
-    expect(library.home('./assets/')).toBe('assets')
+    expect(library.home).toBe('web/icons')
+    await library.choose('')
+    const other = new Library(bridge)
+    await other.load()
+    expect(other.home).toBe('') // the project's own folder, chosen for everybody
+    await other.choose(null)
+    expect(other.home).toBe('web/icons')
     expect(library.pathFor('web/icons', 'A')).toBe('web/icons/a-2.svg')
     expect(library.pathFor('', 'Paper plane.svg')).toBe('paper-plane.svg')
     expect(['Arrow (left)', 'ArrowLeft', 'Été 2', '★'].map((one) => fileName(one))).toEqual(['arrow-left', 'arrow-left', 'ete-2', 'drawing'])

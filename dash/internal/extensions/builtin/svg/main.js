@@ -31,7 +31,7 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 // ---- the parts of the page
 
-const studio = new Studio(forge, { readOnly: hello.read_only, settings: hello.settings, draw })
+const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 studio.engines = new Engines(studio)
 const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
@@ -361,7 +361,7 @@ forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('store.changed', ({ key }) => {
-  const list = studio.loaded && { takes: studio.takes, steps: studio.steps }[key]
+  const list = studio.loaded && { takes: studio.takes, steps: studio.steps, home: studio.library }[key]
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing
 })
 studio.draw()

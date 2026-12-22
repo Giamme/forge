@@ -131,8 +131,9 @@ function alignAll(draft, keys, side) {
 }
 
 // copies puts copies of elements over them, one over the other, each a step further than the one before: moved, turned
-// about a point (the middle of the drawing, unless one is said) and scaled. It answers the copies.
-function copies(draft, keys, { times = 1, move: by = [0, 0], rotate = 0, scale = 1, about }) {
+// about a point (the middle of the drawing, unless one is said) and scaled. mirror makes one on the other side of that
+// point. It answers the copies.
+function copies(draft, keys, { times = 1, move: by = [0, 0], rotate = 0, scale = 1, about, mirror }) {
   const point = about ?? middleOf(viewOf(draft.drawing))
   const out = []
   let made = null
@@ -141,6 +142,11 @@ function copies(draft, keys, { times = 1, move: by = [0, 0], rotate = 0, scale =
     if (scale !== 1) {
       const box = boxOfAll(draft.drawing, draft.nodes(made))
       if (box) resize(draft, made, box, grownTo(box, scale ** i, about), { whole: true })
+    }
+    if (mirror) {
+      const { x, y, width, height } = boxOfAll(draft.drawing, draft.nodes(made))
+      flip(draft, made, mirror)
+      move(draft, made, ...(mirror === 'x' ? [2 * (point[0] - x) - width, 0] : [0, 2 * (point[1] - y) - height]))
     }
     if (rotate) turn(draft, made, rotate * i, point)
     out.push(...made)

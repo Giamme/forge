@@ -7,6 +7,7 @@ import { apart, family } from './family.js'
 
 export const PICTURES = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'ico']
 export const HOME = 'design/svg' // where drawings go in a project that has none yet
+const CHOSEN = { key: 'home', scope: 'project' } // where a folder is kept that somebody chose instead
 const KEPT = 1500 // drawings kept read
 
 export const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\.svg$/i, '')
@@ -65,12 +66,14 @@ export class Library {
     this.truncated = false
     this.read = new Map() // path -> {stamp, text: Promise, drawing, facts}
     this.sets = new Map() // folder -> {stamp, set}
+    this.chosen = null // the folder that somebody chose for new drawings
   }
 
   // load lists the project's drawings, and answers whether anything is another than before.
   async load() {
     const list = (kinds) => this.bridge.files.list({ folder: '.', kinds })
-    const [drawings, pictures] = await Promise.all([list(['svg']), list(PICTURES)])
+    const [drawings, pictures, { found, value }] = await Promise.all([list(['svg']), list(PICTURES), this.bridge.store.get(CHOSEN)])
+    this.chosen = found ? value : null
     const stamps = (entries) => entries.map(stampOf).join('\n')
     const before = stamps(this.entries) + stamps(this.pictures)
     this.entries = drawings.entries.map((entry) => ({ ...entry, name: nameOf(entry.path), folder: folderOf(entry.path) }))
@@ -183,13 +186,18 @@ export class Library {
     return [...problems.filter((one) => !(sized && one.id === 'room')), ...apart(traits, set).map(told)]
   }
 
-  // home is where a new drawing goes: the folder a person chose, else the one where the project keeps most of its
-  // drawings.
-  home(chosen = '') {
-    const said = chosen.trim().replace(/^\.?\/+|\/+$/g, '')
-    if (said) return said
+  // home is where a new drawing goes: the folder that somebody chose for them, else the one where the project keeps most
+  // of its drawings.
+  get home() {
+    if (this.chosen !== null) return this.chosen
     const [first] = this.folders
     return first && first.n >= 3 && first.path ? first.path : HOME
+  }
+
+  // choose has new drawings go to a folder, for everybody who works on the project here; null leaves it to where most are.
+  async choose(folder) {
+    this.chosen = folder
+    await (folder === null ? this.bridge.store.remove(CHOSEN) : this.bridge.store.set({ ...CHOSEN, value: folder }))
   }
 }
 

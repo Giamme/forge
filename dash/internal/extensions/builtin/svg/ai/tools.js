@@ -132,12 +132,12 @@ export function toolsOf(desk, { picture, tracing }) {
         const words = (find ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const entries = (folder === undefined ? library.entries : bench.entries({ folder })).filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)))
         const lines = []
-        if (!library.entries.length) lines.push(`This project has no SVG files yet. draw makes one, in ${bench.home} unless you say a folder.`)
+        if (!library.entries.length) lines.push(`This project has no SVG files yet. draw makes one, in ${homeOf(library.home)} unless you say a folder.`)
         else if (!entries.length) lines.push(`No drawing is called ${quoted(find)}.`)
         else {
           const folders = new Set(entries.map((entry) => entry.folder))
           await library.survey(library.entries.filter((entry) => folders.has(entry.folder)))
-          lines.push(`${count(entries.length, 'drawing')}${folder === undefined && !find ? ' in the project' : ''}. A new one goes to ${bench.home} unless you say a folder.`, ...foldersSay(library, entries))
+          lines.push(`${count(entries.length, 'drawing')}${folder === undefined && !find ? ' in the project' : ''}. A new one goes to ${homeOf(library.home)} unless you say a folder.`, ...foldersSay(library, entries))
         }
         const waiting = takes.list.filter((take) => !take.kept)
         if (waiting.length) lines.push(`${count(waiting.length, 'result waits', 'results wait')} to be kept: the tool results lists them.`)

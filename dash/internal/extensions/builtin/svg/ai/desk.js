@@ -1,7 +1,7 @@
 // desk.js: a project's drawings as an AI works on them. The background page keeps a project's library at hand for a while,
 // takes one call after the other, and says in the studio, if that is open, what was done.
 import { Draft } from '../doc/drawing.js'
-import { fileName, HOME, Library, nameOf } from '../doc/library.js'
+import { fileName, Library, nameOf } from '../doc/library.js'
 import { selectorOf } from '../doc/names.js'
 import { Steps } from '../doc/steps.js'
 import { find } from '../doc/style.js'
@@ -13,10 +13,9 @@ const IDLE = 300_000 // ms after which a project that nobody asks for is put awa
 const MARKED = 12 // changes that the studio points at
 
 export class Desk {
-  // aside is where the work goes that takes a while (doc/aside.js), home the folder that a person chose for new drawings.
-  constructor(aside, home = '') {
+  // aside is where the work goes that takes a while (doc/aside.js).
+  constructor(aside) {
     this.aside = aside
-    this.home = home
     this.benches = new Map() // a project's root -> Bench
   }
 
@@ -41,9 +40,8 @@ export class Desk {
 
 // Bench is a project on the desk.
 class Bench {
-  constructor(project, { aside, home }) {
+  constructor(project, { aside }) {
     this.project = project
-    this.chosen = home
     this.library = new Library(null, aside)
     this.steps = new Steps(null)
     this.takes = new Takes(null)
@@ -63,10 +61,6 @@ class Bench {
     for (const one of [library, steps, takes]) one.bridge = call
     const [{ found, value }] = await Promise.all([call.store.get({ key: 'picked', scope: 'project' }), library.load(), steps.load(), takes.load()])
     this.picked = found ? value : null // what the person has before them, as Studio.sayPicked writes it down
-  }
-
-  get home() {
-    return this.library.home(this.chosen) || HOME
   }
 
   // ---- finding things
@@ -130,7 +124,7 @@ class Bench {
 
   // folder is where something goes: the one that was said, or the project's own for drawings.
   folder(said) {
-    return said === undefined ? this.home : this.inside(said).replace(/^\.$/, '')
+    return said === undefined ? this.library.home : this.inside(said).replace(/^\.$/, '')
   }
 
   picture(said) {

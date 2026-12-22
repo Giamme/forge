@@ -32,7 +32,7 @@ export class Shelves {
           <h3>Folders</h3>
           <nav class="shelf" aria-label="Folders">
             ${folders.map(({ path, n }) => this.line({ kind: 'folder', path }, shelf.kind === 'folder' && shelf.path === path ? 'folder-open' : 'folder', path, n))}
-            ${folders.length ? nothing : html`<p class="fd-caption">New drawings go to ${studio.home}.</p>`}
+            ${folders.length ? nothing : html`<p class="fd-caption">New drawings go to ${studio.home || 'the project’s own folder'}.</p>`}
           </nav>
         </section>
         <section class="fd-section">

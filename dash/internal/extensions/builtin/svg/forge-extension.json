@@ -4,12 +4,62 @@
   "name": "SVG Studio",
   "about": "The project's icons, logos and illustrations in one place: drawn from a picture or from words by a tracer, a small model or your AI, edited on a canvas, checked and tidied as one set, and kept as plain SVG files.",
   "version": "0.1.0",
-  "app": { "icon": "shapes", "open": "studio", "opens": ["svg"] },
+  "app": {
+    "icon": "shapes",
+    "open": "studio",
+    "detail": [
+      "illustrator"
+    ],
+    "opens": [
+      "svg"
+    ]
+  },
   "panels": [
-    { "id": "studio", "title": "SVG Studio", "summary": "The project's SVG drawings on a wall, an editor for each of them, and the ways to make new ones.", "page": "index.html", "icon": "shapes", "role": "main" }
+    {
+      "id": "studio",
+      "title": "SVG Studio",
+      "summary": "The project's SVG drawings on a wall, an editor for each of them, and the ways to make new ones.",
+      "page": "index.html",
+      "icon": "shapes",
+      "role": "main"
+    }
   ],
   "background": "background.html",
-  "commands": [{ "id": "open", "title": "Open SVG Studio", "open": "studio" }],
+  "commands": [
+    {
+      "id": "open",
+      "title": "Open SVG Studio",
+      "open": "studio"
+    }
+  ],
+  "chats": [
+    {
+      "id": "illustrator",
+      "title": "Draw with AI",
+      "icon": "sparkles",
+      "agent": "illustrator",
+      "hello": "Say what to draw, or mark drawings and say what should become of them. It draws icons, logos and illustrations into the project, in the style of those beside them. Each change is one step, and you can take it back.",
+      "starters": [
+        "Draw an empty basket, to go with the other icons",
+        "Make the drawings of this folder one set: size, lines and colour",
+        "Draw four takes on a logo for this project",
+        "Trace the picture I marked, then make it as simple as it can be",
+        "Look at all drawings on a dark ground and mend what vanishes there"
+      ]
+    }
+  ],
+  "agents": {
+    "illustrator": {
+      "title": "Illustrator",
+      "about": "Draws the project's icons, logos and illustrations with you, and keeps them one set",
+      "file": "agents/illustrator.md",
+      "skills": [
+        "skills/draw",
+        "skills/icons",
+        "skills/trace"
+      ]
+    }
+  },
   "tools": {
     "drawings": {
       "title": "List the project's drawings",
@@ -368,6 +418,13 @@
                 "description": "By how much each is larger",
                 "minimum": 0.01,
                 "maximum": 100
+              },
+              "mirror": {
+                "description": "A mirror image instead, on the other side of about: x left and right, y top and bottom. The other ear, wing or half",
+                "enum": [
+                  "x",
+                  "y"
+                ]
               },
               "about": {
                 "type": "array",
@@ -1314,6 +1371,27 @@
       }
     }
   },
-  "permissions": { "runs": "read", "files": { "read": ["png", "jpg", "jpeg", "webp", "gif", "avif"], "write": ["svg", "ico"] } },
-  "capabilities": ["wasm", "workers", "large-files", "clipboard"]
+  "permissions": {
+    "runs": "read",
+    "files": {
+      "read": [
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "avif"
+      ],
+      "write": [
+        "svg",
+        "ico"
+      ]
+    }
+  },
+  "capabilities": [
+    "wasm",
+    "workers",
+    "large-files",
+    "clipboard"
+  ]
 }

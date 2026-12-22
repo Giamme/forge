@@ -10,7 +10,7 @@ import { colorList } from './colors.js'
 import { add, drop, keep, tidyAll } from './files.js'
 import { BY, WAYS } from './gallery.js'
 import { both, inSizes, some } from './looks.js'
-import { exportMenu } from './menu.js'
+import { exportMenu, homeMenu } from './menu.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
 import { bytes, sizeWords } from './words.js'
@@ -200,7 +200,11 @@ export class Details {
     const list = [...wrong.values()].sort((a, b) => (a.lamp === b.lamp ? b.paths.length - a.paths.length : a.lamp === 'fail' ? -1 : 1))
     return html`<div class="fd-pane-head"><h2>${shelf.kind === 'folder' ? shelf.path.split('/').at(-1) || 'The project’s own folder' : 'The project’s drawings'}</h2></div>
       <div class="fd-scroll">
-        <section class="fd-section"><dl class="facts"><dt>Drawings</dt><dd>${entries.length}</dd><dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd></dl></section>
+        <section class="fd-section"><dl class="facts">
+          <dt>Drawings</dt><dd>${entries.length}</dd>
+          <dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>
+          <dt>New ones</dt><dd><button type="button" class="more" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, homeMenu(studio))}>go to ${studio.home || 'the project’s own folder'}</button></dd>
+        </dl></section>
         ${set ? this.family(entries, set) : nothing}
         <section class="fd-section">
           <h3>Checks</h3>

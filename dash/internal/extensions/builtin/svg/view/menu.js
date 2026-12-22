@@ -51,7 +51,26 @@ export function wallMenu(studio, { make, markAll }) {
   ]
 }
 
+// homeMenu is where new drawings go.
+export function homeMenu(studio) {
+  const { library, home, readOnly } = studio
+  const to = (folder) => run(studio, async () => (await library.choose(folder), studio.draw()))
+  const paths = [...new Set([home, ...library.folders.map((one) => one.path)])].slice(0, 24)
+  const another = async () => {
+    const { value } = await studio.bridge.ui.prompt({ title: 'New drawings go to', label: 'The folder, from the project’s own', value: home, confirm: 'Take it' })
+    if (value !== null) await to(value.trim().replace(/^\.?\/+|\/+$/g, ''))()
+  }
+  return [
+    ...paths.map((path) => ({ title: path || 'The project’s own folder', checked: path === home, disabled: readOnly, run: to(path) })),
+    null,
+    { title: 'Another folder', icon: 'folder-plus', disabled: readOnly, run: run(studio, another) },
+    { title: 'Where most of them are', checked: library.chosen === null, disabled: readOnly, run: to(null) },
+  ]
+}
+
 export const folderMenu = (studio, folder) => [
+  { title: 'New drawings go here', icon: 'folder-plus', checked: studio.home === folder, disabled: studio.readOnly, run: run(studio, async () => (await studio.library.choose(studio.library.chosen === folder ? null : folder), studio.draw())) },
+  null,
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: folder || '.' })) },
   { title: 'Mark its drawings', icon: 'square-check', run: () => studio.show(studio.library.entries.filter((entry) => entry.folder === folder).map((entry) => entry.path)) },
 ]

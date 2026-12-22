@@ -20,11 +20,11 @@ const SET = {
 }
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle id="disc" cx="32" cy="32" r="30" fill="#c33"/><rect id="bar" x="12" y="28" width="40" height="8" fill="#fff"/></svg>'
 
-function studio(files = { ...SET, 'art/logo.svg': LOGO }, { by = 'Claude Code', home = '' } = {}) {
+function studio(files = { ...SET, 'art/logo.svg': LOGO }) {
   const lab = fakeBridge(files)
-  const tools = toolsOf(new Desk(new Aside(null), home), { picture: vi.fn(async () => 'a picture'), tracing: null })
+  const tools = toolsOf(new Desk(new Aside(null)), { picture: vi.fn(async () => 'a picture'), tracing: null })
   // Without a picture: this page draws none.
-  const call = (name, input = {}, as = by) => tools[name]({ look: false, ...input }, { ...lab.bridge, by: as })
+  const call = (name, input = {}, as = 'Claude Code') => tools[name]({ look: false, ...input }, { ...lab.bridge, by: as })
   const has = (value) => lab.bridge.store.set({ key: 'picked', scope: 'project', value })
   return { ...lab, call, has, done: () => lab.told.filter((one) => one.topic === 'done').map((one) => one.data) }
 }
@@ -169,6 +169,14 @@ describe('an AI changes a drawing', () => {
     expect(text('sun.svg')).toContain('<circle id="core" cx="12" cy="12" r="6" stroke-width="1"/>')
     expect(await call('arrange', { drawing: 'sun', elements: ['#core'], align: ['center', 'middle'] })).toBe('Nothing changed: it lies there already.')
     await expect(call('arrange', { drawing: 'sun', elements: ['#core', '#ray'], spread: 'x' })).rejects.toThrow('spread is for three elements or more.')
+  })
+
+  it('the other half of what is the same on both sides', async () => {
+    const { call, text } = studio({ 'owl.svg': icon('<path id="ear" d="M4 8l1-5 5 2"/>') })
+    await call('arrange', { drawing: 'owl', elements: ['#ear'], copy: { mirror: 'x' } })
+    expect(text('owl.svg')).toContain(' d="M20 8 19 3 14 5"/>')
+    await call('arrange', { drawing: 'owl', elements: ['#ear'], copy: { mirror: 'y', about: [0, 10] } })
+    expect(text('owl.svg')).toContain(' d="M4 12l1 5 5-2"/>')
   })
 
   it('what shapes make together', async () => {

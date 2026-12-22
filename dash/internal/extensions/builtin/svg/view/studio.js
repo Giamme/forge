@@ -22,11 +22,10 @@ export const GROUNDS = [
 ]
 
 export class Studio {
-  constructor(bridge, { readOnly = false, settings = {}, draw = () => {} } = {}) {
+  constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
     this.bridge = bridge
     this.aside = new Aside(bridge.worker && (() => bridge.worker('./doc/worker.js', { name: 'drawings' })))
     this.locked = readOnly // whether the app lets nothing be changed
-    this.settings = settings
     this.project = undefined // {id, name, root}, or null when none is picked; undefined until the app said
     this.paint = draw
     this.parts = new Set()
@@ -153,7 +152,7 @@ export class Studio {
   }
 
   get home() {
-    return this.library?.home(this.settings.folder) ?? HOME
+    return this.library?.home ?? HOME
   }
 
   mark(ids, lead = [...ids].at(-1) ?? null) {
