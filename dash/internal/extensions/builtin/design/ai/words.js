@@ -89,8 +89,8 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
     if (!node.svg) more.push(...layoutOf(view, node.key))
     if (isText(page.text, node) && tidy(texts(page.text, node))) more.push(`type ${px(style.fontSize)}/${style.fontWeight}`)
   }
-  const to = node.tag === 'a' && value(node, 'href')
-  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}`)
+  const to = value(node, { a: 'href', form: 'action' }[node.tag])
+  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}`)
   return `${words.join(' ')} · ${more.join(', ')}`
 }
 

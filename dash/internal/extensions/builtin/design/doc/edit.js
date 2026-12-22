@@ -244,7 +244,7 @@ export function addFrame(draft, { title, width, height, x, y, file, html, note, 
   const path = file ?? frameFile(draft, title)
   if (!file || html !== undefined) draft.write(path, html ?? blank(title, ['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)))
   const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
-  draft.addFrame({ id, title, file: path, x: Math.round(spot.x), y: Math.round(spot.y), width: Math.round(width), height: Math.round(height), note }, index)
+  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note }, index)
   return id
 }
 
@@ -338,8 +338,18 @@ export function linkOf(node) {
   return null
 }
 
-// linksOf lists where a page leads: {key, address}.
-export const linksOf = (page) => [...walk(page.body)].filter((n) => n.type === 'element' && n.tag === 'a' && value(n, 'href')).map((n) => ({ key: n.key, address: value(n, 'href') }))
+// sender is the button that sends a form.
+const sender = (form) => find(form, (n) => n.tag === 'button' && !/^(button|reset)$/i.test(value(n, 'type') ?? '')) ?? find(form, (n) => n.tag === 'input' && value(n, 'type') === 'submit')
+
+// linksOf lists where a page leads: {key, address}: its links, and its forms, each by the button that sends it.
+export function linksOf(page) {
+  const list = []
+  for (const node of walk(page.body)) {
+    const address = node.type === 'element' && value(node, { a: 'href', form: 'action', button: 'formaction' }[node.tag])
+    if (address) list.push({ key: (node.tag === 'form' ? (sender(node) ?? node) : node).key, address })
+  }
+  return list
+}
 
 // containerOf is the element that takes what is put at one: itself, or the nearest around it that does.
 export function containerOf(page, key) {

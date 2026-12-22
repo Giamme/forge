@@ -103,6 +103,13 @@ describe('elements', () => {
     expect(now()).toContain('</a>\n    <div class="card" id="card">')
   })
 
+  it('lead there from a form, by the button that sends it', async () => {
+    await change((d) => edit.setHtml(d, FILE, keys('card')[0], '<form action="thanks.html"><input><button type="button">Clear</button><button id="pay">Pay</button><button formaction="later.html">Later</button></form>'))
+    const page = board.page(FILE)
+    const list = edit.linksOf(page).filter(({ address }) => address.endsWith('.html'))
+    expect(list.map(({ key, address }) => [edit.nameOf(page, page.node(key)), address])).toEqual([['Pay', 'thanks.html'], ['Later', 'later.html']])
+  })
+
   it('go into the nearest one that takes them', () => {
     const page = board.page(FILE)
     expect(edit.containerOf(page, node('em').key)).toBe(node('card'))
@@ -125,6 +132,12 @@ describe('frames', () => {
     const phone = await change((d) => edit.copyFrame(d, 'home', { same: true, width: 390, height: 844, title: 'Home, phone' }))
     expect(board.frame(phone)).toMatchObject({ file: FILE, x: 2800, width: 390 })
     expect(board.frames.map((f) => f.id)).toEqual(['home', phone, copy])
+  })
+  it('stay within what board.json takes, in whole pixels', async () => {
+    const id = await change((d) => edit.addFrame(d, { title: 'Dot', width: 0.4, height: 12.6, x: 10.5, y: -3e9 }))
+    expect(board.frame(id)).toMatchObject({ x: 11, y: -200000, width: 16, height: 16 })
+    await change((d) => d.set(id, { width: 390.4, height: 99999, y: 12.2, note: 'Long' }))
+    expect(board.frame(id)).toMatchObject({ x: 11, y: 12, width: 390, height: 20000, note: 'Long' })
   })
   it('that grow have the rows under them make room, and no more than that', async () => {
     const add = (title, x, y) => change((d) => edit.addFrame(d, { title, width: 1280, height: 800, x, y }))

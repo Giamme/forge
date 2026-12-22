@@ -92,13 +92,17 @@ export function within(from, address) {
   }
 }
 
-// leadsTo is the frame that an address on a frame leads to: of those that show that page, the one as wide as
-// this one, or the first. Null for an address that leads off the board, or to the page it is on.
+// frameOf is the frame that shows a page: of several, the one of that width, or the first.
+export function frameOf(board, file, width) {
+  const there = board.frames.filter((frame) => frame.file === file)
+  return there.find((frame) => frame.width === width) ?? there[0] ?? null
+}
+
+// leadsTo is the frame that an address on a frame leads to. Null for an address that leads off the board, or to
+// the page it is on.
 export function leadsTo(board, { file, width }, address) {
   const path = within(file, address)
-  if (path === null || path === file) return null
-  const there = board.frames.filter((frame) => frame.file === path)
-  return there.find((frame) => frame.width === width) ?? there[0] ?? null
+  return path === null || path === file ? null : frameOf(board, path, width)
 }
 
 // addressIn makes an address in a file one that loads from the canvas.
@@ -217,8 +221,9 @@ export class FrameView {
     const answers = css.queries(sheet).map((query) => (css.media(query, env) ? 1 : 0))
     const imports = sheet.items.some((item) => item.name === 'import')
     const key = `${sheet.from}|${answers.join('')}|${env.scheme}`
-    // One text means the same to every frame that gives the same answers.
-    const kept = !imports && !/url\(/i.test(sheet.text) && scopedTexts.get(sheet.text)
+    // One text means the same to every frame that gives the same answers, but for the addresses in it.
+    const keeps = !imports && !/url\(/i.test(sheet.text)
+    const kept = keeps ? scopedTexts.get(sheet.text) : null
     if (kept?.has(key)) return kept.get(key)
     const imported = (from) => (address) => {
       const path = within(from, address)
@@ -227,7 +232,7 @@ export class FrameView {
       return text ? { text, url: addressIn(board, path), sheet: imported(path) } : null
     }
     const out = css.scoped(sheet.text, env, { url, sheet: imported(sheet.from) })
-    if (!imports) {
+    if (keeps) {
       if (scopedTexts.size > 300) scopedTexts.clear()
       if (!scopedTexts.has(sheet.text)) scopedTexts.set(sheet.text, new Map())
       scopedTexts.get(sheet.text).set(key, out)

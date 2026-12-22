@@ -2,6 +2,8 @@
    are the theme's chart colours, which show on a light page and on a dark one. */
 :root {
   --pick: var(--fd-chart-1);
+  /* The same as words, and under words: it can be read on the desk, and the desk's colour on it. */
+  --pick-ink: color-mix(in srgb, var(--pick) 60%, var(--fd-ink-strong));
   --measure: var(--fd-chart-5);
   --theirs: var(--fd-chart-2);
   --made: var(--fd-chart-4);
@@ -94,7 +96,7 @@
   text-overflow: ellipsis;
 }
 .label:is([data-over], [data-on]) > button {
-  color: var(--pick);
+  color: var(--pick-ink);
 }
 .label[data-on] > button {
   font-weight: 600;
@@ -152,14 +154,15 @@
   padding: 3px 5px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--pick);
-  color: var(--fd-glass);
+  background: var(--pick-ink);
+  color: var(--fd-desk);
   font: 600 11px / 1 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 [data-kind="mark"] > .name {
   background: var(--theirs);
+  color: var(--fd-glass);
 }
 .size {
   width: 0;
@@ -169,8 +172,8 @@
   width: max-content;
   padding: 3px 5px;
   border-radius: 3px;
-  background: var(--pick);
-  color: var(--fd-glass);
+  background: var(--pick-ink);
+  color: var(--fd-desk);
   font: 600 11px / 1 var(--fd-font-mono);
   transform: translateX(-50%);
 }
@@ -296,14 +299,14 @@
   place-items: center;
   border: 1.5px solid var(--fd-route-ink);
   border-radius: 12px 12px 12px 2px;
-  background: var(--fd-lamp-amber);
+  background: var(--fd-lit-amber);
   color: var(--fd-glass);
   font: 700 11px / 1 var(--fd-font-mono);
   cursor: pointer;
   pointer-events: auto;
 }
 .pin[data-done] {
-  background: var(--fd-lamp-green);
+  background: var(--fd-lit-green);
 }
 .pin[aria-pressed="true"] {
   outline: 2px solid var(--pick);
@@ -337,8 +340,8 @@
 .tag {
   padding: 4px 7px;
   border-radius: 4px;
-  background: var(--pick);
-  color: var(--fd-glass);
+  background: var(--pick-ink);
+  color: var(--fd-desk);
   font: 600 11px / 1.2 var(--fd-font-sans);
   white-space: nowrap;
 }
@@ -446,10 +449,6 @@ kbd {
 .fd-pane-head > fd-icon {
   margin-right: 2px;
   color: var(--fd-muted);
-}
-.fd-pane-head > h2 {
-  font-size: inherit;
-  font-weight: inherit;
 }
 input.title {
   width: 100%;
@@ -1521,6 +1520,7 @@ dialog h2 {
   background: var(--fd-desk);
 }
 #play > .window {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
@@ -1541,6 +1541,18 @@ dialog h2 {
 }
 #play .fd-middle > fd-select {
   width: 190px;
+}
+#play .strip {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  max-width: calc(100% - 48px);
+  margin: 0;
+  padding-block: 9px;
+  transform: translateX(-50%);
+}
+#play .strip[hidden] {
+  display: none;
 }
 
 /* A frame drawn for the check alone, in the other scheme. */

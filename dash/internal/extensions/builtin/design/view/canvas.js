@@ -386,7 +386,7 @@ export class Canvas {
         this.el.focus({ preventScroll: true })
       }
       return html`<div class="label" style="transform: translate(${x}px, ${y - 26}px)">
-        <input aria-label="The frame's name" .value=${title} style="width: ${Math.max(120, title.length * 8)}px" @blur=${end(true)} @keydown=${(event) => {
+        <input aria-label="The frame's name" maxlength="80" .value=${title} style="width: ${Math.max(120, title.length * 8)}px" @blur=${end(true)} @keydown=${(event) => {
           event.stopPropagation()
           if (event.key === 'Enter') end(true)(event)
           if (event.key === 'Escape') end(false)(event)
@@ -397,7 +397,6 @@ export class Canvas {
       <button
         type="button"
         aria-pressed=${on}
-        aria-label=${`Frame ${title}`}
         @pointerdown=${(event) => this.pressLabel(event, frame)}
         @click=${(event) => event.detail === 0 && studio.pick([item], { show: true })}
         @pointerenter=${() => this.over(item)}

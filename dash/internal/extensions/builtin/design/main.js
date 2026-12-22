@@ -53,7 +53,7 @@ Object.assign(canvas, {
     layers.edit({ frame: one.frame.id, key: one.key })
   },
   oncopy: (text) => forge.ui.copy({ text }).then(() => forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => studio.fail(error)),
-  onplay: (frame) => play.open(frame),
+  onplay: (frame) => (play.at ? play.close() : play.open(frame)),
   onexport: (one) => studio.attempt(() => save(one)),
   onrun: (frames) => pane.run(frames),
   onhelp: openHelp,
@@ -83,6 +83,7 @@ function draw(part) {
     render(strip(), $('strip'))
     if (studio.note && notes.popover.opened) notes.thread()
   }
+  play.draw()
   tell()
 }
 
@@ -164,7 +165,8 @@ function actions() {
   return [
     ...KEYS.map((id) => {
       const { title, icon, when } = command(id)
-      return { id, title, icon, disabled: !when(studio), ...(id === 'links' && { on: studio.links }), ...(id === 'dark' && { on: studio.scheme === 'dark' }), ...(id === 'play' && { label: 'Play' }) }
+      const on = { links: studio.links, dark: studio.scheme === 'dark', play: !!play.at }[id]
+      return { id, title, icon, disabled: !when(studio) || (id === 'links' && !!play.at), ...(on !== undefined && { on }), ...(id === 'play' && { label: 'Play' }) }
     }),
     { id: 'run', title: 'Start a run from the board', icon: 'rocket', label: 'Start a run', disabled: studio.readOnly || !board.frames.length, primary: true },
   ]
@@ -309,6 +311,7 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 // ---- which board
 
 async function openBoard(name, { frame: id = null, file = null, element = null } = {}) {
+  play.close()
   return studio.attempt(async () => {
     const { tab, scheme } = studio
     if (studio.board?.name !== name) {
@@ -359,7 +362,7 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 let listing = 0
 forge.on('files.changed', ({ paths = [] }) => {
-  studio.attempt(() => studio.follow())
+  studio.attempt(() => studio.follow().then(() => play.draw()))
   // The list of boards is read again when one comes, goes or is renamed.
   clearTimeout(listing)
   if (!studio.board || paths.some((path) => /^[^/]+(\/board\.json)?$/.test(path))) listing = setTimeout(() => studio.attempt(() => studio.list()), 300)

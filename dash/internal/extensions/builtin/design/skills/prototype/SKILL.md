@@ -7,9 +7,10 @@ description: Flows, states, other sizes and the dark on a Design board, and hand
 
 ## Link the frames
 
-A press that goes somewhere has `leads_to` with the frame it opens (`change`). The user presses **Play** and
-goes through it. Set `start` on the first frame of the flow (`set_frame`). `read` without a frame lists where
-each leads: a screen that nothing leads to, or that leads nowhere, is a gap in the flow.
+A press that goes somewhere has `leads_to` with the frame it opens (`change`). A form leads where its `action`
+says, once it is sent: `<form action="thanks.html">`. The user presses **Play** and goes through it. Set `start`
+on the first frame of the flow (`set_frame`). `read` without a frame lists where each leads: a screen that
+nothing leads to, or that leads nowhere, is a gap in the flow.
 
 Put each flow in a row of its own, its screens from left to right in the order one meets them (`arrange`).
 

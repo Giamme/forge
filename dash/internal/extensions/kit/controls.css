@@ -104,11 +104,13 @@ body.fd-app {
   font-size: var(--fd-text-row-size);
   font-weight: 600;
 }
-.fd-pane-head > :is(span, h2):first-child {
+.fd-pane-head > h2,
+.fd-pane-head > span:first-child {
   flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
+  font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
