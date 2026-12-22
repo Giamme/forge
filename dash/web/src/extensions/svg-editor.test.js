@@ -142,6 +142,24 @@ describe('a path of parts', () => {
     const line = new Drawing(page(`<path id="p" fill="none" stroke="red" d="${ring}"/>`))
     expect(partsApart(line, line.byId('p'))).toHaveLength(2)
   })
+
+  it('keeps every hole with what it is cut from, however the path says it', () => {
+    const parts = (d, more = '') => {
+      const drawing = new Drawing(page(`<path id="p"${more} d="${d}"/>`))
+      return partsApart(drawing, drawing.byId('p')).map((part) => write(part))
+    }
+    const even = ' fill-rule="evenodd"'
+    // A ring of arcs goes far beyond the points that its commands name.
+    const arcs = 'M10 0a5 10 0 010 20 5 10 0 010-20zm0 5a3 5 0 000 10 3 5 0 000-10z'
+    expect(parts(arcs)).toEqual([arcs])
+    // Under evenodd a hole may go the same way round, and what stands in the hole is a part of its own.
+    const [square, hole, island] = ['M0 0h20v20H0z', 'M4 4h12v12H4z', 'M8 8h4v4H8z']
+    expect(parts(square + hole + island, even)).toEqual(['M0 0h20v20H0zm4 4h12v12H4z', island])
+    // Where only the way round counts, the same three show as one.
+    expect(parts(square + hole + island)).toHaveLength(1)
+    // Two that stand side by side share a box, but no more.
+    expect(parts('M0 0h20L0 20zM20 6v14H6z')).toHaveLength(2)
+  })
 })
 
 describe('where a hand is', () => {

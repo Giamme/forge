@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { smooth, thin } from '../../../internal/extensions/builtin/svg/geo/fit.js'
 import { apply, invert, mul, parts, read as readMatrix, rotate, scale, translate, write as writeMatrix } from '../../../internal/extensions/builtin/svg/geo/matrix.js'
 import { digitsFor, length, number } from '../../../internal/extensions/builtin/svg/geo/number.js'
-import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, shift, transform, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, shift, transform, within, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { commandsOf, ring } from '../../../internal/extensions/builtin/svg/geo/shapes.js'
 import { strokeBox } from '../../../internal/extensions/builtin/svg/geo/stroke.js'
 import { together } from '../../../internal/extensions/builtin/svg/geo/together.js'
@@ -127,6 +127,11 @@ describe('a path', () => {
     const on = near(read('M0 0C0 10 10 10 10 0'), [5, 9])
     expect(on.t).toBeCloseTo(0.5, 2)
     expect(on.point[1]).toBeCloseTo(7.5, 2)
+  })
+
+  it('knows what lies inside it', () => {
+    const [star] = flat(read('M10 0L16 20L0 7H20L4 20z'))
+    expect([[10, 3], [2, 7.5], [10, 19], [21, 7], [10, 7.1]].map((point) => within(star, point))).toEqual([true, true, false, false, false])
   })
 
   it('is cubic curves where a tool needs those', () => {

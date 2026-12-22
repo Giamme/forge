@@ -3,7 +3,7 @@
 // itself where that says it, a transform where nothing else does.
 import * as matrix from '../geo/matrix.js'
 import { digitsFor, length, number } from '../geo/number.js'
-import { areas, curves, partsOf, shift, transform, write } from '../geo/path.js'
+import { areas, box as extent, curves, flat, partsOf, shift, transform, within, write } from '../geo/path.js'
 import { pointsOf } from '../geo/shapes.js'
 import { together } from '../geo/together.js'
 import { decimalsOf } from './decimals.js'
@@ -503,28 +503,35 @@ export function combine(draft, keys, way) {
   return kept
 }
 
-// partsApart are the parts of a path that stand apart, each as commands; a hole stays with what it is cut from.
+// partsApart are the parts of a path that stand apart, each as commands. What lies on another part stays with it: a hole
+// that it cuts, or something that shows no more than the part does.
 export function partsApart(drawing, node) {
+  const styles = stylesOf(drawing)
   const parts = partsOf(pathOf(drawing, node))
-  const size = parts.map((part) => areas([...part])[0] ?? 0)
-  const filled = stylesOf(drawing).get(node, 'fill') !== 'none'
-  const out = []
-  for (const [i, part] of parts.entries()) {
-    // A part that goes the other way round than the one around it cuts a hole in it.
-    const around = filled ? out.find((one) => Math.sign(one.size) === -Math.sign(size[i]) && Math.abs(one.size) > Math.abs(size[i]) && holds(one.part, part)) : null
-    if (around) around.part.push(...part)
-    else out.push({ size: size[i], part: [...part] })
+  if (parts.length < 2 || styles.get(node, 'fill') === 'none') return parts
+  const rings = parts.map((part, i) => {
+    const around = extent(part) ?? { x: 0, y: 0, width: 0, height: 0 }
+    const tolerance = Math.hypot(around.width, around.height) / 200 || 1
+    return { i, box: around, points: flat(part, tolerance)[0], size: areas(part, tolerance)[0] ?? 0 }
+  })
+  const large = rings.toSorted((a, b) => Math.abs(b.size) - Math.abs(a.size))
+  const even = styles.get(node, 'fill-rule') === 'evenodd'
+  for (const [n, ring] of large.entries()) {
+    const under = large.slice(0, n).filter((one) => holds(one, ring))
+    // How often they go around it says whether the ground there is filled.
+    const turns = under.reduce((sum, one) => sum + (even ? 1 : Math.sign(one.size)), 0)
+    ring.on = (even ? turns % 2 : turns) ? under.findLast((one) => !one.on) : null
   }
-  return out.map((one) => one.part)
+  return rings.filter((ring) => !ring.on).map((ring) => rings.filter((one) => one === ring || one.on === ring).flatMap((one) => parts[one.i]))
 }
-const extent = (commands) => {
-  const [xs, ys] = [[], []]
-  for (const c of commands) for (let i = c[0] === 'A' ? 6 : 1; i < c.length; i += 2) (xs.push(c[i]), ys.push(c[i + 1]))
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-}
-const holds = (outer, inner) => {
-  const [a, b] = [extent(outer), extent(inner)]
-  return a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]
+// holds says that one part of a path lies inside another: most of it, as their edges may touch.
+function holds(outer, inner) {
+  const [a, b] = [outer.box, inner.box]
+  const slack = 1e-3 * Math.max(a.width, a.height)
+  if (a.x > b.x + slack || a.y > b.y + slack || a.x + a.width < b.x + b.width - slack || a.y + a.height < b.y + b.height - slack) return false
+  const step = Math.max(1, Math.floor(inner.points.length / 12))
+  const some = inner.points.filter((_, i) => i % step === 0)
+  return some.filter((point) => within(outer.points, point)).length * 2 > some.length
 }
 
 // breakUp makes one path for each of them, and answers their keys.

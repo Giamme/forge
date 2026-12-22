@@ -463,6 +463,16 @@ export function near(commands, [x, y]) {
 // area is what the parts of a path enclose, each with its sign: positive for one that goes clockwise on the screen.
 export const areas = (commands, tolerance = 0.05) => flat(commands, tolerance).map((part) => part.reduce((sum, [x, y], i) => sum + (x * part[(i + 1) % part.length][1] - part[(i + 1) % part.length][0] * y), 0) / 2)
 
+// within says that a point lies inside a closed line of points.
+export function within(points, [x, y]) {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [[ax, ay], [bx, by]] = [points[i], points[j]]
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside
+  }
+  return inside
+}
+
 // ---- points with handles
 
 // runs is a path as a hand edits it: [{closed, points: [{x, y, in, out}]}], in and out the handles, [x, y] or null
