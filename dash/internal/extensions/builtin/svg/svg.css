@@ -810,8 +810,6 @@ kbd {
   tab-size: 2;
   white-space: pre;
   resize: none;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 #code textarea::selection {
   background: color-mix(in srgb, var(--pick) 34%, transparent);
@@ -1185,8 +1183,6 @@ svg-compare .says {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 .picking > div {
   box-sizing: border-box;
@@ -1518,8 +1514,6 @@ dd.path {
 /* ---- what can draw */
 #engines {
   overflow: auto;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 .engines {
   display: grid;
@@ -1627,8 +1621,6 @@ dd.path {
   min-height: 0;
   padding: 20px 22px 32px;
   overflow: auto;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 /* Each is as wide as it has screens to show, so that all screens of a row are alike. */
 .place-of {
@@ -1906,6 +1898,4 @@ pre.text {
   background: var(--fd-field);
   color: var(--fd-ink);
   font: 11px / 1.5 var(--fd-font-mono);
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }

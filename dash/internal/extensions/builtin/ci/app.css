@@ -24,8 +24,6 @@
   min-height: 0;
   overflow: auto;
   outline: 0;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 #pane > .alone {
   padding: 18px 20px 48px;
@@ -671,7 +669,6 @@ button.place-key:hover {
   padding: 0;
   overflow: auto;
   list-style: none;
-  scrollbar-width: thin;
 }
 .finds > li {
   display: flex;

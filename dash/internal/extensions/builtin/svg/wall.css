@@ -59,9 +59,7 @@ svg-look > img,
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-color: var(--fd-rule-2) transparent;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
 }
 .wall > .rows {
   position: relative;
