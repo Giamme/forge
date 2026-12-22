@@ -3,12 +3,14 @@
 import { createDockview, type DockviewApi } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { PrefsStore } from '@/lib/prefs'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
+import { History } from './history'
 import { build, LAYOUT_BY_ID } from './layouts'
 import { MOVED_KEY, planV1, V1_KEY, workspaceIdOf, type Moved } from './migrate-v1'
 import { registry } from './registry'
-import { isArrangement, type SavedLayout } from './saved-layouts'
-import { working } from './store'
+import { isArrangement, LayoutsStore, type SavedLayout } from './saved-layouts'
+import { WorkbenchStore, working } from './store'
 
 let mounted: Mounted | undefined
 afterEach(() => {
@@ -124,6 +126,25 @@ describe('the move from today’s shell (Z24)', () => {
     expect(m.store.hasPanel('inspector')).toBe(false)
     m.store.resetPage()
     expect(m.store.hasPanel('inspector')).toBe(true)
+  })
+
+  it('waits for the user’s layouts when they cannot be read: the shape a layout was left in goes to its workspace', async () => {
+    const id = 'u-night12345'
+    const left = todays('run', reshaped)
+    const prefs = new PrefsStore(async () => {})
+    const layouts = new LayoutsStore({ put: async () => ({}), remove: async () => ({}) })
+    const history = new History()
+    new WorkbenchStore(prefs, layouts, history)
+    prefs.replace({ 'layouts.changed': [id], [`layout.${id}`]: left })
+    layouts.giveUp()
+    await settled()
+    expect(prefs.keys().sort()).toEqual([`layout.${id}`, 'layouts.changed'])
+    // Another window has them read.
+    layouts.replace({ layouts: [savedLayout(id, 'Night watch', todays('run'))], read_only: false })
+    await settled()
+    expect(prefs.get(working(`workspace:${id}`))).toEqual(left)
+    expect((prefs.get(MOVED_KEY) as Moved).layouts).toHaveLength(1)
+    history.dispose()
   })
 
   it('names a moved layout apart from a workspace that has its name', async () => {

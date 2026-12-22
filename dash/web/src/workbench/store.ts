@@ -1415,7 +1415,7 @@ export class WorkbenchStore {
   // moveV1 makes the move once the settings and the user's layouts are in; once a session. Should it
   // fail half way, today's settings are still there and the next launch makes it again.
   private moveV1() {
-    if (this.moving || !this.prefs.loaded || !this.saved.loaded || this.saved.readOnly) return
+    if (this.moving || !this.prefs.loaded || !this.saved.loaded || this.saved.failed || this.saved.readOnly) return
     const plan = planV1((key) => this.prefs.get(key), this.prefs.keys(), this.saved.list())
     if (!plan) return
     this.moving = true

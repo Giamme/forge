@@ -68,6 +68,7 @@ const SEND: Send = {
 // "layouts" topic whenever a window changes them.
 export class LayoutsStore {
   loaded = false
+  failed = false // they could not be read
   readOnly = false // layouts.json is a later app's: it is read, never written
   private layouts: SavedLayout[] = []
   private listeners = new Set<() => void>()
@@ -92,13 +93,15 @@ export class LayoutsStore {
     this.layouts = answer.layouts.filter((l): l is SavedLayout => problemsOf(SavedLayoutShape, l).length === 0)
     this.readOnly = answer.read_only
     this.loaded = true
+    this.failed = false
     this.notify()
   }
 
-  // giveUp: the layouts could not be read; the page goes on with the built-in ones.
+  // giveUp: the layouts could not be read; the page goes on without them.
   giveUp() {
     if (this.loaded) return
     this.loaded = true
+    this.failed = true
     this.notify()
   }
 
