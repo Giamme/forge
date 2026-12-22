@@ -1,6 +1,6 @@
 // EarlierGoals are the goals of the runs so far, to start the next one from: those of the repository that is
 // picked, else of all. Pressing one writes its whole text in the composer; what was being written there comes
-// back with Undo.
+// back with Undo. They stand the newest first, so where the list is narrow the time gives way to the goal.
 import { Lamp } from '@/components/forge/lamp'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { api } from '@/lib/api'
@@ -11,6 +11,7 @@ import { usePrefsStore } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { takeGoal } from './take-goal'
 
 const MOST = 8
@@ -39,7 +40,7 @@ export function EarlierGoals() {
           <EmptyDescription>{runs.loading ? 'Reading the runs.' : 'The goals of your runs show here, to write one again or to go on from it.'}</EmptyDescription>
         </Empty>
       ) : (
-        <ul className="-mx-2 m-0 flex list-none flex-col p-0">
+        <ul className="@container -mx-2 m-0 flex list-none flex-col p-0">
           {rows.map((run) => {
             const look = RUN_STATES[runState(run)]
             return (
@@ -53,7 +54,9 @@ export function EarlierGoals() {
                   <Lamp state={look.lamp} label={look.word} />
                   <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{runTitle(run)}</span>{' '}
                   {!here && <span className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>}{' '}
-                  <span className="w-[76px] flex-none text-right mono-meta whitespace-nowrap text-muted-foreground">{run.updated ? ago(now - run.updated * 1000) : ''}</span>
+                  <span className={cn('w-[76px] flex-none text-right mono-meta whitespace-nowrap text-muted-foreground', !here && '@max-[380px]:hidden')}>
+                    {run.updated ? ago(now - run.updated * 1000) : ''}
+                  </span>
                 </button>
               </li>
             )
