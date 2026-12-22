@@ -290,7 +290,7 @@ export class Changes {
     const { studio } = this
     const { compare, forge, meets } = studio
     const pull = meets.github && !studio.readOnly && pullOf(compare)
-    const newPull = () => toNewPull(forge, pull, { title: compare.title, body: this.text() })
+    const newPull = () => toNewPull(forge, pull, { title: compare.title, commits: this.steps?.rows.map((row) => row.title), body: this.text({ within: true }) })
     studio.forge.menu(at, [
       { title: 'Compare the other way round', icon: 'arrow-right-left', disabled: compare.now, run: () => studio.attempt(() => studio.compareWith({ ...specOnly(compare), from: compare.two, to: compare.one, direct: true, run: undefined, branch: undefined, called: compare.called?.toReversed() })) },
       { title: 'Compare with another version …', icon: 'git-compare', run: () => studio.ask('two', at) },
@@ -302,9 +302,9 @@ export class Changes {
       ...(compare.run ? [null, { title: 'Go to the run', icon: 'rocket', run: () => studio.attempt(() => studio.forge.selection.pick({ run: compare.run, task: null })) }] : []),
     ])
   }
-  text() {
+  text(how) {
     const { compare, atlas, book } = this.studio
-    return markdownOf({ compare, atlas, book })
+    return markdownOf({ compare, atlas, book, ...how })
   }
   copy() {
     return this.studio.copy(this.text())

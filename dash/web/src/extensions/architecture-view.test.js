@@ -282,6 +282,12 @@ describe('the app’s GitHub', () => {
       { extension: 'github', panel: 'github', context: { run: 'k1', branch: 'feat/x', base: 'main', goal: 'Log in' } },
       { extension: 'github', panel: 'github', context: { newPull: { title: 'Log in', body: 'New part **auth**', branch: 'feat/x', base: 'main' } } },
     ])
+    // The branch's one commit names it, or its own name in words.
+    app.ui.open.mockClear()
+    const gifts = { branch: 'feat/gift-cards', base: 'main' }
+    await toNewPull(app, gifts, { title: 'feat/gift-cards', commits: ['Gift cards at the till'], body: '' })
+    await toNewPull(app, gifts, { title: 'feat/gift-cards', commits: ['One', 'Two'], body: '' })
+    expect(app.ui.open.mock.calls.map(([asked]) => asked.context.newPull.title)).toEqual(['Gift cards at the till', 'Gift cards'])
   })
 })
 

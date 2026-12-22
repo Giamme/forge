@@ -19,6 +19,10 @@ export function pullOf({ branch, base, pull, step, now } = {}) {
 }
 
 // toPull shows the pull request of a branch, and toNewPull begins one that says what it does to the architecture: the
-// person reads it there and sends it.
+// person reads it there and sends it. A branch with one commit is called as that is, else its own name says it in
+// words: feat/gift-cards is Gift cards.
 export const toPull = (forge, { branch, base, pull }, { run, title }) => forge.ui.open({ ...GITHUB, context: pull ? { pr: pull } : { ...(run && { run }), branch, base, goal: title } })
-export const toNewPull = (forge, { branch, base }, { title, body }) => forge.ui.open({ ...GITHUB, context: { newPull: { title: title.split('\n')[0].slice(0, 200), body, branch, base } } })
+export function toNewPull(forge, { branch, base }, { title, commits = [], body }) {
+  const own = title && title !== branch ? title.split('\n')[0] : commits.length === 1 ? commits[0] : branch.replace(/^.*\//, '').replace(/[-_]+/g, ' ').replace(/^./, (first) => first.toUpperCase())
+  return forge.ui.open({ ...GITHUB, context: { newPull: { title: own.slice(0, 200), body, branch, base } } })
+}
