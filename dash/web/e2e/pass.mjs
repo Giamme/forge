@@ -635,10 +635,14 @@ try {
     }
   }
 
-  // --- A floating panel: sized by its corner, where the user left it once its page is back. ---
+  // --- A floating panel: sized by its corner, where the user left it once its page is back. The page's
+  // arrangement is held on its way to the app, as on a slow disk: what the app tells of the settings
+  // meanwhile is older than the corner. ---
   step('a floating panel: its corner dragged, then another page and back')
   await go(`#/runs/${picked.key}/tasks`)
   await pause(600)
+  const late = (route) => new Promise((sent) => setTimeout(sent, 800)).then(() => route.continue())
+  await page.route('**/app/prefs/page.*', late)
   const box = () => page.evaluate(() => {
     const r = document.querySelector('.dv-resize-container')?.getBoundingClientRect()
     return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
@@ -666,6 +670,7 @@ try {
     await page.getByRole('button', { name: 'Reset', exact: true }).click()
     await page.waitForFunction(() => !document.querySelector('.dv-resize-container'), null, { timeout: 5000 }).catch(() => fail('Reset left the floating panel'))
   }
+  await page.unrouteAll({ behavior: 'wait' })
 
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')

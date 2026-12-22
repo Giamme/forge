@@ -11,6 +11,7 @@ export class PrefsStore {
   loaded = false // the app's settings have arrived (or could not be read: then the defaults stand)
   failed = false // they could not be read
   private values: Values = {}
+  private saving = new Map<string, number>() // how many changes to a setting are on their way to the app
   private listeners = new Set<() => void>()
   private readonly save: (key: string, value: unknown) => Promise<unknown>
 
@@ -38,16 +39,33 @@ export class PrefsStore {
     const next = { ...this.values, [key]: value }
     if (value === undefined) delete next[key]
     this.values = next
+    this.saving.set(key, (this.saving.get(key) ?? 0) + 1)
     this.notify()
     return this.save(key, value).then(
-      () => undefined,
-      (error: unknown) => console.warn(`The setting ${key} was not saved:`, error),
+      () => this.answered(key),
+      (error: unknown) => {
+        this.answered(key)
+        console.warn(`The setting ${key} was not saved:`, error)
+      },
     )
   }
 
-  // replace takes the settings the app holds (on load, and from the "prefs" topic).
+  private answered(key: string) {
+    const left = (this.saving.get(key) ?? 1) - 1
+    if (left) this.saving.set(key, left)
+    else this.saving.delete(key)
+  }
+
+  // replace takes the settings the app holds (on load, and from the "prefs" topic). The app tells all of them
+  // after each change, and what it tells while this window's own change is still on its way is older than that
+  // change: such a setting stays as this window has it.
   replace(values: Values) {
-    this.values = { ...values }
+    const next = { ...values }
+    for (const key of this.saving.keys()) {
+      if (key in this.values) next[key] = this.values[key]
+      else delete next[key]
+    }
+    this.values = next
     this.loaded = true
     this.notify()
   }
