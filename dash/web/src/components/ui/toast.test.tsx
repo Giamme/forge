@@ -1,8 +1,30 @@
 // The app's notices: what one offers is done once, and the notice goes with it.
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { toast, Toaster } from './toast'
+
+afterEach(() => vi.restoreAllMocks())
+
+it('stands above a composer in its corner, and in the corner when there is none', async () => {
+  const boxes: Record<string, [left: number, top: number, width: number, height: number]> = {
+    'toast-viewport': [1260, 860, 324, 100],
+    composer: [1320, 880, 270, 88],
+  }
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(...(boxes[this.dataset.slot ?? ''] ?? [0, 0, 0, 0]))
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(360)
+  vi.stubGlobal('innerHeight', 1000)
+  const { rerender } = render(<Toaster>{<div data-slot="composer" />}</Toaster>)
+  act(() => void toast.add({ title: 'A run finished' }))
+  const notices = (await screen.findByText('A run finished')).closest<HTMLElement>('[data-slot=toast-viewport]')!
+  expect(parseFloat(notices.style.bottom)).toBeCloseTo((1000 - 880 + 8) / 0.9)
+  rerender(<Toaster />)
+  act(() => void toast.add({ title: 'Another finished' }))
+  expect(notices.style.bottom).toBe('')
+  vi.unstubAllGlobals()
+})
 
 it('goes once what it offers is pressed', async () => {
   const undo = vi.fn()

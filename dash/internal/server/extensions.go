@@ -259,6 +259,12 @@ func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"})
 		return
 	}
+	// A project whose folder went is news for the page, as any other refusal: a mark on the runs of a
+	// project that was moved, say.
+	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
+		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}})
+		return
+	}
 	project, ok := extensionProject(w, call.Project)
 	if !ok {
 		return
@@ -368,23 +374,24 @@ func (s *Server) probeExtension(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"pages": pages, "seconds": ProbeSeconds})
 }
 
-// newExtension starts an extension in the app (New extension): {name}. It writes the starter and the
-// forge-extension skill into a new folder among the drafts, loads it, and answers the extension, which
-// still needs its card.
+// newExtension starts an extension in the app (New extension): {name, template}, template one of
+// extensions.Templates, a panel when left out. It writes the starter and the forge-extension skill into a
+// new folder among the drafts, loads it, and answers the extension, which still needs its card.
 func (s *Server) newExtension(w http.ResponseWriter, r *http.Request) {
 	if s.readOnly() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": "the app is read-only: it starts no extension"})
 		return
 	}
 	var sent struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Template string `json:"template"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
 	if err != nil || json.Unmarshal(body, &sent) != nil || strings.TrimSpace(sent.Name) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name}"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name, template}"})
 		return
 	}
-	e, err := s.opts.Extensions.NewDraft(sent.Name)
+	e, err := s.opts.Extensions.NewDraft(sent.Name, sent.Template)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not started", "detail": err.Error()})
 		return

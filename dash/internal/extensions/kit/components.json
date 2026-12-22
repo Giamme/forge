@@ -129,7 +129,7 @@
     },
     {
       "tag": "fd-icon",
-      "about": "An icon of the kit (icons.js, about 340 of them) in the text colour. The manifest names icons from the same set.",
+      "about": "An icon of the kit (icons.js, about 400 of them) in the text colour. The manifest names icons from the same set.",
       "attributes": {
         "name": "the icon, such as layers, pencil, git-branch",
         "size": "its size in pixels (default 16)"
@@ -338,7 +338,7 @@
     { "class": "fd-key", "about": "A key with words, for a <button> written by a template; data-variant primary, ghost or danger, data-size small." },
     { "class": "fd-status", "about": "The thin line of facts along the bottom." },
     { "class": "fd-float", "about": "A small panel over a canvas." },
-    { "class": "fd-card", "about": "A thing in a gallery; aria-selected=\"true\" when it is picked. .fd-checker is the ground under a picture that lets something through." }
+    { "class": "fd-card", "about": "A thing in a gallery, often a <button>; aria-pressed=\"true\" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through." }
   ],
   "modules": [
     { "file": "forge-kit.js", "about": "forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device()." },

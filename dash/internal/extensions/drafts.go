@@ -44,10 +44,10 @@ func (m *Manager) loadDrafts() {
 // ErrNoDrafts says the manager has no drafts folder.
 var ErrNoDrafts = errors.New("the app has no folder for new extensions")
 
-// NewDraft starts an extension named name in a new folder under the drafts folder (the starter, as
+// NewDraft starts an extension named name in a new folder under the drafts folder (a starter, as
 // `forge dash ext new` writes it, and the skill in SkillFolder), and loads it. A second draft with the
 // same name gets the next free folder.
-func (m *Manager) NewDraft(name string) (Extension, error) {
+func (m *Manager) NewDraft(name, template string) (Extension, error) {
 	if m.opts.Drafts == "" {
 		return Extension{}, ErrNoDrafts
 	}
@@ -78,7 +78,7 @@ func (m *Manager) NewDraft(name string) (Extension, error) {
 		return Extension{}, err
 	}
 	defer os.RemoveAll(staging)
-	written, _, err := New(staging, name)
+	written, _, err := New(staging, name, template)
 	if err != nil {
 		return Extension{}, err
 	}

@@ -35,7 +35,7 @@
       "events": [
         "project.changed"
       ],
-      "about": "The picked project: id, name, root"
+      "about": "The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked"
     },
     {
       "name": "selection.get",
@@ -425,7 +425,7 @@
     {
       "name": "project.changed",
       "permission": "runs",
-      "about": "The picked project"
+      "about": "The picked project, as project.get answers it"
     },
     {
       "name": "selection.changed",

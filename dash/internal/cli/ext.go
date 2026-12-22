@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +41,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	booleans := map[string]bool{"json": true}
 	switch verb {
 	case "new":
-		takes["in"] = true
+		takes["in"], takes["template"] = true, true
 	case "list", "enable", "disable":
 		takes["project"] = true
 	case "add":
@@ -91,7 +92,10 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if in == "" {
 			in = "."
 		}
-		return c.create(positional[0], in)
+		if t := flags["template"]; t != "" && !slices.Contains(extensions.Templates, t) {
+			return usageError(stderr, "ext new --template takes %s", strings.Join(extensions.Templates, " or "))
+		}
+		return c.create(positional[0], in, flags["template"])
 	case "check":
 		if len(positional) == 0 {
 			return usageError(stderr, "ext check needs a folder")
@@ -253,8 +257,8 @@ func (c *extCmd) dir() int {
 	return launcher.ExitOK
 }
 
-func (c *extCmd) create(name, in string) int {
-	dir, files, err := extensions.New(in, name)
+func (c *extCmd) create(name, in, template string) int {
+	dir, files, err := extensions.New(in, name, template)
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}

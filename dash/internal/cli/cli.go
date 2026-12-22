@@ -42,7 +42,9 @@ commands:
                      offers it
   theme dir          print the themes folder
   ext new NAME       write a starter extension in a new folder NAME's id (--in DIR: inside DIR): a
-                     manifest, a panel that lists the runs, one action that reads
+                     manifest, a panel that lists the runs, one action that reads; --template app: an
+                     app of its own, with a page, a document in the project, an AI beside it and tools
+                     for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
                      pages' code (a method whose permission is not asked for, a permission not used);
                      --live: also load its panels in the running app and report what they met (exit 4
@@ -69,8 +71,8 @@ commands:
                      waits until you confirm its exact line in the app (exit 4 when you decline or it
                      is refused, 1 when its program fails)
   ext dir            print the extensions folder
-  ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
-                     JSON text
+  ext schema         print the manifest's schema, the places a piece may show, the bridge's methods and
+                     the kit's elements and icons as one JSON text
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
                      board.json, one frame, tokens.css, comments.json
   board check PATH…  check design boards as the app shows them: problems (exit 5), such as a frame

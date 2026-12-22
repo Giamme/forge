@@ -8,7 +8,7 @@ export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
 
 export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }
-export interface Project { id: string; name: string; root: string }
+export interface Project { id: string; name: string; root: string; missing?: true }
 export interface Picked { run: string | null; task: string | null }
 export interface Hello {
   version: number
@@ -84,7 +84,7 @@ export interface Forge {
     control(params?: Params, options?: CallOptions): Promise<any>
   }
   project: {
-    /** The picked project: id, name, root. Needs the permission runs. */
+    /** The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   selection: {

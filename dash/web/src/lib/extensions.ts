@@ -366,6 +366,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
 // extension's app puts it in its drawer.
 function chatPanel(e: Extension, c: ManifestChat): Omit<ExtensionPanelDef, 'extension' | 'id'> {
   const agent = e.manifest?.agents?.[c.agent]
+  const tools = c.tools ?? Object.keys(e.manifest?.tools ?? {}) // all of them when it names none
   return {
     panel: c.id,
     title: c.title,
@@ -377,7 +378,7 @@ function chatPanel(e: Extension, c: ManifestChat): Omit<ExtensionPanelDef, 'exte
     extensionName: e.name,
     extensionKey: e.key,
     frame: e.frame,
-    chat: { agent: agent?.title ?? c.title, hello: c.hello ?? agent?.about ?? '', starters: c.starters ?? [], tools: (c.tools ?? []).length > 0 },
+    chat: { agent: agent?.title ?? c.title, hello: c.hello ?? agent?.about ?? '', starters: c.starters ?? [], tools: tools.length > 0 },
   }
 }
 

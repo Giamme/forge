@@ -1131,6 +1131,7 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'pieces-section.png') })
   }
 
+  await appStarter(page, axeIn, shots)
   await starterAgain()
   await eachTheme(async (theme, mode) => {
     const want = await page.evaluate(() => ['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim()))
@@ -1188,13 +1189,16 @@ try {
   await page.keyboard.press('Alt+Shift+KeyK')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
-  const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff']
+  const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff', 'fd-icon', 'fd-number', 'fd-slider', 'fd-select', 'fd-segmented', 'fd-color', 'fd-search', 'fd-switch', 'fd-progress', 'fd-tree', 'fd-handle']
   const missing = await galleryFrame.evaluate((names) => names.filter((n) => !document.querySelector(n) || !customElements.get(n)), parts)
   if (missing.length) fail(`the gallery lacks ${missing.join(', ')}`)
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
     await page.waitForTimeout(400) // the keys' colours ease over 100 ms
+    // With a colour's picker open, which is drawn over the rest.
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
+    await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
     await galleryFrame.evaluate(axe.source)
     const violations = await galleryFrame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
@@ -1206,6 +1210,8 @@ try {
     if (shots) await page.screenshot({ path: join(shots, `gallery-${mode}.png`) })
   }
   await put('theme', 'dark')
+  await page.keyboard.press('Escape')
+  await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
@@ -1787,4 +1793,97 @@ Promise.all(tries).then(done)
   if (shots) await page.screenshot({ path: join(shots, 'board-start-run.png') })
   await goalBox.fill('')
   await app('POST', '/app/extensions/disable', { key: board.key })
+}
+
+// appStarter runs forge dash ext new --template app as it is written: a page of its own whose notes are files
+// of the project, an AI's tool that writes one, each change taken back and done again from the header's keys,
+// and its entry and mark on a run's row.
+async function appStarter(page, axeIn, shots) {
+  const goTo = (address) => page.evaluate((a) => (window.location.hash = a), address)
+  const made = spawnSync(bin, ['ext', 'new', 'Team notes', '--template', 'app', '--in', join(dash, 'extensions'), '--json'], { env, encoding: 'utf8', timeout: 30_000 })
+  if (made.status !== 0) return fail(`ext new --template app: ${made.status} ${made.stdout} ${made.stderr}`)
+  let entry
+  for (let i = 0; i < 50 && !entry; i++) {
+    entry = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'user:team-notes')
+    if (!entry) await page.waitForTimeout(200)
+  }
+  if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
+  await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
+  await goTo('#/extensions/team-notes/notes')
+  const element = page.locator('iframe[title="Notes, Team notes"]')
+  await element.waitFor({ timeout: 15_000 })
+  const frame = await (await element.elementHandle()).contentFrame()
+  const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
+  const file = (name) => join(projectDir, 'notes', `${name}.md`)
+  const holds = async (name, want) => {
+    for (let i = 0; i < 100; i++) {
+      const now = existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null
+      if (now === want || (want instanceof RegExp && now !== null && want.test(now))) return true
+      await page.waitForTimeout(100)
+    }
+    return false
+  }
+
+  // Written by a person: the header's key, the app's prompt, and what is typed is in the file a moment later.
+  await page.getByRole('button', { name: 'New note', exact: true }).click()
+  await page.getByLabel('Its name').fill('Release plan')
+  await page.keyboard.press('Enter')
+  const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
+  await field.waitFor({ timeout: 10_000 })
+  await field.fill('# Release plan\n\nOn Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
+  else step('ext new --template app: a note typed on its page is a file in the project')
+
+  // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
+  const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  let answer = ''
+  caller.stdout.on('data', (chunk) => (answer += chunk))
+  caller.stderr.on('data', (chunk) => (answer += chunk))
+  const code = await new Promise((done) => caller.on('close', done))
+  const listed = await frame.waitForFunction(() => document.querySelector('fd-tree').rows.some((row) => row.id === 'How it ships'), null, { timeout: 10_000, polling: 100 }).then(() => true, () => false)
+  await page.getByRole('button', { name: 'Undo: Write How it ships' }).click({ timeout: 10_000 }).catch(() => {})
+  const undone = await holds('How it ships', null)
+  await page.getByRole('button', { name: 'Redo: Write How it ships' }).click({ timeout: 10_000 }).catch(() => {})
+  const redone = await holds('How it ships', '# How it ships')
+  if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
+  else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
+
+  for (const mode of ['light', 'dark']) {
+    await app('PUT', '/app/prefs/theme', mode)
+    await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
+    await page.waitForTimeout(300)
+    await frame.evaluate(axe.source)
+    const violations = await frame.evaluate(async () =>
+      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+    )
+    const around = await axeIn('main')
+    if (violations.length || around.length) fail(`the app starter, ${mode}: axe ${[...violations, ...around].join('; ')}`)
+    else step(`the app starter and the chat beside it, ${mode}: axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `app-starter-${mode}.png`) })
+  }
+
+  // On a run's row: its entry in the menu opens the page about that run, and the mark says that it has a note.
+  const inProject = ((await app('GET', '/api/runs')).body?.runs ?? []).filter((r) => r.repo === projectDir)
+  const run = inProject[0]
+  await goTo('#/runs/all/table')
+  const row = page.locator(`[data-slot=every-run] [data-row="${run?.key}"]`)
+  await row.waitFor({ timeout: 10_000 })
+  await row.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Write a note about it' }).click()
+  const about = page.locator('iframe[title="Notes, Team notes"]')
+  await about.waitFor({ timeout: 15_000 })
+  const aboutFrame = await (await about.elementHandle()).contentFrame()
+  const opened = await aboutFrame
+    .waitForFunction(() => document.querySelector('textarea')?.getAttribute('aria-label'), null, { timeout: 15_000, polling: 100 })
+    .then((handle) => handle.jsonValue(), () => '')
+  await goTo('#/runs/all/table')
+  const marked = await row.locator('[data-piece="team-notes/noted"]').waitFor({ timeout: 10_000 }).then(() => true, () => false)
+  const marks = await page.locator('[data-slot=every-run] [data-piece="team-notes/noted"]').count()
+  const same = inProject.filter((r) => r.goal === run.goal).length // a note is about a goal
+  if (!opened.endsWith(run?.goal.split('\n')[0].replace(/[:,]/g, '')) || !marked || marks !== same) fail(`the app starter on a run's row: opened ${JSON.stringify(opened)}, marked ${marked}, ${marks} marks`)
+  else step(`from a run's row its menu entry writes the note about that run (${opened}), and the row's mark says it has one`)
+  if (shots) await page.screenshot({ path: join(shots, 'app-starter-row.png') })
+  await app('POST', '/app/extensions/disable', { key: entry.key })
 }

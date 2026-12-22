@@ -7,7 +7,7 @@
 // shows"; ?get=index and ?get=new open From the index and New extension.
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
-import { Icon } from '@/components/icons'
+import { Icon, type IconName } from '@/components/icons'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -28,7 +28,7 @@ import { api, RequestError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cardDiff, cardLines, type CardLine } from '@/lib/extension-card'
 import { useContributionProblems } from '@/lib/extension-contributions'
-import { buildingSession, buildPrompt, problemsLine, startDraft, typeInto } from '@/lib/extension-drafts'
+import { buildingSession, buildPrompt, problemsLine, startDraft, typeInto, type Template } from '@/lib/extension-drafts'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
 import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import {
@@ -1068,6 +1068,7 @@ function Triggers({ extension: e, project, off }: { extension: Extension; projec
 const ELSEWHERE = '' // the "built by" choice for an AI the user runs elsewhere
 
 interface NewForm {
+  template: Template
   name: string
   description: string
   chosen: string | null // who builds it
@@ -1075,7 +1076,27 @@ interface NewForm {
   copied?: boolean
 }
 
-const NEW_FORM: NewForm = { name: '', description: '', chosen: null }
+const NEW_FORM: NewForm = { template: 'panel', name: '', description: '', chosen: null }
+
+// The starters the app writes (extensions.Templates), each with what a person would want of it.
+const TEMPLATES: { id: Template; title: string; icon: IconName; text: string; name: string; example: string }[] = [
+  {
+    id: 'panel',
+    title: 'A panel',
+    icon: 'kit:panel-right',
+    text: 'Shows something beside Forge’s own panels, and runs a command or two.',
+    name: 'CI board',
+    example: "A panel with the repository's GitHub Actions workflows and their last runs; open a run's log; re-run a failed run after I confirm.",
+  },
+  {
+    id: 'app',
+    title: 'An app',
+    icon: 'kit:app-window',
+    text: 'A page of its own on the bar, a document in the project, an AI beside it with tools for it.',
+    name: 'Whiteboard',
+    example: 'A whiteboard for this project: sticky notes and arrows on a page I can zoom, kept as a file. An AI beside it that adds, moves and groups the notes with me.',
+  },
+]
 
 // NewExtension (X16): the user names and describes an extension and picks the AI that builds it. The
 // app writes the starter and the skill into a new folder among its drafts and loads it; a harness
@@ -1088,6 +1109,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
   const installed = (report?.harnesses ?? []).filter((h) => h.state !== 'missing')
   const [form, setForm] = useKept('new-extension', NEW_FORM)
   const { name, description, prompt } = form
+  const template = TEMPLATES.find((t) => t.id === form.template) ?? TEMPLATES[0]
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({})
   const builder = form.chosen ?? installed[0]?.id ?? ELSEWHERE
   const ready = name.trim() !== '' && description.trim() !== ''
@@ -1102,7 +1124,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
     setState({ busy: true })
     let draft: Extension
     try {
-      draft = await startDraft(name.trim())
+      draft = await startDraft(name.trim(), template.id)
     } catch (error) {
       setState({ error: message(error) })
       return
@@ -1110,7 +1132,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
     refreshExtensions()
     const dir = draft.dir ?? ''
     if (builder === ELSEWHERE) {
-      const text = buildPrompt(description, dir, false)
+      const text = buildPrompt(description, dir, false, template.id)
       const copied = await copyText(text).then(
         () => true,
         () => false,
@@ -1121,7 +1143,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
       return
     }
     try {
-      const session = await openHarness(builder, { dir, typed: buildPrompt(description, dir, true) })
+      const session = await openHarness(builder, { dir, typed: buildPrompt(description, dir, true, template.id) })
       commands.openPanelBeside('terminals')
       showTerminal(session.id)
       onStarted(draft.key)
@@ -1137,9 +1159,25 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
       <h2 id={id} className="m-0 text-panel text-ink-strong">
         New extension
       </h2>
+      <fieldset className="m-0 grid max-w-[640px] gap-2 border-0 p-0 sm:grid-cols-2">
+        <legend className="mb-1.5 p-0 label-small text-muted-foreground">What it is</legend>
+        {TEMPLATES.map((t) => (
+          <label
+            key={t.id}
+            className="flex cursor-default items-start gap-2.5 rounded-key border border-rule px-3 py-2.5 hover:bg-module has-checked:border-rule-2 has-checked:bg-key has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-route"
+          >
+            <input type="radio" name={`${id}-template`} value={t.id} checked={t.id === template.id} disabled={!!prompt} onChange={() => setForm({ ...form, template: t.id })} className="sr-only" />
+            <Icon name={t.icon} size={16} className={cn('mt-0.5 flex-none', t.id === template.id ? 'text-ink-strong' : 'text-muted-foreground')} />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-semibold text-ink-strong">{t.title}</span>
+              <span className="text-[12px] text-pretty text-muted-foreground">{t.text}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <Field>
         <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-        <Input id={`${id}-name`} value={name} maxLength={60} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="CI board" className="max-w-80" />
+        <Input id={`${id}-name`} value={name} maxLength={60} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder={template.name} className="max-w-80" />
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-what`}>What it does</FieldLabel>
@@ -1149,7 +1187,7 @@ function NewExtension({ onClose, onStarted }: { onClose: () => void; onStarted: 
           maxLength={2000}
           rows={4}
           onChange={(event) => setForm({ ...form, description: event.target.value })}
-          placeholder="A panel with the repository's GitHub Actions workflows and their last runs; open a run's log; re-run a failed run after I confirm."
+          placeholder={template.example}
         />
         <FieldDescription>Say what it shows, what it may change, and which tools it uses (git, gh, glab).</FieldDescription>
       </Field>

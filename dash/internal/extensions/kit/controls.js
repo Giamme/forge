@@ -182,6 +182,19 @@ class Valued extends HTMLElement {
   quiet(control) {
     for (const name of ['input', 'change']) control.addEventListener(name, (event) => event.stopPropagation())
   }
+  // off sets the parts that cannot be used while the control is disabled, and says it of the whole, whose
+  // words are dimmed with them.
+  off(...parts) {
+    const off = this.hasAttribute('disabled')
+    for (const part of parts) part.disabled = off
+    if (off) {
+      this.setAttribute('role', 'group')
+      this.setAttribute('aria-disabled', 'true')
+    } else if (this.hasAttribute('aria-disabled')) {
+      this.removeAttribute('role')
+      this.removeAttribute('aria-disabled')
+    }
+  }
 }
 
 define(
@@ -314,7 +327,7 @@ define(
       this.grip.hidden = !drawing && !label
       this.unit.textContent = typeof this.value === 'number' ? (this.getAttribute('unit') ?? '') : ''
       this.input.placeholder = this.getAttribute('placeholder') ?? ''
-      this.input.disabled = this.hasAttribute('disabled')
+      this.off(this.input)
       const name = this.getAttribute('tip') ?? label ?? 'Number'
       this.input.setAttribute('aria-label', name)
       if (this.getAttribute('tip')) this.dataset.tip = this.getAttribute('tip')
@@ -466,7 +479,7 @@ define(
       }
       this.select.replaceChildren(...nodes)
       this.select.value = value
-      this.select.disabled = this.hasAttribute('disabled')
+      this.off(this.select)
       this.select.setAttribute('aria-label', this.getAttribute('label') ?? 'Pick one')
     }
   },
@@ -776,7 +789,7 @@ define(
       this.chip.style.setProperty('--of', this.shows ?? 'transparent')
       this.chip.toggleAttribute('data-none', !this.shows)
       this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
-      this.chip.disabled = this.input.disabled = this.hasAttribute('disabled')
+      this.off(this.chip, this.input)
       this.input.setAttribute('aria-label', label)
       this.input.placeholder = this.getAttribute('placeholder') ?? 'None'
       if (force || document.activeElement !== this.input) this.input.value = this.shown()
@@ -790,7 +803,7 @@ define(
       let [h, s, v] = toHsv(start)
       let a = start[3]
       const picker = (this.picker = make('fd-popover', 'fd-picker', { role: 'dialog', 'aria-label': `${this.getAttribute('label') ?? 'Colour'} picker` }))
-      const field = make('div', 'fd-shade', { role: 'slider', tabindex: '0', 'aria-label': 'Saturation and brightness', 'aria-valuetext': '' })
+      const field = make('div', 'fd-shade', { role: 'slider', tabindex: '0', 'aria-label': 'Saturation and brightness', 'aria-valuemin': '0', 'aria-valuemax': '100' })
       const knob = field.appendChild(make('i'))
       const hue = make('input', 'fd-hue', { type: 'range', min: '0', max: '359', 'aria-label': 'Hue' })
       const alpha = make('input', 'fd-alpha', { type: 'range', min: '0', max: '100', 'aria-label': 'Opacity' })
@@ -802,7 +815,8 @@ define(
         knob.style.top = `${(1 - v) * 100}%`
         hue.value = String(Math.round(h))
         alpha.value = String(Math.round(a * 100))
-        field.setAttribute('aria-valuetext', hex(solid))
+        field.setAttribute('aria-valuenow', String(Math.round(v * 100)))
+        field.setAttribute('aria-valuetext', `${hex(solid)}: saturation ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%`)
         this.chip.style.setProperty('--of', hex([...solid, a]))
         return hex([...solid, a])
       }
@@ -905,8 +919,13 @@ define(
       this.setAttribute('aria-label', this.getAttribute('label') ?? 'Resize')
       const name = () => `--${this.getAttribute('for') ?? 'size'}`
       const now = () => parseFloat(getComputedStyle(this.parentElement).getPropertyValue(name())) || Number(this.getAttribute('size')) || 240
+      const least = Number(this.getAttribute('min')) || 120
+      const most = Number(this.getAttribute('max')) || 640
+      this.setAttribute('aria-valuemin', String(least))
+      this.setAttribute('aria-valuemax', String(most))
+      this.setAttribute('aria-valuenow', String(Math.round(now())))
       const set = (size, done) => {
-        const value = Math.round(clamp(size, Number(this.getAttribute('min')) || 120, Number(this.getAttribute('max')) || 640))
+        const value = Math.round(clamp(size, least, most))
         this.parentElement.style.setProperty(name(), `${value}px`)
         this.setAttribute('aria-valuenow', String(value))
         this.tell(done ? 'change' : 'input', value)

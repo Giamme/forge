@@ -80,7 +80,7 @@ type fileParams struct {
 // folder's real path; one that is not there is a refusal with missing set.
 func folderOf(e Extension, project, folder string, write bool) (string, *CallError) {
 	if project == "" {
-		return "", callError(KindUnavailable, "no project is picked: files.* works in the picked project's folders").at("", "")
+		return "", callError(KindUnavailable, "no project is picked, or its folder is not there: files.* works in the picked project's folders").at("", "")
 	}
 	if e.Manifest == nil || !slices.Contains(e.Manifest.Permissions.Folders, folder) || DotPart(folder) {
 		return "", callError(KindPermission, "%q is not a folder the extension lists in permissions.folders", clipText(folder, 200)).

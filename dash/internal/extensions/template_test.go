@@ -31,7 +31,7 @@ func TestIDFor(t *testing.T) {
 
 func TestNewWritesAStarterThatPassesTheCheck(t *testing.T) {
 	dir := t.TempDir()
-	to, files, err := New(dir, `Tom's "<b>PR</b>" board`)
+	to, files, err := New(dir, `Tom's "<b>PR</b>" board`, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,25 +61,76 @@ func TestNewWritesAStarterThatPassesTheCheck(t *testing.T) {
 	}
 
 	// A plain id becomes its name; a folder that is there is left alone.
-	to, _, err = New(dir, "ci-runs")
+	to, _, err = New(dir, "ci-runs", "panel")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := Check(os.DirFS(to), to); m == nil || m.Name != "Ci runs" {
 		t.Fatalf("name from an id: %+v", m)
 	}
-	if _, _, err := New(dir, "ci-runs"); !errors.Is(err, ErrExists) {
+	if _, _, err := New(dir, "ci-runs", "panel"); !errors.Is(err, ErrExists) {
 		t.Fatalf("a second new: %v", err)
 	}
 	for _, bad := range []string{"", "x", "two\nlines", strings.Repeat("n", 61)} {
-		if _, _, err := New(dir, bad); err == nil {
+		if _, _, err := New(dir, bad, ""); err == nil {
 			t.Errorf("New(%q) passed", bad)
 		}
 	}
 }
 
+// The starter of an app passes the check as it is, whatever the name, and shows what an app may be: a page
+// of its own, a background page that answers tools and marks, and a chat whose agent and skill are there.
+func TestNewWritesAnAppThatPassesTheCheck(t *testing.T) {
+	dir := t.TempDir()
+	to, files, err := New(dir, `Tom's "<b>notes</b>"`, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	if !reflect.DeepEqual(files, []string{"README.md", "agents/writer.md", "background.html", "background.js", "forge-extension.json", "index.html", "main.js", "notes.js", "skills/writing/SKILL.md", "style.css"}) {
+		t.Fatalf("files %v", files)
+	}
+	m, problems := Check(os.DirFS(to), to)
+	if len(problems) > 0 || m == nil {
+		t.Fatalf("the starter has problems: %v", problems)
+	}
+	if w := Warnings(os.DirFS(to), m); len(w) > 0 {
+		t.Fatalf("the starter has warnings: %v", w)
+	}
+	if m.App == nil || m.App.Open != m.Panels[0].ID || !slices.Equal(m.App.Detail, []string{m.Chats[0].ID}) {
+		t.Fatalf("the app %+v", m.App)
+	}
+	// Every tool the manifest offers, and the piece with a state, has its handler.
+	background, _ := os.ReadFile(filepath.Join(to, "background.js"))
+	for name, tool := range m.Tools {
+		if tool.Handler != HandlerPage || !strings.Contains(string(background), "\n  "+name+": async (") {
+			t.Errorf("the tool %s: %+v", name, tool)
+		}
+	}
+	if !strings.Contains(string(background), "forge.pieces.handle('noted'") {
+		t.Error("the background page says nothing for the mark")
+	}
+	// The skill is called as its chat's AI sees it.
+	agent, _ := os.ReadFile(filepath.Join(to, m.Agents["writer"].File))
+	if !strings.Contains(string(agent), "`"+m.ID+"-writing`") {
+		t.Errorf("the agent's skill: %s", agent)
+	}
+	for _, name := range files {
+		if text, _ := os.ReadFile(filepath.Join(to, name)); strings.Contains(string(text), "__ID__") || strings.Contains(string(text), "__NAME__") {
+			t.Errorf("%s has a blank left to fill", name)
+		}
+	}
+
+	if _, _, err := New(dir, "other", "game"); err == nil || !strings.Contains(err.Error(), "panel or app") {
+		t.Fatalf("a starter there is none of: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other")); err == nil {
+		t.Fatal("it left a folder")
+	}
+}
+
 // The schema `forge dash ext schema` prints is the code's own: the manifest's schema the check reads,
-// the method table the broker reads, and the kit's elements as elements.js defines them.
+// the method table the broker reads, the slots, and the kit's elements as elements.js defines them.
 func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	var got struct {
 		Version  int             `json:"forge_dash_extension"`
@@ -94,6 +145,7 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 			} `json:"components"`
 		} `json:"kit"`
 		Icons string `json:"icons"`
+		Slots []Slot `json:"slots"`
 	}
 	if err := json.Unmarshal(SchemaText(), &got); err != nil {
 		t.Fatal(err)
@@ -109,6 +161,9 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Bridge, Bridge) {
 		t.Fatal("the bridge is not the broker's method table")
+	}
+	if !reflect.DeepEqual(got.Slots, Slots) {
+		t.Fatal("the slots are not the check's own")
 	}
 	if icons := strings.Fields(got.Icons); len(icons) < 300 || !slices.Contains(icons, "layers") || !slices.IsSorted(icons) {
 		t.Fatalf("icons: %q", got.Icons)
@@ -138,7 +193,7 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 }
 
 func TestInstallCopiesACheckedExtension(t *testing.T) {
-	from, _, err := New(t.TempDir(), "board")
+	from, _, err := New(t.TempDir(), "board", "")
 	if err != nil {
 		t.Fatal(err)
 	}

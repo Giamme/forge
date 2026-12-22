@@ -36,11 +36,12 @@ import { leaveFrame, leaveInline } from './frame-tab'
 import type { Picked } from './selection'
 import type { WorkbenchStore } from './store'
 
-// FrameProject is the picked project, as a frame sees it.
+// FrameProject is the picked project, as a frame sees it: missing while its folder is not there.
 export interface FrameProject {
   id: string
   name: string
   root: string
+  missing?: true
 }
 
 // FramePiece is what a frame in one of the app's own panels is there (Contract 10): a section, or the page

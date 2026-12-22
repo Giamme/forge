@@ -60,17 +60,21 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
   const id = row?.id
   const name = row?.name
   const root = row?.root
-  const project = useMemo(() => (id && name !== undefined && root ? { id, name, root } : null), [id, name, root])
+  const there = !!row?.exists
+  const project = useMemo(() => (id && name !== undefined && root ? seen({ id, name, root, exists: there }) : null), [id, name, root, there])
   const all = useRef(list)
   useEffect(() => {
     all.current = list
   }, [list])
   const projectAt = useCallback((at: string) => {
     const found = all.current?.find((p) => sameFolder(p.root, at))
-    return found ? { id: found.id, name: found.name, root: found.root } : null
+    return found ? seen(found) : null
   }, [])
-  return [project, !!row?.exists, projectAt]
+  return [project, there, projectAt]
 }
+
+const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
+  exists ? { id, name, root } : { id, name, root, missing: true }
 
 export type Connection = { host: BridgeHost; nonce: string; leave: () => void }
 type Latest = { entry?: Extension; project: FrameProject | null; there: boolean; readOnly: boolean }

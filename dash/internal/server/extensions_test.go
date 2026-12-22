@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -227,6 +228,12 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 	if status != 200 || answer["page"] != true {
 		t.Fatalf("ui.toast: %d %v", status, answer)
 	}
+	// A project whose folder went is a refusal the page can read, not a bad request.
+	gone := filepath.Join(project, "gone")
+	status, answer = call(`{"key": "user:hello", "project": ` + quoted(gone) + `, "method": "store.get", "params": {"key": "a", "scope": "project"}}`)
+	if refused, _ := answer["error"].(map[string]any); status != 200 || refused["kind"] != "unavailable" || !strings.Contains(fmt.Sprint(refused["message"]), gone) {
+		t.Fatalf("a project that is gone: %d %v", status, answer)
+	}
 	if status, _ := call(`{"key": "user:hello"}`); status != 400 {
 		t.Fatalf("no method: %d", status)
 	}
@@ -267,6 +274,15 @@ func TestNewExtensionStartsADraft(t *testing.T) {
 	data, _ := io.ReadAll(response.Body)
 	if response.StatusCode != 200 || json.Unmarshal(data, &e) != nil || e.Key != "dev:"+filepath.Join(extensions.DraftsDir(prefsPath), "ci-board") || e.State != extensions.StateConsent {
 		t.Fatalf("new: %d %s", response.StatusCode, data)
+	}
+	if response := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Notes", "template": "app"}`); response.StatusCode != 200 {
+		t.Fatalf("an app: %d", response.StatusCode)
+	}
+	if e, ok := manager.Find("dev:"+filepath.Join(extensions.DraftsDir(prefsPath), "notes"), ""); !ok || e.Manifest == nil || e.Manifest.App == nil {
+		t.Fatalf("the app's draft: %+v", e)
+	}
+	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Game", "template": "game"}`).StatusCode; got != 400 {
+		t.Fatalf("a starter there is none of: %d", got)
 	}
 	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": ""}`).StatusCode; got != 400 {
 		t.Fatalf("no name: %d", got)

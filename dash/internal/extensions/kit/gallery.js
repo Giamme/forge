@@ -4,6 +4,8 @@
 //   import { showGallery } from './~kit/gallery.js'
 //   showGallery(document.querySelector('main'))
 import './forge-kit.js'
+import { icon } from './controls.js'
+import { ICONS } from './icons.js'
 
 const STATES = ['green', 'amber', 'red', 'off', 'hollow-red', 'hollow-amber', 'hollow-green', 'route']
 
@@ -22,12 +24,92 @@ function section(title, ...parts) {
   return el('section', { className: 'fd-gallery-section', 'aria-label': title }, el('h2', { text: title }), el('div', { className: 'fd-gallery-row' }, ...parts))
 }
 
+// The controls of an extension that is an app (controls.js), each with what it is given from script.
+function controls() {
+  const weight = el('fd-select', { label: 'Weight', value: '600' })
+  weight.options = [
+    { value: '400', title: 'Regular' },
+    { value: '600', title: 'Semibold' },
+    { value: '700', title: 'Bold' },
+  ]
+  const align = el('fd-segmented', { label: 'Align', value: 'left' })
+  align.options = ['left', 'center', 'right'].map((side) => ({ value: side, title: `Align ${side}`, icon: `text-align-${side === 'left' ? 'start' : side === 'right' ? 'end' : side}` }))
+  const mode = el('fd-segmented', { label: 'Mode', value: 'design' })
+  mode.options = [
+    { value: 'design', title: 'Design' },
+    { value: 'play', title: 'Play' },
+  ]
+  const fill = el('fd-color', { label: 'Fill', value: '#ff5f53' })
+  fill.swatches = [
+    { value: 'var(--accent)', title: 'accent', shows: '#ff5f53' },
+    { value: 'var(--ink)', title: 'ink', shows: '#1d1f21' },
+  ]
+  return [
+    el('fd-number', { label: 'W', value: '390', unit: 'px', min: '0', digits: '0' }),
+    el('fd-number', { label: 'Opacity', value: '80', unit: '%', min: '0', max: '100', disabled: true }),
+    el('fd-slider', { label: 'Zoom', min: '10', max: '400', value: '100' }),
+    weight,
+    align,
+    mode,
+    fill,
+    el('fd-search', { placeholder: 'Find a layer' }),
+    el('fd-switch', { label: 'Snap to the grid', checked: true }),
+    el('fd-progress', { value: '0.4', label: 'Fetching the model' }),
+  ]
+}
+
+const tool = (name, title, props = {}) => {
+  const key = el('button', { type: 'button', className: 'fd-tool', 'aria-label': title, 'data-tip': title, ...props })
+  key.append(icon(name, 16))
+  return key
+}
+
+// A small app: a tree beside a page, a bar of tools over it, its properties at the right.
+function appLayout() {
+  const tree = el('fd-tree', { label: 'Layers' })
+  tree.rows = [
+    { id: 'page', depth: 0, title: 'Home', icon: 'layout-template', open: true },
+    { id: 'head', depth: 1, title: 'Header', icon: 'group' },
+    { id: 'title', depth: 1, title: 'Title', icon: 'type', note: '32 px' },
+    { id: 'photo', depth: 1, title: 'Photo', icon: 'image', dim: true, actions: [{ id: 'show', icon: 'eye-off', title: 'Show it' }] },
+  ]
+  tree.selected = ['title']
+  const card = (title, picked) => el('button', { type: 'button', className: 'fd-card', 'aria-pressed': String(picked) }, el('span', { className: 'fd-checker', 'aria-hidden': 'true' }), el('span', { className: 'fd-caption', text: title }))
+  return el(
+    'div',
+    { className: 'fd-gallery-app' },
+    el(
+      'div',
+      { className: 'fd-bar', role: 'toolbar', 'aria-label': 'Tools' },
+      el('div', { className: 'fd-tools' }, tool('mouse-pointer', 'Select', { 'aria-pressed': 'true', 'data-keys': 'V' }), tool('frame', 'Frame', { 'aria-pressed': 'false', 'data-keys': 'F' })),
+      el('hr'),
+      tool('undo', 'Undo', { disabled: true }),
+      el('span', { className: 'fd-spacer' }),
+      el('button', { type: 'button', className: 'fd-key', 'data-variant': 'primary', 'data-size': 'small', text: 'Export' }),
+    ),
+    el(
+      'div',
+      { className: 'fd-columns' },
+      el('div', { className: 'fd-pane' }, el('div', { className: 'fd-pane-head' }, el('span', { text: 'Layers' }), el('span', { className: 'fd-caption', text: '4' })), tree),
+      el('fd-handle', { for: 'left', size: '200', min: '140', max: '320', label: 'Resize the layers' }),
+      el('div', { className: 'fd-gallery-ground' }, card('Home', true), card('Basket', false)),
+    ),
+    el('div', { className: 'fd-status' }, el('span', { text: '2 frames' }), el('span', { text: 'saved' })),
+  )
+}
+
 export function showGallery(root = document.body) {
   const style = el('style', {
     text: `.fd-gallery-section { margin-bottom: var(--fd-space-5); }
 .fd-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fd-space-3); }
 .fd-gallery-row > fd-table, .fd-gallery-row > fd-list, .fd-gallery-row > fd-log, .fd-gallery-row > fd-diff,
-.fd-gallery-row > fd-markdown, .fd-gallery-row > fd-tabs, .fd-gallery-row > fd-empty { flex: 1 1 320px; }`,
+.fd-gallery-row > fd-markdown, .fd-gallery-row > fd-tabs, .fd-gallery-row > fd-empty { flex: 1 1 320px; }
+.fd-gallery-row > fd-number, .fd-gallery-row > fd-color, .fd-gallery-row > fd-select { width: 132px; }
+.fd-gallery-row > fd-slider, .fd-gallery-row > fd-search, .fd-gallery-row > fd-progress { width: 180px; }
+.fd-gallery-app { display: flex; flex: 1 1 100%; flex-direction: column; height: 260px; overflow: hidden; border: 1px solid var(--fd-rule); border-radius: var(--fd-radius-panel); }
+.fd-gallery-app > .fd-columns { flex: 1; min-height: 0; }
+.fd-gallery-ground { display: flex; flex: 1; flex-wrap: wrap; align-content: start; gap: var(--fd-space-3); padding: var(--fd-space-4); }
+.fd-gallery-ground .fd-checker { width: 120px; height: 72px; }`,
   })
 
   const table = el('fd-table', { label: 'Tasks' })
@@ -82,6 +164,9 @@ export function showGallery(root = document.body) {
       el('fd-field', { label: 'Pull request', error: 'A number, such as 12.' }, el('input', { value: 'twelve' })),
       el('fd-field', { label: 'Show' }, el('select', {}, el('option', { text: 'Open' }), el('option', { text: 'Closed' }))),
     ),
+    section('Controls', ...controls()),
+    section('An app: a bar, panes, a tree, cards', appLayout()),
+    section('Icons', ...Object.keys(ICONS).filter((_name, i) => i % 12 === 0).map((name) => el('fd-icon', { name, size: '18' }))),
     section('Toolbar', el('fd-toolbar', { 'aria-label': 'Pull requests' }, el('fd-button', { text: 'Refresh' }), el('span', { className: 'fd-spacer' }), el('fd-badge', { text: '2 open' }))),
     section('Tabs', tabs),
     section('Table', table),

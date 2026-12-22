@@ -148,7 +148,9 @@ function Hello({ def, project, onStart }: { def: ChatDef; project: string; onSta
         )}
         {project ? (
           <p className="m-0 text-[12px] text-pretty text-muted-foreground">
-            {tools ? `It works with ${def.extensionName ?? def.extension}’s own tools, which show here at once, and only reads the project.` : 'It reads the project and changes nothing.'}
+            {tools
+              ? `It reads the project, and changes things only with the tools of ${def.extensionName ?? def.extension}. You see each change at once.`
+              : 'It reads the project and changes nothing.'}
           </p>
         ) : (
           <p className="m-0 text-[12px] text-muted-foreground">

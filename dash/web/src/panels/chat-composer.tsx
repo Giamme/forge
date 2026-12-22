@@ -24,13 +24,13 @@ export function ChatComposer({ place, project, items = [], frame, onItem, ...pro
       {...props}
       focus={focus}
       onPictures={(files) => void addPictures(place, files)}
-      above={<Carried place={place} items={items} frame={frame} onItem={onItem} className="px-2 pt-2" />}
+      above={<Carried place={place} items={items} frame={frame} onItem={onItem} className="px-2 pt-2 pb-0.5" />}
       attach={<AttachFrom project={project} disabled={props.disabled} onPick={(picked) => attachTo(place, picked, items)} />}
     />
   )
 }
 
-const CHIP = 'inline-flex max-w-[190px] items-center gap-1 rounded-full border border-rule-2 bg-module-2 py-0.5 pr-0.5 pl-2 text-[12px] text-ink-2'
+const CHIP = 'inline-flex max-w-[190px] items-center gap-1 rounded-full border border-rule-2 bg-module-2 pl-2 text-[12px] text-ink-2'
 
 // Carried is what goes with the next message; each part can be left out.
 export function Carried({ place, items = [], frame, onItem, className }: Omit<CarryProps, 'project'> & { className?: string }) {
@@ -43,7 +43,7 @@ export function Carried({ place, items = [], frame, onItem, className }: Omit<Ca
     <li key={item.id} title={item.text} className={CHIP}>
       <Icon name={iconOf(item.icon, from) ?? 'target'} size={12} className="flex-none text-muted-foreground" />
       <span className="truncate">{item.title}</span>
-      <button type="button" aria-label={`Leave out ${item.title}`} onClick={() => off(item)} className="grid size-4 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink">
+      <button type="button" aria-label={`Leave out ${item.title}`} onClick={() => off(item)} className="grid size-6 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink">
         <Icon name="close" size={9} />
       </button>
     </li>
@@ -60,9 +60,11 @@ export function Carried({ place, items = [], frame, onItem, className }: Omit<Ca
             type="button"
             aria-label={`Leave out ${picture.name}`}
             onClick={() => drop(picture)}
-            className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full border border-rule-2 bg-module-2 text-ink-2 hover:text-ink"
+            className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full text-ink-2 hover:text-ink"
           >
-            <Icon name="close" size={8} />
+            <span className="grid size-4 place-items-center rounded-full border border-rule-2 bg-module-2">
+              <Icon name="close" size={8} />
+            </span>
           </button>
         </li>
       ))}

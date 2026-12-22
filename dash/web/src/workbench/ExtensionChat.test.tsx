@@ -94,8 +94,8 @@ const api = { id: 'ext.design.designer' } as unknown as IDockviewPanelProps['api
 
 const SHOP = { id: 'aaaaaaaa', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }
 
-async function open({ chats = [], one = chat(), projects = [SHOP] }: { chats?: ChatSummary[]; one?: Chat; projects?: (typeof SHOP)[] } = {}) {
-  syncPanels([DESIGN])
+async function open({ chats = [], one = chat(), projects = [SHOP], design = DESIGN }: { chats?: ChatSummary[]; one?: Chat; projects?: (typeof SHOP)[]; design?: Extension } = {}) {
+  syncPanels([design])
   const sent: { path: string; body: Record<string, unknown> }[] = []
   let list = chats
   let now = one
@@ -127,7 +127,7 @@ async function open({ chats = [], one = chat(), projects = [SHOP] }: { chats?: C
       },
     },
   )
-  h.event('extensions', { dir: '/x', extensions: [DESIGN] })
+  h.event('extensions', { dir: '/x', extensions: [design] })
   let at = 0
   const say = (next: { chats?: ChatSummary[]; one?: Chat }) => {
     list = next.chats ?? list
@@ -177,6 +177,22 @@ describe("an extension's chat", () => {
     })
     expect(box()).toHaveValue('')
     expect(within(screen.getByRole('log')).getByText('Draw a login page')).toBeInTheDocument()
+  })
+
+  it('says what its agent may change: with the tools it names, all of them when it names none, or nothing', async () => {
+    const manifest = DESIGN.manifest!
+    const chatWith = (tools: string[] | undefined, all = manifest.tools): Extension => ({ ...DESIGN, manifest: { ...manifest, tools: all, chats: [{ ...manifest.chats![0], tools }] } })
+    const ways = [
+      [chatWith(['add']), 'It reads the project, and changes things only with the tools of Design. You see each change at once.'],
+      [chatWith(undefined), 'It reads the project, and changes things only with the tools of Design. You see each change at once.'],
+      [chatWith([]), 'It reads the project and changes nothing.'],
+      [chatWith(undefined, {}), 'It reads the project and changes nothing.'],
+    ] as const
+    for (const [design, words] of ways) {
+      await open({ design })
+      expect(await screen.findByText(words)).toBeInTheDocument()
+      cleanup()
+    }
   })
 
   it('shows the latest talk of the project with what the agent did, and goes on with it', async () => {

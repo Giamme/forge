@@ -310,7 +310,7 @@ describe('the Extensions panel', () => {
     fireEvent.change(within(form).getByLabelText('What it does'), { target: { value: 'Shows the workflows\nand their runs.' } })
     fireEvent.click(start)
     await waitFor(() => expect(posted(h, '/app/harnesses/claude/sessions')).toHaveLength(1))
-    expect(posted(h, '/app/extensions/new')).toEqual([{ name: 'CI board' }])
+    expect(posted(h, '/app/extensions/new')).toEqual([{ name: 'CI board', template: 'panel' }])
     const [session] = posted(h, '/app/harnesses/claude/sessions') as { dir: string; typed: string }[]
     expect(session.dir).toBe('/drafts/ci-board')
     expect(session.typed).toContain('Shows the workflows and their runs.')
@@ -318,6 +318,24 @@ describe('the Extensions panel', () => {
     expect(session.typed).not.toMatch(/\n/)
     await waitFor(() => expect(beside).toHaveBeenCalledWith('terminals'))
     expect(screen.queryByRole('form', { name: 'New extension' })).toBeNull()
+  })
+
+  it('starts an app from its own starter, and says so to the AI that builds it', async () => {
+    const draft = extension({ key: 'dev:/drafts/whiteboard', id: 'whiteboard', name: 'Whiteboard', source: 'dev', draft: true, dir: '/drafts/whiteboard' })
+    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/new': draft } })
+    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    h.event('harnesses', { harnesses: [] })
+    const form = within(screen.getByRole('form', { name: 'New extension' }))
+    expect(form.getByRole('radio', { name: /^A panel/ })).toBeChecked()
+    fireEvent.click(form.getByRole('radio', { name: /^An app/ }))
+    expect(form.getByLabelText('What it does')).toHaveAttribute('placeholder', expect.stringContaining('whiteboard'))
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Whiteboard' } })
+    fireEvent.change(form.getByLabelText('What it does'), { target: { value: 'Sticky notes.' } })
+    fireEvent.click(form.getByRole('button', { name: 'Make the folder and copy the prompt' }))
+    const prompt = (await form.findByRole('textbox', { name: /prompt/ })) as HTMLTextAreaElement
+    expect(posted(h, '/app/extensions/new')).toEqual([{ name: 'Whiteboard', template: 'app' }])
+    expect(prompt.value).toContain("forge's starter of an app")
   })
 
   it('keeps a new extension half described while another page shows, until it is started or cancelled', async () => {

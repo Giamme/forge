@@ -562,23 +562,35 @@ fd-popover {
 fd-popover:not(:popover-open) {
   display: none;
 }
+/* A chip takes a press on 24 px and draws 18 of them. */
 fd-color > .fd-chip,
 .fd-swatches > button {
-  position: relative;
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  cursor: pointer;
+}
+fd-color > .fd-chip {
+  margin-left: 1px;
+}
+fd-color > .fd-chip::before,
+.fd-swatches > button::before {
   width: 18px;
   height: 18px;
-  margin-left: 4px;
-  padding: 0;
-  overflow: hidden;
   border: 1px solid var(--fd-rule-2);
   border-radius: 3px;
   background:
     linear-gradient(var(--of), var(--of)),
     repeating-conic-gradient(#b9b9b9 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
-  cursor: pointer;
+  content: "";
 }
-fd-color > .fd-chip[data-none] {
+fd-color > .fd-chip[data-none]::before {
   background: linear-gradient(to top right, transparent calc(50% - 1px), var(--fd-lamp-red) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--fd-field);
 }
 .fd-picker {
@@ -615,27 +627,43 @@ fd-color > .fd-chip[data-none] {
 .fd-bars {
   display: grid;
   flex: 1;
-  gap: 7px;
 }
 .fd-bars > input {
   width: 100%;
-  height: 11px;
+  height: 24px;
   margin: 0;
-  border-radius: 6px;
+  background: none;
   appearance: none;
   cursor: pointer;
 }
 .fd-hue {
-  background: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+  --track: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
 }
 .fd-alpha {
-  background:
-    linear-gradient(to right, transparent, var(--solid)),
-    repeating-conic-gradient(#b9b9b9 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
+  --track: linear-gradient(to right, transparent, var(--solid)), repeating-conic-gradient(#b9b9b9 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
+}
+.fd-bars > input::-webkit-slider-runnable-track {
+  height: 11px;
+  border-radius: 6px;
+  background: var(--track);
+}
+.fd-bars > input::-moz-range-track {
+  height: 11px;
+  border-radius: 6px;
+  background: var(--track);
+}
+.fd-bars > input::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 .fd-bars > input::-webkit-slider-thumb {
   width: 13px;
   height: 13px;
+  margin-top: -1px;
   border: 2px solid #ffffff;
   border-radius: 50%;
   appearance: none;
@@ -645,21 +673,15 @@ fd-color > .fd-chip[data-none] {
 .fd-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  max-height: 116px;
+  max-height: 120px;
   margin-top: 10px;
   padding-top: 10px;
   overflow: auto;
   border-top: 1px solid var(--fd-rule);
 }
-.fd-swatches > button {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-}
-.fd-swatches > button[aria-current="true"] {
+.fd-swatches > button[aria-current="true"]::before {
   outline: 2px solid var(--fd-route);
-  outline-offset: 1px;
+  outline-offset: 0;
 }
 
 /* ---- the bar between two panes */
@@ -739,7 +761,10 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
   border-color: var(--fd-route);
 }
 .fd-row[data-dim] {
-  opacity: 0.5;
+  color: var(--fd-muted);
+}
+.fd-row[data-dim] > svg {
+  opacity: 0.6;
 }
 .fd-row > .fd-arrow {
   display: inline-flex;
@@ -831,19 +856,24 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--fd-rule);
   border-radius: var(--fd-radius-panel);
   background: var(--fd-module-2);
   color: var(--fd-ink-2);
+  font: inherit;
   text-align: left;
 }
 .fd-card:hover {
   border-color: var(--fd-rule-2);
 }
-.fd-card:is([aria-selected="true"], [data-on]) {
+.fd-card:is([aria-selected="true"], [aria-pressed="true"], [data-on]) {
   border-color: var(--fd-route);
   box-shadow: 0 0 0 1px var(--fd-route);
+}
+.fd-card > .fd-caption {
+  padding: 6px 9px;
 }
 .fd-checker {
   background: repeating-conic-gradient(var(--fd-module-2) 0% 25%, var(--fd-key) 0% 50%) 50% / 16px 16px;
