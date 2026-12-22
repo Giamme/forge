@@ -1,0 +1,69 @@
+// GitHub for the tests of the extensions that show it: the invented repository of e2e/fakegh behind the bridge, which
+// runs an action as the app does, from the manifest, with each of its fields checked.
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { expect, vi } from 'vitest'
+import { shop } from '../../e2e/fakegh/shop.mjs'
+import { World } from '../../e2e/fakegh/world.mjs'
+import { fakeBridge } from './fake-bridge.js'
+
+const here = import.meta.url
+const at = (path) => fileURLToPath(new URL(path, here))
+const all = (folder, coding) => Object.fromEntries(readdirSync(at(`../../e2e/fakegh/${folder}/`)).map((name) => [name.replace(/\.\w+$/, ''), readFileSync(at(`../../e2e/fakegh/${folder}/${name}`), coding)]))
+const [diffs, pictures] = [all('diffs', 'utf8'), all('pictures', 'base64')]
+
+export const NOW = Date.parse('2026-12-22T12:00:00Z')
+export const ownFile = (id, name) => readFileSync(at(`../../../internal/extensions/builtin/${id}/${name}`), 'utf8')
+export const manifestOf = (id) => JSON.parse(ownFile(id, 'forge-extension.json'))
+
+// lineOf is the command of an action with its fields filled in: {line, args, stdin}. What the app would refuse fails.
+export function lineOf(manifest, action, fields = {}) {
+  const one = manifest.actions[action]
+  if (!one) throw new Error(`the manifest has no action ${action}`)
+  expect(Object.keys(fields).sort(), `the fields of ${action}`).toEqual(Object.keys(one.fields ?? {}).sort())
+  for (const [name, { pattern }] of Object.entries(one.fields ?? {})) {
+    expect(fields[name], `${name} of ${action}`).toBeTypeOf('string')
+    expect(fields[name], `${name} of ${action}`).toMatch(new RegExp(pattern))
+  }
+  const args = one.run.map((arg) => {
+    const whole = /^\{(\w+)\}$/.exec(arg)
+    if (whole) expect(fields[whole[1]], `${whole[1]} of ${action} is a whole argument`).not.toMatch(/^-/)
+    return arg.replace(/\{(\w+)\}/g, (all_, name) => fields[name] ?? all_)
+  })
+  return { line: args.join(' '), args, stdin: one.stdin ? fields[one.stdin] : '', changes: !!one.changes }
+}
+
+// shopBridge is the bridge of an extension whose project is on that GitHub. ran holds each command that was run and
+// asked those that change something; refuse makes the person say no to them.
+export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/work/shop' }, runs = [], mode = '' } = {}) {
+  const manifest = manifestOf(id)
+  const world = new World(shop(NOW, diffs, pictures), { now: () => NOW })
+  world.data.mode = mode
+  const { bridge, ...files } = fakeBridge()
+  const fake = { manifest, world, ran: [], asked: [], refuse: false, project, runs, ...files }
+  const act = vi.fn(async (action, fields) => {
+    const { line, args, stdin, changes } = lineOf(manifest, action, fields)
+    if (changes && fake.refuse) throw Object.assign(new Error('the user said no'), { kind: 'cancelled' })
+    if (!fake.project) throw Object.assign(new Error('this action runs in the picked project, and none is picked'), { kind: 'unavailable' })
+    fake.ran.push(line)
+    if (changes) fake.asked.push(stdin ? `${line} <<< ${stdin}` : line)
+    const [program, ...rest] = args
+    return { ...world.run(program, rest, stdin), truncated: false }
+  })
+  // As in the app, there is no project's store while no project is picked.
+  const kept = (name) => async (params) => {
+    if (params.scope === 'project' && !fake.project) throw Object.assign(new Error('no project is picked, so there is no project store'), { kind: 'invalid' })
+    return bridge.store[name](params)
+  }
+  fake.bridge = {
+    ...bridge,
+    act,
+    store: { ...bridge.store, get: kept('get'), set: kept('set') },
+    project: { get: async () => fake.project },
+    runs: { list: async () => ({ runs: fake.runs }), follow: async () => ({}) },
+    bus: { send: vi.fn(async () => {}) },
+    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),
+    pieces: { changed: vi.fn(async () => {}) },
+  }
+  return fake
+}
