@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useCommands } from '@/workbench/context'
 import { projectHref } from '@/workbench/pages'
-import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { RowPieces } from '@/workbench/Pieces'
 import { projectEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
@@ -111,21 +111,22 @@ export default function ProjectsPanel() {
   )
 }
 
+const NAME = 150 // px of the cell for enough of the project's name
+
 function NameCell({ project }: { project: Row }) {
   const cell = useRef<HTMLDivElement>(null)
   const placed = useRowSlot('project.row', aboutProject(project.root), cell)
   return (
-    <div ref={cell} className="relative min-w-0">
+    <div ref={cell} className="@container relative min-w-0">
       <div className="flex min-w-0 items-center gap-2">
         <AddressLink href={projectHref(project.id)} className="min-w-0 truncate text-[14px] font-semibold text-ink-strong">
           {project.name}
         </AddressLink>
-        <PieceMarks placed={placed} plain />
+        <RowPieces placed={placed} beside={NAME} className="ml-auto" />
       </div>
       <div className="truncate mono-meta text-muted-foreground" title={project.root}>
         {shortPath(project.root)}
       </div>
-      <RowKeys placed={placed} className="top-1 right-0" />
     </div>
   )
 }

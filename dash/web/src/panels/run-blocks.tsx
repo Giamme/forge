@@ -104,7 +104,7 @@ const RunBlock = memo(function RunBlock({ run, id, selected, faded, onPick, onOp
         onDoubleClick={() => onOpen(run.key)}
         className={cn(
           'box-border flex w-full min-w-0 cursor-default flex-col gap-1.5 rounded-key border bg-module-2 px-2.5 py-2 transition-opacity',
-          selected ? 'border-route' : 'border-rule-2 hover:border-ink-2',
+          selected ? 'border-route' : 'border-rule-2 hover:bg-key-hover',
           faded && 'opacity-45',
         )}
       >
@@ -118,7 +118,7 @@ const RunBlock = memo(function RunBlock({ run, id, selected, faded, onPick, onOp
         </span>
         <PieceMarks placed={placed} plain className="flex-wrap pl-4" />
       </div>
-      <RowKeys placed={placed} className="-top-3.5 right-1" />
+      <RowKeys placed={placed} className="-top-5 right-1" />
     </div>
   )
 })

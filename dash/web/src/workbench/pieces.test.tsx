@@ -14,7 +14,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { backgroundPage, harbor } from '@/test/pieces'
 import { AttachFrom } from './AttachFrom'
-import { PieceKeys, PieceMarks, RowKeys } from './Pieces'
+import { PieceKeys, PieceMarks, RowKeys, RowPieces } from './Pieces'
 import { PieceSections } from './PieceSections'
 import { registry } from './registry'
 import { usePlaced, useRowSlot } from './use-pieces'
@@ -230,6 +230,32 @@ describe('the rows of a list', () => {
     expect(row('k2')).toHaveAttribute('aria-selected', 'false')
     fireEvent.pointerLeave(row('k2'))
     expect(document.querySelector('[data-slot="row-keys"]')).toBeNull()
+  })
+
+  // The end of a row in a table, which has a title of its own to leave room for.
+  function End() {
+    const cell = useRef<HTMLDivElement>(null)
+    const placed = useRowSlot('runs.row', RUN, cell)
+    return (
+      <div ref={cell} data-row="k1">
+        <RowPieces placed={placed} beside={185} />
+      </div>
+    )
+  }
+
+  it('show their keys before their marks in a table, where a mark says its words only beside a whole title', async () => {
+    await draw(<End />, PIECES, says)
+    const words = await screen.findByText('live')
+    fireEvent.pointerEnter(words.closest('[data-row]')!)
+    const keys = document.querySelector<HTMLElement>('[data-slot="row-keys"]')!
+    expect(keys.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // How wide the row must be for them; a reader has them at any width.
+    expect(words.closest<HTMLElement>('[data-piece]')!.style.getPropertyValue('--room')).toBe('237px')
+  })
+
+  it('add nothing to a row nobody has anything for', async () => {
+    await draw(<End />, [])
+    expect(document.querySelector('[data-slot="row-pieces"]')).toBeNull()
   })
 
   it('keep their keys while a menu of theirs is open', async () => {

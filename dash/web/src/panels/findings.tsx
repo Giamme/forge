@@ -34,7 +34,7 @@ import { ago, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { openFinding } from '@/workbench/open-finding'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
-import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { RowPieces } from '@/workbench/Pieces'
 import { findingEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
@@ -203,13 +203,15 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
   )
 }
 
+const SUMMARY = 260 // px of the cell for how bad a finding is and enough of what it says
+
 function FindingCell({ finding: f, project }: { finding: Finding; project: string }) {
   const cell = useRef<HTMLDivElement>(null)
   const placed = useRowSlot('finding.row', aboutFinding(project, f), cell)
   const p = severityOf(f)
   const times = f.count ?? 1
   return (
-    <div ref={cell} className="relative flex min-w-0 items-start gap-2">
+    <div ref={cell} className="@container relative flex min-w-0 items-start gap-2">
       {p === null ? <span className="w-7 flex-none text-center mono-meta text-muted-foreground">—</span> : <Severity p={p} className="flex-none" />}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -221,11 +223,10 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
               {times}×
             </span>
           )}
-          <PieceMarks placed={placed} plain className="ml-auto flex-none" />
+          <RowPieces placed={placed} beside={SUMMARY} className="ml-auto" />
         </div>
         <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
       </div>
-      <RowKeys placed={placed} className="top-5 right-0" />
     </div>
   )
 }

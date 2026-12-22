@@ -8,3 +8,5 @@ one run to another no longer empties the page for a moment. A column's edge stay
 while you drag it. A project has the same lamp wherever it is listed. A file dropped in the wrong
 place no longer opens over the app. The keyboard reaches every box that scrolls, and a screen reader
 names tabs and keys by what they show. A narrow window keeps the name of what you are looking at.
+What extensions say of a run, a finding or a task leaves its title room in the table, and their keys
+stand whole beside it. A long model name gives way before its effort does.

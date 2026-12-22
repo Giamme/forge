@@ -24,7 +24,7 @@ import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } fr
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
-import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { RowPieces } from '@/workbench/Pieces'
 import { taskEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
@@ -53,7 +53,7 @@ function taskRows(tasks: Task[]): TaskRow[] {
 function modelSpec(spec: string | null | undefined) {
   if (!spec) return <span className="text-muted-foreground">—</span>
   const [alias, effort] = spec.split(':')
-  return <ModelPlate model={alias} effort={effort} />
+  return <ModelPlate model={alias} effort={effort} title={spec.replace(':', ' ')} />
 }
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
@@ -64,6 +64,8 @@ interface Where {
   project: string
 }
 
+const NAME = 150 // px of the cell for the lamp and enough of the task's name
+
 function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean; where: Where }) {
   const { task, node } = row
   const cell = useRef<HTMLSpanElement>(null)
@@ -73,14 +75,13 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
   const id = task?.id ?? node?.task ?? row.id
   const line = task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title
   return (
-    <span ref={cell} className="relative flex min-w-0 flex-col gap-0.5">
+    <span ref={cell} className="@container relative flex min-w-0 flex-col gap-0.5">
       <span className="flex min-w-0 items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
         <span className="truncate font-mono text-[13px] text-ink-strong">{id}</span>
-        <PieceMarks placed={placed} plain className="ml-auto" />
+        <RowPieces placed={placed} beside={NAME} className="ml-auto" />
       </span>
       {line && <span className="line-clamp-2 pl-[17px] text-[12px] leading-[1.35] text-muted-foreground">{line}</span>}
-      <RowKeys placed={placed} className="top-4 right-0" />
     </span>
   )
 }

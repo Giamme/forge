@@ -9,21 +9,22 @@ import { runTitle, tookOf } from '@/lib/runview'
 import { RUN_STATES, runState, runWaitingWord } from '@/lib/status'
 import { ago, span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { RowPieces } from '@/workbench/Pieces'
 import { useRowSlot } from '@/workbench/use-pieces'
+
+const TITLE = 185 // px of the cell for the lamp and enough of the title to tell the run by
 
 export function RunCell({ run }: { run: RunSummary }) {
   const cell = useRef<HTMLSpanElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), cell)
   const look = RUN_STATES[runState(run)]
   return (
-    <span ref={cell} className="relative flex min-w-0 items-center gap-2">
+    <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
       <Lamp state={look.lamp} label={look.word} />
       <span className="min-w-0 flex-1 truncate font-semibold text-ink-strong" title={runTitle(run)}>
         {runTitle(run)}
       </span>
-      <PieceMarks placed={placed} plain />
-      <RowKeys placed={placed} className="-top-1 right-0" />
+      <RowPieces placed={placed} beside={TITLE} />
     </span>
   )
 }

@@ -716,6 +716,12 @@ try {
   const everyRun = page.locator('[data-slot=every-run]')
   const runRows = everyRun.locator('[data-row]')
   const rowKeyOf = (row) => row.locator('[data-slot=row-keys] button[data-piece="starter/init"]')
+  // The keys of a row are whole inside it, and end where its marks begin.
+  const wholeKeys = (row) =>
+    row.evaluate((line) => {
+      const [all, keys, marks] = [line, ...['row-keys', 'piece-marks'].map((slot) => line.querySelector(`[data-slot=${slot}]`))].map((el) => el.getBoundingClientRect())
+      return keys.top >= all.top - 1 && keys.bottom <= all.bottom + 1 && keys.right <= marks.left + 1
+    })
   const marksOf = () => runRows.locator('[data-piece="starter/seen"]').evaluateAll((marks) => marks.map((mark) => mark.querySelector('.font-mono')?.textContent))
   const markIs = (text, timeout = 10_000) =>
     page.waitForFunction((t) => [...document.querySelectorAll('[data-slot=every-run] [data-row]')].every((row) => row.querySelector('[data-piece="starter/seen"] .font-mono')?.textContent === t), text, { timeout, polling: 50 }).then(() => true, () => false)
@@ -724,14 +730,17 @@ try {
   await markIs('seen')
   await eachTheme(async (theme, mode) => {
     const without = []
+    const cut = []
     for (const row of await runRows.all()) {
       await row.hover()
       if (!(await rowKeyOf(row).waitFor({ timeout: 5_000 }).then(() => true, () => false))) without.push(await row.getAttribute('data-row'))
+      else if (!(await wholeKeys(row))) cut.push(await row.getAttribute('data-row'))
     }
     const marks = await marksOf()
     await page.waitForTimeout(150) // the keys' colours ease over 100 ms
     const violations = await axeIn('[data-slot=every-run]')
-    if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
+    if (cut.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: the keys of ${cut} are cut, or lie on a mark`)
+    else if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
     else if (violations.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: axe ${violations.join('; ')}`)
     else step(`the starter's key and mark are on each of the ${marks.length} runs' rows in ${theme}, ${mode}; axe finds nothing serious`)
     if (shots) await page.screenshot({ path: join(shots, `pieces-${theme}-${mode}.png`) })
