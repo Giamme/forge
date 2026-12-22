@@ -17,14 +17,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
+import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
 import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
 import { isTile } from './tiles'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
-  const title = api.title ?? registry.get(api.id)?.title ?? api.id
+  const face = usePanelFace(api.id)
+  const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
   return (
     <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
       <span
@@ -38,6 +41,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
         {title}
       </span>
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
+      <PanelMarks panel={api.id} />
     </span>
   )
 }
@@ -58,9 +62,10 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
   return <PanelActions panel={activePanel} />
 }
 
-// PanelActions are a panel's own keys: close (for those that close), its menu and maximise. A group's
-// header shows them for its active panel; the page header for the panel of the page's tab in front.
-export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: IDockviewPanel; tabsHere?: boolean }) {
+// PanelActions are a panel's own keys: what its extension puts there, close (for those that close), its
+// menu and maximise. A group's header shows them for its active panel; the page header for the panel of the
+// page's tab in front (whose extension's keys an extension's page has in its first row).
+export function PanelActions({ panel: activePanel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
   const store = useWorkbench()
   const name = activePanel.title ?? activePanel.id
   const def = registry.get(activePanel.id)
@@ -72,6 +77,7 @@ export function PanelActions({ panel: activePanel, tabsHere = true }: { panel: I
   return (
     <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
       {tile && <TileKeys panel={activePanel} />}
+      {keys && <HeaderKeys panel={activePanel.id} quiet />}
       {def?.closable && (
         <Tip
           label={locked ? 'This page is locked: unlock it in the page menu to close a panel' : tile ? `Take ${name} off this view: it keeps running` : `Close ${name}`}

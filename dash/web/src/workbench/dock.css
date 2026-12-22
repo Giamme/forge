@@ -91,6 +91,20 @@
   outline-offset: -2px;
 }
 
+/* The page of an extension that is an app of its own (Workbench.tsx): its panel fills the page, and a
+   line parts it from what is docked beside it. Floating panels keep their box. */
+[data-app-page] .dockview-theme-forge {
+  padding: 0;
+  background-color: var(--fd-rule);
+}
+[data-app-page] .dockview-theme-forge .dv-groupview {
+  border: 0;
+  border-radius: 0;
+}
+[data-app-page] .dockview-theme-forge .dv-drop-target-anchor {
+  border-radius: 0;
+}
+
 /* The gutter between panels is the splitter: a short bar shows on hover. */
 .dockview-theme-forge .dv-sash {
   border-radius: 1px;

@@ -124,7 +124,7 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
 // looked for again now and then while mounted.
 function useHello(
   frameNow: () => HTMLIFrameElement | null,
-  connection: RefObject<Connection | null>,
+  connectionRef: RefObject<Connection | null>,
   key: string,
   env: FrameEnv,
   latest: RefObject<Latest>,
@@ -135,12 +135,12 @@ function useHello(
 
   // disconnect closes the page's end: what it said of its panel goes with it.
   const disconnect = useCallback(() => {
-    const was = connection.current
-    connection.current = null
+    const was = connectionRef.current
+    connectionRef.current = null
     was?.leave()
     was?.host.close()
     clearFace(extensionPanelId(env.id, env.panel))
-  }, [connection, env.id, env.panel])
+  }, [connectionRef, env.id, env.panel])
 
   const listen = useCallback(() => {
     const element = frameNow()
@@ -149,7 +149,7 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       const nonce = readyNonce(event.data)
-      if (!target || event.source !== target || !nonce || connection.current?.nonce === nonce) return
+      if (!target || event.source !== target || !nonce || connectionRef.current?.nonce === nonce) return
       disconnect()
       const channel = new MessageChannel()
       const host: BridgeHost = new BridgeHost(channel.port1, {
@@ -166,11 +166,11 @@ function useHello(
         activated: () => activated(element),
       })
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
-      connection.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
+      connectionRef.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connection, disconnect, key, env, latest, activated])
+  }, [frameNow, connectionRef, disconnect, key, env, latest, activated])
 
   useEffect(() => {
     const views = listening.current

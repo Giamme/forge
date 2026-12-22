@@ -7,6 +7,7 @@
 // shows"; ?get=index and ?get=new open From the index and New extension.
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -56,7 +57,9 @@ import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useAddress, useCommands, useWorkbench } from '@/workbench/context'
 import { regionOf } from '@/workbench/pages'
-import { extensionPanelId, registry, usePanels } from '@/workbench/registry'
+import { extensionPanelId, registry, useApps, usePanels } from '@/workbench/registry'
+import { ExtensionCalls } from './extension-calls'
+import { ExtensionModels, UnusedModels } from './extension-models'
 import { Copy, Foot, Say } from './library-parts'
 
 const STATES: Record<ExtensionState, { lamp: LampState; word: string }> = {
@@ -161,6 +164,7 @@ export default function ExtensionsPanel() {
               })}
             </nav>
             {current && <Detail key={current.key} extension={current} readOnly={readOnly} project={list.project ?? ''} building={buildingSession(terminals, current.dir)} />}
+            <UnusedModels readOnly={readOnly} />
           </>
         )}
       </div>
@@ -221,6 +225,8 @@ function message(error: unknown): string {
 
 function Detail({ extension: e, readOnly, project, building, page = false }: { extension: Extension; readOnly: boolean; project: string; building?: TerminalInfo; page?: boolean }) {
   const commands = useCommands()
+  const store = useWorkbench()
+  const app = useApps().find((a) => a.key === e.key)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -296,7 +302,19 @@ function Detail({ extension: e, readOnly, project, building, page = false }: { e
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <Lamp state={STATES[e.state].lamp} decorative />
-            <span className="text-body text-ink">{e.state === 'on' ? 'It is on: its panels are in the palette and the Extensions sidebar.' : 'It is off: nothing of it runs.'}</span>
+            <span className="text-body text-ink">
+              {e.state !== 'on'
+                ? 'It is off: nothing of it runs.'
+                : app
+                  ? 'It is on, as an app of its own.'
+                  : 'It is on: its panels are in the palette and the Extensions sidebar.'}
+            </span>
+            {app && (
+              <Button size="sm" onClick={() => store.goApp(app.extension)}>
+                <Icon name={app.icon} size={14} />
+                Open {app.title}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -307,7 +325,7 @@ function Detail({ extension: e, readOnly, project, building, page = false }: { e
               {e.state === 'on' ? 'Turn off' : 'Turn on'}
             </Button>
           </div>
-          {e.state === 'on' && (e.manifest?.panels ?? []).length > 0 && (
+          {e.state === 'on' && !app && (e.manifest?.panels ?? []).length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {(e.manifest?.panels ?? []).map((p) => (
                 <Button key={p.id} variant="outline" size="sm" onClick={() => commands.openPanelBeside(extensionPanelId(e.id, p.id))}>
@@ -330,7 +348,11 @@ function Detail({ extension: e, readOnly, project, building, page = false }: { e
         </p>
       )}
 
+      {(e.state === 'on' || e.state === 'off') && <ExtensionModels extension={e} off={off} />}
+
       {page && <WhereItShows extension={e} />}
+
+      {page && e.state === 'on' && <ExtensionCalls extension={e} />}
 
       {(e.state === 'on' || e.state === 'off') && Object.keys(e.manifest?.settings ?? {}).length > 0 && (
         // Keyed by the values in effect: saved here or elsewhere, the form shows them.
@@ -394,14 +416,16 @@ const WHERE: Record<ReturnType<typeof regionOf>, { where: string; slot: string }
   sidebar: { where: 'The Extensions sidebar', slot: 'sidebar' },
 }
 
-// piecesOf is every piece an extension adds to the app: its panels, its commands and its workspaces.
+// piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its commands
+// and its workspaces.
 function piecesOf(e: Extension): Piece[] {
   const m = e.manifest
   if (!m) return []
+  const tile: Piece[] = m.app ? [{ name: piece.bar, where: 'The bar', slot: 'bar', what: `Tile: ${m.app.title ?? e.name}` }] : []
   const panels = (m.panels ?? []).map((p): Piece => {
-    const region = regionOf(roleOf(p))
+    const region = m.app?.detail?.includes(p.id) ? 'detail' : m.app?.drawer?.includes(p.id) ? 'drawer' : regionOf(roleOf(p))
     if (region === 'main' && p.scope) return { name: piece.panel(p.id), where: p.scope === 'project' ? 'A project page' : 'A run page', slot: `${p.scope}.tabs`, what: `Tab: ${p.title}` }
-    return { name: piece.panel(p.id), ...WHERE[region], what: `${region === 'main' ? 'Tab' : 'Panel'}: ${p.title}` }
+    return { name: piece.panel(p.id), ...WHERE[region], what: `${region === 'main' ? (p.id === m.app?.open ? 'App' : 'Tab') : 'Panel'}: ${p.title}` }
   })
   const commands = (m.commands ?? []).map((c): Piece => ({ name: piece.command(c.id), where: 'The palette', slot: 'command', what: `Command: ${c.title}${c.keys ? ` (${c.keys})` : ''}` }))
   const workspaces = (m.layouts ?? []).map((path, i): Piece => ({
@@ -410,7 +434,7 @@ function piecesOf(e: Extension): Piece[] {
     slot: 'workspace',
     what: `Workspace: ${registry.layout(`x-${e.id}-${i + 1}`)?.name ?? path}`,
   }))
-  return [...panels, ...commands, ...workspaces]
+  return [...tile, ...panels, ...commands, ...workspaces]
 }
 
 // WhereItShows lists each piece the extension adds, where it shows, and a switch that hides that

@@ -4,7 +4,10 @@
 // click goes to the tab's address, Ctrl click opens it beside, and a tab dragged out onto the page
 // splits the main area there (Undo puts it back). In the app's own window the header is the window's
 // title bar too (lib/desktop.ts): it drags the window and carries the window's buttons.
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
+// The page of an extension that is an app of its own has the app's name and icon first, then what its panel
+// says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
+// the page's menu there, and one tab alone is no row of tabs.
+import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import {
@@ -26,6 +29,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
@@ -37,20 +43,22 @@ import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
 import { useExtensions } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
+import { usePanelFace } from '@/lib/panel-face'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PanelActions } from './chrome'
+import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { NewRunSteps } from './NewRunSteps'
 import { TerminalViewTabs } from './TerminalViews'
 import { WorkspaceRow } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
-import { shortcut } from './keys'
+import { available, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
-import { registry } from './registry'
+import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
@@ -64,7 +72,12 @@ export function PageHeader() {
   const changed = store.isChanged()
   const locked = store.locked()
   const here = format(store.address())
+  const app = r?.app
+  // The panel an extension's page is about: the one in front of its tabs.
+  const front = r?.page.id === 'extensions/panel' ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
+  const face = usePanelFace(front)
   const trail = r ? crumbs(r, name) : []
+  if (face?.title) trail.push({ label: face.title, href: null })
   return (
     <div data-slot="page-header" className="flex-none border-b border-rule bg-desk">
       <div data-window-drag className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
@@ -84,12 +97,13 @@ export function PageHeader() {
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             return (
-              <span key={`${index}-${crumb.label}`} className={cn('flex items-center gap-1.5', last ? 'min-w-0' : 'flex-none')}>
+              <span key={index} className={cn('flex items-center gap-1.5', last ? 'min-w-0' : 'flex-none')}>
                 {index > 0 && (
                   <span aria-hidden="true" className="flex text-muted-foreground">
                     <Icon name="chev-r" size={12} />
                   </span>
                 )}
+                {app && index === 0 && <Icon name={app.icon} size={16} className="text-ink-strong" />}
                 {last || !crumb.href ? (
                   <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-[14px] font-semibold text-ink-strong' : 'text-ink-2')}>
                     {crumb.label}
@@ -110,7 +124,10 @@ export function PageHeader() {
               </span>
             )
           })}
+          {front && <PanelMarks panel={front} />}
         </nav>
+        {app && <AtWork extension={app.key} />}
+        {front && <HeaderKeys panel={front} />}
         {changed && (
           <span data-slot="page-customized" className="flex flex-none items-center gap-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-small border border-warn-rule px-1.5 label-small text-warn-ink">Customized</span>
@@ -134,12 +151,8 @@ export function PageHeader() {
             <Kbd>{shortcut({ kind: 'palette' })}</Kbd>
           </button>
         </Tip>
-        <AddPanel store={store} />
-        <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">
-          {store.hasSidebar() && <RegionToggle store={store} region="sidebar" icon="dock-l" label="sidebar" />}
-          <RegionToggle store={store} region="detail" icon="dock-r" label="detail pane" />
-          <RegionToggle store={store} region="drawer" icon="dock-b" label="drawer" />
-        </div>
+        {!app && <AddPanel store={store} />}
+        <Regions store={store} app={app} />
         <DropdownMenu>
           <Tip label="More for this page">
             <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
@@ -147,6 +160,7 @@ export function PageHeader() {
             </DropdownMenuTrigger>
           </Tip>
           <DropdownMenuContent align="end" className="w-72">
+            {app && <AppItems store={store} app={app} />}
             <DropdownMenuGroup>
               <DropdownMenuLabel>This page</DropdownMenuLabel>
               <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
@@ -207,6 +221,59 @@ export function PageHeader() {
   )
 }
 
+// Regions are the keys that show and hide the page's regions. An app's page has those it uses: the ones its
+// manifest fills, and any the user put a panel in.
+function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) {
+  const detail = !app || app.detail.length > 0 || store.regionUsed('detail')
+  const drawer = !app || app.drawer.length > 0 || store.regionUsed('drawer')
+  if (!store.hasSidebar() && !detail && !drawer) return null
+  return (
+    <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">
+      {store.hasSidebar() && <RegionToggle store={store} region="sidebar" icon="dock-l" label="sidebar" />}
+      {detail && <RegionToggle store={store} region="detail" icon="dock-r" label="detail pane" />}
+      {drawer && <RegionToggle store={store} region="drawer" icon="dock-b" label="drawer" />}
+    </div>
+  )
+}
+
+// AppItems are an app's own entries of its page's menu: a window of its own for its panel, the panels that
+// can stand beside it, and the extension behind it.
+function AppItems({ store, app }: { store: WorkbenchStore; app: ExtensionApp }) {
+  const panel = store.frontPanel()
+  const onBar = store.barApps().some((a) => a.extension === app.extension)
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{app.title}</DropdownMenuLabel>
+        {panel && available({ kind: 'popout' }) && (
+          <DropdownMenuItem disabled={store.locked()} onClick={() => void store.popout(panel)}>
+            <Icon name="popout" size={14} />
+            Open in its own window
+            <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={store.locked()}>
+            <Icon name="plus" size={14} />
+            Add a panel beside it
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="max-h-[70vh] w-64 overflow-y-auto">
+            <AddableItems store={store} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuItem onClick={() => store.go(`#/extensions/manage/${app.extension}`)}>
+          <Icon name="gear" size={14} />
+          Settings and permissions
+        </DropdownMenuItem>
+        <DropdownMenuCheckboxItem checked={onBar} onCheckedChange={(on) => store.setBarApp(app.extension, on)}>
+          On the bar
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
 function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; region: 'sidebar' | 'detail' | 'drawer'; icon: IconName; label: string }) {
   const shown = store.regionShown(region)
   return (
@@ -221,12 +288,6 @@ function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; r
 // AddPanel lists the panels that fit this page and are not on it, by role; the chosen one lands in its
 // role's region.
 function AddPanel({ store }: { store: WorkbenchStore }) {
-  const addable = store.addable()
-  const groups: { title: string; roles: string[] }[] = [
-    { title: 'In the main area', roles: ['main'] },
-    { title: 'In the detail pane', roles: ['detail', 'tool'] },
-    { title: 'In the drawer', roles: ['stream'] },
-  ]
   return (
     <DropdownMenu>
       <Tip label="Add a panel to this page">
@@ -236,25 +297,35 @@ function AddPanel({ store }: { store: WorkbenchStore }) {
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
-        {addable.length === 0 && <DropdownMenuItem disabled>Every panel is on this page</DropdownMenuItem>}
-        {groups.map((group, index) => {
-          const items = addable.filter((p) => group.roles.includes(p.role))
-          if (!items.length) return null
-          return (
-            <DropdownMenuGroup key={group.title}>
-              {index > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuLabel>{group.title}</DropdownMenuLabel>
-              {items.map((p) => (
-                <DropdownMenuItem key={p.id} onClick={() => store.addFromHeader(p.id)}>
-                  {p.title}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          )
-        })}
+        <AddableItems store={store} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+const ADD_GROUPS: { title: string; roles: string[] }[] = [
+  { title: 'In the main area', roles: ['main'] },
+  { title: 'In the detail pane', roles: ['detail', 'tool'] },
+  { title: 'In the drawer', roles: ['stream'] },
+]
+
+function AddableItems({ store }: { store: WorkbenchStore }) {
+  const addable = store.addable()
+  if (!addable.length) return <DropdownMenuItem disabled>Every panel is on this page</DropdownMenuItem>
+  const groups = ADD_GROUPS.map((group) => ({ ...group, items: addable.filter((p) => group.roles.includes(p.role)) })).filter((group) => group.items.length)
+  return groups.map((group, index) => (
+    <Fragment key={group.title}>
+      {index > 0 && <DropdownMenuSeparator />}
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{group.title}</DropdownMenuLabel>
+        {group.items.map((p) => (
+          <DropdownMenuItem key={p.id} onClick={() => store.addFromHeader(p.id)}>
+            {p.title}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuGroup>
+    </Fragment>
+  ))
 }
 
 // PageTabs are the tabs group's panels as the page's tabs. Those that do not fit are in More.
@@ -279,8 +350,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
     return () => observer.disconnect()
   }, [ids])
   if (!r || !panels.length) return null
-  // A page laid out by build (Home) shows no tabs while it holds only its own panel.
-  if (r.page.build && !r.tabs.length && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
+  // A page laid out by build (Home) and an app's page show no tabs while they hold only their own panel.
+  if (((r.page.build && !r.tabs.length) || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
   const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
   const extension = panels.filter((p) => !own.includes(p))
@@ -314,7 +385,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {activePanel && <PanelActions panel={activePanel} tabsHere={false} />}
+      {activePanel && <PanelActions panel={activePanel} tabsHere={false} keys={r.page.id !== 'extensions/panel'} />}
     </div>
   )
 }
@@ -330,6 +401,8 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const title = def?.title ?? registry.get(panelId)?.title ?? panelId
   const to = def ? store.tabAddress(def.id) : null
   const ext = !!def?.extension || panelId.startsWith('ext.')
+  const found = registry.get(panelId)
+  const own = isExtensionPanel(found) ? found : undefined
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -371,8 +444,9 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         current && 'border-b-route text-ink-strong',
       )}
     >
-      {ext && <Icon name="blocks" size={12} />}
+      {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
       {title}
+      <PanelMarks panel={panelId} />
     </a>
   )
 }

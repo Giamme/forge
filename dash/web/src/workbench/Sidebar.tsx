@@ -27,7 +27,7 @@ import { useWorkbench } from './context'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
-import { isExtensionPanel, usePanels } from './registry'
+import { isExtensionPanel, useApps, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
 import { NewWorkspaceKey } from './WorkspaceHeader'
@@ -626,12 +626,15 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
   const panels = usePanels()
   const blocks = useSideBlocks()
   const r = store.resolved
+  const apps = useApps()
   const byExtension = new Map<string, { name: string; panels: { id: string; panel: string; title: string; icon: IconName }[] }>()
   for (const e of list?.extensions ?? []) if (e.state === 'on' && e.id && !byExtension.has(e.id)) byExtension.set(e.id, { name: e.name, panels: [] })
   for (const def of panels) {
     if (!isExtensionPanel(def)) continue
     const entry = byExtension.get(def.extension) ?? { name: def.extensionName ?? def.extension, panels: [] }
-    entry.panels.push({ id: def.id, panel: def.panel, title: def.title, icon: def.icon })
+    // An app's first panel is the app: its name and its icon.
+    const app = apps.find((a) => a.open === def.id)
+    entry.panels.push({ id: def.id, panel: def.panel, title: app?.title ?? def.title, icon: app?.icon ?? def.icon })
     byExtension.set(def.extension, entry)
   }
   const shown = [...byExtension.entries()].filter(([id, e]) => (e.panels.length || blocks.some((b) => b.extension === id)) && matches(filter, e.name, ...e.panels.map((p) => p.title)))

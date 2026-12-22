@@ -1,15 +1,18 @@
 // The body of an extension's panel: its page in a sandboxed frame (ExtensionFrame) while the extension is
-// on; whenever the extension is not installed or is turned off, it says so. A layout keeps the
-// panel either way, so the panel comes back when the extension does.
+// on; whenever the extension is not installed or is turned off, it says so (not before the list of
+// extensions has come). A layout keeps the panel either way, so the panel comes back when the extension does.
 import type { IDockviewPanelProps } from 'dockview-react'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { useExtensions } from '@/lib/extensions'
 import { PanelBoundary } from './PanelFrame'
 import { ExtensionFrame } from './ExtensionFrame'
 import { extensionOf, isExtensionPanel, usePanel } from './registry'
 
 export function ExtensionPanel({ api }: IDockviewPanelProps) {
   const def = usePanel(api.id)
+  const list = useExtensions()
   const named = extensionOf(api.id)
+  if (!def && !list) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
   if (!def) {
     return (
       <div data-slot="extension-missing" className="h-full overflow-auto">

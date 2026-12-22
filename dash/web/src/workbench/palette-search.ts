@@ -6,10 +6,11 @@
 import type { IconName } from '@/components/icons'
 import type { LampState } from '@/components/forge/states'
 
-export type PaletteGroup = 'Go to' | 'Do' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Models'
+export type PaletteGroup = 'On this page' | 'Go to' | 'Do' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Models'
 
-// The groups in the order they show before anything is typed: places, then commands, then items.
-export const GROUPS: PaletteGroup[] = ['Go to', 'Do', 'Runs', 'Tasks', 'Projects', 'Skills', 'Models']
+// The groups in the order they show before anything is typed: what an extension's open panel offers now,
+// then places, then commands, then items.
+export const GROUPS: PaletteGroup[] = ['On this page', 'Go to', 'Do', 'Runs', 'Tasks', 'Projects', 'Skills', 'Models']
 
 export interface PaletteItem {
   id: string // unique among the results

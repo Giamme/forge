@@ -1,7 +1,9 @@
 // The models extensions bring (Contract 11 of the extensions plan; internal/extensions ModelStore): what
 // each is, how much of it is here, and getting, pausing and removing one. The app's server fetches them,
 // checks them by hash and keeps them once for every extension that names the same file.
+import { useEffect, useState } from 'react'
 import { api } from './api'
+import { useTopic } from './live'
 
 export type ModelPhase = 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'
 
@@ -38,6 +40,30 @@ export function listModels(): Promise<ModelList> {
 // changeModel gets, pauses or removes one model; clean deletes the files no extension names any more.
 export function changeModel(change: { key: string; model: string; do: 'get' | 'pause' | 'remove' } | { do: 'clean' }): Promise<ModelList> {
   return api.post<ModelList>('/app/extensions/models', change)
+}
+
+// useModels is every model of the extensions that are on, and what the app keeps for none of them any more:
+// read once, then as the app tells of each change. Undefined until the first answer.
+export function useModels(): ModelList | undefined {
+  const told = useTopic<ModelList>(MODELS_TOPIC)
+  const [read, setRead] = useState<ModelList>()
+  useEffect(() => {
+    let live = true
+    listModels().then(
+      (list) => live && setRead(list),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  return told ?? read
+}
+
+// useComing are the models the app is fetching now.
+export function useComing(): ModelState[] {
+  const told = useTopic<ModelList>(MODELS_TOPIC)
+  return (told?.models ?? []).filter((m) => m.state === 'getting' || m.state === 'waiting')
 }
 
 // sizeText writes bytes as a person reads them: 2.6 GB, 480 MB, 12 KB.

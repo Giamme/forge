@@ -10,7 +10,7 @@ import { iconOf } from './extension-icons'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
-import { extensionPanelId, registry, type ExtensionPanelDef } from '@/workbench/registry'
+import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
@@ -356,6 +356,33 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
   }))
 }
 
+// appOf is the extension as an app of its own, when its manifest says so and it is on: its first panel and
+// its other main ones as tabs (one with a scope is a tab of a project or run page instead), what goes in
+// the detail pane and the drawer, and its tile. Null while the user hides the panel it opens on.
+export function appOf(e: Extension): ExtensionApp | null {
+  const app = e.manifest?.app
+  if (!app || e.state !== 'on') return null
+  const there = new Set(panelsOf(e).map((p) => p.panel))
+  if (!there.has(app.open)) return null
+  const id = (panel: string) => extensionPanelId(e.id, panel)
+  const beside = new Set([...(app.detail ?? []), ...(app.drawer ?? [])])
+  const main = (e.manifest?.panels ?? []).filter((p) => p.id !== app.open && roleOf(p) === 'main' && !p.scope && !beside.has(p.id))
+  const shown = (panels: string[] | undefined) => (panels ?? []).filter((p) => there.has(p)).map(id)
+  return {
+    extension: e.id,
+    key: e.key,
+    name: e.name,
+    title: app.title ?? e.name,
+    icon: iconOf(app.icon, e.frame) ?? 'blocks',
+    open: id(app.open),
+    tabs: shown([app.open, ...main.map((p) => p.id)]),
+    detail: shown(app.detail),
+    drawer: shown(app.drawer),
+    detailOpen: app.detail_open === true,
+    tile: !isHidden(e.id, piece.bar),
+  }
+}
+
 // shown are the extensions whose panels syncPanels put in the registry; synced, the list it followed.
 const shown = new Set<string>()
 let synced: readonly Extension[] = []
@@ -368,7 +395,7 @@ export function syncPanels(list: readonly Extension[]) {
     const panels = panelsOf(e)
     if (!panels.length || now.has(e.id)) continue
     now.add(e.id)
-    registry.setExtension(e.id, panels)
+    registry.setExtension(e.id, panels, appOf(e))
   }
   for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
   shown.clear()

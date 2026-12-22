@@ -5,6 +5,7 @@
 // its extension is not installed (the panel says so).
 import { useSyncExternalStore } from 'react'
 import type { ExtensionCommand, ExtensionLayout } from '@/lib/extension-contributions'
+import type { IconName } from '@/components/icons'
 import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef } from './panels'
 
 // EXTENSION_COMPONENT is the dock component of every extension panel.
@@ -21,6 +22,23 @@ export interface ExtensionPanelDef extends PanelDef {
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
   capabilities?: readonly string[] // what its frame may use beyond drawing (lib/bridge.ts)
+}
+
+// ExtensionApp is an extension that is an app of its own (its manifest's app): a tile on the area bar, and
+// a page that is all its own, its panel edge to edge with the rest in the detail pane and the drawer. Its
+// panels go by their ids in the workbench.
+export interface ExtensionApp {
+  extension: string // the extension's id
+  key: string // where it was found: whose activity its page names
+  name: string // the extension's name
+  title: string
+  icon: IconName
+  open: string // the panel its page opens on: the first of its tabs
+  tabs: string[]
+  detail: string[]
+  drawer: string[]
+  detailOpen: boolean // the detail pane shows at first
+  tile: boolean // on the bar: not one the user took off it
 }
 
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element
@@ -74,6 +92,7 @@ class PanelRegistry {
   // What the extensions that are on add besides panels (lib/extension-contributions.ts).
   private extensionCommands: readonly ExtensionCommand[] = []
   private extensionLayouts: readonly ExtensionLayout[] = []
+  private extensionApps: readonly ExtensionApp[] = []
 
   setCommands(commands: readonly ExtensionCommand[]) {
     if (JSON.stringify(commands) === JSON.stringify(this.extensionCommands)) return
@@ -94,21 +113,31 @@ class PanelRegistry {
     return this.extensionLayouts.find((l) => l.id === id)
   }
 
-  // setExtension puts an extension's panels in the registry, in place of the ones it had; an empty
-  // list takes them out. A panel whose id is not of an extension's shape is left out.
-  setExtension(extension: string, panels: Omit<ExtensionPanelDef, 'extension' | 'id'>[]) {
+  // apps are the extensions that are apps of their own, by title; app is one by its extension's id.
+  apps = (): readonly ExtensionApp[] => this.extensionApps
+  app(extension: string | undefined): ExtensionApp | undefined {
+    return extension ? this.extensionApps.find((a) => a.extension === extension) : undefined
+  }
+
+  // setExtension puts an extension's panels in the registry, and its app when it is one, in place of the
+  // ones it had; an empty list takes them out. A panel whose id is not of an extension's shape is left out.
+  setExtension(extension: string, panels: Omit<ExtensionPanelDef, 'extension' | 'id'>[], app?: ExtensionApp | null) {
     const defs = panels
       .map((p) => ({ ...p, extension, id: extensionPanelId(extension, p.panel) }))
       .filter((p) => isExtensionPanelId(p.id))
+    const others = this.extensionApps.filter((a) => a.extension !== extension)
+    const apps = app && defs.some((p) => p.id === app.open) ? [...others, app].sort((a, b) => a.title.localeCompare(b.title)) : others
     if (defs.length) this.extensions.set(extension, defs)
     else if (!this.extensions.delete(extension)) return
+    if (JSON.stringify(apps) !== JSON.stringify(this.extensionApps)) this.extensionApps = apps
     this.changed()
   }
 
-  // clear takes every extension's panels, commands and layouts out.
+  // clear takes every extension's panels, commands, layouts and apps out.
   clear() {
     if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length) return
     this.extensions.clear()
+    this.extensionApps = []
     this.extensionCommands = []
     this.extensionLayouts = []
     this.changed()
@@ -171,4 +200,9 @@ export function usePanels(): readonly PanelDef[] {
 export function usePanel(id: string): PanelDef | undefined {
   useSyncExternalStore(registry.subscribe, registry.panels)
   return registry.get(id)
+}
+
+// useApps is every extension that is an app of its own, read again when the extensions change.
+export function useApps(): readonly ExtensionApp[] {
+  return useSyncExternalStore(registry.subscribe, registry.apps)
 }
