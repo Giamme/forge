@@ -10,7 +10,7 @@
 // per call, events by name. The theme follows the app's: the tokens are set again at each change. A key
 // chord the page does not use (Ctrl K, the layout keys) goes to the app, so the workbench's keys work
 // from the frame. Beside it are modules a page imports when it needs them: html.js (templates),
-// stage.js (a surface that pans and zooms), history.js (undo and redo).
+// stage.js (a surface that pans and zooms), history.js (undo and redo), picture.js (an element as a picture).
 // The types are in forge-kit.d.ts; the method table is api.js.
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'

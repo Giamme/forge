@@ -376,7 +376,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 - The app checks what the AI gives against `input`, a JSON Schema, before the page is asked. `call` is the
   bridge for the project the AI works in, which need not be the one on screen, and `call.by` says who asks.
 - It answers with text, JSON or pictures (`await forge.picture(canvas)`): 8 parts at most, 64 KB of text,
-  2 MB a picture. An error it throws is what the AI reads.
+  2 MB a picture. `pictureOf(element)` of `~kit/picture.js` gives the canvas for what stands on the page. An
+  error it throws is what the AI reads.
 - With `"changes": "document"` it changes the extension's own document, which is its declared folders and
   its store. That needs no dialog; read-only mode refuses it. Without it, the tool can only read.
 - It has 120 seconds, or as many as `timeout` says, up to 600. The app's header shows which AI is using
@@ -404,13 +405,14 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 380 icons.
 
-Beside it are four modules, for a page that needs them:
+Beside it are five modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
 | `~kit/html.js` | templates that redraw only what changed ([lit-html](https://lit.dev/docs/libraries/standalone-templates/)), with no build step |
 | `~kit/history.js` | undo and redo with titles, and who did each step |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
+| `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
 | `~kit/icons.js` | the drawings of the icons |
 
 `<body class="fd-app">` with `.fd-bar`, `.fd-columns`, `.fd-pane` and `.fd-status` lays a page out as the
@@ -793,6 +795,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
+| `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours. |
 
