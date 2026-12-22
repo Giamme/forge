@@ -1430,6 +1430,48 @@ class CacheLifetimeTests(DispatchBase):
         self.assertIn('FORGE_CACHE_TTL must be 5m, 1h or cli', result.stdout)
 
 
+class CommandInputTests(DispatchBase):
+    """A command that reads its input beside a heredoc gets an end, not a wait until its time limit (docs/bench-loop.md)."""
+    FILE = ROOT / 'scripts' / 'forge-agent-shell.sh'
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.root / 'env-file'
+        self.env.pop('CLAUDE_ENV_FILE', None)
+        for name in ('claude', 'codex'):
+            cli = self.bin / name
+            head, body = cli.read_text().split('\n', 1)
+            cli.write_text(head + '\nimport os as _os\nopen(%r, "w").write(_os.environ.get("CLAUDE_ENV_FILE", ""))\n' % str(self.seen) + body)
+            cli.chmod(0o755)
+
+    def env_file(self, role, spec):
+        result = self.dispatch(role, spec)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return self.seen.read_text()
+
+    def test_every_claude_role_gets_the_file_and_a_chosen_one_stays(self):
+        ours = '' if os.name == 'nt' else str(self.FILE)
+        for role in ('dwarf', 'qa', 'planner'):
+            with self.subTest(role=role):
+                self.assertEqual(self.env_file(role, 'opus'), ours)
+        self.assertEqual(self.env_file('dwarf', 'sol'), '')
+        self.env['CLAUDE_ENV_FILE'] = '/their/own.sh'
+        self.assertEqual(self.env_file('dwarf', 'opus'), '/their/own.sh')
+
+    def test_a_stray_cat_beside_a_heredoc_ends_at_once(self):
+        # The input is a pipe that stays open and empty, as the CLI leaves it for a command with a heredoc.
+        command = '. "$1" && cat > "$2"; cat > "$3" <<\'EOF\'\nkept\nEOF\necho "ran on"'
+        stray, kept = self.root / 'stray', self.root / 'kept'
+        with subprocess.Popen(['bash', '-c', command, 'bash', self.FILE.as_posix(), stray.as_posix(), kept.as_posix()],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as shell:
+            try:
+                self.assertEqual(shell.wait(timeout=20), 0)
+                self.assertEqual(shell.stdout.read(), 'ran on\n')
+            finally:
+                shell.kill()
+        self.assertEqual((stray.read_text(), kept.read_text()), ('', 'kept\n'))
+
+
 class ImageTests(DispatchBase):
     """--image (#272): a UI task's captures go to a codex reviewer that advertises the flag; nothing else changes."""
 

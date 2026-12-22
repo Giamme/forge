@@ -838,6 +838,11 @@ so do plans with `--reviewer-session` or `--implementer-session`, whose sessions
 lifetime set in the CLI's own environment variables stays. `FORGE_CACHE_TTL` overrides all of this: `5m`,
 `1h`, or `cli` for the CLI's own choice. `<role>.resolved` records `cache_ttl=`.
 
+**The input of a claude session's commands.** Claude Code gives a shell command an empty input, but not one that holds a
+heredoc: there a stray `cat > file` waited for input until the command's time limit, two to ten minutes. So forge has the
+CLI source `scripts/forge-agent-shell.sh` before every command (`CLAUDE_ENV_FILE`), which closes the input there too. A
+`CLAUDE_ENV_FILE` of your own stays in place of it, and on Windows nothing changes.
+
 **Live steering (#252).** forge-parallel dispatches an implementer with `--steer <plan> <task>
 <attempt>`. On claude and openclaude (not on Windows, MSYS2 mode included, and not with `FORGE_LIVE_STEER=off`) it then
 runs with `--input-format stream-json --replay-user-messages`, its stdin fed by `forge-control.py

@@ -529,6 +529,12 @@ case "${FORGE_CACHE_TTL:-}" in
 esac
 [ "$HARNESS" = claude ] || CACHE_TTL=""
 
+# --- what the commands of a claude session read ---------------------------------
+# An end instead of a wait: forge-agent-shell.sh says why. A file somebody chose stays, and so does Windows, where
+# this was never tried.
+AGENT_SHELL=""
+[ "$HARNESS" != claude ] || [ -n "${CLAUDE_ENV_FILE:-}" ] || forge_is_windows || AGENT_SHELL="$SKILL_DIR/scripts/forge-agent-shell.sh"
+
 # --- the grace after a final result (#110) --------------------------------------
 # claude and openclaude stay up while a background task of the session is open, even after the
 # model's final result. Once the log ends in that result and stays silent this long, forge ends
@@ -1136,6 +1142,7 @@ RUNCMD=("${CMD[@]}")
 role_env() {
   [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
   [ -z "$CACHE_TTL" ] || export CLAUDE_CODE_PROMPT_CACHE_TTL="$CACHE_TTL"   # an older CLI ignores it
+  [ -z "$AGENT_SHELL" ] || export CLAUDE_ENV_FILE="$AGENT_SHELL"
   local kv
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
