@@ -10,6 +10,7 @@
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
+import { guardDroppedFiles } from '@/lib/dropped-files'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
@@ -2738,6 +2739,7 @@ export class WorkbenchStore {
   async popout(panel: IDockviewPanel) {
     if (!this.api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
     await this.api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    guardDroppedFiles(panel.api.getWindow())
   }
 
   // moveTo moves a panel to a region of the page: the main area, the detail pane or the drawer.
