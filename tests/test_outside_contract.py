@@ -76,7 +76,7 @@ class TailTests(unittest.TestCase):
         for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
-            self.assertIn("in a file outside your task's files, do not edit that file", flat)
+            self.assertIn("in a file outside your task's files, do not edit that file:", flat)
             self.assertIn('one line per path', flat)
             self.assertIn('FORGE_BLOCKED: <path>: <why>', text)
             self.assertNotIn('{outside=', text)

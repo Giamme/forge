@@ -276,7 +276,7 @@ You are running headless: nobody is at the other end and no one can answer a
 question. If something is ambiguous, pick the most reasonable interpretation,
 proceed, and state the assumption in your final message.
 EOF
-  echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf
+  echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf --whole-repo
   echo; /bin/bash "$MEMORY" note dwarf
 } > "$RUN/dwarf.input"
 

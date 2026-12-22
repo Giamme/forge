@@ -322,6 +322,13 @@ class GateTests(AutoCase):
         result, plan = self.auto('small-run', '--approved', planner=None)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(sorted(self.calls()), ['dwarf', 'qa'])
+        # There are no other tasks, so neither role reads about them, and the prompt opens with the request.
+        for name in ('dwarf.input', 'qa.input'):
+            prompt = (plan / 'tasks' / 'task' / name).read_text()
+            for phrase in ('Ownership and baseline', 'Run status', "other tasks'", 'FORGE_BLOCKED'):
+                self.assertNotIn(phrase, prompt, name)
+            self.assertTrue(prompt.startswith('## Complete implementation requirements\n' + SMALL_GOAL.strip()), prompt[:200])
+        self.assertIn('Implement this task in the repository.', (plan / 'tasks/task/dwarf.input').read_text())
 
     def test_a_note_about_a_slow_effort_is_said_once_with_or_without_approval(self):
         slow = ['--one-task-difficulty', 'high', '--dwarf-high', 'haiku:max']

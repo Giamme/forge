@@ -11,9 +11,10 @@ Subcommands, stdlib only, no network:
       names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
       lists its entries and says they bind (task, script and solo kinds). --fixes tells the
       reviewer to repair small confirmed findings in its own copy (task kind only).
-  dwarf [--pre-review]
+  dwarf [--pre-review] [--whole-repo]
       Prints the implementer rules block that callers append to the dwarf prompt;
-      --pre-review adds that forge runs the affected tests before the review (#85).
+      --pre-review adds that forge runs the affected tests before the review (#85), and
+      --whole-repo leaves out the rule about files outside the task (it owns them all).
   retro --role dwarf|qa|planner|review
       Prints the retro-note instruction. Most tasks have nothing to say. Only the
       dwarf's text mentions writing .forge/retro-inbox.jsonl when a hard blocker hits.
@@ -482,69 +483,67 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     return '\n'.join(lines) + '\n'
 
 
+# The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
+# docs/bench-loop.md, iteration 8, has what they earn and what they cost.
 _VERIFY_SCOPE = (
-    '- Verify within your change: run the tests the change affects (the task\'s own tests and the',
-    '  tests of the modules you changed). Do not run the whole suite or repo-wide lint, format or',
-    '  type checks unless the task asks for them.',
+    '- Run the tests your change affects and any check the task names, not the whole suite or repo-wide',
+    '  lint, format or type checks. Finish every run before your last message, and say there which',
+    '  commands you ran and what each returned, or that you could not.',
 )
 
 # When the run verifies the repository, a task that names the whole suite in its acceptance criteria
 # no longer buys a full run per attempt: forge runs it once at the end of the run.
 _VERIFY_SCOPE_AFTER_MERGE = (
-    '- Verify within your change: run the tests the change affects (the task\'s own tests and the',
-    '  tests of the modules you changed). Never run the whole suite or repo-wide lint, format or',
-    '  type checks, even when the task or its acceptance criteria name them: forge runs the',
-    '  repository\'s verification once at the end of the run. Report that check as left to forge.',
+    '- Run the tests your change affects. Never run the whole suite or repo-wide lint, format or type',
+    '  checks, even when the task or its acceptance criteria name them: forge runs the repository\'s',
+    '  verification once at the end of the run. Report that check as left to forge. Finish every run',
+    '  before your last message, and say there which commands you ran and what each returned, or that',
+    '  you could not.',
 )
 
 # Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
 # asked for (an extra button, a helper class on a named element, a placeholder option, a wrapper around a
-# named text) and to one-sided checks of its own work than to requirements it missed. See docs/bench-loop.md.
+# named text) and to one-sided checks of its own work than to requirements it missed. The user-interface
+# sentence is the three readings most setups got wrong there: scores as styled buttons, menu items and links
+# that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
-    '- Build what the task says, and nothing it does not ask for: no extra controls, options,',
-    '  states, wrapper elements, class names or text. The result is checked against the words of',
-    '  the task, where an unrequested extra can fail a check as surely as a missing part.',
-    '- Use every name the task gives (a class, id, label, file, key or message) exactly, on the very',
-    '  element or symbol it describes. When one looks like a slip next to its siblings, support both.',
-    '- Where the task leaves something open, take the plainest reading of its words, the one a',
-    '  newcomer would try first, and say in your report which reading you took.',
-    '- Before you finish, go through the task requirement by requirement and exercise each one: the',
-    '  normal case, then the same action repeated quickly, done in reverse, with nothing entered,',
-    '  and followed at once by the next action.',
+    '- Build what the task says and nothing more: an unrequested control, state, class name or text can',
+    '  fail a check as surely as a missing part. Use every name it gives exactly, on the element or',
+    '  symbol it describes; when one looks like a slip next to its siblings, support both.',
+    '- Where the task leaves something open, take the plainest reading of its words and name it in your',
+    '  report. In a user interface that means native controls (one choice of several is a radio group),',
+    '  menu items and links shown only when and to whom they apply, and nothing left in the page of a',
+    '  form that was closed or submitted.',
+    '- Before you finish, exercise each requirement: the normal case, then repeated quickly, undone, or',
+    '  with nothing entered.',
 )
 
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
 # code, and four in ten or fewer were safe: nothing in the prompts asked what a hostile value could do. The rule
 # names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
 _HOSTILE_INPUT = (
-    '- Your code must hold when a value from outside the program is hostile: a request, a file, a',
-    "  user's text, a template, a model's answer, an argument of a public function. That is part of",
-    '  the task even when the task does not mention it. Where such a value goes into something with',
-    '  rules of its own (HTML, SQL, a shell, a header, a URL, a file path, an expression, a lookup',
-    '  on an object):',
-    '  - escape free text; check a name, an identifier or a path against what the feature needs, and',
-    '    refuse anything else with an error instead of repairing it;',
-    '  - allow what is needed rather than list the attacks you know, and do so on every way in (by',
-    '    attribute and by key, say);',
-    '  - make a check that decides what is allowed read all of its input, and say no when unsure.',
-    '  Try a value made to break out at each such place.',
+    "- A value from outside the program (a request, a file, a user's text, a template, a model's answer,",
+    '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
+    '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
+    '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
+    '  in, and refuse the rest with an error. Try one made to break out.',
+)
+
+# #149. Do not edit a file the task does not own. outside-stop reads these lines. A task that owns the whole
+# repository has no such file, and is not told.
+_OWN_FILES = (
+    "- When a fix you need is in a file outside your task's files, do not edit that file: finish your",
+    '  work, then end your final message with one line per path,',
+    '  FORGE_BLOCKED: <path>: <why>',
 )
 
 _DWARF = [
     '## Implementer rules',
     _BUILD_WHAT_WAS_ASKED,
     _HOSTILE_INPUT,
-    '- Do not run git commit, checkout, switch, reset, stash or rebase. The harness captures',
-    '  the working tree itself; a self-commit makes the change set ambiguous.',
-    '- Do not start background processes, and leave nothing running when you finish.',
     _VERIFY_SCOPE,
-    '- Finish every measurement and test run BEFORE your last message and report its actual',
-    '  result. If you could not run something, say so explicitly instead of claiming it passed.',
-    '- State precisely which verification commands you ran and what each one returned.',
-    # #149. Do not edit a file the task does not own. outside-stop reads these lines.
-    '- When a fix you need is in a file outside your task\'s files, do not edit that file;',
-    '  finish your work, then end your final message with one line per path,',
-    '  FORGE_BLOCKED: <path>: <why>',
+    '- Do not run git commit, checkout, switch, reset, stash or rebase, and leave no process running.',
+    _OWN_FILES,
 ]
 
 
@@ -586,10 +585,12 @@ def retro_text(role: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> str:
+def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False) -> str:
     """The implementer rules block, newline-terminated."""
     lines = []
     for line in _DWARF:
+        if whole_repo and line is _OWN_FILES:
+            continue
         if line is _VERIFY_SCOPE:
             lines.extend(_VERIFY_SCOPE_AFTER_MERGE if verify_after_merge else _VERIFY_SCOPE)
         elif isinstance(line, tuple):
@@ -1191,6 +1192,7 @@ def _parser() -> argparse.ArgumentParser:
     dwarf.add_argument('--pre-review', action='store_true', help='forge runs the affected tests before the review')
     dwarf.add_argument('--verify-after-merge', action='store_true',
                        help='the run verifies the repository once at the end of the run, so the whole suite is left to it')
+    dwarf.add_argument('--whole-repo', action='store_true', help='the task owns every file, so no rule about files outside it')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
                        help='dwarf also hears about .forge/retro-inbox.jsonl')
@@ -1234,7 +1236,7 @@ def main(argv=None) -> int:
         _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes))
         return 0
     if args.command == 'dwarf':
-        _emit(dwarf_text(args.pre_review, args.verify_after_merge))
+        _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo))
         return 0
     if args.command == 'retro':
         _emit(retro_text(args.role))

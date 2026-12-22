@@ -172,6 +172,10 @@ For QA the capsule additionally scopes the review: code from `MERGED` tasks is a
 base and is not this task's bug. Without that, a wave-2 reviewer reports wave-1 code as
 defects in the diff it was handed.
 
+A run of **one** task has no other tasks to place it among. Its capsule holds only what the task
+does not say itself (the goal, the files when they are not the whole repository, submodules), and
+with nothing to add the section is left out of both prompts.
+
 ## Planning
 
 A dwarf that is handed only an objective plans its own approach, silently, inside its own

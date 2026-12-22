@@ -613,8 +613,8 @@ class PromptTextTests(unittest.TestCase):
     def test_the_implementer_verifies_within_its_change(self):
         # #90: dwarves ran repo-wide lint, format and type checks no task asked for.
         rules = ' '.join(contract.dwarf_text().split())
-        for phrase in ('the tests the change affects', 'do not run the whole suite',
-                       'lint, format or type checks unless the task asks'):
+        for phrase in ('the tests your change affects and any check the task names', 'not the whole suite',
+                       'repo-wide lint, format or type checks'):
             self.assertIn(phrase, rules.lower(), phrase)
 
     def test_new_head_sentence_and_final_kind(self):
@@ -830,36 +830,42 @@ class PromptTextTests(unittest.TestCase):
 class DwarfRulesTests(unittest.TestCase):
     def test_rules(self):
         text = contract.dwarf_text()
-        for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'change set ambiguous',
-                       'background processes', 'leave nothing running', 'BEFORE your last message',
-                       'actual', 'say so explicitly instead of claiming it passed',
-                       'which verification commands you ran'):
+        for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
+                       'before your last message', 'which commands you ran and what each returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        self.assertLessEqual(len(text.splitlines()), 34)          # 24 before the hostile-input rule
+        # docs/bench-loop.md, iteration 8: every rule here is read by every implementer, and answered in its report.
+        self.assertLessEqual(len(text.split()), 340)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
-        self.assertLessEqual(max(len(line) for line in text.splitlines()), 97)
+        self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
+
+    def test_a_task_that_owns_the_repository_is_not_told_about_files_outside_it(self):
+        text = contract.dwarf_text(whole_repo=True)
+        self.assertNotIn('FORGE_BLOCKED', text)
+        self.assertEqual(text, contract.dwarf_text().split("- When a fix you need is in a file outside")[0])
+        self.assertEqual(run('dwarf', '--whole-repo').stdout, text)
 
     def test_the_implementer_builds_what_was_asked_and_no_more(self):
         # docs/bench-loop.md: extras nobody asked for lost more hidden tests than missed requirements.
         for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
-            for phrase in ('nothing it does not ask for', 'an unrequested extra can fail a check',
-                           'Use every name the task gives', 'support both', 'take the plainest reading',
-                           'say in your report which reading you took', 'requirement by requirement'):
+            for phrase in ('nothing more', 'an unrequested control', 'Use every name it gives exactly', 'support both',
+                           'take the plainest reading of its words and name it in your report', 'native controls',
+                           'shown only when and to whom they apply', 'exercise each requirement'):
                 self.assertIn(phrase, flat, phrase)
 
     def test_both_roles_ask_what_a_hostile_value_can_do(self):
         # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.
         # Of the guards that did not hold, most blocked the attacks their author knew: `__globals__` but not
         # `__init__`, an attribute but not the same name as a key.
-        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object', 'break out',
-                  'by attribute and by key', 'what the feature needs')
-        for phrase in ('a value from outside the program is hostile', 'even when the task does not mention it') + places:
+        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object', 'break out')
+        for phrase in ('A value from outside the program', 'may be hostile, even when the task does not say so',
+                       'the feature needs, on every way in, and refuse the rest with an error') + places:
             self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
         for kind in ('task', 'script', 'group', 'solo', 'final'):
             flat = ' '.join(contract.qa_text('head', kind).split())
-            for phrase in ('Check what a hostile value can do', 'whether or not the task mentions security') + places:
+            for phrase in ('Check what a hostile value can do', 'whether or not the task mentions security',
+                           'by attribute and by key', 'what the feature needs') + places:
                 self.assertIn(phrase, flat, f'{kind}: {phrase}')
         for kind in ('sweep', 'adopt'):   # a sweep checks the listed findings; an adopted range has no task
             self.assertNotIn('hostile', contract.qa_text('head', kind))
@@ -869,8 +875,8 @@ class DwarfRulesTests(unittest.TestCase):
         # asking for it, so every attempt ran the 15-minute suite that the run's --verify runs at the end of the run.
         default = ' '.join(contract.dwarf_text().split())
         after = ' '.join(contract.dwarf_text(verify_after_merge=True).split())
-        self.assertIn('unless the task asks for them', default)
-        self.assertNotIn('unless the task asks', after)
+        self.assertIn('any check the task names', default)
+        self.assertNotIn('any check the task names', after)
         for phrase in ('Never run the whole suite', 'even when the task or its acceptance criteria name them',
                        "forge runs the repository's verification once at the end of the run", 'left to forge'):
             self.assertIn(phrase, after, phrase)

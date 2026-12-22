@@ -292,7 +292,11 @@ class ForgeTests(unittest.TestCase):
   self.assertEqual(r.returncode,0,r.stdout)
   self.assertEqual((p/'verification.status').read_text().strip(),'PASS')
   self.assertIn('REQUIREMENT_SENTINEL',(p/'tasks/a/qa.input').read_text())
-  self.assertIn("Run the task's requested verification",(p/'tasks/a/dwarf.input').read_text())
+  dwarf=(p/'tasks/a/dwarf.input').read_text()
+  self.assertIn('Run the tests your change affects',dwarf)
+  # A first attempt has nothing to fix, and a run of two tasks still says who owns which files.
+  self.assertIn('Implement this task in the repository.',dwarf); self.assertNotIn('Fix the findings above',dwarf)
+  self.assertIn('## Ownership and baseline',dwarf); self.assertIn('FORGE_BLOCKED',dwarf)
   self.assertIn('left to forge',(p/'tasks/a/dwarf.input').read_text())   # --verify runs the whole suite after the merge
   self.assertIn('MERGED',(p/'results.tsv').read_text())
   r=self.run_script('forge-parallel.sh','integrate',p,'--approved')

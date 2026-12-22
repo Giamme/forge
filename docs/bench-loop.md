@@ -155,4 +155,5 @@ planned every one of these requests. Nothing over 10,300 characters was measured
 | 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
 | 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | [one task or a plan](#one-task-or-a-plan) | yes |
 | 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 4458037 | running | – |
-| 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | – | 25.3 s → 18.1 s per run | yes |
+| 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | a145b45 | 25.3 s → 18.1 s per run | yes |
+| 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | – | running | – |

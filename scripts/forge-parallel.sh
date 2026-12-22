@@ -1775,6 +1775,18 @@ write_capsule() { # write_capsule <plan> <id> <role>
   # whichever sibling wrote last. That silently hands a dwarf someone else's task
   # description — observed in testing before this was split per task.
   local out="$PLAN/tasks/$me/capsule.md" id st
+  # A run of one task has no other tasks to place it among: only what the task itself does not say is left.
+  if [ "$n" = 1 ]; then
+    {
+      if [ -s "$PLAN/goal.txt" ] && ! grep -qF -- "$(head -1 "$PLAN/goal.txt")" "$PLAN/tasks/$me/prompt.md" 2>/dev/null; then
+        echo "Overall goal: $(cat "$PLAN/goal.txt")"
+      fi
+      [ "$(field "$T" "$me" files)" = . ] || echo "Files this task owns: $(field "$T" "$me" files)"
+      capsule_submodules "$PLAN/tasks/$me/submodules.txt"
+    } > "$out"
+    echo "$out"
+    return 0
+  fi
   {
     echo "# forge run $run_id"
     [ -s "$PLAN/goal.txt" ] && { echo; echo "Overall goal: $(cat "$PLAN/goal.txt")"; }
@@ -1806,19 +1818,21 @@ write_capsule() { # write_capsule <plan> <id> <role>
     echo "- MERGED means present in this task's pinned baseline; later merges are not included."
     echo "- The review diff is only this task's work against that baseline."
     echo "- Implementation must respect other tasks' ownership; report necessary scope changes."
-    if [ -s "$PLAN/tasks/$me/submodules.txt" ]; then
-      local sm_st sm_path
-      while IFS="$(printf '\t')" read -r sm_st sm_path _; do
-        if [ "$sm_st" = missing ]; then
-          echo "- Submodule \`$sm_path\` is not available in this worktree (its directory is empty)."
-        else
-          echo "- \`$sm_path\` is a submodule: its files are here to read and build with. Changes there are not part of your change and are never committed or reviewed."
-        fi
-      done < "$PLAN/tasks/$me/submodules.txt"
-    fi
-
+    capsule_submodules "$PLAN/tasks/$me/submodules.txt"
   } > "$out"
   echo "$out"
+}
+
+capsule_submodules() { # capsule_submodules <submodules.txt>
+  local sm_st sm_path
+  [ -s "$1" ] || return 0
+  while IFS="$(printf '\t')" read -r sm_st sm_path _; do
+    if [ "$sm_st" = missing ]; then
+      echo "- Submodule \`$sm_path\` is not available in this worktree (its directory is empty)."
+    else
+      echo "- \`$sm_path\` is a submodule: its files are here to read and build with. Changes there are not part of your change and are never committed or reviewed."
+    fi
+  done < "$1"
 }
 
 # --- one task -----------------------------------------------------------------
@@ -2421,11 +2435,16 @@ do_task_body() (
       python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" --memory "$tdir/dwarf.memory"
       steer_section "$tdir" "$attempt" dwarf
       [ ! -f "$PLAN/sweep_ahead" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" ahead "$PLAN" "$id" --role dwarf 2>/dev/null
-      echo "Implement this task in the repository. Follow the intended approach unless it is wrong; explain deviations. Run the task's requested verification and report results."
-      echo "On retry, fix the findings in the existing work; preserve parts not criticised. Explain any finding you reject."
+      if [ -s "$tdir/retry_findings.md" ]; then
+        echo "Fix the findings above in the existing work; preserve parts not criticised. Explain any finding you reject."
+      else
+        echo "Implement this task in the repository."
+      fi
+      [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
-        $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge)
+        $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
+        $([ "$(field "$T" "$id" files)" != . ] || echo --whole-repo)
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
