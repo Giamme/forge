@@ -13,6 +13,7 @@ import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifi
 import { usePref, usePrefState } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
 import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, wantedSection, type SectionId } from '@/lib/settings'
+import { shortPath } from '@/lib/short-path'
 import { useSystemNotes } from '@/lib/system-notes'
 import {
   DEFAULT_FONT_SIZE,
@@ -57,8 +58,9 @@ export default function AppSettingsPanel() {
   return (
     <SettingsColumn slot="app-settings">
       <p className="m-0 text-[12.5px] leading-6 text-muted-foreground">
-        Kept in <span className="mono-meta text-ink-2">{status?.settings ?? 'the settings file'}</span>
-        {status?.settings && <CopyKey text={status.settings} what="the settings file’s path" />}, with your layouts in layouts.json beside it. Point at a setting to see its key.
+        Point at a setting to see its key. Your layouts are in layouts.json, all the rest in{' '}
+        <span className="mono-meta text-ink-2" title={status?.settings}>{status?.settings ? shortPath(status.settings) : 'the settings file beside it.'}</span>
+        {status?.settings && <CopyKey text={status.settings} what="the settings file’s path" />}
       </p>
       <Appearance />
       <Group id="themes" about="The colours, faces and shapes of the whole app. Copy one to make it yours." bare>

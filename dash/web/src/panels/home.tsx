@@ -107,7 +107,7 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
           {runs ? 'No run has ended yet.' : "Reading forge's runs."}
         </p>
       ) : (
-        <ul className="m-0 grid list-none grid-cols-1 p-1.5 @[760px]/section:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] @[760px]/section:gap-x-5">
+        <ul className="m-0 grid list-none grid-cols-1 p-1.5 @[760px]/section:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto] @[760px]/section:gap-x-5">
           {runs.slice(0, RECENT).map((run) => (
             <li key={run.key} className="group/result relative @[760px]/section:col-span-full @[760px]/section:grid @[760px]/section:grid-cols-subgrid">
               <ResultLink run={run} now={now} />
@@ -147,7 +147,7 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[17px] @[760px]/section:contents">
         <Strip tasks={stripOf(run)} wrap />
         <span className="min-w-0 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @[760px]/section:contents">
           <VerdictWords verdict={reviewOf(run)} />
           <VerdictWords verdict={verificationOf(run)} />
         </span>
@@ -158,7 +158,8 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
 }
 
 function VerdictWords({ verdict }: { verdict: Verdict | null }) {
-  if (!verdict) return null
+  // A verdict that is missing keeps its column in a wide feed, so that the others stand under each other.
+  if (!verdict) return <span className="hidden @[760px]/section:block" />
   return <span className={cn('text-[12px] whitespace-nowrap', verdict.alert ? 'text-alert-ink' : 'text-ink-2')}>{verdict.text}</span>
 }
 

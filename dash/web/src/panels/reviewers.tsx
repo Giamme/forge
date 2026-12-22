@@ -106,7 +106,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       id: 'reviews',
       header: 'Reviews',
       accessorFn: (row) => row.reviews.total,
-      size: 168,
+      size: 184,
       meta: { drop: 2, title: 'Primary reviews of an attempt, shadow reviews beside them, final reviews of a whole run' },
       cell: ({ row }) => <span className="mono-meta whitespace-nowrap text-ink">{reviews(row.original)}</span>,
     },

@@ -53,7 +53,7 @@ export function EarlierGoals() {
                   <Lamp state={look.lamp} label={look.word} />
                   <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{runTitle(run)}</span>{' '}
                   {!here && <span className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>}{' '}
-                  <span className="w-[60px] flex-none text-right mono-meta text-muted-foreground">{run.updated ? ago(now - run.updated * 1000) : ''}</span>
+                  <span className="w-[76px] flex-none text-right mono-meta whitespace-nowrap text-muted-foreground">{run.updated ? ago(now - run.updated * 1000) : ''}</span>
                 </button>
               </li>
             )

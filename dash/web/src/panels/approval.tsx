@@ -341,19 +341,21 @@ function NoPlan() {
           </Button>
         </EmptyContent>
         {open.length > 0 && (
-          <ul aria-label="Plans that did not run" className="m-0 mt-5 w-full max-w-[640px] list-none divide-y divide-rule rounded-small border border-rule p-0 text-left">
+          <ul aria-label="Plans that did not run" className="m-0 mt-5 grid w-full max-w-[640px] list-none grid-cols-[minmax(0,1fr)_auto_auto_auto] divide-y divide-rule rounded-small border border-rule p-0 text-left">
             {open.map((plan) => (
-              <li key={plan.key}>
+              <li key={plan.key} className="col-span-full grid grid-cols-subgrid">
                 <button
                   type="button"
-                  className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left hover:bg-module-2"
+                  className="col-span-full grid cursor-pointer grid-cols-subgrid items-center gap-x-3.5 border-0 bg-transparent px-3 py-2.5 text-left hover:bg-module-2"
                   onClick={() => store.showPlan(plan.key)}
                 >
-                  <Lamp state={plan.lamp} decorative />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{plan.title}</span>{' '}
-                  <span className="flex-none text-[12px] text-ink-2">{plan.word}</span>{' '}
-                  <span className="flex-none mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>{' '}
-                  {plan.since ? <span className="flex-none mono-meta text-muted-foreground">{ago(now - plan.since * 1000)}</span> : null}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Lamp state={plan.lamp} decorative />
+                    <span className="min-w-0 truncate text-[13px] font-semibold text-ink">{plan.title}</span>
+                  </span>{' '}
+                  <span className="text-[12px] text-ink-2">{plan.word}</span>{' '}
+                  <span className="mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>{' '}
+                  <span className="text-right mono-meta whitespace-nowrap text-muted-foreground">{plan.since ? ago(now - plan.since * 1000) : ''}</span>
                 </button>
               </li>
             ))}

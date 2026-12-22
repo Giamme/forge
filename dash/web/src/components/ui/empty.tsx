@@ -42,7 +42,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function EmptyDescription({ className, ...props }: React.ComponentProps<'p'>) {
-  return <p data-slot="empty-description" className={cn('m-0 max-w-[56ch] text-body text-pretty text-ink-2', className)} {...props} />
+  return <p data-slot="empty-description" className={cn('m-0 max-w-[56ch] text-body text-balance text-ink-2', className)} {...props} />
 }
 
 function EmptyContent({ className, ...props }: React.ComponentProps<'div'>) {

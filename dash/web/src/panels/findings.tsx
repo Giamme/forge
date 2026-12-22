@@ -309,7 +309,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
       id: 'found',
       header: 'Found',
       accessorFn: (row) => row.at ?? 0,
-      size: 78,
+      size: 96,
       sortFn: 'basic',
       meta: { drop: 1, align: 'end', title: 'When it was last found' },
       cell: ({ row }) => (

@@ -503,7 +503,7 @@ const GridRow = memo(function GridRow<T extends object>({
           <td
             key={cell.id}
             role="gridcell"
-            className={cn('overflow-hidden px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right', meta?.cellClassName)}
+            className={cn('overflow-hidden px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right whitespace-nowrap', meta?.cellClassName)}
           >
             {i === 0 && tree ? (
               <span className="flex items-start gap-1" style={{ paddingLeft: row.depth * 16 }}>

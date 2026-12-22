@@ -43,6 +43,17 @@
     border-color: var(--fd-rule);
   }
 
+  /* A paragraph does not leave a word alone on its last line. What a model is writing stays as it comes:
+     its last lines would move with every word. */
+  p,
+  li,
+  dd {
+    text-wrap-style: pretty;
+  }
+  [data-slot='chat-writing'] :is(p, li, dd) {
+    text-wrap-style: auto;
+  }
+
   :focus-visible {
     outline: 2px solid var(--fd-route);
     outline-offset: 2px;

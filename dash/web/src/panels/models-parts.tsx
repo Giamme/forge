@@ -65,13 +65,14 @@ export function Share({ rate, few, what }: { rate: Interval & { k: number; n: nu
   )
 }
 
-// Split is the PASS and FAIL verdicts of a reviewer as one bar, PASS first.
+// Split is the PASS and FAIL verdicts of a reviewer as one bar, PASS first. The bar takes the same share of its
+// cell in every row, however long the words beside it are, so the bars of a column can be compared.
 export function Split({ pass, fail, other }: { pass: number; fail: number; other: number }) {
   const total = pass + fail + other
   if (!total) return <span className="mono-meta text-muted-foreground">No verdicts</span>
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden" title={`${pass} pass · ${fail} fail${other ? ` · ${other} other` : ''}`}>
-      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 max-w-[160px] min-w-[48px] flex-1 overflow-hidden rounded-[2px] bg-rule">
+      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[27%] max-w-[160px] min-w-[48px] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
       <span className="flex-none mono-value text-ink">{pass}</span>

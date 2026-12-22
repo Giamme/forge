@@ -315,7 +315,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       id: 'commit',
       header: 'Commit',
       accessorFn: (row) => row.commit?.time ?? row.created ?? -1,
-      size: 84,
+      size: 96,
       sortFn: 'basic',
       meta: { align: 'end', drop: 3, title: 'How long ago its last commit was made' },
       cell: ({ row: { original: w } }) => {

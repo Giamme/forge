@@ -35,7 +35,7 @@ function runColumns(group: RunGroup): GridColumn<RunSummary>[] {
       header: 'State',
       accessorFn: (run) => STATE_ORDER.indexOf(runState(run)),
       cell: ({ row }) => <StateCell run={row.original} />,
-      size: 112,
+      size: 124,
       sortFn: 'basic',
       sortDescFirst: false,
       meta: { drop: 2 },
