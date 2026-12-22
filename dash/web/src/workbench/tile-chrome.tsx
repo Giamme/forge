@@ -7,25 +7,13 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { toast } from '@/components/ui/toast'
-import { SHELL, type Launch } from '@/lib/launch'
 import { useAppStatus, useTopic } from '@/lib/live'
 import { sessionOf, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from './context'
 import { Launcher } from '@/panels/terminal-launcher'
-import { askToEnd, metaOf, terminalOf, type TerminalLaunch } from './tiles'
-
-// launchFrom is what the launcher's choice starts: a harness with its model, or a shell, in a folder.
-function launchFrom({ harness, dir, model }: Launch): TerminalLaunch {
-  if (harness === SHELL) return dir ? { dir } : {}
-  return { harness, ...(dir ? { dir } : {}), ...(model ? { model } : {}) }
-}
-
-function failed(failure: unknown) {
-  toast.add({ title: 'The terminal did not start', description: failure instanceof Error ? failure.message : String(failure), data: { lamp: 'red' } })
-}
+import { didNotStart, launchFrom } from './terminal-for'
+import { askToEnd, metaOf, terminalOf } from './tiles'
 
 // TileLamp is the lamp on a tile's tab: running, ended well or not.
 export function TileLamp({ panel }: { panel: string }) {
@@ -46,7 +34,7 @@ export function TileKeys({ panel }: { panel: IDockviewPanel }) {
   const session = id ? sessionOf(list, id) : undefined
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const locked = store.locked()
-  const split = (prefer: 'right' | 'below') => void store.startTile(session?.dir ? { dir: session.dir } : {}, { beside: panel.id, prefer }).catch(failed)
+  const split = (prefer: 'right' | 'below') => void store.startTile(session?.dir ? { dir: session.dir } : {}, { beside: panel.id, prefer }).catch(didNotStart)
   const name = panel.title ?? panel.id
   const disabled = readOnly || locked
   const why = readOnly ? 'Read-only: no terminal opens' : locked ? 'This page is locked' : null
@@ -76,42 +64,6 @@ export function TileMenuItem({ panel }: { panel: IDockviewPanel }) {
   return <DropdownMenuItem onClick={() => askToEnd(panel.id)}>End the terminal…</DropdownMenuItem>
 }
 
-// TilesEmpty is what a Terminals view with no tile says, with the ways to open one.
-export function TilesEmpty() {
-  const store = useWorkbench()
-  const list = useTopic<TerminalList>('terminals')
-  const status = useAppStatus()
-  const [launching, setLaunching] = useState(false)
-  const readOnly = list?.read_only ?? status?.read_only ?? false
-  const open = (launch: TerminalLaunch) => void store.startTile(launch).catch(failed)
-  return (
-    <Empty className="h-full" data-slot="tiles-empty">
-      <EmptyIcon name="term" />
-      <EmptyTitle>No terminal in this view</EmptyTitle>
-      <EmptyDescription>
-        {readOnly ? 'The app is read-only: it opens no terminal.' : 'Terminals live in the app: they keep running when the page reloads, and a tile closed here keeps its terminal.'}
-      </EmptyDescription>
-      {!readOnly && (
-        <EmptyContent>
-          <Button onClick={() => open({})}>New terminal</Button>
-          <Popover open={launching} onOpenChange={setLaunching}>
-            <PopoverTrigger render={<Button variant="outline" aria-label="Open a harness or a shell in a folder" />}>Harness or folder…</PopoverTrigger>
-            <PopoverContent align="center" className="w-64">
-              <Launcher
-                disabled={readOnly}
-                onOpen={(choice) => {
-                  setLaunching(false)
-                  open(launchFrom(choice))
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-        </EmptyContent>
-      )}
-    </Empty>
-  )
-}
-
 // NewTerminalKey is the Terminals sidebar's New terminal: the launcher (a harness or a shell, its folder,
 // its model), whose terminal opens as a tile beside the one in focus.
 export function NewTerminalKey() {
@@ -132,7 +84,7 @@ export function NewTerminalKey() {
           disabled={readOnly}
           onOpen={(choice) => {
             setLaunching(false)
-            store.startTile(launchFrom(choice)).catch(failed)
+            store.startTile(launchFrom(choice)).catch(didNotStart)
           }}
         />
       </PopoverContent>

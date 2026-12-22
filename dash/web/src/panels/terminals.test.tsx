@@ -278,12 +278,32 @@ describe('Terminals: the launcher and the session list', () => {
     const requests = app(m)
     m.event('terminals', list([]))
     await launcher()
-    expect(select(/^In/)).toHaveValue('') // no run lists it yet
+    expect(options(select(/^In/))).toEqual(['home folder', 'catalog']) // before any run lists it
     m.send('runs', RUNS)
+    expect(options(select(/^In/))).toEqual(['home folder', 'forge', 'catalog'])
     expect(select(/^In/)).toHaveValue('/src/catalog')
     await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(panes()).toEqual(['shell t1']))
     expect(requests.filter((r) => r.method === 'POST')).toEqual([{ method: 'POST', path: '/app/terminals', body: { dir: '/src/catalog' } }])
+  })
+
+  it('opens in any folder of this machine, picked by browsing to it', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />, {
+      routes: {
+        '/app/folders': { path: '/home/me', parent: '/home', home: '/home/me', repo: false, folders: [{ name: 'notes', path: '/home/me/notes', repo: false }], more: false, roots: ['/'] },
+      },
+    })
+    m.event('terminals', list([]))
+    await launcher()
+    m.send('runs', RUNS)
+    await userEvent.click(within(form()).getByRole('button', { name: 'Another folder' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pick a folder' })
+    await userEvent.click(await within(dialog).findByRole('option', { name: 'notes' }))
+    expect(within(dialog).getByText('/home/me/notes')).toBeInTheDocument() // no word about .git: any folder will do
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => expect(select(/^In/)).toHaveValue('/home/me/notes'))
+    expect(options(select(/^In/))).toEqual(['home folder', 'notes', 'forge', 'catalog'])
+    expect(m.saved.get('terminal.launch.dir')).toBe('/home/me/notes')
   })
 
   it("groups forge's agents at work, the terminals opened here and those ended, and shows one on a click", async () => {

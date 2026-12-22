@@ -23,7 +23,8 @@ import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
-import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
+import { TerminalsHome } from './TerminalsHome'
+import { TileKeys, TileLamp, TileMenuItem } from './tile-chrome'
 import { isTile } from './tiles'
 import { WorkspacesHome } from './WorkspacesHome'
 
@@ -177,7 +178,7 @@ export function PanelActions({ panel: activePanel, tabsHere = true, keys = true 
 export function Watermark({ group }: IWatermarkPanelProps) {
   const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
-  if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
+  if (!dock && store.resolved?.page.tiles) return <TerminalsHome />
   // Workspaces (Z29): the page of all of them, and one with nothing in it yet.
   if (!dock && store.resolved?.page.id === 'workspaces') {
     if (store.workspaceComing()) {

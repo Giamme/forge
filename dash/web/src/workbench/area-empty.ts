@@ -1,6 +1,6 @@
 // What an area says while it holds nothing (Z29): what goes there, and how to start, with the keys that
 // do. One copy per area, so the area's page and its sidebar say the same. Home has its own (three ways
-// to start), and so do the Terminals view (TilesEmpty), the Workspaces page (the dock's Watermark) and
+// to start), and so do the Terminals view (TerminalsHome), the Workspaces page (the dock's Watermark) and
 // each Library list.
 import type { IconName } from '@/components/icons'
 import type { AreaId } from './pages'

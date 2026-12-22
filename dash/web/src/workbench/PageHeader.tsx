@@ -76,7 +76,7 @@ export function PageHeader() {
   const [saving, setSaving] = useState(false)
   const [naming, setNaming] = useState<Naming>(null)
   const workspace = store.workspaceShown()
-  const changed = store.isChanged()
+  const changed = store.customized()
   const locked = store.locked()
   const here = format(store.address())
   const app = r?.app
@@ -186,9 +186,9 @@ export function PageHeader() {
                 <Icon name="undo" size={14} />
                 <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => store.resetPage()}>
+              <DropdownMenuItem disabled={!!r?.page.tiles && !store.tilesHere().length && !store.terminalView()?.follows} onClick={() => store.resetPage()}>
                 <Icon name="refresh" size={14} />
-                Reset this page
+                {r?.page.tiles ? store.resetWords().ask : 'Reset this page'}
               </DropdownMenuItem>
               <DropdownMenuCheckboxItem checked={locked} onCheckedChange={(on) => store.setLocked(on)}>
                 Lock this page

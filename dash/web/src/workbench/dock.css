@@ -54,6 +54,12 @@
   color: var(--fd-ink-2);
 }
 
+/* What is in a panel can ask for the panel's height (@container panel): an empty state drops its picture and its
+   air in a short drawer, so its keys stay in sight. */
+.dockview-theme-forge .dv-content-container {
+  container: panel / size;
+}
+
 /* The desk shows between two panels docked side by side. */
 .dockview-theme-forge .dv-dockview {
   background-color: transparent;

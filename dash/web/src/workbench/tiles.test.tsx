@@ -319,25 +319,6 @@ describe('a tile', () => {
   })
 })
 
-describe('an empty view', () => {
-  it('offers a new terminal and the launcher, and tiles what it opens', async () => {
-    stubFetch({ '/app/prefs': {}, 'POST /app/terminals': info('t1') })
-    mounted = mountWorkbench({}, [], '#/terminals')
-    const m = mounted
-    render(
-      <Providers socket={fakeSocket()} prefs={m.prefs}>
-        <WorkbenchProvider store={m.store}>
-          <Watermark containerApi={m.api} />
-        </WorkbenchProvider>
-      </Providers>,
-    )
-    expect(screen.getByText('No terminal in this view')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open a harness or a shell in a folder' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
-    await waitFor(() => expect(m.api.getPanel(tileId('t1'))).toBeDefined())
-  })
-})
-
 describe('a terminal that starts after the user went elsewhere', () => {
   // starting holds back the answer of a start, as an agent that takes a while to start does.
   function starting(answer: TerminalInfo) {

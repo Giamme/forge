@@ -1,23 +1,22 @@
 // Harness defaults: what a session you open in each harness of this machine starts with, and how the harnesses are
 // kept up to date: whether the app asks their channels for newer versions once a day, and whether an update waits
 // for your key or runs by itself once nothing uses its harness (G3, G4).
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CHECKS_KEY, checkHarnesses, isChecks, isUpdates, UPDATES_KEY, useHarnesses, type Found, type Report } from '@/lib/harnesses'
-import { LAUNCH_DIR_KEY, useLaunchDir, useLaunchModels } from '@/lib/launch'
-import { useRuns } from '@/lib/live'
+import { LAUNCH_DIR_KEY, useLaunchModels } from '@/lib/launch'
 import { usePrefState } from '@/lib/prefs'
 import { useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { checkedText, harnessLamp } from './harness-logic'
 import { TextLink } from './home-parts'
+import { LaunchFolder } from './launch-folder'
 import { Say } from './library-parts'
 import { OpenSession } from './open-session'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
-import { projectFolders } from './terminal-parts'
 
 export default function HarnessSettingsPanel() {
   const report = useHarnesses()
@@ -32,9 +31,6 @@ export default function HarnessSettingsPanel() {
 
 // Sessions are the sessions you open yourself: the folder and the model the form starts with.
 function Sessions({ report }: { report: Report }) {
-  const runs = useRuns()
-  const folders = useMemo(() => projectFolders(runs.value?.runs), [runs.value])
-  const [dir, setDir] = useLaunchDir()
   const here = report.harnesses.filter((f) => f.state !== 'missing')
   const others = report.harnesses.filter((f) => f.state === 'missing').map((f) => f.id)
   return (
@@ -48,14 +44,7 @@ function Sessions({ report }: { report: Report }) {
       ))}
       {here.length > 0 && (
         <SettingRow id="harness-folder" label="Folder" about="The one you picked last is filled in the next time." setting={LAUNCH_DIR_KEY}>
-          <NativeSelect aria-labelledby="harness-folder" className="max-w-[240px] font-mono" value={folders.includes(dir) ? dir : ''} onChange={(event) => setDir(event.target.value)}>
-            <NativeSelectOption value="">home folder</NativeSelectOption>
-            {folders.map((folder) => (
-              <NativeSelectOption key={folder} value={folder} title={folder}>
-                {folder.split(/[/\\]/).pop()}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <LaunchFolder labelledBy="harness-folder" size="default" className="w-[280px] max-w-full" />
         </SettingRow>
       )}
       {here.length === 0 && <SettingsNote>No harness was found on this machine.</SettingsNote>}

@@ -1,12 +1,11 @@
 // WorkspacesHome is the page of all workspaces: the user's own and those that extensions bring, each as a small picture
 // of its arrangement, and the ways to a new one: ready ones for a job, a blank page, a file, and the earlier app's
 // layouts.
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useRuns } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
-import { useScrollFocus } from '@/lib/scroll-focus'
 import { cn } from '@/lib/utils'
 import { AddressLink } from '@/panels/home-parts'
 import { withQuery } from './address'
@@ -15,57 +14,44 @@ import { ArrangementPicture } from './ArrangementPicture'
 import { useWorkbench } from './context'
 import { importWorkspaceFile, READ_ONLY, useMakeWorkspace } from './new-workspace'
 import { WorkspaceFile } from './NewWorkspace'
+import { Cards, PageBlock, PageColumn } from './page-parts'
 import type { LayoutEntry, WorkbenchStore } from './store'
 import { EARLIER_TEMPLATES, JOB_TEMPLATES, type Template } from './templates'
 import { NameDialog, WorkspaceMenu, type Naming } from './WorkspaceHeader'
 
 export function WorkspacesHome() {
   const store = useWorkbench()
-  const scroller = useScrollFocus<HTMLDivElement>()
   const all = store.workspaces()
   const mine = all.filter((w) => w.user)
   const theirs = all.filter((w) => !w.user)
   return (
-    <div ref={scroller} role="region" aria-label="Workspaces" data-slot="workspaces-home" className="@container h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-[1180px] flex-col gap-7 px-5 py-5">
-        {mine.length > 0 && (
-          <Shelf title="Yours" count={mine.length}>
-            {mine.map((w) => (
-              <WorkspaceCard key={w.id} store={store} workspace={w} />
-            ))}
-          </Shelf>
-        )}
-        {theirs.length > 0 && (
-          <Shelf title="From extensions" count={theirs.length}>
-            {theirs.map((w) => (
-              <WorkspaceCard key={w.id} store={store} workspace={w} />
-            ))}
-          </Shelf>
-        )}
-        <Ways store={store} />
-      </div>
-    </div>
+    <PageColumn name="Workspaces" slot="workspaces-home">
+      {mine.length > 0 && (
+        <Shelf title="Yours" count={mine.length}>
+          {mine.map((w) => (
+            <WorkspaceCard key={w.id} store={store} workspace={w} />
+          ))}
+        </Shelf>
+      )}
+      {theirs.length > 0 && (
+        <Shelf title="From extensions" count={theirs.length}>
+          {theirs.map((w) => (
+            <WorkspaceCard key={w.id} store={store} workspace={w} />
+          ))}
+        </Shelf>
+      )}
+      <Ways store={store} />
+    </PageColumn>
   )
 }
 
 // Shelf is a row of cards that wraps, under its heading.
-function Shelf({ title, count, about, children }: { title: string; count?: number; about?: string; children: ReactNode }) {
-  const id = useId()
+function Shelf({ children, ...block }: { title: string; count?: number; about?: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div>
-        <h2 id={id} className="m-0 text-panel text-ink-strong">
-          {title} {count !== undefined && <span className="ml-1 font-mono text-[12px] font-normal text-muted-foreground">{count}</span>}
-        </h2>
-        {about && <p className="m-0 mt-0.5 max-w-[78ch] text-body text-ink-2">{about}</p>}
-      </div>
+    <PageBlock {...block}>
       <Cards>{children}</Cards>
-    </section>
+    </PageBlock>
   )
-}
-
-function Cards({ children }: { children: ReactNode }) {
-  return <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-3 p-0">{children}</ul>
 }
 
 // Card is a picture over a name that opens it: the name's link or key takes the whole card.

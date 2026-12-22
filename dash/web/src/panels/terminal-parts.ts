@@ -2,7 +2,10 @@
 // what a key does in a terminal, links, the panes' grid and which terminals a window shows.
 import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme } from '@xterm/xterm'
+import { useMemo } from 'react'
 import { repoOf } from '@/lib/forge'
+import { useLaunchDir } from '@/lib/launch'
+import { useRuns } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import type { Bytes } from '@/lib/terminals'
 import { match, platform, type Platform } from '@/workbench/keys'
@@ -139,4 +142,31 @@ export function projectFolders(runs: { repo_root?: string | null; repo: string |
     latest.set(repo, Math.max(latest.get(repo) ?? 0, run.updated ?? 0))
   }
   return [...latest.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([repo]) => repo)
+}
+
+export interface LaunchFolder {
+  path: string
+  name: string
+}
+
+// folderNames names each folder by its last part, and by the part above it too where two end the same.
+export function folderNames(paths: string[]): LaunchFolder[] {
+  const parts = paths.map((path) => path.replace(/[/\\]+$/, '').split(/[/\\]/))
+  const last = parts.map((part) => part.at(-1) ?? '')
+  return paths.map((path, i) => {
+    const twice = last.filter((name) => name === last[i]).length > 1
+    return { path, name: (twice ? parts[i].slice(-2).join(path.includes('\\') ? '\\' : '/') : last[i]) || path }
+  })
+}
+
+// useLaunchFolder is the folder a new session opens in ('' is the home folder), and the folders to choose from: those
+// forge's runs worked in, the latest first, after the one picked last when it is none of them.
+export function useLaunchFolder(): { dir: string; setDir: (dir: string) => void; folders: LaunchFolder[] } {
+  const runs = useRuns()
+  const [dir, setDir] = useLaunchDir()
+  const folders = useMemo(() => {
+    const known = projectFolders(runs.value?.runs)
+    return folderNames(dir && !known.includes(dir) ? [dir, ...known] : known)
+  }, [runs.value, dir])
+  return { dir, setDir, folders }
 }

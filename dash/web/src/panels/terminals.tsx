@@ -18,9 +18,10 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { working } from '@/lib/forge'
 import { openHarness } from '@/lib/harnesses'
 import { SHELL, type Launch } from '@/lib/launch'
-import { useAppStatus, useTopic } from '@/lib/live'
+import { useAppStatus, useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme'
 import { useNarrow } from '@/lib/size'
@@ -64,6 +65,7 @@ export default function TerminalsPanel(_props: PanelProps) {
   const commands = useCommands()
   const list = useTopic<TerminalList>('terminals')
   const status = useAppStatus()
+  const runs = useRuns()
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const [fontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
   const [scrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
@@ -185,7 +187,8 @@ export default function TerminalsPanel(_props: PanelProps) {
   if (!list) return <div data-slot="terminals" className="h-full" aria-busy="true" />
 
   const findKeys = platform() === 'mac' ? '⌘F' : 'Ctrl Shift F'
-  const listShown = listOn && !narrow
+  // The list of the sessions, and of forge's agents at work: with neither there is nothing to list.
+  const listShown = listOn && !narrow && (sessions.length > 0 || !!runs.value?.runs.some(working))
   return (
     <div ref={measure} data-slot="terminals" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-1 border-b border-rule px-1.5">

@@ -3,18 +3,18 @@
 // CLI in a terminal of the app, as it would run in any terminal. The session list groups what runs:
 // forge's agents at work (they open in Session), the terminals opened here (harness sessions and
 // shells), and those that ended. A click shows a terminal in the focused pane.
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
-import { useRuns } from '@/lib/live'
-import { SHELL, useLaunchDir, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
+import { SHELL, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
 import type { TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { projectFolders } from './terminal-parts'
+import { LaunchFolder } from './launch-folder'
+import { useLaunchFolder } from './terminal-parts'
 
 function base(path: string): string {
   return path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
@@ -26,15 +26,13 @@ function base(path: string): string {
 // has for the harness.
 export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?: string; onOpen: (launch: Launch) => void }) {
   const report = useHarnesses()
-  const runs = useRuns()
   const installed = useMemo(() => (report?.harnesses ?? []).filter((f) => f.state !== 'missing'), [report])
-  const folders = useMemo(() => projectFolders(runs.value?.runs), [runs.value])
+  const { dir } = useLaunchFolder()
+  const folder = useId()
   const [chosen, setChosen] = useLaunchHarness()
-  const [dirChosen, setDir] = useLaunchDir()
   const [usual] = useLaunchModels()
   const [models, setModels] = useState<Record<string, string>>({}) // as picked here, for this session
   const harness = only ?? (chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL)
-  const dir = dirChosen === '' || folders.includes(dirChosen) ? dirChosen : ''
   const rows = installed.find((f) => f.id === harness)?.models ?? []
   const wanted = models[harness] ?? usual[harness]
   const model = rows.some((row) => row.alias === wanted) ? wanted : ''
@@ -48,7 +46,7 @@ export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?:
       {!only && (
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Open</span>
-          <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="w-full font-mono">
+          <NativeSelect wide size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="font-mono">
             {installed.map((f) => (
               <NativeSelectOption key={f.id} value={f.id}>
                 {f.id}
@@ -58,21 +56,16 @@ export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?:
           </NativeSelect>
         </label>
       )}
-      <label className="flex min-w-0 flex-col gap-1">
-        <span className="label-small text-muted-foreground">In</span>
-        <NativeSelect size="sm" value={dir} onChange={(event) => setDir(event.target.value)} className="w-full font-mono">
-          <NativeSelectOption value="">home folder</NativeSelectOption>
-          {folders.map((folder) => (
-            <NativeSelectOption key={folder} value={folder} title={folder}>
-              {base(folder)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </label>
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={folder} className="label-small text-muted-foreground">
+          In
+        </label>
+        <LaunchFolder id={folder} />
+      </div>
       {harness !== SHELL && (
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Model</span>
-          <NativeSelect size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="w-full font-mono">
+          <NativeSelect wide size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="font-mono">
             <NativeSelectOption value="">its default</NativeSelectOption>
             {rows.map((row) => (
               <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>

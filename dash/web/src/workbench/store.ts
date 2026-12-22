@@ -1093,6 +1093,22 @@ export class WorkbenchStore {
     return this.changedPages().includes(key)
   }
 
+  // customized: the page differs from the one the app comes with, so its header says so and offers Reset. A Terminals
+  // view comes empty: its tiles are what the user put there, not a change to anything.
+  customized(): boolean {
+    return this.isChanged() && !this.resolved?.page.tiles
+  }
+
+  // resetWords are what Reset is called on the page shown, before and after. A Terminals view comes empty, or with a
+  // tile for each task at work in the run it follows.
+  resetWords(): { ask: string; done: string } {
+    const name = this.pageName()
+    const view = this.terminalView()
+    if (!view) return { ask: `Reset ${name}`, done: `Reset ${name}` }
+    if (view.follows) return { ask: 'Lay the tiles out afresh', done: `Laid ${view.name} out afresh` }
+    return { ask: 'Take every tile off this view', done: `Took every tile off ${view.name}` }
+  }
+
   // markChanged marks the page Customized after a change of the user's (forced: one the user asked for,
   // even while the page settles).
   private markChanged(forced = false) {
@@ -1130,7 +1146,7 @@ export class WorkbenchStore {
     this.saveNow()
     this.changed()
     if (before) {
-      const step = this.pushStep({ key, label: `Reset ${this.pageName()}`, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
+      const step = this.pushStep({ key, label: this.resetWords().done, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
       toast.add({ title: step.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
     }
   }

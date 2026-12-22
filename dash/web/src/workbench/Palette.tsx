@@ -363,7 +363,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     {
       id: 'command:reset-page',
       group: 'Do',
-      title: `Reset ${store.pageName()}`,
+      title: store.resetWords().ask,
       icon: 'refresh',
       act: () => store.resetPage(),
     },
