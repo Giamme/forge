@@ -64,7 +64,7 @@ import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusPanel, takesFocus } from './panel-focus'
+import { focusPanel, keepFocus, takesFocus } from './panel-focus'
 import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
 import {
   copyName,
@@ -1308,14 +1308,14 @@ export class WorkbenchStore {
     }
     const extra = { ...(title ? { title } : {}), ...(params ? { params } : {}) }
     const next = beside && api.getPanel(beside)
-    if (next) addPanel(api, id, { referencePanel: beside, direction: direction === 'within' ? 'within' : direction }, extra)
+    if (next) this.add(api, id, { referencePanel: beside, direction }, extra)
     else {
       this.addHere(id)
       const added = api.getPanel(id)
       if (title) added?.api.setTitle(title)
       if (params) added?.api.updateParameters(params)
     }
-    this.reveal(id)
+    if (!this.inactive) this.reveal(id)
     return id
   }
 
@@ -1565,9 +1565,10 @@ export class WorkbenchStore {
 
   // syncFollow keeps a view that follows a run up with it: each task at work that has not joined the
   // view yet joins as a tile, taking room while a tile keeps 320 by 160 px, then as a tab; with ended
-  // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown.
+  // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown. The tile in
+  // use stays so, and so does the field the user writes in.
   syncFollow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
-    this.quietly(() => this.syncFollowNow(viewId, run, tasks))
+    keepFocus(() => this.quietly(() => this.syncFollowNow(viewId, run, tasks)))
   }
 
   private syncFollowNow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
@@ -1607,8 +1608,8 @@ export class WorkbenchStore {
     this.setViews(this.terminalViews().map((v) => (v.id === viewId ? { ...v, hideEnded: on } : v)))
   }
 
-  // openTaskTile tiles a task's session beside the largest tile, or as its tab once a half would be
-  // too small.
+  // openTaskTile tiles a task's session beside the largest tile, or as a tab behind it once a half would
+  // be too small.
   private openTaskTile(run: string, task: string) {
     const api = this.api
     if (!api) return
@@ -1622,7 +1623,12 @@ export class WorkbenchStore {
       options.beside = beside.id
       options.direction = splitOf({ width: largest.width, height: largest.height })
     }
-    this.openInstance(TASK_KIND, `${run}.${task}`, options)
+    this.inactive = !!api.activePanel
+    try {
+      this.openInstance(TASK_KIND, `${run}.${task}`, options)
+    } finally {
+      this.inactive = false
+    }
   }
 
   // tileAs lays the view's tiles out as a preset, with Undo.
@@ -1650,7 +1656,9 @@ export class WorkbenchStore {
     }
   }
 
-  // add adds a panel; while openHere places it, its group does not become the active one.
+  // add adds a panel; while inactive (openHere, a task that joins), the panel in use stays the active one.
+  private inactive = false
+
   private add(api: DockviewApi, id: string, position?: Parameters<typeof addPanel>[2], extra: object = {}) {
     return addPanel(api, id, position, this.inactive ? { ...extra, inactive: true } : extra)
   }
@@ -1675,8 +1683,6 @@ export class WorkbenchStore {
 
   // reveal brings a panel on this page to the front, with its region open. A tab of the page the user
   // closed comes back where it was (asked for by its address).
-  private inactive = false
-
   private reveal(id: string, fromAddress = false) {
     const api = this.api
     if (!api) return
@@ -1832,7 +1838,7 @@ export class WorkbenchStore {
     }
     const beside = place.beside && api.getPanel(place.beside.panel)
     if (place.beside && beside && beside.api.location.type === 'grid') {
-      addPanel(
+      this.add(
         api,
         id,
         { referencePanel: beside.id, direction: place.beside.direction },
