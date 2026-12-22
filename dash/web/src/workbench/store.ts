@@ -1419,12 +1419,15 @@ export class WorkbenchStore {
     if (!here && own) {
       const page = own.page
       const params = this.paramsFor(page, id)
-      if (params) {
-        const query = page.id === 'runs/run' ? { task: this.selection.get().task } : {}
-        this.go(pageAddress(page, params, own.tab?.id ?? (page.id === 'extensions/panel' ? params.panel : null), query))
-        const shown = own.tab?.panel ?? id
-        if (api.getPanel(shown)) return this.reveal(shown)
+      const query = page.id === 'runs/run' ? { task: this.selection.get().task } : {}
+      this.go(pageAddress(page, params, own.tab?.id ?? params.panel, query))
+      if (this.resolved?.page.id !== page.id) {
+        // No run is picked: All runs shows, to open one from.
+        if (page.needs === 'run' && !params.run) toast.add({ title: 'Open a run first', description: `${def.title} shows the run you open from this list.`, data: { lamp: 'amber' } })
+        return
       }
+      const shown = own.tab?.panel ?? id
+      if (api.getPanel(shown)) return this.reveal(shown)
     }
     this.addHere(id)
   }
@@ -1799,9 +1802,9 @@ export class WorkbenchStore {
     return addPanel(api, id, position, this.inactive ? { ...extra, inactive: true } : extra)
   }
 
-  // paramsFor is what an address of page needs to name: the picked run or project; null when the page
-  // needs one and none is picked (the panel opens on the page shown instead).
-  private paramsFor(page: PageDef, panel: string): Record<string, string> | null {
+  // paramsFor is what an address of page names: the picked run or project, if there is one, or the
+  // extension's panel.
+  private paramsFor(page: PageDef, panel: string): Record<string, string> {
     if (page.needs === 'run') {
       const run = this.selection.get().run
       return run ? { run } : {}
@@ -1810,11 +1813,8 @@ export class WorkbenchStore {
       const project = this.projectToShow()
       return project ? { project } : {}
     }
-    if (page.id === 'extensions/panel') {
-      const ext = extensionOf(panel)
-      return ext ? { extension: ext.extension, panel: ext.panel } : null
-    }
-    return {}
+    const ext = page.id === 'extensions/panel' ? extensionOf(panel) : null
+    return ext ? { extension: ext.extension, panel: ext.panel } : {}
   }
 
   // reveal brings a panel on this page to the front, with its region open. A tab of the page the user

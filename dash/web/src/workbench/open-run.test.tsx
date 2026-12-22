@@ -4,7 +4,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Toaster } from '@/components/ui/toast'
+import { toast, Toaster } from '@/components/ui/toast'
 import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
 import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
@@ -142,6 +142,20 @@ describe('a run’s panel opened from another page', () => {
     m.store.openPanel('verification')
     expect(hash()).toBe('#/runs/k1/verification?task=t2')
     expect(m.store.selection.get()).toEqual({ run: 'k1', task: 't2' })
+  })
+
+  it('with no run picked, shows All runs to open one from, and adds nothing there', () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount('#/library/models')
+    m.store.openPanel('tasks')
+    expect(hash()).toBe('#/runs/all')
+    expect(m.api.getPanel('tasks')).toBeUndefined()
+    expect(add.mock.calls.map(([notice]) => notice.title)).toEqual(['Open a run first'])
+    // Asked for again on that page, it says so again.
+    m.store.openPanel('verification')
+    expect(hash()).toBe('#/runs/all')
+    expect(m.api.getPanel('verification')).toBeUndefined()
+    expect(add).toHaveBeenCalledTimes(2)
   })
 
   it('shows the step of the conversation it was opened at', async () => {
