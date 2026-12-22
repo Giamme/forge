@@ -1559,7 +1559,9 @@ try {
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
 } catch (error) {
-  fail(`the pass stopped: ${error.stack ?? error}`)
+  // Where it stopped, in words as well: the picture is kept apart from the log.
+  const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
+  fail(`the pass stopped: ${error.stack ?? error}${where ? `\n    at ${where}` : ''}`)
 } finally {
   await Promise.all(pictures)
   await browser.close()

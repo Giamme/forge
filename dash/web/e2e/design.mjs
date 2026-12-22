@@ -123,6 +123,18 @@ const until = async (look, tries = 60) => {
   return null
 }
 
+// pressIn presses something in a frame of a panel that scrolls, once the pointer is on it: the frame's page says so.
+// While the panels around it still find their size, the browser can hand a press to where the frame was.
+async function pressIn(page, target) {
+  const on = await until(async () => {
+    await target.hover({ timeout: 500 }).catch(() => {})
+    return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
+  })
+  if (!on) throw new Error(`the pointer never came to ${target}`)
+  await page.mouse.down()
+  await page.mouse.up()
+}
+
 // designOf is Design's page in the app, once it is there.
 async function designOf(page) {
   const element = page.locator('iframe[data-extension=design][title="Design"]')
@@ -586,11 +598,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await builds.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(() => {})
   const opens = await page.getByRole('button', { name: 'Open in Design', exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
   await picture('design-run')
-  // Into view first, and still: a press at once after a scroll goes to where the section's frame was before it.
-  const pictured = builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true })
-  await pictured.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(250)
-  await pictured.click()
+  await pressIn(page, builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true }))
   await element.waitFor({ timeout: 10_000 })
   const now = await designOf(page)
   const led = await until(() => now.evaluate(() => window.studio?.picked.map((item) => item.frame).join()).then((id) => id === 'f02', () => false))
