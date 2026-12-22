@@ -1,0 +1,566 @@
+// page.js: what a person does on the page. The desk (hub/desk.js) has what GitHub says; here is what is folded,
+// typed, picked and pressed, and what each key does.
+import { html } from '../~kit/html.js'
+import { reviewOf } from '../hub/draft.js'
+import { troubleIn } from '../hub/gh.js'
+import { keep, keptOf } from '../hub/kept.js'
+import { readBranches, readFile, readLocal, readLog, readPicture } from '../hub/read.js'
+import { goalOf, workOf } from '../hub/ties.js'
+import { firstLine, short } from '../hub/words.js'
+import { delta, stateOf } from './bits.js'
+import { fileId, named, printOf } from './changes.js'
+import { mergeNow, ready } from './merge.js'
+
+// focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
+const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
+
+const SEEN = 40 // pull requests whose files keep their mark
+export const CHAT = 'maintainer'
+
+export class Page {
+  // kept is what the page has from last time: what is folded, how the lines stand and so on.
+  constructor({ forge, desk, pictures, picker, names, review, kept, draw, keep }) {
+    Object.assign(this, { forge, desk, picker, names, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map(), seen: {} })
+    this.picture = pictures.of
+    this.how = null // the way to merge that the person chose
+    this.clear()
+  }
+
+  // clear forgets what was about the thing that was open.
+  clear() {
+    Object.assign(this, { editing: null, naming: null, writing: null, words: null, sha: null, mark: null, picks: null, file: null })
+  }
+
+  on = (id) => this.flags.get(id) === true
+  flag(id, on, focus) {
+    this.flags.set(id, on)
+    this.draw()
+    if (focus) this.focus(focus)
+  }
+  focus(id) {
+    this.draw(() => focusOn(document.getElementById(id)))
+  }
+  keep(part) {
+    Object.assign(this.kept, part)
+    this.save()
+    this.draw()
+  }
+
+  // ---- the app's own doing
+
+  visit(url) {
+    this.forge.ui.openUrl({ url }).catch((error) => this.desk.fail(error, 'It did not open'))
+  }
+  copy(text) {
+    this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => this.desk.fail(error, 'It was not copied'))
+  }
+  ask(text) {
+    this.forge.chat.open({ chat: CHAT, ...(text && { text }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
+  }
+  startRun(issue) {
+    this.desk.all(issue).then((whole) => this.forge.ui.startRun({ goal: goalOf(whole) })).catch((error) => this.desk.fail(error))
+  }
+  showRun({ key }) {
+    this.forge.selection.pick({ run: key }).then(() => this.forge.ui.open({ panel: 'selected-run' })).catch((error) => this.desk.fail(error))
+  }
+  checkout({ number }) {
+    this.forge.terminal.open({ line: `gh pr checkout ${number}`, title: `Check out #${number}` }).catch((error) => this.desk.fail(error))
+  }
+  inCI({ run, job }) {
+    this.forge.ui.open({ extension: 'ci', panel: 'ci', context: { run, job } }).catch((error) => this.desk.fail(error))
+  }
+
+  act(action, fields, say) {
+    return this.desk.act(action, fields, { say })
+  }
+
+  // ---- the list
+
+  show(section) {
+    this.desk.section = section
+    this.draw()
+    this.desk.need()
+    this.save()
+  }
+  state(state) {
+    Object.assign(this.desk.lists[this.desk.section], { state })
+    this.draw()
+    this.desk.need()
+  }
+  type(text) {
+    this.desk.lists[this.desk.section].text = text
+    this.draw()
+  }
+  order(part) {
+    Object.assign(this.desk.lists[this.desk.section], part)
+    this.save()
+    this.draw()
+  }
+  fold(id) {
+    this.kept.folded[id] = !this.kept.folded[id]
+    this.keep({})
+  }
+  shut(id) {
+    this.kept.shut[id] = !this.kept.shut[id]
+    this.keep({})
+  }
+
+  // inOrder are the rows that show, from the top down.
+  inOrder() {
+    const { groups } = this.desk.rows()
+    return groups.filter(({ id, title }) => !title || !this.kept.folded[`${this.desk.section} ${id}`]).flatMap(({ items }) => items)
+  }
+
+  step(by) {
+    const rows = this.inOrder()
+    if (!rows.length) return
+    const at = rows.findIndex((one) => this.desk.isShown(one))
+    const to = by === Infinity ? rows.length - 1 : by === -Infinity ? 0 : at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))
+    this.open(rows[to], { back: false })
+    this.draw(() => document.getElementById(`row-${rows[to].kind}-${rows[to].number}`)?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  // move is a key pressed in the list.
+  move(event) {
+    const by = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity, PageDown: 8, PageUp: -8 }[event.key]
+    if (by) this.step(by)
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const group = this.desk.rows().groups.find(({ items }) => items.some((one) => this.desk.isShown(one)))
+      if (!group?.title) return
+      const id = `${this.desk.section} ${group.id}`
+      if (!!this.kept.folded[id] !== (event.key === 'ArrowLeft')) this.fold(id)
+    } else if (event.key === 'Enter') focusOn(document.getElementById('reading'))
+    else return
+    event.preventDefault()
+  }
+
+  // ---- what is open
+
+  open(item, { back = true, tab } = {}) {
+    if (!item) {
+      this.desk.shown = null
+      return this.draw()
+    }
+    const one = item.form ? { form: item.form, number: item.number } : { kind: item.kind, number: item.number }
+    if (!this.desk.isShown(one)) this.clear()
+    this.save()
+    const done = this.desk.open(one, { back, tab: tab ?? (this.desk.isShown(one) ? this.desk.tab : 'talk'), list: !!item.kind && back })
+    if (one.form) this.focus('title')
+    return done
+  }
+
+  // openNumber opens an issue or a pull request by its number; where nothing says which it is, gh does.
+  async openNumber(number, kind = null) {
+    const { desk } = this
+    const known = kind ?? ['pr', 'issue'].find((one) => desk.item({ kind: one, number })?.kind === one)
+    if (known) return this.open({ kind: known, number })
+    try {
+      const { url } = await desk.gh.read('issue', { number: String(number) }, { soon: true })
+      return this.open({ kind: /\/pull\/\d+$/.test(url) ? 'pr' : 'issue', number })
+    } catch (error) {
+      return desk.fail(error, `#${number} did not open`)
+    }
+  }
+
+  tab(tab, { focus = false } = {}) {
+    this.desk.tab = tab
+    this.save()
+    this.draw(() => {
+      if (focus) focusOn(document.getElementById(`tab-${tab}`))
+    })
+  }
+
+  // commit shows what one commit changes, or all of them together again.
+  commit(sha) {
+    Object.assign(this, { sha, file: null, mark: null, writing: null })
+    this.tab('changes')
+  }
+
+  name(item) {
+    this.naming = item && { kind: item.kind, number: item.number, text: item.title }
+    this.draw(() => item && document.querySelector('.top .name')?.select())
+  }
+  edit(editing) {
+    const begins = editing && this.editing?.id !== editing.id
+    this.editing = editing
+    this.draw(() => begins && focusOn(document.getElementById('editing')))
+  }
+
+  // toMerge merges what is ready for it, and shows what holds the rest back.
+  toMerge(pull) {
+    if (ready(this, pull)) return mergeNow(this, pull)
+    this.desk.tab = 'talk'
+    this.draw(() => document.getElementById('merge')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+    return undefined
+  }
+  choose(part) {
+    Object.assign(this, part)
+    this.draw()
+  }
+  reword(words) {
+    this.words = words
+    this.draw()
+  }
+
+  // quote puts a text into the answer that is being written.
+  quote(item, text) {
+    const { text: there = '' } = this.desk.draftOf(item)
+    this.desk.drafts.set(String(item.number), { text: `${there.trim() ? `${there.trim()}\n\n` : ''}${text}` })
+    this.desk.tab = 'talk'
+    this.draw(() => {
+      const field = document.getElementById('comment')
+      field?.scrollIntoView({ block: 'center' })
+      focusOn(field)
+      field?.setSelectionRange(field.value.length, field.value.length)
+    })
+  }
+
+  // ---- the review
+
+  openReview(anchor) {
+    this.reviewPanel.open(anchor, { align: 'end' })
+    this.draw(() => focusOn(document.getElementById('review')))
+  }
+  closeReview() {
+    this.reviewPanel.close()
+  }
+
+  async review(pull, { verdict, text, lines }) {
+    const { desk } = this
+    const number = String(pull.number)
+    const plain = !lines.length && { APPROVE: 'pr-approve', REQUEST_CHANGES: 'pr-refuse' }[verdict]
+    const done = plain ? await this.act(plain, { number, body: text.trim() }, 'The review is sent') : await this.act('pr-review', { host: desk.repo.host, repo: desk.repo.slug, number, review: reviewOf({ text, lines }, { sha: pull.sha, verdict }) }, 'The review is sent')
+    if (done !== null) await desk.drafts.drop(number, { review: null, lines: [] })
+    return done
+  }
+
+  // ---- the changes
+
+  seenOf = ({ number }) => this.seen[number] ?? {}
+  see(pull, file, on) {
+    const own = { ...this.seenOf(pull) }
+    if (on) own[file.path] = printOf(file)
+    else delete own[file.path]
+    const rest = Object.entries(this.seen).filter(([number]) => Number(number) !== pull.number)
+    this.seen = Object.fromEntries([...rest, [pull.number, own]].slice(-SEEN))
+    this.flags.delete(`file ${pull.number} ${file.path}`) // it folds when it was seen, and opens when it was not
+    keep(this.forge.store, 'seen', this.seen)
+    this.draw()
+  }
+
+  // write opens the field for a comment on a line, or closes it: then the line has the keyboard again.
+  write(writing, { typing = false } = {}) {
+    const { path, side, line } = writing ?? this.writing ?? {}
+    Object.assign(this, { writing, picks: null })
+    this.draw(() => {
+      if (typing) return
+      focusOn(writing ? document.getElementById('line') : [...(document.getElementById(fileId(path))?.querySelectorAll(`.no > button[data-side="${side}"]`) ?? [])].find((el) => el.textContent === String(line)))
+    })
+  }
+
+  // stand gives the number of a line the keyboard. With Shift the lines from where it began are taken: a comment goes on
+  // all of them then.
+  stand(to, from = null) {
+    const path = to.closest('.file').id.slice(fileId('').length)
+    const [line, began] = [Number(to.textContent), from && (this.picks?.began ?? Number(from.textContent))]
+    this.picks = from && line !== began ? { path, side: to.dataset.side, began, from: Math.min(began, line), to: Math.max(began, line) } : null
+    this.file = path
+    this.draw(() => to.focus())
+  }
+
+  // pick follows the pointer over the numbers of the lines, so that a comment can be on several of them.
+  pick(event, file, side, line) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const last = this.writing?.path === file.path && this.writing.side === side ? this.writing : null
+    if (event.shiftKey && last) return this.write({ ...last, from: Math.min(last.line, line), line: Math.max(last.line, line) })
+    const range = (to) => ({ path: file.path, side, from: Math.min(line, to), to: Math.max(line, to) })
+    this.picks = range(line)
+    const lines = event.target.closest('.lines')
+    const at = (one) => {
+      const key = document.elementFromPoint(one.clientX, one.clientY)?.closest('.no button')
+      return key && lines.contains(key) ? Number(key.textContent) : null
+    }
+    const moved = (one) => {
+      const to = at(one)
+      if (to === null || (to === this.picks?.from && to === this.picks?.to)) return
+      this.picks = range(to)
+      this.draw()
+    }
+    const ended = () => {
+      document.removeEventListener('pointermove', moved)
+      const { from, to } = this.picks ?? range(line)
+      this.write({ path: file.path, side, line: to, ...(from !== to && { from }), text: '' })
+    }
+    document.addEventListener('pointermove', moved)
+    document.addEventListener('pointerup', ended, { once: true })
+    return undefined
+  }
+
+  toFile(path, then = () => document.getElementById(fileId(path))?.scrollIntoView({ block: 'start' })) {
+    this.file = path
+    this.flags.set(`file ${this.desk.shown.number} ${path}`, true)
+    this.draw(then)
+  }
+
+  // turnTo goes to the next file or the one before, and to its first line, from where the arrows go on.
+  turnTo(by) {
+    const files = [...document.querySelectorAll('.file')]
+    if (!files.length) return
+    const path = files[Math.max(0, Math.min(files.length - 1, files.findIndex(({ id }) => id === fileId(this.file)) + by))].id.slice(fileId('').length)
+    this.toFile(path, () => {
+      const file = document.getElementById(fileId(path))
+      file.scrollIntoView({ block: 'start' })
+      file.querySelector('.no > button')?.focus({ preventScroll: true })
+    })
+  }
+
+  // pickFile goes to a file of the changes by a part of its name.
+  pickFile(files) {
+    const anchor = document.getElementById('go-file')
+    if (!anchor || !files?.length) return
+    const options = files.map((file) => ({ id: file.path, words: file.path, shows: html`<span class="path">${named(file.path)}</span>${delta(file.plus, file.minus)}` }))
+    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], align: 'start', done: (path) => this.toFile(path ?? this.file) })
+  }
+
+  // toLine shows the line of a conversation among the changes.
+  toLine({ path, side, line }) {
+    this.sha = null
+    this.mark = line ? { path, side, line } : null
+    this.desk.tab = 'changes'
+    this.toFile(path, line ? () => this.whenThere('.lines [data-mark]', (el) => el.scrollIntoView({ block: 'center' })) : undefined)
+  }
+
+  // whenThere waits for an element that shows only once something was read.
+  whenThere(selector, does, tries = 40) {
+    const el = document.querySelector(selector)
+    if (el) does(el)
+    else if (tries) setTimeout(() => this.whenThere(selector, does, tries - 1), 100)
+  }
+
+  // pictureAt is a picture of the repository as a commit has it: {src, size, wide, high}, or {trouble}. It is empty
+  // while it is read.
+  pictureAt(path, sha) {
+    const { desk } = this
+    const id = `picture ${sha} ${path}`
+    if (!this.between.has(id)) {
+      const entry = {}
+      this.between.set(id, entry)
+      desk.on(() => readPicture(desk.gh, desk.repo, path, sha)).then((read) => Object.assign(entry, read), (error) => (entry.trouble = troubleIn(error).message)).finally(() => this.draw())
+    }
+    return this.between.get(id)
+  }
+
+  // showBetween reads a file as it is on the branch, and shows more of the lines a diff leaves out: at is the
+  // line before a hunk, or end.
+  async showBetween(pull, file, at, n) {
+    const { desk } = this
+    const id = `${pull.sha} ${file.path}`
+    const entry = this.between.get(id) ?? { lines: null, open: {}, busy: false }
+    this.between.set(id, entry)
+    entry.open = { ...entry.open, [at]: n }
+    if (!entry.lines) {
+      entry.busy = true
+      this.draw()
+      try {
+        entry.lines = (await desk.on(() => readFile(desk.gh, desk.repo, file.path, pull.sha))).split('\n')
+        if (entry.lines.at(-1) === '') entry.lines.pop()
+      } catch (error) {
+        this.between.delete(id)
+        desk.fail(error, 'The lines could not be read')
+      }
+      entry.busy = false
+    }
+    this.between.set(id, { ...entry })
+    this.draw()
+  }
+
+  // ---- checks
+
+  logOf(check, again = false) {
+    const known = this.logs.get(check.job)
+    if (known && !again) return known
+    const log = { lines: null, trouble: null }
+    this.logs.set(check.job, log)
+    const { desk } = this
+    desk.on(() => readLog(desk.gh, check.job, { soon: true })).then((read) => Object.assign(log, read), (error) => (log.trouble = troubleIn(error))).finally(() => this.draw())
+    return log
+  }
+
+  askWhy(pull, check, { step, lines }) {
+    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${step ? ` in "${step}"` : ''}. Why, and what would mend it?\n\n\`\`\`\n${lines.slice(-40).join('\n')}\n\`\`\``)
+  }
+
+  mend(pull, check, { step, lines }) {
+    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}. It failed${step ? ` in "${step}"` : ''}:`, `\`\`\`\n${lines.slice(-60).join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
+    this.forge.ui.startRun({ goal: goal.slice(0, 10_000) }).catch((error) => this.desk.fail(error))
+  }
+
+  // ---- forms
+
+  // branches are those a pull request can be made of, read when a form first needs them.
+  branches(again = false) {
+    const { desk } = this
+    if (this.known?.turn === desk.turn && !again) return this.known
+    const known = { ...(this.known?.turn === desk.turn && this.known), turn: desk.turn, busy: true, trouble: null }
+    this.known = known
+    const read = (work, as) => desk.on(work).then((all) => (known[as] = all), (error) => as === 'local' && (known.trouble = troubleIn(error).message))
+    Promise.all([read(() => readBranches(desk.gh, desk.repo, { soon: true }), 'remote'), read(() => readLocal(desk.gh, { soon: true }), 'local')]).finally(() => {
+      known.busy = false
+      if (this.picker.ask?.title === 'The branch with the work') this.picker.el.close()
+      this.draw()
+    })
+    return known
+  }
+
+  // begin opens a form with something in it. What the person began there themselves goes only if they say so.
+  async begin(form, draft) {
+    const { desk, forge } = this
+    const { title = '', body = '', by, finding } = desk.drafts.get(form)
+    const same = finding ? finding === draft.finding : !!draft.branch && desk.drafts.get(form).branch === draft.branch
+    if (!same && !by && (title.trim() || body.trim())) {
+      const { confirmed } = await forge.ui.confirm({ title: form === 'issue' ? 'Write over the issue you began?' : 'Write over the pull request you began?', text: `"${title.trim() || body.trim().slice(0, 80)}" was not sent yet.`, confirm: 'Write over it', cancel: 'Keep it' })
+      if (!confirmed) return this.open({ form })
+    }
+    if (!same) desk.drafts.set(form, { title: '', body: '', branch: '', base: undefined, labels: [], people: [], milestone: null, by: null, finding: null, mark: null, ...draft })
+    // The repository's own form for a pull request, once it was read.
+    if (form === 'pull' && !draft.body) {
+      desk.choose().then(({ pullForms: [own] }) => {
+        if (own && !desk.drafts.get('pull').body?.trim()) desk.drafts.set('pull', { body: own.body })
+        this.draw()
+      }, () => {})
+    }
+    return this.open({ form })
+  }
+
+  // fromRun begins a pull request with the work of a run.
+  fromRun(run) {
+    this.begin('pull', { branch: workOf(run), title: firstLine(run.goal).slice(0, 200) })
+  }
+
+  async discard(form) {
+    const { confirmed } = await this.forge.ui.confirm({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true })
+    if (!confirmed) return
+    await this.desk.drafts.drop(form)
+    this.desk.back()
+  }
+
+  // made opens what a form just made: gh writes its address.
+  async made(form, wrote, draft) {
+    const { desk, forge } = this
+    const number = Number(/\/(?:issues|pull)\/(\d+)\s*$/.exec(wrote)?.[1])
+    await desk.drafts.drop(form)
+    if (!number) return desk.back()
+    if (draft.finding) {
+      await keep(forge.store, 'filed', { ...(await keptOf(forge.store, 'filed')), [draft.finding]: number })
+      forge.pieces.changed({}).catch(() => {})
+    }
+    forge.ui.toast({ title: `#${number} is open`, lamp: 'green' }).catch(() => {})
+    desk.trail.pop()
+    return this.open({ kind: form === 'pull' ? 'pr' : 'issue', number }, { back: false })
+  }
+
+  // ---- menus
+
+  repoMenu(at) {
+    const { desk } = this
+    const { repo } = desk
+    this.forge.menu(at, [
+      { title: 'Overview', icon: 'layout-dashboard', checked: !desk.shown, disabled: !repo, run: () => this.open(null) },
+      null,
+      { title: 'Open on GitHub', icon: 'external-link', disabled: !repo, run: () => this.visit(repo.url) },
+      { title: 'Copy the link', icon: 'link', disabled: !repo, run: () => this.copy(repo.url) },
+      { title: 'Refresh', icon: 'refresh-cw', keys: 'R', run: () => desk.refresh() },
+      null,
+      { title: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => this.help() },
+    ])
+  }
+
+  newMenu(at) {
+    const { repo } = this.desk
+    this.forge.menu(at, [
+      { title: 'New issue', icon: 'circle-dot', keys: 'C', disabled: !repo?.issues, run: () => this.open({ form: 'issue' }) },
+      { title: 'New pull request', icon: 'git-pull-request-create', disabled: !repo?.writes, run: () => this.open({ form: 'pull' }) },
+      { title: 'New milestone', icon: 'milestone', disabled: !repo?.writes, run: () => this.open({ form: 'milestone' }) },
+    ])
+  }
+
+  itemMenu(at, item) {
+    const { desk } = this
+    const { repo } = desk
+    const number = String(item.number)
+    const may = !desk.readOnly && (item.can?.write || item.mine || repo.helps)
+    const live = item.state === 'open' || item.state === 'draft'
+    const links = [
+      { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(item.url) },
+      { title: 'Copy the link', icon: 'link', run: () => this.copy(item.url) },
+    ]
+    if (item.kind === 'milestone') return this.forge.menu(at, links)
+    const { word } = stateOf(item)
+    return this.forge.menu(at, [
+      ...links,
+      { title: `Copy "#${number} ${item.title.slice(0, 40)}"`, icon: 'copy', run: () => this.copy(`#${number} ${item.title}`) },
+      item.kind === 'pr' ? { title: `Copy the branch ${item.head.slice(0, 40)}`, icon: 'git-branch', run: () => this.copy(item.head) } : false,
+      null,
+      { title: 'Ask the maintainer about it', icon: 'bot', run: () => this.ask(`Look at #${number} (${item.title}): what is it about, and what does it wait for?`) },
+      item.kind === 'issue' ? { title: 'Start a run on it', icon: 'rocket', disabled: desk.readOnly || !live, run: () => this.startRun(item) } : { title: 'Check it out in a terminal', icon: 'terminal', disabled: desk.readOnly, run: () => this.checkout(item) },
+      null,
+      { title: 'Edit the title', icon: 'pencil', disabled: !may, run: () => this.open(item, { back: !desk.isShown(item) }) && this.name(item) },
+      item.kind === 'pr' && live ? { title: 'Change the branch it goes into', icon: 'git-branch', disabled: !may, run: () => this.rebase(item, at) } : false,
+      item.kind === 'pr' && live ? (item.state === 'draft' ? { title: 'Ready for review', icon: 'git-pull-request', disabled: !may, run: () => this.act('pr-ready', { number }, `#${number} is ready for review`) } : { title: 'Make it a draft', icon: 'git-pull-request-draft', disabled: !may, run: () => this.act('pr-draft', { number }, `#${number} is a draft`) }) : false,
+      item.kind === 'issue' ? { title: item.pinned ? 'Unpin it' : 'Pin it', icon: item.pinned ? 'pin-off' : 'pin', disabled: !may || !repo.writes, run: () => this.act(item.pinned ? 'issue-unpin' : 'issue-pin', { number }, item.pinned ? 'It is no longer pinned' : 'It is pinned') } : false,
+      live
+        ? item.kind === 'pr'
+          ? { title: 'Close', icon: 'git-pull-request-closed', disabled: !may, run: () => this.act('pr-close', { number, comment: '' }, `#${number} is closed`) }
+          : { title: 'Close', icon: 'circle-check', disabled: !may, items: [{ title: 'As done', icon: 'circle-check', run: () => this.act('issue-close', { number, reason: 'completed', comment: '' }, `#${number} is done`) }, { title: 'As not planned', icon: 'circle-slash', run: () => this.act('issue-close', { number, reason: 'not planned', comment: '' }, `#${number} is closed`) }] }
+        : word === 'Merged' ? false : { title: 'Reopen', icon: 'circle-dot', disabled: !may, run: () => this.act('reopen', { noun: item.kind, number }, `#${number} is open again`) },
+    ])
+  }
+
+  // rebase asks for another branch a pull request goes into.
+  rebase(pull) {
+    const known = this.branches()
+    const anchor = document.querySelector('.top .branch') ?? document.body
+    const options = () => (this.known.remote ?? []).filter(({ name }) => name !== pull.head).map((one) => ({ id: one.name, words: one.name, shows: one.name }))
+    this.picker.open(anchor, { title: 'The branch it goes into', options: options(), picked: [pull.base], empty: 'Reading the branches', done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
+    if (known.busy) this.desk.on(() => readBranches(this.desk.gh, this.desk.repo)).then(() => this.picker.offer(options()), () => {})
+  }
+
+  // ---- what a text names
+
+  link = (address) => (address.startsWith('#') || !this.desk.repo ? null : `${this.desk.repo.url}/blob/${this.desk.item()?.sha ?? this.desk.repo.base}/${address.replace(/^\.?\//, '')}`)
+
+  // reference says what @ada, #12, a commit's number or a bare address stands for, for <fd-markdown>.
+  reference = ({ kind, login, number, repo, sha, address }) => {
+    const { desk } = this
+    const { repo: own } = desk
+    if (!own) return null
+    const base = `https://${own.host}`
+    if (kind === 'person') return { href: `${base}/${login}` }
+    if (kind === 'commit') {
+      const known = desk.item()?.commits?.find((one) => one.sha.startsWith(sha))
+      return known ? { href: `${own.url}/commit/${known.sha}`, text: short(known.sha), title: known.title, ref: { kind, sha: known.sha } } : null
+    }
+    if (kind === 'issue') {
+      if (repo && repo.toLowerCase() !== own.slug.toLowerCase()) return { href: `${base}/${repo}/issues/${number}`, ref: { kind: 'elsewhere' } }
+      const known = this.named(number)
+      return { href: `${own.url}/issues/${number}`, title: known?.title, ref: { kind, number } }
+    }
+    const [, slug, part, which, rest] = /^https?:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/(issues|pull|commit)\/([0-9a-f]+)([/?#].*)?$/.exec(address) ?? []
+    if (!slug || new URL(address).hostname !== own.host) return null
+    const here = slug.toLowerCase() === own.slug.toLowerCase()
+    if (part === 'commit') return { href: address, text: `${here ? '' : `${slug}@`}${short(which)}`, ref: { kind: 'elsewhere' } }
+    return { href: address, text: `${here ? '' : slug}#${which}${rest?.startsWith('#') ? ' (a comment)' : ''}`, title: here ? this.named(Number(which))?.title : undefined, ref: here ? { kind: 'issue', number: Number(which) } : { kind: 'elsewhere' } }
+  }
+
+  named = (number) => ['issue', 'pr'].map((kind) => this.desk.row({ kind, number })).find(Boolean)
+
+  // followed is a press on such a name: what the page can show itself, it does.
+  followed(event) {
+    const { kind, number, sha } = event.detail
+    if (kind === 'issue') this.openNumber(number)
+    else if (kind === 'commit' && this.desk.shown?.kind === 'pr') this.commit(sha)
+    else return
+    event.preventDefault()
+  }
+}
