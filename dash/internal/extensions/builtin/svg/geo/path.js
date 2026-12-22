@@ -1,0 +1,422 @@
+// path.js: the d of a path. read takes it apart to commands in absolute coordinates: ['M', x, y], ['L', x, y],
+// ['C', x1, y1, x2, y2, x, y], ['Q', x1, y1, x, y], ['A', rx, ry, turn, large, sweep, x, y] and ['Z']; H, V, S and T are
+// made plain. write puts them together again, as short as it can. runs and join are the same path as points with
+// their handles, for a hand that moves them.
+import { apply, isEven, evenScale, determinant } from './matrix.js'
+import { number } from './number.js'
+
+const COUNT = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
+const PART = /([MLHVCSQTAZmlhvcsqtaz])|([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)/gy
+
+// read takes a d apart. What cannot be read ends the path there, as a browser draws it; whole says that all was.
+export function read(d) {
+  const text = String(d ?? '')
+  const out = []
+  let [at, whole] = [0, true]
+  let [letter, x, y, sx, sy] = ['', 0, 0, 0, 0]
+  let last = null // the last curve's second handle, for S and T
+  const blank = () => {
+    while (at < text.length && /[\s,]/.test(text[at])) at++
+  }
+  const next = (flag) => {
+    blank()
+    if (flag) {
+      const c = text[at]
+      if (c !== '0' && c !== '1') return NaN
+      at++
+      return Number(c)
+    }
+    PART.lastIndex = at
+    const found = PART.exec(text)
+    if (!found || found[2] === undefined) return NaN
+    at = PART.lastIndex
+    return Number(found[2])
+  }
+  for (;;) {
+    blank()
+    if (at >= text.length) break
+    const c = text[at]
+    if (/[a-zA-Z]/.test(c)) {
+      if (!(c.toUpperCase() in COUNT) || (!out.length && c.toUpperCase() !== 'M')) {
+        whole = false
+        break
+      }
+      letter = c
+      at++
+    } else if (!letter || letter === 'Z' || letter === 'z') {
+      whole = false
+      break
+    }
+    const kind = letter.toUpperCase()
+    const own = letter !== kind
+    const v = []
+    for (let i = 0; i < COUNT[kind]; i++) v.push(next(kind === 'A' && (i === 3 || i === 4)))
+    if (v.some(Number.isNaN)) {
+      whole = false
+      break
+    }
+    const [ox, oy] = own ? [x, y] : [0, 0]
+    let curve = null
+    if (kind === 'M') {
+      ;[x, y] = [v[0] + ox, v[1] + oy]
+      ;[sx, sy] = [x, y]
+      out.push(['M', x, y])
+      letter = own ? 'l' : 'L'
+    } else if (kind === 'Z') {
+      out.push(['Z'])
+      ;[x, y] = [sx, sy]
+    } else if (kind === 'H' || kind === 'V' || kind === 'L') {
+      if (kind !== 'V') x = v[0] + ox
+      if (kind !== 'H') y = v[kind === 'V' ? 0 : 1] + oy
+      out.push(['L', x, y])
+    } else if (kind === 'A') {
+      const to = [v[5] + ox, v[6] + oy]
+      const [rx, ry] = [Math.abs(v[0]), Math.abs(v[1])]
+      if (to[0] !== x || to[1] !== y) out.push(rx && ry ? ['A', rx, ry, v[2], v[3], v[4], ...to] : ['L', ...to])
+      ;[x, y] = to
+    } else {
+      const p = v.map((n, i) => n + (i % 2 ? oy : ox))
+      const mirrored = (of) => (last?.kind === of ? [2 * x - last.x, 2 * y - last.y] : [x, y])
+      if (kind === 'S') p.unshift(...mirrored('C'))
+      if (kind === 'T') p.unshift(...mirrored('Q'))
+      const cubic = kind === 'C' || kind === 'S'
+      out.push([cubic ? 'C' : 'Q', ...p])
+      curve = cubic ? { kind: 'C', x: p[2], y: p[3] } : { kind: 'Q', x: p[0], y: p[1] }
+      ;[x, y] = p.slice(-2)
+    }
+    last = curve
+  }
+  return Object.assign(out, { whole })
+}
+
+// each walks a path with the point every command starts from: fn(command, from, start of its part, index).
+export function each(commands, fn) {
+  let [at, start] = [
+    [0, 0],
+    [0, 0],
+  ]
+  commands.forEach((c, i) => {
+    fn(c, at, start, i)
+    if (c[0] === 'Z') at = start
+    else at = c.slice(-2)
+    if (c[0] === 'M') start = at
+  })
+}
+
+// ---- writing
+
+// write puts commands together as short as it can: relative or absolute, H, V, S and T where they do, and no
+// separator that is not needed. Each point is rounded where it is, so errors do not add up.
+export function write(commands, digits = 3) {
+  const step = 10 ** digits
+  const round = (v) => Math.round(v * step) / step
+  let text = ''
+  let [letter, x, y, sx, sy] = ['', 0, 0, 0, 0]
+  let last = null
+  const put = (c, values, flags) => {
+    // After an M, more points are lines.
+    const same = c === letter && c !== 'M' && c !== 'm' ? true : (letter === 'M' && c === 'L') || (letter === 'm' && c === 'l')
+    let one = same ? '' : c
+    let before = same ? text.at(-1) : ''
+    let dotted = same && /\.\d*$/.test(text)
+    values.forEach((v, i) => {
+      const n = flags && (i % 7 === 3 || i % 7 === 4) ? String(v) : number(v, digits)
+      const flag = flags && (i % 7 === 4 || i % 7 === 5) // nothing needs to stand after a flag
+      if (before && !flag && n[0] !== '-' && !(n[0] === '.' && dotted)) one += ' '
+      one += n
+      before = 'n'
+      dotted = n.includes('.')
+    })
+    return one
+  }
+  const choose = (kind, absolute, flags) => {
+    const down = (i) => kind === 'V' || (kind !== 'H' && (kind === 'A' ? i === 6 : i % 2 === 1))
+    const relative = absolute.map((v, i) => (kind === 'A' && i < 5 ? v : round(v - (down(i) ? y : x))))
+    const [a, r] = [put(kind, absolute, flags), put(kind.toLowerCase(), relative, flags)]
+    const own = r.length < a.length || (r.length === a.length && letter === letter.toLowerCase() && letter !== '')
+    text += own ? r : a
+    letter = own ? kind.toLowerCase() : kind
+  }
+  for (const c of commands) {
+    if (c[0] === 'Z') {
+      if (letter.toUpperCase() !== 'Z') text += 'z'
+      letter = 'z'
+      ;[x, y] = [sx, sy]
+      last = null
+      continue
+    }
+    const v = c.slice(1).map((n, i) => (c[0] === 'A' && (i === 3 || i === 4) ? n : round(n)))
+    const [tx, ty] = v.slice(-2)
+    let curve = null
+    if (c[0] === 'M') {
+      choose('M', v)
+      ;[sx, sy] = [tx, ty]
+    } else if (c[0] === 'L') {
+      if (ty === y && tx !== x) choose('H', [tx])
+      else if (tx === x) choose('V', [ty])
+      else choose('L', v)
+    } else if (c[0] === 'C') {
+      const [mx, my] = last?.kind === 'C' ? [round(2 * x - last.x), round(2 * y - last.y)] : [x, y]
+      if (v[0] === mx && v[1] === my) choose('S', v.slice(2))
+      else choose('C', v)
+      curve = { kind: 'C', x: v[2], y: v[3] }
+    } else if (c[0] === 'Q') {
+      const [mx, my] = last?.kind === 'Q' ? [round(2 * x - last.x), round(2 * y - last.y)] : [x, y]
+      if (v[0] === mx && v[1] === my && last?.kind === 'Q') choose('T', v.slice(2))
+      else choose('Q', v)
+      curve = { kind: 'Q', x: v[0], y: v[1] }
+    } else choose('A', v, true)
+    ;[x, y, last] = [tx, ty, curve]
+  }
+  return text
+}
+
+// ---- curves
+
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+const TAU = Math.PI * 2
+
+// arcParts are the cubic curves of an arc, each [x1, y1, x2, y2, x, y]: at most a quarter turn each.
+export function arcParts([x1, y1], [, rx, ry, turn, large, sweep, x2, y2]) {
+  const phi = (turn * Math.PI) / 180
+  const [cos, sin] = [Math.cos(phi), Math.sin(phi)]
+  const [dx, dy] = [(x1 - x2) / 2, (y1 - y2) / 2]
+  const [px, py] = [cos * dx + sin * dy, cos * dy - sin * dx]
+  const over = (px / rx) ** 2 + (py / ry) ** 2
+  if (over > 1) [rx, ry] = [rx * Math.sqrt(over), ry * Math.sqrt(over)]
+  const under = Math.max(0, (rx * ry) ** 2 - (rx * py) ** 2 - (ry * px) ** 2) / ((rx * py) ** 2 + (ry * px) ** 2 || 1)
+  const k = (large === sweep ? -1 : 1) * Math.sqrt(under)
+  const [cx, cy] = [(k * rx * py) / ry, (-k * ry * px) / rx]
+  const from = Math.atan2((py - cy) / ry, (px - cx) / rx)
+  let round = Math.atan2((-py - cy) / ry, (-px - cx) / rx) - from
+  if (sweep && round < 0) round += TAU
+  if (!sweep && round > 0) round -= TAU
+  const many = Math.max(1, Math.ceil(Math.abs(round) / (Math.PI / 2) - 1e-9))
+  const one = round / many
+  const h = (4 / 3) * Math.tan(one / 4)
+  const [mx, my] = [cos * cx - sin * cy + (x1 + x2) / 2, sin * cx + cos * cy + (y1 + y2) / 2]
+  const place = (u, v) => [cos * rx * u - sin * ry * v + mx, sin * rx * u + cos * ry * v + my]
+  return Array.from({ length: many }, (_, i) => {
+    const [a, b] = [from + one * i, from + one * (i + 1)]
+    const end = i === many - 1 ? [x2, y2] : place(Math.cos(b), Math.sin(b))
+    return [...place(Math.cos(a) - h * Math.sin(a), Math.sin(a) + h * Math.cos(a)), ...place(Math.cos(b) + h * Math.sin(b), Math.sin(b) - h * Math.cos(b)), ...end]
+  })
+}
+
+// curves is a path of lines and cubic curves only.
+export function curves(commands) {
+  const out = []
+  each(commands, (c, from) => {
+    if (c[0] === 'Q') out.push(['C', ...lerp(from, c.slice(1, 3), 2 / 3), ...lerp(c.slice(3), c.slice(1, 3), 2 / 3), ...c.slice(3)])
+    else if (c[0] === 'A') for (const part of arcParts(from, c)) out.push(['C', ...part])
+    else out.push(c)
+  })
+  return out
+}
+
+// transform moves a path by a matrix. An arc stays one where nothing is stretched.
+export function transform(commands, m) {
+  const even = isEven(m)
+  const flips = determinant(m) < 0
+  const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI
+  return (even ? commands : curves(commands)).map((c) => {
+    if (c[0] === 'Z') return c
+    if (c[0] === 'A') {
+      const k = evenScale(m)
+      const angle = flips ? turn - c[3] : c[3] + turn
+      return ['A', c[1] * k, c[2] * k, c[1] === c[2] ? 0 : ((angle % 180) + 180) % 180, c[4], flips ? 1 - c[5] : c[5], ...apply(m, c.slice(6))]
+    }
+    const out = [c[0]]
+    for (let i = 1; i < c.length; i += 2) out.push(...apply(m, [c[i], c[i + 1]]))
+    return out
+  })
+}
+
+// ---- measures
+
+const cubicAt = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d
+
+function turnsOf(a, b, c, d) {
+  const [i, j, k] = [-a + 3 * b - 3 * c + d, 2 * (a - 2 * b + c), b - a]
+  if (Math.abs(i) < 1e-12) return Math.abs(j) < 1e-12 ? [] : [-k / j]
+  const under = j * j - 4 * i * k
+  if (under < 0) return []
+  const r = Math.sqrt(under)
+  return [(-j + r) / (2 * i), (-j - r) / (2 * i)]
+}
+
+// box is the smallest upright box around a path: {x, y, width, height}; null for a path with no point. The point an
+// M leaves alone counts for nothing, as in a drawing.
+export function box(commands) {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  const add = ([x, y]) => {
+    ;[left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)]
+  }
+  each(curves(commands), (c, from) => {
+    if (c[0] === 'M' || c[0] === 'Z') return
+    add(from)
+    add(c.slice(-2))
+    if (c[0] !== 'C') return
+    for (const axis of [0, 1]) {
+      const v = [from[axis], c[1 + axis], c[3 + axis], c[5 + axis]]
+      for (const t of turnsOf(...v)) {
+        if (t <= 0 || t >= 1) continue
+        add([0, 1].map((k) => cubicAt(from[k], c[1 + k], c[3 + k], c[5 + k], t)))
+      }
+    }
+  })
+  return left <= right ? { x: left, y: top, width: right - left, height: bottom - top } : null
+}
+
+// split cuts a cubic curve in two at t: [first, second], each [p1, p2, p] after its start.
+export function split(p0, p1, p2, p3, t) {
+  const [a, b, c] = [lerp(p0, p1, t), lerp(p1, p2, t), lerp(p2, p3, t)]
+  const [d, e] = [lerp(a, b, t), lerp(b, c, t)]
+  const f = lerp(d, e, t)
+  return [
+    [a, d, f],
+    [e, c, p3],
+  ]
+}
+
+// flat is a path as lines of points, one list for each of its parts, each no further from the curve than tolerance.
+// A closed one ends where it began.
+export function flat(commands, tolerance = 0.1) {
+  const parts = []
+  let one = null
+  each(curves(commands), (c, from, start) => {
+    if (c[0] === 'M') parts.push((one = [c.slice(1)]))
+    else if (!one) return
+    else if (c[0] === 'Z') {
+      if (from[0] !== start[0] || from[1] !== start[1]) one.push([...start])
+      one.closed = true
+    } else if (c[0] === 'L') one.push(c.slice(1))
+    else {
+      const [b, d, e] = [c.slice(1, 3), c.slice(3, 5), c.slice(5)]
+      // How far the curve can be from its chord says how many steps it needs.
+      const bend = Math.max(Math.hypot(from[0] - 2 * b[0] + d[0], from[1] - 2 * b[1] + d[1]), Math.hypot(b[0] - 2 * d[0] + e[0], b[1] - 2 * d[1] + e[1]))
+      const steps = Math.min(200, Math.max(1, Math.ceil(Math.sqrt((0.75 * bend) / tolerance))))
+      for (let i = 1; i < steps; i++) one.push([0, 1].map((k) => cubicAt(from[k], b[k], d[k], e[k], i / steps)))
+      one.push(e)
+    }
+  })
+  return parts
+}
+
+// measure is how long a path is.
+export const measure = (commands, tolerance = 0.01) => flat(commands, tolerance).reduce((sum, part) => sum + part.reduce((all, p, i) => all + (i ? Math.hypot(p[0] - part[i - 1][0], p[1] - part[i - 1][1]) : 0), 0), 0)
+
+// near finds the place on a path nearest to a point: {part, at, t, point, away}, at the index of the command in its list.
+export function near(commands, [x, y]) {
+  let best = null
+  const look = (at, t, point) => {
+    const away = Math.hypot(point[0] - x, point[1] - y)
+    if (!best || away < best.away) best = { at, t, point, away }
+  }
+  each(commands, (c, from, start, at) => {
+    if (c[0] === 'M') return
+    const to = c[0] === 'Z' ? start : c.slice(-2)
+    if (c[0] === 'C') {
+      const point = (t) => [0, 1].map((k) => cubicAt(from[k], c[1 + k], c[3 + k], c[5 + k], t))
+      let [t, step] = [0, 1 / 24]
+      let away = Infinity
+      for (let i = 0; i <= 24; i++) {
+        const p = point(i / 24)
+        const d = Math.hypot(p[0] - x, p[1] - y)
+        if (d < away) [t, away] = [i / 24, d]
+      }
+      for (; step > 1e-4; step /= 2) {
+        for (const other of [t - step, t + step]) {
+          if (other < 0 || other > 1) continue
+          const p = point(other)
+          const d = Math.hypot(p[0] - x, p[1] - y)
+          if (d < away) [t, away] = [other, d]
+        }
+      }
+      look(at, t, point(t))
+    } else {
+      const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+      const long = dx * dx + dy * dy
+      const t = long ? Math.min(1, Math.max(0, ((x - from[0]) * dx + (y - from[1]) * dy) / long)) : 0
+      look(at, t, [from[0] + dx * t, from[1] + dy * t])
+    }
+  })
+  return best
+}
+
+// area is what the parts of a path enclose, each with its sign: positive for one that goes clockwise on the screen.
+export const areas = (commands, tolerance = 0.05) => flat(commands, tolerance).map((part) => part.reduce((sum, [x, y], i) => sum + (x * part[(i + 1) % part.length][1] - part[(i + 1) % part.length][0] * y), 0) / 2)
+
+// ---- points with handles
+
+// runs is a path as a hand edits it: [{closed, points: [{x, y, in, out}]}], in and out the handles, [x, y] or null
+// for a straight side.
+export function runs(commands) {
+  const all = []
+  let run = null
+  const same = (a, b) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6
+  each(curves(commands), (c, from) => {
+    if (c[0] === 'M') all.push((run = { closed: false, points: [{ x: c[1], y: c[2], in: null, out: null }] }))
+    else if (c[0] === 'Z') {
+      if (!run) return
+      run.closed = true
+      // A path often comes back to its start before it closes: that is one point.
+      const [first, last] = [run.points[0], run.points.at(-1)]
+      if (run.points.length > 2 && same(first, last)) {
+        first.in = last.in
+        run.points.pop()
+      }
+      run = null
+    } else {
+      if (!run) all.push((run = { closed: false, points: [{ x: from[0], y: from[1], in: null, out: null }] }))
+      const [x, y] = c.slice(-2)
+      const point = { x, y, in: null, out: null }
+      if (c[0] === 'C') {
+        const before = run.points.at(-1)
+        if (Math.hypot(c[1] - before.x, c[2] - before.y) > 1e-9) before.out = [c[1], c[2]]
+        if (Math.hypot(c[3] - x, c[4] - y) > 1e-9) point.in = [c[3], c[4]]
+      }
+      run.points.push(point)
+    }
+  })
+  return all.filter((one) => one.points.length > 1 || one.closed)
+}
+
+// join writes runs back as commands.
+export function join(all) {
+  const out = []
+  for (const { closed, points } of all) {
+    if (!points.length) continue
+    out.push(['M', points[0].x, points[0].y])
+    const to = (a, b) => out.push(a.out || b.in ? ['C', ...(a.out ?? [a.x, a.y]), ...(b.in ?? [b.x, b.y]), b.x, b.y] : ['L', b.x, b.y])
+    for (let i = 1; i < points.length; i++) to(points[i - 1], points[i])
+    if (closed) {
+      const [first, last] = [points[0], points.at(-1)]
+      if (points.length > 1 && (last.out || first.in)) to(last, first)
+      out.push(['Z'])
+    }
+  }
+  return out
+}
+
+// partsOf cuts commands into the paths they hold, one for each M.
+export function partsOf(commands) {
+  const parts = []
+  each(commands, (c, from) => {
+    if (c[0] === 'M') parts.push([c])
+    else if (!parts.length || parts.at(-1).at(-1)[0] === 'Z') parts.push([['M', ...from], c])
+    else parts.at(-1).push(c)
+  })
+  return parts.filter((part) => part.length > 1)
+}
+
+// backwards turns the way each part of a path goes.
+export function backwards(commands) {
+  return join(
+    runs(commands).map(({ closed, points }) => {
+      const turned = points.map((p) => ({ x: p.x, y: p.y, in: p.out, out: p.in })).reverse()
+      // A closed one keeps where it starts.
+      return { closed, points: closed ? [turned.at(-1), ...turned.slice(0, -1)] : turned }
+    }),
+  )
+}

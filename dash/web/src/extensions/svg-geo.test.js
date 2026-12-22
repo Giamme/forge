@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import { smooth, thin } from '../../../internal/extensions/builtin/svg/geo/fit.js'
+import { apply, invert, mul, parts, read as readMatrix, rotate, scale, translate, write as writeMatrix } from '../../../internal/extensions/builtin/svg/geo/matrix.js'
+import { digitsFor, length, number } from '../../../internal/extensions/builtin/svg/geo/number.js'
+import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, transform, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { commandsOf, ring } from '../../../internal/extensions/builtin/svg/geo/shapes.js'
+import { together } from '../../../internal/extensions/builtin/svg/geo/together.js'
+
+const area = (commands) => areas(commands, 0.001).reduce((a, b) => a + b, 0)
+
+describe('numbers', () => {
+  it('are written short', () => {
+    expect([0.5, -0.5, 0, -0.0001, 12, 100, 1.2345, 1e-7, 0.05].map((n) => number(n))).toEqual(['.5', '-.5', '0', '0', '12', '100', '1.235', '0', '.05'])
+    expect(number(10, 0)).toBe('10')
+    expect(['12', '1.5px', '50%', '1in', '2em', 'auto', ''].map((t) => length(t, 200))).toEqual([12, 1.5, 100, 96, 32, undefined, undefined])
+    expect([16, 24, 200, 4000, 0].map(digitsFor)).toEqual([3, 3, 2, 0, 3])
+  })
+})
+
+describe('transforms', () => {
+  it('are read as SVG writes them, and done in that order', () => {
+    const m = readMatrix('translate(10, 20) rotate(90) scale(2)')
+    expect(apply(m, [1, 0])).toEqual([10, 22])
+    expect(readMatrix('matrix(1 0 0 1 5-6)')).toEqual([1, 0, 0, 1, 5, -6])
+    expect(readMatrix('rotate(180 12 12)')).toEqual([-1, 0, 0, -1, 24, 24])
+    expect(readMatrix('spin(3)')).toBeNull()
+    expect(readMatrix('')).toEqual([1, 0, 0, 1, 0, 0])
+  })
+
+  it('are written the short way', () => {
+    for (const text of ['translate(3 4)', 'translate(3)', 'scale(2)', 'scale(-1 1)', 'rotate(45)', 'rotate(30 12 12)', 'translate(1 2) scale(.5)', 'matrix(1 0 .5 1 0 0)']) expect(writeMatrix(readMatrix(text))).toBe(text)
+    expect(writeMatrix(mul(translate(5, 5), translate(-5, -5)))).toBe('')
+  })
+
+  it('come apart, and are taken back', () => {
+    const m = mul(translate(3, 4), mul(rotate(30), scale(2, 3)))
+    const p = parts(m)
+    expect([p.x, p.y, p.rotate, p.sx, p.sy, p.skew].map((n) => Math.round(n * 1e6) / 1e6)).toEqual([3, 4, 30, 2, 3, 0])
+    expect(apply(invert(m), apply(m, [7, 8])).map((n) => Math.round(n * 1e9) / 1e9)).toEqual([7, 8])
+    expect(invert([1, 1, 1, 1, 0, 0])).toBeNull()
+  })
+})
+
+describe('a path', () => {
+  it('is read in every form SVG has', () => {
+    expect(read('m1 2 3 4-1-1h2v3z l1 1')).toEqual(Object.assign([['M', 1, 2], ['L', 4, 6], ['L', 3, 5], ['L', 5, 5], ['L', 5, 8], ['Z'], ['L', 2, 3]], { whole: true }))
+    expect(read('M0 0C1 1 2 2 3 3S5 5 6 6')[2]).toEqual(['C', 4, 4, 5, 5, 6, 6])
+    expect(read('M0 0Q1 1 2 0T4 0')[2]).toEqual(['Q', 3, -1, 4, 0])
+    expect(read('M0 0a1 1 0 01.5.5')[1]).toEqual(['A', 1, 1, 0, 0, 1, 0.5, 0.5])
+    expect(read('M.5.5.6-.7')[1]).toEqual(['L', 0.6, -0.7])
+    expect(read('M0 0L1 1 x').whole).toBe(false)
+    expect(read('M0 0L1').length).toBe(1)
+    expect(read('L1 1')).toHaveLength(0)
+  })
+
+  it('is written short, and says the same', () => {
+    const tight = (d, digits) => write(read(d), digits)
+    expect(tight('M 4 4 L 20 4 L 20 20 L 4 20 Z')).toBe('M4 4H20V20H4z')
+    expect(tight('M10 10 L12.5 12.5 L-3 0.25')).toBe('M10 10l2.5 2.5L-3 .25')
+    expect(tight('M0 0C1 1 2 2 3 3C4 4 5 5 6 6')).toBe('M0 0C1 1 2 2 3 3S5 5 6 6')
+    expect(tight('M0 0A 1 1 0 0 1 .5 .5')).toBe('M0 0A1 1 0 01.5.5')
+    expect(tight('M1.00004 2.99996L5 5', 3)).toBe('M1 3 5 5')
+    expect(tight('M0 0L1 1M5 5L6 6')).toBe('M0 0 1 1M5 5 6 6')
+    // Rounding each point where it is, a long path of small steps ends where it should.
+    const steps = [['M', 0, 0], ...Array.from({ length: 300 }, (_, i) => ['L', (i + 1) * 0.0333, (i + 1) * 0.0666])]
+    expect(read(write(steps, 1)).at(-1).slice(1).map((n) => Math.round(n * 10) / 10)).toEqual([10, 20])
+    for (const d of ['M5 3a2 2 0 0 0-2 2', 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', 'M1 1q2 2 4 0t4 0T20 3s1-1 2 2zm3 3l1 0']) {
+      const [a, b] = [read(d), read(tight(d))]
+      expect(b).toHaveLength(a.length)
+      a.forEach((c, i) => c.slice(1).forEach((v, k) => expect(b[i][k + 1]).toBeCloseTo(v, 3)))
+    }
+  })
+
+  it('has a box, a length and an area, curves and arcs too', () => {
+    expect(box(read('M0 0C0 10 10 10 10 0'))).toEqual({ x: 0, y: 0, width: 10, height: 7.5 })
+    const circle = commandsOf('circle', (k) => ({ cx: '12', cy: '12', r: '10' })[k])
+    const b = box(circle)
+    expect([b.x, b.y, b.width, b.height].map((n) => Math.round(n * 1000) / 1000)).toEqual([2, 2, 20, 20])
+    expect(measure(circle)).toBeCloseTo(2 * Math.PI * 10, 1)
+    expect(area(circle)).toBeCloseTo(Math.PI * 100, 0)
+    expect(box([['M', 3, 3]])).toBeNull()
+  })
+
+  it('moves by a transform, its arcs kept where they can be', () => {
+    const arc = read('M2 12A10 10 0 0 1 12 2')
+    expect(write(transform(arc, translate(1, 1)))).toBe('M3 13A10 10 0 0113 3')
+    expect(write(transform(arc, scale(-1, 1, [12, 0])))).toBe('M22 12A10 10 0 0012 2')
+    expect(transform(arc, scale(2, 1)).map((c) => c[0])).toEqual(['M', 'C'])
+    const m = mul(rotate(40), scale(1, 2))
+    const turned = box(transform(commandsOf('ellipse', (k) => ({ rx: 5, ry: 3 })[k]), m))
+    const flatBox = box(flat(commandsOf('ellipse', (k) => ({ rx: 5, ry: 3 })[k]), 0.001).flatMap((part) => part.map((p, i) => [i ? 'L' : 'M', ...apply(m, p)])))
+    for (const k of ['x', 'y', 'width', 'height']) expect(turned[k]).toBeCloseTo(flatBox[k], 1)
+  })
+
+  it('is points with handles, and back', () => {
+    const d = 'M4 4h16v10c0 4-4 6-8 6S4 18 4 14z'
+    const [one] = runs(read(d))
+    expect(one.closed).toBe(true)
+    expect(one.points).toHaveLength(5)
+    expect(one.points[2]).toMatchObject({ x: 20, y: 14, in: null })
+    expect(write(join([one]))).toBe('M4 4H20V14c0 4-4 6-8 6s-8-2-8-6z')
+    // A path that comes back to its start before it closes has that point once.
+    expect(runs(read('M0 0L4 0L4 4L0 0Z'))[0].points).toHaveLength(3)
+    expect(partsOf(read('M0 0h1zm2 2h1z')).map((p) => write(p))).toEqual(['M0 0H1z', 'M2 2H3z'])
+    expect(area(backwards(read('M0 0h4v4H0z')))).toBeCloseTo(-area(read('M0 0h4v4H0z')))
+  })
+
+  it('knows its place nearest to a point', () => {
+    const at = near(read('M0 0L10 0C20 0 20 10 10 10'), [4, 3])
+    expect(at).toMatchObject({ at: 1, t: 0.4, point: [4, 0], away: 3 })
+    const on = near(read('M0 0C0 10 10 10 10 0'), [5, 9])
+    expect(on.t).toBeCloseTo(0.5, 2)
+    expect(on.point[1]).toBeCloseTo(7.5, 2)
+  })
+
+  it('is cubic curves where a tool needs those', () => {
+    expect(curves(read('M0 0Q3 3 6 0A3 3 0 0 0 0 0')).every((c) => 'MC'.includes(c[0]))).toBe(true)
+  })
+})
+
+describe('shapes', () => {
+  it('draw as the browser draws them', () => {
+    const get = (o) => (k) => o[k]
+    expect(write(commandsOf('rect', get({ x: 3, y: 3, width: 18, height: 18 })))).toBe('M3 3H21V21H3z')
+    expect(write(commandsOf('rect', get({ width: 4, height: 4, rx: 9 })))).toBe('M2 0A2 2 0 014 2 2 2 0 012 4 2 2 0 010 2 2 2 0 012 0z')
+    expect(write(commandsOf('rect', get({ width: '50%', height: '10', ry: 2 }), { width: 24, height: 24 }))).toBe('M2 0h8a2 2 0 012 2v6a2 2 0 01-2 2H2A2 2 0 010 8V2A2 2 0 012 0z')
+    expect(write(commandsOf('polygon', get({ points: '1,1 5,1 3 4' })))).toBe('M1 1H5L3 4z')
+    expect(write(commandsOf('line', get({ x1: 1, y1: 2, x2: 3 })))).toBe('M1 2 3 0')
+    expect(commandsOf('text', get({}))).toBeNull()
+    expect(ring(0, 0, 10, 10, 5, 0.5)).toHaveLength(10)
+    expect(ring(0, 0, 10, 10, 4)[0].map(Math.round)).toEqual([0, -10])
+  })
+})
+
+describe('curves through points', () => {
+  it('stay as near as they are told, with few of them', () => {
+    const circle = Array.from({ length: 200 }, (_, i) => [50 + 40 * Math.cos((i / 199) * Math.PI), 50 + 40 * Math.sin((i / 199) * Math.PI)])
+    const curve = smooth(circle, 0.2)
+    expect(curve.length).toBeLessThanOrEqual(3)
+    const drawn = [['M', ...circle[0]], ...curve.map((c) => ['C', ...c.flat()])]
+    for (const p of circle) expect(near(drawn, p).away).toBeLessThan(0.25)
+    expect(smooth([[0, 0]], 1)).toEqual([])
+    expect(smooth([[0, 0], [3, 0]], 1)).toEqual([[[1, 0], [2, 0], [3, 0]]])
+  })
+
+  it('can be told by fewer points', () => {
+    const wave = Array.from({ length: 101 }, (_, i) => [i, i % 50 === 0 ? 0 : 0.01])
+    expect(thin(wave, 0.1)).toEqual([[0, 0], [100, 0]])
+    expect(thin([[0, 0], [5, 5], [10, 0]], 1)).toHaveLength(3)
+  })
+})
+
+describe('shapes together', () => {
+  const square = (x, y, s) => ({ commands: read(`M${x} ${y}h${s}v${s}h-${s}z`) })
+  it('make one', () => {
+    const [a, b] = [square(0, 0, 10), square(5, 5, 10)]
+    expect(Math.abs(area(together('union', [a, b])))).toBeCloseTo(175, 3)
+    expect(Math.abs(area(together('subtract', [a, b])))).toBeCloseTo(75, 3)
+    expect(Math.abs(area(together('intersect', [a, b])))).toBeCloseTo(25, 3)
+    expect(Math.abs(area(together('exclude', [a, b])))).toBeCloseTo(150, 3)
+    expect(together('intersect', [square(0, 0, 1), square(5, 5, 1)])).toEqual([])
+  })
+
+  it('at the size of an icon or of a poster, with curves', () => {
+    for (const k of [0.01, 1, 1000]) {
+      const disc = (x) => ({ commands: commandsOf('circle', (n) => ({ cx: x * k, cy: 0, r: k })[n]) })
+      const lens = Math.abs(area(together('intersect', [disc(0), disc(1)]).map((c) => c.map((v, i) => (i && typeof v === 'number' ? (c[0] === 'A' && i > 2 && i < 6 ? v : v / k) : v)))))
+      expect(lens).toBeCloseTo((2 * Math.PI) / 3 - Math.sqrt(3) / 2, 1)
+    }
+  })
+
+  it('make a hole that stays one with the nonzero rule', () => {
+    const ring = together('subtract', [square(0, 0, 10), square(2, 2, 6)])
+    expect(partsOf(ring)).toHaveLength(2)
+    expect(Math.abs(area(ring))).toBeCloseTo(64, 3)
+  })
+})
