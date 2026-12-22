@@ -117,6 +117,24 @@ describe('the state of a piece', () => {
     expect(result.current[0]?.text).toBe('three')
   })
 
+  it('is asked for again when the rows come back: what the extension said meanwhile was not heard', async () => {
+    let says = 'one'
+    const { page, out } = setUp({ out: () => ({ text: says }) })
+    row([out], run('k1')).unmount()
+    const first = row([out], run('k1'))
+    await pass(40)
+    expect(page.asked).toHaveLength(1)
+    first.unmount()
+    says = 'two'
+    act(() => page.changed('out'))
+    await pass(1_000)
+    const { result } = row([out], run('k1'))
+    // It says what it said until the new answer is here.
+    expect(result.current[0]?.text).toBe('one')
+    await pass(40)
+    expect(result.current[0]?.text).toBe('two')
+  })
+
   it('stays as it was while a slow page answers, also when what the row is about moved on', async () => {
     const { page, out } = setUp({ out: ({ status }) => ({ text: status }) })
     const { result, rerender } = row([out], run('k1', '/src/api', { status: 'running' }))

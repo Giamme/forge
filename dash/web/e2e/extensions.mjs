@@ -11,7 +11,7 @@
 //
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -70,6 +70,13 @@ const dash = join(dirs.config, 'forge', 'dash')
 mkdirSync(join(dash, 'extensions'), { recursive: true })
 cpSync(join(here, 'fixtures', 'hostile'), join(dash, 'extensions', 'hostile'), { recursive: true })
 cpSync(join(here, 'fixtures', 'starter'), join(dash, 'extensions', 'starter'), { recursive: true })
+// installWhole adds an extension while the app runs, all of its files at once. Seen while its files still come,
+// it would load its page again a moment later, and what the pass did in the first one would be gone.
+function installWhole(from, name) {
+  const whole = join(dash, `new-${name}`)
+  cpSync(from, whole, { recursive: true })
+  renameSync(whole, join(dash, 'extensions', name))
+}
 // Three demo runs for the starter to list, registered as forge registers runs (as e2e/pass.mjs does).
 const made = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
 if (made.status !== 0) throw new Error(`demo runs: ${made.stdout}\n${made.stderr}`)
@@ -847,7 +854,7 @@ try {
   git('commit', '-q', '--allow-empty', '-m', 'second')
   const head = git('rev-parse', '--short', 'HEAD').stdout.trim()
   const examples = join(root, 'dash', 'skills', 'forge-extension', 'examples')
-  for (const name of ['branches', 'tagger']) cpSync(join(examples, name), join(dash, 'extensions', name), { recursive: true })
+  for (const name of ['branches', 'tagger']) installWhole(join(examples, name), name)
   let added = []
   for (let i = 0; i < 50 && added.length < 2; i++) {
     added = ((await app('GET', '/app/extensions')).body?.extensions ?? []).filter((e) => ['user:branches', 'user:tagger'].includes(e.key) && e.state === 'consent')
@@ -921,7 +928,7 @@ try {
   mkdirSync(notesDir, { recursive: true })
   writeFileSync(join(notesDir, 'a.md'), '# First note\n')
   writeFileSync(join(notesDir, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#888"/></svg>')
-  cpSync(join(here, 'fixtures', 'notes'), join(dash, 'extensions', 'notes'), { recursive: true })
+  installWhole(join(here, 'fixtures', 'notes'), 'notes')
   let notes
   for (let i = 0; i < 50 && !notes; i++) {
     notes = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'user:notes' && e.state === 'consent')
