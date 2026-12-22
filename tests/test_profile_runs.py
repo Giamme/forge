@@ -193,7 +193,7 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(self.frozen(p)['shadowed'], ['builtin'])
         self.assertIn('profile: balanced (user, shadows builtin)', self.output.splitlines())
         builtin = self.planned('--profile', 'lite', tasks=(('m', 'medium'),))
-        self.assertEqual(self.rows(builtin)['m']['dwarf'], 'sonnet:medium')
+        self.assertEqual(self.rows(builtin)['m']['dwarf'], 'sonnet:low')
         self.assertEqual(self.frozen(builtin)['level'], 'builtin')
 
     def test_a_repo_profile_is_found_and_a_user_one_beats_it(self):
