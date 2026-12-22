@@ -166,6 +166,8 @@ kbd {
   align-items: center;
   margin: 0;
   padding: 0;
+  border-radius: var(--fd-radius-small);
+  background: color-mix(in srgb, var(--fd-desk) 82%, transparent);
   list-style: none;
 }
 #way li {
@@ -200,19 +202,24 @@ kbd {
 }
 #strip {
   display: grid;
+  grid-template-columns: minmax(0, auto);
   gap: 6px;
   justify-items: center;
   position: absolute;
   top: 44px;
-  left: calc(50% + (var(--over-left, 0px) - var(--over-right, 0px)) / 2);
+  right: calc(12px + var(--over-right, 0px));
+  left: calc(12px + var(--over-left, 0px));
   z-index: 3;
-  max-width: calc(100% - 24px - var(--over-left, 0px) - var(--over-right, 0px));
-  transform: translateX(-50%);
+  pointer-events: none;
+}
+#strip > * {
+  pointer-events: auto;
 }
 .strip {
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   padding: 5px 5px 5px 11px;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-panel);

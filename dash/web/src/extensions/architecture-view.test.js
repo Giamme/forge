@@ -120,8 +120,8 @@ describe('the sheet', () => {
     const { width, height } = scene.whole
     const [bare, named] = [new Scene(atlasOf()), scene].map((one) => one.view([''], { x: 0, y: 0, width: 500, height: 2000 }))
     // The names stand 10 px from the edge, 7 px a letter: beside the first part of each layer.
-    const free = scene.inside('').names.map(({ start, room }) => named.x + start * named.zoom - room)
-    expect(Math.min(...free)).toBeCloseTo(0)
+    const free = (at, ids) => Math.min(...scene.names(ids).map(({ start, room }) => at.x + start * at.zoom - room))
+    expect(free(named)).toBeCloseTo(0)
     expect(named.x + width * named.zoom).toBeCloseTo(480)
     expect(named.y + (height * named.zoom) / 2).toBeCloseTo(1000)
     expect(bare.x).toBeCloseTo(20)
@@ -130,6 +130,8 @@ describe('the sheet', () => {
     expect(wide.x + (width * wide.zoom) / 2).toBeCloseTo(2000)
     // In a narrow one the parts stay large enough to be read.
     expect(scene.view([''], { x: 0, y: 0, width: 200, height: 2000 }).zoom).toBeCloseTo(((200 - 16) / width) * 0.76)
+    // Of a few parts it is their layers that count, right of what lies over the map there.
+    expect(free(scene.view(['store', 'web'], { x: 300, y: 0, width: 500, height: 2000 }), ['store', 'web']) - 300).toBeGreaterThanOrEqual(-1e-6)
   })
 })
 

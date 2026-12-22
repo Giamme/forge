@@ -22,7 +22,7 @@ export class MapView {
     this.look = {}
     this.hover = null
     this.fingers = new Set()
-    this.free = { top: 0, right: 0, bottom: 0, left: 0 } // how much of each edge something else lies over
+    this.free = { top: 0, right: 0, bottom: 0, left: 0, foot: 0 } // how much of each edge something else lies over; foot is that at the left of the lower one
     this.whole = null // the part that was fitted into the view, until somebody moves it
     // First what is not the stage's: two fingers on a trackpad move the map, and nobody falls into a file.
     el.addEventListener('wheel', (event) => this.wheel(event), { capture: true, passive: false })
@@ -104,7 +104,7 @@ export class MapView {
     this.look = this.on.look?.() ?? {}
     const { flow } = this.look
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
-    this.painter.draw({ scene: this.scene, at: this.stage.at, size, scale: window.devicePixelRatio || 1, colours: this.colours, look: { hover: this.hover?.part ?? null, ...this.look, calm: still(), flow: flow && { ...flow, t }, morph: this.morph } })
+    this.painter.draw({ scene: this.scene, at: this.stage.at, size, scale: window.devicePixelRatio || 1, colours: this.colours, free: this.free, look: { hover: this.hover?.part ?? null, ...this.look, calm: still(), flow: flow && { ...flow, t }, morph: this.morph } })
     if (t < 1 || this.painter.fading) this.draw()
     if (t >= 1) this.began = 0
   }

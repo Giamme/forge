@@ -226,11 +226,13 @@ function share() {
 function room({ smooth = false } = {}) {
   const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
   // What is said there for a moment moves nothing.
-  map.free = { top: studio.work || studio.record || studio.compare ? 88 : 42, bottom: 58 + $('code').offsetHeight, left: over(sides[0]), right: over(sides[1]) }
+  const low = $('code').offsetHeight
+  const said = $('legend').offsetHeight ? $('map').getBoundingClientRect().bottom - $('legend').getBoundingClientRect().top : 0
+  map.free = { top: studio.work || studio.record || studio.compare ? 88 : 42, bottom: 58 + low, left: over(sides[0]), right: over(sides[1]), foot: Math.max(low, said) + 4 }
   map.fits({ smooth })
 }
 const watch = new ResizeObserver(() => room())
-for (const id of ['left', 'right', 'code', 'strip']) watch.observe($(id))
+for (const id of ['left', 'right', 'code', 'strip', 'legend']) watch.observe($(id))
 
 // moved follows the view as it moves: where one is, and what may be read now that one is there.
 function moved() {

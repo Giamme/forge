@@ -238,7 +238,7 @@ export class Desk {
     const branch = !task && `forge/${one.run_id}-integration`
     return {
       ...pair,
-      title: task || one.goal || one.run_id,
+      title: task ? titlesOf(one).get(task) || task : one.goal || one.run_id,
       called: task ? ['before it', task] : [one.repo_branch || 'its start', 'the run'],
       ...(branch && one.repo_branch && (await this.refs()).some((ref) => ref.name === branch) && { branch, base: one.repo_branch }),
     }
@@ -296,6 +296,9 @@ export class Desk {
 
 // plain is a branch's own name, without that of the remote that has it.
 export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
+
+// titlesOf are the titles of a run's tasks, by their ids.
+export const titlesOf = ({ tasks }) => new Map((Array.isArray(tasks) ? tasks : []).map(({ id, title }) => [id, title]))
 
 // taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
 export function taskOf(about) {

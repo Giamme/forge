@@ -5,7 +5,7 @@ import { Atlas, LIBRARIES } from '../../../internal/extensions/builtin/architect
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { score, search } from '../../../internal/extensions/builtin/architecture/map/find.js'
 import { layered } from '../../../internal/extensions/builtin/architecture/map/layered.js'
-import { aboutOf, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
+import { aboutOf, isCalled, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
 import { layerOf } from '../../../internal/extensions/builtin/architecture/map/rules.js'
 import { aroundOf, glanceOf, sketch } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
 import { iconOf, languagesOf, sortOf } from '../../../internal/extensions/builtin/architecture/map/sorts.js'
@@ -107,6 +107,10 @@ describe('names', () => {
     expect([titleOf(atlas, ''), titleOf(atlas, 'core/src'), titleOf(atlas, 'web'), titleOf(atlas, 'web/src/app.tsx'), titleOf(atlas, 'system:postgres')]).toEqual(['shop', 'Prices', 'web', 'web/app.tsx', 'PostgreSQL'])
     // api alone says little, so the folder over it is said too, but not on its card inside that folder.
     expect([titleOf(atlas, 'store/src/api'), labelOf(atlas, 'store/src/api')]).toEqual(['store/api', 'api'])
+    // Nor does a name that several have, unless somebody gave one of them another.
+    const twins = atlasOf({ 'web/shop/teas.ts': '', 'web/a.ts': '', 'core/teas.ts': '', 'core/b.ts': '' }, { book: { parts: { core: { title: 'Prices' } } } })
+    expect(['web/shop/teas.ts', 'core/teas.ts', 'web/a.ts'].map((id) => titleOf(twins, id))).toEqual(['shop/teas.ts', 'Prices/teas.ts', 'a.ts'])
+    expect([labelOf(twins, 'core/teas.ts'), isCalled(twins, 'core/teas.ts', 'Teas.ts'), isCalled(twins, 'core/teas.ts', 'prices/teas.ts'), isCalled(twins, 'web/a.ts', 'web')]).toEqual(['teas.ts', true, true, false])
     expect(many(1, 'file')).toBe('1 file')
     expect(many(1240, 'file')).toBe('1,240 files')
   })

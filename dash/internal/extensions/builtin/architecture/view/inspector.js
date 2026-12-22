@@ -3,7 +3,7 @@
 // and rules. Names, words, layers and rules are written here.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
-import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
+import { aboutOf, labelOf, packOf, plainLabel, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { languagesOf } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
@@ -65,12 +65,12 @@ export class Inspector {
     return html`
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
-        <input class="plain name" aria-label="Its name" .value=${live(titleOf(atlas, id))} title=${titleOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', key, 'title'], event.target.value.trim() === plainTitle(atlas, id) ? undefined : event.target.value.trim() || undefined)} />
+        <input class="plain name" aria-label="Its name" .value=${live(labelOf(atlas, id))} title=${labelOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', key, 'title'], event.target.value.trim() === plainLabel(atlas, id) ? undefined : event.target.value.trim() || undefined)} />
         <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${part.path}</button>
       </header>
       <div class="pad">
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
-        <p class="facts">${pack && pack !== titleOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
+        <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">

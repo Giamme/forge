@@ -30,13 +30,14 @@ export class Painter {
 
   // draw paints one picture. look says how it is looked at:
   //   {hover, picked, lit, mode, show, only, lens, marks, bad, wrong, road, flow, morph}
-  draw({ scene, at, size, scale, colours, look }) {
+  // free is how much of each edge something else lies over; the names of the layers keep away from there.
+  draw({ scene, at, size, scale, colours, look, free = { top: 0, left: 0, foot: 0 } }) {
     const { ctx, canvas } = this
     const [w, h] = [Math.round(size.width * scale), Math.round(size.height * scale)]
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, zoom: at.zoom, top: [], turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.inside('', at.x, at.y, at.zoom, 1, null, '')
     for (const late of this.top) late()
@@ -99,7 +100,7 @@ export class Painter {
 
   // bands are the layers, from the top, behind the parts that stand in them. Their names stay at the left edge.
   bands(map, x, y, unit) {
-    const { ctx, colours, atlas, size } = this
+    const { ctx, colours, atlas, size, free } = this
     const all = new Map()
     for (const row of map.rows) {
       if (row.band === null || row.band === undefined) continue
@@ -114,23 +115,24 @@ export class Painter {
       const title = layers[band]?.title ?? (band === layers.length ? 'In no layer' : 'Outside')
       ctx.fillStyle = mix(colours.module, colours.desk, layers[band] ? (n++ % 2 ? 0.2 : 0.42) : 0)
       ctx.fillRect(0, from, size.width, to - from)
-      if (to - from < 26) continue
+      const [high, low] = [Math.max(from, free.top), Math.min(to, size.height - free.foot)]
+      if (low - high < 24) continue
       this.top.push(() => {
         ctx.font = font(colours, 12, { weight: 600 })
         const words = cut(ctx, title, 160)
         const width = widthOf(ctx, words)
-        // At the band's middle, as far as that is in sight.
-        const at = Math.max(from + 3, Math.min(to - 23, Math.max(from, 0) / 2 + Math.min(to, size.height) / 2 - 10))
+        // In the middle of what is in sight of the band.
+        const at = (high + low) / 2 - 10
         ctx.fillStyle = colours.desk
         ctx.globalAlpha = 0.82
         ctx.beginPath()
-        ctx.roundRect(10, at, width + 16, 20, 5)
+        ctx.roundRect(free.left + 10, at, width + 16, 20, 5)
         ctx.fill()
         ctx.globalAlpha = 1
         ctx.fillStyle = layers[band] ? colours.ink2 : colours.muted
         ctx.textBaseline = 'middle'
         ctx.textAlign = 'left'
-        ctx.fillText(words, 18, at + 10.5)
+        ctx.fillText(words, free.left + 18, at + 10.5)
       })
     }
   }
@@ -653,8 +655,17 @@ export class Painter {
     const colour = look.mode === 'health' ? { high: colours.red, mid: colours.amber, low: colours.muted }[level] : was === 'changed' ? colours.amber : null
     if (!colour || at.width < 16 || (open > 0.9 && part.kind === 'folder')) return
     const size = Math.min(4, Math.max(2, at.width * 0.03))
+    // On a small card it sits on the corner, where it covers no name.
+    const inner = smooth(90, 150, at.width)
+    const [x, y] = [at.x + at.width - 2 - (size + 3) * inner, at.y + 2 + (size + 3) * inner]
+    if (inner < 1) {
+      ctx.beginPath()
+      ctx.arc(x, y, size + 1.5, 0, Math.PI * 2)
+      ctx.fillStyle = colours.desk
+      ctx.fill()
+    }
     ctx.beginPath()
-    ctx.arc(at.x + at.width - size - 5, at.y + size + 5, size, 0, Math.PI * 2)
+    ctx.arc(x, y, size, 0, Math.PI * 2)
     ctx.fillStyle = colour
     ctx.fill()
   }

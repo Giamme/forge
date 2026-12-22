@@ -36,7 +36,7 @@ beforeAll(() => {
 afterAll(() => repo.end())
 
 const RUNS = {
-  k1: { key: 'k1', run_id: 'r1', goal: 'Close the circle', base: 'main', integration: { base: '' } },
+  k1: { key: 'k1', run_id: 'r1', goal: 'Close the circle', base: 'main', integration: { base: '' }, tasks: [{ id: 'circle', title: 'Let the core show itself' }] },
   k2: { key: 'k2', run_id: 'r2', goal: 'Say hi', base: 'main' },
   k3: { key: 'k3', run_id: 'r3', goal: 'Gone', base: 'main', final_review: { tip: 'abcdef1234' } },
   k4: { key: 'k4', run_id: 'r4', goal: 'Early', base: 'main', integration: {} },
@@ -60,6 +60,9 @@ describe('what a run changed', () => {
     expect(await desk.taskPair(RUNS.k1, 'circle')).toEqual({ from: at.first, to: at.circle, direct: true })
     expect(await desk.taskPair(RUNS.k1, 'later')).toEqual({ from: at.end, to: at.first })
     expect(await desk.taskPair(RUNS.k1, 'nope')).toBeNull()
+    // It is called by its title, where the run says one.
+    expect(await desk.pairFor({ run: 'k1', task: 'circle' })).toMatchObject({ title: 'Let the core show itself', called: ['before it', 'circle'] })
+    expect((await desk.pairFor({ run: 'k1', task: 'later' })).title).toBe('later')
   })
   it('is known by the commit its review looked at, once its branch is gone', async () => {
     expect(await desk.runPair({ ...RUNS.k3, final_review: { base: at.first, tip: at.end } })).toEqual({ from: at.first, to: at.end })

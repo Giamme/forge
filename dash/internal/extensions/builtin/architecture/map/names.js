@@ -10,6 +10,13 @@ export const listOf = (parts) => parts.slice(0, 4).flatMap((part, i) => [...(i ?
 // So many are called this that it says nothing without the folder over it.
 const COMMON = /^(src|source|sources|lib|libs|app|apps|internal|pkg|packages|cmd|main|core|common|shared|utils?|helpers?|types|test|tests|api|server|client|components|public|static|assets|scripts|index|mod|init|__init__|__main__|setup|config|build|include|java|python|js|css)$/i
 const isCommon = (path) => COMMON.test(baseOf(path).replace(/\.[^.]+$/, ''))
+// namesakes is how many files, and how many folders, have each name.
+const namesakes = (atlas) =>
+  atlas.once('namesakes', () => {
+    const out = new Map()
+    for (const part of atlas.parts.values()) if (part.path && !part.outside) out.set(`${part.kind} ${nameOf(part)}`, (out.get(`${part.kind} ${nameOf(part)}`) ?? 0) + 1)
+    return out
+  })
 
 // titleOf is a part's name in a sentence or a list, where nothing else says which folder it is in.
 export function titleOf(atlas, id) {
@@ -17,13 +24,13 @@ export function titleOf(atlas, id) {
   return atlas.said(id).title || plainTitle(atlas, id)
 }
 // plainTitle is that name while nobody gave it one.
-export function plainTitle(atlas, id) {
+function plainTitle(atlas, id) {
   return atlas.once(`title ${id}`, () => {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
     const name = nameOf(part)
-    return isCommon(name) && part.over ? `${labelOf(atlas, part.over)}/${name}` : name
+    return part.over && (isCommon(name) || namesakes(atlas).get(`${part.kind} ${name}`) > 1) ? `${labelOf(atlas, part.over)}/${name}` : name
   })
 }
 
@@ -32,20 +39,24 @@ export function labelOf(atlas, id) {
   if (id === '') return titleOf(atlas, id)
   // By its layers a folder may show without those of its parts that have one (layered.js).
   if (atlas.get(id)?.rest) return `${labelOf(atlas.base, id)} (rest)`
-  return (
-    atlas.said(id).title ||
-    atlas.once(`label ${id}`, () => {
-      const part = atlas.get(id)
-      if (!part) return id
-      if (part.outside) return part.name
-      const name = nameOf(part)
-      // Two in one folder may be called the same: one of them is in its src.
-      const twin = atlas.get(part.over).parts.some((other) => other !== id && !atlas.get(other).outside && nameOf(atlas.get(other)) === name)
-      // One that stands among its layer says where it is from (layered.js).
-      return part.from ? `${labelOf(atlas.base, part.from)}/${name}` : twin ? part.name : name
-    })
-  )
+  return atlas.said(id).title || plainLabel(atlas, id)
 }
+// plainLabel is that name while nobody gave it one.
+export function plainLabel(atlas, id) {
+  return atlas.once(`label ${id}`, () => {
+    const part = atlas.get(id)
+    if (!part) return id
+    if (part.outside) return part.name
+    const name = nameOf(part)
+    // Two in one folder may be called the same: one of them is in its src.
+    const twin = atlas.get(part.over).parts.some((other) => other !== id && !atlas.get(other).outside && nameOf(atlas.get(other)) === name)
+    // One that stands among its layer says where it is from (layered.js).
+    return part.from ? `${labelOf(atlas.base, part.from)}/${name}` : twin ? part.name : name
+  })
+}
+
+// isCalled says whether a part goes by a name, whoever gave it.
+export const isCalled = (atlas, id, name) => [titleOf, plainTitle, plainLabel].some((of) => of(atlas, id).toLowerCase() === name.toLowerCase())
 
 // nameOf is the name of its folder or file alone. Folders that were joined are called like the innermost whose name
 // says something, ui/src is ui; where none does, by all that are more than a place for sources.

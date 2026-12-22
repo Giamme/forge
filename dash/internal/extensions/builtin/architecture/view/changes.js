@@ -1,7 +1,7 @@
 // changes.js: what changed in the architecture. First the list of what can be compared: what is not committed yet, the
 // branch, forge's runs, the latest commits, each with what it does in a few words. Then one of them, said from the top.
 import { html, nothing, ref, render } from '../~kit/html.js'
-import { plain, taskOf } from '../desk.js'
+import { plain, taskOf, titlesOf } from '../desk.js'
 import { wordsOf } from '../map/compare.js'
 import { grouped, markdownOf, noteKey } from '../map/told.js'
 import { baseOf } from '../read/resolve.js'
@@ -272,13 +272,13 @@ export class Changes {
     this.steps = { of, rows: [] }
     this.whole = { ...specOnly(compare) }
     if (compare.now) return
-    desk.git
-      .history(compare.two, 0, MOST.steps)
-      .then((commits) => {
+    const named = compare.run ? desk.run(compare.run).then(titlesOf, () => new Map()) : new Map()
+    Promise.all([desk.git.history(compare.two, 0, MOST.steps), named])
+      .then(([commits, titles]) => {
         if (this.steps?.of !== of) return
         const end = commits.findIndex((one) => one.commit === compare.one)
         const own = end < 0 ? [] : commits.slice(0, end)
-        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true } }))
+        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titles.get(taskOf(one.about)) || titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true } }))
         studio.draw()
       })
       .catch(() => {})

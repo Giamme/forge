@@ -2,7 +2,7 @@
 // a version of the project, or two of them to compare. What it can't mean is answered with what there is.
 import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
-import { plainTitle, titleOf } from '../map/names.js'
+import { isCalled } from '../map/names.js'
 
 // partOf is the part a path or a name stands for: 'services/api', 'Orders', 'PostgreSQL'. '' and '.' are the project.
 export function partOf(atlas, name) {
@@ -13,11 +13,10 @@ export function partOf(atlas, name) {
   if (asked === '' || asked === '.') return ''
   const at = atlas.at(asked)
   if (at !== null) return at
-  const low = asked.toLowerCase()
-  const called = [...atlas.parts.keys()].filter((id) => id !== '' && (titleOf(atlas, id).toLowerCase() === low || plainTitle(atlas, id).toLowerCase() === low))
+  const called = [...atlas.parts.keys()].filter((id) => id !== '' && isCalled(atlas, id, asked))
   if (called.length === 1) return called[0]
   if (called.length) throw new Error(`${called.length} parts are called ${asked}: ${called.slice(0, 8).join(', ')}. Say which by its path.`)
-  if (low === atlas.name.toLowerCase()) return ''
+  if (asked.toLowerCase() === atlas.name.toLowerCase()) return ''
   const state = atlas.after ?? atlas.before
   if (state.files.get(asked)?.test) throw new Error(`${asked} is a test, and the map leaves tests out.`)
   if (atlas.hides(asked)) throw new Error(`${asked} was taken off the map: set_scan puts it back.`)
