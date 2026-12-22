@@ -142,6 +142,27 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
           <Button variant="link">Marketplace</Button>
         </Row>
         <Row>
+          <span className="mono-meta text-muted-foreground">on, and off for now</span>
+          <Button variant="outline" size="sm" aria-pressed="true">
+            Play
+          </Button>
+          <Button variant="outline" size="sm" aria-pressed="false">
+            Play
+          </Button>
+          <Button variant="outline" size="sm" disabled>
+            Play
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find, on" aria-pressed="true">
+            <Icon name="search" size={14} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find" aria-pressed="false">
+            <Icon name="search" size={14} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find, off for now" disabled>
+            <Icon name="search" size={14} />
+          </Button>
+        </Row>
+        <Row>
           <span className="flex items-center gap-2 rounded-small bg-glass px-2 py-1.5">
             <span className="mono-meta text-glass-dim">on glass</span>
             <Button variant="glass" size="sm">

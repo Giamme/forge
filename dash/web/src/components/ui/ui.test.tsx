@@ -52,6 +52,25 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Large' })).toHaveClass('h-key-large')
   })
 
+  it('stands in a tile with a ring while it is on, and is dim while it is off', () => {
+    render(
+      <>
+        <Button variant="ghost" aria-pressed="true">
+          Find
+        </Button>
+        <Button variant="outline" aria-pressed="true">
+          Play
+        </Button>
+        <Button variant="ghost" disabled>
+          Undo
+        </Button>
+      </>,
+    )
+    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:bg-key', 'aria-pressed:border-rule-2')
+    expect(screen.getByRole('button', { name: 'Play', pressed: true })).toHaveClass('aria-pressed:border-ink-2', 'aria-pressed:shadow-none')
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('disabled:opacity-45')
+  })
+
   it('does nothing when disabled', async () => {
     const click = vi.fn()
     render(

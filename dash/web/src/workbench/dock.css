@@ -96,9 +96,10 @@
   border-color: var(--fd-route);
 }
 
+/* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-rule);
-  padding-left: 2px;
+  padding-left: 4px;
   box-sizing: border-box;
 }
 
@@ -159,7 +160,7 @@
   box-shadow: var(--fd-shadow-pop);
 }
 
-/* The shown tab is underlined in the route colour. */
+/* The shown tab is underlined in the route colour, as wide as its title. */
 .dockview-theme-forge .dv-tab {
   position: relative;
 }
@@ -167,8 +168,8 @@
 .dockview-theme-forge .dv-tab.dv-active-tab::after {
   content: '';
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 8px;
+  right: 8px;
   bottom: 0;
   height: var(--fd-tab-mark);
   border-radius: 1px;

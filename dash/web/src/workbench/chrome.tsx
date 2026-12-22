@@ -32,12 +32,13 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
   const face = usePanelFace(api.id)
   const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
   return (
-    <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
+    <span data-slot="panel-tab" className="group/tab relative flex h-full items-center gap-1 px-1.5">
+      {/* In the room before the title, so that a title stands in the same place whichever tab is shown. */}
       <span
         aria-hidden="true"
-        className="hidden cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
+        className="absolute top-1/2 -left-[3px] hidden -translate-y-1/2 cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
       >
-        <Icon name="grip" size={12} />
+        <Icon name="grip" size={10} />
       </span>
       {isTile(api.id) && <TileLamp panel={api.id} />}
       <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
