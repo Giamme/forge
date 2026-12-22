@@ -43,9 +43,10 @@ what they did not try. Without such a command, or from a harness whose log does 
 ran, the prompt has no such block and the reviewer tests the change itself.
 
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
-could not settle it: the task leaves the choice open, asks for what causes it, or the problem was there
-before. Such a finding never blocks, whatever its severity; the run's report lists it for you to decide.
-What a hostile sender could do with the change is never left to you this way: the reviewer closes it.
+could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
+causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's
+report lists it for you to decide. What a hostile sender could do with the change is left to you only when
+a test that has to pass needs it open; otherwise the reviewer closes it.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its

@@ -69,10 +69,12 @@ class ContractTests(unittest.TestCase):
         # and a second round of 8 minutes could not settle them either.
         fixing = ' '.join(contract.qa_text('tail', 'task', 'P2', fixes=True).split())
         for phrase in ('Mark it [DECISION] in place of [CONFIRMED]', 'the task leaves the choice open',
-                       'the task itself asks for what causes it', 'the problem was there before this change',
+                       # Iteration 22: the project's own tests opened a websocket without a login. The reviewer had
+                       # that closed, failed the change for the tests that broke, and the task ended in FAIL.
+                       'the task itself or a test that has to pass asks for what causes it', 'the problem was there before this change',
                        # Iteration 15: a reviewer proved a forged request got through, and left it "to decide".
                        'What a hostile sender can do with the change is not open',
-                       'close it, in the way that keeps every use the feature needs'):
+                       'close it, in the way that keeps every use the feature needs and every test that has to pass'):
             self.assertIn(phrase, fixing)
         self.assertNotIn('DECISION', contract.qa_text('tail', 'task', 'P2'))
         ask = '- [P1][DECISION] a.txt:3 — the task asks for `open`, so its code can read any file {reach=unusual origin=new evidence=ran}\n  CONFIRMED by running it.'

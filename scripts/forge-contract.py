@@ -48,8 +48,9 @@ DEFAULT_THRESHOLD, P2, and `none` (any case) means P3, nothing tolerated.
 The gate. A finding is BLOCKING when it is CONFIRMED with a severity at the threshold or
 worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold or worse.
 PLAUSIBLE findings never block, and neither do DECISION ones: a fixing reviewer (`qa --fixes`) marks
-so what a retry could not settle, because the task leaves the choice open, asks for what causes it, or
-the problem was there before the change. They wait for the person who asked, whatever their severity.
+so what a retry could not settle, because the task leaves the choice open, it or a test that has to pass
+asks for what causes it, or the problem was there before the change. They wait for the person who asked,
+whatever their severity.
 Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
 `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) also block, regardless of
 finding severities. decision is one of:
@@ -262,10 +263,11 @@ _FIX_FINDINGS = [
     'report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its fix is',
     "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
     'place of [CONFIRMED], with its severity, when the implementer could not settle it either: the',
-    'task leaves the choice open, the task itself asks for what causes it, or the problem was there',
-    'before this change. It goes to the person who asked, and it does not fail the change. What a',
-    'hostile sender can do with the change is not open, even when the task is silent about it:',
-    'close it, in the way that keeps every use the feature needs.',
+    'task leaves the choice open, the task itself or a test that has to pass asks for what causes',
+    'it, or the problem was there before this change. It goes to the person who asked, and it does',
+    'not fail the change. What a hostile sender can do with the change is not open, even when the',
+    'task is silent about it: close it, in the way that keeps every use the feature needs and every',
+    'test that has to pass.',
     '',
     'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
     'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
@@ -1206,8 +1208,8 @@ def known_issues_text(threshold, tolerated) -> str:
              'threshold (%s and worse block). They are recorded for follow-up and do not' % name,
              'by themselves block the task.']
     if any(finding.status == 'DECISION' for finding in tolerated):
-        lines += ['', 'One marked DECISION is for you, at any severity: the task leaves the choice open, asks for',
-                  'what causes it, or the problem was there before this change.']
+        lines += ['', 'One marked DECISION is for you, at any severity: the task leaves the choice open, it or a test',
+                  'that has to pass asks for what causes it, or the problem was there before this change.']
     for finding in tolerated:
         lines += ['', finding.text]
     return '\n'.join(lines) + '\n'
