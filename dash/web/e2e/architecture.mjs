@@ -56,11 +56,15 @@ const seriousIn = (frame) =>
   }, TAGS)
 
 // mapOf is the page with the map that shows now, once it has read its project: the one of the app's page, or a run's.
+// When it does not come, what the page says instead is told.
 async function mapOf(page) {
   const element = page.locator('iframe[data-extension=architecture][title="Architecture"]').filter({ visible: true }).first()
   await element.waitFor({ timeout: 15_000 })
   const frame = await (await element.elementHandle()).contentFrame()
-  await frame.waitForFunction(() => window.studio?.atlas && !window.studio.work, null, { timeout: 30_000, polling: 50 })
+  await frame.waitForFunction(() => window.studio?.atlas && !window.studio.work, null, { timeout: 30_000, polling: 50 }).catch(async (error) => {
+    const says = await frame.evaluate(() => ({ project: window.studio?.project, work: window.studio?.work, problem: window.studio?.problem?.title, text: document.body.innerText.slice(0, 300) })).catch(String)
+    throw new Error(`the map did not come: ${JSON.stringify(says)}`, { cause: error })
+  })
   return { element, frame }
 }
 
