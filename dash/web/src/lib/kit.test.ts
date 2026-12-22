@@ -150,6 +150,25 @@ describe("the kit's client", () => {
     input.remove()
   })
 
+  it('has a field being typed in take its value before a key of the header is pressed', async () => {
+    const box = make('<input value="4"><p tabindex="0">Here</p>')
+    const input = box.querySelector('input')!
+    const said: string[] = []
+    input.addEventListener('blur', () => said.push(`typed ${input.value}`))
+    const off = kit.forge.on('panel.action', ({ id }: { id: string }) => said.push(`pressed ${id}`))
+    input.focus()
+    input.value = '40'
+    app.postMessage({ jsonrpc: '2.0', method: 'panel.action', params: { id: 'save' } })
+    await vi.waitFor(() => expect(said).toEqual(['typed 40', 'pressed save']))
+    // What is no field keeps the focus.
+    box.querySelector('p')!.focus()
+    app.postMessage({ jsonrpc: '2.0', method: 'panel.action', params: { id: 'undo' } })
+    await vi.waitFor(() => expect(said.at(-1)).toBe('pressed undo'))
+    expect(document.activeElement).toBe(box.querySelector('p'))
+    off()
+    box.remove()
+  })
+
   it('keeps the browser from opening a file that is let go of where nothing takes it', () => {
     const box = make('<p>Here</p><input type="file"><div>Not here</div>')
     const drop = (selector: string, types = ['Files']) => {

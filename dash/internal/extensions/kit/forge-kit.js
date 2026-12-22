@@ -119,11 +119,20 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'focus.entered') enterFocus(message.params?.from)
+    if (message.method === 'panel.action') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
     if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     emit(message.method, message.params)
   }
+}
+
+// leaveField ends the typing in a field, whose value counts from then on: a press on a key of the page's
+// header leaves the focus where it is, and is about what the person sees.
+function leaveField() {
+  let el = document.activeElement
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
+  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
 }
 
 // pump sends queued calls while fewer than the app's limit are on their way: a page that asks for many

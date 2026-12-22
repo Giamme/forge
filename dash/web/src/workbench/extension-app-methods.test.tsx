@@ -2,6 +2,7 @@
 // panel's face, the channel between its frames, its models, its one long job, and an AI's call of a live
 // tool answered by its background page.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionMenu } from '@/components/extension-menu'
@@ -15,6 +16,7 @@ import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
+import { HeaderKeys } from './HeaderKeys'
 import { LiveTools } from './LiveTools'
 import { registry } from './registry'
 
@@ -107,6 +109,7 @@ beforeEach(async () => {
       <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
       <BackgroundFrames />
       <LiveTools />
+      <HeaderKeys panel="ext.draw.canvas" />
       <ExtensionMenu />
       <ExtensionPrompts />
     </>,
@@ -230,6 +233,46 @@ describe('what a frame says of its panel', () => {
     p.close()
     cleanup()
     expect(faceOf('ext.draw.canvas')).toBeUndefined()
+  })
+})
+
+describe('a key of an extension in the page header', () => {
+  const setup = async () => {
+    const p = page(canvas(), 'k1')
+    await p.call('panel.actions', { actions: [{ id: 'play', title: 'Play', icon: 'play' }, { id: 'zoom', title: 'Zoom', label: '100%', menu: [{ id: 'fit', title: 'Fit' }] }] })
+    await screen.findByRole('button', { name: 'Play' })
+    const focus = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
+    return { p, focus }
+  }
+
+  it('leaves the keyboard with its page when the pointer presses it, and keeps it when a key does', async () => {
+    const { p, focus } = await setup()
+    const play = screen.getByRole('button', { name: 'Play' })
+    fireEvent.click(play, { detail: 0 })
+    expect(focus).not.toHaveBeenCalled()
+    expect(fireEvent.mouseDown(play)).toBe(false) // the browser would give the focus to the button
+    expect(focus).toHaveBeenCalledTimes(1)
+    fireEvent.click(play)
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'play' }, { id: 'play' }]))
+    p.close()
+  })
+
+  it('gives the keyboard to its page once something of its menu was picked, and back to the key when nothing was', async () => {
+    const { p, focus } = await setup()
+    const zoom = screen.getByRole('button', { name: 'Zoom' })
+    const user = userEvent.setup()
+    zoom.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Fit' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(zoom).toHaveFocus())
+    expect(focus).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Fit' })
+    await user.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'zoom', item: 'fit' }]))
+    await waitFor(() => expect(focus).toHaveBeenCalled())
+    p.close()
   })
 })
 

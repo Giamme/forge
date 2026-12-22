@@ -42,7 +42,7 @@ const lists = { layers, notes, assets: new Assets(studio, tabs.assets), tokens: 
 const pane = new Pane(studio)
 const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw() })
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name) })
-const play = new Play(studio, $('play'))
+const play = new Play(studio, $('play'), $('app'))
 
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
@@ -201,6 +201,7 @@ function about() {
 }
 
 const run = (id) => {
+  studio.editing?.end(true)
   if (id === 'new') return boards.ask()
   if (id === 'run') return pane.run()
   const found = command(id)
@@ -247,7 +248,10 @@ const busy = () => !studio.board || !!studio.editing || !!play.at || !!document.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
 
 document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || busy() || isTyping(event.target)) return
+  if (event.defaultPrevented) return
+  // While the prototype shows, a key that no control has is for it.
+  if (play.at && event.target === document.body) return play.press(event)
+  if (busy() || isTyping(event.target)) return
   const here = event.target === canvas.el || event.target === document.body
   if (!here && event.key === 'Escape') return canvas.el.focus({ preventScroll: true })
   if (!here && THEIRS.test(chord(event))) return undefined

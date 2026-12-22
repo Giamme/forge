@@ -270,7 +270,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await go('f01')
   await page.mouse.dblclick(...(await over('f01', 'h1', [0.1, 0.5])))
   await page.waitForTimeout(150)
-  await page.keyboard.press('Control+KeyA')
+  await page.keyboard.press('ControlOrMeta+KeyA') // the browser's own key, which on a Mac has ⌘
   await page.keyboard.type('Your bag')
   await page.keyboard.press('Escape')
   const worded = (await written('frames/f01.html', before)) ?? before
@@ -457,7 +457,22 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // ---- Play: the pages as a browser shows them, live. A link and a form lead to a frame, and Play goes with
   // them, each in its own size.
   await go('f01')
-  await page.getByRole('button', { name: 'Play the prototype' }).click()
+  const playKey = page.getByRole('button', { name: 'Play the prototype' })
+  const playing = frame.locator('#play iframe')
+  const closes = () => until(async () => !(await playing.count()))
+  // A press on a key in the app's header leaves the keyboard with Design's page, whatever that is busy with.
+  for (const busy of [0, 5, 40]) {
+    await frame.evaluate((ms) => {
+      setTimeout(() => {
+        for (const end = performance.now() + ms; performance.now() < end; );
+      }, 0)
+    }, busy)
+    await playKey.click()
+    await playing.waitFor({ timeout: 5_000 })
+    await page.keyboard.press('Escape')
+    if (!(await closes())) return fail(`Escape after a press on Play, with ${busy} ms of work in the page, does not go back to the board`)
+  }
+  await playKey.click()
   const player = frame.frameLocator('#play iframe')
   const shows = frame.getByLabel('The frame', { exact: true })
   const plays = (id) => page.frames().some((one) => one.parentFrame() === frame && one.url().includes(`/frames/${id}.html`))
@@ -510,9 +525,13 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const reached = await left()
   if (Object.keys(ways).length !== 9 || open.length || reached.length) fail(`a page's ways out of Play: ${told ?? 'it never ran'}; sent: ${reached.join(' ') || 'nothing'}`)
   else step(`a page in Play reaches neither Design, the app nor the network (${Object.keys(ways).join(', ')}: blocked)`)
-  await player.locator('body').press('Escape')
-  const closed = await until(async () => !(await frame.locator('#play iframe').count()))
-  if (!closed) fail('Escape in a page of Play does not go back to the board')
+  // The keyboard is in the page now: a press on its ground, then Escape.
+  const { x, y, width: across, height: down } = await playing.boundingBox()
+  await page.mouse.click(x + across / 2, y + down - 10)
+  const inPage = await player.locator('body').evaluate(() => document.hasFocus())
+  await page.keyboard.press('Escape')
+  if (!inPage || !(await closes())) return fail(`Escape in a page of Play does not go back to the board (the page has the keyboard: ${inPage})`)
+  step('Escape goes back from Play to the board: after the press on its key, and in the page it shows')
 
   // ---- For everyone: the page itself, without the pages on its canvas, which are the board's own.
   await frame.evaluate(axe.source)
@@ -567,7 +586,11 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await builds.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(() => {})
   const opens = await page.getByRole('button', { name: 'Open in Design', exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
   await picture('design-run')
-  await builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true }).click()
+  // Into view first, and still: a press at once after a scroll goes to where the section's frame was before it.
+  const pictured = builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true })
+  await pictured.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(250)
+  await pictured.click()
   await element.waitFor({ timeout: 10_000 })
   const now = await designOf(page)
   const led = await until(() => now.evaluate(() => window.studio?.picked.map((item) => item.frame).join()).then((id) => id === 'f02', () => false))

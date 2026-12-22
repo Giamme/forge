@@ -23,7 +23,7 @@ beforeEach(async () => {
     d.addFrame({ title: 'Tile', file: 'components/tile.html', width: 100, height: 100 })
   })
   studio = { board, scheme: 'light', canvas: { el: document.createElement('div') }, pick: vi.fn(), draw: vi.fn() }
-  play = new Play(studio, document.body.appendChild(document.createElement('div')))
+  play = new Play(studio, document.body.appendChild(document.createElement('div')), document.body.appendChild(document.createElement('main')))
   play.open()
 })
 afterEach(() => {
@@ -38,6 +38,13 @@ describe('what it shows', () => {
     expect(frame().getAttribute('sandbox')).toBe('allow-scripts allow-forms')
     expect(frame().style.width).toBe('400px')
     expect(frame().title).toBe('The prototype: home')
+  })
+  it('covers the board, which takes no key until it is closed', () => {
+    expect(play.under.inert).toBe(true)
+    expect(play.el.contains(document.activeElement)).toBe(true)
+    key('Escape')
+    expect(play.at).toBeNull()
+    expect(play.under.inert).toBe(false)
   })
   it('goes through the frames with the arrows, and not through components', () => {
     key('ArrowRight')

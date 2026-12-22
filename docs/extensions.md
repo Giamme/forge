@@ -119,7 +119,7 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 | The page calls | What you see |
 |---|---|
 | `forge.panel.set({ title, dirty, badge })` | the open document's name in the header, with a dot while it is not saved |
-| `forge.panel.actions({ actions })` | up to 8 keys in the header, with a menu where one has it; a press comes back as `panel.action` |
+| `forge.panel.actions({ actions })` | up to 8 keys in the header, with a menu where one has it; a press comes back as `panel.action`. A press with the pointer leaves the keyboard with your page, and a field being typed in takes its value first |
 | `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside |
 | `forge.ui.confirm(…)`, `forge.ui.prompt(…)` | the app's own dialogs |
 | `forge.commands.set({ commands })` | commands in Ctrl K while the page is open |

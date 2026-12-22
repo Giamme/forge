@@ -13,9 +13,10 @@ const MOST = 3 // times
 const STAYS = 6000 // ms that a line over the page stays
 
 export class Play {
-  constructor(studio, el) {
+  constructor(studio, el, under) {
     this.studio = studio
     this.el = el
+    this.under = under // what it covers
     this.at = null // {id, file, width, height}: the frame that shows; id is null for a page that no frame has
     this.board = null // the board it is on
     this.size = null // a size for every frame, in place of each one's own
@@ -45,6 +46,7 @@ export class Play {
     this.load()
     this.draw()
     if (first) {
+      this.under.inert = true
       this.el.querySelector('[data-close]')?.focus()
       this.studio.draw()
     }
@@ -60,6 +62,7 @@ export class Play {
     if (document.fullscreenElement) document.exitFullscreen()
     render(nothing, this.el)
     this.el.removeAttribute('data-open')
+    this.under.inert = false
     if (board === studio.board) {
       if (at.id && at.id !== began) studio.pick([{ frame: at.id, key: null }], { show: true })
       studio.canvas.el.focus({ preventScroll: true })
