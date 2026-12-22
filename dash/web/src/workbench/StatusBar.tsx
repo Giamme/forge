@@ -10,7 +10,7 @@ import { Progress } from '@/components/ui/progress'
 import type { AppStatus, DataServerState } from '@/lib/api'
 import { MODELS_TOPIC, sizeText, timeLeft, useComing, type ModelList, type ModelPhase } from '@/lib/extension-models'
 import { useStatusItems } from '@/lib/extension-status'
-import { listedExtension, manageAddress } from '@/lib/extensions'
+import { listedAddress } from '@/lib/extensions'
 import { stopJob, useJob } from '@/lib/jobs'
 import { useForgeData, useMismatches, useTopic } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
@@ -149,8 +149,8 @@ function ComingItems() {
   const store = useWorkbench()
   const coming = useComing()
   useModelNotices((key) => {
-    const e = listedExtension(key)
-    if (e) store.go(manageAddress(e))
+    const address = listedAddress(key)
+    if (address) store.go(address)
   })
   return coming.map((m) => (
     <button
@@ -159,8 +159,8 @@ function ComingItems() {
       data-slot="model-coming"
       title={`${m.title}: ${sizeText(m.have)} of ${sizeText(m.size)}${timeLeft(m) ? `, ${timeLeft(m)}` : ''}`}
       onClick={() => {
-        const e = listedExtension(m.extension)
-        if (e) store.go(manageAddress(e))
+        const address = listedAddress(m.extension)
+        if (address) store.go(address)
       }}
       className="inline-flex max-w-[44ch] cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-muted-foreground hover:text-ink"
     >

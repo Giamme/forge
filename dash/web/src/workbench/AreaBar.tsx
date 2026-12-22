@@ -8,9 +8,11 @@ import type { KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Plate } from '@/components/forge/plate'
 import { Tip } from '@/components/tooltip-button'
+import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { AppTiles } from './AppTiles'
 import { BAR_TILE } from './bar-tile'
+import { BAR_LABELS_KEY } from './bar-views'
 import { BarViewTiles } from './BarViews'
 import { Bell } from './Bell'
 import { useWorkbench } from './context'
@@ -19,7 +21,7 @@ import { AREA_BY_ID, BAR_AREAS, type AreaDef } from './pages'
 
 export function AreaBar({ waiting = 0 }: { waiting?: number }) {
   const store = useWorkbench()
-  const labels = store.barLabels()
+  const labels = usePref<unknown>(BAR_LABELS_KEY, false)[0] === true
   const area = store.appShown() ? null : store.area() // an extension's app is a place of its own
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return

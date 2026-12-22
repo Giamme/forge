@@ -1,15 +1,19 @@
 // Following a run (Z22): a Terminals view tied to a run, whose tasks at work join as tiles showing their
 // sessions with the steer line; ended ones dim, and a switch hides them. The run page's key opens or
 // makes this view.
-import { screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DockviewPanelApi } from 'dockview-react'
 import TaskSessionTile from '@/panels/task-session-tile'
-import { FakeWebSocket } from '@/test/fakes'
+import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { execution, runDetail, task } from '@/test/runs'
+import { execution, runDetail, task, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
+import { WorkbenchProvider } from './context'
+import { PageHeader } from './PageHeader'
 import { PANEL_BY_ID } from './panels'
+import { Sidebar } from './Sidebar'
 import { gridOrder, VIEWS_KEY } from './terminal-views'
 import { taskOf, taskTileId, TILE_MIN } from './tiles'
 
@@ -110,17 +114,135 @@ describe('a view that follows a run', () => {
     expect(m.api.activePanel).toBe(first)
   })
 
-  it('hides the tiles of tasks no longer at work while the switch is on', () => {
-    mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
-    const m = mounted
-    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a', 'b']))
-    m.store.setHideEnded('auth', true, ['b'])
-    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a']))
-    expect(m.api.panels.map((p) => p.id)).toEqual([taskTileId('k1', 'a')])
-    expect(m.store.canUndoClose()).toBe(false)
-    m.store.setHideEnded('auth', false)
-    m.store.syncFollow('auth', 'k1', at(['a', 'b'], ['a']))
-    expect(m.api.panels.map((p) => p.id).sort()).toEqual([taskTileId('k1', 'a'), taskTileId('k1', 'b')])
+  // mountView is the workbench on a view that follows the run k1, and the tasks its tiles show, by name.
+  const mountView = (values: Record<string, unknown> = { [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }) => {
+    mounted = mountWorkbench(values, [], '#/terminals/auth')
+    return mounted
+  }
+  const tiled = (m: Mounted) => m.api.panels.map((p) => taskOf(p.id)?.task).sort()
+  // now says which of the run's tasks are at work, as its live answer does; the switch as it is pressed.
+  const now = (m: Mounted, ...working: string[]) => m.store.syncFollow('auth', 'k1', at(['a', 'b', 'c', 'd'], working))
+  const hideEnded = (m: Mounted, on: boolean, ...working: string[]) => {
+    m.store.setHideEnded('auth', on)
+    now(m, ...working)
+  }
+  const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+  it('hides the tiles of tasks no longer at work while the switch is on, and gives them back without it', () => {
+    let m = mountView()
+    now(m, 'a', 'b', 'c')
+    now(m, 'a', 'c') // b ended before the switch went on
+    hideEnded(m, true, 'a', 'c')
+    expect(tiled(m)).toEqual(['a', 'c'])
+    now(m, 'a') // c while it is on
+    expect(tiled(m)).toEqual(['a'])
+    expect(m.store.canUndo()).toBe(false)
+    // What it hid outlives the page.
+    m.unmount()
+    m = mountView(Object.fromEntries(m.saved))
+    now(m, 'a')
+    expect(tiled(m)).toEqual(['a'])
+    hideEnded(m, false, 'a')
+    expect(tiled(m)).toEqual(['a', 'b', 'c']) // not d, which never was at work
+  })
+
+  it('gives a task’s tile back once it is at work again, and leaves the ones the user closed closed', () => {
+    const m = mountView()
+    now(m, 'a', 'b', 'c')
+    m.api.getPanel(taskTileId('k1', 'c'))!.api.close()
+    hideEnded(m, true, 'a')
+    expect(tiled(m)).toEqual(['a'])
+    now(m, 'a', 'b', 'c') // both retried
+    expect(tiled(m)).toEqual(['a', 'b'])
+    hideEnded(m, false, 'a', 'b', 'c')
+    expect(tiled(m)).toEqual(['a', 'b'])
+  })
+
+  it('is copied with the tiles it hid and the ones the user closed', () => {
+    const m = mountView()
+    now(m, 'a', 'b', 'c')
+    m.api.getPanel(taskTileId('k1', 'a'))!.api.close()
+    hideEnded(m, true, 'a', 'b')
+    const copy = m.store.duplicateTerminalView('auth')!
+    m.store.syncFollow(copy, 'k1', at(['a', 'b', 'c'], ['a', 'b']))
+    expect(tiled(m)).toEqual(['b'])
+    m.store.setHideEnded(copy, false)
+    m.store.syncFollow(copy, 'k1', at(['a', 'b', 'c'], ['a', 'b']))
+    expect(tiled(m)).toEqual(['b', 'c'])
+  })
+
+  it('comes back from a Reset with the tasks at work, and from its Undo as it was', async () => {
+    const m = mountView()
+    now(m, 'a', 'b', 'c')
+    m.api.getPanel(taskTileId('k1', 'a'))!.api.close()
+    await settled()
+    hideEnded(m, true, 'a', 'b')
+    await settled()
+    expect(tiled(m)).toEqual(['b'])
+    expect(m.store.isChanged()).toBe(true)
+    m.store.resetPage()
+    now(m, 'a', 'b')
+    await settled()
+    expect(tiled(m)).toEqual(['a', 'b'])
+    expect(m.store.isChanged()).toBe(false) // the tasks that joined are the view's own
+    m.store.undo()
+    await settled()
+    expect(tiled(m)).toEqual(['b'])
+    expect(m.store.isChanged()).toBe(true)
+    hideEnded(m, false, 'a', 'b')
+    expect(tiled(m)).toEqual(['b', 'c'])
+  })
+
+  it('keeps the tasks that joined since when a change is undone', async () => {
+    const m = mountView()
+    now(m, 'a', 'b')
+    await settled()
+    m.api.getPanel(taskTileId('k1', 'a'))!.api.close()
+    await settled()
+    now(m, 'a', 'b', 'c', 'd')
+    now(m, 'a', 'b', 'c') // d joined, and ended
+    await settled()
+    expect(tiled(m)).toEqual(['b', 'c', 'd'])
+    m.store.undo()
+    now(m, 'a', 'b', 'c')
+    expect(tiled(m)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('waits for a locked page, and catches up once it is unlocked', () => {
+    const m = mountView()
+    now(m, 'a')
+    m.store.setLocked(true)
+    now(m, 'a', 'b')
+    expect(tiled(m)).toEqual(['a'])
+    m.store.setLocked(false)
+    expect(tiled(m)).toEqual(['a', 'b'])
+  })
+
+  it('lists its tasks in the sidebar, and its tilings lay them out', async () => {
+    const m = mountView()
+    stubFetch({ '/app/prefs': Object.fromEntries(m.saved), '/api/projects': { projects: [] } })
+    render(
+      <Providers socket={fakeSocket()} prefs={m.prefs}>
+        <WorkbenchProvider store={m.store}>
+          <Sidebar />
+          <PageHeader />
+        </WorkbenchProvider>
+      </Providers>,
+    )
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [], read_only: false } }))
+    const here = () => screen.getByRole('region', { name: 'In this view' })
+    expect(here()).toHaveTextContent('No tile yet')
+    expect(screen.getByRole('button', { name: 'Two columns' })).toBeDisabled()
+    const run = (...tasks: [string, string][]) => ({ type: 'event', topic: 'run:k1', data: whole(runDetail({ key: 'k1', kind: 'plan', tasks: tasks.map(([id, status]) => task({ id, title: id, status, executions: [] })) })) })
+    act(() => ws.deliver(run(['auth', 'RUNNING'], ['tests', 'RUNNING'], ['docs', 'PENDING'])))
+    expect(await within(here()).findByRole('link', { name: /^running\s*auth\s*tile 1$/ })).toHaveAttribute('aria-current', 'page')
+    expect(within(here()).getAllByRole('link')).toHaveLength(2)
+    await userEvent.click(within(here()).getByRole('link', { name: /^running\s*tests\s*tile 2$/ }))
+    expect(m.api.activePanel?.id).toBe(taskTileId('k1', 'tests'))
+    await userEvent.click(screen.getByRole('button', { name: 'Two rows' }))
+    expect(m.store.undoLabel()).toBe('Tiled: two rows')
   })
 })
 

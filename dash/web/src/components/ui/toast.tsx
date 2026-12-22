@@ -45,7 +45,7 @@ function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> })
         <ToastPrimitive.Title data-slot="toast-title" className="m-0 text-[13px] font-normal text-ink-strong" />
         <ToastPrimitive.Description data-slot="toast-description" className="m-0 text-[12px] text-ink-2" />
       </ToastPrimitive.Content>
-      {/* Done what it offers, a notice has nothing left to say: an Undo is not pressed twice. */}
+      {/* Once its key is pressed, a notice has nothing left to offer. */}
       <ToastPrimitive.Action data-slot="toast-action" onClick={() => close(item.id)} className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
       <ToastPrimitive.Close
         data-slot="toast-close"

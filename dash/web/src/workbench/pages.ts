@@ -4,7 +4,7 @@
 // stream panels in the drawer at the bottom (the bottom edge group). There is no left edge group: the
 // sidebar does that job. The user rearranges any page; the app keeps one arrangement per page, not per
 // item (every run page shares the run page's), and builds it from here the first time or after Reset.
-import type { DockviewApi } from 'dockview-react'
+import type { DockviewApi, SerializedDockview } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
@@ -229,7 +229,7 @@ export interface Resolved {
 }
 
 // The parameter of a page's pattern that names its tab, when it has one.
-const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
+export const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
 const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
@@ -336,19 +336,6 @@ export function keyOf(page: PageDef, params: Record<string, string>): string {
   return page.id
 }
 
-// partsOf is what an extension's page is made of now, as one line: an arrangement the app kept before the
-// extension changed its panels is not the page's default any more. '' while the extension is not here, and
-// undefined for the app's own pages.
-export function partsOf(r: Pick<Resolved, 'page' | 'params' | 'app'>): string | undefined {
-  if (r.page.id !== 'extensions/panel') return undefined
-  if (r.app) return [r.app.tabs, r.app.detail, r.app.drawer].map((ids) => ids.join(' ')).join('|')
-  return registry
-    .panels()
-    .filter((p) => isExtensionPanel(p) && p.extension === r.params.extension && regionOf(p.role) === 'main')
-    .map((p) => p.id)
-    .join(' ')
-}
-
 // pageAddress writes the address of a page: its pattern filled from params, with tab in the tab's
 // place, and a query.
 export function pageAddress(page: PageDef, params: Record<string, string | undefined>, tab?: string | null, query: Record<string, string | null | undefined> = {}): Address {
@@ -378,6 +365,24 @@ export function panelsOf(r: Pick<Resolved, 'page' | 'tabs'>): string[] {
 }
 
 const HOME_PANELS = ['home']
+
+// defaultOf names what a page shows until the user changes it: its own tabs, its detail pane and its
+// drawer; on an extension's page, those of its app or its main panels, once it is here. A kept arrangement
+// says which one it was made from (store.ts). Null: the page has none (a workspace, a view of terminals).
+export function defaultOf({ page, params, app }: Pick<Resolved, 'page' | 'params' | 'app'>): string | null {
+  const main = page.build
+    ? HOME_PANELS
+    : app
+      ? app.tabs
+      : page.id === 'extensions/panel'
+        ? registry.panels().flatMap((p) => (isExtensionPanel(p) && p.extension === params.extension && regionOf(p.role) === 'main' ? [p.id] : []))
+        : page.tabs.map((t) => t.panel)
+  const { detail = [], drawer = [] } = app ?? page
+  return main.length ? [main, detail, drawer].map((panels) => panels.join(' ')).join(' | ') : null
+}
+
+// isAbsent says that a page is one of an extension that is not here: turned off, removed, or not listed yet.
+export const isAbsent = (r: Pick<Resolved, 'page' | 'params' | 'app'>) => r.page.id === 'extensions/panel' && defaultOf(r) === null
 
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
 // as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on
@@ -447,6 +452,16 @@ export function clearAll(api: DockviewApi) {
   }
 }
 
+// putBack puts an arrangement in the place of the one on now. The panels in both stay as they are: their
+// terminals connected, their frames loaded, what the user wrote in them.
+export function putBack(api: DockviewApi, arrangement: SerializedDockview) {
+  api.fromJSON(arrangement, { reuseExistingPanels: true })
+  for (const side of ['left', 'right', 'bottom', 'top'] as const) {
+    if (api.getEdgeGroup(side) && !arrangement.edgeGroups?.[side]) api.removeEdgeGroup(side)
+  }
+  topHeaders(api)
+}
+
 // buildPage lays out a page's default arrangement and answers the id of its tabs group: the group whose
 // tabs the page header draws.
 export function buildPage(api: DockviewApi, r: Pick<Resolved, 'page' | 'tabs' | 'tab'>): string | null {
@@ -495,7 +510,9 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   const area = AREA_BY_ID[r.page.area]
   const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
   if (r.page.area === 'library' || (r.page.area === 'runs' && r.page.id === 'runs/all')) out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
-  if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params)) })
+  // An extension's page has no address without a panel: its name leads to its first.
+  const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
+  if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })
   if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })
   return out
 }

@@ -20,6 +20,7 @@ import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
+import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
 import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
@@ -59,7 +60,11 @@ function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[
 export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeaderActionsProps) {
   useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
-  return <PanelActions panel={activePanel} />
+  return (
+    <InItsWindow api={activePanel.api}>
+      <PanelActions panel={activePanel} />
+    </InItsWindow>
+  )
 }
 
 // PanelActions are a panel's own keys: what its extension puts there, close (for those that close), its
@@ -188,7 +193,7 @@ export function Watermark({ group }: IWatermarkPanelProps) {
         <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
         <EmptyDescription>
           {picked
-            ? 'Add panel in the page header puts any panel here, and a tab dragged in from another page stays. What you arrange is kept under its name.'
+            ? 'Add panel in the page header puts any panel here. What you arrange is kept under its name.'
             : "A workspace is a page of your own: any panels, anywhere, kept under a name. Pick one in the sidebar, make one with its New workspace key, or keep any page as one with Save as a workspace in the page's menu."}
         </EmptyDescription>
       </Empty>

@@ -139,6 +139,19 @@ describe('the bar with views', () => {
     expect(within(bar()).queryByRole('link', { name: 'Skills' })).toBeNull()
   })
 
+  it('shows the views and the names that another window sets', async () => {
+    const m = renderBar()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    act(() => m.prefs.replace({ [BAR_VIEWS_KEY]: [{ id: 'v-skills', name: 'Skills', icon: 'book', address: '#/library/skills' }] }))
+    expect(within(bar()).getByRole('link', { name: 'Skills' })).toHaveAttribute('href', '#/library/skills')
+    expect(bar()).not.toHaveTextContent('Runs')
+    act(() => m.prefs.replace({ 'bar.labels': true }))
+    expect(bar()).toHaveTextContent('Runs')
+    expect(within(bar()).queryByRole('link', { name: 'Skills' })).toBeNull()
+  })
+
   it('marks the view shown as the open one', () => {
     const m = renderBar({ [BAR_VIEWS_KEY]: [{ id: 'v-skills', name: 'Skills', icon: 'book', address: '#/library/skills' }] })
     act(() => m.store.go('#/library/skills/marketplace'))

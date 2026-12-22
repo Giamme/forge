@@ -140,6 +140,20 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says where a panel that names no role shows by its home', () => {
+    const panels = [
+      { id: 'notes', title: 'Notes', page: 'notes.html', home: 'right' as const },
+      { id: 'log', title: 'Log', page: 'log.html', home: 'bottom' as const },
+      { id: 'prs', title: 'Pull requests', page: 'prs.html' },
+    ]
+    const now: Asks = { places: { notes: { scope: 'project' }, log: { scope: 'run' }, prs: { scope: 'project' } } }
+    expect(cardLines(now, undefined, [], panels).map((l) => l.text)).toEqual([
+      'Show Log in the drawer',
+      'Show Notes in the detail pane',
+      'Show Pull requests as a tab on every project page, given that project',
+    ])
+  })
+
   it('writes an argument a shell would split in quotes', () => {
     expect(commandLine({ title: 't', run: ['git', 'log', '--format=%h %s', ''] })).toBe("git log '--format=%h %s' ''")
   })

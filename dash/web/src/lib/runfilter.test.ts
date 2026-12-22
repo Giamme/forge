@@ -97,6 +97,7 @@ describe('the run lists', () => {
     expect(runTag(waiting)).toEqual({ text: 'Needs input', alert: true })
     expect(runTag(passed)).toEqual({ text: 'Reviewed', alert: false })
     expect(runTag(failed)).toEqual({ text: 'Review fail', alert: true })
+    expect(runTag({ ...passed, final_review_outdated: true })).toEqual({ text: 'Review outdated', alert: false })
     expect(runTag(working)).toBeNull()
     // A plan nothing ran: one at its approval table needs you, one forge-ui does not mark does not.
     const planned = { counts: { PENDING: 2 }, task_count: 2 }

@@ -1,6 +1,7 @@
 // shadcn's Tooltip (Base UI build): a control's name and its shortcut, on the raised ground.
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { cn } from '@/lib/utils'
+import { usePopupHome } from './popup-home'
 
 function TooltipProvider({ delay = 400, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider delay={delay} {...props} />
@@ -23,7 +24,7 @@ function TooltipContent({
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'>) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={usePopupHome()}>
       <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="isolate z-50">
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"

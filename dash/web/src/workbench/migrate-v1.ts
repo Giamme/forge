@@ -9,6 +9,7 @@
 //   - the old settings are kept, all of them, under layouts.v1 until the next release, then forgotten.
 // planV1 only says what to do, from the settings as they are; the store does it. Run again, it finds
 // none of today's settings and does nothing.
+import { BAR_LABELS_KEY } from './bar-views'
 import { LAYOUT_BY_ID } from './layouts'
 import { isUserLayout, uniqueName } from './saved-layouts'
 
@@ -21,7 +22,6 @@ const LOCKED = 'layouts.locked' // today: one switch; here: one per page
 const PLACES = 'layouts.places' // today: by layout; here: by page
 const BY_PROJECT = 'layouts.byProject'
 const RAIL_LABELS = 'rail.labels'
-const BAR_LABELS = 'bar.labels'
 const PAGES_CHANGED = 'pages.changed'
 const SHAPE = /^layout\.([a-z0-9-]+)$/
 
@@ -133,7 +133,7 @@ export function planV1(read: (key: string) => unknown, keys: string[], saved: { 
     const list = Array.isArray(before) ? before.filter((k): k is string => typeof k === 'string') : []
     out.push([PAGES_CHANGED, [...list, ...marked.filter((k) => !list.includes(k))]])
   }
-  if (typeof read(RAIL_LABELS) === 'boolean' && read(BAR_LABELS) === undefined) out.push([BAR_LABELS, read(RAIL_LABELS)])
+  if (typeof read(RAIL_LABELS) === 'boolean' && read(BAR_LABELS_KEY) === undefined) out.push([BAR_LABELS_KEY, read(RAIL_LABELS)])
   if (Object.keys(oldPlaces).length) out.push([PLACES, Object.keys(keptPlaces).length ? keptPlaces : undefined])
   if (lockedOld) out.push([LOCKED, undefined])
   for (const key of old) out.push([key, undefined])

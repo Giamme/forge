@@ -13,15 +13,16 @@ import { useChats, chatTitle } from '@/lib/chats'
 import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
-import { useRuns, useTopic } from '@/lib/live'
+import { useRun, useRuns, useTopic } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
-import { RUN_STATES, runState } from '@/lib/status'
+import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
+import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
 import { useWorkbench } from './context'
@@ -32,13 +33,14 @@ import { isExtensionPanel, useApps, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
 import { NewWorkspaceKey } from './WorkspaceHeader'
-import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf, tileId } from './tiles'
+import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, type Tile } from './tiles'
 import type { WorkbenchStore } from './store'
 
 const MIN = 200
 const MAX = 420
 const WIDTH = 264
 
+const fit = (width: number) => Math.round(Math.min(MAX, Math.max(MIN, width)))
 const isWidths = (value: unknown): value is Record<string, number> => !!value && typeof value === 'object' && !Array.isArray(value)
 const isFolds = (value: unknown): value is Record<string, boolean> => !!value && typeof value === 'object' && !Array.isArray(value)
 
@@ -49,6 +51,7 @@ export function Sidebar() {
   const store = useWorkbench()
   const area = store.area()
   const [widths, setWidths] = usePref<Record<string, number>>('sidebar.widths', {}, isWidths)
+  const [dragged, setDragged] = useState<number | null>(null) // its width while its edge is dragged
   const [filter, setFilter] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -57,6 +60,7 @@ export function Sidebar() {
   if (filterArea !== area) {
     setFilterArea(area)
     setFilter('')
+    setDragged(null)
   }
   useLayoutEffect(() => {
     const el = list.current
@@ -87,8 +91,11 @@ export function Sidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- close reads the store as it is now
   }, [over, shown, addressNow])
   if (!area || !shown) return null
-  const width = Math.min(MAX, Math.max(MIN, widths[area] ?? WIDTH))
-  const setWidth = (w: number) => setWidths({ ...widths, [area]: Math.round(Math.min(MAX, Math.max(MIN, w))) })
+  const width = dragged ?? fit(widths[area] ?? WIDTH)
+  const keepWidth = (w: number) => {
+    setDragged(null)
+    setWidths({ ...widths, [area]: fit(w) })
+  }
   const title = AREA_BY_ID[area].title
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -169,7 +176,7 @@ export function Sidebar() {
           <AreaList area={area} store={store} filter={filter.trim().toLowerCase()} />
         </nav>
       </div>
-      <Resizer width={width} onWidth={setWidth} />
+      <Resizer width={width} onDrag={(w) => setDragged(fit(w))} onWidth={keepWidth} />
     </aside>
   )
   if (!over) return body
@@ -183,25 +190,23 @@ export function Sidebar() {
   )
 }
 
-// Resizer is the sidebar's right edge: drag it, or use the arrow keys on it.
-function Resizer({ width, onWidth }: { width: number; onWidth: (w: number) => void }) {
-  const start = useRef<{ x: number; w: number } | null>(null)
-  const [live, setLive] = useState<number | null>(null)
-  useEffect(() => {
-    if (live !== null) onWidth(live)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep only the last width of a drag
-  }, [live === null])
+// Resizer is the sidebar's right edge: drag it, or use the arrow keys on it. The width is kept once, when
+// the drag ends.
+function Resizer({ width, onDrag, onWidth }: { width: number; onDrag: (w: number) => void; onWidth: (w: number) => void }) {
+  const drag = useRef<{ x: number; from: number; zoom: number; now?: number } | null>(null)
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
-    start.current = { x: event.clientX, w: width }
+    drag.current = { x: event.clientX, from: width, zoom: zoomNow() }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!start.current) return
-    onWidth(start.current.w + event.clientX - start.current.x)
+    const d = drag.current
+    if (!d) return
+    d.now = d.from + (event.clientX - d.x) / d.zoom
+    onDrag(d.now)
   }
   const up = () => {
-    start.current = null
-    setLive(null)
+    if (drag.current?.now !== undefined) onWidth(drag.current.now)
+    drag.current = null
   }
   return (
     <div
@@ -215,6 +220,7 @@ function Resizer({ width, onWidth }: { width: number; onWidth: (w: number) => vo
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
+      onPointerCancel={up}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
@@ -488,20 +494,27 @@ function shellOf(t: TerminalInfo): string {
   return t.harness ?? t.command[0]?.split(/[/\\]/).pop() ?? 'shell'
 }
 
-// TerminalsList (Z21): the terminals in this view, in their order; the other sessions the app has; those
-// that ended today. A click shows the tile, or goes to the view that holds it, or tiles the terminal here;
-// a session dragged onto the view tiles it where it lands.
+// TaskRow is the tile of a task of the run the view follows: its lamp is the task's.
+function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
+  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const look = found && taskLook(found)
+  return <SideRow {...row} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />
+}
+
+// TerminalsList (Z21): the tiles of this view, in their order: terminals, and the tasks of a run it
+// follows; the other sessions the app has; those that ended today. A click shows the tile, or goes to the
+// view that holds it, or tiles the terminal here; a session dragged onto the view tiles it where it lands.
 function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useTopic<TerminalList>('terminals')
   const href = format(store.address())
   const here = store.tilesHere()
-  const focused = terminalOf(store.activePanel()?.id ?? '')
+  const focused = store.activePanel()?.id
   const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness)
   // A tile whose terminal is gone (ended elsewhere, or the app restarted) is still in the view.
   const inView = here
-    .map((id) => ({ id, session: sessionOf(list, id), title: store.api?.getPanel(tileId(id))?.title ?? id }))
-    .filter(({ session, title }) => (session ? fits(session) : matches(filter, title)))
-  const sessions = (list?.sessions ?? []).filter((t) => !here.includes(t.id) && fits(t))
+    .map((tile, index) => ({ tile, meta: `tile ${index + 1}`, session: tile.terminal ? sessionOf(list, tile.terminal) : undefined }))
+    .filter(({ session, tile }) => (session ? fits(session) : matches(filter, tile.title)))
+  const sessions = (list?.sessions ?? []).filter((t) => !here.some((tile) => tile.terminal === t.id) && fits(t))
   const other = sessions.filter((t) => t.running)
   const ended = sessions.filter((t) => !t.running && endedToday(t))
   const drag = (t: TerminalInfo) => (event: DragEvent<HTMLAnchorElement>) => {
@@ -510,7 +523,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     event.dataTransfer.setData(SESSION_DRAG_TYPE, t.id)
     event.dataTransfer.effectAllowed = 'copyMove'
   }
-  const row = (t: TerminalInfo, meta: string | undefined, opts: { current?: boolean; tiled?: boolean } = {}) => {
+  const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile) => {
     const lamp = terminalLamp(t)
     return (
       <SideRow
@@ -520,8 +533,8 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
         lamp={lamp.state}
         lampLabel={lamp.word}
         meta={meta}
-        current={opts.current}
-        onOpen={() => (opts.tiled ? store.focusTile(t.id) : store.showSession(t))}
+        current={!!tile && tile.panel === focused}
+        onOpen={() => (tile ? store.focusTile(tile.panel) : store.showSession(t))}
         onDragStart={drag(t)}
         onDragEnd={endSessionDrag}
       />
@@ -532,13 +545,15 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     <>
       <SideGroup id="terminals.view" title="In this view" count={inView.length}>
         {inView.length ? (
-          inView.map(({ id, session, title }) =>
-            session ? (
-              row(session, `tile ${here.indexOf(id) + 1}`, { current: id === focused, tiled: true })
+          inView.map(({ tile, meta, session }) => {
+            if (session) return row(session, meta, tile)
+            const own = { href, label: tile.title, current: tile.panel === focused, onOpen: () => store.focusTile(tile.panel) }
+            return tile.task ? (
+              <TaskRow key={tile.panel} {...own} {...tile.task} meta={meta} />
             ) : (
-              <SideRow key={id} href={href} label={title} lamp="off" lampLabel="gone" meta="gone" current={id === focused} onOpen={() => store.focusTile(id)} />
-            ),
-          )
+              <SideRow key={tile.panel} {...own} lamp="off" lampLabel="gone" meta="gone" />
+            )
+          })
         ) : (
           <Say>No tile yet. New terminal, or drag a session here.</Say>
         )}
@@ -685,7 +700,8 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
   const panels = usePanels()
   const r = store.resolved
   const slug = r?.page.id === 'extensions' ? r.params.extension : undefined
-  const extensions = (list?.extensions ?? []).filter((e) => matches(filter, e.name, e.id))
+  const all = list?.extensions ?? []
+  const extensions = all.filter((e) => matches(filter, e.name, e.id))
   const building = extensions.filter((e) => e.draft || e.source === 'dev')
   const installed = extensions.filter((e) => !building.includes(e))
   const workspaces = store.workspaces().filter((w) => !w.user)
@@ -693,13 +709,13 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
   const row = (e: Extension, lamp?: LampState) => (
     <SideRow
       key={e.key}
-      href={manageAddress(e)}
+      href={manageAddress(e, all)}
       label={e.name}
       icon={lamp ? undefined : iconOf(e)}
       lamp={lamp}
       meta={e.draft ? 'draft' : EXT_STATE[e.state]}
       alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
-      current={slug !== undefined && extensionBySlug(list?.extensions ?? [], slug)?.key === e.key}
+      current={slug !== undefined && extensionBySlug(all, slug)?.key === e.key}
     />
   )
   return (

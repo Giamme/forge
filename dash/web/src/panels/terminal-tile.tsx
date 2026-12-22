@@ -36,7 +36,7 @@ import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme
 import { useWorkbench } from '@/workbench/context'
 import { onPanelFocus } from '@/workbench/panel-focus'
 import { PANEL_BY_ID, type PanelProps } from '@/workbench/panels'
-import { isLaunch, launchOf, onAskToEnd, startTerminal, type TerminalLaunch } from '@/workbench/tiles'
+import { isLaunch, launchOf, onAskToEnd, type TerminalLaunch } from '@/workbench/tiles'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
 function message(error: unknown): string {
@@ -81,10 +81,8 @@ export default function TerminalTile({ instance, api }: PanelProps) {
   // again starts the terminal again from its launch record, in the tile's place.
   const again = () => {
     if (!launch || !panel) return
-    const size = handle.current?.size()
-    startTerminal(launch, size ? { cols: size.cols, rows: size.rows } : {}).then(
-      (info) => {
-        store.replaceTile(panel, info, launch)
+    store.startTile(launch, { size: handle.current?.size(), replace: panel }).then(
+      () => {
         if (session) void closeTerminal(session.id).catch(() => {})
       },
       (failure: unknown) => toast.add({ title: 'The terminal did not start', description: message(failure), data: { lamp: 'red' } }),

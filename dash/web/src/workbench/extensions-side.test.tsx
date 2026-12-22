@@ -5,9 +5,11 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Extension, ExtensionList } from '@/lib/extensions'
+import ExtensionsPanel from '@/panels/extensions'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
+import { PageHeader } from './PageHeader'
 import { registry } from './registry'
 import { registerSideBlock } from './side-blocks'
 import { Sidebar } from './Sidebar'
@@ -62,6 +64,36 @@ describe('the Extensions sidebar', () => {
     await userEvent.click(within(side).getByRole('link', { name: 'From the index' }))
     expect(window.location.hash).toBe('#/extensions/manage?get=index')
     expect(m.store.resolved?.page.id).toBe('extensions')
+  })
+
+  it('gives two extensions with one id a page each: the second’s is named by its key', async () => {
+    const mine = ext({ key: 'project:/src/shop/.forge/extensions/github', id: 'github', name: 'Our GitHub', source: 'project', state: 'problems', problems: [{ file: 'forge-extension.json', field: '/id', problem: 'another extension has the id "github"', fix: 'give this one another id' }] })
+    const { m, side } = sidebar('#/extensions/manage/github', [...EXTENSIONS, mine])
+    render(
+      <Providers socket={fakeSocket()} prefs={m.prefs}>
+        <WorkbenchProvider store={m.store}>
+          <PageHeader />
+          <ExtensionsPanel />
+        </WorkbenchProvider>
+      </Providers>,
+    )
+    act(() => FakeWebSocket.last().open())
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [...EXTENSIONS, mine] } satisfies ExtensionList }))
+    const installed = within(side).getByRole('region', { name: 'Installed' })
+    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['GitHubon'])
+
+    await userEvent.click(within(installed).getByRole('link', { name: /^Our GitHub/ }))
+    expect(m.store.address().path).toEqual(['extensions', 'manage', mine.key])
+    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['Our GitHubproblems'])
+    expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getByText('Our GitHub')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Our GitHub' })).toBeInTheDocument()
+    expect(screen.getByText(/another extension has the id "github"/)).toBeInTheDocument()
+
+    // The list under Manage opens the same pages.
+    act(() => m.store.go('#/extensions/manage'))
+    const list = screen.getByRole('navigation', { name: 'Extensions' })
+    await userEvent.click(within(list).getByRole('button', { name: /^Our GitHub/ }))
+    expect(m.store.address().path).toEqual(['extensions', 'manage', mine.key])
   })
 
   it('shows Views elsewhere: a block per extension with its panels, and what the app adds for it', async () => {

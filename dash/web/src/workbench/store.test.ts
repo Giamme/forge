@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
-import { PAGES, resolve } from './pages'
+import { crumbs, PAGES, resolve } from './pages'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -144,6 +144,26 @@ describe('addresses (Z1)', () => {
   })
 })
 
+describe('the breadcrumb', () => {
+  const linksOf = (a: string) =>
+    crumbs(resolve(parse(a)!)!, 'The item')
+      .map((crumb) => crumb.href)
+      .filter((href) => href !== null)
+
+  it('leads to a page with each of its links', () => {
+    const panel = { icon: 'branch' as const, closable: true, needsRun: false, summary: 'A panel.', role: 'main' as const }
+    registry.setExtension('github', [
+      { ...panel, panel: 'prs', title: 'Pull requests' },
+      { ...panel, panel: 'issues', title: 'Issues' },
+    ])
+    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/new/plan?plan=k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
+      for (const href of linksOf(a)) expect(resolve(parse(href)!), `${a}: ${href}`).not.toBeNull()
+    }
+    // An extension's name leads to its first panel.
+    expect(linksOf('#/extensions/github/issues')).toEqual(['#/extensions', '#/extensions/github/prs'])
+  })
+})
+
 describe('pages and regions (Z2, Z3)', () => {
   it('builds a page from its roles: tabs in the main area, detail on the right, the drawer below', () => {
     const m = mount()
@@ -177,6 +197,15 @@ describe('pages and regions (Z2, Z3)', () => {
     expect(m.store.isChanged()).toBe(false)
     m.store.toggleRegion('detail')
     expect(m.store.regionShown('detail')).toBe(true)
+  })
+
+  it('leaves the sidebar as it is for the other pages on a page that has none', () => {
+    const m = mount({ 'sidebar.hidden': true })
+    m.store.go('#/home')
+    m.store.run({ kind: 'region', region: 'sidebar' })
+    m.store.go('#/settings')
+    expect(m.store.regionShown('sidebar')).toBe(false)
+    expect(m.saved.has('sidebar.hidden')).toBe(false)
   })
 
   it('opens a region a page has none of', () => {
@@ -277,11 +306,11 @@ describe('the placement contract', () => {
   it('rule 6, Reopen where it was: a closed panel comes back where it was, and Undo brings it back', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
+    await settled()
     const group = m.api.getPanel('change-log')!.group.id
     m.api.getPanel('change-log')!.api.close()
     await settled()
-    expect(m.store.canUndoClose()).toBe(true)
-    m.store.undoClose()
+    m.store.undo()
     expect(m.api.getPanel('change-log')!.group.id).toBe(group)
     m.api.getPanel('change-log')!.api.close()
     await settled()
@@ -366,6 +395,88 @@ describe('the placement contract', () => {
     expect(m.store.page()?.id).toBe('runs/run')
     expect(shape(m)).toBe(mine)
     expect(m.store.isChanged()).toBe(true)
+  })
+})
+
+// What a page shows by default changes with an update of the app, or of the extension whose page it is.
+describe('a page an update gives new panels', () => {
+  const tabs = (m: Mounted) => m.store.tabPanels().map((p) => p.id)
+  const front = (m: Mounted, side: 'right' | 'bottom') => m.api.getGroup(m.api.getEdgeGroup(side)!.id)?.activePanel?.id
+
+  // The Run page as an app that had no Controls tab and no Change log kept it, once a user had hidden its
+  // drawer and gone to another tab of its detail pane.
+  async function earlier() {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.toggleRegion('drawer')
+    m.api.getPanel('task-controls')!.api.setActive()
+    m.store.saveNow()
+    expect(m.store.isChanged()).toBe(false)
+    const text = JSON.stringify(m.saved.get('page.runs.run'))
+    m.unmount()
+    mounted = undefined
+    const taken = ['run-controls', 'change-log']
+    const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => !taken.includes(id)) : value)) as { panels: Record<string, object>; forge_default?: string }
+    for (const id of taken) delete kept.panels[id]
+    return { ...kept, forge_default: taken.reduce((was, id) => was?.replace(` ${id}`, ''), kept.forge_default) }
+  }
+
+  it('has them when the user left it as it came, with the regions they had shown and hidden', async () => {
+    const m = mount({ 'page.runs.run': await earlier() })
+    m.store.go('#/runs/k1/changes')
+    expect(tabs(m)).toContain('run-controls')
+    expect(m.api.getPanel('change-log')?.api.location.type).toBe('edge')
+    expect(m.store.frontTab()?.id).toBe('changes')
+    expect(m.store.regionShown('drawer')).toBe(false)
+    expect(front(m, 'right')).toBe('task-controls')
+    expect(m.store.isChanged()).toBe(false)
+    expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('has them when an earlier build, which did not say what it was made from, kept it', async () => {
+    const { forge_default: _, ...kept } = await earlier()
+    const m = mount({ 'page.runs.run': kept })
+    m.store.go('#/runs/k1/tasks')
+    expect(tabs(m)).toContain('run-controls')
+    expect(m.store.regionShown('drawer')).toBe(false)
+  })
+
+  it('stays as it is when the user changed it, until it is reset', async () => {
+    const m = mount({ 'page.runs.run': await earlier(), 'pages.changed': ['runs/run'] })
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    expect(tabs(m)).not.toContain('run-controls')
+    expect(m.store.hasPanel('change-log')).toBe(false)
+    m.store.resetPage()
+    expect(tabs(m)).toContain('run-controls')
+    m.store.go('#/home')
+    m.store.go('#/runs/k1/tasks')
+    expect(tabs(m)).toContain('run-controls')
+  })
+
+  it('follows the panels of the extension whose page it is, which may come after it', async () => {
+    const panel = (id: string, role: 'main' | 'detail' = 'main') => ({ panel: id, title: id, role, icon: 'branch' as const, closable: true, needsRun: false, summary: '' })
+    const m = mount()
+    m.store.go('#/extensions/github/issues')
+    expect(tabs(m)).toEqual(['ext.github.issues'])
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('detail', 'detail')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues'])
+    expect(m.store.frontTab()?.id).toBe('issues')
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks'), panel('detail', 'detail')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues', 'ext.github.checks'])
+    // Off, it leaves the page as it is, for when it is on again.
+    registry.setExtension('github', [])
+    expect(tabs(m)).toHaveLength(3)
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks')])
+    expect(m.store.isChanged()).toBe(false)
+    expect(m.store.canUndo()).toBe(false)
+    // The page the user has changed is theirs.
+    await settled()
+    m.api.getPanel('ext.github.checks')!.api.close()
+    await settled()
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks'), panel('milestones')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues'])
   })
 })
 
@@ -463,6 +574,17 @@ describe('workspaces', () => {
     m.store.go(`#/workspaces/${id}`)
     expect(hash()).toBe('#/workspaces')
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That workspace is gone' }))
+  })
+
+  it('takes no panel with none open: that page is kept nowhere the user would find it', async () => {
+    const m = mount({}, [], '#/workspaces')
+    m.store.addFromHeader('skills')
+    expect(m.store.hasPanel('skills')).toBe(false)
+    expect(m.store.canAddPanel()).toBe(false)
+    await m.store.newWorkspace('Desk', { blank: true })
+    m.store.addFromHeader('skills')
+    expect(m.store.hasPanel('skills')).toBe(true)
+    expect(m.store.canAddPanel()).toBe(true)
   })
 
   it('imports one, leaving out a panel the app does not have, and opens it', async () => {

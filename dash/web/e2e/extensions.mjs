@@ -1081,7 +1081,13 @@ try {
   await runIn(pieceAsk, 'pieceAsk')
   await pieceAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
   await pieceAsk.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
-  const fromRow = ((await app('GET', '/app/commands')).body?.commands ?? []).find((c) => c.kind === 'extension.act' && c.extension === 'starter' && /^git init run-/.test(c.line))
+  // The dialog closes on the click: the command may still be on its way to the log, or running.
+  const inLog = async () => ((await app('GET', '/app/commands')).body?.commands ?? []).find((c) => c.kind === 'extension.act' && c.extension === 'starter' && /^git init run-/.test(c.line))
+  let fromRow = await inLog()
+  for (let i = 0; i < 100 && (!fromRow || ['waiting', 'running'].includes(fromRow.state)); i++) {
+    await new Promise((done) => setTimeout(done, 100))
+    fromRow = await inLog()
+  }
   if (fromRow?.state !== 'done') fail(`the key on a run's row: ${JSON.stringify(fromRow)}`)
   else step(`a key on a run's row runs its action once confirmed, filled from the row: ${fromRow.line}`)
   const said = Date.now()

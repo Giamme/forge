@@ -15,7 +15,7 @@ import { sessionOf, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from './context'
 import { Launcher } from '@/panels/terminal-launcher'
 import { SHELL, type Launch } from '@/panels/terminal-parts'
-import { askToEnd, metaOf, startTerminal, terminalOf, type TerminalLaunch } from './tiles'
+import { askToEnd, metaOf, terminalOf, type TerminalLaunch } from './tiles'
 
 // launchFrom is what the launcher's choice starts: a harness with its model, or a shell, in a folder.
 function launchFrom({ harness, dir, model }: Launch): TerminalLaunch {
@@ -46,12 +46,7 @@ export function TileKeys({ panel }: { panel: IDockviewPanel }) {
   const session = id ? sessionOf(list, id) : undefined
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const locked = store.locked()
-  const split = (prefer: 'right' | 'below') => {
-    startTerminal(session?.dir ? { dir: session.dir } : {}).then(
-      (info) => store.openTile(info, { beside: panel.id, prefer, launch: session?.dir ? { dir: session.dir } : {} }),
-      failed,
-    )
-  }
+  const split = (prefer: 'right' | 'below') => void store.startTile(session?.dir ? { dir: session.dir } : {}, { beside: panel.id, prefer }).catch(failed)
   const name = panel.title ?? panel.id
   const disabled = readOnly || locked
   const why = readOnly ? 'Read-only: no terminal opens' : locked ? 'This page is locked' : null
@@ -88,7 +83,7 @@ export function TilesEmpty() {
   const status = useAppStatus()
   const [launching, setLaunching] = useState(false)
   const readOnly = list?.read_only ?? status?.read_only ?? false
-  const open = (launch: TerminalLaunch) => startTerminal(launch).then((info) => store.openTile(info, { launch }), failed)
+  const open = (launch: TerminalLaunch) => void store.startTile(launch).catch(failed)
   return (
     <Empty className="h-full justify-center" data-slot="tiles-empty">
       <EmptyTitle>No terminal in this view</EmptyTitle>
@@ -97,7 +92,7 @@ export function TilesEmpty() {
       </EmptyDescription>
       {!readOnly && (
         <EmptyContent>
-          <Button onClick={() => void open({})}>New terminal</Button>
+          <Button onClick={() => open({})}>New terminal</Button>
           <Popover open={launching} onOpenChange={setLaunching}>
             <PopoverTrigger render={<Button variant="outline" aria-label="Open a harness or a shell in a folder" />}>Harness or folder…</PopoverTrigger>
             <PopoverContent align="center" className="w-64">
@@ -105,7 +100,7 @@ export function TilesEmpty() {
                 disabled={readOnly}
                 onOpen={(choice) => {
                   setLaunching(false)
-                  void open(launchFrom(choice))
+                  open(launchFrom(choice))
                 }}
               />
             </PopoverContent>
@@ -136,8 +131,7 @@ export function NewTerminalKey() {
           disabled={readOnly}
           onOpen={(choice) => {
             setLaunching(false)
-            const launch = launchFrom(choice)
-            startTerminal(launch).then((info) => store.openTile(info, { launch }), failed)
+            store.startTile(launchFrom(choice)).catch(failed)
           }}
         />
       </PopoverContent>

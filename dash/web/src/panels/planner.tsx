@@ -2,11 +2,12 @@
 // from its log the way the Session panel reads a dwarf's, and how the planning ended: the plan it wrote,
 // or why there is none. The view follows the end of the log until the user scrolls up. When the
 // planner's log holds nothing yet, forge's own lines about the planning show instead.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
 import { Spec } from '@/components/forge/spec'
 import { Button } from '@/components/ui/button'
+import { useFollowEnd } from '@/lib/follow-end'
 import { plannerLines, plannerOf, usePlan, type Plan } from '@/lib/plans'
 import { duration, useNow } from '@/lib/time'
 import { usePickedPlan } from '@/workbench/context'
@@ -66,16 +67,7 @@ function PlannerLog({ plan }: { plan: Plan }) {
   const box = useRef<HTMLDivElement>(null)
   const planning = plan.state === 'planning'
   const lines = useMemo(() => plannerLines(plan), [plan])
-  // Following the end: on until the user scrolls up, on again at the end or with the key.
-  const [follow, setFollow] = useState(true)
-  useLayoutEffect(() => {
-    const element = box.current
-    if (follow && element) element.scrollTop = element.scrollHeight
-  }, [lines, follow])
-  const scrolled = () => {
-    const element = box.current
-    if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 24)
-  }
+  const { follow, setFollow, log } = useFollowEnd(box, `planner:${plan.key}`, lines)
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -84,7 +76,7 @@ function PlannerLog({ plan }: { plan: Plan }) {
         aria-label="The planner's log"
         tabIndex={0}
         data-glass=""
-        onScroll={scrolled}
+        {...log}
         className="min-h-0 flex-1 overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.5] outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
         {lines.map((line) => (
