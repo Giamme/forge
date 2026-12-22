@@ -31,6 +31,18 @@ it('stands above a message box in its corner, also one that comes later, and in 
   vi.unstubAllGlobals()
 })
 
+it('shows the newest three at once: one before them could not be pressed', async () => {
+  render(<Toaster />)
+  act(() => {
+    for (const title of ['One', 'Two', 'Three', 'Four']) toast.add({ title })
+  })
+  await screen.findByText('Four')
+  const hidden = [...document.querySelectorAll<HTMLElement>('[data-slot=toast]')].filter((one) => one.inert || one.hasAttribute('inert'))
+  expect(hidden.map((one) => one.textContent)).toEqual(['One'])
+  expect(hidden[0]).toHaveAttribute('data-limited')
+  expect(hidden[0]).toHaveClass('data-limited:hidden')
+})
+
 it('goes once what it offers is pressed', async () => {
   const undo = vi.fn()
   render(<Toaster />)

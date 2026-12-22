@@ -1,5 +1,6 @@
 // shadcn's Toast (Base UI build), as Forge's notice: a lamp, one line, and a way to the thing. Notices
 // stack at the bottom right, above a box for messages that is there: what a person is typing stays in sight.
+// The newest three show; one before them is dead to the pointer, so it waits out of sight until there is room.
 // `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Toast as ToastPrimitive } from '@base-ui/react/toast'
@@ -40,7 +41,7 @@ function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> })
       key={item.id}
       toast={item}
       data-slot="toast"
-      className="pointer-events-auto flex w-full items-center gap-2 rounded-key border border-rule-2 bg-module-2 px-3 py-2.5 text-ink-strong shadow-toast outline-none transition-[opacity,translate] duration-200 data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0"
+      className="pointer-events-auto flex w-full items-center gap-2 rounded-key border border-rule-2 bg-module-2 px-3 py-2.5 text-ink-strong shadow-toast outline-none data-limited:hidden transition-[opacity,translate] duration-200 data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0"
     >
       {item.data?.lamp && <Lamp state={item.data.lamp} />}
       <ToastPrimitive.Content className="flex min-w-0 flex-1 flex-col gap-0.5">
