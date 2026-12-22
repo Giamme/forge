@@ -1,6 +1,7 @@
 // The run page's strip (Z12, the Run board): the run's name, project, branch and state, and the stage
 // strip Goal, Plan, Approval, Work, Review, Shipped. Under the page's tabs, so it stays on screen
 // whichever tab shows. Follow in Terminals shows the Terminals view that follows the run (Z22).
+import { useEffect } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -21,8 +22,13 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const now = useNow(30_000)
   // The list's answer has what the strip needs; the run's own answer comes when the list has not.
   const detail = live.value
-  const summary: RunSummary | undefined =
-    runs.value?.runs.find((r) => r.key === runKey) ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
+  const listed = runs.value?.runs.find((r) => r.key === runKey)
+  // A run the list does not hold is newer than the list, or gone: its own answer says which.
+  const gone = !listed && live.error === 'not found'
+  useEffect(() => {
+    if (gone) commands.runGone(runKey)
+  }, [gone, commands, runKey])
+  const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
   if (!summary) {
     return (
       <div data-slot="run-strip" className="border-t border-rule px-3.5 py-2.5 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>

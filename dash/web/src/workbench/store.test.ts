@@ -18,13 +18,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const RUNS = [
+  { key: 'k1', repo: 'shop', repo_root: '/src/shop' },
+  { key: 'k2', repo: 'shop', repo_root: '/src/shop' },
+  { key: 'k3', repo: 'site', repo_root: '/src/site' },
+]
+
 function mount(values: Record<string, unknown> = {}, layouts: SavedLayout[] = [], hash = '') {
   mounted = mountWorkbench(values, layouts, hash)
-  mounted.store.setRuns([
-    { key: 'k1', repo: 'shop', repo_root: '/src/shop' },
-    { key: 'k2', repo: 'shop', repo_root: '/src/shop' },
-    { key: 'k3', repo: 'site', repo_root: '/src/site' },
-  ])
+  mounted.store.setRuns(RUNS)
   return mounted
 }
 
@@ -102,6 +104,7 @@ describe('addresses (Z1)', () => {
     const add = vi.spyOn(toast, 'add')
     const m = mount()
     m.store.go('#/runs/k9/tasks')
+    m.store.runGone('k9') // its own read said so
     expect(hash()).toBe('#/runs/all')
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone' }))
     expect(m.store.selection.get().run).toBeNull()
@@ -386,6 +389,13 @@ describe('arrangements (Z3)', () => {
     expect(m.store.hasPanel('worktrees')).toBe(false)
     m.store.openRun('k2') // the first one's
     expect(m.store.hasPanel('worktrees')).toBe(true)
+    // Opened at a run, the app learns its project from the run list: the page is that project's from then on.
+    const hash = window.location.hash
+    m.unmount()
+    mounted = mountWorkbench(Object.fromEntries(m.saved), [], hash)
+    expect(mounted.store.hasPanel('worktrees')).toBe(false)
+    mounted.store.setRuns(RUNS)
+    expect(mounted.store.hasPanel('worktrees')).toBe(true)
   })
 
   it('does not count a tab picked or a region hidden as a change', async () => {

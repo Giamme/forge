@@ -26,13 +26,14 @@ import { useAppStatus, useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { clock, span, useNow } from '@/lib/time'
-import { useSelection } from '@/workbench/context'
+import { useCommands, useSelection } from '@/workbench/context'
 import { Note } from './controls-parts'
 
 type Part = 'retro' | 'handoff' | 'details'
 
 export default function FinishLinePanel() {
-  const [picked, selection] = useSelection()
+  const [picked] = useSelection()
+  const commands = useCommands()
   const live = useRun(picked.run)
   const [part, setPart] = useState<Part | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -94,7 +95,7 @@ export default function FinishLinePanel() {
       {part === 'handoff' && <HandoffPart run={run} now={now} />}
       {part === 'details' && <DetailsPart run={run} />}
       <ExportDialog run={run} open={exporting} onOpenChange={setExporting} />
-      <DeleteDialog run={run} open={deleting} onOpenChange={setDeleting} onDeleted={() => selection.pickRun(null)} />
+      <DeleteDialog run={run} open={deleting} onOpenChange={setDeleting} onDeleted={() => commands.runDeleted(run.key)} />
     </div>
   )
 }

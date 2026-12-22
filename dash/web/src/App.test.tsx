@@ -29,9 +29,9 @@ function areaOn(name: string) {
   return within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name })
 }
 
-async function renderApp(prefs: Record<string, unknown> = {}, hash = '') {
+async function renderApp(prefs: Record<string, unknown> = {}, hash = '', routes: Record<string, unknown> = {}) {
   window.history.replaceState(null, '', `/${hash}`)
-  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs } })
+  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs }, ...routes })
   const socket = fakeSocket()
   const store = new PrefsStore()
   render(<App socket={socket} prefs={store} />)
@@ -55,6 +55,12 @@ describe('App', () => {
     await renderApp()
     await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/home')
+  })
+
+  it('opens Projects at the newest one while none is picked', async () => {
+    const project = (id: string, last: number) => ({ id, name: id, root: `/src/${id}`, exists: true, runs: 1, live: 0, last })
+    await renderApp({}, '#/projects', { '/api/projects': { projects: [project('aaaaaaaa', 1797000000), project('bbbbbbbb', 1797500000)] } })
+    await waitFor(() => expect(window.location.hash).toBe('#/projects/bbbbbbbb'))
   })
 
   it('shows the app status from the socket, and the runs at work once forge data is up', async () => {

@@ -168,12 +168,16 @@ export function useTriage(id: string | null, running: boolean, version?: unknown
 const PICKED = 'projects.picked'
 const isId = (value: unknown): value is string | null => value === null || (typeof value === 'string' && /^[0-9a-f]{8}$/.test(value))
 
+// newestFirst are the projects, the one a run last worked in first.
+export function newestFirst(list: readonly ProjectRow[]): ProjectRow[] {
+  return [...list].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
+}
+
 // usePickedProject is the project the Projects panels show: the one picked, else the newest.
 export function usePickedProject(list: ProjectRow[] | undefined): [string | null, (id: string) => void] {
   const [picked, setPicked] = usePref<string | null>(PICKED, null, isId)
   if (picked && (!list || list.some((p) => p.id === picked))) return [picked, setPicked]
-  const newest = [...(list ?? [])].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))[0]
-  return [newest?.id ?? null, setPicked]
+  return [newestFirst(list ?? [])[0]?.id ?? null, setPicked]
 }
 
 // projectMeta is a project's line under its name: "3 runs · 1 live · 13 open findings · folder gone".

@@ -183,6 +183,7 @@ export class WorkbenchStore {
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
+  private knownProjects: readonly string[] | null = null // the newest first
   // The plans that have started: the ones the run list says so of, and the ones started here, which the
   // list calls planned until their first task runs.
   private startedRuns = new Set<string>()
@@ -348,18 +349,25 @@ export class WorkbenchStore {
     return this.resolved?.page.area ?? areaOf(this.address())
   }
 
-  // goArea goes to an area: where the user last was in it, or to its root when it is the area shown. New
-  // run goes back to a plan being made or waiting there; one that has started is a run now, and New run a
-  // new goal.
+  // goArea goes to an area: where the user last was in it, unless that is over, or to its root when it is
+  // the area shown.
   goArea(id: AreaId) {
-    const root = AREA_BY_ID[id].root
     const last = this.area() === id ? undefined : this.navLast().areas?.[id]
-    const plan = id === 'new' && last ? parse(last)?.query.plan : undefined
-    this.go(last && !(plan && this.planHasStarted(plan)) ? last : root)
+    this.go(last && !this.isOver(last) ? last : AREA_BY_ID[id].root)
   }
 
-  private planHasStarted(key: string): boolean {
-    return this.startedRuns.has(key) || this.startedHere.has(key)
+  // isOver says that what an address showed is over: a plan that has started is a run now, and New run a
+  // new goal; a run or a project may be gone since.
+  private isOver(address: string): boolean {
+    const a = parse(address)
+    const r = a && resolve(a)
+    if (!r) return false
+    const { run, project } = r.params
+    const { plan } = a.query
+    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.startedHere.has(plan))
+    if (r.page.id === 'runs/run') return !!this.knownRuns?.size && !this.knownRuns.has(run)
+    if (r.page.id === 'projects/project') return !!project && !this.knowsProject(project)
+    return false
   }
 
   // planStarted says that a plan was just approved and started here.
@@ -402,10 +410,6 @@ export class WorkbenchStore {
       r = resolve(fill)
       if (!r) return
       a = fill
-    }
-    if (r.page.id === 'runs/run' && r.params.run && this.knownRuns && !this.knownRuns.has(r.params.run)) {
-      this.selection.pickRun(null)
-      return this.nearest({ path: ['runs'], query: {} }, 'That run is gone', true)
     }
     if (r.page.tiles && r.params.view && !this.terminalViews().some((view) => view.id === r!.params.view)) {
       return this.nearest({ path: ['terminals'], query: {} }, 'That view is gone', true)
@@ -471,6 +475,34 @@ export class WorkbenchStore {
     this.showResolved(to)
   }
 
+  // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
+  private leave(area: AreaId, words?: string) {
+    this.go(AREA_BY_ID[area].root, { replace: true })
+    if (words) toast.add({ title: words, description: `Showing ${format(this.address())} instead.`, data: { lamp: 'amber' } })
+  }
+
+  // runGone leaves the page of a run forge no longer has. The run's own read says so (RunStrip): the run
+  // list alone may only be older than the run.
+  runGone(key: string) {
+    this.dropRun(key, 'That run is gone')
+  }
+
+  // runDeleted leaves the page of a run the user just deleted.
+  runDeleted(key: string) {
+    this.dropRun(key)
+  }
+
+  private dropRun(key: string, words?: string) {
+    if (this.resolved?.page.id === 'runs/run' && this.resolved.params.run === key) this.leave('runs', words)
+    if (this.selection.get().run === key) this.selection.pickRun(null)
+  }
+
+  // projectGone leaves the page of a project forge no longer has, as its own read says (ProjectStrip).
+  projectGone(id: string) {
+    if (this.prefs.get(PICKED_PROJECT) === id) void this.prefs.set(PICKED_PROJECT, undefined)
+    if (this.resolved?.page.id === 'projects/project' && this.resolved.params.project === id) this.leave('projects', 'That project is gone')
+  }
+
   // fillItem is the address a page needs to name its item, when it names none and one is picked.
   private fillItem(r: Resolved, a: Address): Address | null {
     if (r.page.needs === 'run' && !r.params.run) {
@@ -478,8 +510,8 @@ export class WorkbenchStore {
       if (run && (!this.knownRuns || this.knownRuns.has(run))) return pageAddress(r.page, { run }, r.tab?.id ?? this.lastTab(r.page), { task: this.selection.get().task })
     }
     if (r.page.needs === 'project' && !r.params.project) {
-      const project = this.prefs.get(PICKED_PROJECT)
-      if (typeof project === 'string' && project) return pageAddress(r.page, { project }, r.tab?.id ?? null)
+      const project = this.projectToShow()
+      if (project) return pageAddress(r.page, { project }, r.tab?.id ?? null)
     }
     if (r.page.id === 'workspaces' && !r.params.workspace) {
       const first = this.workspaces()[0]
@@ -507,7 +539,7 @@ export class WorkbenchStore {
   private applyParams(r: Resolved, a: Address) {
     const { run, project, section } = r.params
     if (run) this.selection.pickTask(a.query.task ?? null, run)
-    if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
+    if (project && this.knowsProject(project) && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
     if (r.page.id === 'workspaces' && r.params.workspace) {
       const { run: shows, project: in_ } = a.query
       if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
@@ -1238,11 +1270,31 @@ export class WorkbenchStore {
   // setRuns tells the store each run's project, from the run list, and which runs there are.
   setRuns(runs: readonly RunProject[]) {
     this.projects = new Map(runs.map((run) => [run.key, run.repo_root ?? run.repo ?? '']))
-    const first = this.knownRuns === null
     this.knownRuns = new Set(runs.map((r) => r.key))
     this.startedRuns = new Set(runs.filter((r) => r.state && r.state !== 'planned').map((r) => r.key))
-    const run = this.resolved?.page.id === 'runs/run' ? this.resolved.params.run : undefined
-    if (first && run && !this.knownRuns.has(run) && runs.length) this.show(this.address())
+    // With one arrangement per project, a run's page opened before the list came is of its project now.
+    if (this.api && this.resolved && this.key && this.arrangementKey(this.resolved) !== this.key) this.show(this.address())
+  }
+
+  // setProjects tells the store which projects there are, by id, the newest first.
+  setProjects(ids: readonly string[]) {
+    this.knownProjects = ids
+    const r = this.resolved
+    if (!this.api || r?.page.id !== 'projects/project') return
+    // A page that names no project names the one it shows, and a project that is new to the list is picked.
+    const { project } = r.params
+    if (project ? ids.includes(project) && this.prefs.get(PICKED_PROJECT) !== project : ids.length) this.show(this.address())
+  }
+
+  private knowsProject(id: string): boolean {
+    return !this.knownProjects || this.knownProjects.includes(id)
+  }
+
+  // projectToShow is the project a page that names none shows: the one picked, else the newest.
+  private projectToShow(): string | null {
+    const picked = this.prefs.get(PICKED_PROJECT)
+    if (typeof picked === 'string' && picked && this.knowsProject(picked)) return picked
+    return this.knownProjects?.[0] ?? null
   }
 
   private projectOf(run: string | null): string | null {
@@ -1671,8 +1723,8 @@ export class WorkbenchStore {
       return run ? { run } : {}
     }
     if (page.needs === 'project') {
-      const project = this.prefs.get(PICKED_PROJECT)
-      return typeof project === 'string' && project ? { project } : {}
+      const project = this.projectToShow()
+      return project ? { project } : {}
     }
     if (page.id === 'extensions/panel') {
       const ext = extensionOf(panel)

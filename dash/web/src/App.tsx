@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/toast'
 import { working as isWorking, waitingOnYou, waitsForApproval } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
@@ -159,6 +160,10 @@ function LoadedDesk() {
   useEffect(() => {
     if (list) store.setRuns(list.map((run) => ({ key: run.key, repo: run.repo, repo_root: run.repo_root, state: runState(run) })))
   }, [store, list])
+  const projects = useProjects()[0].value?.projects
+  useEffect(() => {
+    if (projects) store.setProjects(newestFirst(projects).map((project) => project.id))
+  }, [store, projects])
 
   // Not when the settings could not be read: the setup would come back on every load.
   if (!setupDone && !blocker && !prefs.failed) {
