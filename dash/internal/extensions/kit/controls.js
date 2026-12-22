@@ -1174,8 +1174,14 @@ define(
     }
     row(row, at, old) {
       const chosen = this.selected.has(row.id)
-      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, this._renaming === row.id])
+      const renaming = this._renaming === row.id
+      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, renaming])
       if (old && old.mark === mark) return old
+      // The row whose name is being typed keeps its field, whatever is picked or pointed at meanwhile.
+      if (renaming && old?.querySelector('.fd-rename')) {
+        old.style.top = `${at * ROW}px`
+        return old
+      }
       const node = make('div', 'fd-row', {
         id: this.idOf(row.id),
         role: 'treeitem',
@@ -1202,9 +1208,10 @@ define(
       node.append(arrow)
       if (row.lamp) node.append(make('fd-lamp', '', { state: row.lamp, decorative: '' }))
       if (row.icon) node.append(icon(row.icon, 14))
-      if (this._renaming === row.id) {
+      if (renaming) {
         const input = make('input', 'fd-rename', { 'aria-label': 'Name' })
         input.value = row.title
+        input.addEventListener('select', (event) => event.stopPropagation()) // of its text: a row's own is told by the tree
         const end = (keep) => {
           if (this._renaming !== row.id) return
           this._renaming = null
