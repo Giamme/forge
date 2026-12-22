@@ -2,12 +2,27 @@
 // architecture, and answers the AI's tools ("tools" in the manifest), on the same model as the map.
 import { forge } from './~kit/forge-kit.js'
 import { Desks } from './ai/desks.js'
+import { toolsOf } from './ai/tools.js'
 import { FOLDER } from './map/book.js'
 import { signsOf } from './signs.js'
 import { soon } from './view/soon.js'
 
 const desks = new Desks()
 forge.pieces.handle(signsOf(desks))
+forge.tools.handle(toolsOf(desks, { picture: forge.picture, shown }))
+
+// shown sends an open page to what an AI wants the person to see, and answers whether one took it in, for which it has
+// so many milliseconds.
+const asked = new Map()
+forge.on('bus.message', ({ topic, data }) => topic === 'seen' && asked.get(data.ask)?.(true))
+function shown(call, data, ms) {
+  const ask = crypto.randomUUID()
+  return new Promise((resolve) => {
+    asked.set(ask, resolve)
+    setTimeout(resolve, ms, false)
+    call.bus.send({ topic: 'done', data: { ...data, ask } }).catch(() => resolve(false))
+  }).finally(() => asked.delete(ask))
+}
 
 // Other words on the map are other marks on the runs, and so is a run that was compared since.
 const again = soon(() => forge.pieces.changed().catch(() => {}), 500)

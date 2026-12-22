@@ -512,16 +512,17 @@ export class Painter {
     return found
   }
 
+  // step is the one it is at, or null for all of it alike.
   flow({ flow, step, t = 1 }, at) {
     const { ctx, colours } = this
     const drawn = new Map() // how many bows already join two parts
+    const stays = [] // steps one after the other that do not leave a card: they have one number, 3–6
     flow.steps.forEach((one, i) => {
       const [from, to] = [this.shown(one.from, at), this.shown(one.to, at)]
       if (!to) return
-      const now = i === step
+      const now = step === null || i === step
       const colour = now ? colours.uses : colours.muted
       const middle = ({ box }) => [box.x + box.width / 2, box.y + box.height / 2]
-      let spot = [to.box.x + 14, to.box.y]
       if (from && from.id !== to.id) {
         const pair = [from.id, to.id].sort().join()
         const turn = drawn.get(pair) ?? 0
@@ -553,24 +554,39 @@ export class Painter {
           ctx.fill()
         }
         ctx.restore()
-        spot = along(0.5)
+        this.number(along(0.5), String(i + 1), now)
+      } else {
+        const last = stays[stays.length - 1]
+        if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
+        else stays.push({ id: to.id, box: to.box, from: i + 1, to: i + 1, now })
       }
-      const words = String(i + 1)
-      ctx.font = font(colours, 11, { weight: 600 })
-      const width = Math.max(20, widthOf(ctx, words) + 12)
-      ctx.beginPath()
-      ctx.roundRect(spot[0] - width / 2, spot[1] - 10, width, 20, 10)
-      ctx.fillStyle = now ? colours.uses : colours.module2
-      ctx.fill()
-      ctx.lineWidth = 1
-      ctx.strokeStyle = now ? colours.uses : colours.rule2
-      ctx.stroke()
-      ctx.fillStyle = now ? colours.desk : colours.ink2
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(words, spot[0], spot[1] + 0.5)
     })
+    const room = new Map() // where the next number stands on a card
+    for (const { id, box, from, to, now } of stays) {
+      const x = room.get(id) ?? box.x + 14
+      room.set(id, x + this.number([x, box.y], from === to ? String(from) : `${from}–${to}`, now, { left: true }) + 4)
+    }
+  }
+
+  // number is that of a step, in the middle of a place or from it to the right, and answers how wide it is.
+  number([x, y], words, now, { left = false } = {}) {
+    const { ctx, colours } = this
+    ctx.font = font(colours, 11, { weight: 600 })
+    const width = Math.max(20, widthOf(ctx, words) + 12)
+    const middle = left ? x - 10 + width / 2 : x
+    ctx.beginPath()
+    ctx.roundRect(middle - width / 2, y - 10, width, 20, 10)
+    ctx.fillStyle = now ? colours.uses : colours.module2
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = now ? colours.uses : colours.rule2
+    ctx.stroke()
+    ctx.fillStyle = now ? colours.desk : colours.ink2
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(words, middle, y + 0.5)
     ctx.textAlign = 'left'
+    return width
   }
 
   // mark is the small sign in a card's corner: what a comparison or the health says of it.

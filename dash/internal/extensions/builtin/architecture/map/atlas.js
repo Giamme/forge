@@ -260,7 +260,7 @@ export class Atlas {
       for (const { from, to, at } of state.near ?? []) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
     }
     for (const one of this.outside()) {
-      for (const side of ['before', 'after']) for (const { path, line } of one[side]) take(side, path, one.id, [{ line, kind: '' }])
+      for (const side of ['before', 'after']) for (const { path, line, text } of one[side]) take(side, path, one.id, [{ line, kind: '', text }])
     }
     this.links = [...all.values()]
     this.from = new Map()
@@ -367,7 +367,7 @@ export class Atlas {
   // ---- outside: what the project talks to, and the packages it imports
 
   // outside lists the systems, and the packages when they are asked for, each with the files that use it:
-  // [{id, title, sort, was, at: [{path, line}], parts}]
+  // [{id, title, sort, was, at: [{path, line, text}], parts}]
   outside() {
     return this.once('outside', () => {
       const all = new Map()
@@ -376,7 +376,7 @@ export class Atlas {
           const shown = at.filter(([path]) => this.at(side === 'before' ? this.nowAt(path) : path) !== null)
           if (!shown.length) return
           const one = all.get(id) ?? all.set(id, { id, title, sort, before: [], after: [], ...more }).get(id)
-          one[side].push(...shown.map(([path, line]) => ({ path, line })))
+          one[side].push(...shown.map(([path, line, text]) => ({ path, line, text })))
         }
         for (const { id, title, sort, at } of state?.wires.systems.values() ?? []) add(`system:${id}`, title, sort, at)
         if (this.packages) for (const [id, { kind, name, at }] of state?.outside ?? []) add(`package:${id}`, name, 'package', at, { from: kind })

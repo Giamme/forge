@@ -778,6 +778,31 @@ fd-tree [data-tone="gone"] fd-icon {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What somebody accepted, each with the reason and a key that takes it back. */
+.accepted {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.accepted > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.accepted > li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.accepted small {
+  display: block;
+  color: var(--fd-muted);
+  font-size: 11.5px;
+}
 /* A list with one line for each: what does not fit is cut, the place it is at last. */
 .proof.short > li {
   flex-wrap: nowrap;

@@ -6,6 +6,7 @@ import { idFor } from '../map/book.js'
 import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { iconOf, languagesOf } from '../map/sorts.js'
+import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
@@ -70,7 +71,7 @@ export class Inspector {
       </header>
       <div class="pad">
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
-        <p class="facts">${pack && pack !== titleOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${number(turns)} times</span>` : nothing}</p>
+        <p class="facts">${pack && pack !== titleOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">
@@ -401,32 +402,4 @@ function noteOf({ links, kind, soft, was }) {
   if (kind === 'said') return 'written down'
   if (kind === 'call') return links.length === 1 ? 'by its address' : `${links.length} by address`
   return soft ? 'types only' : links.length === 1 ? '' : `${links.length} links`
-}
-
-// wayBetween is the shortest way from one part to another through others beside them, as part ids; null for none.
-export function wayBetween(atlas, from, to) {
-  const { over } = (() => {
-    const [a, b] = [atlas.chain(from), atlas.chain(to)]
-    let i = 0
-    while (a[i] !== undefined && a[i] === b[i]) i++
-    return { over: a[i - 1] ?? '' }
-  })()
-  // Through the files: the way the program itself goes.
-  const before = new Map(atlas.under(from).map((path) => [path, null]))
-  const line = [...before.keys()]
-  for (let i = 0; i < line.length; i++) {
-    for (const link of atlas.from.get(line[i]) ?? []) {
-      if (!link.after.length || before.has(link.to)) continue
-      before.set(link.to, line[i])
-      line.push(link.to)
-      if (!atlas.holds(to, link.to)) continue
-      const files = []
-      for (let at = link.to; at !== null; at = before.get(at)) files.unshift(at)
-      // Told as the parts of the folder where the two meet, each once.
-      const deep = atlas.chain(over).length
-      const parts = files.map((path) => atlas.chain(path)[deep] ?? path)
-      return parts.filter((part, j) => part !== parts[j - 1])
-    }
-  }
-  return null
 }

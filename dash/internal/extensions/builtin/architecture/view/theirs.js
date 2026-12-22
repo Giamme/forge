@@ -7,31 +7,32 @@ const STAYS = 12_000
 const HANDS = 4000 // ms after a person last touched the map in which it is theirs
 
 export class Theirs {
-  constructor(studio) {
-    this.studio = studio
+  // go has the page show what a context names, as when it is opened for it, fits whether this page is the one for it, and
+  // seen tells the AI that it was taken in (all in main.js).
+  constructor(studio, { go, fits, seen }) {
+    Object.assign(this, { studio, go, fits, seen })
     this.told = null
     this.touched = -Infinity
     for (const type of ['pointerdown', 'wheel', 'keydown']) studio.map.el.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
   }
 
-  // take is told of what an AI did: {project, by, title, parts, road, compare}.
-  async take({ project, by, title, ...where }) {
+  // take is told of what an AI did: {project, by, title, where}, where being what to go to, or null. It goes there by
+  // itself, or leaves a key for it while a hand is on the map. With ask the AI waits to hear that a page took it in;
+  // without a title that is all it wants to know.
+  async take({ project, by, title, where = null, ask = '' }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.desk) return
-    this.told = { by, title, where }
+    const fits = !where || this.fits(where)
+    if (ask && !fits) return
+    if (ask) this.seen(ask)
+    if (!title) return
     if (await studio.desk.book.read()) studio.use()
-    if (performance.now() - this.touched > HANDS) await this.go(where)
+    const goes = where && fits && performance.now() - this.touched > HANDS
+    this.told = { by, title, where: goes || !fits ? null : where }
+    if (goes) await this.go(where)
     studio.draw()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.done(), STAYS)
-  }
-
-  async go({ parts = [], road = null, compare = null, flow = null }) {
-    const { studio } = this
-    if (compare && !(studio.compare?.one === compare.one && studio.compare?.two === compare.two)) await studio.compareWith(compare)
-    if (road) studio.pickRoad(...road.map((path) => studio.atlas.at(path) ?? path), { show: true })
-    else if (parts.length) studio.pick(parts.map((path) => studio.atlas.at(path) ?? path), { show: true })
-    else if (flow) studio.pickStep(flow, 0)
   }
 
   done() {
@@ -43,10 +44,9 @@ export class Theirs {
   line() {
     const { told, studio } = this
     if (!told) return nothing
-    const { parts, road, compare, flow } = told.where
     return html`<div class="strip" role="status">
       <fd-icon name="sparkles" size="14"></fd-icon><span><b>${told.by}</b> ${told.title}</span>
-      ${parts?.length || road || compare || flow ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.go(told.where))}>Show it</button>` : nothing}
+      ${told.where ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.go(told.where))}>Show it</button>` : nothing}
       <button type="button" class="fd-tool" aria-label="Close" @click=${() => this.done()}><fd-icon name="x" size="14"></fd-icon></button>
     </div>`
   }

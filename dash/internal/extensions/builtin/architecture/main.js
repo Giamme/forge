@@ -58,7 +58,8 @@ const inspector = new Inspector(studio, $('right'))
 const code = new Code(studio, $('code'))
 const forms = new Forms(studio, $('form'))
 const small = new Small(studio, $('small'))
-const theirs = new Theirs(studio)
+const theirs = new Theirs(studio, { go: show, fits, seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
+let visible = true
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 // ---- what the parts of the page ask of each other
@@ -383,7 +384,17 @@ const tell = soon(() => {
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   once('chat', { chat: 'architect', items: about() }, forge.chat.context)
   keepSoon()
+  pickedSoon()
 }, 200)
+
+// What the person has before them is kept for the AI's tools too, which may be asked from a terminal: the page they look
+// at says it.
+const pickedSoon = soon(() => {
+  const { project, compare, picked, road, change, finding, step, view, ref } = studio
+  if (!project || !studio.atlas || !visible) return
+  const two = compare && { title: compare.title, from: compare.from, to: compare.to, ...(compare.direct && { direct: true }), ...(compare.run && { run: compare.run }), ...(compare.task && { task: compare.task }) }
+  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref, at: map.here, tab: view.tab, compare: two, parts: picked.slice(0, 20), road: road && [road.from, road.to], change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
+}, 300)
 
 // about is what the person has before them, for the Architect to read with their next message.
 function about() {
@@ -463,11 +474,12 @@ for (const key of sides) {
 // ---- which project, and what in it
 
 // show goes to what the page was opened for: a comparison, a run or one of its tasks, and in it a part, a road, a
-// change, a finding, a file with its line, or a tab.
+// change, a finding, a flow, a file with its line, or a tab. key is a comparison's, when it need not be opened again.
 async function show(context) {
   if (!context) return
-  const { part, parts = part ? [part] : [], road, compare, run: key, task, change, tab, find, found, file } = context
-  if (compare) await studio.compareWith({ title: compare.title ?? `${compare.to} against ${compare.from}`, icon: 'git-compare', id: `two ${compare.from} ${compare.to}`, ...compare })
+  const { key: same, part, parts = part ? [part] : [], road, compare, run: key, task, change, tab, find, found, file, flow, step = 0 } = context
+  if (same && studio.compare && noteKey(studio.compare) === same) studio.tab('changes')
+  else if (compare) await studio.compareWith({ title: compare.title ?? `${compare.to} against ${compare.from}`, icon: 'git-compare', id: `two ${compare.from} ${compare.to}`, ...compare })
   else if (key) {
     const id = `run ${key}${task ? ` ${task}` : ''}`
     if (studio.compare?.id !== id) await studio.compareWith({ id, run: key, task })
@@ -486,7 +498,16 @@ async function show(context) {
     studio.tab('health')
     studio.pickFinding(found)
   }
+  if (flow) {
+    studio.tab('flows')
+    studio.pickStep(flow, step)
+  }
   if (file) await showFile(file)
+}
+
+// fits says whether this page can show what a context names: a run's page keeps to its run.
+function fits({ run, compare, found, flow }) {
+  return !scoped || (!compare && !found && !flow && (!run || run === studio.home?.run))
 }
 
 // showFile goes to a file, or to one of its lines: 'path' or 'path:12'.
@@ -558,7 +579,12 @@ forge.on('theme.changed', () => {
 })
 // The project goes on while the page is out of sight: it is looked at again when one comes back.
 const again = soon(() => studio.attempt(async () => (await studio.refresh()) && lists.changes.again()), 400)
-forge.on('visible.changed', ({ visible }) => visible && (studio.atlas || studio.problem) && again())
+forge.on('visible.changed', (now) => {
+  ;({ visible } = now)
+  if (!visible) return
+  pickedSoon()
+  if (studio.atlas || studio.problem) again()
+})
 forge.on('run.ended', again)
 // A task that was merged is more to see of its run.
 forge.on('task.status', ({ data }) => (studio.compare ?? studio.home)?.run === data.run && again())

@@ -16,14 +16,24 @@ const ENTRANCE = /(^|\/)(index|main|app|server|cli|setup|manage|wsgi|asgi|confte
 const NAMED = new Set(['ts', 'js', 'py', 'vue', 'svelte'])
 
 // findingsOf answers [{id, kind, level, say, why, mend, parts, links, at}], the worst first; a circle also has the
-// roads to cut.
+// roads to cut. What somebody accepted is left out.
 //   history: what turnsOf made of the last commits, once it was read
 export function findingsOf(atlas, history = null) {
-  return atlas.once(history ? 'findings with history' : 'findings', () => {
+  const accepted = atlas.book?.accepted ?? {}
+  return atlas.once(history ? 'findings with history' : 'findings', () => allOf(atlas, history).filter((one) => !(one.id in accepted)))
+}
+
+// acceptedOf are the findings somebody accepted: [{id, why, one}], one being null when it is no longer there.
+export function acceptedOf(atlas, history = null) {
+  const all = allOf(atlas, history)
+  return Object.entries(atlas.book?.accepted ?? {}).map(([id, why]) => ({ id, why, one: all.find((other) => other.id === id) ?? null }))
+}
+
+function allOf(atlas, history) {
+  return atlas.once(history ? 'all findings with history' : 'all findings', () => {
     const { after } = atlas
-    const accepted = atlas.book?.accepted ?? {}
     const out = []
-    const add = (kind, id, level, more) => out.push({ id: `${kind} ${id}`, kind, level, parts: [], links: [], at: [], ...more })
+    const add = (kind, id, level, more) => out.push({ id, kind, level, parts: [], links: [], at: [], ...more })
 
     for (const one of brokenRules(atlas)) {
       const links = one.links.map(({ link }) => link).filter(Boolean)
@@ -71,7 +81,7 @@ export function findingsOf(atlas, history = null) {
     }
     for (const [name, links] of doors) {
       const [from, to] = name.split('\n')
-      add('door', name.replace('\n', ' '), 'mid', {
+      add('door', `door ${from} ${to}`, 'mid', {
         say: [{ part: atlas.at(from) ?? '' }, ' reaches into the files of ', { part: atlas.at(to) ?? '' }, `, ${many(links.length, 'time')}`],
         why: 'A package is changed freely behind what it exports; who goes past that breaks without a word.',
         mend: 'Import it by its name, and have it export what is needed.',
@@ -87,7 +97,7 @@ export function findingsOf(atlas, history = null) {
     for (const path of files) {
       const [uses, used] = [atlas.from.get(path)?.filter((link) => link.after.length) ?? [], atlas.to.get(path)?.filter((link) => link.after.length) ?? []]
       if (used.length < wide || uses.length < 10) continue
-      add('hub', path, used.length > wide * 2 ? 'mid' : 'low', {
+      add('hub', `hub ${path}`, used.length > wide * 2 ? 'mid' : 'low', {
         say: [{ part: path }, ` is used by ${many(used.length, 'file')} and uses ${many(uses.length, 'other', 'others')}`],
         why: 'Whatever changes, changes here too, and a change here can reach all of them.',
         mend: 'See which of its users need the same few things of it, and split it along those lines.',
@@ -103,7 +113,7 @@ export function findingsOf(atlas, history = null) {
     const long = files.map((path) => ({ path, lines: atlas.files.get(path).after.lines, turns: history?.turns.get(path) ?? 0 })).filter(({ lines, path }) => lines >= BIG && !/\.(css|scss|sql|json|html)$/.test(path))
     for (const { path, lines, turns } of long) {
       const busy = history && turns >= Math.max(8, often)
-      add('long', path, busy ? 'mid' : 'low', {
+      add('long', `long ${path}`, busy ? 'mid' : 'low', {
         say: [{ part: path }, ` has ${many(lines, 'line')}`, ...(busy ? [` and changed in ${turns} of the last ${history.commits} commits`] : [])],
         why: busy ? 'Everybody works in it at once, and nobody holds all of it in mind.' : 'It is hard to hold in mind, and easy to add to.',
         mend: 'Look for what in it changes for different reasons, and give each a file.',
@@ -114,7 +124,7 @@ export function findingsOf(atlas, history = null) {
     }
 
     for (const { from, to, times, of } of hiddenLinks(atlas, history).slice(0, 12)) {
-      add('together', `${from} ${to}`, times >= 12 ? 'mid' : 'low', {
+      add('together', `together ${from} ${to}`, times >= 12 ? 'mid' : 'low', {
         say: [{ part: from }, ' and ', { part: to }, ` changed together ${times} of ${of} times, and nothing joins them`],
         why: 'One of them knows something of the other that the code does not say, so it is forgotten at times.',
         mend: 'Bring what they share into one place, or write the link down on the map.',
@@ -134,7 +144,7 @@ export function findingsOf(atlas, history = null) {
       return NAMED.has(languageKind(path)) && !used.has(path) && !shown.has(path) && !named.has(path) && !ENTRANCE.test(path) && !said.said.starts && said.lines >= 12 && (said.said.names.length > 0 || said.said.uses.length > 0) && dirOf(path)
     })
     if (alone.length && alone.length < files.length * 0.25) {
-      add('alone', 'files', 'low', {
+      add('alone', 'alone files', 'low', {
         say: alone.length === 1 ? ['Nothing uses ', { part: alone[0] }] : [`Nothing uses ${many(alone.length, 'file')}, such as `, { part: alone[0] }],
         why: 'It may be left over, or something runs it that the code does not show.',
         mend: 'Ask who runs it before it goes. If something does, write that link down on the map.',
@@ -147,7 +157,7 @@ export function findingsOf(atlas, history = null) {
     const listed = new Set([...after.manifests.values()].flatMap((said) => (said.kind === 'npm' ? [...Object.keys(said.needs), ...said.dev, said.name] : [])))
     const strange = [...after.outside.values()].filter((one) => one.kind === 'npm' && listed.size && !listed.has(one.name) && !listed.has(`@types/${one.name.replace(/^@([^/]+)\//, '$1__')}`) && one.at.some(([path]) => !after.files.get(path)?.test))
     if (strange.length) {
-      add('unlisted', 'packages', 'low', {
+      add('unlisted', 'unlisted packages', 'low', {
         say: [`${many(strange.length, 'package')} ${strange.length === 1 ? 'is' : 'are'} imported and in no package.json: `, ...strange.slice(0, 3).flatMap((one, i) => [...(i ? [', '] : []), { name: one.name }]), ...(strange.length > 3 ? [` and ${strange.length - 3} more`] : [])],
         why: 'It works as long as another package brings it along, or a bundler knows another way.',
         mend: 'List it, or say where the name leads under Imports that lead elsewhere.',
@@ -162,7 +172,7 @@ export function findingsOf(atlas, history = null) {
         starts.set(start, (starts.get(start) ?? 0) + 1)
       }
       const [most, count] = [...starts].sort((a, b) => b[1] - a[1])[0]
-      add('lost', 'imports', 'low', {
+      add('lost', 'lost imports', 'low', {
         say: [`${many(lost.length, 'import')} ${lost.length === 1 ? 'leads' : 'lead'} nowhere the scan can see`, ...(count > 2 ? [`, ${count} of them to `, { name: most }] : [])],
         why: 'The links they make are missing on the map.',
         mend: 'When a server or a bundler gives a name another place, say which folder it stands for.',
@@ -176,7 +186,7 @@ export function findingsOf(atlas, history = null) {
     const there = (path) => path === '' || after.paths.has(path) || atlas.at(path) !== null || /^(system|package|person):/.test(path)
     const stale = [...Object.keys(parts), ...links.flatMap(({ from, to }) => [from, to]), ...flows.flatMap(({ steps = [] }) => steps.flatMap(({ from, to }) => [from, to]))].filter((path) => path && !there(path))
     if (stale.length) {
-      add('stale', 'book', 'low', {
+      add('stale', 'stale words', 'low', {
         say: [`The map still speaks of ${many(new Set(stale).size, 'part')} that ${new Set(stale).size === 1 ? 'is' : 'are'} gone: `, ...[...new Set(stale)].slice(0, 3).flatMap((name, i) => [...(i ? [', '] : []), { name }])],
         why: 'Who reads the map looks for them.',
         mend: 'Take them off, or give them their new place.',
@@ -196,13 +206,14 @@ export function findingsOf(atlas, history = null) {
         }
       }
       look('')
-      if (bare.length && [...atlas.parts.keys()].some((id) => atlas.said(id).layer)) add('layer', 'none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }]), ...(bare.length > 3 ? [` and ${bare.length - 3} more`] : [])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
+      if (bare.length && [...atlas.parts.keys()].some((id) => atlas.said(id).layer)) add('layer', 'layer none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }]), ...(bare.length > 3 ? [` and ${bare.length - 3} more`] : [])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
     }
 
-    return out.filter((one) => !(one.id in accepted)).sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || (b.size ?? 0) - (a.size ?? 0) || KIND.indexOf(a.kind) - KIND.indexOf(b.kind))
+    return out.sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || (b.size ?? 0) - (a.size ?? 0) || KIND.indexOf(a.kind) - KIND.indexOf(b.kind))
   })
 }
 const KIND = ['rule', 'cycle', 'door', 'together', 'hub', 'long', 'alone', 'unlisted', 'lost', 'layer', 'stale']
 const languageKind = (path) => ({ ts: 'ts', tsx: 'ts', mts: 'ts', js: 'js', jsx: 'js', mjs: 'js', py: 'py', vue: 'vue', svelte: 'svelte' })[path.slice(path.lastIndexOf('.') + 1)]
 
+export const LEVEL_TITLES = { high: 'Mend these first', mid: 'Worth a look', low: 'Good to know' }
 export const KIND_TITLES = { rule: 'Broken rules', cycle: 'Circles', door: 'Back doors', together: 'Hidden links', hub: 'Hubs', long: 'Long files', alone: 'Used by nothing', unlisted: 'Packages not listed', lost: 'Imports that lead nowhere', layer: 'Without a layer', stale: 'Old words on the map' }

@@ -1,0 +1,122 @@
+// ask.js: what an AI means by the words it gives a tool: a part by its path or its name, something outside the project,
+// a version of the project, or two of them to compare. What it can't mean is answered with what there is.
+import { changesOf, headline } from '../map/compare.js'
+import { search } from '../map/find.js'
+import { plainTitle, titleOf } from '../map/names.js'
+
+// partOf is the part a path or a name stands for: 'services/api', 'Orders', 'PostgreSQL'. '' and '.' are the project.
+export function partOf(atlas, name) {
+  const asked = String(name)
+    .trim()
+    .replace(/^\.\//, '')
+    .replace(/(:\d+)+$|\/+$/, '')
+  if (asked === '' || asked === '.') return ''
+  const at = atlas.at(asked)
+  if (at !== null) return at
+  const low = asked.toLowerCase()
+  const called = [...atlas.parts.keys()].filter((id) => id !== '' && (titleOf(atlas, id).toLowerCase() === low || plainTitle(atlas, id).toLowerCase() === low))
+  if (called.length === 1) return called[0]
+  if (called.length) throw new Error(`${called.length} parts are called ${asked}: ${called.slice(0, 8).join(', ')}. Say which by its path.`)
+  if (low === atlas.name.toLowerCase()) return ''
+  const state = atlas.after ?? atlas.before
+  if (state.files.get(asked)?.test) throw new Error(`${asked} is a test, and the map leaves tests out.`)
+  if (atlas.hides(asked)) throw new Error(`${asked} was taken off the map: set_scan puts it back.`)
+  const near = nearest(atlas, asked)
+  throw new Error(`The map has no part ${asked}. ${near.length ? `Near it are ${near.join(', ')}.` : 'overview lists the parts.'}`)
+}
+
+// nearest are the parts that may have been meant: those whose name begins as the last word does, the longer the better,
+// and first those of the folder it was looked for in.
+function nearest(atlas, asked) {
+  const word = asked.split('/').pop()
+  let over = asked
+  do over = over.includes('/') ? over.slice(0, over.lastIndexOf('/')) : ''
+  while (over && atlas.at(over) === null)
+  for (let length = word.length; length >= Math.min(3, word.length); length--) {
+    const found = search(atlas, word.slice(0, length), { parts: 30, names: 0 }).parts.map(({ id }) => id)
+    const here = over ? found.filter((id) => atlas.holds(atlas.at(over), id)) : []
+    if (found.length) return [...here, ...found.filter((id) => !here.includes(id))].slice(0, 6)
+  }
+  return over ? atlas.get(atlas.at(over)).parts.slice(0, 12) : []
+}
+
+// namedOf is what a rule, a flow or a written link says of something: the path of a part, or 'system:redis' and
+// 'package:npm:zod' for what is outside the project.
+export function namedOf(atlas, name) {
+  const asked = String(name).trim()
+  const at = atlas.at(asked)
+  if (at !== null && at !== '') return at
+  const low = asked.toLowerCase().replace(/^(system|package):/, '')
+  const { wires, outside } = atlas.after ?? atlas.before
+  for (const [id, { title }] of wires.systems) if (id === low || title.toLowerCase() === low) return `system:${id}`
+  const called = [...outside].filter(([id, one]) => id.toLowerCase() === low || one.name.toLowerCase() === low)
+  if (called.length) return `package:${called[0][0]}`
+  return partOf(atlas, name)
+}
+
+// atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit.
+export async function atlasAt(desk, project, ref = 'now') {
+  const { commit, now } = await desk.resolve(ref)
+  if (!commit) throw new Error('Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.')
+  const after = await desk.state(commit, { now })
+  return desk.atlas({ after, name: project.name })
+}
+
+// near has a folder's files looked at for what they use of each other where the language needs no import for that.
+// It answers the atlas with it.
+export async function nearIn(desk, project, atlas, ids) {
+  let news = false
+  for (const id of ids) {
+    const part = atlas.get(id)
+    const folders = part.outside ? [] : part.kind === 'file' ? atlas.foldersOf(part.over) : atlas.foldersOf(id)
+    for (const folder of folders) for (const state of [atlas.before, atlas.after]) if (state && desk.wantsNear(state, folder)) news = (await desk.near(state, folder)) || news
+  }
+  return news ? desk.atlas({ ...atlas, name: project.name }) : atlas
+}
+
+// open is what the person has before them on the map, as the page keeps it: null while they never opened it.
+export async function openOf(call) {
+  const { found, value } = await call.store.get({ key: 'picked', scope: 'project' })
+  return found ? value : null
+}
+
+// pairOf is which two versions are meant: a run or one of its tasks, a branch against the one the others start from, any
+// two; or when nothing is named the comparison the person has open, else what is not committed, else this branch.
+export async function pairOf(desk, call, { run, task, branch, from, to, direct }) {
+  if (task && !run) throw new Error('Say which run the task is of.')
+  if (run) {
+    const { runs = [] } = await call.runs.list()
+    const found = runs.find((one) => one.key === run || one.run_id === run)
+    if (!found) {
+      const { root } = await call.project.get()
+      const own = runs.filter((one) => one.repo === root && !one.removed).slice(0, 8)
+      throw new Error(`There is no run ${run}. ${own.length ? `This project has ${own.map((one) => `${one.run_id} (${one.goal})`.slice(0, 120)).join('; ')}.` : 'This project has none.'}`)
+    }
+    return { ...(await desk.pairFor({ run: found.key, task })), run: found.key, ...(task && { task }) }
+  }
+  const trunkFor = async (name) => {
+    const trunk = await desk.trunk(name)
+    if (!trunk) throw new Error('No branch here is called dev, main or master, so say from which version to compare.')
+    return trunk.name
+  }
+  if (branch) return { from: await trunkFor(branch), to: branch, title: branch }
+  if (from || to) {
+    const pair = { from: from ?? (await trunkFor(to)), to: to ?? 'now', ...(direct && { direct }) }
+    return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : pair.to} against ${pair.from}` }
+  }
+  const open = (await openOf(call))?.compare
+  if (open) return open
+  const status = await desk.status()
+  if (status.files.length) return { from: status.commit, to: 'now', direct: true, title: 'Not committed yet' }
+  const trunk = await desk.trunk(status.branch)
+  if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch }
+  throw new Error('There is nothing to compare by itself: all is committed, on the branch the others start from. Name a run, a branch, or from and to.')
+}
+
+// comparisonOf reads two versions: {atlas, compare}, as the page has them.
+export async function comparisonOf(desk, project, pair) {
+  const both = await desk.between(pair)
+  const atlas = desk.atlas({ ...both, name: project.name })
+  const changes = changesOf(atlas)
+  return { atlas, compare: { ...pair, ...both, changes, headline: headline(atlas, changes) } }
+}

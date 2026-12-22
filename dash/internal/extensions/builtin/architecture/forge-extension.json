@@ -66,11 +66,359 @@
       ]
     }
   ],
+  "tools": {
+    "overview": {
+      "title": "Read the project's architecture",
+      "description": "The project in words, read from its own code: its parts with their size, what each is for and what it uses; the layers, the rules and the flows; what it talks to outside itself; and how healthy it is. Read this first. With a path it tells one folder the same way. The other tools take a part by the path given here or by its name.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "One folder, by its path. Left out: the whole project", "minLength": 1, "maxLength": 1000 },
+          "depth": { "type": "integer", "description": "How many folders deep to tell, 2 when left out", "minimum": 1, "maximum": 6 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+        }
+      }
+    },
+    "part": {
+      "title": "Read one part",
+      "description": "All about one folder, one file, or something outside the project: what it is for, what it uses and what uses it with the lines where, what it holds, the addresses it answers, the tables and settings it names, the rules it is under, and what is worth mending in it.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL", "minLength": 1, "maxLength": 1000 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+        },
+        "required": ["path"]
+      }
+    },
+    "links": {
+      "title": "Read how two parts are joined",
+      "description": "Every line on which one part uses another, in both directions. Where neither uses the other, the way from one to the other by way of the parts between, file by file.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL", "minLength": 1, "maxLength": 1000 },
+          "to": { "type": "string", "description": "The other part, by its path or its name", "minLength": 1, "maxLength": 1000 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+        },
+        "required": ["from", "to"]
+      }
+    },
+    "find": {
+      "title": "Find a part or a name",
+      "description": "Finds folders, files, and what files define for others: functions, types, addresses, tables, settings. Answers with paths and lines. For any other text, search the files.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "What to look for, or the beginnings of its words", "minLength": 1, "maxLength": 200 }
+        },
+        "required": ["text"]
+      }
+    },
+    "undescribed": {
+      "title": "List the parts nobody described",
+      "description": "The folders of which nobody has said what they are for, the largest first, each with what its code says of it: its files, what others ask it for, what it defines, answers, stores and uses. That is often enough to describe them without opening a file.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "Only in this folder", "minLength": 1, "maxLength": 1000 },
+          "most": { "type": "integer", "description": "How many at once, 20 when left out", "minimum": 1, "maximum": 60 }
+        }
+      }
+    },
+    "changes": {
+      "title": "Compare two versions",
+      "description": "What a run, a branch, or any two versions change in the architecture, in words, with files and lines: parts that are new or gone, links that are new, gone or turned round, circles, and what goes against a rule or the layers. Then which files changed in each part. With nothing named it takes the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run, by its id: what it changes from where it began", "minLength": 1, "maxLength": 80 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+        }
+      }
+    },
+    "health": {
+      "title": "Look for what is worth mending",
+      "description": "Code that goes against a rule or the layers, parts that need each other in a circle, parts that most others lean on, files that change together with no link between them, very long files, files nothing uses, imports that lead nowhere. Each comes with why it matters, what would mend it, where it is, and its key for accept and show.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "description": "Only one kind", "enum": ["rule", "layer", "cycle", "door", "together", "hub", "long", "alone", "unlisted", "lost", "stale"] },
+          "small": { "type": "boolean", "description": "Tell the small things too" }
+        }
+      }
+    },
+    "selection": {
+      "title": "Read what the user has before them",
+      "description": "What the user looks at on the map: the version or the comparison that is open, and the part, the link, the change, the finding or the step of a flow they picked. What they mean by \"this\" and \"here\".",
+      "handler": "page",
+      "timeout": 300
+    },
+    "look": {
+      "title": "Look at the map",
+      "description": "A picture of the map as the user sees it: the whole project, what stands around some parts, some parts by themselves with what joins them, the layers, a comparison, or a flow. Look after you change layers, and before you speak of the shape of something.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "array", "description": "The parts to have in the middle, by path or name. Left out: the whole project, or where the comparison changes something", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 12 },
+          "only": { "type": "array", "description": "Draw only these parts, and what joins them", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 24 },
+          "layers": { "type": "boolean", "description": "Draw the project by its layers, not by its folders" },
+          "lens": { "type": "string", "description": "Colour the parts by their language, by how often they change, by whether a test reaches them, or by their layer", "enum": ["language", "busy", "tests", "layer"] },
+          "health": { "type": "boolean", "description": "Mark circles and broken rules in red" },
+          "flow": { "type": "string", "description": "A flow, by its id or title", "minLength": 1, "maxLength": 200 },
+          "step": { "type": "integer", "description": "Which step of the flow, from 1", "minimum": 1, "maximum": 200 },
+          "open": { "type": "boolean", "description": "The comparison that the user has open" },
+          "show": { "type": "string", "description": "In a comparison: both versions over each other, or only one", "enum": ["both", "before", "after"] },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run, by its id: what it changes from where it began", "minLength": 1, "maxLength": 80 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+        }
+      }
+    },
+    "describe": {
+      "title": "Say what parts are for",
+      "description": "Writes down what parts are for, and what people call them, on the user's map and in the repository. Take many at once: a call is one step. Say in a sentence or two what a part does for the rest and what it leaves to others, not which files it has. What you leave out of a part stays as it is.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "about": { "type": "string", "description": "What the whole project is, in two or three sentences", "maxLength": 2000 },
+          "parts": {
+            "type": "array",
+            "description": "The parts",
+            "minItems": 1,
+            "maxItems": 80,
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 },
+                "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 },
+                "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 },
+                "icon": { "type": "string", "description": "A line icon for a folder, by its name, such as database, server, globe, lock, mail, package, terminal, layers, cpu, wrench", "minLength": 1, "maxLength": 40 },
+                "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 }
+              },
+              "required": ["path"]
+            }
+          }
+        }
+      },
+      "changes": "document"
+    },
+    "set_layers": {
+      "title": "Set the layers",
+      "description": "Sets the layers of the project from the top down. Code may use its own layer and those under it; what goes up is told as a mistake on the map, in health and in each comparison. This replaces the layers there are, so read them in overview before, and an empty list takes them all away. It answers with every line that goes against the new ones.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "layers": {
+            "type": "array",
+            "description": "The layers, the top one first",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string", "description": "Its name, such as Pages, Rules of the business, Storage", "minLength": 1, "maxLength": 60 },
+                "about": { "type": "string", "description": "What belongs in it, in a sentence", "maxLength": 400 },
+                "parts": { "type": "array", "description": "What is in it, by path. A folder takes all it holds along, and a part of it may be named in another layer", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 200 }
+              },
+              "required": ["title"]
+            }
+          }
+        },
+        "required": ["layers"]
+      },
+      "changes": "document"
+    },
+    "set_rule": {
+      "title": "Make or drop a rule",
+      "description": "Makes a rule for what may use what. Either from and never: the one may not use the other. Or only and to: nothing but the one may use the other. What is not to be used can be outside the project, such as PostgreSQL or a package. Lines that break a rule are told on the map, in health and in each comparison, and in the answer. With remove it drops a rule by its id.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "The part that may not use the other", "minLength": 1, "maxLength": 1000 },
+          "never": { "type": "string", "description": "What it may not use", "minLength": 1, "maxLength": 1000 },
+          "only": { "type": "string", "description": "The one part that may use the other", "minLength": 1, "maxLength": 1000 },
+          "to": { "type": "string", "description": "What only that part may use", "minLength": 1, "maxLength": 1000 },
+          "why": { "type": "string", "description": "The reason, for the person who breaks it one day", "minLength": 1, "maxLength": 600 },
+          "remove": { "type": "string", "description": "A rule to drop, by its id", "minLength": 1, "maxLength": 80 }
+        }
+      },
+      "changes": "document"
+    },
+    "set_flow": {
+      "title": "Write a flow",
+      "description": "Writes how something goes through the project, step by step: a login, an order, a run. The user plays it on the map. Each step goes from one part to another, with a sentence on what happens and the line where it does. With the id of a flow it changes that one, and steps replace all its steps.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The flow to change. Left out: a new one", "minLength": 1, "maxLength": 80 },
+          "title": { "type": "string", "description": "What it follows, such as Paying an order", "minLength": 1, "maxLength": 80 },
+          "about": { "type": "string", "description": "In a sentence: what sets it off and what is there at its end", "maxLength": 400 },
+          "steps": {
+            "type": "array",
+            "description": "The steps, in their order",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 },
+                "to": { "type": "string", "description": "Where it goes: a part, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 },
+                "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 },
+                "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 }
+              },
+              "required": ["to", "says"]
+            }
+          },
+          "remove": { "type": "boolean", "description": "Delete the flow" }
+        }
+      },
+      "changes": "document"
+    },
+    "add_link": {
+      "title": "Write down a link the code does not show",
+      "description": "Draws a link that no import shows, as a dotted line with your words: one part reaches another over a queue, a webhook, a shared folder, a job in the database. Only for what the code can't tell by itself.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "The part that begins it, by its path", "minLength": 1, "maxLength": 1000 },
+          "to": { "type": "string", "description": "The part it reaches", "minLength": 1, "maxLength": 1000 },
+          "about": { "type": "string", "description": "How it reaches the other, in a sentence", "minLength": 1, "maxLength": 300 },
+          "remove": { "type": "boolean", "description": "Take a link away that was written down" }
+        },
+        "required": ["from", "to"]
+      },
+      "changes": "document"
+    },
+    "explain": {
+      "title": "Write the note over a comparison",
+      "description": "Writes what a run or a branch means for the architecture, as a note over the list of its changes: what it sets out to do, what it moves, whether that is good, and what to ask its author. The list tells the facts already, so say what it can't. Short, in Markdown. With nothing named it goes with the comparison the user has open.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "The note, in Markdown", "minLength": 1, "maxLength": 6000 },
+          "title": { "type": "string", "description": "The change in a few words", "minLength": 1, "maxLength": 120 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run, by its id: what it changes from where it began", "minLength": 1, "maxLength": 80 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+        },
+        "required": ["text"]
+      },
+      "changes": "document"
+    },
+    "set_scan": {
+      "title": "Mend how the project is read",
+      "description": "Helps where the reading can't work something out: which folder a short name in imports stands for, when the project sets it up in code; and which folders are not the project's own work, such as generated or copied code, and leave the map. health tells the imports that lead nowhere.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "aliases": { "type": "object", "description": "Folders by the beginning of an import, such as {\"@app\": \"src/app\"}. An empty folder drops the name" },
+          "hide": { "type": "array", "description": "Folders or files to take off the map, by path", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 60 },
+          "show": { "type": "array", "description": "Folders or files to put back on it", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 60 }
+        }
+      },
+      "changes": "document"
+    },
+    "accept": {
+      "title": "Accept a finding",
+      "description": "Says that something health tells may stay as it is, with the reason. It is not told again and is kept with the others that were accepted. Do this only when the user says so.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "finding": { "type": "string", "description": "The key of the finding, as health gives it", "minLength": 1, "maxLength": 2000 },
+          "why": { "type": "string", "description": "The reason, for who reads the map later", "minLength": 1, "maxLength": 600 },
+          "remove": { "type": "boolean", "description": "Tell it again from now on" }
+        },
+        "required": ["finding"]
+      },
+      "changes": "document"
+    },
+    "undo": {
+      "title": "Take back your last steps",
+      "description": "Takes back your own last steps on the map. The user's own steps stay.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "steps": { "type": "integer", "description": "How many, 1 when left out", "minimum": 1, "maximum": 50 }
+        }
+      },
+      "changes": "document"
+    },
+    "show": {
+      "title": "Show something on the user's map",
+      "description": "Brings something onto the user's map: parts, the link between two, a comparison, the change of a file, a finding, or a step of a flow. Use it when you speak of something they should have before them. If the map is not open, they get a key that opens it there.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "parts": { "type": "array", "description": "Parts, by path or name", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 20 },
+          "link": { "type": "object", "description": "What one part uses of another", "properties": { "from": { "type": "string", "description": "The part that uses the other", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "The part it uses", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] },
+          "file": { "type": "string", "description": "A file and its line, as path:line", "minLength": 1, "maxLength": 1000 },
+          "finding": { "type": "string", "description": "A finding, by its key", "minLength": 1, "maxLength": 2000 },
+          "flow": { "type": "string", "description": "A flow, by its id or title", "minLength": 1, "maxLength": 200 },
+          "step": { "type": "integer", "description": "Which step of the flow, from 1", "minimum": 1, "maximum": 200 },
+          "open": { "type": "boolean", "description": "In the comparison that the user has open" },
+          "say": { "type": "string", "description": "What to say over the map, after your name: \"shows where the circle closes\"", "minLength": 1, "maxLength": 120 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run, by its id: what it changes from where it began", "minLength": 1, "maxLength": 80 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+        }
+      }
+    }
+  },
   "agents": {
     "architect": {
       "title": "Architect",
       "about": "Reads the project's architecture with you, and writes down what its parts are for",
-      "file": "agents/architect.md"
+      "file": "agents/architect.md",
+      "skills": ["skills/map", "skills/review", "skills/layers"]
     }
   },
   "permissions": {
@@ -94,7 +442,7 @@
     "commit": {
       "title": "Find the commit of a branch or tag",
       "run": ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "{ref}^0"],
-      "fields": { "ref": { "title": "Branch, tag or commit", "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,250}$" } },
+      "fields": { "ref": { "title": "Branch, tag or commit", "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,250}([~^][0-9]{0,4}){0,4}$" } },
       "cwd": "project"
     },
     "refs": {

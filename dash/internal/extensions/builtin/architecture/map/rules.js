@@ -28,10 +28,9 @@ const within = (path, named) => named === '' || path === named || path.startsWit
 // down, go against nothing. Types are let through a layer, since they leave nothing in the program that runs.
 export function brokenRules(atlas, side = 'after') {
   return atlas.once(`broken ${side}`, () => {
-    const { rules = [], accepted = {} } = atlas.book ?? {}
+    const { rules = [] } = atlas.book ?? {}
     const out = new Map()
     const add = (id, more, link, uses) => {
-      if (id in accepted) return
       const one = out.get(id) ?? out.set(id, { id, ...more, links: [] }).get(id)
       one.links.push({ link, uses })
     }
@@ -48,12 +47,13 @@ export function brokenRules(atlas, side = 'after') {
     }
     for (const rule of rules) {
       const named = rule.never ?? rule.to
-      if (!isOutside(named) || `rule ${rule.id}` in accepted) continue
+      if (!isOutside(named)) continue
       const state = atlas[side]
       const kind = named.slice(0, named.indexOf(':'))
       const id = named.slice(named.indexOf(':') + 1)
       const at = (kind === 'system' ? state?.wires.systems.get(id)?.at : state?.outside.get(id)?.at) ?? []
-      const uses = at.filter(([path]) => atlas.at(path) !== null && (rule.never ? within(path, rule.from) : !within(path, rule.only))).map(([path, line]) => ({ from: path, line, kind: '' }))
+      // What a compose file says of a folder has no line: a service that waits for a database does not use it by that.
+      const uses = at.filter(([path, line]) => line > 0 && atlas.at(path) !== null && (rule.never ? within(path, rule.from) : !within(path, rule.only))).map(([path, line]) => ({ from: path, line, kind: '' }))
       if (uses.length) out.set(`rule ${rule.id}`, { id: `rule ${rule.id}`, rule, outside: named, links: [{ link: null, uses }] })
     }
     return [...out.values()]

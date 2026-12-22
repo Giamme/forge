@@ -27,13 +27,14 @@ export function spotOfParts(atlas, shown, ids, { dims = true } = {}) {
 
 // spotFor lights what one looks at, the first of these there is: a road, parts, a change or a finding (one), a step of
 // a flow; null when it is nothing.
-export function spotFor(atlas, shown, { road, parts = [], one, step }) {
+export function spotFor(atlas, shown, { road, parts = [], one, step, flow }) {
   const known = (id) => id !== null && id !== undefined && atlas.get(id)
   if (road) return spotOf(shown, { parts: [road.from, road.to], uses: atlas.between(road.from, road.to) })
   if (parts.length && !(parts.length === 1 && parts[0] === '')) return spotOfParts(atlas, shown, parts)
   if (one) return spotOf(shown, { parts: one.parts.filter(known), uses: one.links ?? [] })
   // A step of a flow has its own line on the map, so the roads stay as they are.
-  if (step) return spotOf(shown, { parts: [step.from, step.to].map((path) => (path ? atlas.at(path) : null)).filter(known) })
+  const steps = step ? [step] : (flow?.steps ?? [])
+  if (steps.length) return spotOf(shown, { parts: steps.flatMap(({ from, to }) => [from, to]).map((path) => (path ? atlas.at(path) : null)).filter(known) })
   return null
 }
 

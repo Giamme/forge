@@ -105,7 +105,7 @@ export class Desk {
   async resolve(ref) {
     if (ref === 'now') return { commit: (await this.status()).commit, now: true }
     const commit = await this.git.commit(ref)
-    if (!commit) throw new Error(`This project has no commit, branch or tag ${ref}`)
+    if (!commit) throw new Error(`This project has no branch, tag or commit ${ref}.`)
     return { commit, now: false }
   }
 

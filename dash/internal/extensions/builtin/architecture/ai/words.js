@@ -5,10 +5,15 @@ import { findingsOf } from '../map/health.js'
 import { aboutOf, many, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { languagesOf } from '../map/sorts.js'
-import { placesOf } from '../map/told.js'
+import { markdownOf, noteKey, placesOf } from '../map/told.js'
+import { filesBetween, wayBetween } from '../map/ways.js'
 import { baseOf } from '../read/resolve.js'
 
-const list = (some, most, more = 'more') => `${some.slice(0, most).join(', ')}${some.length > most ? ` and ${some.length - most} ${more}` : ''}`
+export const list = (some, most, more = 'more') => `${some.slice(0, most).join(', ')}${some.length > most ? ` and ${some.length - most} ${more}` : ''}`
+const clip = (text, most) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > most ? `${line.slice(0, most - 1).replace(/\s+\S*$/, '')} …` : line
+}
 
 // nameOf is a part's name with its path: Orders (services/api/src/orders).
 export function nameOf(atlas, id) {
@@ -20,7 +25,7 @@ export function nameOf(atlas, id) {
 
 // usesOf are the lines on which some links stand, the first of each file: 'path:4 insertOrder, holdStock'.
 export function usesOf(links, most = 3) {
-  const lines = links.flatMap((link) => (link.after.length ? link.after : link.before).map((use) => `${use.from}${use.line > 0 ? `:${use.line}` : ''}${use.names?.length ? ` ${list(use.names, 4)}` : use.text ? ` ${use.text}` : ''}`))
+  const lines = links.flatMap((link) => (link.after.length ? link.after : link.before).map((use) => `${use.from}${use.line > 0 ? `:${use.line} ` : ': '}${use.names?.length ? list(use.names, 4) : (use.text ?? '')}`.replace(/:? $/, '')))
   return `${lines.slice(0, most).join('; ')}${lines.length > most ? `; ${lines.length - most} more` : ''}`
 }
 const KINDS = { type: 'types only', call: 'over its addresses', said: 'written on the map', late: 'loaded when needed', name: 'by name in a text', const: 'text only' }
@@ -56,6 +61,129 @@ export function partWords(atlas, id, { most = 12, lines = 3, history = null } = 
   const found = id === '' ? [] : findingsOf(atlas, history).filter((one) => one.parts.some((at) => atlas.holds(id, at)))
   section('Worth mending', found.map((one) => `- ${wordsOf(atlas, one.say)}`))
   return out.join('\n')
+}
+
+// overviewWords tells a project, or one folder of it, part by part down to a depth: what each is for, and what it uses.
+export function overviewWords(atlas, { of = '', depth = 2, most = 90 } = {}) {
+  const top = atlas.get(of)
+  const out = [`# ${of === '' ? atlas.name : nameOf(atlas, of)}`, `${many(top.files, 'file')}, ${many(top.lines, 'line')}: ${list(languagesOf(top).map(({ title, share }) => `${title} ${Math.round(share * 100)}%`), 4)}. Tests are left out.`]
+  const { text } = aboutOf(atlas, of)
+  if (text) out.push(text)
+
+  // From the top down, a level at a time, so that a large project is cut at its details.
+  const rows = []
+  let level = top.parts.filter((id) => !atlas.get(id).outside)
+  let left = 0
+  for (let deep = 0; deep < depth && level.length; deep++) {
+    const room = most - rows.length
+    if (deep && level.length > room) {
+      left = level.length
+      break
+    }
+    rows.push(...level.slice(0, most))
+    left = Math.max(0, level.length - most)
+    level = level.flatMap((id) => atlas.get(id).parts.filter((child) => atlas.get(child).kind === 'folder'))
+  }
+  const shown = new Set(rows)
+  const tell = (id, deep) => {
+    if (!shown.has(id)) return
+    const part = atlas.get(id)
+    const about = aboutOf(atlas, id).text
+    const layer = layerOf(atlas, id)
+    const uses = atlas.neighbours(id, 'from').filter((one) => !one.soft).map((one) => titleOf(atlas, one.part))
+    out.push(`${'  '.repeat(deep)}- ${nameOf(atlas, id)}: ${part.kind === 'file' ? many(part.lines, 'line') : `${many(part.files, 'file')}, ${many(part.lines, 'line')}`}${layer ? `, layer ${layer.title}` : ''}.${about ? ` ${clip(about, 180)}` : ''}${uses.length ? ` Uses ${list(uses, 6)}.` : ''}`)
+    part.parts.forEach((child) => tell(child, deep + 1))
+  }
+  out.push('', '## Parts')
+  top.parts.forEach((id) => tell(id, 0))
+  if (left) out.push(`- and ${many(left, 'part')} deeper down or beside them: ask for one with its path`)
+  const bare = bareOf(atlas, of)
+  if (bare.length) out.push('', `Nobody has said yet what ${bare.length === 1 ? 'this part is' : `these ${bare.length} parts are`} for: ${list(bare, 12)}. undescribed tells what their code says, describe writes it down.`)
+  if (of !== '') return out.join('\n')
+
+  const { layers = [], rules = [], flows = [] } = atlas.book ?? {}
+  if (layers.length) {
+    out.push('', '## Layers, from the top: each may use those under it')
+    const own = Object.groupBy([...atlas.parts.keys()].filter((id) => atlas.said(id).layer), (id) => atlas.said(id).layer)
+    layers.forEach((layer, i) => out.push(`${i + 1}. ${layer.title}${layer.about ? `, ${clip(layer.about, 140)}` : ''}: ${list((own[layer.id] ?? []).map((id) => nameOf(atlas, id)), 12) || 'no part yet'}`))
+  }
+  if (rules.length) out.push('', '## Rules', ...rules.map((rule) => `- ${wordsOf(atlas, ruleWords(atlas, rule))}${rule.why ? `: ${rule.why}` : ''} (${rule.id})`))
+  const systems = atlas.outside().filter((one) => one.sort !== 'package')
+  if (systems.length) out.push('', '## Talks to', ...systems.map((one) => `- ${one.title}: from ${list([...new Set(one.at.map(({ path }) => atlas.files.has(atlas.at(path)) && nameOf(atlas, atlas.get(atlas.at(path)).over)).filter(Boolean))], 5)}`))
+  if (flows.length) out.push('', '## Flows', ...flows.map((flow) => `- ${flow.title} (${flow.id}), ${many(flow.steps?.length ?? 0, 'step')}${flow.about ? `: ${clip(flow.about, 140)}` : ''}`))
+  const found = findingsOf(atlas).filter((one) => one.level !== 'low')
+  out.push('', `## Health`, found.length ? `${many(found.length, 'thing')} worth mending, health tells them: ${list(found.map((one) => wordsOf(atlas, one.say)), 4)}.` : 'Nothing that needs mending: no circles, and nothing against a rule or a layer.')
+  return out.join('\n')
+}
+
+// bareOf are the folders in a part that nobody described and that say nothing of themselves, the largest at the top. One
+// with a single file in it says enough by that file's name.
+export function bareOf(atlas, of = '') {
+  const inner = atlas.within(of).filter((id) => atlas.get(id).kind === 'folder' && !atlas.get(id).outside && atlas.get(id).files > 1)
+  return inner.filter((id) => !aboutOf(atlas, id).text).sort((a, b) => atlas.get(a).deep - atlas.get(b).deep || atlas.get(b).lines - atlas.get(a).lines)
+}
+
+// digestWords is what the code of a part says of it, in few lines: enough to say what it is for.
+export function digestWords(atlas, id) {
+  const part = atlas.get(id)
+  const files = atlas.under(id).map((path) => ({ path, ...(atlas.files.get(path).after ?? atlas.files.get(path).before) }))
+  const asked = new Map()
+  for (const link of atlas.linksOf(id, 'to')) for (const use of link.after) for (const name of use.names ?? []) asked.set(name, (asked.get(name) ?? 0) + 1)
+  const wanted = [...asked].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+  const defined = files.flatMap(({ said }) => said.names.map(([, name]) => name))
+  const offers = (kind) => files.flatMap(({ said }) => said.offers.filter(([, sort]) => sort === kind).map(([, , text]) => text))
+  const near = (dir) => atlas.neighbours(id, dir).filter((one) => !one.soft).map((one) => titleOf(atlas, one.part))
+  const rows = [
+    ['files', list([...files].sort((a, b) => b.lines - a.lines).map(({ path, lines }) => `${path.slice(part.path.length + 1)} ${lines}`), 10)],
+    ['others ask it for', list(wanted, 10)],
+    ['defines', list([...new Set(defined)].filter((name) => !asked.has(name)), wanted.length ? 8 : 14)],
+    ['answers', list(offers('route'), 8)],
+    ['offers the calls', list(offers('rpc'), 8)],
+    ['stores', list([...new Set(offers('table'))], 8)],
+    ['reads the settings', list([...new Set(offers('setting'))], 6)],
+    ['uses', list(near('from'), 8)],
+    ['used by', list(near('to'), 8)],
+  ]
+  return [`## ${id}`, `${many(part.files, 'file')}, ${many(part.lines, 'line')}, ${list(languagesOf(part).map((one) => one.title), 2)}`, ...rows.filter(([, text]) => text).map(([what, text]) => `${what}: ${text}`)].join('\n')
+}
+
+// linkWords tells every line on which one part uses another, or how one comes to the other.
+export function linkWords(atlas, from, to, { most = 60 } = {}) {
+  const lines = (links) => links.flatMap((link) => (link.after.length ? link.after : link.before).map((use) => `- ${use.from}${use.line > 0 ? `:${use.line}` : ''} → ${atlas.get(link.to).outside ? titleOf(atlas, link.to) : use.to}${KINDS[use.kind] ? ` (${KINDS[use.kind]})` : ''}${use.names?.length ? `: ${list(use.names, 8)}` : use.text ? `: ${clip(use.text, 120)}` : ''}${link.was ? ` [${link.was}]` : ''}`))
+  const one = (a, b) => {
+    const road = atlas.road(a, b)
+    if (!road) return null
+    const all = lines(road.links)
+    return [`${nameOf(atlas, a)} uses ${nameOf(atlas, b)}, on ${many(all.length, 'line')}:`, ...all.slice(0, most), ...(all.length > most ? [`- and ${all.length - most} more: name a part inside one of them`] : [])].join('\n')
+  }
+  const way = (a, b) => {
+    const parts = wayBetween(atlas, a, b)
+    return parts && `${titleOf(atlas, a)} comes to ${titleOf(atlas, b)} by way of others: ${wayWords(atlas, parts)}\n${stepWords(atlas, filesBetween(atlas, a, b))}`
+  }
+  const [there, back] = [one(from, to), one(to, from)]
+  if (there && back) return `${there}\n\nAnd the other way, so they need each other:\n${back}`
+  if (there || back) return there ?? `${titleOf(atlas, from)} does not use ${titleOf(atlas, to)} itself. It is the other way:\n${back}`
+  return [way(from, to), way(to, from)].filter(Boolean).join('\n\n') || `Nothing in the code joins ${nameOf(atlas, from)} and ${nameOf(atlas, to)}, in either direction, not even by way of others.`
+}
+const stepWords = (atlas, files) => files.slice(1).map((path, i) => `- ${usesOf((atlas.from.get(files[i]) ?? []).filter((link) => link.to === path), 1)} → ${path}`).join('\n')
+
+// changeWords tells a comparison: what it does to the architecture, the note somebody wrote, and in which parts it
+// changed how much.
+export function changeWords(atlas, compare, { most = 6 } = {}) {
+  const parts = atlas.root.parts.flatMap(function inner(id) {
+    const part = atlas.get(id)
+    if (!part.changed) return []
+    const deeper = part.parts.filter((child) => atlas.get(child).kind === 'folder' && atlas.get(child).changed)
+    const own = part.parts.filter((child) => atlas.get(child).kind === 'file' && atlas.get(child).changed)
+    return [...(own.length || part.kind === 'file' ? [{ id, own }] : []), ...deeper.flatMap(inner)]
+  })
+  const say = ({ id, own }) => {
+    const files = own.length ? own : [id]
+    const [more, less] = files.reduce(([a, b], path) => [a + atlas.get(path).more, b + atlas.get(path).less], [0, 0])
+    return `- ${nameOf(atlas, id)}: +${more} −${less}, ${list(files.map((path) => `${baseOf(path)}${atlas.get(path).was === 'changed' ? '' : ` (${atlas.get(path).was})`}`), 8)}`
+  }
+  const { bad, note } = { bad: compare.changes.filter((one) => one.tone === 'bad').length, note: atlas.book?.notes[noteKey(compare)] }
+  return [markdownOf({ compare, atlas, book: atlas.book, most }).trimEnd(), '', '### Where its lines are', '', ...parts.slice(0, 40).map(say), ...(parts.length > 40 ? [`- and ${parts.length - 40} parts more`] : []), '', `${bad ? `${many(bad, 'change')} ${bad === 1 ? 'goes' : 'go'} against the architecture. ` : ''}${note ? 'It has a note already; explain writes another in its place.' : 'It has no note yet: explain writes one.'}`].join('\n')
 }
 
 // foundWords is a finding: what it is, why it matters, what would mend it, and where.

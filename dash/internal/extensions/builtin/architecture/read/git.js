@@ -49,9 +49,9 @@ export class Git {
     }
   }
 
-  // commit is the full id of the commit a name leads to; null when there is none.
+  // commit is the full id of the commit a name leads to, such as main, v2.1 or HEAD~3; null when there is none.
   async commit(ref) {
-    if (!/^[^\s~^:?*[\\-][^\s~^:?*[\\]*$/.test(ref)) return null
+    if (!/^[^\s~^:?*[\\-][^\s~^:?*[\\]*([~^]\d{0,4}){0,4}$/.test(ref)) return null
     if (this.there.has(ref)) return ref
     const id = (await this.ask('commit', { ref }, { codes: [0, 1, 128] })).trim() || null
     if (id) this.there.add(id)

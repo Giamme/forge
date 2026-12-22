@@ -2,15 +2,10 @@
 // what would mend it. One can be accepted with a word on why, and is not said again.
 import { html, nothing, render } from '../~kit/html.js'
 import { wordsOf } from '../map/compare.js'
-import { KIND_TITLES } from '../map/health.js'
+import { KIND_TITLES, LEVEL_TITLES, acceptedOf } from '../map/health.js'
 import { evidence, mendKey, plural, sentence, talkKey } from './words.js'
 
 const ICONS = { rule: 'shield-alert', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', lost: 'unlink', layer: 'layers', stale: 'eraser' }
-const LEVELS = [
-  { level: 'high', title: 'Mend these first' },
-  { level: 'mid', title: 'Worth a look' },
-  { level: 'low', title: 'Good to know' },
-]
 const FEW = 6 // of one kind are shown at once
 
 export class Findings {
@@ -30,11 +25,11 @@ export class Findings {
       return render(html`<div class="fd-scroll list"><fd-empty heading="Two versions are compared" description="The findings are those of one version. What the comparison brings or mends stands among the changes."></fd-empty><div class="keys middle"><button type="button" class="fd-key" data-size="small" @click=${() => studio.leaveCompare()}>Leave the comparison</button></div></div>`, this.el)
     }
     const all = studio.findings
-    const accepted = Object.entries(studio.book?.accepted ?? {})
+    const accepted = acceptedOf(studio.atlas, studio.history)
     render(
       html`<div class="fd-scroll list" @keydown=${(event) => this.down(event)}>
         <div class="lead"><p>${all.length ? `${plural(all.length, 'finding')}. Each is a hint: look, mend it, or accept it.` : 'Nothing to mend was found.'}</p></div>
-        ${LEVELS.map(({ level, title }) => {
+        ${Object.entries(LEVEL_TITLES).map(([level, title]) => {
           const own = all.filter((one) => one.level === level)
           if (!own.length) return nothing
           const kinds = [...new Set(own.map((one) => one.kind))]
@@ -52,7 +47,7 @@ export class Findings {
         ${studio.history ? nothing : html`<p class="fd-caption pad">What changes together is still being counted.</p>`}
         ${accepted.length
           ? html`<details class="fd-section"><summary>Accepted<span class="fd-spacer"></span><fd-badge>${accepted.length}</fd-badge></summary>
-              <ul class="proof">${accepted.map(([id, why]) => html`<li><span class="line plain">${id}</span><small>${why || 'no reason given'}</small>${studio.readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label=${`Say ${id} again`} data-tip="Say it again" @click=${() => studio.attempt(() => studio.say('Say a finding again', [[['accepted', id], undefined]]))}><fd-icon name="undo" size="13"></fd-icon></button>`}</li>`)}</ul></details>`
+              <ul class="accepted">${accepted.map((one) => this.accepted(one))}</ul></details>`
           : nothing}
       </div>`,
       this.el,
@@ -77,6 +72,14 @@ export class Findings {
           ${studio.readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.accept(one))}>Accept</button>`}
         </div></div>` : nothing}
     </li>`
+  }
+
+  // accepted is a finding that is not said again, with the reason. One that is no longer there can go for good.
+  accepted({ id, why, one }) {
+    const { studio } = this
+    const [name, tip] = one ? [wordsOf(studio.atlas, one.say), 'Say it again'] : [id, 'It is no longer there: drop it']
+    return html`<li><span>${one ? sentence(studio, one.say) : id}<small>${why || 'No reason given'}</small></span>
+      ${studio.readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label=${`${tip}: ${name}`} data-tip=${tip} @click=${() => studio.attempt(() => studio.say(one ? 'Say a finding again' : 'Drop an accepted finding', [[['accepted', id], undefined]]))}><fd-icon name=${one ? 'undo' : 'x'} size="13"></fd-icon></button>`}</li>`
   }
 
   async accept(one) {

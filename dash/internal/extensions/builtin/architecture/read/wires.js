@@ -36,7 +36,8 @@ export function fits(called, answered) {
 
 // wiresOf answers
 //   calls: [{from, to, line, answered, text}]          a call and the file and line that answer it
-//   systems: Map(id -> {id, title, sort, at: [[path, line]]})   what the project talks to outside
+//   systems: Map(id -> {id, title, sort, at: [[path, line, text]]})   what the project talks to outside
+// A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text.
 export function wiresOf({ facts, manifests, finder }) {
   const answers = []
   for (const [path, said] of facts) {
@@ -48,9 +49,9 @@ export function wiresOf({ facts, manifests, finder }) {
     }
   }
   const systems = new Map()
-  const talk = (system, path, line) => {
+  const talk = (system, path, line, text) => {
     if (!systems.has(system.id)) systems.set(system.id, { ...system, at: [] })
-    systems.get(system.id).at.push([path, line])
+    systems.get(system.id).at.push(text ? [path, line, text] : [path, line])
   }
   const calls = []
   for (const [path, said] of facts) {
@@ -91,10 +92,11 @@ export function wiresOf({ facts, manifests, finder }) {
       const from = place(one)
       for (const name of one.after) {
         const other = said.services[name]
+        const text = `waits for ${name}, in ${path}`
         const system = other?.image && systemOfImage(other.image)
-        if (from && finder.folders.has(from) && system) talk(system, from, 0)
+        if (from && finder.folders.has(from) && system) talk(system, from, 0, text)
         const to = place(other)
-        if (from && to && from !== to && finder.folders.has(from) && finder.folders.has(to)) calls.push({ from, to, line: 0, answered: 0, text: `${path}: waits for ${name}` })
+        if (from && to && from !== to && finder.folders.has(from) && finder.folders.has(to)) calls.push({ from, to, line: 0, answered: 0, text })
       }
     }
   }
