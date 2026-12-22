@@ -16,6 +16,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [What the review earns](#what-the-review-earns)
 - [Who builds](#who-builds)
 - [One task or a plan](#one-task-or-a-plan)
+- [`/forge` typed in a session](#forge-typed-in-a-session)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -30,8 +31,10 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   change. `hold` is 12 other projects and 10 other tasks whose failures are not read, so a gain that comes from
   tuning to `dev` shows there as no gain.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
-  `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. The CLI
-  and the models behind the aliases are pinned for the whole loop.
+  `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
+  called directly; what the session adds in which a person types `/forge` is
+  [measured on its own](#forge-typed-in-a-session). The CLI and the models behind the aliases are pinned for
+  the whole loop.
 - **Same conditions.** Setups run on the same projects in the same batch, several at a time on one machine.
   Cost does not depend on the load, and wall time does: a crowded machine slows every test a session runs. So a
   table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
@@ -275,6 +278,36 @@ visually hidden text input" that holds the score of the stars and buttons beside
 [the habits](#what-the-implementers-rules-earn) iteration 11 tells implementers to drop, but they follow the task's
 prompt over forge's rules, and the features one task had won were lost again.
 
+## `/forge` typed in a session
+
+People do not call `forge auto`. They type `/forge "<goal>"` in an agent session, which reads forge's skill, starts the
+run and reports, and that session's own work is on the bill too. Six dev tasks were run that way in repeat 2, with
+`--profile balanced` in a Claude Code session with opus at high effort, the same session `plain` is. Each cell is
+score · tokens in / out · cost · wall:
+
+| Task | plain | `forge auto` | `/forge`, iteration 13 | `/forge`, iteration 14 |
+|---|---|---|---|---|
+| requests | 100 · 0.3M/9k · $0.60 · 3.8m | 100 · 0.2M/9k · $0.36 · 2.0m | 100 · 0.6M/17k · $0.93 · 4.0m | 100 · 0.4M/14k · $0.71 · 2.8m |
+| superset | 0 · 0.4M/10k · $0.68 · 3.0m | 100 · 0.3M/16k · $0.54 · 3.4m | 100 · 1.6M/52k · $1.89 · 9.2m | 100 · 0.6M/19k · $0.87 · 3.3m |
+| piccolo | 0 · 0.3M/11k · $0.70 · 2.9m | 100 · 0.3M/13k · $0.57 · 1.9m | 0 · 1.9M/38k · $1.89 · 5.3m | 100 · 0.5M/17k · $0.85 · 2.3m |
+| svg | 90 · 0.3M/21k · $0.88 · 3.2m | 90 · 0.1M/20k · $0.58 · 3.1m | 95 · 0.9M/23k · $1.40 · 3.9m | 95 · 0.4M/24k · $0.92 · 3.5m |
+| form | 90 · 0.2M/24k · $0.82 · 3.2m | 95 · 0.2M/28k · $0.76 · 4.1m | 95 · 1.2M/43k · $1.91 · 5.9m | 95 · 0.4M/34k · $1.14 · 4.5m |
+| less | 70 · 0.4M/42k · $1.39 · 5.8m | 90 · 0.3M/37k · $1.04 · 5.1m | 90 · 1.6M/65k · $2.83 · 10.4m | 80 · 0.4M/46k · $1.52 · 6.3m |
+| **Average** | 58.3 · 0.3M/20k · $0.85 · 3.7m | 95.8 · 0.2M/21k · $0.64 · 3.3m | 80.0 · 1.3M/40k · $1.81 · 6.5m | 95.0 · 0.4M/26k · $1.00 · 3.8m |
+| Against plain | | +37.5 ± 20.0 · 0.76× · 0.90× | +21.7 ± 16.0 · 2.13× · 1.77× | +36.7 ± 20.1 · 1.18× · 1.03× |
+
+**Until iteration 14 the session cost more than the run it started**, $1.11 of the $1.81. It read forge's docs and the
+repository, designed a solution, rewrote the request and wrote checks of its own, because the skill told it to inspect,
+plan and preflight first. It started forge after 24 to 124 seconds. Three of the six went through
+`forge-solo.sh`, which sent every request to the profile's medium tier and whose reviewer could not repair anything:
+`superset` and `piccolo` needed a second round.
+
+**Iteration 14 makes one implementation one command.** The session hands the goal over word for word, waits, and
+reports what the run prints. All six requests, 5,200 to 12,400 characters long, arrived unchanged. `forge-solo.sh`
+picks the tier by the size of the request and takes the reviewer's repairs, as `auto` does. The session makes two calls,
+starts forge after 11 to 27 seconds and costs $0.33. Nearly all of those seconds are the request being written out
+again, about two seconds per 1,000 characters; a request that is in a file is passed by its path.
+
 ## Iterations
 
 Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
@@ -301,6 +334,7 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | sonnet:medium, sonnet:low | −1.4 ± 1.8 · 0.38× · 0.78× (11) | +33.3 ± 16.7 · 0.51× · 1.22× (9) | |
 | | | | sonnet:low, sonnet:low | +2.7 ± 2.1 · 0.34× · 0.64× (11) | +33.3 ± 16.7 · 0.46× · 1.04× (9) | |
 | 12 | [the measured setups](#who-builds) become the built-in profiles; `auto`'s one-task limit goes to 20,000 characters; a finding marked `[FIXED]` stays fixed when its text says what is "still" so | a83bdc6 | `balanced`, `lite` | hold-out sets | hold-out sets | |
+| 14 | [`/forge` hands the goal over word for word](#forge-typed-in-a-session), and a solo run's reviewer repairs what it confirms | 18f37d9 | `balanced`, in a session | 6 tasks of both sets: 2.13× · 1.77× → 1.18× · 1.03× | | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on

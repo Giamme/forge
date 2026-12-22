@@ -31,9 +31,9 @@ FORGE_REQUEST
   study cost as much as the run.
 - `--dwarf <spec> [--qa <spec>]` takes the profile's place; pass on the flags the user gave. The command
   checks both models first.
-- Run it as one blocking command with the longest timeout your shell allows, or in the background with the
-  longest limit when a role's effort is above `medium` (it can take over 20 minutes). Until it ends do
-  nothing for the task: no polling, no checks of your own.
+- Run it in the background, with the longest time limit, if your shell tells you when a command ends; else
+  as one blocking command with the longest timeout. Until it ends do nothing for the task: no polling, no
+  checks of your own.
 - It prints both reports, the verdict and what the reviewer repaired. Report from that and stop: the
   reviewer has read the diff and run the tests. A second look or another round is the user's to ask for.
 - On FAIL list the open findings and offer another run. That, exit codes, other flags: [solo](references/solo.md).

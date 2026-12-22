@@ -11,7 +11,9 @@ bash <skill_dir>/scripts/forge-solo.sh [<run dir>] [--repo <dir>] \
 ```
 
 Without a run directory forge makes one beside its plans and prints it; one you name must be outside
-the repository. `--repo` is the current directory unless you say otherwise. Useful flags:
+the repository. `--repo` is the current directory unless you say otherwise. A request that is already in a
+file needs no copying: pass its path. Writing a pasted one out again takes a session about two seconds per
+1,000 characters. Useful flags:
 
 | Flag | What it does |
 |---|---|
