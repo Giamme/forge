@@ -123,6 +123,30 @@ and the outcome; forge-ui shows it under the task's review findings, and the dat
 `pre_review` event. `forge control set <plan> pre-review-tests on|off` and `pre-review-parallel N`
 change both while a run works; `plan --no-pre-review-tests` turns it off.
 
+### Fixes in review (opt-in)
+
+`plan --review-fixes` (`$PLAN/review_fixes`) lets the reviewer of a task repair small confirmed
+findings in its review snapshot instead of sending them back. It applies to task reviews only: a
+sweep, script, group, solo or whole-run review changes nothing. The reviewer is dispatched with
+the implementer's permissions in that copy, and its prompt tells it to fix only what it would
+report, to check the fix, and to write the finding with `[FIXED]` for `[CONFIRMED]`. After a
+review that ends in a verdict, forge compares the copy's tracked content with the reviewed commit:
+
+- **Taken**: the difference becomes one commit on the task's branch, after the attempt's own. Its
+  tree must equal the tree the reviewer left, so what merges is what it checked. `changes.diff`,
+  the reviewed commit and the fingerprint then describe the attempt and the fix together. A new
+  file counts once the reviewer has `git add`ed it; untracked files never do.
+- **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
+  declare and the attempt did not change, anything under `.forge/`, a copy that no longer holds the
+  reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
+  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
+
+`FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
+still fails the task; its retry starts from the fixed change and is told so. A review that stops
+without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
+`review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
+reads the fix. `plan --no-review-fixes` turns it off.
+
 ### Implementer session (opt-in)
 
 `plan --implementer-session` makes a retry **continue the implementer's own session** instead of

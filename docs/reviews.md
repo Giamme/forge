@@ -611,3 +611,21 @@ broad. A red attempt goes back to its implementer without a review, with the fai
 their output as its findings; a test that also fails on the task base is not blamed, and a failure
 that passes when rerun alone is recorded as flaky. Green, the reviewer gets the result as
 evidence. See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in).
+
+## Fixes in review (opt-in)
+
+A finding that goes back costs another implementation and another review, which together cost more
+than the review that found it. `plan --review-fixes` lets a task's reviewer make the small fixes
+itself. The reviewer still works in its own copy of the change. When it confirms a finding whose
+fix is small and local, it makes the fix there, checks it, and reports the finding as
+`[P2][FIXED]`. forge takes the fix as one more commit on the task's branch.
+
+- A `FIXED` finding does not block. What the reviewer leaves `CONFIRMED` still fails the task at
+  the blocking threshold, and the retry starts from the fixed change.
+- forge refuses a fix that is too large (over 200 changed lines) or that touches files outside the
+  task. The attempt then stays as it was, and the findings are open again.
+- No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` shows it, and the run's
+  verification covers it like the rest of the task.
+
+It is off by default. See
+[fixes in review](../references/decompose-review.md#fixes-in-review-opt-in).

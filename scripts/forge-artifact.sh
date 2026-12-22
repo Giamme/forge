@@ -106,10 +106,63 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   final="$(echo artifact | git -C "$dest" -c user.name=forge -c user.email=forge@local commit-tree "$tree" -p "$baseline")" || exit 1
   [ "$(git -C "$dest" rev-parse "$baseline^{tree}")" = "$base" ] || exit 1
   echo "$baseline" > "$dest/../review.base"
+  echo "$final" > "$dest/../review.head"
   git -C "$dest" reset --hard "$final" >/dev/null || exit 1
   [ "$(git -C "$dest" rev-parse HEAD^{tree})" = "$tree" ]
 
 )
+
+# forge_take_fixes (opt-in, plan --review-fixes): what the reviewer repaired in its own copy, as one more commit on
+# the task's branch. Only tracked content counts, as for the review's fingerprint (#95): a new file once the
+# reviewer `git add`ed it. The new commit's tree must be exactly the tree the reviewer left, so what merges is what
+# it checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
+# path under .forge/ or one that neither the task declares nor the attempt changed, and more than
+# FORGE_FIX_MAX_LINES changed lines (default 200), past which it is a change of its own that nobody reviewed.
+#   review.fixes       `taken <commit> <files> <lines>` or `refused <why>`; no file when nothing was repaired
+#   review.fixes.diff  the repair
+# Exit 0: nothing repaired, or taken. 1: refused, and the worktree is as it was. 2: git failed.
+forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, declared files (comma list or -), message
+  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="$7"
+  local old new head lines files=0 f d ok touched why="" max="${FORGE_FIX_MAX_LINES:-200}"
+  case "$max" in ''|*[!0-9]*) max=200 ;; esac
+  rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
+  old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
+  [ "$old" != "$new" ] || return 0
+  git -C "$snap" diff --binary --full-index --no-renames "$old" "$new" > "$dir/review.fixes.diff" || return 2
+  head="$(cat "$dir/review.head" 2>/dev/null)"
+  if [ -z "$head" ] || ! git -C "$snap" merge-base --is-ancestor "$head" HEAD 2>/dev/null \
+      || [ "$new" = "$(git -C "$wt" rev-parse "$base^{tree}")" ]; then
+    why="its copy no longer holds the reviewed change"
+  fi
+  lines="$(git -C "$snap" diff --numstat --no-renames "$old" "$new" | awk '{ n += ($1 == "-") ? 1 : $1 + $2 } END { print n + 0 }')"
+  [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"
+  if [ -z "$why" ]; then
+    touched="$(git -C "$wt" diff --name-only --no-renames "$base" "$reviewed" -- . ':(exclude).forge')"
+    while IFS= read -r -d '' f; do
+      files=$((files + 1)); ok=0
+      case "$f" in .forge|.forge/*) why="it changed $f, which is forge's own"; break ;; esac
+      ! printf '%s\n' "$touched" | grep -qxF -- "$f" || ok=1
+      if [ "$ok" = 0 ] && [ "$declared" != - ]; then
+        while IFS= read -r d; do
+          d="${d%/}"
+          [ -n "$d" ] || continue
+          if [ "$d" = . ] || [ "$f" = "$d" ] || [ "${f#"$d"/}" != "$f" ]; then ok=1; break; fi
+        done <<< "$(printf '%s' "$declared" | tr ',' '\n')"
+      fi
+      [ "$ok" = 1 ] || { why="it changed $f, which is not one of the task's files"; break; }
+    done < <(git -C "$snap" diff --name-only --no-renames -z "$old" "$new")
+  fi
+  if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+    why="its changes do not apply to the task's worktree"
+  fi
+  if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+  if [ "$(git -C "$wt" write-tree)" != "$new" ] \
+      || ! git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q -m "$msg" >/dev/null 2>&1; then
+    git -C "$wt" apply --index -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null
+    return 2
+  fi
+  printf 'taken %s %s %s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" > "$dir/review.fixes"
+}
 
 # A review snapshot is a full export of the reviewed tree plus a git store, as large as the repository's
 # tree, and nothing reads it once its review is over: the fingerprint check that ends the review is its

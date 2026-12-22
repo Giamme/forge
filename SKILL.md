@@ -90,7 +90,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 | `--reviewer-session`, `--implementer-session` | `plan` | continue the reviewer's / implementer's session across rounds |
 | `--sweep Pn` / `--sweep-ahead` | `run` | fix tolerated Pn+ findings after merge (one task/file) / pass open findings in owned files |
 | `--fail-first` | solo, `plan` | re-run new tests without code changes (still-passing are P2; needs `.forge/verify-subset`) |
-| `--pre-review-tests` | `plan` | run the affected tests before review; a red attempt goes back unreviewed |
+| `--pre-review-tests`; `--review-fixes` | `plan` | affected tests before review; reviewer fixes small findings |
 | `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table ([subtasks](references/decompose.md#subtasks-a-task-split-at-any-level)) |
 | `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task ([groups](references/decompose-opt-in.md#groups-and-group-review-opt-in)) |
 | `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): harnesses without one exit 3; solo takes `dwarf`, `qa`, `none` |

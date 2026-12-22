@@ -34,7 +34,8 @@ eq = [x for x in a if x.startswith('--resume=')]
 cont = (eq[0].split('=', 1)[1] if eq else a[a.index('--resume')+1] if '--resume' in a
         else a[a.index('--')+1] if 'resume' in a and '--' in a else a[a.index('resume')+1] if 'resume' in a else None)
 qa = ('--disallowed-tools' in a or '--deny' in a or '-s' in a or 'sandbox_mode="read-only"' in a or 'review' in a
-      or (cont is not None and '--permission-mode' not in a))
+      or (cont is not None and '--permission-mode' not in a)
+      or 'your own copy of this change' in p)   # a reviewer that may repair it (--review-fixes) has no read-only flag
 name = 'a.txt' if 'TASK_a' in p else ('b.txt' if 'TASK_b' in p else ('c.txt' if 'TASK_c' in p else ('d.txt' if 'TASK_d' in p else 'change.txt')))
 # A shadow review (forge-shadow.py) is a review the run never reads; it gets its own role so
 # it never shifts the primary reviewer's call numbers or counts.

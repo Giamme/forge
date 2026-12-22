@@ -470,6 +470,11 @@ carry_findings() { # carry_findings <tdir>
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
   fi
+  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
+  if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
+    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+      cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+  fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
   [ ! -f "$tdir/qa.resolved" ] || cp "$tdir/qa.resolved" "$tdir/retry_findings.resolved" 2>/dev/null || true
 }
@@ -1591,6 +1596,38 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
         >> "$tdir/qa.flips" ;;
   esac
   return 0
+}
+
+# --review-fixes: after a review that reached a verdict, take what the reviewer repaired in its own copy
+# (forge_take_fixes) and make it the task's reviewed state, so every later step (the merge, a retry, accept) sees
+# one commit that holds the attempt and the repair. A repair forge refuses leaves the attempt as it was, and the
+# findings the reviewer had marked [FIXED] are open again for the gate. 1: git failed; the status says so.
+task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title>
+  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines
+  forge_take_fixes "$snap" "$wt" "$base" "$reviewed" "$tdir" "$(field "$plan/tasks.tsv" "$id" files)" \
+    "forge($id) attempt $attempt, fixed in review: $title"
+  rc=$?
+  if [ "$rc" = 2 ]; then
+    echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git failed)"; return 1
+  fi
+  [ -s "$tdir/review.fixes" ] || return 0
+  read -r state commit files lines < "$tdir/review.fixes"
+  if [ "$state" = taken ]; then
+    git -C "$wt" diff --binary "$base" "$commit" -- . ':(exclude).forge' > "$tdir/changes.diff" \
+      && cp "$tdir/changes.diff" "$tdir/committed.diff" \
+      && forge_fingerprint "$wt" > "$tdir/source.fingerprint.tmp" && mv "$tdir/source.fingerprint.tmp" "$tdir/source.fingerprint" \
+      && printf '%s\n' "$commit" > "$tdir/reviewed.commit" || { echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
+  else
+    state="$(sed -n 's/^refused //p' "$tdir/review.fixes")"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" unfix --qa-last "$tdir/qa.last" --why "$state" > "$tdir/.qa.last.tmp" \
+      && mv "$tdir/.qa.last.tmp" "$tdir/qa.last" || { rm -f "$tdir/.qa.last.tmp"; echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=refused --set reason="$state" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer's own fixes were not taken: $state (see $tdir/review.fixes.diff)"
+  fi
 }
 
 # --- report blocks ----------------------------------------------------------------

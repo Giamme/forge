@@ -823,7 +823,7 @@ do_plan() {
   local REPO="" D_ANY="" D_HI="" D_MD="" D_LO="" Q_ANY="" Q_HI="" Q_MD="" Q_LO=""
   local AGENT_FLAGS=()
   PP_INFRA_FALLBACK=""
-  local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL=""
+  local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL="" REVIEW_FIXES=""
   local FAST_GIVEN=0 FAST_PARSED=""
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
@@ -898,6 +898,8 @@ do_plan() {
       --no-fail-first) FAIL_FIRST=off; shift ;;
       --pre-review-tests)    PRE_REVIEW=on; shift ;;
       --no-pre-review-tests) PRE_REVIEW=off; shift ;;
+      --review-fixes)    REVIEW_FIXES=on; shift ;;
+      --no-review-fixes) REVIEW_FIXES=off; shift ;;
       --pre-review-parallel)
         printf '%s' "${2:-}" | grep -Eq '^[0-9]{1,2}$' && [ "$2" -ge 1 ] && [ "$2" -le 64 ] \
           || die "--pre-review-parallel needs an integer from 1 to 64" 2
@@ -986,6 +988,8 @@ do_plan() {
   # Pre-review tests (opt-in, #85): each attempt's affected tests run before its review, and a
   # red result goes back to the implementer without one.
   case "$PRE_REVIEW" in on) : > "$PLAN/pre_review_tests" ;; off) rm -f "$PLAN/pre_review_tests" ;; esac
+  # Fixes in review (opt-in): a reviewer repairs small confirmed findings in its own copy, and forge takes them.
+  case "$REVIEW_FIXES" in on) : > "$PLAN/review_fixes" ;; off) rm -f "$PLAN/review_fixes" ;; esac
   # How many checks run at once across the plan's tasks (forge_pre_review's slots; default 2).
   [ -z "$PRE_REVIEW_PARALLEL" ] || printf '%s\n' "$PRE_REVIEW_PARALLEL" > "$PLAN/pre_review_parallel"
   # Reviewer-session continuation (opt-in experiment): the file holds `on`. Readers only
@@ -1550,6 +1554,9 @@ EOF
     else
       echo "pre-review tests: on, but $(cat "$PLAN/repo")/.forge/verify-subset (a test command with {files} or {changed}) is missing, so nothing will run"
     fi
+  fi
+  if [ -f "$PLAN/review_fixes" ]; then
+    echo "review fixes: on — a reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task"
   fi
   if [ -f "$PLAN/reviewer_session" ] && [ -f "$PLAN/reviewer_session_rate" ]; then
     echo "reviewer-session: on for $(grep -c . "$PLAN/reviewer_session_tasks" 2>/dev/null || echo 0) of $(all_ids "$PLAN/tasks.tsv" | grep -c .) tasks (a sampled $(cat "$PLAN/reviewer_session_rate")); the others review fresh and log not-sampled, to compare"
@@ -2706,6 +2713,10 @@ do_task_body() (
   local qa_kind=task
   [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
   [ "$is_script" != 1 ] || qa_kind=script
+  # Opt-in (plan --review-fixes): this reviewer may repair what it confirms, in its snapshot.
+  local fixes_flag=()
+  rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff"
+  if [ -f "$PLAN/review_fixes" ] && [ "$qa_kind" = task ]; then fixes_flag=(--fixes); fi
   # QA uses the dispatch-time ownership and baseline, never later merge state.
   /bin/bash "$MEMORY" inject "$REPO" qa --task "$tdir/prompt.md" \
       --run-dir "$tdir" > "$tdir/qa.memory"
@@ -2793,7 +2804,7 @@ for r in json.load(sys.stdin):
     done
     # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
-      --brief "$tdir/prompt.md"
+      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md"
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'
@@ -2842,7 +2853,7 @@ for r in json.load(sys.stdin):
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
         --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
-        ${qa_images[@]+"${qa_images[@]}"})
+        ${qa_images[@]+"${qa_images[@]}"} ${fixes_flag[@]+"${fixes_flag[@]}"})
   if forge_agent_spec "$PLAN" "$id" qa "$tdir" 2>"$tdir/qa.out"; then
     qa_cmd+=(${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"})
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1
@@ -2901,7 +2912,9 @@ for r in json.load(sys.stdin):
   # Before the invalidation return: a review that changed a tracked file still finished,
   # and its notes are the point of that dispatch. Recording never changes the status.
   forge_retro_record "$PLAN" qa "$tdir" "$id" "$attempt"
-  if [ "$(forge_fingerprint "$wt")" != "$source_fp" ] || [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; then
+  # With --review-fixes a changed copy is the reviewer's repair, which task_take_fixes judges below.
+  if [ "$(forge_fingerprint "$wt")" != "$source_fp" ] \
+     || { [ "${#fixes_flag[@]}" = 0 ] && [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; }; then
     # The committed work is untouched, so --retry-failed may review it again (reason `review`);
     # the merge-time invalidations below leave no reason and wait for a human.
     echo review > "$tdir/invalidated.reason"
@@ -2912,6 +2925,10 @@ for r in json.load(sys.stdin):
   if prompt_drifted "$PLAN" "$id" "$tdir" "$attempt" review; then return 0; fi
   local verdict
   verdict="$(forge_verdict "$tdir/qa.last")"
+  # A review without a verdict may have stopped halfway through a repair: nothing of it is taken.
+  if [ "${#fixes_flag[@]}" -gt 0 ] && { [ "$verdict" = PASS ] || [ "$verdict" = FAIL ]; }; then
+    task_take_fixes "$PLAN" "$id" "$tdir" "$wt" "$review" "$base" "$reviewed" "$attempt" "$(field "$T" "$id" title)" || return 1
+  fi
   /bin/bash "$MEMORY" record "$REPO" --last "$tdir/qa.last" --role qa \
       --run-id "$run_id" --task "$id" --model "$qa" --verdict "${verdict:-UNKNOWN}" \
       --run-dir "$tdir" \

@@ -4,12 +4,13 @@
 Subcommands, stdlib only, no network:
 
   qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
-     [--brief FILE]
+     [--brief FILE] [--fixes]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
       "Place any learning notes before the final FORGE_VERDICT ..." sentence). --brief
       names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
-      lists its entries and says they bind (task, script and solo kinds).
+      lists its entries and says they bind (task, script and solo kinds). --fixes tells the
+      reviewer to repair small confirmed findings in its own copy (task kind only).
   dwarf [--pre-review]
       Prints the implementer rules block that callers append to the dwarf prompt;
       --pre-review adds that forge runs the affected tests before the review (#85).
@@ -20,6 +21,9 @@ Subcommands, stdlib only, no network:
       Prints ONE tab-separated line
           decision <TAB> worst_confirmed <TAB> n_confirmed <TAB> n_unlabelled <TAB> n_below <TAB> reason
       (reason is findings, tests, or -) and, when findings were tolerated, writes them to OUT.
+  unfix --qa-last FILE --why TEXT
+      Prints the reply with each finding marked [Pn][FIXED] turned back into CONFIRMED, for a
+      reviewer's repair (qa --fixes) that forge did not take.
   outside --qa-last FILE [--threshold Pn|none]
       Prints a JSON list, one object per parsed finding: n (1-based), severity (P0-P3
       or null), status, blocking (the gate's per-finding rule at the threshold) and
@@ -214,6 +218,24 @@ _FINDINGS = [
     'what breaks, and a concrete input that triggers it. Mark each CONFIRMED if you traced',
     'it in the code, or PLAUSIBLE if you could not fully verify it.',
 ]
+# Opt-in (plan --review-fixes): the reviewer repairs what it confirms, in its own copy, and forge takes the
+# repair as a commit of the task (forge_take_fixes). A finding sent back costs an implementation and a second
+# review: on the benches of docs/bench-loop.md, more than the first review itself. A repaired finding is written
+# [FIXED], which parse_findings skips like a recap's, so only what is left can block.
+_FIX_FINDINGS = [
+    'Your working directory is your own copy of this change, and you finish the change there. When',
+    'you confirm a finding and its fix is small and local, make the fix in your copy, check that it',
+    'works, and report the finding with [FIXED] in place of [CONFIRMED], saying what you changed.',
+    'forge takes your changes to tracked files as a commit on top of this change; a new file counts',
+    'once you `git add` it. Do not commit, and leave no scratch files behind. Fix only what you',
+    'would report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its',
+    "fix is large, needs a decision, or lies outside the task's files: the implementer gets it back.",
+    '',
+    'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
+    'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
+    'it.',
+]
+FIX_KINDS = ('task',)                       # a sweep, script or group review changes nothing
 # #69: task reviews returned a few findings per round. These two lines follow _FINDINGS for
 # task, solo, adopt and group, so the findings rules stay one paragraph. Final and sweep omit them.
 _ALL_CONFIRMED = ['List every CONFIRMED finding you find, not only the most important few.']
@@ -331,6 +353,13 @@ _SWEEP_STATUS = [
     'repeat a NOT FIXED finding as a finding bullet; its line is enough.',
 ]
 
+_FIXED_FORM = ['A finding you fixed takes the same form, with FIXED for CONFIRMED:',
+               '  - [P2][FIXED] path/file.py:123 — what broke, and what you changed (trigger input)']
+_CHECKED_FIXES = [
+    'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED finding',
+    'is turned into FAIL. Judge the change as your fixes leave it: a finding you marked [FIXED] is',
+    'settled and does not block.',
+]
 _CHECKED = [
     'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED',
     'finding is turned into FAIL. List only problems still present in the code under review;',
@@ -384,13 +413,17 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
-def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None) -> str:
+def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None,
+            fixes: bool = False) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
 
     out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
-    script, solo or group review; other kinds and an empty list print no paragraph."""
+    script, solo or group review; other kinds and an empty list print no paragraph.
+    fixes: the reviewer repairs what it confirms (FIX_KINDS only)."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
+    if fixes and kind not in FIX_KINDS:
+        raise ValueError('fixes goes with the kinds ' + ', '.join(FIX_KINDS))
     rank = _rank(threshold)
     if part == 'head':
         return '\n'.join(_HEAD[kind]) + '\n'
@@ -399,16 +432,16 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     minutes = QA_TEST_MINUTES if test_minutes is None else int(test_minutes)
     if minutes < 0:
         raise ValueError('test_minutes must be non-negative')
-    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else _FINDINGS)
+    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else _FIX_FINDINGS if fixes else _FINDINGS)
     if kind in ('task', 'solo', 'adopt', 'group', 'script'):
         lines += _ALL_CONFIRMED + _SOLO_EXTRA
     lines += [''] + _verify_lines(minutes)
-    lines += [''] + _SEVERITY
+    lines += [''] + _SEVERITY + (_FIXED_FORM if fixes else [])
     if kind in ('task', 'solo', 'group', 'script'):
         lines += [''] + _OUTSIDE
     if kind == 'group':
         lines += [''] + _GROUP_ATTRIB
-    lines += [''] + _threshold_clause(rank, kind) + _CHECKED
+    lines += [''] + _threshold_clause(rank, kind) + (_CHECKED_FIXES if fixes else _CHECKED)
     scope = _out_of_scope_clause(out_of_scope) if kind in OUT_OF_SCOPE_KINDS else []
     if scope:
         lines += [''] + scope
@@ -764,6 +797,20 @@ def outside_paths(finding_text: str) -> list:
     return seen
 
 
+# A finding the reviewer marked as repaired: the severity tag, then [FIXED]. A recap's `(fixed)` is another form.
+_REPAIRED = re.compile(r'(\[P[0-3]\][ \t]*)\[FIXED\]', re.IGNORECASE)
+
+
+def unfix(text: str, why: str) -> str:
+    """The reply for a repair forge did not take: every finding marked [Pn][FIXED] is CONFIRMED again, and a
+    first line says so. The verdict line stays last, and the gate reads the reopened findings."""
+    reopened, n = _REPAIRED.subn(r'\1[CONFIRMED]', text)
+    if not n:
+        return text
+    return ('forge did not take the changes the reviewer made in its own copy (%s), so what it had marked fixed is '
+            'open again.\n\n' % ' '.join(why.split())) + reopened
+
+
 def parse_findings(text: str) -> list:
     """Finding blocks of a QA reply, in order; see the module docstring for the rules."""
     found = (_finding(start, lines) for start, _, lines, recap in _blocks(_clean(text))
@@ -1082,6 +1129,8 @@ def _parser() -> argparse.ArgumentParser:
     qa.add_argument('--test-minutes', type=_nonneg_int_arg, default=None, metavar='N',
                     help='reviewer test-time guideline in minutes, 0 = no minute cap (default: %d)'
                          % QA_TEST_MINUTES)
+    qa.add_argument('--fixes', action='store_true',
+                    help='the reviewer repairs small confirmed findings in its own copy (kind task)')
     qa.add_argument('--brief', metavar='FILE', default=None,
                     help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
                          'script, solo and group); an unreadable file or no section adds nothing')
@@ -1109,6 +1158,9 @@ def _parser() -> argparse.ArgumentParser:
     outside.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
                          help='least severe level that still blocks; none = P3 (default: %s)'
                               % DEFAULT_THRESHOLD)
+    unfix = sub.add_parser('unfix', help='print the reply with its own [FIXED] findings open again')
+    unfix.add_argument('--qa-last', required=True, metavar='FILE', help='the QA reply')
+    unfix.add_argument('--why', required=True, help='why the repair was not taken')
     blocked = sub.add_parser('blocked', help='print FORGE_BLOCKED lines from an implementer message')
     blocked.add_argument('--message', required=True, metavar='FILE', help='the implementer message')
     return parser
@@ -1124,7 +1176,9 @@ def main(argv=None) -> int:
                     entries = out_of_scope_entries(handle.read().decode('utf-8', 'replace'))
             except OSError:
                 entries = None      # a missing brief binds nothing; the review still runs
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries))
+        if args.fixes and args.kind not in FIX_KINDS:
+            _parser().error('--fixes goes with --kind ' + ' or '.join(FIX_KINDS))
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes))
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge))
@@ -1135,6 +1189,9 @@ def main(argv=None) -> int:
     text = _read_text(args.message if args.command == 'blocked' else args.qa_last)
     if text is None:
         return 3
+    if args.command == 'unfix':
+        _emit(unfix(text, args.why))
+        return 0
     if args.command == 'tests':
         if args.failed:
             failed = tests_failed(text)

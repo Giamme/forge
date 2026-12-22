@@ -306,7 +306,11 @@ case "$ROLE" in dwarf|qa|planner|side) ;; *) die "unknown role '$ROLE' (expected
 # can edit the diff is no longer an independent check of it, a planner that edits
 # has quietly become the dwarf, and a side dispatch (a brief or a summary) must
 # not touch the work it is reading. They share one permission profile.
-read_only_role() { case "$ROLE" in qa|planner|side) return 0 ;; *) return 1 ;; esac; }
+# FIXES=1 (--fixes, role qa): the reviewer repairs its own copy of the change, so it gets the implementer's
+# permissions there. What may reach the task is forge's decision, never the harness's (forge_take_fixes).
+FIXES=0
+scratch_role() { case "$ROLE" in qa|planner|side) return 0 ;; *) return 1 ;; esac; }   # it gets a temp dir of its own
+read_only_role() { [ "$FIXES" != 1 ] && scratch_role; }
 # The built-in tools of a Claude Code session forge dispatches. Every tool's description is sent with every
 # turn: the CLI's whole set, with the list of installed skills that comes with the Skill tool, opened each
 # session at about 27,000 tokens and this list opens it at 8,500. Over 2,155 implementer and reviewer sessions of
@@ -339,6 +343,7 @@ while [ $# -gt 0 ]; do
     --service-tier) [ $# -ge 2 ] || die "--service-tier needs a value"; [ "$2" = fast ] || die "--service-tier accepts only fast"; SERVICE_TIER=fast; shift 2 ;;
     --yolo)         YOLO=1; shift ;;
     --stream)       STREAM=1; shift ;;
+    --fixes)        FIXES=1; shift ;;
     --dry-run)      DRY=1; shift ;;
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
@@ -391,6 +396,9 @@ else
   MODEL="$ALIAS"; CEILING="-"; PASSTHRU=1
 fi
 
+if [ "$FIXES" = 1 ] && { [ "$ROLE" != qa ] || [ "$NATIVE_REVIEW" = 1 ]; }; then
+  die "--fixes goes with the qa role, and not with --native-review"
+fi
 if [ "$NATIVE_REVIEW" = 1 ] && { [ "$ROLE" != qa ] || [ "$HARNESS" != codex ]; }; then
   die "--native-review requires QA on codex"
 fi
@@ -742,7 +750,7 @@ build_cmd() {
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         # --approve-for-me and --dangerously-bypass-... are mutually exclusive.
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
-        elif [ "$ROLE" = "dwarf" ]; then CMD+=(--approve-for-me)
+        elif ! read_only_role; then CMD+=(--approve-for-me)
         else codex_read_only; fi
         CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})   # an agent's skill overrides (#238)
         CMD+=(-)
@@ -873,7 +881,7 @@ build_cmd() {
 # its shape.
 ROLE_TMP=""
 D_ROLE_TMP=""
-if read_only_role; then
+if scratch_role; then
   if [ -n "$ATTEMPT" ]; then
     ROLE_TMP="$(mktemp -d "$RUN_DIR/.$ROLE-tmp.XXXXXX")" || ROLE_TMP=""
   else
@@ -1001,6 +1009,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
   [ "$LEAN" != 1 ] || echo "session_tools=lean"
+  [ "$FIXES" != 1 ] || echo "fixes=on"
   [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
   [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
