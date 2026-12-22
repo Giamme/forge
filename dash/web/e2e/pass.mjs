@@ -150,14 +150,23 @@ const browser = await chromium.launch({
 // Wide enough that no dock hides a tab behind its overflow menu.
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 page.setDefaultTimeout(30_000)
+// The page's errors, each with when it came and the address the page was at.
 const pageErrors = []
-page.on('pageerror', (error) => pageErrors.push(`page error: ${String(error).slice(0, 300)}`))
+const erred = (text) => pageErrors.push(`${text} (after ${((Date.now() - started) / 1000).toFixed(1)}s, at ${page.url().split('#')[1] ?? 'no address'})`)
+page.on('pageerror', (error) => erred(`page error: ${String(error).slice(0, 300)}`))
 page.on('console', (message) => {
   if (message.type() !== 'error') return
   const where = message.location()?.url ?? ''
   // forge-ui answers 404 for a project with no triage yet, and the page says so in words.
   if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
-  pageErrors.push(`console error: ${message.text().slice(0, 300)} ${where}`)
+  erred(`console error: ${message.text().slice(0, 300)} ${where}`)
+})
+// What the app said with each answer that is an error of its own: the console tells only its number.
+const refusals = []
+page.on('response', (response) => {
+  if (response.status() < 500) return
+  const { pathname } = new URL(response.url())
+  refusals.push(response.text().then((text) => `${pathname} answered ${response.status()}: ${text.trim().slice(0, 400)}`, () => ''))
 })
 
 // drawn waits until the page has drawn a frame. Only then does it take in a box's new size, hear that a box
@@ -780,6 +789,7 @@ try {
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
+  if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)
 } catch (error) {
   fail(`the pass stopped: ${error.stack ?? error}`)
   try {

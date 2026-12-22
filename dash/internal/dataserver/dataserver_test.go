@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,11 +60,23 @@ func fakeData() int {
 		return 2
 	}
 	build, _ := BuildID(root)
-	sick := strings.TrimSpace(string(mode)) == "sick"
+	var asked atomic.Int64
+	free := sync.OnceValue(func() time.Time { return time.Now().Add(1200 * time.Millisecond) })
 	http.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		if sick {
+		n := asked.Add(1)
+		switch strings.TrimSpace(string(mode)) {
+		case "sick":
 			w.WriteHeader(500)
 			return
+		case "busy": // from its second answer on, for a while
+			if n > 1 {
+				time.Sleep(time.Until(free()))
+				os.WriteFile(filepath.Join(root, "free"), nil, 0o644)
+			}
+		case "hangs":
+			if n > 1 {
+				time.Sleep(time.Minute)
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"app": "forge-ui", "version": "0.24", "build": build, "pid": os.Getpid(), "controls": true})
 	})
@@ -213,6 +226,33 @@ func TestAServerThatStopsAnsweringIsRestarted(t *testing.T) {
 	if st := s.Status(); st.State == Up {
 		t.Fatalf("a server whose health fails counts as up: %+v", st)
 	}
+}
+
+// A computer with every processor at work can keep the server from answering for a while. Restarted then, it would
+// have all it read to read again.
+func TestABusyServerIsWaitedForAndOneThatHangsIsNot(t *testing.T) {
+	self, _ := os.Executable()
+	run := func(mode string, limit int) (string, *Supervisor) {
+		root := fakeRoot(t)
+		os.WriteFile(filepath.Join(root, "mode"), []byte(mode), 0o644)
+		s := New(Config{Python: []string{self}, Root: root, Registry: root, Env: append(os.Environ(), "DASHTEST_FAKE_DATA=1", "FORGE_DATASET=kept"),
+			HealthEvery: 50 * time.Millisecond, HealthWait: 500 * time.Millisecond, FailLimit: limit, MinBackoff: 100 * time.Millisecond}, nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { s.Run(ctx); close(done) }()
+		t.Cleanup(func() { cancel(); <-done })
+		return root, s
+	}
+	busy, s := run("busy", 6)
+	hangs, _ := run("hangs", 2)
+	waitFor(t, "the busy one to answer again", func() bool {
+		_, err := os.Stat(filepath.Join(busy, "free"))
+		return err == nil
+	})
+	if startCount(busy) != 1 || s.Status().State != Up || s.Status().Restarts != 0 {
+		t.Errorf("a server that was busy for 1.2 s was started %d times: %+v", startCount(busy), s.Status())
+	}
+	waitFor(t, "a second start of the one that hangs", func() bool { return startCount(hangs) >= 2 })
 }
 
 func TestAStartThatNeverListensTimesOut(t *testing.T) {

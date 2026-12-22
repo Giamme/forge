@@ -591,8 +591,10 @@ func harnessSessions(list []term.Info) []harness.Use {
 	return uses
 }
 
-// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show).
-const ReadTimeout = 30 * time.Second
+// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show). These take a second or two,
+// but `forge setup show` starts some fifteen programs, and forge's agents and their tests keep a computer busy: on
+// Windows with every processor at work it took 25 to 40 seconds.
+const ReadTimeout = 2 * time.Minute
 
 // forgeReader runs forge commands that only read and change nothing, so they need no confirm: forge
 // doctor's harness table, forge setup show. Every change is a command of the runner instead.
@@ -616,7 +618,7 @@ func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...st
 }
 
 // output runs `forge ARGS...` and answers what it printed on its standard output and its standard
-// error (the newest 4 KB of that), and how it exited.
+// error (the newest 4 KB of that), and how it exited. Which command it was is for the caller to say in an error.
 func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
 	return f.outputIn(ctx, timeout, "", args...)
 }
@@ -653,15 +655,19 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	}
 	proc.Stop(cmd, done, 2*time.Second)
 	<-done
-	return out.String(), errs.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
+	return out.String(), errs.String(), fmt.Errorf("no answer within %s", timeout)
 }
 
-// readJSON runs a forge command that prints JSON, and answers it.
+// readJSON runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
+// on its standard error.
 func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
-	out, err := f.read(ctx, ReadTimeout, args...)
+	out, errs, err := f.output(ctx, ReadTimeout, args...)
 	if !json.Valid([]byte(out)) {
 		if err == nil {
 			err = errors.New("its answer is not JSON")
+		}
+		if said := lastLine(errs); said != "" {
+			err = fmt.Errorf("%w: %s", err, said)
 		}
 		return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
 	}

@@ -64,7 +64,7 @@ case "$*" in
   "setup show --json") echo '{"agents":["claude"],"answers":{"models":"balanced"},"done":false}' ;;
   "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false}]}' ;;
   "config profile show balanced --json") echo '{"name":"balanced","body":{"routing":{"planner":"sonnet:high"}}}' ;;
-  "config profile show lite --json") echo 'not json'; exit 2 ;;
+  "config profile show lite --json") echo 'not json'; echo 'lite: no such profile' >&2; exit 2 ;;
   "models --json") echo '{"version":1,"models":[{"alias":"opus","usable":true}],"opencode":[]}' ;;
   doctor) echo 'HARNESS STATUS DETAIL'; echo 'claude found /usr/bin/claude'; exit 1 ;;
   *) sleep 30 ;;
@@ -113,11 +113,12 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 	}
 	start := time.Now()
 	_, err = reader.read(context.Background(), 200*time.Millisecond, "hang")
-	if err == nil || !strings.Contains(err.Error(), "gave no answer within") || time.Since(start) > 5*time.Second {
+	if err == nil || !strings.Contains(err.Error(), "no answer within 200ms") || time.Since(start) > 5*time.Second {
 		t.Errorf("a forge that hangs: %v after %s", err, time.Since(start))
 	}
-	if _, err := reader.readJSON(context.Background(), "config", "profile", "show", "lite", "--json"); err == nil {
-		t.Error("an answer that is not JSON")
+	_, err = reader.readJSON(context.Background(), "config", "profile", "show", "lite", "--json")
+	if err == nil || err.Error() != "forge config profile show lite --json: exit status 2: lite: no such profile" {
+		t.Errorf("an answer that is not JSON: %v", err)
 	}
 }
 

@@ -36,10 +36,7 @@ func (f forgeReader) showPlan(ctx context.Context, dir string, logLines, events 
 	if err == nil && json.Valid([]byte(out)) {
 		return json.RawMessage(out), nil
 	}
-	said := strings.TrimSpace(errs)
-	if lines := strings.Split(said, "\n"); said != "" {
-		said = lines[len(lines)-1]
-	}
+	said := lastLine(errs)
 	switch {
 	case said != "":
 		return nil, errors.New(said)
@@ -47,6 +44,12 @@ func (f forgeReader) showPlan(ctx context.Context, dir string, logLines, events 
 		return nil, fmt.Errorf("forge run show: %w", err)
 	}
 	return nil, errors.New("forge run show: its answer is not JSON")
+}
+
+// lastLine is the last line of what a command said that is not empty, where it says why it failed.
+func lastLine(said string) string {
+	said = strings.TrimSpace(said)
+	return strings.TrimSpace(said[strings.LastIndexByte(said, '\n')+1:])
 }
 
 // tailBuffer keeps the newest max bytes written to it.
