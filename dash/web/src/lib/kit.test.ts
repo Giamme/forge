@@ -273,7 +273,7 @@ describe("the kit's list of elements", () => {
       components: { tag: string; attributes?: Record<string, string>; properties?: Record<string, string>; methods?: Record<string, string> }[]
     }
     const listed = components.map((c) => c.tag).sort()
-    expect(listed).toHaveLength(27)
+    expect(listed).toHaveLength(28)
     for (const c of components) {
       const element = customElements.get(c.tag) as (CustomElementConstructor & { observedAttributes?: string[] }) | undefined
       expect(element, c.tag).toBeDefined()

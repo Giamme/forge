@@ -982,10 +982,10 @@ define(
   'fd-pane-key',
   class extends Valued {
     static observedAttributes = ['closed']
+    #over = false
     connectedCallback() {
       if (this.button) return
-      this.over = false // whether the pane lies over the middle
-      this.called = false // whether it was asked for there
+      this.called = false // whether it was asked for while it lies over the middle
       this.button = make('button', 'fd-tool', { type: 'button', 'data-keys': this.getAttribute('keys') })
       this.button.append(icon(this.end ? 'panel-right' : 'panel-left', 16))
       this.button.addEventListener('click', () => this.set(!this.open))
@@ -1015,6 +1015,11 @@ define(
       return columns?.querySelector(this.end ? ':scope > .fd-pane[data-side="right"]' : ':scope > .fd-pane:not([data-side="right"])')
     }
 
+    // Whether the pane lies over the middle.
+    get over() {
+      return this.#over
+    }
+
     get open() {
       return this.over ? this.called : !this.hasAttribute('closed')
     }
@@ -1036,7 +1041,7 @@ define(
       const right = columns.querySelector(':scope > .fd-pane[data-side="right"]') ? wide('--right', 264) : 0
       const over = width - right - (this.end ? 0 : wide('--left', 240)) < Number(this.getAttribute('room') ?? 0)
       if (over === this.over) return
-      this.over = over
+      this.#over = over
       this.called = false
       this.draw()
     }
