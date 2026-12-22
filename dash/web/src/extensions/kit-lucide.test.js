@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { findIcons, iconHtml } from '../../../internal/extensions/builtin/design/view/icons.js'
+import { findIcons, iconHtml } from '../../../internal/extensions/kit/lucide.js'
 
-const all = new Map(Object.entries(JSON.parse(readFileSync('../internal/extensions/builtin/design/icons.json', 'utf8'))))
+const all = new Map(Object.entries(JSON.parse(readFileSync('../internal/extensions/kit/lucide.json', 'utf8'))))
 
 it('has every icon it shows first', () => {
   const first = findIcons(all)

@@ -10,7 +10,7 @@ import { edit, pickCopies } from './copies.js'
 import { askFiles, keepFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
-import { findIcons, iconHtml, icons } from './icons.js'
+import { findIcons, iconHtml, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
 import './preview.js'
 

@@ -1,12 +1,15 @@
-// icons.js: the icons a page can take: all of Lucide (../icons.json, name -> [what it is also called, its
-// drawing]), read when somebody first looks for one. The kit's own icons are the ones of the tool's keys.
+// lucide.js: every icon of Lucide, for a page that a person or an AI puts icons in: icons() answers a Map of
+// name -> [what it is also called, its drawing], read from lucide.json when it is first asked for, and
+// findIcons(all, words) the names that fit. The icons of an extension's own keys are icons.js.
+//
+// They are Lucide's (https://lucide.dev, version 1.94.0), ISC and MIT: see icons.js.
 
 // What most screens use, for somebody who has not said yet what they look for.
 const FIRST = 'house search menu x check plus minus chevron-right chevron-down chevron-left arrow-right arrow-left arrow-up-right external-link user users user-plus log-in log-out settings sliders-horizontal bell mail phone message-circle send calendar clock map-pin globe heart star bookmark thumbs-up share-2 download upload link copy pencil trash eye eye-off lock key-round shield-check credit-card wallet shopping-cart shopping-bag package truck gift tag percent chart-line chart-column file-text folder image camera video play pause volume-2 mic headphones wifi battery-full sun moon cloud zap sparkles rocket leaf coffee info circle-question-mark circle-check circle-x triangle-exclamation-point ellipsis funnel list layout-grid refresh-cw quote'.split(' ')
 
 let reading = null
 export const icons = () =>
-  (reading ??= fetch(new URL('../icons.json', import.meta.url))
+  (reading ??= fetch(new URL('./lucide.json', import.meta.url))
     .then((answer) => answer.json())
     .then((data) => new Map(Object.entries(data)))
     .catch((error) => {
@@ -34,4 +37,5 @@ export function findIcons(all, text = '') {
     .map((one) => one.name)
 }
 
+// iconHtml is one as an element of a page, drawn in the colour of the text.
 export const iconHtml = (drawing) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawing}</svg>`
