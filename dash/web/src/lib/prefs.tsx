@@ -1,16 +1,39 @@
 // The user's settings: kept by the app on disk (/app/prefs), so they outlive a restart and follow the
-// user between browsers. Every window applies a change at once and saves it; the app sends it to the
-// other windows on the "prefs" topic.
+// user between browsers. Every window applies a change at once and saves it; the app sends it to every
+// window on the "prefs" topic, with all its other settings.
 import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { api } from './api'
 import { useSocket } from './live'
 
 type Values = Record<string, unknown>
 
+// A change made in this window that the app has not told back yet.
+interface Change {
+  value: unknown // undefined when the setting is forgotten
+  state: 'waiting' | 'sent' | 'saved' // waiting: for the save before it
+  since?: { value: unknown } // what the app told of the setting after it had saved the change, when that is something else
+}
+
+// How long after its save a change waits to be told back.
+const TOLD_BACK_MS = 1000
+
+// having is values with key set to value, or without key when value is undefined.
+function having(values: Values, key: string, value: unknown): Values {
+  const next = { ...values, [key]: value }
+  if (value === undefined) delete next[key]
+  return next
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
 export class PrefsStore {
   loaded = false // the app's settings have arrived (or could not be read: then the defaults stand)
   failed = false // they could not be read
   private values: Values = {}
+  // The app tells all its settings at each change of one, so what it tells while a change is on its way is older
+  // than the change: the changes here stay until the app has told them back.
+  private readonly mine = new Map<string, Change>()
+  private readonly saving = new Map<string, Promise<void>>() // the settings with a save on its way
   private listeners = new Set<() => void>()
   private readonly save: (key: string, value: unknown) => Promise<unknown>
 
@@ -32,22 +55,59 @@ export class PrefsStore {
   }
 
   // set applies value here at once and saves it; a failed save is reported, and the value stays for
-  // this window. undefined forgets the setting.
+  // this window. undefined forgets the setting. It is done once the newest value of the setting is saved.
   set(key: string, value: unknown): Promise<void> {
     if (value === undefined && !(key in this.values)) return Promise.resolve()
-    const next = { ...this.values, [key]: value }
-    if (value === undefined) delete next[key]
-    this.values = next
+    const change: Change = { value, state: 'waiting' }
+    this.mine.set(key, change)
+    this.values = having(this.values, key, value)
     this.notify()
-    return this.save(key, value).then(
-      () => undefined,
-      (error: unknown) => console.warn(`The setting ${key} was not saved:`, error),
-    )
+    const saving = this.saving.get(key) ?? this.keep(key, change)
+    this.saving.set(key, saving)
+    return saving
   }
 
-  // replace takes the settings the app holds (on load, and from the "prefs" topic).
+  // keep saves a change and then the newest one made meanwhile, one at a time: of two saves of a setting on their way
+  // together, the older could come in last and stay.
+  private async keep(key: string, change: Change): Promise<void> {
+    change.state = 'sent'
+    try {
+      await this.save(key, change.value)
+      change.state = 'saved'
+      setTimeout(() => this.letGo(key, change), TOLD_BACK_MS)
+    } catch (error) {
+      console.warn(`The setting ${key} was not saved:`, error)
+      if (this.mine.get(key) === change) this.mine.delete(key)
+    }
+    const newest = this.mine.get(key)
+    if (newest && newest !== change) return this.keep(key, newest)
+    this.saving.delete(key)
+  }
+
+  // letGo ends a change that the app has not told back: this window was cut off from it, or missed it for another
+  // window's. What the app told since counts then.
+  private letGo(key: string, change: Change) {
+    if (this.mine.get(key) !== change) return
+    this.mine.delete(key)
+    if (!change.since) return
+    this.values = having(this.values, key, change.since.value)
+    this.notify()
+  }
+
+  // replace takes the settings the app holds (on load, and from the "prefs" topic), but for the changes
+  // made here that it does not know of yet.
   replace(values: Values) {
-    this.values = { ...values }
+    let next = { ...values }
+    for (const [key, change] of [...this.mine]) {
+      if (change.state !== 'waiting' && same(values[key], change.value)) {
+        this.mine.delete(key)
+        continue
+      }
+      // The first settings were asked for at the start, so they may be older than a change saved since.
+      if (change.state === 'saved' && this.loaded) change.since = { value: values[key] }
+      next = having(next, key, change.value)
+    }
+    this.values = next
     this.loaded = true
     this.notify()
   }
