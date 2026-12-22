@@ -5,6 +5,7 @@ The agent CLIs are the fake codex and claude from test_forge.py; skills live in 
 nothing here reads the developer's own skills or reaches a provider."""
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -82,14 +83,21 @@ class DispatchTests(AgentRunBase):
         self.assertFalse((self.run_dir / 'dwarf.skills').exists())
         self.assertFalse((self.run_dir / 'dwarf.skillset').exists())
 
-    def test_an_agent_that_changes_nothing_leaves_the_command_and_prompt_byte_identical(self):
-        self.assertEqual(self.dispatch('dwarf', 'opus', '--dry-run').returncode, 0)
-        before = {name: (self.run_dir / name).read_bytes() for name in ('dwarf.cmd', 'dwarf.delivered')}
+    def test_an_agent_with_a_skill_the_cli_already_has_changes_only_the_tools(self):
+        files = ('dwarf.cmd', 'dwarf.delivered')
         spec = self.spec_file(skills=['impeccable'], mode='additive', instructions='')
-        done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', spec)
-        self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertEqual({name: (self.run_dir / name).read_bytes() for name in before}, before)
-        self.assertEqual(json.loads(self.read('dwarf.skills'))['skills'][0]['how'], 'native')
+        for tools in ('full', 'lean'):
+            with self.subTest(tools=tools):
+                self.env['FORGE_SESSION_TOOLS'] = tools
+                self.assertEqual(self.dispatch('dwarf', 'opus', '--dry-run').returncode, 0)
+                before = {name: self.read(name) for name in files}
+                # A lean session cannot load a skill, so an agent's session keeps the CLI's whole tool set.
+                before['dwarf.cmd'], lean = re.subn(r' --tools \S+', '', before['dwarf.cmd'])
+                self.assertEqual(lean, 1 if tools == 'lean' else 0)
+                done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', spec)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                self.assertEqual({name: self.read(name) for name in files}, before)
+                self.assertEqual(json.loads(self.read('dwarf.skills'))['skills'][0]['how'], 'native')
 
     def test_an_isolated_claude_agent_gets_its_folder_settings_and_instructions(self):
         done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', self.spec_file())
