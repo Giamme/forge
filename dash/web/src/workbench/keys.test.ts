@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chordFor, describe as describeChord, heldByDialog, KEY_GROUPS, KEYMAP, match, sameCommand, words, type Command } from './keys'
 
-function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement) {
+function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
     code,
     key: mods.key ?? '',
@@ -12,7 +12,7 @@ function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: bool
     bubbles: true,
   })
   if (target) Object.defineProperty(event, 'target', { value: target })
-  return match(event)
+  return match(event, mac)
 }
 
 describe('the keymap', () => {
@@ -83,14 +83,33 @@ describe('match', () => {
     expect(press('KeyM')).toBeUndefined()
   })
 
-  it('leaves typing alone, except the palette key', () => {
-    const field = document.createElement('input')
-    expect(press('KeyM', { alt: true, shift: true }, field)).toBeUndefined()
+  it('keeps its keys while one writes in a field, those that write nothing there', () => {
+    const field = document.createElement('textarea')
     expect(press('KeyK', { ctrl: true }, field)).toEqual({ kind: 'palette' })
+    expect(press('Digit2', { ctrl: true }, field)).toEqual({ kind: 'area', index: 1 })
+    expect(press('Equal', { ctrl: true }, field)).toEqual({ kind: 'zoom', by: 1 })
+    expect(press('KeyB', { ctrl: true }, field)).toEqual({ kind: 'region', region: 'sidebar' })
+    expect(press('KeyM', { alt: true, shift: true }, field)).toEqual({ kind: 'maximize' })
+    expect(press('Digit2', {}, field)).toBeUndefined()
+  })
+
+  it('leaves a field on a Mac what Option and Control write and edit there', () => {
+    const field = document.createElement('textarea')
+    expect(press('Digit2', { meta: true }, field, true)).toEqual({ kind: 'area', index: 1 })
+    expect(press('KeyB', { ctrl: true }, field, true)).toBeUndefined() // one character back
+    expect(press('KeyM', { alt: true, shift: true }, field, true)).toBeUndefined() // a letter with an accent
+    expect(press('ArrowLeft', { alt: true, shift: true }, field, true)).toBeUndefined() // a word more is selected
+    expect(press('ArrowLeft', { alt: true, shift: true }, null, true)).toEqual({ kind: 'focus', direction: 'left' })
+    expect(press('KeyK', { ctrl: true }, field, true)).toEqual({ kind: 'palette' })
+  })
+
+  it('leaves a text with a format of its own every key but the palette’s', () => {
     const editor = document.createElement('div')
     editor.contentEditable = 'true'
     Object.defineProperty(editor, 'isContentEditable', { value: true })
     expect(press('KeyF', { alt: true, shift: true }, editor)).toBeUndefined()
+    expect(press('KeyB', { ctrl: true }, editor)).toBeUndefined() // bold
+    expect(press('KeyK', { ctrl: true }, editor)).toEqual({ kind: 'palette' })
   })
 
   it('gives a terminal every key but the app-wide ones', () => {

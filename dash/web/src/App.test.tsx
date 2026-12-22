@@ -133,8 +133,14 @@ describe('App', () => {
     fireEvent.keyDown(window, { code: 'Digit5', ctrlKey: true })
     await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
     expect(document.documentElement.dataset.keyboard).toBe('on')
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.documentElement.dataset.keyboard).toBe('on')
     fireEvent.pointerDown(window)
     expect(document.documentElement.dataset.keyboard).toBeUndefined()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.documentElement.dataset.keyboard).toBe('tab')
+    fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true })
+    expect(document.documentElement.dataset.keyboard).toBe('on')
   })
 
   it('puts a page that says what to do in place of the workbench when forge is missing', async () => {

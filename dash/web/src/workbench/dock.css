@@ -1,6 +1,6 @@
 /* dockview in the Forge look. Every value is a Forge token: panels are modules with a hairline border
    and an 8px radius, 6px apart; the active panel's border is a shade stronger, and turns route while the
-   keyboard focus is in it; a dragged panel's landing zone is the drop-zone ground with a route border;
+   keyboard moves in it; a dragged panel's landing zone is the drop-zone ground with a route border;
    floating panels lift with the float shadow. */
 
 .dockview-theme-forge {
@@ -91,8 +91,10 @@
   padding: var(--fd-gutter);
 }
 
-.dockview-theme-forge .dv-groupview:has(:focus-visible),
-[data-keyboard] .dockview-theme-forge .dv-groupview.dv-active-group {
+/* Where the next key goes: the panel of the control that Tab reached, or the active one after a key of the
+   workbench. A box pressed to write in has its own ring, and its panel none (App.tsx sets data-keyboard). */
+[data-keyboard] .dockview-theme-forge .dv-groupview:has(:focus-visible),
+[data-keyboard='on'] .dockview-theme-forge .dv-groupview.dv-active-group {
   border-color: var(--fd-route);
 }
 

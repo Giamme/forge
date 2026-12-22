@@ -232,7 +232,7 @@ describe('the command palette', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/changes?task=retry-backoff'))
   })
 
-  it('lets no key act while the user types, and shows the keyboard map on ?', async () => {
+  it('keeps every key to itself while it is open, and shows the keyboard map on ?', async () => {
     await renderApp()
     const { input } = await openPalette()
     fireEvent.keyDown(input, { key: '?', code: 'Slash', shiftKey: true })

@@ -4,8 +4,11 @@ import { Fragment } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
-import { available, describe, historyKeys, IN_PALETTE, KEY_GROUPS, KEYMAP, sameCommand, words, type Command } from './keys'
+import { available, describe, historyKeys, IN_PALETTE, KEY_GROUPS, KEYMAP, platform, sameCommand, words, type Command } from './keys'
 import { BAR_AREAS } from './pages'
+
+// The app's own modifier, as the chords beside it are written.
+const OWN = platform() === 'mac' ? '⌥⇧' : 'Alt Shift'
 
 export function KeysSheet() {
   const store = useWorkbench()
@@ -14,7 +17,9 @@ export function KeysSheet() {
       <DialogContent top className="w-[min(720px,100%)]">
         <div className="flex flex-col gap-1 border-b border-rule-2 px-4 pt-4 pb-3">
           <DialogTitle>Keyboard keys</DialogTitle>
-          <DialogDescription>No key acts while you type in a field; in a terminal only the workbench's own keys do.</DialogDescription>
+          <DialogDescription>
+            In a field, a key that would write there is the field’s. In a terminal, only those with {OWN} are the app’s.
+          </DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto px-4 py-3">
           <KeyboardMap />

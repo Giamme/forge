@@ -252,7 +252,8 @@ for a pick (a run, a task) lists what there is to pick, in place.
 
 Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which
 keeps its Ctrl keys, they are on Alt Shift 1..7 (Option+Shift on a Mac). Both work in both; a
-terminal keeps every Ctrl key for the shell.
+terminal keeps every Ctrl key for the shell. They work while you write in a field too, except those that
+write there: `?`, and on a Mac the Option ones.
 
 | Keys | Action |
 |---|---|
