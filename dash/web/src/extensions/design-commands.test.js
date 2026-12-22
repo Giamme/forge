@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { align, atSize, chord, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
-import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
 
@@ -279,6 +279,21 @@ describe('a locked element', () => {
     on.pick(['main'])
     run('lock')
     expect(under('a', 'main')).toEqual({ frame: 'home', key: null })
+  })
+})
+
+describe('far out', () => {
+  it('a press picks the frame, not what is in it', () => {
+    const page = on.board.page(on.board.frame('home').file)
+    const canvas = Object.assign(Object.create(Canvas.prototype), { studio: on.studio, stage: { at: { zoom: 1 }, world: () => ({ x: 5, y: 5 }) }, viewOf: () => ({ page, under: () => [on.key('a')] }) })
+    expect(canvas.item(canvas.at({}))).toEqual({ frame: 'home', key: on.key('a') })
+    canvas.stage.at.zoom = 0.15
+    expect(canvas.item(canvas.at({}))).toEqual({ frame: 'home', key: null })
+  })
+  it("a frame's name has the room up to the next frame over it", () => {
+    const at = (id, x, y) => ({ id, x, y, width: 100, height: 50 })
+    const frames = [at('a', 0, 0), at('b', 90, 70), at('c', 300, 70), at('d', 0, 160), at('over', 10, 180)]
+    expect(frames.map((frame) => roomOver(frames, frame))).toEqual([Infinity, 20, Infinity, 40, 0])
   })
 })
 

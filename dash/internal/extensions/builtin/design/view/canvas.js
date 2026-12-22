@@ -17,10 +17,23 @@ import { editWords } from './words.js'
 const FAR = 4 // px a press moves before it is a drag
 const EDGE = 28 // px from the edge of the view where a drag pans it
 const SIDES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw']
+const NAME = 22 // px that a frame's name is high over it
+const LEAST = 12 // px in which a name can still be read
+const SMALL = 160 // px that a frame is long at least for a press to find what is in it
 
 const make = (name) => Object.assign(document.createElement('div'), { className: name })
 const round = (n) => Math.round(n * 10) / 10
 const css = ({ x, y, width, height }) => `transform: translate(${x}px, ${y}px); width: ${width}px; height: ${height}px`
+
+const rooms = new WeakMap() // a board's frames -> Map(a frame's id -> what is free over it)
+// roomOver is how much of the board is free over a frame, up to the next one there: the room its name has.
+export function roomOver(frames, { id }) {
+  if (!rooms.has(frames)) {
+    const free = (one) => frames.filter((other) => other.y < one.y && other.x < one.x + one.width && other.x + other.width > one.x).map((other) => Math.max(0, one.y - other.y - other.height))
+    rooms.set(frames, new Map(frames.map((one) => [one.id, Math.min(...free(one))])))
+  }
+  return rooms.get(frames).get(id)
+}
 
 export class Canvas {
   constructor(studio, el) {
@@ -114,13 +127,19 @@ export class Canvas {
     return this.studio.board?.frames.findLast((frame) => holds(frame, p)) ?? null
   }
 
+  // isSmall says that a frame is drawn too small to point at something in it. Far out it is the frames that a
+  // person picks and moves.
+  isSmall({ width, height }) {
+    return Math.max(width, height) * this.stage.at.zoom < SMALL
+  }
+
   // at says what is under the pointer: the place on the board, the frame, and the keys of its elements, the
   // one in front first.
   at(event) {
     const p = this.stage.world(event)
     const frame = this.frameAt(p)
     const view = frame && this.viewOf(frame.id)
-    return { p, frame, view, keys: view?.page ? view.under(event.clientX, event.clientY) : [] }
+    return { p, frame, view, keys: view?.page && !this.isSmall(frame) ? view.under(event.clientX, event.clientY) : [] }
   }
 
   // item is what a press on a spot picks: the innermost element there that is not locked, a text or a drawing
@@ -200,7 +219,8 @@ export class Canvas {
     if (tool === 'note') return pinNote(this, event)
     if (tool !== 'move') return draw(this, event, tool)
 
-    const item = this.item(this.at(event))
+    const spot = this.at(event)
+    const item = this.item(spot)
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
       // A click adds to what is picked; a drag adds what it goes over.
       const had = studio.picked
@@ -209,7 +229,9 @@ export class Canvas {
     if (!item) return marquee(this, event, null, { click: () => studio.pick([]) })
     const held = studio.picked.some((p) => this.contains(p, item))
     if (!item.key) {
-      if (held) return moveFrames(this, event, { click: () => studio.pick([item]) })
+      const small = this.isSmall(spot.frame)
+      if (small && !held) studio.pick([item])
+      if (held || small) return moveFrames(this, event, { click: () => studio.pick([item]) })
       return marquee(this, event, item, { click: () => studio.pick([item]) })
     }
     if (!held) studio.pick([item])
@@ -231,7 +253,10 @@ export class Canvas {
   // was; pressed says on what.
   twice(event) {
     const { studio, pressed } = this
-    if (studio.tool !== 'move' || studio.readOnly || (event.target !== this.el && event.target !== this.surface)) return undefined
+    if (studio.tool !== 'move' || (event.target !== this.el && event.target !== this.surface)) return undefined
+    const frame = pressed ? null : this.frameAt(this.stage.world(event))
+    if (frame && this.isSmall(frame)) return this.fit([frame])
+    if (studio.readOnly) return undefined
     if (pressed?.label) return this.rename(pressed.label)
     if (pressed?.side) return studio.attempt(() => hug(studio, pressed.side))
     const { one } = studio
@@ -375,6 +400,8 @@ export class Canvas {
     return html`<div class="hint" style=${css(spot)}><p>Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.</p></div>`
   }
 
+  // label is a frame's name over it. Far out, where the next frame is close above, it gets smaller and then
+  // goes; the one of a frame that is picked or under the pointer is always read whole, over all else.
   label(frame) {
     const { studio } = this
     const { x, y, width } = this.screen(frame)
@@ -398,7 +425,11 @@ export class Canvas {
         }} />
       </div>`
     }
-    return html`<div class="label" ?data-on=${on} ?data-over=${sameItem(studio.over, item)} style="transform: translate(${x}px, ${y - 24}px); max-width: ${Math.max(width, 28)}px">
+    const over = sameItem(studio.over, item)
+    const room = roomOver(studio.board.frames, frame) * this.stage.at.zoom
+    if (!on && !over && room < LEAST) return nothing
+    const high = on || over || room > NAME + 2 ? NAME : Math.min(NAME, Math.floor(room))
+    return html`<div class="label" ?data-on=${on} ?data-over=${over} ?data-tight=${high < 16} style="transform: translate(${x}px, ${y - high - (room > NAME + 2 ? 2 : 0)}px); height: ${high}px; max-width: ${on || over ? 'none' : `${Math.max(width, 28)}px`}">
       <button
         type="button"
         aria-pressed=${on}

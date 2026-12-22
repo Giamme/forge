@@ -71,7 +71,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
   color: var(--fd-ink-2);
   font: 12px / 1 var(--fd-font-sans);
   white-space: nowrap;
@@ -81,7 +80,7 @@
   gap: 5px;
   align-items: center;
   min-width: 0;
-  height: 22px;
+  height: 100%;
   padding: 0 5px;
   border: 0;
   border-radius: var(--fd-radius-small);
@@ -95,7 +94,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.label[data-tight] {
+  font-size: 11px;
+}
+.label:is([data-over], [data-on]) {
+  z-index: 1;
+}
 .label:is([data-over], [data-on]) > button {
+  background: var(--fd-desk);
   color: var(--pick-ink);
 }
 .label[data-on] > button {

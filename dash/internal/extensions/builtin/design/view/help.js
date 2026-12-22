@@ -9,7 +9,7 @@ const MOUSE = [
   ['Ctrl drag', 'Take it out of the flow, or do without snapping'],
   ['Alt drag', 'Leave a copy'],
   ['Alt', 'Measure to what the pointer is on'],
-  ['Double click', 'Edit its words, or fit a side to what is in it'],
+  ['Double click', 'Edit its words, fit a side to what is in it, or go to a frame that is far away'],
   ['Space drag', 'Move the board; the wheel does, too'],
   ['Ctrl wheel', 'Zoom'],
   ['Arrows', 'Move by a pixel, with Shift by ten'],
