@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
+import { report } from './test/harnesses'
 import { runSummary, whole } from './test/runs'
 
 afterEach(() => {
@@ -219,6 +220,21 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'The first-launch setup' }))
     expect(await screen.findByRole('main', { name: 'Setup' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
+  })
+
+  it('ends the setup on the harness See it named, in Library', async () => {
+    window.history.replaceState(null, '', '/')
+    stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    await screen.findByRole('main', { name: 'Setup' })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
+    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
+    expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/library/harnesses/installed')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Harnesses/)
   })
 
   it('applies the interface size and the motion the settings name', async () => {
