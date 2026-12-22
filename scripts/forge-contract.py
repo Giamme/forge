@@ -67,7 +67,9 @@ under a recap title (a heading, a bold line of its own or a short `Title:` line 
 "Previous findings", "Findings from the last round" or "Recap"), is not a finding of this round
 and is skipped. A block that says the finding is not fixed, still present or regressed stays a
 finding, and so does a CONFIRMED block under a recap title that never says it was fixed,
-resolved, addressed, rejected or withdrawn. The recap's list ends at the next title or at a flush-left line that is not a bullet.
+resolved, addressed, rejected or withdrawn. `[FIXED]` in a finding with a severity is the reviewer's own
+status for it (`qa --fixes`): only "not fixed" or "partially fixed" keeps that one open, not every "still"
+in its text. The recap's list ends at the next title or at a flush-left line that is not a bullet.
 
 Fields: worst_confirmed is the most severe label among CONFIRMED labelled findings
 (`-` if none); n_confirmed counts CONFIRMED findings; n_unlabelled counts CONFIRMED
@@ -689,9 +691,8 @@ _BOLD_TITLE = re.compile(r'^\s*(\*\*|__)(?P<title>[^*_\n]+?)\1[ \t]*:?[ \t]*$')
 _PLAIN_TITLE = re.compile(r'^(?P<title>[^\s*_#|>-][^:\n]{0,60}):[ \t]*$')
 _FIXED = re.compile(r'[(\[][ \t]*(?:now[ \t]+|all[ \t]+)?(?:fixed|resolved|addressed)[ \t]*[.!]?[ \t]*[)\]]',
                     re.IGNORECASE)
-_STILL_OPEN = re.compile(r'\b(?:not|un|partially|partly)[ \t-]*(?:fixed|resolved|addressed)\b|'
-                         r'\bstill[ \t]+(?:present|open|there|broken|happens|fails|reproduces)\b|'
-                         r'\bregress', re.IGNORECASE)
+_NOT_FIXED = re.compile(r'\b(?:not|un|partially|partly)[ \t-]*(?:fixed|resolved|addressed)\b', re.IGNORECASE)
+_STILL_OPEN = re.compile(r'\bstill[ \t]+(?:present|open|there|broken|happens|fails|reproduces)\b|\bregress', re.IGNORECASE)
 
 
 def _section_title(line: str):
@@ -747,15 +748,26 @@ def _blocks(lines: list) -> list:
 _SETTLED = re.compile(r'\b(?:fixed|resolved|addressed|rejected|withdrawn)\b', re.IGNORECASE)
 
 
+def _own_mark(line: str, mark) -> bool:
+    """Whether a match of _FIXED is the status a fixing reviewer gives, [FIXED], and not a word of its prose."""
+    return line[mark.start()] == '[' and 'fixed' in mark.group().lower()
+
+
 def _recap(lines: list, in_recap: bool) -> bool:
     """Whether a block recaps an earlier round instead of reporting a finding of this one.
 
     A CONFIRMED block under a recap title stays a finding unless it also says it was settled:
-    a new finding listed with the recap must not be lost."""
+    a new finding listed with the recap must not be lost. The reviewer's own [FIXED] is not read
+    against its prose: a repair after which "users can still open the picker" is a repair."""
     body = '\n'.join(lines)
+    if _NOT_FIXED.search(body):
+        return False
+    mark = _FIXED.search(lines[0])
+    if mark and _own_mark(lines[0], mark) and _severity(lines[0]) is not None:
+        return True
     if _STILL_OPEN.search(body):
         return False
-    if _FIXED.search(lines[0]):
+    if mark:
         return True
     if not in_recap:
         return False
@@ -874,7 +886,7 @@ def repaired(text: str) -> list:
             continue
         line, start, end = lines[number - 1], mark.start(), mark.end()
         beside = _BESIDE.search(line[:start + 1]) or _BEFORE.match(line[end:].lstrip('])*_` \t'))
-        if line[start] == '[' and 'fixed' in mark.group().lower() or beside and not recap:
+        if _own_mark(line, mark) or beside and not recap:
             found.append((number, start, end))
     return found
 

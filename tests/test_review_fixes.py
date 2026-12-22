@@ -48,6 +48,22 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.gate('PASS', FIXED + '\nFORGE_VERDICT: PASS\n').decision, 'keep')
         self.assertEqual(contract.gate('PASS', FIXED + '\n' + LEFT + '\nFORGE_VERDICT: PASS\n').decision, 'fail')
 
+    def test_what_is_still_so_after_a_repair_does_not_open_it_again(self):
+        # docs/bench-loop.md, iteration 12: "users can still open the picker" in a repaired finding sent a passed
+        # change back, for a second build and a second review.
+        for said in ('the input blurs now, so keyboard users can still open the picker', 'covered by a regression test',
+                     'an unknown name still fails with 404'):
+            for mark in ('[P2][FIXED]', '**[P2]** **[FIXED]**', '[Fixed][P2]'):
+                with self.subTest(said=said, mark=mark):
+                    reply = f'- {mark} a.txt:1 — focus stayed on the input; {said} {{reach=main origin=new evidence=ran}}\nFORGE_VERDICT: PASS\n'
+                    self.assertEqual(contract.gate('PASS', reply).decision, 'keep')
+                    self.assertEqual(contract.gate('PASS', contract.unfix(reply, 'x')).decision, 'fail')
+        # A repair that says it is none, and a recap's prose, stay on the safe side.
+        for text in ('- [P2][FIXED] a.txt:1 — partially fixed: a name with a dot is left', '- [P2][FIXED] a.txt:1 — the second case is not fixed',
+                     '- [P2] a.txt:1 — the crash (fixed) is still there'):
+            with self.subTest(text=text):
+                self.assertEqual(contract.gate('PASS', text + '\nFORGE_VERDICT: PASS\n').decision, 'fail')
+
     def test_what_the_person_who_asked_has_to_decide_never_fails_the_change(self):
         # docs/bench-loop.md, iteration 6: "both need a design decision, so I didn't fix them" came back as FAIL,
         # and a second round of 8 minutes could not settle them either.
