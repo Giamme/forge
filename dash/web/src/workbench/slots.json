@@ -22,6 +22,7 @@
       "run",
       "status",
       "branch",
+      "base",
       "goal"
     ]
   },
@@ -38,6 +39,7 @@
       "run",
       "status",
       "branch",
+      "base",
       "goal"
     ]
   },
@@ -52,6 +54,7 @@
       "run",
       "status",
       "branch",
+      "base",
       "goal"
     ]
   },

@@ -11,12 +11,15 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
+import type { SlotContext } from '@/lib/extension-pieces'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
 import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
 import { span, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
+import { PieceKeys } from '@/workbench/Pieces'
+import { usePlaced } from '@/workbench/use-pieces'
 import { runHref } from '@/workbench/pages'
 
 // The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
@@ -69,7 +72,7 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
   const tasks = run.task_count
   return (
     <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-plan={run.key}>
-      <Kind status="APPROVAL" since={run.updated} />
+      <Kind status="APPROVAL" since={run.updated} about={aboutItem(run, '', 'APPROVAL')} />
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">Plan ready: {runTitle(run)}</div>
       <div className="mono-meta text-muted-foreground">
         {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
@@ -112,7 +115,7 @@ function RunItems({ summary }: { summary: RunSummary }) {
       .filter((t) => WAITS.has(t.status))
       .map((t) => (
         <li key={t.id} className="flex flex-col gap-1 border-b border-rule px-3 py-3" aria-busy="true">
-          <Kind status={t.status} />
+          <Kind status={t.status} about={null} />
           <div className="text-[15px] leading-5 font-semibold text-ink-strong">{t.title}</div>
           <div className="mono-meta text-muted-foreground">
             {t.id} · {runTitle(summary)}
@@ -131,8 +134,12 @@ function sentKey(task: Task): string {
 
 const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge', APPROVAL: 'Approval' }
 
-function Kind({ status, since }: { status: string; since?: number | null }) {
+// aboutItem is what the extensions are told of an item: a plan that waits for approval has no task yet.
+const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: repoOf(run) ?? '', run: run.key, task, status })
+
+function Kind({ status, since, about }: { status: string; since?: number | null; about: SlotContext | null }) {
   const now = useNow(30_000)
+  const placed = usePlaced('needs-you.item', about)
   return (
     <div className="flex items-center gap-2">
       <Lamp state="hollow-red" decorative />
@@ -143,6 +150,7 @@ function Kind({ status, since }: { status: string; since?: number | null }) {
           {span(now / 1000 - since)}
         </span>
       ) : null}
+      <PieceKeys placed={placed} className="-my-1" />
     </div>
   )
 }
@@ -180,7 +188,7 @@ function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () =
   )
   return (
     <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id}>
-      <Kind status={task.status} since={since} />
+      <Kind status={task.status} since={since} about={aboutItem(run, task.id, task.status)} />
       {task.status === 'NEEDS_INPUT' && <QuestionItem run={run} task={task} where={where} onSent={onSent} />}
       {task.status === 'NEEDS_DECISION' && <DecisionItem run={run} task={task} where={where} onSent={onSent} />}
       {task.status === 'EXTERNAL' && <ExternalItem run={run} task={task} where={where} onSent={onSent} />}

@@ -95,6 +95,8 @@ type Piece struct {
 	Open   string            `json:"open,omitempty"`
 	Page   string            `json:"page,omitempty"`
 	Height int               `json:"height,omitempty"`
+	// State: the background page says whether a key or a menu entry shows, and what it says.
+	State bool `json:"state,omitempty"`
 }
 
 // The kinds of piece.
@@ -132,7 +134,7 @@ var Slots = []Slot{
 }
 
 var (
-	runContext  = []string{"project", "run", "status", "branch", "goal"}
+	runContext  = []string{"project", "run", "status", "branch", "base", "goal"}
 	taskContext = []string{"project", "run", "task", "status"}
 )
 
@@ -282,6 +284,13 @@ func pieceProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk)
 		case PieceMark:
 			if m.Background == "" {
 				add(at, "a mark's state comes from the background page, and there is none", `add "background" with a page that answers piece.state`)
+			}
+		}
+		if p.State {
+			if p.Kind != PieceKey && p.Kind != PieceMenu {
+				add(at+"/state", fmt.Sprintf("a %s takes no state", p.Kind), "a mark always asks the background page, and a section and a provider never do: remove it")
+			} else if m.Background == "" {
+				add(at+"/state", "its state comes from the background page, and there is none", `add "background" with a page that answers piece.state`)
 			}
 		}
 		if p.Page != "" {

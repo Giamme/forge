@@ -92,6 +92,7 @@ func TestTheCheckSaysWhatIsWrongInAnApp(t *testing.T) {
 		{change(`"open": "canvas"}`, `"open": "canvas", "act": "log"}`), `/pieces/0: a key or a menu entry does one thing`},
 		{change(`"open": "canvas"}`, `"act": "log"}`), `/pieces/0/fields: the action's field "count" is not filled`},
 		{change(`"open": "canvas"}`, `"act": "log", "fields": {"count": "{context.finding}"}}`), `/pieces/0/fields/count: {context.finding} is nothing run.header gives`},
+		{change(`"kind": "mark", "title": "Pages"}`, `"kind": "mark", "title": "Pages", "state": true}`), `/pieces/1/state: a mark takes no state`},
 		{change(`"path": "tiny.onnx"`, `"path": "tiny.pth"`), `/models/0/files/1/path: tiny.pth is a pickle, not a model's data`},
 		{change(`"path": "tiny.onnx"`, `"path": "tiny.js"`), `/models/0/files/1/path: tiny.js is a script, not a model's data`},
 		{change(`{"path": "config.json"}`, `{"path": "gone.json"}`), `/models/0/files/0/path`},

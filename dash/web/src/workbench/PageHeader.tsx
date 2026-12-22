@@ -41,7 +41,8 @@ import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
-import { useExtensions } from '@/lib/extensions'
+import { aboutProject } from '@/lib/extension-pieces'
+import { useExtensions, usePickedRoot } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
 import { usePanelFace } from '@/lib/panel-face'
 import { useProjects } from '@/lib/projects'
@@ -51,6 +52,7 @@ import { format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { NewRunSteps } from './NewRunSteps'
+import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
 import { WorkspaceRow } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
@@ -62,6 +64,7 @@ import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from 
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
+import { usePlaced } from './use-pieces'
 import { WindowControls } from './WindowControls'
 
 export function PageHeader() {
@@ -76,6 +79,7 @@ export function PageHeader() {
   // The panel an extension's page is about: the one in front of its tabs.
   const front = r?.page.id === 'extensions/panel' ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
   const face = usePanelFace(front)
+  const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
   if (face?.title) trail.push({ label: face.title, href: null })
   return (
@@ -151,6 +155,7 @@ export function PageHeader() {
             <Kbd>{shortcut({ kind: 'palette' })}</Kbd>
           </button>
         </Tip>
+        <PieceKeys placed={placed} />
         {!app && <AddPanel store={store} />}
         <Regions store={store} app={app} />
         <DropdownMenu>

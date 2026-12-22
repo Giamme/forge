@@ -119,6 +119,8 @@ function receive(message) {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'focus.entered') enterFocus(message.params?.from)
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
+    // A section whose page does not follow what it is about starts again, about the new thing.
+    if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     emit(message.method, message.params)
   }
 }
@@ -164,16 +166,17 @@ async function answerApp({ id, method, params }) {
   asked.set(id, controller)
   try {
     let result
+    // What the handler calls through this goes to the project the app asks for: the one the AI works in,
+    // the one the rows are of.
+    const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
     if (method === 'tool.call') {
       const run = await handlerOf('tool', params.tool)
       if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}`)
-      // What the handler calls through this goes to the project the AI works in.
-      const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
       result = { content: contentOf(await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })) }
     } else if (method === 'piece.state') {
       const run = await handlerOf('piece', params.piece)
       if (!run) throw new ForgeError('unavailable', `the background page answers no piece ${params.piece}`)
-      result = { states: (await run(params.rows ?? [], { signal: controller.signal })) ?? [] }
+      result = { states: (await run(params.rows ?? [], { ...scoped, signal: controller.signal })) ?? [] }
     } else throw new ForgeError('unavailable', `this kit answers no ${method}`)
     if (!controller.signal.aborted) port?.postMessage({ jsonrpc: '2.0', id, result })
   } catch (error) {
@@ -244,8 +247,25 @@ const ready = connect().then(({ hello, port: given }) => {
   applyTheme(hello.theme)
   pump()
   flushProblems()
+  if (hello.piece?.fit) fitSection()
   return hello
 })
+
+// fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
+// told, up to a section's most, and past it the page scrolls.
+function fitSection() {
+  document.documentElement.dataset.fdFit = ''
+  let told = 0
+  const tell = () => {
+    const style = getComputedStyle(document.body)
+    const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
+    if (height === told || !height) return
+    told = height
+    call('pieces.resize', { height }).catch(() => {})
+  }
+  new ResizeObserver(tell).observe(document.body)
+  tell()
+}
 
 function call(method, params = {}, { signal, within, transfer } = {}) {
   return new Promise((resolve, reject) => {
@@ -300,9 +320,11 @@ export const forge = { hello: ready, call, on, ...bridge(call), picture, worker,
 // call.by is who asks, call.signal ends when it no longer waits.
 forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
 
-// forge.pieces.handle(id, async (rows) => states), on the background page, draws a mark in the app's
-// panels: one {lamp, text, title} or null per row.
-forge.pieces = { handle: (id, handler) => handle('piece', id, handler) }
+// forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a mark in the
+// app's panels shows: one {lamp, text, title} or null per row; for a key with a state, {hidden, disabled,
+// title}. The rows are of one project, which call.act, call.files and the rest work in. After a change,
+// forge.pieces.changed({piece}) has the app ask again.
+forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
 // menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:
 //   forge.menu(event, [{ title: 'Rename', icon: 'pencil', keys: 'F2', run: rename }, null, { … }])

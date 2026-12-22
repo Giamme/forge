@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ExtensionCommand, ExtensionLayout } from '@/lib/extension-contributions'
 import type { IconName } from '@/components/icons'
+import type { Piece, SlotName } from '@/lib/extension-pieces'
 import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef } from './panels'
 
 // EXTENSION_COMPONENT is the dock component of every extension panel.
@@ -94,6 +95,8 @@ export function instanceId(kind: string, key: string): string {
   return `${kind}:${key}`
 }
 
+const NONE: readonly Piece[] = []
+
 class PanelRegistry {
   private extensions = new Map<string, ExtensionPanelDef[]>()
   // The kinds of instances (Z19) are no panels of their own: their instances are.
@@ -103,6 +106,7 @@ class PanelRegistry {
   private extensionCommands: readonly ExtensionCommand[] = []
   private extensionLayouts: readonly ExtensionLayout[] = []
   private extensionApps: readonly ExtensionApp[] = []
+  private extensionPieces: ReadonlyMap<string, readonly Piece[]> = new Map()
 
   setCommands(commands: readonly ExtensionCommand[]) {
     if (JSON.stringify(commands) === JSON.stringify(this.extensionCommands)) return
@@ -114,6 +118,19 @@ class PanelRegistry {
     if (JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
     this.extensionLayouts = layouts
     this.changed()
+  }
+
+  setPieces(pieces: readonly Piece[]) {
+    if (JSON.stringify(pieces) === JSON.stringify([...this.extensionPieces.values()].flat())) return
+    const bySlot = new Map<string, Piece[]>()
+    for (const piece of pieces) bySlot.set(piece.slot, [...(bySlot.get(piece.slot) ?? []), piece])
+    this.extensionPieces = bySlot
+    this.changed()
+  }
+
+  // pieces are what the extensions add to a slot of the app's own panels (lib/extension-pieces.ts).
+  pieces(slot: string): readonly Piece[] {
+    return this.extensionPieces.get(slot) ?? NONE
   }
 
   // commands are the extensions' palette commands; layouts their layouts for the bank.
@@ -143,11 +160,12 @@ class PanelRegistry {
     this.changed()
   }
 
-  // clear takes every extension's panels, commands, layouts and apps out.
+  // clear takes out everything the extensions added.
   clear() {
-    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length) return
+    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length && !this.extensionPieces.size) return
     this.extensions.clear()
     this.extensionApps = []
+    this.extensionPieces = new Map()
     this.extensionCommands = []
     this.extensionLayouts = []
     this.changed()
@@ -215,4 +233,9 @@ export function usePanel(id: string): PanelDef | undefined {
 // useApps is every extension that is an app of its own, read again when the extensions change.
 export function useApps(): readonly ExtensionApp[] {
   return useSyncExternalStore(registry.subscribe, registry.apps)
+}
+
+// usePieces is what the extensions add to a slot of the app's own panels.
+export function usePieces(slot: SlotName): readonly Piece[] {
+  return useSyncExternalStore(registry.subscribe, () => registry.pieces(slot))
 }

@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Chat, ChatSummary } from '@/lib/chats'
-import { changeDesk, chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
+import { changeDesk } from '@/lib/chat-desk'
+import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
@@ -171,7 +172,6 @@ describe("an extension's chat", () => {
         model: 'opus:high',
         text: 'Draw a login page',
         context: [{ title: 'Frame: Home', text: 'id=f1', icon: 'frame' }],
-        pictures: [],
         extension: { key: KEY, chat: 'designer' },
       },
     })

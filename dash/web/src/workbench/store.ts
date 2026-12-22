@@ -545,14 +545,14 @@ export class WorkbenchStore {
       const task = a.query.task ?? null
       if (task !== this.selection.get().task) this.selection.pickTask(task, run)
     }
-    if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
+    if (project) this.pickProject(project)
     // A run filter the address names (a view on the bar): laid on All runs as the address opens.
     const shows = r.page.id === 'runs/all' ? runFilterOf(a.query.show) : null
     if (shows) void this.prefs.set(filterKey(r.key), shows)
     if (r.page.id === 'workspaces' && r.params.workspace) {
       const { run: shows, project: in_ } = a.query
       if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
-      if (in_ && this.prefs.get(PICKED_PROJECT) !== in_) void this.prefs.set(PICKED_PROJECT, in_)
+      if (in_) this.pickProject(in_)
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
     if (r.page.id === 'new') {
@@ -2007,11 +2007,22 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // setBarApp puts an app's tile on the bar or takes it off, as "Where it shows" does; its page stays.
+  // pickProject makes a project the picked one, by its id: the one the extensions' panels are about.
+  pickProject(id: string) {
+    if (this.prefs.get(PICKED_PROJECT) !== id) void this.prefs.set(PICKED_PROJECT, id)
+  }
+
+  // showPiece hides one of an extension's pieces (lib/extension-hidden.ts), or shows it again, as "Where it
+  // shows" does.
+  showPiece(extension: string, name: string, on: boolean) {
+    const hidden = this.prefs.get(HIDDEN_KEY)
+    void this.prefs.set(HIDDEN_KEY, withPiece(isHiddenPieces(hidden) ? hidden : {}, extension, name, on))
+  }
+
+  // setBarApp puts an app's tile on the bar or takes it off; its page stays.
   setBarApp(extension: string, on: boolean) {
     const app = registry.app(extension)
-    const hidden = this.prefs.get(HIDDEN_KEY)
-    void this.prefs.set(HIDDEN_KEY, withPiece(isHiddenPieces(hidden) ? hidden : {}, extension, piece.bar, on))
+    this.showPiece(extension, piece.bar, on)
     if (on || !app) return
     toast.add({
       title: `Took ${app.title} off the bar`,

@@ -24,6 +24,12 @@ body {
   padding: var(--fd-space-3);
   box-sizing: border-box;
 }
+/* A section in one of the app's panels is as high as its page (forge-kit.js, fitSection). */
+html[data-fd-fit],
+html[data-fd-fit] body {
+  height: auto;
+  min-height: 0;
+}
 [hidden] {
   display: none !important;
 }

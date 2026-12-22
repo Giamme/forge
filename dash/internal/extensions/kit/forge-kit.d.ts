@@ -1,8 +1,8 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context'
-export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'panel.action' | 'command.run' | 'bus.message' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
+export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'command.run' | 'bus.message' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -21,8 +21,10 @@ export interface Hello {
   capabilities: string[]
   /** The app was started with --read-only: nothing can be written or run. */
   read_only: boolean
-  /** What the panel was opened with, by ui.open or one of the pieces. */
+  /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */
   context?: unknown
+  /** The page is a section in one of the app's panels, or a panel a composer opened to pick something in. */
+  piece?: { id: string; slot: string; kind: 'section' | 'provider'; fit?: boolean }
   /** With the permission runs only. */
   project?: Project | null
   /** With the permission runs only. */
@@ -40,7 +42,11 @@ export interface Picture { type: 'image'; mime: string; data: string }
 export type ToolAnswer = string | object | { content: (string | { type: 'text'; text: string } | Picture)[] } | null | undefined | void
 /** The bridge, for the project the AI works in, and what is known of its call. */
 export type ToolCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { by: string; changes: boolean; signal: AbortSignal }
-export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean }
+/** A slot's context, one per row: project, run, status ... as the slot gives them; empty when there is none. */
+export type Row = Record<string, string>
+export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
+/** The bridge, for the project the rows are of: its calls work in that project. */
+export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
 export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
 export interface Model { id: string; title: string; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
 export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }
@@ -62,10 +68,6 @@ export interface Forge {
   tools: {
     handle(name: string, handler: (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>): void
     handle(handlers: Record<string, (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>>): void
-  }
-  /** On the background page: draws the marks of the extension's pieces, one per row it is given. */
-  pieces: {
-    handle(id: string, handler: (rows: any[], call: { signal: AbortSignal }) => (Mark | null)[] | Promise<(Mark | null)[]>): void
   }
   /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>): Promise<any>
@@ -218,6 +220,17 @@ export interface Forge {
     send(params?: Params, options?: CallOptions): Promise<any>
     /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends. */
     context(params?: Params, options?: CallOptions): Promise<any>
+  }
+  pieces: {
+    /** What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them. */
+    changed(params?: Params, options?: CallOptions): Promise<any>
+    /** In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel. */
+    pick(params?: Params, options?: CallOptions): Promise<any>
+    /** In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height. */
+    resize(params?: Params, options?: CallOptions): Promise<any>
+    /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */
+    handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void
+    handle(handlers: Record<string, (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>>): void
   }
 }
 

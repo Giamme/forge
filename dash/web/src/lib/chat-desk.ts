@@ -1,0 +1,215 @@
+// What the user is about to send in a chat, and what goes with it: the words, the things attached (what an
+// extension's page says is selected, what was picked from an extension), pictures, and the message on its way.
+// Each composer has a desk, by its place: a new run's (NEW_RUN), each planning chat's, each panel of an
+// extension's chat (lib/extension-chats.ts). A desk outlives the panel that shows it. The talk itself is
+// forge's (lib/chats.ts).
+import { useSyncExternalStore } from 'react'
+import { chatApi, useChat, type Chat, type ChatItem, type Sending } from './chats'
+
+// The most a message carries, as the app's server has it (internal/chats/message.go).
+export const MAX_CONTEXT = 8000
+export const MAX_ITEMS = 8
+export const MAX_PICTURES = 4
+const MAX_PICTURE = 5 << 20
+const LONGEST = 2048 // px of a picture's longer side: past it a model sees no more
+
+// NEW_RUN is the desk of the next run's goal, which Home, a new chat and Describe share.
+export const NEW_RUN = 'new run'
+
+// ContextItem is one thing a message is about.
+export interface ContextItem extends ChatItem {
+  id: string
+  image?: Blob // how it looks, sent with the message
+}
+
+// Picture is one the user attached, ready to be sent and shown.
+export interface Picture {
+  id: number
+  name: string
+  url: string // a data: address, which is what the app's page may show
+}
+
+export interface Desk {
+  text: string
+  attached: readonly ContextItem[] // picked from extensions, for the next message
+  pictures: readonly Picture[]
+  // chat is the chat shown: undefined for the latest of this project's, null for a new one.
+  chat: string | null | undefined
+  model: string | null // picked for the next message, where the chat has another
+  send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
+  focus: number // counts up when the composer is to take the keys
+  sending: Sending | null // the message on its way
+  answered: Chat | null // the chat as the last thing done with it answered: shown until it is read again
+  problem: string | null
+}
+
+const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, answered: null, problem: null }
+
+const desks = new Map<string, Desk>()
+const listeners = new Set<() => void>()
+
+function changed() {
+  for (const listener of [...listeners]) listener()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function deskAt(place: string): Desk {
+  return desks.get(place) ?? CLEAR
+}
+
+export function changeDesk(place: string, part: Partial<Desk>) {
+  desks.set(place, { ...deskAt(place), ...part })
+  changed()
+}
+
+// clearDesk takes everything off a desk: its message went out, or its goal is spent.
+export function clearDesk(place: string) {
+  if (desks.delete(place)) changed()
+}
+
+export function useDesk(place: string): Desk {
+  return useSyncExternalStore(subscribe, () => deskAt(place))
+}
+
+// useDeskChat reads the chat a desk shows; what the last thing done with it answered shows until it is read
+// again.
+export function useDeskChat(desk: Desk, key: string | null) {
+  const live = useChat(key)
+  const newer = desk.answered?.key === key && desk.answered.messages.length > (live.value?.messages.length ?? -1)
+  return { live, chat: (newer ? desk.answered : live.value) ?? null }
+}
+
+export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+// actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it.
+export async function actIn(place: string, what: () => Promise<Chat>, failed: string): Promise<Chat | null> {
+  changeDesk(place, { problem: null })
+  try {
+    const answered = await what()
+    changeDesk(place, { answered, chat: answered.key, model: null })
+    return answered
+  } catch (error) {
+    changeDesk(place, { problem: `${failed}: ${wordsOf(error)}` })
+    return null
+  }
+}
+
+// ---- what goes with a message
+
+const lengthOf = (items: readonly ContextItem[]) => items.reduce((sum, i) => sum + (i.text?.length ?? 0), 0)
+
+// attachTo puts what the user picked on a desk, in the room its next message has left; besides is what goes
+// with that message already.
+export function attachTo(place: string, picked: readonly ContextItem[], besides: readonly ContextItem[] = []) {
+  const before = deskAt(place).attached.filter((a) => !picked.some((p) => p.id === a.id))
+  const taken = [...before, ...picked].slice(0, Math.max(0, MAX_ITEMS - besides.length))
+  const attached = within(taken, MAX_CONTEXT - lengthOf(besides))
+  const problem =
+    taken.length < before.length + picked.length
+      ? `A message takes ${MAX_ITEMS} things at most.`
+      : lengthOf(attached) < lengthOf(taken)
+        ? `A message carries ${MAX_CONTEXT} characters of what is attached: the rest was cut.`
+        : null
+  changeDesk(place, { attached, problem, focus: deskAt(place).focus + 1 })
+}
+
+// within cuts the items' texts to what a message still carries of them.
+function within(items: readonly ContextItem[], room: number): ContextItem[] {
+  let left = Math.max(0, room)
+  return items.map((item) => {
+    const text = item.text?.slice(0, left)
+    left -= text?.length ?? 0
+    return text === item.text ? item : { ...item, text: text || undefined }
+  })
+}
+
+// goalWith is a goal with what is attached to it written below it: a planner takes words alone.
+export function goalWith(goal: string, items: readonly ContextItem[]): string {
+  return [goal.trim(), ...items.map((i) => (i.text ? `${i.title}\n\n${i.text}` : i.title))].filter(Boolean).join('\n\n---\n\n')
+}
+
+export interface Outgoing {
+  text: string
+  items?: readonly ContextItem[] // what it is about, besides what is on the desk
+  to: Chat | null // null starts a chat
+  model: string
+  project: string
+  extension?: { key: string; chat: string }
+}
+
+// sendFrom sends a message with what is on the desk; one that does not go out is back on it. It answers the
+// chat, or null.
+export async function sendFrom(place: string, { text, items = [], to, model, project, extension }: Outgoing): Promise<Chat | null> {
+  const { pictures, attached } = deskAt(place)
+  const all = within([...items, ...attached].slice(0, MAX_ITEMS), MAX_CONTEXT)
+  const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
+  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url) } })
+  const sent = await actIn(
+    place,
+    async () => {
+      const looks = all.flatMap((i) => (i.image ? [{ image: i.image, title: i.title }] : [])).slice(0, MAX_PICTURES - pictures.length)
+      const images = [...pictures, ...(await Promise.all(looks.map((l) => pictureFrom(l.image, l.title))))].map((p) => ({ data: bytesOf(p.url) }))
+      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(extension ? { extension } : {}) }
+      if (!to) return chatApi.create(project, model, text, more)
+      return chatApi.say(to.key, text, model === to.model ? undefined : model, extension ? { ...more, repo: project } : more)
+    },
+    to || extension ? 'The message was not sent' : 'The chat could not start',
+  )
+  changeDesk(place, sent ? { sending: null } : { sending: null, text, attached, pictures })
+  return sent
+}
+
+// ---- pictures
+
+let pictures = 0
+
+// addPictures puts pictures on a desk, as many as a message takes.
+export async function addPictures(place: string, files: readonly File[]) {
+  const room = Math.max(0, MAX_PICTURES - deskAt(place).pictures.length)
+  changeDesk(place, { problem: files.length > room ? `A message takes ${MAX_PICTURES} pictures at most.` : null })
+  try {
+    const more = await Promise.all(files.slice(0, room).map((f) => pictureFrom(f, f.name)))
+    changeDesk(place, { pictures: [...deskAt(place).pictures, ...more] })
+  } catch (error) {
+    changeDesk(place, { problem: wordsOf(error) })
+  }
+}
+
+// pictureFrom reads a picture to attach, made smaller when it is larger than a model sees.
+async function pictureFrom(file: Blob, name = 'Picture'): Promise<Picture> {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error(`${name} is not a PNG, JPEG, WebP or GIF`)
+  let picture = file
+  const image = await createImageBitmap(file).catch(() => null)
+  if (!image) throw new Error(`${name} cannot be read as a picture`)
+  const scale = Math.min(1, LONGEST / Math.max(image.width, image.height))
+  if (scale < 1 || file.size > MAX_PICTURE) {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const made = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9))
+    picture = (await made('image/png')) ?? file
+    if (picture.size > MAX_PICTURE) picture = (await made('image/jpeg')) ?? picture
+  }
+  image.close()
+  if (picture.size > MAX_PICTURE) throw new Error(`${name} is over ${MAX_PICTURE >> 20} MB`)
+  return { id: ++pictures, name, url: await dataUrl(picture) }
+}
+
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('the picture cannot be read'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+// bytesOf is the base64 of a data: address.
+const bytesOf = (url: string): string => url.slice(url.indexOf(',') + 1)

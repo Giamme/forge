@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
+import { clearDesk, NEW_RUN } from '@/lib/chat-desk'
 import { repoName } from '@/lib/forge'
 import { dwarvesOf, planFailure, planTitle, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
 import { useScrollFocus } from '@/lib/scroll-focus'
@@ -190,6 +191,7 @@ function Waiting({ plan }: { plan: Plan }) {
       // Approved: the goal is spent, and the app goes to the run's page.
       onDone: () => {
         clearGoal()
+        clearDesk(NEW_RUN)
         store.openRun(plan.key)
       },
     })

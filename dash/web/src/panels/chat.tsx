@@ -6,56 +6,34 @@
 import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { RequestError } from '@/lib/api'
-import { chatApi, chatTitle, specWithEffort, useChat, useChatModels, useChats, type Chat } from '@/lib/chats'
+import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
-import { useDraft } from '@/lib/plans'
 import { ago, useNow } from '@/lib/time'
 import { useChatPick, useCommands } from '@/workbench/context'
+import { ChatComposer } from './chat-composer'
 import { Messages, Problem } from './chat-messages'
-import { Composer, ModelChip, RepoChip } from './chat-parts'
+import { ModelChip, RepoChip } from './chat-parts'
 import { Note } from './controls-parts'
+import { useNextRun } from './use-next-run'
 
 export default function ChatPanel() {
   const [key] = useChatPick()
   return key ? <ChatView key={key} chatKey={key} /> : <NewChat />
 }
 
-function failed(error: unknown): string {
-  return error instanceof RequestError || error instanceof Error ? error.message : String(error)
-}
-
 // ---- a new chat
 
 // NewChat is the empty chat: a composer in the middle, and the latest chats below it.
 function NewChat() {
-  const [draft, change] = useDraft()
+  const { draft, change, desk, talk } = useNextRun()
   const store = useCommands()
   const status = useAppStatus()
   const { models, model, choose } = useChatModels()
-  const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
   const chats = useChats()
   const now = useNow(60_000)
   const readOnly = status?.read_only ?? false
-  const send = async () => {
-    if (!draft.repo.trim()) {
-      setProblem('Pick the repository to talk about first.')
-      return
-    }
-    setProblem(null)
-    setSending(true)
-    try {
-      const chat = await chatApi.create(draft.repo.trim(), model, draft.goal.trim())
-      change({ goal: '' })
-      store.openChat(chat.key)
-    } catch (error) {
-      setProblem(`The chat could not start: ${failed(error)}`)
-    } finally {
-      setSending(false)
-    }
-  }
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col justify-center gap-4 px-5 py-8">
@@ -63,13 +41,15 @@ function NewChat() {
           <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>
           <p className="m-0 text-body text-muted-foreground">Talk it over with a model first: it reads the repository, asks what is unclear, and drafts the goal when you are ready.</p>
         </div>
-        <Composer
+        <ChatComposer
+          place={NEW_RUN}
+          project={draft.repo.trim()}
           label="Your message"
           placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : 'Describe the change, or ask about the code…'}
           value={draft.goal}
           onChange={(goal) => change({ goal })}
-          onSend={() => void send()}
-          disabled={readOnly || sending || !model}
+          onSend={() => void talk()}
+          disabled={readOnly || !!desk.sending || !model}
           autoFocus
           minRows={3}
           chips={
@@ -79,7 +59,7 @@ function NewChat() {
             </>
           }
         />
-        <Problem text={problem} />
+        <Problem text={desk.problem} />
         <p className="m-0 -mt-2 px-1 text-[12px] text-muted-foreground">
           Read-only: the model may read the repository and changes nothing. Enter sends, Shift+Enter starts a new line.
         </p>
@@ -109,12 +89,13 @@ function NewChat() {
 // ---- a chat
 
 function ChatView({ chatKey }: { chatKey: string }) {
-  const live = useChat(chatKey)
-  const chat = live.value
+  const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
   if (live.error === 'not found') return <Gone />
   if (!chat) return <Note busy={live.loading}>{live.error ? `forge could not read the chat: ${live.error}.` : 'Reading the chat.'}</Note>
   return <Talk chat={chat} />
 }
+
+const placeOf = (chat: string) => `talk\n${chat}`
 
 function Gone() {
   const store = useCommands()
@@ -132,35 +113,21 @@ function Talk({ chat }: { chat: Chat }) {
   const store = useCommands()
   const status = useAppStatus()
   const { models, choose } = useChatModels()
-  const [text, setText] = useState('')
-  const [model, setModel] = useState<string | null>(null) // picked here for the next message
-  const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const busy = chat.state !== 'idle'
+  const place = placeOf(chat.key)
+  const desk = useDesk(place)
+  const [acting, setActing] = useState(false)
+  const busy = chat.state !== 'idle' || !!desk.sending
   const readOnly = status?.read_only ?? false
-  const shown = model ?? chat.model ?? ''
+  const shown = desk.model ?? chat.model ?? ''
   const spoke = chat.messages.some((m) => m.role === 'user')
-  const changedModel = model && model !== chat.model ? model : undefined
+  const changedModel = shown === chat.model ? undefined : shown
 
-  const act = async (what: () => Promise<unknown>, word: string) => {
-    setSending(true)
-    setProblem(null)
-    try {
-      await what()
-      setModel(null)
-      return true
-    } catch (error) {
-      setProblem(`${word}: ${failed(error)}`)
-      return false
-    } finally {
-      setSending(false)
-    }
+  const act = async (what: () => Promise<Chat>, failed: string) => {
+    setActing(true)
+    await actIn(place, what, failed)
+    setActing(false)
   }
-  const send = async () => {
-    const message = text
-    setText('')
-    if (!(await act(() => chatApi.say(chat.key, message, changedModel), 'The message was not sent'))) setText(message)
-  }
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '' })
   const draftGoal = () => void act(() => chatApi.goal(chat.key, changedModel), 'No goal was drafted')
   const stop = () => void act(() => chatApi.stop(chat.key), 'It could not be stopped')
 
@@ -173,7 +140,7 @@ function Talk({ chat }: { chat: Chat }) {
         <Button
           size="sm"
           variant="outline"
-          disabled={!spoke || busy || sending || readOnly}
+          disabled={!spoke || busy || acting || readOnly}
           onClick={draftGoal}
           title="The model writes the goal for forge's planner from this talk"
         >
@@ -185,18 +152,20 @@ function Talk({ chat }: { chat: Chat }) {
           New chat
         </Button>
       </div>
-      <Messages chat={chat} />
+      <Messages chat={chat} sending={desk.sending} />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
-        <Problem text={problem} />
-        <Composer
+        <Problem text={desk.problem} />
+        <ChatComposer
+          place={place}
+          project={chat.repo ?? ''}
           label="Your message"
           placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : busy ? 'The model is answering…' : 'Reply…'}
-          value={text}
-          onChange={setText}
-          onSend={() => void send()}
+          value={desk.text}
+          onChange={(text) => changeDesk(place, { text })}
+          onSend={send}
           onStop={stop}
           busy={busy}
-          disabled={readOnly || sending}
+          disabled={readOnly || acting}
           chips={
             <>
               <RepoChip repo={chat.repo ?? ''} fixed />
@@ -205,7 +174,7 @@ function Talk({ chat }: { chat: Chat }) {
                 models={models.map(specWithEffort).includes(shown) || !shown ? models : [shown, ...models]}
                 disabled={busy}
                 onPick={(spec) => {
-                  setModel(specWithEffort(spec))
+                  changeDesk(place, { model: specWithEffort(spec) })
                   choose(spec)
                 }}
               />

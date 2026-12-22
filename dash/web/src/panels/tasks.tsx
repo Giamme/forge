@@ -3,7 +3,7 @@
 // waits, its wave, its models, its tries, its findings and its time. A split task opens into its
 // subtasks, through every level. Picking a row drives the inspector; Enter opens it. Session opens what
 // the picked task's dwarf says, with its steer line.
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
 import { Severity } from '@/components/forge/severity'
@@ -13,7 +13,8 @@ import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { DecompositionNode, RunDetail, Task } from '@/lib/forge'
+import { aboutTask } from '@/lib/extension-pieces'
+import { repoOf, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { look, taskLook } from '@/lib/status'
@@ -21,6 +22,10 @@ import { nowRank, nowText, taskTime } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
+import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { taskEntries } from '@/workbench/row-entries'
+import { useRowSlot } from '@/workbench/use-pieces'
+import { useRowMenu } from '@/workbench/use-row-menu'
 import { EnvironmentBanner } from './environment-banner'
 import { SessionKey } from './session-key'
 
@@ -51,18 +56,29 @@ function modelSpec(spec: string | null | undefined) {
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
-function TaskCell({ row, summaries }: { row: TaskRow; summaries: boolean }) {
+// Where is the run the rows are of: its key, and its project's root folder.
+interface Where {
+  run: string
+  project: string
+}
+
+function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean; where: Where }) {
   const { task, node } = row
+  const cell = useRef<HTMLSpanElement>(null)
+  // A subtask is a task of its parent's own plan: the extensions are told of the run's tasks.
+  const placed = useRowSlot('task.row', task ? aboutTask(where.project, where.run, task) : null, cell)
   const state = task ? taskLook(task) : look(node?.status)
   const id = task?.id ?? node?.task ?? row.id
   const line = task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title
   return (
-    <span className="flex min-w-0 flex-col gap-0.5">
+    <span ref={cell} className="relative flex min-w-0 flex-col gap-0.5">
       <span className="flex min-w-0 items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
         <span className="truncate font-mono text-[13px] text-ink-strong">{id}</span>
+        <PieceMarks placed={placed} plain className="ml-auto" />
       </span>
       {line && <span className="line-clamp-2 pl-[17px] text-[12px] leading-[1.35] text-muted-foreground">{line}</span>}
+      <RowKeys placed={placed} className="-top-1 right-0" />
     </span>
   )
 }
@@ -101,13 +117,13 @@ function TimeCell({ task }: { task: Task }) {
   return <span className="mono-meta text-muted-foreground">{time === null ? '' : duration(time)}</span>
 }
 
-function taskColumns(summaries: boolean): GridColumn<TaskRow>[] {
+function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
   return [
     {
       id: 'task',
       header: 'Task',
       accessorFn: (row) => row.task?.id ?? row.node?.task ?? row.id,
-      cell: ({ row }) => <TaskCell row={row.original} summaries={summaries} />,
+      cell: ({ row }) => <TaskCell row={row.original} summaries={summaries} where={where} />,
       size: 300,
       minSize: 160,
       enableHiding: false,
@@ -226,10 +242,20 @@ export default function TasksPanel() {
   const [filters, setFilters] = useState(false)
   const tasks = run?.tasks
   const rows = useMemo(() => taskRows(tasks ?? []), [tasks])
-  const columns = useMemo(() => taskColumns(summaries), [summaries])
+  const key = run?.key ?? ''
+  const project = (run && repoOf(run)) ?? ''
+  const columns = useMemo(() => taskColumns(summaries, { run: key, project }), [summaries, key, project])
   const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows })
   const onSelect = useCallback((id: string) => selection.pickTask(id), [selection])
   const onActivate = useCallback(() => commands.openPanel('inspector'), [commands])
+  const row = useRowMenu(
+    'task.row',
+    (id) => {
+      const task = tasks?.find((t) => t.id === id)
+      return task ? { context: aboutTask(project, key, task), own: taskEntries(commands, key, id) } : null
+    },
+    picked.task,
+  )
   const hasSummaries = tasks?.some((task) => task.summary) ?? false
 
   return (
@@ -267,6 +293,7 @@ export default function TasksPanel() {
             selected={picked.task}
             onSelect={onSelect}
             onActivate={onActivate}
+            onContextMenu={row.onContextMenu}
             filters={filters}
             rowHeight={52}
             empty={
@@ -278,6 +305,7 @@ export default function TasksPanel() {
           />
         )}
       </div>
+      {row.menu}
     </div>
   )
 }

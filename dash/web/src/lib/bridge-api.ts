@@ -226,6 +226,24 @@ export const METHODS: MethodDef[] = [
     about:
       "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
   },
+  {
+    name: 'pieces.changed',
+    permission: '',
+    answers: 'page',
+    about: "What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them",
+  },
+  {
+    name: 'pieces.pick',
+    permission: '',
+    answers: 'page',
+    about: 'In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel',
+  },
+  {
+    name: 'pieces.resize',
+    permission: '',
+    answers: 'page',
+    about: "In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height",
+  },
 ]
 
 export const EVENTS: EventDef[] = [
@@ -240,6 +258,7 @@ export const EVENTS: EventDef[] = [
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
   { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open" },
+  { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
   { name: 'command.run', permission: '', about: 'The user picked one of the frame’s commands in the palette: {id}' },
   { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },
@@ -264,7 +283,8 @@ export const REQUESTS: RequestDef[] = [
   },
   {
     name: 'piece.state',
-    about: 'A slot of the app’s own panels shows a mark of the extension: {piece, rows: [the context of each row]}, 50 rows at most. Answers {states: [{lamp, text, title, hidden} or null]}, one per row',
+    about:
+      'The app’s own panels show a mark of the extension, or a key or menu entry that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project',
   },
 ]
 
@@ -330,12 +350,13 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     '    handle(name: string, handler: (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>): void',
     '    handle(handlers: Record<string, (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>>): void',
     '  }',
-    "  /** On the background page: draws the marks of the extension's pieces, one per row it is given. */",
-    '  pieces: {',
-    '    handle(id: string, handler: (rows: any[], call: { signal: AbortSignal }) => (Mark | null)[] | Promise<(Mark | null)[]>): void',
-    '  }',
   ],
   groups: {
+    pieces: [
+      "    /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */",
+      '    handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void',
+      '    handle(handlers: Record<string, (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>>): void',
+    ],
     models: [
       '    /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */',
       '    open(id: string): Promise<Model & { url: string; file(path: string): string }>',
@@ -382,8 +403,10 @@ export function kitTypesText(): string {
     '  capabilities: string[]',
     '  /** The app was started with --read-only: nothing can be written or run. */',
     '  read_only: boolean',
-    '  /** What the panel was opened with, by ui.open or one of the pieces. */',
+    '  /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */',
     '  context?: unknown',
+    '  /** The page is a section in one of the app\'s panels, or a panel a composer opened to pick something in. */',
+    '  piece?: { id: string; slot: string; kind: \'section\' | \'provider\'; fit?: boolean }',
     '  /** With the permission runs only. */',
     '  project?: Project | null',
     '  /** With the permission runs only. */',
@@ -401,7 +424,11 @@ export function kitTypesText(): string {
     'export type ToolAnswer = string | object | { content: (string | { type: \'text\'; text: string } | Picture)[] } | null | undefined | void',
     '/** The bridge, for the project the AI works in, and what is known of its call. */',
     'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; changes: boolean; signal: AbortSignal }',
-    'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean }',
+    '/** A slot\'s context, one per row: project, run, status ... as the slot gives them; empty when there is none. */',
+    'export type Row = Record<string, string>',
+    'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',
+    '/** The bridge, for the project the rows are of: its calls work in that project. */',
+    'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
     'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
     'export interface Model { id: string; title: string; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
     'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }',

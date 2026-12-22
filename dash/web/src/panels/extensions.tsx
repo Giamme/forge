@@ -46,6 +46,7 @@ import {
   type ExtensionUpdate,
   type IndexEntry,
   type FiredRecord,
+  type ManifestPiece,
   type ManifestSetting,
   type TriggerInfo,
 } from '@/lib/extensions'
@@ -58,6 +59,7 @@ import { cn } from '@/lib/utils'
 import { useAddress, useCommands, useWorkbench } from '@/workbench/context'
 import { regionOf } from '@/workbench/pages'
 import { extensionPanelId, registry, useApps, usePanels } from '@/workbench/registry'
+import slots from '@/workbench/slots.json'
 import { ExtensionCalls } from './extension-calls'
 import { ExtensionModels, UnusedModels } from './extension-models'
 import { Copy, Foot, Say } from './library-parts'
@@ -416,8 +418,12 @@ const WHERE: Record<ReturnType<typeof regionOf>, { where: string; slot: string }
   sidebar: { where: 'The Extensions sidebar', slot: 'sidebar' },
 }
 
-// piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its chats, its
-// commands and its workspaces.
+// SLOTS says where each slot of the app's own panels is, in words.
+const SLOTS = new Map(slots.map((s) => [s.name, s.where]))
+const KIND_WORDS: Record<ManifestPiece['kind'], string> = { key: 'Key', menu: 'Menu entry', mark: 'Mark', section: 'Section', provider: 'Attach from' }
+
+// piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its chats, what
+// it puts in the app's own panels, its commands and its workspaces.
 function piecesOf(e: Extension): Piece[] {
   const m = e.manifest
   if (!m) return []
@@ -428,6 +434,7 @@ function piecesOf(e: Extension): Piece[] {
     return { name: piece.panel(p.id), ...WHERE[region], what: `${region === 'main' ? (p.id === m.app?.open ? 'App' : 'Tab') : 'Panel'}: ${p.title}` }
   })
   const chats = (m.chats ?? []).map((c): Piece => ({ name: piece.panel(c.id), ...WHERE[m.app?.drawer?.includes(c.id) ? 'drawer' : 'detail'], what: `Chat: ${c.title}` }))
+  const inside = (m.pieces ?? []).map((p): Piece => ({ name: piece.piece(p.id), where: SLOTS.get(p.slot) ?? p.slot, slot: p.slot, what: `${KIND_WORDS[p.kind]}: ${p.title}` }))
   const commands = (m.commands ?? []).map((c): Piece => ({ name: piece.command(c.id), where: 'The palette', slot: 'command', what: `Command: ${c.title}${c.keys ? ` (${c.keys})` : ''}` }))
   const workspaces = (m.layouts ?? []).map((path, i): Piece => ({
     name: piece.workspace(path),
@@ -435,7 +442,7 @@ function piecesOf(e: Extension): Piece[] {
     slot: 'workspace',
     what: `Workspace: ${registry.layout(`x-${e.id}-${i + 1}`)?.name ?? path}`,
   }))
-  return [...tile, ...panels, ...chats, ...commands, ...workspaces]
+  return [...tile, ...panels, ...chats, ...inside, ...commands, ...workspaces]
 }
 
 // WhereItShows lists each piece the extension adds, where it shows, and a switch that hides that

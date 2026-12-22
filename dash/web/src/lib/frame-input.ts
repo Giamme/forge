@@ -1,5 +1,5 @@
 // Where the user's last click or key went: an extension's frame, or the app's page. The click gate
-// (ExtensionFrame's clickedIn) lets a frame open links, copy or open a terminal only from the user's
+// (frame-bridge.ts, clickedIn) lets a frame open links, copy or open a terminal only from the user's
 // own click or key in that frame.
 //
 // The page sees no event inside a frame. It sees the focus go there: its window blurs and its

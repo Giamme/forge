@@ -8,12 +8,14 @@ import { Severity } from '@/components/forge/severity'
 import { Strip } from '@/components/forge/strip'
 import { KeyValue } from '@/components/key-value'
 import { Button } from '@/components/ui/button'
+import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { clock, duration, useNow } from '@/lib/time'
 import { useCommands, useSelection } from '@/workbench/context'
+import { PieceSections } from '@/workbench/PieceSections'
 
 // totals adds up a run's tasks: attempts, and confirmed findings by severity.
 function totals(run: RunDetail) {
@@ -129,6 +131,7 @@ export default function SelectedRunPanel() {
           </KeyValue>
         )}
       </div>
+      <PieceSections slot="run.sections" context={aboutRun(run)} className="mt-1.5" />
       <div className="flex-1" />
       <div className="flex flex-wrap gap-1.5 border-t border-rule px-3 py-2.5">
         <Button size="sm" onClick={() => commands.openRun(run.key)}>

@@ -5,6 +5,7 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
+import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
 import { runAge, runTitle } from '@/lib/runview'
@@ -13,6 +14,8 @@ import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from './context'
+import { PieceKeys, PieceMarks } from './Pieces'
+import { usePlaced } from './use-pieces'
 
 export function RunStrip({ runKey }: { runKey: string }) {
   const commands = useCommands()
@@ -23,6 +26,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const detail = live.value
   const summary: RunSummary | undefined =
     runs.value?.runs.find((r) => r.key === runKey) ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
+  const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   if (!summary) {
     return (
       <div data-slot="run-strip" className="border-t border-rule px-3.5 py-2.5 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>
@@ -42,9 +46,11 @@ export function RunStrip({ runKey }: { runKey: string }) {
         <h1 className="m-0 min-w-0 flex-[1_1_300px] truncate text-[17px] leading-[1.3] font-semibold text-ink-strong" title={runTitle(summary)}>
           {runTitle(summary)}
         </h1>
+        <PieceMarks placed={placed} />
         <span data-glass="" className="rounded-small px-2 font-mono text-[12px]">
           {runAge(summary, working(summary), now)}
         </span>
+        <PieceKeys placed={placed} look="words" />
         <Tip label="A Terminals view whose tiles are this run's tasks at work">
           <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
             <Icon name="term" size={14} />

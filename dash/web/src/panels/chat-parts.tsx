@@ -32,6 +32,7 @@ export function Composer({
   autoFocus = false,
   minRows = 2,
   above,
+  attach,
   onPictures,
   focus = 0,
 }: {
@@ -48,6 +49,7 @@ export function Composer({
   autoFocus?: boolean
   minRows?: number
   above?: ReactNode // over the text: what the message is about, its pictures
+  attach?: ReactNode // beside the picture key: the extensions' keys that attach something
   onPictures?: (files: File[]) => void // the chat takes pictures
   focus?: number // the box takes the keys each time this counts up
 }) {
@@ -134,6 +136,7 @@ export function Composer({
             />
           </>
         )}
+        {attach}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{chips}</div>
         {value.length > MAX_MESSAGE && <span className="mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}

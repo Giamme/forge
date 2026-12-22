@@ -5,8 +5,9 @@
 import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
+import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
 import { MAX_MESSAGE } from '@/lib/chats'
-import { changeDesk, chatPlace, deskAt, isAnswering, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, setAbout, type ContextItem } from '@/lib/extension-chats'
+import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
 import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
 import { changeModel, listModels, MODELS_TOPIC, type ModelState } from '@/lib/extension-models'
@@ -14,7 +15,7 @@ import { askConfirm, askLine, askModel } from '@/lib/extension-prompts'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
-import { tellFrames } from './extension-frames'
+import { tellApp, tellFrames } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
 import { extensionPanelId, registry } from './registry'
 
@@ -50,10 +51,30 @@ function fromPanel(env: FrameEnv, call: CallContext, what: string) {
   if (!env.ask || call.scope) throw new BridgeError('unavailable', `a background page cannot ask the user: ${what} from a panel`)
 }
 
+// itemsOf reads what a message is about, as chat.context and pieces.pick take it.
+function itemsOf(params: Params): ContextItem[] {
+  const items = listOf(params, 'items', MAX_ITEMS).map((item): ContextItem => {
+    const { image } = item
+    if (given(item, 'image') && !(isBytes(image) && image instanceof Blob && /^image\/(png|jpeg|webp|gif)$/.test(image.type))) {
+      throw new BridgeError('invalid', 'an item’s image is a Blob of a PNG, JPEG, WebP or GIF')
+    }
+    return {
+      id: text(item, 'id', 128),
+      title: text(item, 'title', 200),
+      icon: text(item, 'icon', 80, false) || undefined,
+      text: text(item, 'text', MAX_CONTEXT, false) || undefined,
+      image: image instanceof Blob ? image : undefined,
+    }
+  })
+  if (items.reduce((sum, i) => sum + (i.text?.length ?? 0), 0) > MAX_CONTEXT) throw new BridgeError('too_large', `the items’ texts are ${MAX_CONTEXT} characters at most in all`)
+  if (items.filter((i) => i.image).length > MAX_PICTURES) throw new BridgeError('invalid', `${MAX_PICTURES} items at most have an image`)
+  return items
+}
+
 const badName = /[/\\]|^\.|\p{Cc}/u
 
 export function appMethods(env: FrameEnv): PageMethods {
-  const panelId = extensionPanelId(env.id, env.panel)
+  const panelId = env.face ?? extensionPanelId(env.id, env.panel)
   const name = () => env.extension()?.name ?? env.id
   const frameUrl = () => env.extension()?.frame
 
@@ -123,7 +144,7 @@ export function appMethods(env: FrameEnv): PageMethods {
   return {
     'ui.menu': async (params, call) => {
       const frame = env.frame()
-      if (!frame || !env.api) throw new BridgeError('unavailable', 'a background page shows no menu')
+      if (!frame || !env.ask) throw new BridgeError('unavailable', 'a background page shows no menu')
       const { x, y } = params
       if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) throw new BridgeError('invalid', 'x and y are a point of the frame, in its pixels')
       const items = menuItems(params.items, frameUrl())
@@ -179,7 +200,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'panel.set': (params, call) => {
-      if (!env.api) throw new BridgeError('unavailable', 'a background page has no panel')
+      if (!env.ask) throw new BridgeError('unavailable', 'a background page has no panel')
       const part: Partial<PanelFace> = {}
       if ('title' in params) part.title = given(params, 'title') ? text(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
@@ -189,7 +210,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'panel.actions': (params, call) => {
-      if (!env.api) throw new BridgeError('unavailable', 'a background page has no panel')
+      if (!env.ask) throw new BridgeError('unavailable', 'a background page has no panel')
       const keys = listOf(params, 'actions', MAX_KEYS).map(
         (a): HeaderKey => ({
           id: text(a, 'id', 64),
@@ -264,23 +285,29 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'chat.context': (params, call) => {
       const chat = chatIn(params)
-      const items = listOf(params, 'items', MAX_ITEMS).map((item): ContextItem => {
-        const { image } = item
-        if (given(item, 'image') && !(isBytes(image) && image instanceof Blob && /^image\/(png|jpeg|webp|gif)$/.test(image.type))) {
-          throw new BridgeError('invalid', 'an item’s image is a Blob of a PNG, JPEG, WebP or GIF')
-        }
-        return {
-          id: text(item, 'id', 128),
-          title: text(item, 'title', 200),
-          icon: text(item, 'icon', 80, false) || undefined,
-          text: text(item, 'text', MAX_CONTEXT, false) || undefined,
-          image: image instanceof Blob ? image : undefined,
-        }
-      })
-      if (items.reduce((sum, i) => sum + (i.text?.length ?? 0), 0) > MAX_CONTEXT) throw new BridgeError('too_large', `the texts of a chat’s items are ${MAX_CONTEXT} characters at most in all`)
-      if (items.filter((i) => i.image).length > MAX_PICTURES) throw new BridgeError('invalid', `${MAX_PICTURES} items at most have an image`)
-      setAbout(env.id, chat, items)
+      setAbout(env.id, chat, itemsOf(params))
       return { running: isAnswering(env.id, chat, rootOf(env, call)) }
+    },
+
+    // ---- pieces in the app's own panels (Contract 10)
+
+    'pieces.changed': (params) => {
+      tellApp(env.key, 'pieces.changed', { piece: text(params, 'piece', 64, false) || undefined })
+      return {}
+    },
+
+    'pieces.pick': (params) => {
+      if (!env.piece?.pick) throw new BridgeError('unavailable', 'nothing waits for a pick: a composer opens the page to pick something in (hello.piece.kind is provider)')
+      env.piece.pick(itemsOf(params))
+      return {}
+    },
+
+    'pieces.resize': (params) => {
+      if (!env.piece?.resize) throw new BridgeError('unavailable', 'only a section of one of the app’s panels is as high as its page')
+      const { height } = params
+      if (typeof height !== 'number' || !(height >= 0)) throw new BridgeError('invalid', 'height is a number of pixels')
+      env.piece.resize(height)
+      return {}
     },
 
     'jobs.end': (params, call) => {

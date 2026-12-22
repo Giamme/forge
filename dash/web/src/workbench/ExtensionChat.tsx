@@ -9,32 +9,16 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { chatApi, chatTitle, specWithEffort, useChat, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
-import {
-  actIn,
-  carried,
-  changeDesk,
-  chatPlace,
-  deskAt,
-  MAX_PICTURES,
-  pictureFrom,
-  sendFrom,
-  takeOff,
-  useAbout,
-  useDesk,
-  useExtensionChats,
-  wordsOf,
-  type ContextItem,
-  type Desk,
-  type Picture,
-} from '@/lib/extension-chats'
+import { actIn, changeDesk, deskAt, sendFrom, useDesk, useDeskChat, wordsOf, type Desk } from '@/lib/chat-desk'
+import { chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
+import { carried, chatPlace, takeOff, useAbout, useExtensionChats } from '@/lib/extension-chats'
 import { usePickedRoot } from '@/lib/extensions'
-import { iconOf } from '@/lib/extension-icons'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Messages, Problem } from '@/panels/chat-messages'
-import { Composer, ModelChip } from '@/panels/chat-parts'
+import { ChatComposer } from '@/panels/chat-composer'
+import { ModelChip } from '@/panels/chat-parts'
 import type { ExtensionPanelDef, PanelChat } from './registry'
 
 type ChatDef = ExtensionPanelDef & { chat: PanelChat }
@@ -48,10 +32,8 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const items = carried(useAbout(def.extension, def.panel))
   const chats = useExtensionChats(def.extension, def.panel, project)
   const key = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
-  const live = useChat(key)
+  const { live, chat } = useDeskChat(desk, key)
   const { models, model: chosen, choose } = useChatModels(def.extension)
-  const newer = desk.answered?.key === key && desk.answered.messages.length > (live.value?.messages.length ?? -1)
-  const chat = (newer ? desk.answered : live.value) ?? null
   const model = desk.model ?? chat?.model ?? chosen
   const changedModel = model === chat?.model ? undefined : model
   const busy = !!desk.sending || (!!chat && chat.state !== 'idle')
@@ -80,17 +62,6 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given
   }, [out])
 
-  const attach = async (files: File[]) => {
-    const room = Math.max(0, MAX_PICTURES - desk.pictures.length)
-    changeDesk(place, { problem: files.length > room ? `A message takes ${MAX_PICTURES} pictures at most.` : null })
-    try {
-      const more = await Promise.all(files.slice(0, room).map((f) => pictureFrom(f, f.name)))
-      changeDesk(place, { pictures: [...deskAt(place).pictures, ...more] })
-    } catch (error) {
-      changeDesk(place, { problem: wordsOf(error) })
-    }
-  }
-
   const start = (part: Partial<Desk>) => changeDesk(place, { ...part, focus: desk.focus + 1 })
   const open = (next: string | null) => start({ chat: next, model: null, problem: null })
   const shown = key !== null || desk.sending !== null
@@ -115,7 +86,12 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
       )}
       <div className="flex w-full flex-col gap-1.5 px-2.5 pt-1 pb-2.5">
         <Problem text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}.` : null)} />
-        <Composer
+        <ChatComposer
+          place={place}
+          project={project}
+          items={items}
+          frame={def.frame}
+          onItem={(item) => takeOff(def.extension, def.panel, item.id)}
           label={`Your message to ${agent}`}
           placeholder={placeholder}
           value={desk.text}
@@ -124,17 +100,6 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           onStop={() => void actIn(place, () => chatApi.stop(key!), 'It could not be stopped')}
           busy={busy}
           disabled={!able}
-          focus={desk.focus}
-          onPictures={(files) => void attach(files)}
-          above={
-            <Carried
-              items={items}
-              frame={def.frame}
-              pictures={desk.pictures}
-              onItem={(item) => takeOff(def.extension, def.panel, item.id)}
-              onPicture={(picture) => changeDesk(place, { pictures: desk.pictures.filter((p) => p.id !== picture.id) })}
-            />
-          }
           chips={
             <ModelChip
               model={model}
@@ -309,50 +274,5 @@ function Earlier({ chat, current, when, readOnly, onOpen, onGone }: { chat: Chat
         </p>
       )}
     </div>
-  )
-}
-
-// Carried is what goes with the next message: what it is about, and the pictures attached.
-function Carried({
-  items,
-  frame,
-  pictures,
-  onItem,
-  onPicture,
-}: {
-  items: readonly ContextItem[]
-  frame?: string
-  pictures: readonly Picture[]
-  onItem: (item: ContextItem) => void
-  onPicture: (picture: Picture) => void
-}) {
-  const looks = items.filter((i) => i.image).length
-  if (!items.length && !pictures.length) return null
-  return (
-    <ul aria-label="Goes with the message" className="m-0 flex list-none flex-wrap items-center gap-1 px-2 pt-2 pb-0">
-      {items.map((item) => (
-        <li key={item.id} title={item.text} className="inline-flex max-w-[190px] items-center gap-1 rounded-full border border-rule-2 bg-module-2 py-0.5 pr-0.5 pl-2 text-[12px] text-ink-2">
-          <Icon name={iconOf(item.icon, frame) ?? 'target'} size={12} className="flex-none text-muted-foreground" />
-          <span className="truncate">{item.title}</span>
-          <button type="button" aria-label={`Leave out ${item.title}`} onClick={() => onItem(item)} className="grid size-4 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink">
-            <Icon name="close" size={9} />
-          </button>
-        </li>
-      ))}
-      {looks > 0 && <li className="mono-meta px-1 text-muted-foreground">{looks === 1 ? 'with its picture' : `with ${looks} pictures`}</li>}
-      {pictures.map((picture) => (
-        <li key={picture.id} className="group/picture relative size-11 flex-none">
-          <img src={picture.url} alt={picture.name} title={picture.name} className="size-full rounded-small border border-rule-2 object-cover" />
-          <button
-            type="button"
-            aria-label={`Leave out ${picture.name}`}
-            onClick={() => onPicture(picture)}
-            className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full border border-rule-2 bg-module-2 text-ink-2 hover:text-ink"
-          >
-            <Icon name="close" size={8} />
-          </button>
-        </li>
-      ))}
-    </ul>
   )
 }

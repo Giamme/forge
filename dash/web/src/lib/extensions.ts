@@ -7,6 +7,7 @@ import { api } from './api'
 import { syncContributions } from './extension-contributions'
 import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
 import { iconOf } from './extension-icons'
+import { piecesOf } from './extension-pieces'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
@@ -123,6 +124,7 @@ export interface ManifestPiece {
   open?: string
   page?: string
   height?: number
+  state?: boolean // the background page says whether a key or a menu entry shows, and what it says
 }
 
 // ManifestModel is a model its pages run (Contract 11), fetched by the app once the user says so.
@@ -464,10 +466,12 @@ export function refreshExtensions() {
   refresh()
 }
 
-// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
+// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts, and the
+// pieces in the app's own panels.
 function syncAll(list: readonly Extension[]) {
   syncPanels(list)
   syncContributions(list)
+  registry.setPieces(list.flatMap(piecesOf))
 }
 
 // manifestScope is the scope an extension's manifest gives its panel (by the panel's id in the

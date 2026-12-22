@@ -47,6 +47,16 @@ func Reference() string {
 	b.WriteString("Every field of `forge-extension.json`. A field not listed here is a problem, not a warning. `[]` is each item of a list, `{name}` each entry of an object.\n\n")
 	b.WriteString("| Field | Type | Needed | Rule | What it is |\n|---|---|---|---|---|\n")
 	walkSchema(&b, "", &root, true)
+	b.WriteString("\n### The slots\n\n")
+	b.WriteString("Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. \n\n")
+	b.WriteString("- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.\n")
+	b.WriteString("- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.\n")
+	b.WriteString("- `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.\n")
+	b.WriteString("- `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.\n\n")
+	b.WriteString("| Slot | Where it is | Takes | Gives |\n|---|---|---|---|\n")
+	for _, s := range Slots {
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", s.Name, s.Where, strings.Join(s.Kinds, ", "), "`"+strings.Join(s.Context, "`, `")+"`")
+	}
 	var api struct {
 		Methods []MethodDef `json:"methods"`
 		Events  []struct {

@@ -306,13 +306,14 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `pieces[]` | object |  |  |  |
 | `pieces[].act` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension to run; one that changes something asks first. |
 | `pieces[].fields` | object |  | at most 16 | The action's fields: literals, or {context.&lt;name>} from the slot's context. |
-| `pieces[].height` | integer |  | from 40; up to 320 | With kind section: its height in pixels, 160 when left out. |
+| `pieces[].height` | integer |  | from 40; up to 320 | With kind section: its height in pixels. Left out, it is as high as its page, up to 320. |
 | `pieces[].icon` | string |  | `^[a-z0-9-]{1,24}$` | A name from the app's icon set. |
 | `pieces[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `pieces[].kind` | one of the values | yes | `key`, `menu`, `mark`, `section`, `provider` | key: a key with a title and an icon. menu: an entry of the row's or panel's menu. mark: a lamp, a short text, or both, that the background page reports (piece.state). section: a titled frame inside the panel. provider: a key of a composer that opens a panel to pick something, which comes back as a chip of context. |
-| `pieces[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel or chat of this extension to open, which hears piece.pressed with the slot's context. |
+| `pieces[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel or chat of this extension to open, which hears opened with the slot's context. With kind provider: the panel to pick in. |
 | `pieces[].page` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | With kind section: an HTML file inside the folder. |
 | `pieces[].slot` | one of the values | yes | `app.header`, `runs.row`, `run.header`, `run.sections`, `task.row`, `task.actions`, `needs-you.item`, `finding.row`, `project.row`, `project.sections`, `diff.toolbar`, `composer` | Where it shows. |
+| `pieces[].state` | boolean |  |  | With kind key or menu: the background page says for each row whether it shows, whether it can be pressed and what it says (piece.state). It shows once the page has answered. |
 | `pieces[].title` | string | yes | not empty; at most 40 characters |  |
 | `pieces[].when` | object |  | at most 8 | Fields of the slot's context and the values they must equal for the piece to show. |
 | `background` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | One hidden page, for watching and notifications. |
@@ -402,6 +403,30 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `models[].needs` | list |  | each `gpu`; at most 1 | gpu: it runs only where the frame can use the graphics card (WebGPU). |
 | `models[].title` | string | yes | not empty; at most 60 characters |  |
 
+### The slots
+
+Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. 
+
+- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.
+- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.
+- `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.
+- `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.
+
+| Slot | Where it is | Takes | Gives |
+|---|---|---|---|
+| `app.header` | The page header, beside the search | key | `project` |
+| `runs.row` | A run's row in Runs | key, menu, mark | `project`, `run`, `status`, `branch`, `base`, `goal` |
+| `run.header` | The strip at the top of a run's page | key, menu, mark | `project`, `run`, `status`, `branch`, `base`, `goal` |
+| `run.sections` | The selected run's panel, below its own sections | section | `project`, `run`, `status`, `branch`, `base`, `goal` |
+| `task.row` | A task's row in Tasks | key, menu, mark | `project`, `run`, `task`, `status` |
+| `task.actions` | The Task controls panel | key | `project`, `run`, `task`, `status` |
+| `needs-you.item` | An item in Needs you | key, menu | `project`, `run`, `task`, `status` |
+| `finding.row` | A finding in Findings | key, menu, mark | `project`, `finding`, `title`, `severity`, `file`, `status` |
+| `project.row` | A project in Projects | key, menu, mark | `project` |
+| `project.sections` | A project's page, below its own sections | section | `project` |
+| `diff.toolbar` | The toolbar of a diff | key, menu | `project`, `run`, `task`, `file` |
+| `composer` | The composers of New run and of chats | provider | `project` |
+
 ### The bridge's methods
 
 `forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before.
@@ -460,9 +485,9 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
 | `jobs.progress` | none | the page | How far it is: {id, done, text}; done from 0 to 1, left out when it is not known |
 | `jobs.end` | none | the page | It ended: {id} |
-| `chat.open` | none | the page | Opens one of the extension's chats, with words in its composer for the user to send: {chat, text} |
-| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats: {chat, text}. The chat's context goes with them |
-| `chat.context` | none | the page | What one of its chats is about now, as chips on the composer that go with the next message: {chat, items: [{id, title, icon, text}]}, 8 at most, 8,000 characters in all; in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
+| `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text} |
+| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
+| `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 
 ### The bridge's events
 
@@ -484,7 +509,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
-| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running} |
+| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
 | `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
 | `task.needs_you` | runs | A task asks a question, needs a decision or waits on a person: data {run, project, task, which} |
