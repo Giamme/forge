@@ -830,6 +830,15 @@ not always the end: a background task that completes wakes the session for anoth
 turn under way is never ended by the grace, however long it is silent. The grace is long
 because that wake-up can come many minutes later. `<role>.resolved` records `result_grace=`.
 
+**The prompt cache of a claude session.** On a subscription, Claude Code keeps a session's cache for an hour
+and pays a higher price for every write, which suits a person who comes back to a session later. A session
+forge dispatches works without a break, so forge asks for five minutes
+(`CLAUDE_CODE_PROMPT_CACHE_TTL=5m`), which makes the same runs 14 to 19% cheaper
+([the benchmark loop](bench-loop.md#where-the-money-goes-inside-a-run)). The chat keeps the CLI's choice, and
+so do plans with `--reviewer-session` or `--implementer-session`, whose sessions wait for the other role. A
+lifetime set in the CLI's own environment variables stays. `FORGE_CACHE_TTL` overrides all of this: `5m`,
+`1h`, or `cli` for the CLI's own choice. `<role>.resolved` records `cache_ttl=`.
+
 **Live steering (#252).** forge-parallel dispatches an implementer with `--steer <plan> <task>
 <attempt>`. On claude and openclaude (not on Windows, MSYS2 mode included, and not with `FORGE_LIVE_STEER=off`) it then
 runs with `--input-format stream-json --replay-user-messages`, its stdin fed by `forge-control.py

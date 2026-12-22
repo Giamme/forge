@@ -61,6 +61,9 @@
 #                                  tools a worker uses (LEAN_TOOLS below); `full` the CLI's whole set,
 #                                  with its web, sub-agent and skill tools. A role with an agent or
 #                                  forced skills always gets the whole set
+#              FORGE_CACHE_TTL     claude: how long a session's prompt cache lives: 5m (default for
+#                                  every session but the chat), 1h, or cli = the CLI's own choice. A
+#                                  lifetime chosen in the CLI's environment variables stays
 #              FORGE_LIVE_STEER    off = never run an implementer live, --steer or not (default on)
 #              FORGE_LIVE_GRACE    live steering: seconds of silence after the final result, with no
 #                                  background task open, before forge ends the harness (default 10;
@@ -502,16 +505,31 @@ if [ "$LIMIT_SOURCE" = registry ] || [ "$LIMIT_SOURCE" = default ]; then
   fi
 fi
 
-# --- the grace after a final result (#110) --------------------------------------
-# claude and openclaude stay up while a background task of the session is open, even after the
-# model's final result. Once the log ends in that result and stays silent this long, forge ends
-# the harness and the result stands. Long on purpose: a background test run can wake the session
-# for another turn many minutes later.
+# --- what a claude or openclaude session carries ---------------------------------
 case "${FORGE_SESSION_TOOLS:-lean}" in
   lean) case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac ;;
   full) ;;
   *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
 esac
+
+# --- how long a claude session's prompt cache lives -----------------------------
+# On a subscription the CLI keeps the cache for an hour and pays more for every write. That suits a person who comes
+# back to a session; a role forge dispatches works without a break, and with five minutes the same runs cost 14 to 19%
+# less (docs/bench-loop.md). The chat (--stream) is the one session a person may leave for a while.
+CACHE_TTL=""
+case "${FORGE_CACHE_TTL:-}" in
+  '') [ "$STREAM" = 1 ] || [ -n "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}${ENABLE_PROMPT_CACHING_1H:-}${FORCE_PROMPT_CACHING_5M:-}" ] || CACHE_TTL=5m ;;
+  5m|1h) CACHE_TTL="$FORGE_CACHE_TTL" ;;
+  cli) ;;
+  *) die "FORGE_CACHE_TTL must be 5m, 1h or cli" ;;
+esac
+[ "$HARNESS" = claude ] || CACHE_TTL=""
+
+# --- the grace after a final result (#110) --------------------------------------
+# claude and openclaude stay up while a background task of the session is open, even after the
+# model's final result. Once the log ends in that result and stays silent this long, forge ends
+# the harness and the result stands. Long on purpose: a background test run can wake the session
+# for another turn many minutes later.
 RESULT_GRACE="${FORGE_RESULT_GRACE:-1800}"
 case "$RESULT_GRACE" in ''|*[!0-9]*) die "FORGE_RESULT_GRACE must be a nonnegative integer" ;; esac
 [ "${#RESULT_GRACE}" -gt 9 ] || RESULT_GRACE=$((10#$RESULT_GRACE))
@@ -1020,6 +1038,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
   [ "$LEAN" != 1 ] || echo "session_tools=lean"
+  [ -z "$CACHE_TTL" ] || echo "cache_ttl=$CACHE_TTL"
   [ "$FIXES" != 1 ] || echo "fixes=on"
   [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
   [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
@@ -1110,6 +1129,7 @@ RUNCMD=("${CMD[@]}")
 [ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session -- "${RUNCMD[@]}")
 role_env() {
   [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
+  [ -z "$CACHE_TTL" ] || export CLAUDE_CODE_PROMPT_CACHE_TTL="$CACHE_TTL"   # an older CLI ignores it
   local kv
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }

@@ -58,6 +58,10 @@ for name in ('CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'FORGE_CLEF', 'FOR
              'FORGE_JEV_OUTCOMES'):
     os.environ.pop(name, None)
 
+# How long the developer's own Claude Code sessions keep their prompt cache would decide it for the tests' too.
+for name in ('CLAUDE_CODE_PROMPT_CACHE_TTL', 'ENABLE_PROMPT_CACHING_1H', 'FORCE_PROMPT_CACHING_5M', 'FORGE_CACHE_TTL'):
+    os.environ.pop(name, None)
+
 # A forge runner exports state for its own children (Jev's captured environment, the
 # capability cache, the dataset's invocation chain). The suite also runs
 # inside a forge run, as a plan's --verify: there the outer run's FORGE_JEV_ENV_CAPTURED made

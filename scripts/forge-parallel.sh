@@ -2319,6 +2319,7 @@ do_task_body() (
   echo RUNNING > "$tdir/status"
   rm -f "$tdir/noretry"
   [ -f "$PLAN/no_memory" ] && export FORGE_MEMORY=off
+  FORGE_CACHE_TTL="$(session_cache_ttl "$PLAN")"; export FORGE_CACHE_TTL
   # --timeout given to run/retry is kept in the plan and wins over the environment.
   [ -s "$PLAN/timeout" ] && export FORGE_TIMEOUT="$(cat "$PLAN/timeout")"
   wt="$(cat "$PLAN/wt_root")/$id"

@@ -1372,6 +1372,54 @@ class SessionToolsTests(DispatchBase):
         self.assertNotIn('--tools', self.argv('dwarf'))
 
 
+class CacheLifetimeTests(DispatchBase):
+    """A claude session forge dispatches writes its prompt cache for five minutes, unless somebody chose (docs/bench-loop.md)."""
+    CHOICES = ('CLAUDE_CODE_PROMPT_CACHE_TTL', 'ENABLE_PROMPT_CACHING_1H', 'FORCE_PROMPT_CACHING_5M', 'FORGE_CACHE_TTL')
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.root / 'ttl'
+        for name in self.CHOICES:
+            self.env.pop(name, None)
+        for name in ('claude', 'codex'):
+            cli = self.bin / name
+            text = cli.read_text()
+            head, body = text.split('\n', 1)
+            cli.write_text(head + '\nimport os as _os\nopen(%r, "w").write(str(_os.environ.get("CLAUDE_CODE_PROMPT_CACHE_TTL")))\n' % str(self.seen) + body)
+            cli.chmod(0o755)
+
+    def lifetime(self, role, spec, *args):
+        result = self.dispatch(role, spec, *args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return self.seen.read_text(), self.kv(role + '.resolved').get('cache_ttl')
+
+    def test_every_role_gets_five_minutes_and_the_chat_does_not(self):
+        for role in ('dwarf', 'qa', 'planner', 'side'):
+            with self.subTest(role=role):
+                self.assertEqual(self.lifetime(role, 'opus'), ('5m', '5m'))
+        self.assertEqual(self.lifetime('side', 'opus', '--stream'), ('None', None))
+        self.assertEqual(self.lifetime('dwarf', 'sol'), ('None', None))
+
+    def test_a_lifetime_chosen_in_the_environment_stays(self):
+        self.env['CLAUDE_CODE_PROMPT_CACHE_TTL'] = '1h'
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('1h', None))
+        del self.env['CLAUDE_CODE_PROMPT_CACHE_TTL']
+        self.env['ENABLE_PROMPT_CACHING_1H'] = '1'
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('None', None))
+        self.env['FORGE_CACHE_TTL'] = '5m'      # said for forge, so it wins
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('5m', '5m'))
+
+    def test_forge_cache_ttl_takes_1h_and_cli_and_nothing_else(self):
+        self.env['FORGE_CACHE_TTL'] = '1h'
+        self.assertEqual(self.lifetime('qa', 'opus'), ('1h', '1h'))
+        self.env['FORGE_CACHE_TTL'] = 'cli'
+        self.assertEqual(self.lifetime('qa', 'opus'), ('None', None))
+        self.env['FORGE_CACHE_TTL'] = '10m'
+        result = self.dispatch('qa', 'opus')
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('FORGE_CACHE_TTL must be 5m, 1h or cli', result.stdout)
+
+
 class ImageTests(DispatchBase):
     """--image (#272): a UI task's captures go to a codex reviewer that advertises the flag; nothing else changes."""
 

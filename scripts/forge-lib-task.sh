@@ -553,6 +553,12 @@ carry_implementer_session() { # carry_implementer_session <tdir>
   done
 }
 
+# session_cache_ttl <plan>: the FORGE_CACHE_TTL of its sessions. One that goes on after the other role's turn
+# waits longer than five minutes, so where sessions continue the CLI's own choice stands (empty = dispatch's default).
+session_cache_ttl() {
+  if [ -f "$1/implementer_session" ] || [ -f "$1/reviewer_session" ]; then echo "${FORGE_CACHE_TTL:-cli}"; else echo "${FORGE_CACHE_TTL:-}"; fi
+}
+
 # --- reviewer-session continuation (plan --reviewer-session, an opt-in experiment) ------------
 # reviewer_session_pick <plan> <rate>: the task ids whose reviews continue under
 # --reviewer-session-rate, one per line. Within each difficulty, round(rate x n) tasks with the

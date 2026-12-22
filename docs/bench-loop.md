@@ -102,6 +102,22 @@ second review: $1.0 to $1.4 and 3 to 5 minutes, more than the review that found 
 and mostly small. One run failed twice over what the browser restores after its Back button, for $2.57 where plain
 had spent $0.86, and both scored 90.
 
+**What the prompt cache costs.** On a subscription, Claude Code writes a session's prompt cache for an hour, at
+twice the input price; five minutes cost 1.25 times. The writes are about 43% of an implementer's cost and 57% of
+a reviewer's, and forge's sessions work without a break: 1 of 236 paused for more than five minutes. The same
+sessions, their requests replayed from the logs at both prices (the hour gives back the billed cost):
+
+| Setup | Runs | An hour | Five minutes | Change |
+|---|---|---|---|---|
+| plain, opus at high effort | 20 | $0.97 | $0.81 | −16% |
+| plain, opus at low effort | 20 | $0.75 | $0.61 | −18% |
+| one task, opus:high builds, sonnet:medium reviews | 10 | $1.28 | $1.10 | −14% |
+| one task, opus:low builds, sonnet:medium reviews | 20 | $1.15 | $0.96 | −16% |
+| one task, opus:low builds, sonnet:low reviews | 9 | $0.81 | $0.66 | −19% |
+
+A person can ask the same of a plain session, so from here on a comparison gives the cost as billed and the cost at
+the same cache lifetime on both sides. With an API key, Claude Code uses five minutes already and nothing changes.
+
 **What forge itself takes.** With a stand-in agent that answers at once, `auto` on one task still took 18 to 33 s,
 depending on how busy the 4-core machine was. That is 6 to 12% of a Web-Bench run and 10 to 19% of a security run.
 Six pairs, old and new in turn, went from 25.3 s to 18.1 s on average:
@@ -156,4 +172,5 @@ planned every one of these requests. Nothing over 10,300 characters was measured
 | 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | [one task or a plan](#one-task-or-a-plan) | yes |
 | 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 4458037 | running | – |
 | 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | a145b45 | 25.3 s → 18.1 s per run | yes |
-| 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | – | running | – |
+| 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | d229617 | running | – |
+| 9 | [five minutes of prompt cache](#where-the-money-goes-inside-a-run) for the sessions forge starts | – | replayed: 14 to 19% off a run's cost | yes |
