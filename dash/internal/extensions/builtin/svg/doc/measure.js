@@ -19,7 +19,8 @@ export const isDrawn = (node) => isShape(node) || isGroup(node) || /^(text|image
 // drawnKids are those of an element that are drawn, the lowest first.
 export const drawnKids = (node) => node.kids.filter((kid) => isElement(kid) && isDrawn(kid))
 
-const four = (text) => {
+// readView takes a viewBox apart; null for one that shows nothing.
+export function readView(text) {
   const v = (String(text ?? '').match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number)
   return v.length === 4 && v[2] > 0 && v[3] > 0 ? { x: v[0], y: v[1], width: v[2], height: v[3] } : null
 }
@@ -28,7 +29,7 @@ const four = (text) => {
 // false where the file has no viewBox.
 export function viewOf(drawing) {
   const { root } = drawing
-  const view = root && four(attr(root, 'viewBox'))
+  const view = root && readView(attr(root, 'viewBox'))
   const [width, height] = ['width', 'height'].map((name) => {
     const text = root && attr(root, name)
     return /%\s*$/.test(text ?? '') ? undefined : length(text)
@@ -56,7 +57,7 @@ export function ownMatrix(drawing, node) {
   if (kindOf(node) !== 'svg' || node === drawing.root) return own
   const view = viewOf(drawing)
   const place = { x: length(attr(node, 'x'), view.width) ?? 0, y: length(attr(node, 'y'), view.height) ?? 0, width: length(attr(node, 'width'), view.width) ?? view.width, height: length(attr(node, 'height'), view.height) ?? view.height }
-  const inner = four(attr(node, 'viewBox'))
+  const inner = readView(attr(node, 'viewBox'))
   return matrix.mul(own, inner ? fitted(inner, place, attr(node, 'preserveAspectRatio')) : matrix.translate(place.x, place.y))
 }
 
@@ -180,7 +181,7 @@ export function boxIn(drawing, node, m, { ink = false, seen = new Set() } = {}) 
   const deeper = { ink, seen: new Set([...seen, target]) }
   const moved = matrix.mul(all, matrix.translate(at.x, at.y))
   if (kindOf(target) !== 'symbol') return boxIn(drawing, target, moved, deeper)
-  const inner = four(attr(target, 'viewBox'))
+  const inner = readView(attr(target, 'viewBox'))
   const into = inner ? matrix.mul(moved, fitted(inner, { width: at.width ?? view.width, height: at.height ?? view.height }, attr(target, 'preserveAspectRatio'))) : moved
   return union(target.kids.filter(isElement).map((kid) => boxIn(drawing, kid, into, deeper)))
 }

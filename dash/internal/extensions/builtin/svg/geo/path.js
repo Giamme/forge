@@ -113,6 +113,7 @@ export function write(commands, digits = 3) {
   let text = ''
   let [letter, x, y, sx, sy] = ['', 0, 0, 0, 0]
   let last = null
+  let [exact, start] = [[0, 0], [0, 0]] // where the pen is and where it began, before rounding
   const put = (c, values, flags) => {
     // After an M, more points are lines.
     const same = c === letter && c !== 'M' && c !== 'm' ? true : (letter === 'M' && c === 'L') || (letter === 'm' && c === 'l')
@@ -120,7 +121,7 @@ export function write(commands, digits = 3) {
     let before = same ? text.at(-1) : ''
     let dotted = same && /\.\d*$/.test(text)
     values.forEach((v, i) => {
-      const n = flags && (i % 7 === 3 || i % 7 === 4) ? String(v) : number(v, digits)
+      const n = flags && (i % 7 === 3 || i % 7 === 4) ? String(v) : number(v, flags && i % 7 < 2 ? digits + 3 : digits)
       const flag = flags && (i % 7 === 4 || i % 7 === 5) // nothing needs to stand after a flag
       if (before && !flag && n[0] !== '-' && !(n[0] === '.' && dotted)) one += ' '
       one += n
@@ -143,15 +144,24 @@ export function write(commands, digits = 3) {
       if (letter.toUpperCase() !== 'Z') text += 'z'
       letter = 'z'
       ;[x, y] = [sx, sy]
+      exact = start
       last = null
       continue
     }
-    const v = c.slice(1).map((n, i) => (c[0] === 'A' && (i === 3 || i === 4) ? n : round(n)))
+    if (c[0] === 'A') {
+      for (const v of arcsIn(exact, c, [x, y], digits)) {
+        choose('A', v, true)
+        ;[x, y] = v.slice(-2)
+      }
+      ;[last, exact] = [null, c.slice(-2)]
+      continue
+    }
+    const v = c.slice(1).map(round)
     const [tx, ty] = v.slice(-2)
     let curve = null
     if (c[0] === 'M') {
       choose('M', v)
-      ;[sx, sy] = [tx, ty]
+      ;[sx, sy, start] = [tx, ty, c.slice(1)]
     } else if (c[0] === 'L') {
       if (ty === y && tx !== x) choose('H', [tx])
       else if (tx === x) choose('V', [ty])
@@ -161,15 +171,58 @@ export function write(commands, digits = 3) {
       if (v[0] === mx && v[1] === my) choose('S', v.slice(2))
       else choose('C', v)
       curve = { kind: 'C', x: v[2], y: v[3] }
-    } else if (c[0] === 'Q') {
+    } else {
       const [mx, my] = last?.kind === 'Q' ? [round(2 * x - last.x), round(2 * y - last.y)] : [x, y]
       if (v[0] === mx && v[1] === my && last?.kind === 'Q') choose('T', v.slice(2))
       else choose('Q', v)
       curve = { kind: 'Q', x: v[0], y: v[1] }
-    } else choose('A', v, true)
-    ;[x, y, last] = [tx, ty, curve]
+    }
+    ;[x, y, last, exact] = [tx, ty, curve, c.slice(-2)]
   }
   return text
+}
+
+// arcsIn are the numbers of an arc, rounded. A little on the radius of nearly half a circle moves the whole of it, so it
+// takes the radius that leaves it where it was, with a few more decimals where it needs them; and nearly a whole circle,
+// which hangs on the last decimal of where it ends, is written as two halves.
+function arcsIn(exact, c, from, digits) {
+  const step = 10 ** digits
+  const round = (v, k = step) => Math.round(v * k) / k
+  const end = c.slice(6).map((v) => round(v))
+  const [turn, large, sweep] = [round(c[3]), c[4], c[5]]
+  if (!(c[1] > 0 && c[2] > 0)) return [[round(c[1]), round(c[2]), turn, large, sweep, ...end]]
+  const top = halfway(exact, c)
+  if (large && Math.hypot(c[6] - exact[0], c[7] - exact[1]) * 8 < Math.min(c[1], c[2])) {
+    const half = [c[1], c[2], c[3], 0, sweep]
+    const first = arcsIn(exact, ['A', ...half, ...top], from, digits)
+    return [...first, ...arcsIn(top, ['A', ...half, ...c.slice(6)], first.at(-1).slice(-2), digits)]
+  }
+  const off = (arc) => {
+    const [x, y] = halfway(from, ['A', ...arc])
+    return Math.hypot(x - top[0], y - top[1])
+  }
+  const same = through(from, ['A', ...c.slice(1, 6), ...end], top)
+  let [best, least] = [null, Infinity]
+  for (const [one, k] of [[c, step], [same, step], [same, step * 10], [same, step * 100], [same, step * 1000]]) {
+    const arc = [round(one[1], k), round(one[2], k), turn, one[4], sweep, ...end]
+    const by = arc[0] > 0 && arc[1] > 0 ? off(arc) : Infinity
+    if (!best || by < least) [best, least] = [arc, by]
+    if (least <= 1.2 / step) break
+  }
+  return [best]
+}
+
+// through is an arc between other ends, near those it had, so big that it goes through the same middle.
+export function through(from, arc, middle = halfway(from, arc)) {
+  const [, rx, ry, turn, , sweep, ...end] = arc
+  // Turned upright and drawn round, its middle is a circle's.
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+  const plain = ([x, y]) => [cos * x + sin * y, ((cos * y - sin * x) * rx) / ry]
+  const [a, b, m] = [from, end, middle].map(plain)
+  const [half, high] = [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(m[0] - (a[0] + b[0]) / 2, m[1] - (a[1] + b[1]) / 2)]
+  if (!high) return arc
+  const radius = (high * high + half * half) / (2 * high)
+  return ['A', radius, (radius * ry) / rx, turn, high > half ? 1 : 0, sweep, ...end]
 }
 
 // shift moves a path as it is written: only the numbers that say where it is change, the rest stays to the letter.
@@ -210,8 +263,9 @@ export function shift(d, dx, dy, digits = 3) {
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 const TAU = Math.PI * 2
 
-// arcParts are the cubic curves of an arc, each [x1, y1, x2, y2, x, y]: at most a quarter turn each.
-export function arcParts([x1, y1], [, rx, ry, turn, large, sweep, x2, y2]) {
+// arcOf is an arc as an ellipse and the way round on it: place(cos, sin) is a point on it, from the angle it starts at
+// and round how far it goes.
+function arcOf([x1, y1], [, rx, ry, turn, large, sweep, x2, y2]) {
   const phi = (turn * Math.PI) / 180
   const [cos, sin] = [Math.cos(phi), Math.sin(phi)]
   const [dx, dy] = [(x1 - x2) / 2, (y1 - y2) / 2]
@@ -225,14 +279,26 @@ export function arcParts([x1, y1], [, rx, ry, turn, large, sweep, x2, y2]) {
   let round = Math.atan2((-py - cy) / ry, (-px - cx) / rx) - from
   if (sweep && round < 0) round += TAU
   if (!sweep && round > 0) round -= TAU
+  const [mx, my] = [cos * cx - sin * cy + (x1 + x2) / 2, sin * cx + cos * cy + (y1 + y2) / 2]
+  return { from, round, place: (u, v) => [cos * rx * u - sin * ry * v + mx, sin * rx * u + cos * ry * v + my] }
+}
+
+// halfway is the point in the middle of an arc.
+export function halfway(at, arc) {
+  if (!(arc[1] > 0 && arc[2] > 0)) return lerp(at, arc.slice(6), 0.5)
+  const { from, round, place } = arcOf(at, arc)
+  return place(Math.cos(from + round / 2), Math.sin(from + round / 2))
+}
+
+// arcParts are the cubic curves of an arc, each [x1, y1, x2, y2, x, y]: at most a quarter turn each.
+export function arcParts(at, arc) {
+  const { from, round, place } = arcOf(at, arc)
   const many = Math.max(1, Math.ceil(Math.abs(round) / (Math.PI / 2) - 1e-9))
   const one = round / many
   const h = (4 / 3) * Math.tan(one / 4)
-  const [mx, my] = [cos * cx - sin * cy + (x1 + x2) / 2, sin * cx + cos * cy + (y1 + y2) / 2]
-  const place = (u, v) => [cos * rx * u - sin * ry * v + mx, sin * rx * u + cos * ry * v + my]
   return Array.from({ length: many }, (_, i) => {
     const [a, b] = [from + one * i, from + one * (i + 1)]
-    const end = i === many - 1 ? [x2, y2] : place(Math.cos(b), Math.sin(b))
+    const end = i === many - 1 ? arc.slice(6) : place(Math.cos(b), Math.sin(b))
     return [...place(Math.cos(a) - h * Math.sin(a), Math.sin(a) + h * Math.cos(a)), ...place(Math.cos(b) + h * Math.sin(b), Math.sin(b) - h * Math.cos(b)), ...end]
   })
 }

@@ -85,21 +85,23 @@ export function read(text) {
 // write is the shortest attribute that says a transform; '' for none.
 export function write(m, digits = 3) {
   if (isNone(m)) return ''
-  const n = (v, more = 0) => number(v, digits + more)
+  const n = (v) => number(v, digits)
   const [a, b, c, d, e, f] = m
-  const moves = Math.abs(e) > TOLERANCE || Math.abs(f) > TOLERANCE
-  const move = moves ? `translate(${n(e)}${Math.abs(f) > TOLERANCE ? ` ${n(f)}` : ''})` : ''
+  // What stretches counts for the far end of a drawing: as many decimals as leave that where it is.
+  const most = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d))
+  const s = (v) => number(v, Math.min(9, Math.max(0, Math.ceil(Math.log10(5000 / most)))))
+  const move = n(e) !== '0' || n(f) !== '0' ? `translate(${n(e)}${n(f) === '0' ? '' : ` ${n(f)}`})` : ''
   if (Math.abs(b) < TOLERANCE && Math.abs(c) < TOLERANCE) {
-    const size = Math.abs(a - 1) < TOLERANCE && Math.abs(d - 1) < TOLERANCE ? '' : `scale(${n(a, 2)}${Math.abs(a - d) < TOLERANCE ? '' : ` ${n(d, 2)}`})`
+    const size = Math.abs(a - 1) < TOLERANCE && Math.abs(d - 1) < TOLERANCE ? '' : `scale(${s(a)}${s(a) === s(d) ? '' : ` ${s(d)}`})`
     return [move, size].filter(Boolean).join(' ')
   }
   if (Math.abs(a - d) < TOLERANCE && Math.abs(b + c) < TOLERANCE && Math.abs(determinant(m) - 1) < 1e-7) {
     // A turn, about a point when it moves too.
-    const degrees = n((Math.atan2(b, a) * 180) / Math.PI, 1)
-    if (!moves) return `rotate(${degrees})`
+    const degrees = number((Math.atan2(b, a) * 180) / Math.PI, 2)
+    if (!move) return `rotate(${degrees})`
     const k = 2 - 2 * a
     const [cx, cy] = [(e * (1 - a) - f * b) / k, (f * (1 - a) + e * b) / k]
     return `rotate(${degrees} ${n(cx)} ${n(cy)})`
   }
-  return `matrix(${[a, b, c, d].map((v) => n(v, 3)).join(' ')} ${n(e)} ${n(f)})`
+  return `matrix(${[a, b, c, d].map(s).join(' ')} ${n(e)} ${n(f)})`
 }

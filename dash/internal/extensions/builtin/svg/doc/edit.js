@@ -6,6 +6,7 @@ import { digitsFor, length, number } from '../geo/number.js'
 import { curves, shift, transform, write } from '../geo/path.js'
 import { pointsOf } from '../geo/shapes.js'
 import { together } from '../geo/together.js'
+import { decimalsOf } from './decimals.js'
 import { Change, Draft } from './drawing.js'
 import { aroundOf, boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, pathOf, union, viewOf } from './measure.js'
 import { dress, INITIAL, inherits, isProperty, stylesOf } from './style.js'
@@ -24,14 +25,7 @@ const GEOMETRY = {
 
 const transformOf = (change, node) => matrix.read(change.now(node, 'transform')) ?? matrix.NONE
 
-// digitsIn is how many decimals a number inside an element needs.
-export function digitsIn(drawing, node) {
-  const { width, height } = viewOf(drawing)
-  const scale = matrix.evenScale(insideOf(drawing, node)) || 1
-  return digitsFor(Math.max(width, height) / scale)
-}
-
-const setTransform = (change, node, m) => change.set(node, 'transform', matrix.write(m, digitsIn(change.drawing, node)) || null)
+const setTransform = (change, node, m) => change.set(node, 'transform', matrix.write(m, decimalsOf(change.drawing).own(node, 'transform')) || null)
 
 // upright says that a transform moves and sizes only, and quarter that it turns by a right angle on top.
 const upright = (m) => Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9
@@ -58,7 +52,7 @@ function bake(change, node, m, { whole = false } = {}) {
   const { drawing } = change
   const kind = kindOf(node)
   const view = viewOf(drawing)
-  const digits = digitsIn(drawing, node)
+  const digits = decimalsOf(drawing).inside(node)
   const n = (v) => number(v, digits)
   const across = (name) => length(change.now(node, name), view.width) ?? 0
   const down = (name) => length(change.now(node, name), view.height) ?? 0
@@ -138,10 +132,10 @@ function bake(change, node, m, { whole = false } = {}) {
 }
 
 // thicken has an element's strokes go along with a change of its size.
-function thicken(change, node, by) {
+export function thicken(change, node, by) {
   const styles = stylesOf(change.drawing)
   if (Math.abs(by - 1) < 1e-9 || styles.get(node, 'stroke') === 'none') return
-  const digits = digitsIn(change.drawing, node)
+  const digits = decimalsOf(change.drawing).inside(node)
   dress(change, node, 'stroke-width', number((length(styles.get(node, 'stroke-width')) ?? 1) * by, digits))
   const dashes = styles.get(node, 'stroke-dasharray')
   if (dashes !== 'none') dress(change, node, 'stroke-dasharray', dashes.trim().split(/[\s,]+/).map((v) => number(length(v) * by, digits)).join(' '))
@@ -169,7 +163,9 @@ export function place(change, node, m, { whole = false, strokes = whole } = {}) 
   // A turn is kept as one, so that it can be seen and taken back, but for a right angle.
   const turns = !upright(m) && !quarter(m)
   if (loose && inner && isGroup(node) && kindOf(node) !== 'svg' && !turns) return drawnKids(node).map((kid) => place(change, kid, inner, { whole, strokes })).every(Boolean)
-  if (loose && inner && !turns && bake(change, node, inner, { whole })) {
+  // A stroke that grows more one way than the other takes a transform.
+  const skews = strokes && !matrix.isEven(m) && stylesOf(drawing).get(node, 'stroke') !== 'none'
+  if (loose && inner && !turns && !skews && bake(change, node, inner, { whole })) {
     if (strokes) thicken(change, node, matrix.evenScale(m))
     return true
   }
@@ -347,7 +343,8 @@ export function group(draft, keys) {
 
 const CARRIED = ['clip-path', 'mask', 'filter', 'mix-blend-mode']
 
-// ungroup takes groups apart: what they said of their elements, the elements say themselves. It answers these.
+// ungroup takes groups apart: what they said of their elements, the elements say themselves. It answers these. A part
+// that a <use> draws again elsewhere cannot take on the group's transform: the copy would too.
 export function ungroup(draft, keys) {
   const out = []
   for (const key of keys) {
@@ -366,7 +363,7 @@ export function ungroup(draft, keys) {
         const see = styles.number(own, 'opacity') * styles.number(kid, 'opacity')
         if (styles.said(own, 'opacity')) dress(change, kid, 'opacity', number(see, 2))
         for (const name of CARRIED) if (styles.said(own, name) && !styles.said(kid, name)) dress(change, kid, name, styles.said(own, name).value)
-        place(change, kid, m)
+        place(change, kid, m, { whole: true })
       }
     })
     draft.do((change, drawing) => change.ungroup(drawing.get(key)))
@@ -451,7 +448,7 @@ export function asPath(draft, key) {
     const node = drawing.get(key)
     const kind = kindOf(node)
     if (kind === 'path' || !isShape(node)) return
-    const d = write(pathOf(drawing, node), digitsIn(drawing, node))
+    const d = write(pathOf(drawing, node), decimalsOf(drawing).inside(node))
     for (const name of GEOMETRY[kind]) change.set(node, name, null)
     change.name(node, node.name.replace(kind, 'path')).set(node, 'd', d)
   })
@@ -477,7 +474,7 @@ export function combine(draft, keys, way) {
       for (const name of GEOMETRY[kind]) change.set(node, name, null)
       change.name(node, node.name.replace(kind, 'path'))
     }
-    change.set(node, 'd', write(transform(all, back), digitsIn(drawing, node)))
+    change.set(node, 'd', write(transform(all, back), decimalsOf(drawing).inside(node)))
     if (styles.said(node, 'fill-rule')) dress(change, node, 'fill-rule', null)
   })
   if (!left) {
@@ -492,7 +489,7 @@ export function combine(draft, keys, way) {
 export function breakUp(draft, key, parts) {
   if (parts.length < 2) return [key]
   const node = draft.get(key)
-  const digits = digitsIn(draft.drawing, node)
+  const digits = decimalsOf(draft.drawing).inside(node)
   const open = draft.drawing.source(node)
   const { root } = parse(open)
   const d = root.attrs.find((a) => a.name === 'd')
@@ -577,7 +574,7 @@ function growAll(change, m) {
 }
 
 // inNumbers has an element and all in it do a transform with no transform of its own for it.
-function inNumbers(change, node, m) {
+export function inNumbers(change, node, m) {
   const own = transformOf(change, node)
   const inner = matrix.mul(matrix.mul(matrix.invert(own) ?? matrix.NONE, m), own)
   if (isGroup(node) && kindOf(node) !== 'svg') return drawnKids(node).every((kid) => inNumbers(change, kid, inner))
