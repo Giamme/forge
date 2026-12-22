@@ -7,7 +7,7 @@
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
-// (architecture.mjs) reads a small repository that is made for it.
+// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -26,6 +26,7 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
+import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -646,6 +647,9 @@ try {
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
+  // ---- SVG Studio (svg.mjs): a project of 300 drawings, a hostile one among them, drawn in by hand and by an AI; new ones
+  // from a picture, from words and as an app's icons; and what a run did to the drawings.
+  await svg({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), harnessDir: ghDir, openFromPalette, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -1244,7 +1248,10 @@ try {
 
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
+  await svgAgain({ page, step, fail, bin, env, projectDir })
+  // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
+  await svgLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
