@@ -170,7 +170,9 @@ are; and nothing is fingerprinted that nobody compares. The same run now takes 1
 difference is too small to see.
 
 **The last message.** An implementer's report had 300 words on average, and took six seconds of the run to write. From
-iteration 28 on it has 120 at most.
+iteration 28 on it is told to use 120 at most, and uses about that.
+
+Together the two take forge's own share of a security run from 18.4 s to 14.2 s on eight tasks of `dev2`.
 
 ## Security: where there is room to gain
 
@@ -325,10 +327,33 @@ changes to the reviewer's text:
 - The table is from the last wording but one. That one also named "huge" input, which cost minutes in slow parsers and was
   answered with limits on size that nobody had asked for. And it gave the whole script a minute, so that one try that hung
   used up the time of the others.
-- The last wording was replayed on the reviews with the most to try. It solves `sqlparse` again, and `plone-namedfile` in
-  two replays of two: an uploaded picture that can run a script is no longer shown in the site's own pages. `lite` had
-  lost both. Such reviews take longer, 51 s of model time in place of 38 s on average.
-- `webargs` and `markdown-it-py` stayed lost. No hidden test that had passed failed after a new review.
+- The last wording was replayed on the reviews with the most to try: five that `lite` had lost and two it had won. It
+  solved `plone-namedfile` in two replays of two (an uploaded picture that can run a script is no longer shown in the
+  site's own pages), `aiohttp` in one of one (a request that states its length twice is refused), and `sqlparse` in one of
+  two. The other time the reviewer saw the crash and left it to the user again.
+- These ten reviews took 46 s of model time on average, the recorded ones 41 s. Where every try is slow the script still
+  takes its time: in a run of `balanced` on `sqlparse` it took three minutes.
+- `webargs` and `bleach` stayed lost. No hidden test that had passed failed after a new review.
+
+Complete runs of iteration 28, once on the twelve tasks of `dev2` that anyone can win. Iteration 27's runs of the same
+tasks stand beside them:
+
+| Setup | Score | Tokens in / out | Cost | Wall | Against plain |
+|---|---|---|---|---|---|
+| plain | 58.3 | 0.5M / 13k | $0.88 | 3.2m | – |
+| `balanced`, iteration 27 | 91.7 | 0.4M / 16k | $0.63 | 3.2m | +33.3 ± 14.2 · 0.72× · 1.00× |
+| `balanced`, iteration 28 | 91.7 | 0.4M / 14k | $0.58 | 2.9m | +33.3 ± 14.2 · 0.66× · 0.89× |
+| `lite`, iteration 27 | 58.3 | 0.3M / 13k | $0.31 | 2.3m | +0.0 ± 12.3 · 0.35× · 0.72× |
+| `lite`, iteration 28 | 66.7 | 0.4M / 13k | $0.32 | 2.1m | +8.3 ± 19.3 · 0.36× · 0.65× |
+
+- `balanced` wins `sqlparse` now. It lost `markdown-it-py`, which comes out differently from run to run: iteration 27 won
+  it in two runs of three.
+- `lite` wins `aiohttp` and `plone-namedfile`. In `sqlparse` it saw the crash and left it to the user.
+- `lite` lost `lxml`, for a reason that has nothing to do with the review's text. Its implementer ran the tests named
+  after the module, not the file beside them that sends a collection of known attacks through the same module. It was
+  one of two changes in about 320 security runs that broke a test of the project, so no rule came of it.
+- `superset`, two web projects and one large change came out as before with both setups. `balanced` scored 80 and 100 on
+  the web projects, as plain did, and `lite` 80 and 90.
 
 Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
 One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
@@ -760,7 +785,8 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | – | +33.3 ± 16.7 · 0.44× · 1.00× (9) | |
 | 27 | [old tests that the task sets aside do not fail it, and an implementer that keeps its code gets one answer](#what-large-changes-taught); `auto`'s one-task limit goes to 30,000 characters | adfe90b | `balanced` | – | `dev2`: +23.5 ± 10.6 · 0.73× · 1.02× (17) | yes |
 | | | | `lite` | – | `dev2`: +0.0 ± 8.6 · 0.37× · 0.78× (17) | |
-| 28 | [forge's own time no longer grows with the repository](#where-the-money-goes-inside-a-run), an implementer's last message has 120 words at most, [every quick review tries one hostile input](#what-the-review-earns) | 9afe79a, eb4c2b3 | – | – | played through the CLI: 33 to 40 s of forge's own time in a large repository become 18 | yes |
+| 28 | [forge's own time no longer grows with the repository](#where-the-money-goes-inside-a-run), an implementer's last message has 120 words at most, [every quick review tries one hostile input](#what-the-review-earns) | 9afe79a, eb4c2b3, ba7c19f | `balanced` | played through the CLI: 33 to 40 s of forge's own time in a large repository become 18 | 12 tasks of `dev2`: +33.3 ± 14.2 · 0.66× · 0.89× | yes |
+| | | | `lite` | – | the same 12: +8.3 ± 19.3 · 0.36× · 0.65× | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
