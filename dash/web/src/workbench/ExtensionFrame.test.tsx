@@ -368,12 +368,13 @@ describe('the end of an action', () => {
 })
 
 describe('the project a frame is given', () => {
-  it('says when its folder is not there', async () => {
+  it('says when its folder is not there, and when it is back', async () => {
+    let there = false
     const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
     syncPanels([reading])
     const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
       routes: {
-        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', get exists() { return there }, runs: 1, live: 0 }] },
         'POST /app/extensions/call': { page: true },
       },
     })
@@ -387,10 +388,14 @@ describe('the project a frame is given', () => {
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
     const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
     expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
-    const heard: { id?: number; result?: unknown }[] = []
+    const heard: { id?: number; result?: unknown; method?: string; params?: unknown }[] = []
     port.onmessage = (event) => heard.push(event.data as never)
     port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
     await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
+    // A page that asks has the app look again, and hears when the folder is back.
+    there = true
+    port.postMessage({ jsonrpc: '2.0', id: 2, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.method === 'project.changed')?.params).toEqual({ id: 'aaaaaaaa', name: 'shop', root: '/src/shop' }))
     port.close()
   })
 })

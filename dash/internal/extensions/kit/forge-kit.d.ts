@@ -86,7 +86,7 @@ export interface Forge {
     control(params?: Params, options?: CallOptions): Promise<any>
   }
   project: {
-    /** The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. Needs the permission runs. */
+    /** The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   selection: {

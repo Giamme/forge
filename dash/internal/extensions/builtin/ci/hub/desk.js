@@ -1,7 +1,7 @@
 // desk.js: what the page has before it: the project's repository, its branches, workflows and runs, and the one that is
 // open. The view draws from it and asks it for more while it draws; it reads and changes GitHub through gh.js, and says
 // when to draw again.
-import { Gh, Trouble, troubleIn } from './gh.js'
+import { Gh, nowhere, troubleIn } from './gh.js'
 import { causesOf, keep, keptOf } from './kept.js'
 import { branchesOf, branchOf, newestFirst, passed } from './past.js'
 import { readArtifacts, readAttempt, readBetween, readCaches, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNotes, readRepo, readRun, readRuns, readStep, readUnbegun, readWaits } from './read.js'
@@ -167,8 +167,7 @@ export class Desk {
   // begin takes up a project. ready is called once what was kept of it is there, before GitHub is asked.
   async begin(project, ready = () => {}) {
     this.clear(project ?? null)
-    if (!project) this.trouble = new Trouble('unpicked')
-    else if (project.missing) this.trouble = new Trouble('folder', project.root)
+    this.trouble = nowhere(project)
     this.draw()
     if (this.trouble) return
     await this.on(() => Promise.all([this.recall(), this.heard('causes'), this.heard('followed'), this.followRuns()]))
@@ -201,6 +200,7 @@ export class Desk {
   // look reads what is new: the runs each time, the rest now and then. What an earlier look had stays until then. When
   // another look begins meanwhile, only that one's answers count, and this one ends when it does.
   look() {
+    if (nowhere(this.project)) return undefined
     const round = ++this.round
     this.busy = true
     this.draw()
@@ -293,8 +293,9 @@ export class Desk {
     if (!this.shown.attempt || this.shown.attempt === run.attempt) this.jobs(run, { again: true })
   }
 
-  // refresh reads all that shows again.
+  // refresh reads all that shows again. For a project whose folder is gone it has the app look for that again.
   async refresh() {
+    if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
     this.headsAt = 0
     for (const key of ['run ', 'past ', 'caches']) this.stale(key)
