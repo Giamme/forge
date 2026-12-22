@@ -422,6 +422,10 @@ board is a folder of plain HTML and CSS in the project, so a run can build from 
 review on the lines of a change, and a maintainer to work with. A run shows its pull request, a finding can be
 filed as an issue, and an issue can become a run. [GitHub](extensions.md#github) has the rest.
 
+So is **CI**: which branches pass, why something failed and since when, the logs, and a mechanic to work with. A run
+shows the checks of its branch, and a failure can become the goal of a run that mends it. [CI](extensions.md#ci) has
+the rest.
+
 ## Notifications
 
 The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a

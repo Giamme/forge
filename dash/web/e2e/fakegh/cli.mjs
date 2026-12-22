@@ -16,7 +16,7 @@ const all = (folder, coding) => {
   const at = join(dirname(fileURLToPath(import.meta.url)), folder)
   return Object.fromEntries(readdirSync(at).map((name) => [name.replace(/\.\w+$/, ''), readFileSync(join(at, name), coding)]))
 }
-const fresh = () => shop(Date.now(), all('diffs', 'utf8'), all('pictures', 'base64'))
+const fresh = () => shop(Date.now(), { diffs: all('diffs', 'utf8'), pictures: all('pictures', 'base64'), flows: all('flows', 'utf8') })
 const write = (data) => {
   writeFileSync(`${kept}.${process.pid}`, JSON.stringify(data)) // several run at once: none reads half a file
   renameSync(`${kept}.${process.pid}`, kept)
@@ -37,7 +37,8 @@ if (existsSync(join(folder, 'gh-origin.git'))) {
   }
 }
 
-const stdin = args.some((arg) => arg === '-' || arg === 'body=@-') ? readFileSync(0, 'utf8') : ''
+const reads = args.some((arg) => arg === '-' || arg === 'body=@-') || (args.slice(0, 2).join(' ') === 'workflow run' && args.includes('--json'))
+const stdin = reads ? readFileSync(0, 'utf8') : ''
 const { code, stdout, stderr } = world.run('gh', args, stdin)
 if (world.changed) {
   write(world.data)

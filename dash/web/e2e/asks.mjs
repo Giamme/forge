@@ -1,4 +1,4 @@
-// What the steps of the extensions that work with gh share (github.mjs): waiting without a locator that waits by itself,
+// What the steps of the extensions that work with gh share (github.mjs, ci.mjs): waiting without a locator that waits by itself,
 // the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
 import { spawn } from 'node:child_process'
 import { pressOn, until as tries } from './hands.mjs'

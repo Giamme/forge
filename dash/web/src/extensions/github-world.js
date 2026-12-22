@@ -10,7 +10,7 @@ import { fakeBridge } from './fake-bridge.js'
 const here = import.meta.url
 const at = (path) => fileURLToPath(new URL(path, here))
 const all = (folder, coding) => Object.fromEntries(readdirSync(at(`../../e2e/fakegh/${folder}/`)).map((name) => [name.replace(/\.\w+$/, ''), readFileSync(at(`../../e2e/fakegh/${folder}/${name}`), coding)]))
-const [diffs, pictures] = [all('diffs', 'utf8'), all('pictures', 'base64')]
+const parts = { diffs: all('diffs', 'utf8'), pictures: all('pictures', 'base64'), flows: all('flows', 'utf8') }
 
 export const NOW = Date.parse('2026-12-22T12:00:00Z')
 export const ownFile = (id, name) => readFileSync(at(`../../../internal/extensions/builtin/${id}/${name}`), 'utf8')
@@ -37,7 +37,7 @@ export function lineOf(manifest, action, fields = {}) {
 // asked those that change something; refuse makes the person say no to them.
 export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/work/shop' }, runs = [], mode = '' } = {}) {
   const manifest = manifestOf(id)
-  const world = new World(shop(NOW, diffs, pictures), { now: () => NOW })
+  const world = new World(shop(NOW, parts), { now: () => NOW })
   world.data.mode = mode
   const { bridge, ...files } = fakeBridge()
   const fake = { manifest, world, ran: [], asked: [], refuse: false, project, runs, ...files }

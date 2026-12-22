@@ -59,14 +59,15 @@ These hold for every extension, built in or not:
 | Extension | What it shows | What it runs |
 |---|---|---|
 | **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. It offers a pull request when a run finishes on a branch such as `feat/login` (in the bell) |
-| **CI** | Workflow runs with their lamps, a run's jobs, steps and logs, the workflows with their state; a failed job becomes the goal of a new run | `gh`. Re-run, cancel, start with inputs, turn a workflow on or off ask first. A watched run tells the bell when it ends |
+| **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
 
 The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
-GitHub and Design are apps, each with a page that fills the window. GitHub's pull requests and issues and
-CI's workflows are also tabs of each project's page, after the app's own tabs, and CI's runs are a tab of
-each run's page. A project's page shows its boards, and a run's page its pull request and the frames it builds.
+All three are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
+workflows are also tabs of each project's page, after the app's own tabs, and CI's runs are a tab of each
+run's page. A project's page shows how its main branch stands and its boards, and a run's page its pull
+request, its checks and the frames it builds.
 
 ## Make one
 
@@ -334,12 +335,12 @@ diff, say): its page opens with `{file, project, run, task}` as its context. Ano
 One extension leads to another's page, where the user would want to go on there: from a failed check to CI, say.
 
 ```js
-const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'job' })
-if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'job', context: { run: '812', job: '4401' } })
+const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'ci' })
+if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'ci', context: { run: '812', job: '4401' } })
 ```
 
 `openers` is empty while that extension is not there or off: leave the key out then. The page that opens gets
-`{context, from}`, with `from` as `github/detail`. Whatever another extension sends is a wish: look it up, show
+`{context, from}`, with `from` as `github/github`. Whatever another extension sends is a wish: look it up, show
 it, and change nothing because of it.
 
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
@@ -513,6 +514,47 @@ on an issue makes it the run's goal.
 
 A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
 extension keeps no list of its own for it.
+
+## CI
+
+**CI** is where you see whether the project's branches pass, on a page that fills the window. It reads GitHub Actions
+through the `gh` you signed in to, so it sees what you may see there, and the app never holds a token.
+
+- **The overview** says how the main branch stands and why something fails on it, what waits for somebody's approval,
+  what runs now, which other branches are broken, and how each workflow has gone of late.
+- **The list** has the branches by how they stand, the runs day by day, or the workflows. A branch shows the newest run
+  of each workflow, and the commits before it with theirs.
+- **A run that failed** begins with the reason: the test or the error, the lines of the log that say it, and the file
+  and line they name. Jobs that failed of the same, such as one test on three systems, are one reason. Below stands
+  since when it fails, what was committed since it last passed, and the jobs with their steps on a line of time.
+- **A log** is cut into its steps, which fold. The search goes through all of it, by words or by a pattern, and `N` goes
+  to the next place where something went wrong. Pick lines by their numbers to copy them or to ask about them. While a
+  job runs, you can read the steps that have ended.
+- **A workflow** shows how its last runs went and how long they took, which jobs come and go, what makes it run and
+  when it runs next, which job waits for which, and its file. You start it with the inputs it asks for.
+- **Mend it in a run** writes a failure into Start a run, with what the log says, the places it names and the commits
+  since it last passed. **Run again** takes the jobs that failed, all jobs, or those that failed with a longer log.
+
+`?` lists the keys. Its settings say which runs the bell tells you of: yours that fail, all of yours, or only those you
+follow with the bell at their head. A run that waits for your approval is told too, unless you chose the last. They
+also say how often the page looks for news while it is open.
+
+Nothing is started, stopped, approved or deleted without the app's dialog, which shows the exact `gh` command. When no
+project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no network, the
+page says which it is and what helps. What it read last stays in view.
+
+**With an AI.** The Mechanic, in the chat beside the page, finds out why something failed and whether trying again would
+help. What it found stays on the failed job, with the goal of a run that mends it. It has 18 tools, and any AI you run
+in a terminal can have the same ones (see [Tools for your AI](#tools-for-your-ai)): `why` says in one answer why the
+newest run of a branch failed, `wait` answers once a branch's checks have ended, and `show` opens a line of a log in
+front of you. What would run, stop or start something opens the same dialog.
+
+**In the app's own pages.** A run has a lamp for its checks on its row, a key in its header, and a section and a tab on
+its page. A project's page says how its main branch stands. They show only where there are checks. **From a failed
+check** in a message attaches a failure with what its log says.
+
+A run's checks are those of its own work branch, once that is on GitHub, and before that those of the branch it began
+on.
 
 ## Design and its boards
 

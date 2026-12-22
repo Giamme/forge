@@ -1,7 +1,10 @@
 // world.mjs: a GitHub of its own, for the stand-in gh: one invented repository (shop.mjs) that answers gh's
 // commands as gh 2.89 writes them, and that changes when a command changes it. It reaches no network and uses
 // nothing of Node, so the extension's own tests and its demo page run it too.
+import { ACTION_COMMANDS, ACTION_ROUTES, jobsOf, stateOf } from './actions.mjs'
+import { Failed } from './failed.mjs'
 import { answer } from './graphql.mjs'
+import { jq } from './jq.mjs'
 
 const HOST = 'github.com'
 const nodesOf = (items, args = {}) => {
@@ -60,14 +63,6 @@ function applied(text, patch = '') {
 }
 
 // ---- the world
-
-export class Failed extends Error {
-  constructor(message, code = 1, stdout = '') {
-    super(message)
-    this.code = code
-    this.stdout = stdout
-  }
-}
 
 // What the real gh says when it cannot work at all.
 const MODES = {
@@ -186,51 +181,8 @@ export class World {
 
   // ---- what its jobs do, by the clock
 
-  // jobsOf are the jobs of a run as they stand now.
-  jobsOf(run) {
-    const [start, now] = [Date.parse(run.at), this.now(false)]
-    const stop = run.cancelled ? Date.parse(run.cancelled) : Infinity
-    return run.jobs.map(([name, wait, steps], n) => {
-      let at = start + wait * 1000
-      const began = at < Math.min(now, stop)
-      let failed = false
-      let cut = false
-      const shown = steps.map(([title, seconds, log, { out = 'success', always = false } = {}], i) => {
-        const base = { name: title, number: i + 1, log }
-        if (failed && !always) return { ...base, status: 'completed', conclusion: 'skipped', at: null, to: null }
-        const from = at
-        const to = at + seconds * 1000
-        if (from >= stop && !always) return { ...base, status: 'completed', conclusion: 'skipped', at: null, to: null }
-        at = to
-        if (from >= now) return { ...base, status: 'queued', conclusion: '', at: null, to: null }
-        if (to > stop) {
-          cut = true
-          return { ...base, status: 'completed', conclusion: 'cancelled', at: from, to: stop }
-        }
-        if (to > now) return { ...base, status: 'in_progress', conclusion: '', at: from, to: null }
-        if (out === 'failure') failed = true
-        return { ...base, status: 'completed', conclusion: out, at: from, to }
-      })
-      const ended = shown.every(({ status }) => status === 'completed')
-      return {
-        id: run.id * 10 + n + (run.attempt ?? 0) * 1000000,
-        name,
-        status: ended ? 'completed' : began ? 'in_progress' : 'queued',
-        conclusion: !ended ? '' : cut || !began ? 'cancelled' : failed ? 'failure' : 'success',
-        from: began ? start + wait * 1000 : null,
-        to: ended ? Math.min(at, stop) : null,
-        steps: shown,
-        run,
-      }
-    })
-  }
-
-  stateOf(run) {
-    const jobs = this.jobsOf(run)
-    const ended = jobs.every(({ status }) => status === 'completed')
-    const bad = ['failure', 'cancelled'].find((one) => jobs.some(({ conclusion }) => conclusion === one))
-    return { jobs, status: ended ? 'completed' : jobs.some(({ status }) => status === 'in_progress') ? 'in_progress' : 'queued', conclusion: ended ? (bad ?? 'success') : '', to: ended ? Math.max(...jobs.map(({ to }) => to)) : null }
-  }
+  jobsOf = (run) => jobsOf(this, run)
+  stateOf = (run) => stateOf(this, run)
 
   runUrl = (run) => `${this.url}/actions/runs/${run.id}`
   iso = (ms) => (ms ? new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z') : null)
@@ -242,7 +194,7 @@ export class World {
     for (const run of this.data.runs) if (run.sha === sha && run.event === 'pull_request' && !last.has(run.flow)) last.set(run.flow, run)
     const jobs = [...last.values()].flatMap((run) => this.jobsOf(run))
     return [
-      ...jobs.map((job) => ({ __typename: 'CheckRun', name: job.name, workflowName: job.run.flow, status: job.status.toUpperCase(), conclusion: job.conclusion.toUpperCase(), startedAt: this.iso(job.from) ?? '0001-01-01T00:00:00Z', completedAt: this.iso(job.to) ?? '0001-01-01T00:00:00Z', detailsUrl: `${this.runUrl(job.run)}/job/${job.id}` })),
+      ...jobs.map((job) => ({ __typename: 'CheckRun', name: job.name, workflowName: job.run.flow, status: job.status.toUpperCase(), conclusion: (job.conclusion ?? '').toUpperCase(), startedAt: this.iso(job.from) ?? '0001-01-01T00:00:00Z', completedAt: this.iso(job.to) ?? '0001-01-01T00:00:00Z', detailsUrl: `${this.runUrl(job.run)}/job/${job.id}` })),
       ...(pull.statuses ?? []).map(({ context, state, url, at }) => ({ __typename: 'StatusContext', context, state, targetUrl: url, startedAt: at })),
     ]
   }
@@ -464,7 +416,7 @@ function rootOf(w) {
     assignableUsers: (args) => nodesOf(data.people.filter(({ bot }) => !bot).map(({ login }) => personOf(w, login)), args),
     issueTemplates: data.templates.issues,
     pullRequestTemplates: data.templates.pulls,
-    refs: (args) => nodesOf(branchesOf(w).map((branch) => ({ name: branch.name, target: { __typename: 'Commit', oid: branch.sha, committedDate: branch.at, messageHeadline: branch.title, author: { user: personOf(w, branch.by) } }, associatedPullRequests: (own) => nodesOf(data.pulls.filter(({ head }) => head === branch.name).map((pull) => ({ number: pull.number, state: DECISIONS(pull.state) })), own) })), args),
+    refs: (args) => nodesOf(branchesOf(w).map((branch) => ({ name: branch.name, target: { __typename: 'Commit', oid: branch.sha, committedDate: branch.at, messageHeadline: branch.title, author: { name: branch.by, user: personOf(w, branch.by) } }, associatedPullRequests: (own) => nodesOf(data.pulls.filter(({ head }) => head === branch.name).map((pull) => ({ number: pull.number, title: pull.title, state: DECISIONS(pull.state) })).filter(({ state }) => !own.states || [own.states].flat().includes(state)), own) })), args),
   }
   return {
     viewer: personOf(w, data.me),
@@ -581,7 +533,7 @@ const repoView = ({ data, slug, url }) => ({
 // split reads gh's arguments: the words, and its flags with what follows them.
 function split(args) {
   const [words, flags] = [[], {}]
-  const alone = /^--(auto|squash|merge|rebase|undo|approve|request-changes|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft)$/
+  const alone = /^--(auto|squash|merge|rebase|undo|approve|request-changes|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force)$/
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('-')) words.push(arg)
@@ -756,7 +708,7 @@ const COMMANDS = {
     return ''
   },
   'label list': (w) => JSON.stringify(w.data.labels.map(({ name, color, about }) => ({ name, color, description: about }))),
-  'run view': (w, { what, flags }) => (flags.job ? logOf(w, flags.job, { failed: !!flags['log-failed'] }) : JSON.stringify({ databaseId: Number(what) })),
+  ...ACTION_COMMANDS,
 }
 
 function review(w, pull, { state, body: words, comments }) {
@@ -766,23 +718,6 @@ function review(w, pull, { state, body: words, comments }) {
   pull.asked = pull.asked.filter((login) => login !== w.data.me)
   pull.at = w.now()
   w.change()
-}
-
-// logOf is a job's log, or that of its failed steps, as gh writes it: the job, the step and the time first.
-function logOf(w, id, { failed }) {
-  for (const run of w.data.runs) {
-    for (const job of w.jobsOf(run)) {
-      if (String(job.id) !== String(id)) continue
-      if (job.status !== 'completed') throw new Failed(`job ${id} is still in progress; logs will be available when it is complete`)
-      const fill = (line) => line.replace('{job}', job.name).replace('{sha}', run.sha.slice(0, 7)).replace('{title}', run.title)
-      return job.steps
-        .filter(({ conclusion, at }) => at && (!failed || conclusion === 'failure'))
-        .flatMap((step) => step.log.map((line, i) => `${job.name}\t${step.name}\t${new Date(step.at + ((step.to - step.at) * i) / Math.max(1, step.log.length)).toISOString().replace('Z', '0000Z')} ${fill(line)}`))
-        .join('\n')
-        .concat('\n')
-    }
-  }
-  throw new Failed(`HTTP 404: Not Found (https://api.github.com/repos/${w.slug}/actions/jobs/${id})`)
 }
 
 // ---- gh api
@@ -805,7 +740,9 @@ function api(w, [path], flags, stdin) {
   const read = method === 'GET' ? null : flags.input === '-' ? JSON.parse(stdin) : { body: stdin }
   for (const [kind, pattern, does] of ROUTES) {
     const at = kind === method && pattern.exec(rest)
-    if (at) return does(w, at.slice(1).map(decodeURIComponent), { read, flags, page: Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1), ref: decodeURIComponent(/[?&]ref=([^&]+)/.exec(path)?.[1] ?? 'main') }) ?? ''
+    if (!at) continue
+    const said = does(w, at.slice(1).map(decodeURIComponent), { read, flags, path, page: Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1), ref: decodeURIComponent(/[?&]ref=([^&]+)/.exec(path)?.[1] ?? 'main') }) ?? ''
+    return flags.jq ? `${jq(flags.jq, JSON.parse(said))}\n` : said
   }
   throw missing()
 }
@@ -829,6 +766,7 @@ const findComment = (w, id) => {
 }
 
 const ROUTES = [
+  ...ACTION_ROUTES,
   ['GET', /^milestones$/, (w) => JSON.stringify(w.data.milestones.map(milestoneRest(w)))],
   ['POST', /^milestones$/, (w, _at, { read }) => {
     const number = Math.max(...w.data.milestones.map((one) => one.number)) + 1
