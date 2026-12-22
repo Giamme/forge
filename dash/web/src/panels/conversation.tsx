@@ -7,7 +7,7 @@
 // view follows its end, until the user scrolls up; Follow takes it back to the end. Another panel can
 // open it at one event (a check, an environment problem): that event is brought into view, its folds
 // open. Nothing is typed into the agent here: the Session panel's steer line does that.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Kbd } from '@/components/ui/kbd'
@@ -34,6 +34,7 @@ import {
   type Show,
 } from '@/lib/conversation'
 import { diffURL } from '@/lib/diff'
+import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
@@ -196,17 +197,8 @@ function Conversation({
   const { shown, count } = useMemo(() => (model ? shownOf(model, show, query) : { shown: [], count: 0 }), [model, show, query])
   const filtered = show !== 'all' || query.trim() !== ''
 
-  // Following the end while it runs: on until the user scrolls up, on again with Follow or back at the end.
-  const [follow, setFollow] = useState(true)
-  const events = model?.events.length ?? 0
-  useLayoutEffect(() => {
-    const element = box.current
-    if (running && follow && element) element.scrollTop = element.scrollHeight
-  }, [events, follow, running, shown])
-  const scrolled = () => {
-    const element = box.current
-    if (running && element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 24)
-  }
+  // It follows its end only while the step runs.
+  const { follow, setFollow, log } = useFollowEnd(box, `conversation:${run.key}:${execution}`, shown, running)
 
   // Going to one event: the next error, or the one another panel opened the conversation at.
   const [spot, setSpot] = useState<Spot>({ index: -1, jump: 0 })
@@ -216,7 +208,6 @@ function Conversation({
       setShow('all')
       setQuery('')
     }
-    setFollow(false)
     setSpot((s) => ({ index, jump: s.jump + 1 }))
   }
   const nextError = () => {
@@ -233,7 +224,6 @@ function Conversation({
         setShow('all')
         setQuery('')
       }
-      setFollow(false)
       setSpot({ index: pick.event, jump: spot.jump + 1 })
     }
   }
@@ -242,6 +232,7 @@ function Conversation({
   }, [pick, taken, onReached])
   useEffect(() => {
     if (spot.jump === 0) return
+    setFollow(false)
     const row = box.current?.querySelector<HTMLElement>(`[data-index="${spot.index}"]`)
     if (!row) return
     for (const fold of row.querySelectorAll('details')) fold.open = true
@@ -250,7 +241,7 @@ function Conversation({
     row.dataset.flash = ''
     const timer = window.setTimeout(() => delete row.dataset.flash, 1200)
     return () => window.clearTimeout(timer)
-  }, [spot])
+  }, [spot, setFollow])
 
   const keys = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -358,7 +349,8 @@ function Conversation({
         aria-label={`Conversation of ${taskID ?? 'the final review'}'s ${ROLE_WORD[transcript?.role ?? target.step?.role ?? ''] ?? 'step'}${transcript?.attempt ? `, attempt ${transcript.attempt}` : ''}: / searches, E goes to the next error`}
         aria-busy={!transcript || undefined}
         tabIndex={0}
-        onScroll={scrolled}
+        data-scroll-key={execution}
+        {...log}
         className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]"
       >
         {model && (
@@ -458,7 +450,7 @@ const EventRow = memo(
         data-error={isError(event) || undefined}
         hidden={!shown}
         tabIndex={-1}
-        className="flex gap-2.5 border-b border-rule px-3 py-1.5 outline-none [contain-intrinsic-size:auto_40px] [content-visibility:auto] last:border-b-0 focus-visible:shadow-[inset_2px_0_0_var(--color-route)] data-[flash]:bg-module-2"
+        className="flex gap-2.5 border-b border-rule px-3 py-1.5 outline-none [contain-intrinsic-size:auto_40px] [content-visibility:auto] last:border-b-0 focus-visible:shadow-[inset_0_0_0_1px_var(--color-route)] data-[flash]:bg-module-2"
       >
         <span className={cn('w-14 flex-none label-small leading-[19px]', LABEL_TONE[tone])}>{label}</span>
         <div className="min-w-0 flex-1 text-[13px] leading-[19px]">{body}</div>

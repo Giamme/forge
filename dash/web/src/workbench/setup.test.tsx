@@ -109,13 +109,11 @@ describe('the first launch', () => {
 
   it('points to the Marketplace when no harness is found, and opens it after', async () => {
     const m = await render()
-    const layout = vi.spyOn(m.store, 'switchLayout')
-    const open = vi.spyOn(m.store, 'openPanel')
+    const go = vi.spyOn(m.store, 'go')
     m.event('harnesses', report({ harnesses: ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'].map((id) => missing(id)) }))
     expect(screen.getByRole('heading', { name: 'No harness found' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open the Marketplace' }))
-    expect(layout).toHaveBeenCalledWith('harnesses')
-    expect(open).toHaveBeenCalledWith('marketplace')
+    expect(go).toHaveBeenCalledWith('#/library/harnesses/marketplace')
     expect(m.saved.get('setup.done')).toBe(true)
   })
 

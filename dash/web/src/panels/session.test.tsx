@@ -1,6 +1,6 @@
 // Session (F3): what the picked task's dwarf or reviewer says and does, read from its log, and the steer
 // line under it, each message through the confirm dialog.
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -138,6 +138,21 @@ describe('Session', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText("Send this message to tests's implementer now?")).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.steer', run: 'k1', task: 'tests', text: 'keep 403 for a missing header', now: true }])
+  })
+
+  it('keeps a message you are writing while another page shows, each task its own', async () => {
+    const { h } = await panel('tests', runDetail({ tasks: [task({ status: 'RUNNING' }), testsTask()] }))
+    await screen.findByRole('form', { name: 'Steer tests' })
+    await userEvent.type(steerField(), 'keep 403')
+    h.comeBack()
+    await screen.findByRole('form', { name: 'Steer tests' })
+    expect(steerField()).toHaveValue('keep 403')
+    act(() => h.store.selection.pickTask('token-model'))
+    await screen.findByRole('form', { name: 'Steer token-model' })
+    expect(steerField()).toHaveValue('')
+    act(() => h.store.selection.pickTask('tests'))
+    await screen.findByRole('form', { name: 'Steer tests' })
+    expect(steerField()).toHaveValue('keep 403')
   })
 
   it('queues a message for the next attempt when the implementer takes none now, and says why', async () => {

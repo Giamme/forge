@@ -3,7 +3,7 @@
 // by state and severity; rows picked with their boxes are marked fixed, dismissed, reopened or kept to
 // file as a GitHub issue, each through its `forge findings` command, shown first. Marking one to file
 // sends nothing to GitHub: forge keeps a draft, which `forge issues` files once you say so.
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp, type LampState } from '@/components/forge/lamp'
@@ -15,6 +15,8 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { LibraryRequest } from '@/lib/commands'
+import { aboutFinding } from '@/lib/extension-pieces'
+import { useKept } from '@/lib/kept'
 import {
   ALL_FINDINGS,
   countsOf,
@@ -33,7 +35,12 @@ import {
 import { clock } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { useCommands } from '@/workbench/context'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
+import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { findingEntries } from '@/workbench/row-entries'
+import { useRowSlot } from '@/workbench/use-pieces'
+import { useRowMenu } from '@/workbench/use-row-menu'
 
 type Action = 'fix' | 'dismiss' | 'reopen' | 'to-file'
 
@@ -50,6 +57,8 @@ const LAMP: Record<string, LampState> = {
   superseded: 'hollow-amber',
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 export default function FindingsPanel() {
   const [projects] = useProjects()
   const [id] = usePickedProject(projects.value?.projects)
@@ -57,7 +66,7 @@ export default function FindingsPanel() {
   const [version, setVersion] = useState(0)
   const [findings, again] = useFindings(id, version)
   const [filter, setFilter] = useState<FindingFilter>(ALL_FINDINGS)
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [checked, setChecked] = useKept<ReadonlySet<string>>(`findings:${id}`, NONE)
   const [selected, setSelected] = useState<string | null>(null)
   const rows = useMemo(() => findings.value?.rows ?? [], [findings.value])
   const shown = useMemo(() => filterFindings(rows, filter), [rows, filter])
@@ -73,11 +82,21 @@ export default function FindingsPanel() {
       const next = new Set(old)
       if (on) next.add(fp)
       else next.delete(fp)
-      return next
+      return next.size ? next : NONE
     })
-  }, [])
-  const columns = useMemo(() => findingColumns(checked, toggle), [checked, toggle])
+  }, [setChecked])
+  const root = project?.root ?? ''
+  const columns = useMemo(() => findingColumns(checked, toggle, root), [checked, toggle, root])
   const table = useDataGrid({ id: 'findings', columns, data: shown, getRowId: rowId, sort: [{ id: 'severity', desc: false }] })
+  const store = useCommands()
+  const row = useRowMenu(
+    'finding.row',
+    (at) => {
+      const finding = shown.find((f) => rowId(f) === at)
+      return finding ? { context: aboutFinding(root, finding), own: findingEntries(store, finding) } : null
+    },
+    selected,
+  )
 
   if (!id) return <NoProject busy={projects.loading} />
 
@@ -85,7 +104,7 @@ export default function FindingsPanel() {
     (s) => s === 'all' || s === 'open' || (counts[s] ?? 0) > 0,
   )
   const done = () => {
-    setChecked(new Set())
+    setChecked(NONE)
     setVersion((n) => n + 1)
   }
 
@@ -129,7 +148,7 @@ export default function FindingsPanel() {
           </Button>
         </Tip>
       </Bar>
-      {picked.length > 0 && <Actions project={id} rows={picked} onDone={done} onClear={() => setChecked(new Set())} />}
+      {picked.length > 0 && <Actions project={id} rows={picked} onDone={done} onClear={() => setChecked(NONE)} />}
       <div className="min-h-0 flex-1">
         {!findings.value ? (
           <Say busy={findings.loading} alert={!!findings.error}>
@@ -145,11 +164,13 @@ export default function FindingsPanel() {
               const fp = fpOf(row)
               if (fp) toggle(fp, !checked.has(fp))
             }}
+            onContextMenu={row.onContextMenu}
             rowHeight={52}
             empty={<Say>{rows.length === 0 ? 'No review finding in this project yet.' : 'No finding is in this state.'}</Say>}
           />
         )}
       </div>
+      {row.menu}
       {findings.value && (
         <Foot>
           <span>
@@ -175,7 +196,28 @@ function sevNumber(row: Finding): number {
   return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 9
 }
 
-function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: boolean) => void): GridColumn<Finding>[] {
+function FindingCell({ finding: f, project }: { finding: Finding; project: string }) {
+  const cell = useRef<HTMLDivElement>(null)
+  const placed = useRowSlot('finding.row', aboutFinding(project, f), cell)
+  const p = sevNumber(f)
+  return (
+    <div ref={cell} className="relative flex min-w-0 items-start gap-2 py-1">
+      {p <= 3 ? <Severity p={p as 0 | 1 | 2 | 3} /> : <span className="mono-meta text-muted-foreground">—</span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={f.summary}>
+            {summaryOf(f)}
+          </span>
+          <PieceMarks placed={placed} plain className="ml-auto flex-none" />
+        </div>
+        <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
+      </div>
+      <RowKeys placed={placed} className="top-5 right-0" />
+    </div>
+  )
+}
+
+function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: boolean) => void, project: string): GridColumn<Finding>[] {
   return [
     {
       id: 'pick',
@@ -209,21 +251,7 @@ function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: b
       meta: { grow: true },
       enableHiding: false,
       sortDescFirst: false,
-      cell: ({ row }) => {
-        const f = row.original
-        const p = sevNumber(f)
-        return (
-          <div className="flex min-w-0 items-start gap-2 py-1">
-            {p <= 3 ? <Severity p={p as 0 | 1 | 2 | 3} /> : <span className="mono-meta text-muted-foreground">—</span>}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-body font-semibold text-ink-strong" title={f.summary}>
-                {summaryOf(f)}
-              </div>
-              <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
-            </div>
-          </div>
-        )
-      },
+      cell: ({ row }) => <FindingCell finding={row.original} project={project} />,
     },
     {
       id: 'run',
@@ -302,8 +330,8 @@ const ACTION_WORDS: Record<Action, { key: string; field?: string; placeholder?: 
 // title the command needs, asked before the dialog shows the command.
 function Actions({ project, rows, onDone, onClear }: { project: string; rows: Finding[]; onDone: () => void; onClear: () => void }) {
   const ask = useAsk()
-  const [action, setAction] = useState<Action | null>(null)
-  const [text, setText] = useState('')
+  const [action, setAction] = useKept<Action | null>(`findings:${project}:do`, null)
+  const [text, setText] = useKept(`findings:${project}:why`, '')
   const fps = [...new Set(rows.map(fpOf).filter((fp): fp is string => fp !== null))]
   const open = rows.filter(isOpen).length
   const n = `${fps.length} ${fps.length === 1 ? 'finding' : 'findings'}`

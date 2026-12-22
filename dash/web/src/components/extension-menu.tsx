@@ -1,0 +1,98 @@
+// The app's menu for an extension's frame (ui.menu, lib/extension-menu.ts): drawn by the app, at the point
+// the frame names, over whatever is there, so a menu in a small panel is not cut at the panel's edge. A
+// frame in a window of its own has its menu in that window. ExtensionMenu is mounted once; MenuItems
+// draws the same entries under a key of the page header.
+import { useMemo } from 'react'
+import { Icon } from '@/components/icons'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from '@/components/ui/dropdown-menu'
+import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu } from '@/lib/extension-menu'
+
+export function ExtensionMenu() {
+  const menu = useOpenMenu()
+  return menu ? <FrameMenu key={menu.id} menu={menu} /> : null
+}
+
+function FrameMenu({ menu }: { menu: OpenMenu }) {
+  // The point in the window: the frame's own pixels are the window's times the interface's size, which
+  // the frame's box tells (its layout width against the width it is drawn with).
+  const anchor = useMemo(
+    () => ({
+      getBoundingClientRect: () => {
+        const box = menu.frame.getBoundingClientRect()
+        const scale = menu.frame.clientWidth ? box.width / menu.frame.clientWidth : 1
+        return new DOMRect(box.left + menu.x * scale, box.top + menu.y * scale, 0, 0)
+      },
+    }),
+    [menu],
+  )
+  return (
+    <DropdownMenu open onOpenChange={(open) => !open && endMenu(menu.id, null)}>
+      <DropdownMenuContent
+        data-extension-menu
+        side="bottom"
+        align="start"
+        sideOffset={2}
+        anchor={anchor}
+        container={menu.frame.ownerDocument.body}
+        className="min-w-44"
+        finalFocus={() => {
+          menu.frame.contentWindow?.focus()
+          return false
+        }}
+      >
+        <MenuItems items={menu.items} pick={(id) => endMenu(menu.id, id)} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id: string): void }) {
+  // One entry with a tick gives every entry of the list its room, so the titles stand in a line.
+  const ticks = items.some((item) => item?.checked !== undefined)
+  return items.map((item, index) => {
+    if (!item) return <DropdownMenuSeparator key={index} />
+    if (item.items) {
+      return (
+        <DropdownMenuSub key={index}>
+          <DropdownMenuSubTrigger disabled={item.disabled}>
+            <Face item={item} ticks={ticks} />
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-40">
+            <MenuItems items={item.items} pick={pick} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )
+    }
+    return (
+      <DropdownMenuItem
+        key={index}
+        disabled={item.disabled}
+        variant={item.danger ? 'destructive' : 'default'}
+        {...(item.checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': item.checked })}
+        onClick={() => pick(item.id)}
+      >
+        <Face item={item} ticks={ticks} />
+        {item.keys && <DropdownMenuShortcut>{item.keys}</DropdownMenuShortcut>}
+      </DropdownMenuItem>
+    )
+  })
+}
+
+function Face({ item, ticks }: { item: MenuEntry; ticks: boolean }) {
+  return (
+    <>
+      {ticks && <span className="inline-flex w-4 flex-none">{item.checked && <Icon name="check" size={14} />}</span>}
+      {item.icon && <Icon name={item.icon} size={14} className="text-ink-2" />}
+      <span className="min-w-0 truncate">{item.title}</span>
+    </>
+  )
+}

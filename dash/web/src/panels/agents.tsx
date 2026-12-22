@@ -120,7 +120,7 @@ function Group({
                 disabled={muted}
                 className={cn(
                   'flex w-full flex-col gap-0.5 border-b border-rule px-3 py-2 text-left',
-                  current && 'bg-module-2 shadow-[inset_2px_0_0_var(--fd-route)]',
+                  current && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
                   muted && 'opacity-60',
                 )}
               >

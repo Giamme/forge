@@ -1,0 +1,52 @@
+// What a key, a menu entry or a mark of an extension does when the user presses it (Contract 10): one of the
+// extension's actions, its fields filled from the slot, or one of its panels or chats, told what the slot is
+// about. Both work in the slot's project, which becomes the picked one when a panel opens: a panel of an
+// extension is about the picked project.
+import { api } from '@/lib/api'
+import type { AskFunction } from '@/lib/ask'
+import { MAX_CONTEXT } from '@/lib/chat-desk'
+import { setAbout } from '@/lib/extension-chats'
+import { filled, type Piece, type SlotContext } from '@/lib/extension-pieces'
+import { sameFolder, type ProjectList } from '@/lib/projects'
+import { runAction } from './extension-commands'
+import { openedWith } from './extension-frames'
+import { extensionPanelId, isExtensionPanel, registry } from './registry'
+import type { WorkbenchStore } from './store'
+
+export async function pressPiece(store: WorkbenchStore, piece: Piece, context: SlotContext, ask: AskFunction): Promise<void> {
+  const project = context.project ?? ''
+  if (piece.act) {
+    const { action, fields } = piece.act
+    return runAction({ title: piece.title, extension: piece.extensionName, extensionKey: piece.extensionKey, action, fields: filled(fields, context) }, { ask, project })
+  }
+  if (!piece.open) return
+  if (project) await pickProjectAt(store, project)
+  const panel = extensionPanelId(piece.extension, piece.open)
+  const def = registry.get(panel)
+  if (isExtensionPanel(def) && def.chat) setAbout(piece.extension, piece.open, [{ id: `piece:${piece.piece}`, title: nameOf(context), icon: 'target', text: words(context) }])
+  else openedWith(piece.extensionKey, piece.open, context, piece.piece)
+  store.openPanel(panel)
+}
+
+// pickProjectAt picks the project with that root folder; one forge does not list leaves the pick as it is.
+async function pickProjectAt(store: WorkbenchStore, root: string) {
+  try {
+    const { projects } = await api.get<ProjectList>('/api/projects')
+    const row = projects.find((p) => sameFolder(p.root, root))
+    if (row) store.pickProject(row.id)
+  } catch {
+    // The panel opens all the same, about the project picked before.
+  }
+}
+
+// nameOf is a short name of what a slot is about, for a chat's chip.
+function nameOf({ task, title, goal, file, run, project }: SlotContext): string {
+  return (task || title || goal || file || run || project?.split(/[\\/]/).filter(Boolean).pop() || 'This').slice(0, 120)
+}
+
+const words = (context: SlotContext): string =>
+  Object.entries(context)
+    .filter(([, value]) => value)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('\n')
+    .slice(0, MAX_CONTEXT)

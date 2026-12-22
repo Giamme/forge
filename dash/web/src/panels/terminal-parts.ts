@@ -2,7 +2,6 @@
 // what a key does in a terminal, links, the panes' grid and which terminals a window shows.
 import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme } from '@xterm/xterm'
-import type { CSSProperties } from 'react'
 import { repoOf } from '@/lib/forge'
 import { openOutside } from '@/lib/outside'
 import type { Bytes } from '@/lib/terminals'
@@ -112,38 +111,23 @@ export function searchDecorations(): ISearchDecorationOptions | undefined {
   }
 }
 
-export const MAX_PANES = 4
 export const VIEW_KEY = 'forge-dash.terminals.view'
 
 export interface View {
-  panes: string[] // the terminals on screen, in order
-  focus: number // the pane with the keys
+  panes: string[] // the terminal on screen (one: the Terminals page tiles many)
+  focus: number // always 0
 }
 
 export function loadView(): View {
   try {
     const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as View | null
     if (saved && Array.isArray(saved.panes) && saved.panes.every((id) => typeof id === 'string') && Number.isInteger(saved.focus)) {
-      return { panes: saved.panes.slice(0, MAX_PANES), focus: saved.focus }
+      return { panes: saved.panes, focus: 0 } // the panel shows the first one still there
     }
   } catch {
     // a damaged entry: start afresh
   }
   return { panes: [], focus: 0 }
-}
-
-// The grid for n panes: side by side when the panel is wide, stacked when it is tall.
-export const AREAS = ['a', 'b', 'c', 'd']
-
-export function gridFor(count: number, wide: boolean): CSSProperties {
-  const layouts: Record<number, [string, string, string]> = {
-    1: ['"a"', '1fr', '1fr'],
-    2: wide ? ['"a b"', '1fr 1fr', '1fr'] : ['"a" "b"', '1fr', '1fr 1fr'],
-    3: wide ? ['"a b" "a c"', '1fr 1fr', '1fr 1fr'] : ['"a a" "b c"', '1fr 1fr', '1fr 1fr'],
-    4: ['"a b" "c d"', '1fr 1fr', '1fr 1fr'],
-  }
-  const [areas, columns, rows] = layouts[Math.min(Math.max(count, 1), MAX_PANES)]
-  return { gridTemplateAreas: areas, gridTemplateColumns: columns, gridTemplateRows: rows }
 }
 
 // The launcher (F4): what it opens. SHELL is a plain shell; anything else a harness's id.

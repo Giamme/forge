@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -123,6 +124,27 @@ func TestSaveFileFromTheDataServer(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("Downloads holds %v", entries)
+	}
+}
+
+// What an extension's page hands over (a picture) is saved as its bytes are, under the same rules for its
+// name, and only as bytes: a form's content types are refused.
+func TestSaveBytes(t *testing.T) {
+	f, dir := saveFixture(t)
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/octet-stream"}
+	response := f.do(t, "POST", "/app/save-bytes?name="+url.QueryEscape("../Login page.png"), headers, "\x89PNG\x00\xff")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("%d", response.StatusCode)
+	}
+	if answer := savedAnswer(t, response); answer["name"] != "Login page.png" {
+		t.Fatalf("saved as %v", answer)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "Login page.png")); string(got) != "\x89PNG\x00\xff" {
+		t.Fatalf("saved %q", got)
+	}
+	headers["Content-Type"] = "text/plain"
+	if response := f.do(t, "POST", "/app/save-bytes?name=a.png", headers, "x"); response.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("a text: %d", response.StatusCode)
 	}
 }
 

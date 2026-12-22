@@ -2,7 +2,7 @@
 // on hover), the header's actions (close for terminals, the panel menu, maximise) and what an empty
 // centre says.
 import { useEffect, useReducer } from 'react'
-import type { IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
+import type { IDockviewHeaderActionsProps, IDockviewPanel, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -17,12 +17,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
+import { HeaderKeys, PanelMarks } from './HeaderKeys'
+import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
+import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
+import { isTile } from './tiles'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
-  const title = api.title ?? registry.get(api.id)?.title ?? api.id
+  const face = usePanelFace(api.id)
+  const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
   return (
     <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
       <span
@@ -31,10 +37,12 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
       >
         <Icon name="grip" size={12} />
       </span>
+      {isTile(api.id) && <TileLamp panel={api.id} />}
       <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
         {title}
       </span>
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
+      <PanelMarks panel={api.id} />
     </span>
   )
 }
@@ -49,21 +57,44 @@ function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[
   }, subscribe)
 }
 
-export function HeaderActions({ api, containerApi, activePanel, group }: IDockviewHeaderActionsProps) {
-  const store = useWorkbench()
+export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeaderActionsProps) {
   useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
+  return (
+    <InItsWindow api={activePanel.api}>
+      <PanelActions panel={activePanel} />
+    </InItsWindow>
+  )
+}
+
+// PanelActions are a panel's own keys: what its extension puts there, close (for those that close), its
+// menu and maximise. A group's header shows them for its active panel; the page header for the panel of the
+// page's tab in front (whose extension's keys an extension's page has in its first row).
+export function PanelActions({ panel: activePanel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
+  const store = useWorkbench()
   const name = activePanel.title ?? activePanel.id
   const def = registry.get(activePanel.id)
-  const location = api.location.type
+  const location = activePanel.api.location.type
   const maximized = activePanel.api.isMaximized()
   const locked = store.locked()
-  const tabs = group.panels
+  const tabs = tabsHere ? activePanel.group.panels : []
+  const tile = isTile(activePanel.id)
   return (
-    <div data-slot="panel-actions" className="flex h-full items-center gap-0.5 pr-1.5">
+    <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
+      {tile && <TileKeys panel={activePanel} />}
+      {keys && <HeaderKeys panel={activePanel.id} quiet />}
       {def?.closable && (
-        <Tip label={`Close ${name}`} shortcut={shortcut({ kind: 'close' })}>
-          <Button variant="ghost" size="icon-sm" aria-label={`Close ${name}`} onClick={() => activePanel.api.close()}>
+        <Tip
+          label={locked ? 'This page is locked: unlock it in the page menu to close a panel' : tile ? `Take ${name} off this view: it keeps running` : `Close ${name}`}
+          shortcut={locked ? undefined : shortcut({ kind: 'close' })}
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={tile ? `Take ${name} off this view` : `Close ${name}`}
+            disabled={locked}
+            onClick={() => activePanel.api.close()}
+          >
             <Icon name="close" size={14} />
           </Button>
         </Tip>
@@ -110,15 +141,16 @@ export function HeaderActions({ api, containerApi, activePanel, group }: IDockvi
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>{locked ? 'Move to (the panels are locked)' : 'Move to'}</DropdownMenuLabel>
-            {(['left', 'right', 'bottom', 'center'] as const).map((side) => (
-              <DropdownMenuItem key={side} disabled={locked} onClick={() => store.moveToDock(activePanel, side)}>
-                {side === 'center' ? 'The centre' : `The ${side} dock`}
+            <DropdownMenuLabel>{locked ? 'Move to (this page is locked)' : 'Move to'}</DropdownMenuLabel>
+            {(['main', 'detail', 'drawer'] as const).map((region) => (
+              <DropdownMenuItem key={region} disabled={locked} onClick={() => store.moveTo(activePanel, region)}>
+                {region === 'main' ? 'The main area' : region === 'detail' ? 'The detail pane' : 'The drawer'}
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => activePanel.api.close()}>
+          {tile && <TileMenuItem panel={activePanel} />}
+          <DropdownMenuItem disabled={locked} onClick={() => activePanel.api.close()}>
             Close
             <DropdownMenuShortcut>{shortcut({ kind: 'close' })}</DropdownMenuShortcut>
           </DropdownMenuItem>
@@ -142,11 +174,35 @@ export function HeaderActions({ api, containerApi, activePanel, group }: IDockvi
 }
 
 export function Watermark({ group }: IWatermarkPanelProps) {
+  const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
+  if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
+  // Workspaces (Z29): the area with none picked, and a workspace with nothing in it yet.
+  if (!dock && store.resolved?.page.id === 'workspaces') {
+    if (store.workspaceComing()) {
+      return (
+        <Empty className="h-full justify-center" data-area="workspaces" aria-busy="true">
+          <EmptyTitle>Opening the workspace</EmptyTitle>
+          <EmptyDescription>An extension brings it, and the app is reading its extensions.</EmptyDescription>
+        </Empty>
+      )
+    }
+    const picked = !!store.resolved.params.workspace
+    return (
+      <Empty className="h-full justify-center" data-area="workspaces">
+        <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
+        <EmptyDescription>
+          {picked
+            ? 'Add panel in the page header puts any panel here. What you arrange is kept under its name.'
+            : "A workspace is a page of your own: any panels, anywhere, kept under a name. Pick one in the sidebar, make one with its New workspace key, or keep any page as one with Save as a workspace in the page's menu."}
+        </EmptyDescription>
+      </Empty>
+    )
+  }
   return (
     <Empty className="h-full justify-center">
-      <EmptyTitle>{dock ? 'This dock is empty' : 'Nothing in the centre'}</EmptyTitle>
-      <EmptyDescription>Open a panel from the rail, or drag one here by its tab.</EmptyDescription>
+      <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>
+      <EmptyDescription>Add a panel from the page header, or drag one here by its tab.</EmptyDescription>
     </Empty>
   )
 }

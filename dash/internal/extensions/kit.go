@@ -34,4 +34,23 @@ var FileTypes = map[string]string{
 	".woff":  "font/woff",
 	".ttf":   "font/ttf",
 	".otf":   "font/otf",
+	// What a page with a scene, a sound or a program of its own loads (Contract 6). A .wasm runs only in
+	// an extension with the capability wasm.
+	".wasm": "application/wasm",
+	".glb":  "model/gltf-binary",
+	".gltf": "model/gltf+json",
+	".bin":  "application/octet-stream",
+	".obj":  "text/plain; charset=utf-8",
+	".mtl":  "text/plain; charset=utf-8",
+	".ktx2": "image/ktx2",
+	".hdr":  "image/vnd.radiance",
+	".exr":  "image/x-exr",
+	".mp3":  "audio/mpeg",
+	".ogg":  "audio/ogg",
+	".wav":  "audio/wav",
+	".m4a":  "audio/mp4",
+	".mp4":  "video/mp4",
+	".webm": "video/webm",
+	".csv":  "text/csv; charset=utf-8",
+	".pdf":  "application/pdf",
 }

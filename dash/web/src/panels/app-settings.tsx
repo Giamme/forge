@@ -2,12 +2,14 @@
 // the key it has in the settings file, which the panel's first line names. The Settings nav brings a
 // section into view (showSection). forge's own configuration is the forge configuration panel's.
 import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { CHECKS_KEY, isChecks, isUpdates, UPDATES_KEY, useHarnesses } from '@/lib/harnesses'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref } from '@/lib/prefs'
+import { askQuit } from '@/lib/quit'
 import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, wantedSection, type SectionId } from '@/lib/settings'
 import {
   DEFAULT_FONT_SIZE,
@@ -23,12 +25,15 @@ import {
   SHELL_KEY,
   type Shell,
 } from '@/lib/terminals'
+import { SETUP_DONE_KEY } from '@/lib/setup'
 import { ago, useNow } from '@/lib/time'
 import { ThemeSettings } from './theme-settings'
 import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
+import { ForgeAbout } from '@/workbench/AppMenu'
 import { SystemNotifications } from '@/workbench/Bell'
-import { useWorkbench } from '@/workbench/context'
+import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
+import { tour } from '@/workbench/tour'
 import { useHarnessSettings } from './harness-logic'
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
@@ -62,6 +67,7 @@ export default function AppSettingsPanel() {
       <Notifications />
       <Layouts />
       <Keyboard />
+      <About />
     </div>
   )
 }
@@ -335,33 +341,69 @@ function Kind({ id, on }: { id: string; on: boolean }) {
 function Layouts() {
   const store = useWorkbench()
   const [perProject] = usePref('layouts.perProject', false, isBool)
-  const [locked] = usePref('layouts.locked', false, isBool)
+  usePref<unknown>('layouts.locked', null) // read again when a page is locked or unlocked
+  const locked = store.lockedKeys()
   return (
     <Section id="layouts">
       <div className="group/row flex flex-wrap items-center gap-x-3">
         <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
           <input type="checkbox" className="m-0 accent-route" checked={perProject} onChange={(event) => store.setPerProject(event.target.checked)} />
-          One layout per project: a run opens in the layout last used for its repository
+          One arrangement per project: the pages of a run or a project keep one arrangement for each repository
         </label>
         <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">layouts.perProject</code>
       </div>
-      <div className="group/row flex flex-wrap items-center gap-x-3">
-        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-          <input type="checkbox" className="m-0 accent-route" checked={locked} onChange={(event) => store.setLocked(event.target.checked)} />
-          Lock the panels where they are: no dragging, no resizing
-        </label>
-        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">layouts.locked</code>
+      <div className="mt-2 flex items-center gap-3">
+        <h4 className="m-0 label-small text-muted-foreground">Locked pages</h4>
+        <code className="ml-auto mono-meta text-muted-foreground">layouts.locked</code>
       </div>
+      {locked.length === 0 ? (
+        <Note>No page is locked. Lock this page, in a page's menu, keeps its panels where they are: no dragging, no closing.</Note>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          {locked.map(({ key, name }) => (
+            <li key={key} className="flex min-h-7 items-center gap-3 text-[13px] text-ink">
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              <Button variant="ghost" size="sm" onClick={() => store.unlock(key)} aria-label={`Unlock ${name}`}>
+                Unlock
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   )
 }
 
 function Keyboard() {
-  const store = useWorkbench()
   return (
     <Section id="keyboard">
-      <Note>The keys are the same in every layout; ? shows them anywhere.</Note>
-      <KeyboardMap store={store} />
+      <Note>The keys are the same on every page; ? shows them anywhere.</Note>
+      <KeyboardMap />
+    </Section>
+  )
+}
+
+// About: forge, where it was found, the first-launch setup, the tour and what moved again, and Quit.
+function About() {
+  const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
+  const commands = useCommands()
+  return (
+    <Section id="about">
+      <ForgeAbout />
+      <span className="flex flex-wrap gap-1.5">
+        <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
+          The first-launch setup
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => tour.start()}>
+          Take the tour
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => commands.setMoved(true)}>
+          What moved
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => askQuit()}>
+          Quit the app…
+        </Button>
+      </span>
     </Section>
   )
 }

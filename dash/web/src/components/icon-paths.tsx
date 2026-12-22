@@ -47,6 +47,13 @@ export const PATHS = {
   term: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7 10l3 2.5L7 15M12.5 15H17" /></>,
   chat: <><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6.5l-4 3.5v-3.5h-.5a2 2 0 0 1-2-2z" /><path d="M8.5 9.5h7M8.5 12.5h4.5" /></>,
   split: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M12 5v14" /></>,
+  'split-down': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 12h17" /></>,
+  'tile-1': <rect x="3.5" y="5" width="17" height="14" rx="2" />,
+  'tile-cols': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M12 5v14" /></>,
+  'tile-rows': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 12h17" /></>,
+  'tile-4': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M12 5v14M3.5 12h17" /></>,
+  'tile-main': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M13 5v14M13 12h7.5" /></>,
+  'tile-3cols': <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M9.17 5v14M14.83 5v14" /></>,
   chipset: <><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5" /></>,
   blocks: <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /><path d="M16.5 3.5l3.5 3.5-3.5 3.5L13 7z" /></>,
   puzzle: <path d="M4 7h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4h-4a2 2 0 1 0-4 0H4v-4a2 2 0 1 0 0-4z" />,
@@ -62,8 +69,28 @@ export const PATHS = {
   target: <><circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="12" r="3" /></>,
   sparkle: <path d="M12 3.5l1.9 5.2 5.1 1.8-5.1 1.8-1.9 5.2-1.9-5.2L5 10.5l5.1-1.8zM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />,
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="1.5" /><path d="M15.5 8.5v-3a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" /></>,
+  home: <path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
+  layers: <><path d="M4 7l8-3.5L20 7l-8 3.5z" /><path d="M4 12l8 3.5 8-3.5M4 16.5L12 20l8-3.5" /></>,
+  'chev-l': <path d="M15 6l-6 6 6 6" />,
+  'chev-u': <path d="M6 15l6-6 6 6" />,
+  undo: <><path d="M9 7L5 11l4 4" /><path d="M5 11h9a5 5 0 0 1 0 10h-2" /></>,
+  lock: <><rect x="5.5" y="11" width="13" height="9" rx="1.5" /><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></>,
+  pin: <><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>,
+  save: <><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.5" /></>,
+  pen: <><path d="M4 20l4-1 11-11-3-3L5 16z" /><path d="M14 7l3 3" /></>,
+  star: <path d="M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z" />,
+  flag: <path d="M6 21V4M6 5h11l-2 4 2 4H6" />,
+  plug: <path d="M9 3v5M15 3v5M6.5 8h11v4a5.5 5.5 0 0 1-11 0zM12 17.5V21" />,
+  gear: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>,
+  link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
 } as const
 
-export type IconName = keyof typeof PATHS
+// OwnIcon is one of the app's drawings.
+export type OwnIcon = keyof typeof PATHS
 
-export const ICON_NAMES = Object.keys(PATHS) as IconName[]
+// An extension's icon is one of the app's, else one of the kit's (kit:<name>) or a drawing of its own
+// (url:/ext/<id>/<key>/<file>.svg): lib/extension-icons.ts tells which.
+export type IconName = OwnIcon | `kit:${string}` | `url:/ext/${string}`
+
+export const ICON_NAMES = Object.keys(PATHS) as OwnIcon[]

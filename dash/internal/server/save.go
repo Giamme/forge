@@ -18,10 +18,12 @@ import (
 	"github.com/Giamme/forge/dash/internal/dataserver"
 )
 
-// The most a saved file holds: the page's own text (a layout, the cloud's positions), and a download
-// of the data server's (a run's export, one HTML file with the run's texts in it).
+// The most a saved file holds: the page's own text (a layout, the cloud's positions), a file an
+// extension's page hands over (a picture), and a download of the data server's (a run's export, one HTML
+// file with the run's texts in it).
 const (
 	maxSavedText     = 16 << 20
+	maxSavedBytes    = 256 << 20
 	maxSavedDownload = 512 << 20
 )
 
@@ -47,14 +49,6 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request) {
 			"detail": `send {"name": file name, "text": text} or {"from": "/api/..."}`})
 		return
 	}
-	dir, err := s.opts.Downloads()
-	if err == nil {
-		err = os.MkdirAll(dir, 0o755)
-	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "not saved", "detail": "no Downloads folder: " + err.Error()})
-		return
-	}
 	content := io.Reader(nil)
 	name := body.Name
 	limit := int64(maxSavedText)
@@ -74,6 +68,25 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request) {
 				name = params["filename"]
 			}
 		}
+	}
+	s.saveIn(w, name, content, limit)
+}
+
+// saveBytes serves POST /app/save-bytes?name=: a file whose bytes are the request's body, as an extension's
+// page hands them to the user (ui.save), such as a picture. It is saved as saveFile saves a text.
+func (s *Server) saveBytes(w http.ResponseWriter, r *http.Request) {
+	s.saveIn(w, r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, maxSavedBytes+1), maxSavedBytes)
+}
+
+// saveIn writes content in the Downloads folder under name, limit bytes at most, and answers where it went.
+func (s *Server) saveIn(w http.ResponseWriter, name string, content io.Reader, limit int64) {
+	dir, err := s.opts.Downloads()
+	if err == nil {
+		err = os.MkdirAll(dir, 0o755)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "not saved", "detail": "no Downloads folder: " + err.Error()})
+		return
 	}
 	file, err := createUnique(dir, savedName(name))
 	if err != nil {

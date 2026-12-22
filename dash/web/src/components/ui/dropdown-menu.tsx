@@ -5,6 +5,7 @@ import type * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { Icon } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { usePopupHome } from './popup-home'
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -22,13 +23,19 @@ function DropdownMenuContent({
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
+  anchor,
+  container,
   className,
   ...props
-}: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+}: MenuPrimitive.Popup.Props &
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'> &
+  Pick<MenuPrimitive.Portal.Props, 'container'>) {
+  const home = usePopupHome()
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={container ?? home}>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}

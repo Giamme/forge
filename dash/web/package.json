@@ -10,15 +10,18 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/tokens.mjs --check && tsc -b && node scripts/clean.mjs && vite build && node scripts/offline.mjs",
+    "build": "node scripts/tokens.mjs --check && node scripts/kit.mjs --check && tsc -b && node scripts/clean.mjs && vite build && node scripts/offline.mjs",
     "tokens": "node scripts/tokens.mjs",
+    "kit": "node scripts/kit.mjs",
     "typecheck": "tsc -b",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "licenses": "node scripts/licenses.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run licenses",
     "e2e": "node e2e/pass.mjs",
-    "e2e:extensions": "node e2e/extensions.mjs"
+    "e2e:extensions": "node e2e/extensions.mjs",
+    "e2e:speed": "node e2e/speed.mjs",
+    "size": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -32,6 +35,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "dockview-react": "8.11.1",
+    "lit-html": "3.3.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.3",

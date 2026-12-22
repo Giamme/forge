@@ -1,12 +1,13 @@
 // Every run (board 13): every run forge knows, one block per run, in one district per repository, as
 // forge-ui's map lays them out but flat and readable. The filters of the layout (the Filters panel)
 // fade what does not match and leave it where it is; each district says how many of its runs match.
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo, useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { AreaEmpty } from '@/workbench/AreaEmpty'
+import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { filtering, matches } from '@/lib/runfilter'
@@ -16,6 +17,10 @@ import { stripLabel } from '@/components/forge/states'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
+import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { runEntries } from '@/workbench/row-entries'
+import { useRowSlot } from '@/workbench/use-pieces'
+import { useRowMenu } from '@/workbench/use-row-menu'
 import { useRunKeys } from './use-run-keys'
 import { useRunFilter } from './use-run-filter'
 
@@ -54,6 +59,14 @@ export default function EveryRunPanel() {
   const pick = useCallback((key: string) => selection.pickRun(key), [selection])
   const open = useCallback((key: string) => commands.openRun(key), [commands])
   const keys = useRunKeys(order, picked.run, pick, open)
+  const row = useRowMenu(
+    'runs.row',
+    (key) => {
+      const run = all?.find((r) => r.key === key)
+      return run ? { context: aboutRun(run), own: runEntries(commands, run) } : null
+    },
+    picked.run,
+  )
   const matching = all ? all.length - faded.size : 0
 
   return (
@@ -78,10 +91,7 @@ export default function EveryRunPanel() {
             Reading forge's runs.
           </p>
         ) : !all?.length ? (
-          <Empty>
-            <EmptyTitle>No runs yet</EmptyTitle>
-            <EmptyDescription>Runs forge starts, here or from your agent, show up here.</EmptyDescription>
-          </Empty>
+          <AreaEmpty area="runs" />
         ) : (
           <div
             role="listbox"
@@ -89,6 +99,7 @@ export default function EveryRunPanel() {
             tabIndex={0}
             aria-activedescendant={keys.active}
             onKeyDown={keys.onKeyDown}
+            onContextMenu={row.onContextMenu}
             className="flex flex-wrap content-start gap-2 outline-offset-[-2px]"
           >
             {districts.map((district) => (
@@ -128,6 +139,7 @@ export default function EveryRunPanel() {
           </div>
         )}
       </div>
+      {row.menu}
       {active && all && (
         <div className="flex items-center gap-2 border-t border-rule px-3 py-2 mono-meta text-muted-foreground">
           {matching} of {all.length} match
@@ -155,29 +167,35 @@ const RunBlock = memo(function RunBlock({
   const look = RUN_STATES[runState(run)]
   const tag = runTag(run)
   const tasks = stripOf(run)
+  const block = useRef<HTMLDivElement>(null)
+  const placed = useRowSlot('runs.row', aboutRun(run), block)
   return (
-    <div
-      id={id}
-      role="option"
-      aria-selected={selected}
-      data-run={run.key}
-      data-faded={faded || undefined}
-      onClick={() => onPick(run.key)}
-      onDoubleClick={() => onOpen(run.key)}
-      className={cn(
-        'box-border flex w-[168px] cursor-default flex-col gap-1.5 rounded-key border bg-module-2 px-2.5 py-2 transition-opacity',
-        selected ? 'border-route' : 'border-rule-2 hover:border-ink-2',
-        faded && 'opacity-45',
-      )}
-    >
-      <span className="flex gap-1.5">
-        <Lamp state={look.lamp} label={look.word} className="mt-[3px]" />
-        <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-[1.3] font-semibold text-ink-strong">{runTitle(run)}</span>
-      </span>
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-4">
-        <Strip tasks={tasks} label={stripLabel(tasks)} wrap />
-        {tag && <span className={cn('label-small', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
-      </span>
+    <div ref={block} role="presentation" data-row={run.key} className="relative flex w-[168px]">
+      <div
+        id={id}
+        role="option"
+        aria-selected={selected}
+        data-run={run.key}
+        data-faded={faded || undefined}
+        onClick={() => onPick(run.key)}
+        onDoubleClick={() => onOpen(run.key)}
+        className={cn(
+          'box-border flex w-full cursor-default flex-col gap-1.5 rounded-key border bg-module-2 px-2.5 py-2 transition-opacity',
+          selected ? 'border-route' : 'border-rule-2 hover:border-ink-2',
+          faded && 'opacity-45',
+        )}
+      >
+        <span className="flex gap-1.5">
+          <Lamp state={look.lamp} label={look.word} className="mt-[3px]" />
+          <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-[1.3] font-semibold text-ink-strong">{runTitle(run)}</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-4">
+          <Strip tasks={tasks} label={stripLabel(tasks)} wrap />
+          {tag && <span className={cn('label-small', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+        </span>
+        <PieceMarks placed={placed} plain className="flex-wrap pl-4" />
+      </div>
+      <RowKeys placed={placed} className="-top-3.5 right-1" />
     </div>
   )
 })

@@ -1,7 +1,7 @@
 // Focus back into an extension's frame after a dialog, menu or popover closes. Base UI gives focus back
 // to the element that had it, which for a frame is iframe.focus(): after that, Chrome leaves the page's
 // document.activeElement on that frame even once the user clicks into another frame. The click gate
-// (ExtensionFrame's activated) reads activeElement, so it then refused the frame clicked and accepted
+// (frame-bridge.ts, clickedIn) reads activeElement, so it then refused the frame clicked and accepted
 // the one no longer in use. Focusing the frame's window instead keeps activeElement true.
 
 import { useState } from 'react'

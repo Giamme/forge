@@ -17,6 +17,7 @@ implies.
 - [grok](#grok)
 - [Fast service tier](#fast-service-tier)
 - [Continuing a reviewer session](#continuing-a-reviewer-session) (and an implementer's)
+- [Tools for one run](#tools-for-one-run)
 - [Adding a harness](#adding-a-harness)
 
 ## At a glance
@@ -408,6 +409,23 @@ itself, so each dispatch keeps its own honest record. It happens when:
 
 A timeout stays exit 7 and an infrastructure stop stays exit 8; both still write `mode=failed`. `doctor --spec`
 without `--continue-session` is unchanged.
+
+## Tools for one run
+
+A chat can give its agent tools of its own (`forge run chat --setup`, whose `servers` are MCP programs on their
+standard input and output; the dashboard app starts one for an extension's chat). They are there for that
+dispatch alone: nothing is written into the harness's own configuration. Probed offline with the real CLIs
+against a stand-in API, 2026-12-22 (grok and antigravity from their docs):
+
+| Harness | How it takes a server |
+|---|---|
+| claude, openclaude | `--mcp-config <stage>/mcp.json --allowedTools mcp__<name>`; an isolated agent also gets `--strict-mcp-config`, so it sees no other server. claude hides MCP tools behind its tool search unless the server says `"alwaysLoad": true` |
+| codex | `-c mcp_servers.<name>.command=…`, `.args`, `.env`, and `.default_tools_approval_mode="approve"` (a headless run cannot answer an approval) |
+| opencode | an `mcp.<name>` entry in `OPENCODE_CONFIG_CONTENT` |
+| grok | no flag for one run: the prompt lists the tools as commands to run from the shell |
+| antigravity | refused, exit 3 with the reason: no flag, and no shell without `--yolo` |
+
+`scripts/forge_skillset.py` builds them (`SERVERS`), and `<role>.skills` records what the attempt had.
 
 ## Installing forge into a harness
 

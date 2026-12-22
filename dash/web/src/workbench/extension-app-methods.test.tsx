@@ -1,0 +1,364 @@
+// What makes an extension's page an app of its own, over the bridge: the app's menus and dialogs, its
+// panel's face, the channel between its frames, its models, its one long job, and an AI's call of a live
+// tool answered by its background page.
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import type { IDockviewPanelProps } from 'dockview-react'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ExtensionMenu } from '@/components/extension-menu'
+import { ExtensionPrompts } from '@/components/extension-prompts'
+import { changeDesk, deskAt } from '@/lib/chat-desk'
+import { aboutAt, carried, chatPlace, setAbout } from '@/lib/extension-chats'
+import { syncPanels, type Extension } from '@/lib/extensions'
+import { jobNow, stopJob } from '@/lib/jobs'
+import { faceOf } from '@/lib/panel-face'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import { BackgroundFrames } from './BackgroundFrames'
+import { appHears } from './extension-frames'
+import { ExtensionPanel } from './ExtensionPanel'
+import { LiveTools } from './LiveTools'
+import { registry } from './registry'
+
+const MODEL = { extension: 'user:draw', id: 'svg', title: 'Unlimited-SVG', license: 'MIT', hosts: ['huggingface.co'], size: 2_600_000_000, have: 0, state: 'missing', files: ['a.onnx'] }
+
+function extension(): Extension {
+  return {
+    key: 'user:draw',
+    id: 'draw',
+    name: 'Draw',
+    source: 'user',
+    trust: 'folder',
+    state: 'on',
+    hash: 'sha256:x',
+    problems: [],
+    frame: '/ext/draw/KEY/',
+    manifest: {
+      forge_dash_extension: 1,
+      id: 'draw',
+      name: 'Draw',
+      background: 'background.html',
+      capabilities: ['fullscreen', 'clipboard', 'pointer-lock'],
+      panels: [
+        { id: 'canvas', title: 'Canvas', page: 'canvas.html', role: 'main' },
+        { id: 'layers', title: 'Layers', page: 'layers.html', role: 'detail' },
+      ],
+      permissions: { folders: ['design'] },
+      tools: { add: { handler: 'page', description: 'Add a frame', changes: 'document' } },
+      agents: { artist: { title: 'Artist', file: 'agents/artist.md' } },
+      chats: [{ id: 'artist', title: 'Draw with AI', agent: 'artist', tools: ['add'] }],
+    },
+    settings: {},
+  }
+}
+
+function fakeApi(id: string) {
+  return {
+    id,
+    getParameters: () => ({}),
+    updateParameters: vi.fn(),
+    onDidVisibilityChange: () => ({ dispose() {} }),
+    location: { type: 'grid' },
+    renderer: 'always',
+    setRenderer: vi.fn(),
+    onDidLocationChange: () => ({ dispose() {} }),
+  } as unknown as IDockviewPanelProps['api']
+}
+
+interface Message {
+  id?: number | string
+  method?: string
+  params?: Record<string, unknown>
+  result?: Record<string, unknown>
+  error?: { message: string; data: { kind: string } }
+}
+
+// page does the kit's part for a frame: asks for the hello, and speaks on the port.
+function page(frame: HTMLIFrameElement, nonce: string) {
+  const target = frame.contentWindow!
+  const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+  act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce }, source: target })))
+  const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: Record<string, unknown> }, string, MessagePort[]]
+  const heard: Message[] = []
+  const answers = new Map<string, (params: Record<string, unknown>) => unknown>()
+  port.onmessage = (event) => {
+    const m = event.data as Message
+    heard.push(m)
+    if (m.id !== undefined && m.method) port.postMessage({ jsonrpc: '2.0', id: m.id, result: answers.get(m.method)?.(m.params ?? {}) ?? null })
+  }
+  let id = 0
+  const send = (method: string, params: unknown = {}) => {
+    const mine = ++id
+    port.postMessage({ jsonrpc: '2.0', id: mine, method, params })
+    return async () => {
+      await waitFor(() => expect(heard.some((m) => m.id === mine && !m.method)).toBe(true))
+      return heard.find((m) => m.id === mine && !m.method)!
+    }
+  }
+  const call = (method: string, params: unknown = {}) => send(method, params)()
+  const events = (name: string) => heard.filter((m) => m.method === name && m.id === undefined).map((m) => m.params)
+  return { hello: hello.params, call, send, events, answers, close: () => port.close() }
+}
+
+let h: PanelHarness
+beforeEach(async () => {
+  syncPanels([extension()])
+  h = await renderPanel(
+    <>
+      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={undefined as never} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
+      <BackgroundFrames />
+      <LiveTools />
+      <ExtensionMenu />
+      <ExtensionPrompts />
+    </>,
+    {
+      routes: {
+        '/app/extensions/models': { models: [MODEL], unused: { files: 0, bytes: 0 }, read_only: false },
+        'POST /app/extensions/models': { models: [{ ...MODEL, state: 'waiting' }], unused: { files: 0, bytes: 0 }, read_only: false },
+        'POST /app/extensions/call': { result: { text: 'body {}' } },
+        'POST /app/extensions/tool/result': { told: true },
+      },
+    },
+  )
+  h.event('extensions', { dir: '/x', extensions: [extension()] })
+  h.event('background-runner', { on: true })
+})
+
+afterEach(() => {
+  cleanup()
+  syncPanels([])
+  registry.clear()
+  vi.unstubAllGlobals()
+})
+
+const canvas = () => screen.getByTitle('Canvas, Draw') as HTMLIFrameElement
+const layers = () => screen.getByTitle('Layers, Draw') as HTMLIFrameElement
+const background = () => document.querySelector<HTMLIFrameElement>('[data-slot="extension-background"]')!
+
+describe('an extension’s frames', () => {
+  it('get what their capabilities open, and are told so', () => {
+    expect(canvas().getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock')
+    expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-read *; clipboard-write *')
+    // The background page is laid out, so it can measure, but takes no click and no focus.
+    expect(background().parentElement).toHaveAttribute('inert')
+    expect(background().parentElement).not.toHaveAttribute('hidden')
+    const p = page(canvas(), 'a1')
+    expect(p.hello).toMatchObject({ capabilities: ['fullscreen', 'clipboard', 'pointer-lock'], read_only: false })
+    p.close()
+  })
+
+  it('hear each other, and a stored value', async () => {
+    const a = page(canvas(), 'a2')
+    const b = page(layers(), 'b2')
+    expect((await a.call('bus.send', { topic: 'picked', data: { layer: 3 } })).result).toEqual({})
+    await waitFor(() => expect(b.events('bus.message')).toEqual([{ topic: 'picked', data: { layer: 3 }, from: 'canvas' }]))
+    expect(a.events('bus.message')).toEqual([])
+    await b.call('store.set', { key: 'zoom', value: 2 })
+    await waitFor(() => expect(a.events('store.changed')).toEqual([{ key: 'zoom', scope: 'global' }]))
+    a.close()
+    b.close()
+  })
+
+  it('open one another with a context: at once when open, else in the hello', async () => {
+    vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const a = page(canvas(), 'a3')
+    // The layers page has not asked for its hello yet: it gets the context with it.
+    expect((await a.call('ui.open', { panel: 'layers', context: { layer: 1 } })).result).toEqual({ opened: 'ext.draw.layers' })
+    const b = page(layers(), 'b3')
+    expect(b.hello.context).toEqual({ layer: 1 })
+    await a.call('ui.open', { panel: 'layers', context: { layer: 2 } })
+    await waitFor(() => expect(b.events('opened')).toEqual([{ context: { layer: 2 }, from: 'canvas' }]))
+    a.close()
+    b.close()
+  })
+})
+
+describe('the app’s menus and dialogs, for a frame', () => {
+  it('show its menu, with submenus, and tell it the entry picked', async () => {
+    const p = page(canvas(), 'm1')
+    const answer = p.send('ui.menu', {
+      x: 10,
+      y: 10,
+      items: [{ id: 'dup', title: 'Duplicate', keys: 'Ctrl D', icon: 'copy' }, { separator: true }, { id: 'del', title: 'Delete', danger: true }, { id: 'more', title: 'Align', items: [{ id: 'left', title: 'Left' }] }],
+    })
+    const entry = await screen.findByRole('menuitem', { name: /Duplicate/ })
+    expect(screen.getByRole('menuitem', { name: /Align/ })).toHaveAttribute('aria-haspopup')
+    fireEvent.click(entry)
+    expect((await answer()).result).toEqual({ picked: 'dup' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ title: 'No id' }] })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+
+  it('ask a question and for a line of text, and say which extension asks', async () => {
+    const p = page(canvas(), 'm2')
+    const sure = p.send('ui.confirm', { title: 'Delete 3 frames?', confirm: 'Delete', danger: true })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Draw')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect((await sure()).result).toEqual({ confirmed: true })
+    const named = p.send('ui.prompt', { title: 'Name the page', label: 'Name', value: 'Home' })
+    const box = await screen.findByRole('textbox', { name: 'Name' })
+    fireEvent.change(box, { target: { value: 'Login' } })
+    fireEvent.submit(box.closest('form')!)
+    expect((await named()).result).toEqual({ value: 'Login' })
+    const none = p.send('ui.prompt', { title: 'Name the page' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect((await none()).result).toEqual({ value: null })
+    p.close()
+  })
+})
+
+describe('what a frame says of its panel', () => {
+  it('names its tab, its keys and its commands until it closes, and hears them pressed', async () => {
+    const p = page(canvas(), 'f1')
+    await p.call('panel.set', { title: 'Login', dirty: true, badge: 3 })
+    await p.call('panel.actions', { actions: [{ id: 'play', title: 'Play', icon: 'play', primary: true }, { id: 'zoom', title: 'Zoom', label: '100%', menu: [{ id: 'fit', title: 'Fit' }] }] })
+    await p.call('commands.set', { commands: [{ id: 'new', title: 'New frame' }] })
+    const face = faceOf('ext.draw.canvas')!
+    expect(face).toMatchObject({ title: 'Login', dirty: true, badge: '3', extension: 'Draw', commands: [{ id: 'new', title: 'New frame' }] })
+    expect(face.keys.map((k) => [k.id, k.icon, k.label, k.menu?.length])).toEqual([
+      ['play', 'play', undefined, undefined],
+      ['zoom', undefined, '100%', 1],
+    ])
+    face.press('zoom', 'fit')
+    face.run('new')
+    await waitFor(() => expect(p.events('command.run')).toEqual([{ id: 'new' }]))
+    expect(p.events('panel.action')).toEqual([{ id: 'zoom', item: 'fit' }])
+    await p.call('panel.set', { title: null, badge: null })
+    expect(faceOf('ext.draw.canvas')).toMatchObject({ dirty: true, title: undefined, badge: undefined })
+    expect((await p.call('panel.actions', { actions: Array.from({ length: 9 }, (_, i) => ({ id: `k${i}`, title: 'x' })) })).error?.data.kind).toBe('invalid')
+    p.close()
+    cleanup()
+    expect(faceOf('ext.draw.canvas')).toBeUndefined()
+  })
+})
+
+describe('the chats of an extension, from its page', () => {
+  const place = chatPlace('draw', 'artist', '')
+  afterEach(() => {
+    changeDesk(place, { text: '', send: null })
+    setAbout('draw', 'artist', [])
+  })
+
+  it('open beside it with words to send, which only a click sends', async () => {
+    const p = page(canvas(), 'c1')
+    const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({})
+    expect(open).toHaveBeenCalledWith('ext.draw.artist')
+    expect(deskAt(place)).toMatchObject({ text: 'Redraw this', send: null })
+    expect((await p.call('chat.open', { chat: 'gone' })).error?.data.kind).toBe('invalid')
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).error?.data.kind).toBe('permission')
+    expect(deskAt(place).send).toBeNull()
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    canvas().focus()
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({})
+    expect(deskAt(place).send).toBe('Go')
+    p.close()
+  })
+
+  it('are told what they are about, within bounds', async () => {
+    const p = page(canvas(), 'c2')
+    const items = [{ id: 'a', title: 'Circle', icon: 'circle', text: 'r=4' }]
+    expect((await p.call('chat.context', { chat: 'artist', items })).result).toEqual({ running: false })
+    expect(carried(aboutAt('draw', 'artist'))).toMatchObject(items)
+    for (const bad of [[{ id: 'a' }], [{ id: 'a', title: 'A', image: 'data:' }], Array.from({ length: 9 }, (_, i) => ({ id: `${i}`, title: 'A' }))]) {
+      expect((await p.call('chat.context', { chat: 'artist', items: bad })).error?.data.kind).toBe('invalid')
+    }
+    expect((await p.call('chat.context', { chat: 'artist', items: [1, 2].map((id) => ({ id: `${id}`, title: 'A', text: 'x'.repeat(5000) })) })).error?.data.kind).toBe('too_large')
+    expect(carried(aboutAt('draw', 'artist'))).toHaveLength(1)
+    p.close()
+  })
+})
+
+describe('the pieces of an extension in the app’s own panels, from its pages', () => {
+  it('are said to have changed, by any of its pages, for the app to ask again', async () => {
+    const heard = vi.fn()
+    onTestFinished(appHears(heard))
+    const p = page(canvas(), 'e1')
+    expect((await p.call('pieces.changed', { piece: 'out' })).result).toEqual({})
+    await p.call('pieces.changed')
+    const mine = heard.mock.calls.filter(([key, event]) => key === 'user:draw' && event === 'pieces.changed').map(([, , params]) => params as unknown)
+    expect(mine).toEqual([{ piece: 'out' }, { piece: undefined }])
+    p.close()
+  })
+
+  it('are picked and sized only by a page that shows as one', async () => {
+    const p = page(canvas(), 'e2')
+    expect((await p.call('pieces.pick', { items: [] })).error?.data.kind).toBe('unavailable')
+    expect((await p.call('pieces.resize', { height: 100 })).error?.data.kind).toBe('unavailable')
+    p.close()
+  })
+})
+
+describe('the models and jobs of an extension', () => {
+  it('ask the user before the app fetches one, and tell what is here', async () => {
+    const p = page(canvas(), 'j1')
+    expect((await p.call('models.list')).result).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'missing', have: 0, size: 2_600_000_000 }] })
+    const got = p.send('models.get', { model: 'svg' })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('2.6 GB')
+    expect(dialog).toHaveTextContent('huggingface.co')
+    expect(dialog).toHaveTextContent('MIT')
+    fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
+    expect((await got()).result).toEqual({ state: 'waiting' })
+    h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })
+    await waitFor(() =>
+      expect(p.events('models.changed').at(-1)).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'ready', have: MODEL.size, size: MODEL.size, url: '/ext/draw/KEY/~models/svg/' }] }),
+    )
+    expect((await p.call('models.get', { model: 'none' })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+
+  it('run one job at a time, which the user can stop, and which goes with its frame', async () => {
+    const p = page(canvas(), 'j2')
+    const { id } = (await p.call('jobs.start', { title: 'Drawing the logo' })).result as { id: string }
+    expect(jobNow()).toMatchObject({ id, name: 'Draw', title: 'Drawing the logo' })
+    expect((await p.call('jobs.start', { title: 'Another' })).error?.data.kind).toBe('busy')
+    expect((await p.call('jobs.progress', { id, done: 0.4, text: '120 shapes' })).result).toEqual({ going: true })
+    expect(jobNow()).toMatchObject({ done: 0.4, text: '120 shapes' })
+    act(() => stopJob(id))
+    await waitFor(() => expect(p.events('jobs.stop')).toEqual([{ id }]))
+    p.close()
+    cleanup()
+    expect(jobNow()).toBeNull()
+  })
+})
+
+describe('an AI’s call of a live tool', () => {
+  const call = (over = {}) => ({ id: 'c1', key: 'user:draw', tool: 'add', title: 'Add a frame', project: '/src/shop', input: { name: 'Login' }, seconds: 5, by: 'Claude Code', changes: true, ...over })
+  const results = () => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/tool/result').map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>)
+
+  it('is answered by the background page, once, in the project the AI works in', async () => {
+    const p = page(background(), 'bg1')
+    expect(p.hello.panel).toBe('background')
+    p.answers.set('tool.call', (params) => {
+      expect(params).toEqual({ tool: 'add', input: { name: 'Login' }, by: 'Claude Code', changes: true })
+      return { content: [{ type: 'text', text: 'Added Login.' }] }
+    })
+    h.event('extension-tool-call', call())
+    h.event('extension-tool-call', call())
+    await waitFor(() => expect(results()).toEqual([{ id: 'c1', content: [{ type: 'text', text: 'Added Login.' }] }]))
+    p.close()
+  })
+
+  it('waits for a page that still loads', async () => {
+    h.event('extension-tool-call', call({ id: 'c2' }))
+    const p = page(background(), 'bg2')
+    p.answers.set('tool.call', () => ({ content: [{ type: 'text', text: 'Late, but here.' }] }))
+    await waitFor(() => expect(results()).toHaveLength(1))
+    p.close()
+  })
+
+  it('offers the user what it opens, instead of taking them there', async () => {
+    const p = page(background(), 'bg3')
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    expect((await p.call('ui.open', { panel: 'canvas', context: { frame: 1 } })).result).toEqual({ offered: 'ext.draw.canvas' })
+    expect(open).not.toHaveBeenCalled()
+    expect((await p.call('ui.confirm', { title: 'Sure?' })).error?.data.kind).toBe('unavailable')
+    expect((await p.call('ui.menu', { x: 0, y: 0, items: [{ id: 'a', title: 'A' }] })).error?.data.kind).toBe('unavailable')
+    p.close()
+  })
+})

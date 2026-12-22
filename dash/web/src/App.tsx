@@ -1,16 +1,19 @@
-// The page: the live connection and the settings around the desk (header, rail, workbench, status bar),
+// The page: the live connection and the settings around the desk (area bar, sidebar, page header,
+// workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
-// page that says what to do takes the rail's and the workbench's place (ForgeStates). The first time
+// page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
 import { working as isWorking, waitingOnYou, waitsForApproval } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
@@ -22,15 +25,26 @@ import { AppGone } from '@/workbench/AppGone'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
-import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
+import { BackgroundFrames, ProbeFrames } from '@/workbench/BackgroundFrames'
+import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { ChatsAtWork } from '@/workbench/ChatsAtWork'
+import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
-import { Header } from '@/workbench/Header'
+import { AreaBar } from '@/workbench/AreaBar'
+import { AppMenu } from '@/workbench/AppMenu'
+import { Bell } from '@/workbench/Bell'
+import { PageHeader } from '@/workbench/PageHeader'
+import { narrowWindow, useNarrow } from '@/workbench/narrow'
+import { Sidebar } from '@/workbench/Sidebar'
+import { Tour } from '@/workbench/TourCard'
+import { WindowControls } from '@/workbench/WindowControls'
+import { Plate } from '@/components/forge/plate'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
+import { WhatMoved } from '@/workbench/WhatMoved'
 import { Palette } from '@/workbench/Palette'
-import { Rail } from '@/workbench/Rail'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
 import { WorkbenchStore } from '@/workbench/store'
@@ -139,9 +153,20 @@ function LoadedDesk() {
   useEffect(() => () => store.detach(), [store])
 
   const layoutsLoaded = useFeedLayouts(store)
+  // A narrow window lays the sidebar and the detail pane over the page (Z28): the app's width decides.
+  const narrow = useNarrow()
+  const stopMeasure = useRef<(() => void) | null>(null)
+  const measured = useCallback((el: HTMLDivElement | null) => {
+    stopMeasure.current?.()
+    stopMeasure.current = el ? narrowWindow.measure(el) : null
+  }, [])
   useEffect(() => {
-    if (list) store.setRuns(list)
+    if (list) store.setRuns(list.map((run) => ({ key: run.key, repo: run.repo, repo_root: run.repo_root, state: runState(run) })))
   }, [store, list])
+  const projects = useProjects()[0].value?.projects
+  useEffect(() => {
+    if (projects) store.setProjects(newestFirst(projects).map((project) => project.id))
+  }, [store, projects])
 
   // Not when the settings could not be read: the setup would come back on every load.
   if (!setupDone && !blocker && !prefs.failed) {
@@ -154,34 +179,52 @@ function LoadedDesk() {
 
   return (
     <WorkbenchProvider store={store}>
-      <div className="flex h-full min-w-[1024px] flex-col">
-        <Header workbench={!blocker} />
-        <div className="flex min-h-0 flex-1">
-          {blocker && status ? (
-            <main className="min-w-0 flex-1" aria-label="forge">
-              <BlockedPage status={status} blocker={blocker} />
-            </main>
-          ) : (
-            <>
-              <Rail waiting={waiting} />
-              <main className="flex min-w-0 flex-1 flex-col" aria-label="Workbench">
-                <DataBanner status={status} />
-                <ReadOnlyBanner status={status} />
-                {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
-                    than Normal, and a section brought into view must not move the docks. */}
-                <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
-              </main>
-            </>
-          )}
+      {blocker && status ? (
+        <div className="flex h-full min-w-[1024px] flex-col">
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
+            <Plate size="brand">Forge</Plate>
+            <span className="flex-1" />
+            <Bell />
+            <AppMenu />
+            <WindowControls />
+          </header>
+          <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
+            <BlockedPage status={status} blocker={blocker} />
+          </main>
+          <StatusBar connection={connection} status={status} working={working} waiting={waiting} address={false} />
         </div>
-        <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
-      </div>
+      ) : (
+        <div
+          ref={measured}
+          className="relative flex h-full min-w-[720px] overflow-hidden"
+          data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
+        >
+          <AreaBar waiting={waiting} />
+          {layoutsLoaded && <Sidebar />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {layoutsLoaded && <PageHeader />}
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
+              <DataBanner status={status} />
+              <ReadOnlyBanner status={status} />
+              {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
+                  than Normal, and a section brought into view must not move the docks. */}
+              <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
+            </main>
+            <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
+          </div>
+        </div>
+      )}
       <Palette />
       <KeysSheet />
+      <WhatMoved />
+      {blocker ? null : <Tour />}
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
       <ExtensionPrompts />
+      <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
+      {blocker ? null : <LiveTools />}
+      {blocker ? null : <ChatsAtWork />}
     </WorkbenchProvider>
   )
 }

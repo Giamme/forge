@@ -1,7 +1,7 @@
-// The built-in layouts: what each screen of the boards puts where. A layout is a centre grid of panels
-// and up to three docks (left, right, bottom; dockview's edge groups), each a group of tabs. The user
-// reshapes any of them; the app keeps each layout's last shape in the settings (Workbench.save) and
-// builds it from here only the first time, or after Reset.
+// The earlier app's built-in layouts, kept as the templates of New workspace (templates.ts) and to name
+// what the one-time move made of them (migrate-v1.ts). A layout is a centre grid of panels and up to three
+// docks (left, right, bottom; dockview's edge groups), each a group of tabs. The pages of the shell are
+// built from their roles (pages.ts), not from here.
 import type { DockviewApi } from 'dockview-react'
 import { PANEL_BY_ID, type PanelId } from './panels'
 
@@ -16,7 +16,6 @@ export const DOCK_ID: Record<DockSide, string> = { left: 'dock-left', right: 'do
 export interface LayoutDef {
   id: string
   name: string
-  bank?: false // not in the layout bank and its keys: a screen a key opens (New run)
   docks: Partial<Record<DockSide, PanelId[]>> // the first panel of each dock is its active tab
   build: (api: DockviewApi) => void // the centre grid
   // size sets the grid's sizes once the docks are in: a dock added after the grid takes its room from
@@ -65,7 +64,6 @@ export const LAYOUTS: LayoutDef[] = [
     // from Start a run opens it, and the drafted goal goes from here to New run.
     id: 'chat',
     name: 'Chat',
-    bank: false,
     docks: { left: ['chats'] },
     build(api) {
       add(api, 'chat')
@@ -76,7 +74,6 @@ export const LAYOUTS: LayoutDef[] = [
     // below. New run opens it, and so does a plan that waits for approval.
     id: 'new-run',
     name: 'New run',
-    bank: false,
     docks: { left: ['plan-settings'], bottom: ['planner'] },
     build(api) {
       add(api, 'approval')
@@ -87,7 +84,6 @@ export const LAYOUTS: LayoutDef[] = [
     // and its conversations, its verification and the files it touched on the right.
     id: 'review',
     name: 'Review',
-    bank: false,
     docks: { right: ['verification', 'files'] },
     build(api) {
       add(api, 'finish-line')
@@ -105,7 +101,6 @@ export const LAYOUTS: LayoutDef[] = [
     // triage of its findings on the right.
     id: 'projects',
     name: 'Projects',
-    bank: false,
     docks: { left: ['projects'], right: ['memories', 'triage'] },
     build(api) {
       add(api, 'findings')
@@ -116,7 +111,6 @@ export const LAYOUTS: LayoutDef[] = [
     // profiles and the models this machine can run.
     id: 'models',
     name: 'Models',
-    bank: false,
     docks: { right: ['model'] },
     build(api) {
       add(api, 'models')
@@ -132,7 +126,6 @@ export const LAYOUTS: LayoutDef[] = [
     // Board 16: the installed skills above the marketplace (which gets less room), the install of the picked one on the right.
     id: 'skills',
     name: 'Skills',
-    bank: false,
     docks: { right: ['skill-install'] },
     build(api) {
       add(api, 'skills')
@@ -147,7 +140,6 @@ export const LAYOUTS: LayoutDef[] = [
     // Board 17: the agents on the left, the editor in the centre, the check on the right.
     id: 'agents',
     name: 'Agents',
-    bank: false,
     docks: { left: ['agents'], right: ['agent-check'] },
     build(api) {
       add(api, 'agent-editor')
@@ -157,7 +149,6 @@ export const LAYOUTS: LayoutDef[] = [
     // Board 18: the worktrees in the centre, the disk on the right.
     id: 'housekeeping',
     name: 'Housekeeping',
-    bank: false,
     docks: { right: ['disk'] },
     build(api) {
       add(api, 'worktrees')
@@ -168,7 +159,6 @@ export const LAYOUTS: LayoutDef[] = [
     // right.
     id: 'settings',
     name: 'Settings',
-    bank: false,
     docks: { left: ['settings'], right: ['forge-config'] },
     build(api) {
       add(api, 'app-settings')

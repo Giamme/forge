@@ -1,15 +1,24 @@
 // The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
 // runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
-// read-only, the layout when the header's bank does not show it, forge's version (its folder on hover; Settings has both).
-// Between them, the items extensions set (ui.status), each named by its extension on hover.
+// read-only, the address shown (a click copies it), forge's version (its folder on hover; Settings has both).
+// Between them, what the extensions have under way: the one long job of a frame (jobs.*), with its Stop, the
+// models on their way, and the items extensions set (ui.status), each named by its extension on hover.
+import { useEffect, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Progress } from '@/components/ui/progress'
 import type { AppStatus, DataServerState } from '@/lib/api'
+import { MODELS_TOPIC, sizeText, timeLeft, useComing, type ModelList, type ModelPhase } from '@/lib/extension-models'
 import { useStatusItems } from '@/lib/extension-status'
-import { useForgeData, useMismatches } from '@/lib/live'
+import { listedAddress } from '@/lib/extensions'
+import { stopJob, useJob } from '@/lib/jobs'
+import { useForgeData, useMismatches, useTopic } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
 import { ago, useNow } from '@/lib/time'
-import { useWorkbench } from './context'
+import { toast } from '@/components/ui/toast'
+import { copyText } from '@/lib/clipboard'
+import { format } from './address'
+import { useAddress, useWorkbench } from './context'
 
 const DATA: Record<DataServerState, [LampState, string]> = {
   up: ['green', 'forge data'],
@@ -25,9 +34,10 @@ export interface StatusBarProps {
   status?: AppStatus
   working?: number // runs at work; undefined while unknown
   waiting?: number // tasks that wait for you; undefined while unknown
+  address?: boolean // the address shown, to copy: not over the page that says forge is missing
 }
 
-export function StatusBar({ connection, status, working, waiting }: StatusBarProps) {
+export function StatusBar({ connection, status, working, waiting, address = true }: StatusBarProps) {
   const store = useWorkbench()
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
@@ -62,7 +72,7 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
         <button
           type="button"
           className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline"
-          onClick={() => store.openPanel('needs-you')}
+          onClick={() => store.go('#/home')}
         >
           <Lamp state="hollow-red" decorative />
           {waiting === 1 ? '1 needs you' : `${waiting} need you`}
@@ -71,8 +81,11 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
       {data && <Freshness />}
       <Mismatches />
       <span className="flex-1" />
+      <JobItem />
+      <ComingItems />
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
+      {address && <AddressItem />}
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'
@@ -84,6 +97,102 @@ export function StatusBar({ connection, status, working, waiting }: StatusBarPro
       )}
     </footer>
   )
+}
+
+// AddressItem is the address shown: every view has one, and a click copies it.
+function AddressItem() {
+  const here = format(useAddress())
+  return (
+    <button
+      type="button"
+      data-slot="status-address"
+      title="Copy this address"
+      onClick={() =>
+        void copyText(here).then(
+          () => toast.add({ title: 'Address copied', description: here }),
+          () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+        )
+      }
+      className="max-w-[40ch] cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
+    >
+      {here}
+    </button>
+  )
+}
+
+// JobItem is the long job an extension's frame runs in this window, how far it is, and its Stop.
+function JobItem() {
+  const job = useJob()
+  if (!job) return null
+  return (
+    <span data-slot="job" className="inline-flex max-w-[48ch] items-center gap-1.5" title={`${job.name}: ${job.title}${job.text ? `, ${job.text}` : ''}`}>
+      <Lamp state="amber" decorative />
+      <span className="truncate text-ink-2">{job.title}</span>
+      <Progress value={job.done ?? null} aria-label={job.title} className="w-16 flex-none" />
+      <span className="flex-none">{job.done === undefined ? job.text : `${Math.floor(job.done * 100)}%`}</span>
+      <button
+        type="button"
+        disabled={job.stopping}
+        aria-label={`Stop: ${job.title}`}
+        onClick={() => stopJob(job.id)}
+        className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
+      >
+        {job.stopping ? 'stopping' : 'Stop'}
+      </button>
+    </span>
+  )
+}
+
+// ComingItems are the models the app is fetching; a click opens the extension that brings one. When one is
+// here, or did not come, a notice says so: the user is somewhere else by then.
+function ComingItems() {
+  const store = useWorkbench()
+  const coming = useComing()
+  useModelNotices((key) => {
+    const address = listedAddress(key)
+    if (address) store.go(address)
+  })
+  return coming.map((m) => (
+    <button
+      key={`${m.extension} ${m.id}`}
+      type="button"
+      data-slot="model-coming"
+      title={`${m.title}: ${sizeText(m.have)} of ${sizeText(m.size)}${timeLeft(m) ? `, ${timeLeft(m)}` : ''}`}
+      onClick={() => {
+        const address = listedAddress(m.extension)
+        if (address) store.go(address)
+      }}
+      className="inline-flex max-w-[44ch] cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-muted-foreground hover:text-ink"
+    >
+      <Lamp state={m.state === 'getting' ? 'amber' : 'hollow-amber'} decorative />
+      <span className="truncate text-ink-2">{m.title}</span>
+      <Progress value={m.size ? Math.min(1, m.have / m.size) : null} aria-label={`${m.title}, fetched`} className="w-16 flex-none" />
+      <span className="flex-none">{m.state === 'waiting' ? 'waits' : `${m.size ? Math.floor((m.have / m.size) * 100) : 0}%`}</span>
+    </button>
+  ))
+}
+
+function useModelNotices(open: (key: string) => void) {
+  const models = useTopic<ModelList>(MODELS_TOPIC)?.models
+  const were = useRef(new Map<string, ModelPhase>())
+  const show = useRef(open)
+  useEffect(() => {
+    show.current = open
+  }, [open])
+  useEffect(() => {
+    for (const m of models ?? []) {
+      const id = `${m.extension} ${m.id}`
+      const was = were.current.get(id)
+      were.current.set(id, m.state)
+      if (was !== 'getting' || (m.state !== 'ready' && m.state !== 'failed')) continue
+      toast.add({
+        title: m.state === 'ready' ? `${m.title} is here` : `${m.title} was not fetched`,
+        description: m.state === 'ready' ? `${sizeText(m.size)}, checked. It runs on this computer.` : m.problem,
+        data: { lamp: m.state === 'ready' ? 'green' : 'red' },
+        actionProps: { children: 'Show', onClick: () => show.current(m.extension) },
+      })
+    }
+  }, [models])
 }
 
 // ExtensionItems are the extensions' status items: text an extension sets, so never more than a line.

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 
@@ -11,7 +12,29 @@ import (
 	"github.com/Giamme/forge/dash/internal/server"
 )
 
-// chatManager is Start a run's planning chat (internal/chats): `forge run chat` does the work.
+// program is this program's own path: a harness starts it as the tools server of an extension's chat.
+func program() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+// programEnv is what that server needs to find this app again: the folders its state is under, where the
+// user moved them. A harness hands a server only the variables it is told to.
+func programEnv() map[string]string {
+	env := map[string]string{}
+	for _, name := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		if value := os.Getenv(name); value != "" {
+			env[name] = value
+		}
+	}
+	return env
+}
+
+// chatManager is Start a run's planning chat and the extensions' chats (internal/chats): `forge run
+// chat` does the work.
 func chatManager(found forgefind.Result, hub *server.Hub) *chats.Manager {
 	opts := chats.Options{Publish: hub.Publish}
 	if reader, ok := newForgeReader(found); ok {

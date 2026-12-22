@@ -1,6 +1,6 @@
 // The Agents screen (H4, board 17): the list, the editor (a new agent and an existing one, saved with
 // exactly the editor's fields, asked first) and the check per harness.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
@@ -47,7 +47,7 @@ function prepared(body: { kind: string }): CommandState {
   return { id: 'c1', kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 180 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
@@ -59,6 +59,7 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {})
         bodies.push(body)
         return prepared(body as { kind: string })
       },
+      ...routes,
     },
   })
   return { h, bodies }
@@ -143,6 +144,44 @@ describe('Agent editor', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Delete the agent backend?')).toBeInTheDocument()
     expect(bodies[1]).toEqual({ kind: 'agents.remove', name: 'backend', level: 'user' })
+  })
+})
+
+describe('An agent half edited', () => {
+  it('keeps what you changed while another page shows, each agent its own, until you discard it', async () => {
+    const { h } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' })
+    const description = () => screen.findByLabelText('Description')
+    expect(await description()).toHaveValue('Back-end tasks')
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
+    fireEvent.change(await description(), { target: { value: 'Back-end and jobs' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ghost' }))
+    h.comeBack()
+    expect(await description()).toHaveValue('Back-end and jobs')
+    expect(screen.queryByRole('button', { name: 'Remove ghost' })).toBeNull()
+    const pick = (agent: string) =>
+      act(() => {
+        void h.prefs.set('agents.picked', agent)
+      })
+    pick('+')
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue(''))
+    pick('user:backend')
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('Back-end and jobs'))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(await description()).toHaveValue('Back-end tasks')
+    expect(screen.getByRole('button', { name: 'Remove ghost' })).toBeInTheDocument()
+  })
+
+  it('shows a saved change until forge read the agent again, then what forge keeps', async () => {
+    let kept = AGENTS
+    const { h } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'Back-end  tasks!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }))
+    kept = { ...AGENTS, agents: [{ ...AGENTS.agents[0], description: 'Back-end tasks!' }] }
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
+    h.event('command:c1', { ...prepared({ kind: 'agents.edit' }), state: 'done', exit: 0 })
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('Back-end tasks!'))
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
   })
 })
 

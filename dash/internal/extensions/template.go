@@ -11,15 +11,19 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
 
-// The starter `forge dash ext new` writes: a manifest, one panel that lists the runs, one read action.
-// __ID__ and __NAME__ are filled in, escaped for each file's kind.
+// The starters `forge dash ext new` writes. __ID__ and __NAME__ are filled in, escaped for each file's kind.
 //
-//go:embed template
+//go:embed templates
 var templateFiles embed.FS
+
+// Templates names the starters: panel is a manifest, one panel that lists the runs and one action that
+// reads; app is an app of its own, with a document in the project, an AI beside it and tools for it.
+var Templates = []string{"panel", "app"}
 
 //go:embed kit/components.json
 var componentsJSON []byte
@@ -57,9 +61,15 @@ func IDFor(name string) string {
 // ErrExists is New's error when the folder is there and not empty.
 var ErrExists = errors.New("the folder is there already and is not empty")
 
-// New writes the starter for an extension called name into dir/<its id>, and returns that folder and
-// the files it wrote, by their names in it.
-func New(dir, name string) (string, []string, error) {
+// New writes a starter (one of Templates, the first when template is "") for an extension called name into
+// dir/<its id>, and returns that folder and the files it wrote, by their names in it.
+func New(dir, name, template string) (string, []string, error) {
+	if template == "" {
+		template = Templates[0]
+	}
+	if !slices.Contains(Templates, template) {
+		return "", nil, fmt.Errorf("there is no starter called %q: it is %s", template, strings.Join(Templates, " or "))
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 60 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return "", nil, errors.New("the name is 1 to 60 characters on one line")
@@ -85,7 +95,8 @@ func New(dir, name string) (string, []string, error) {
 		"":      strings.NewReplacer("__ID__", id, "__NAME__", name),
 	}
 	var wrote []string
-	err := fs.WalkDir(templateFiles, "template", func(p string, d fs.DirEntry, err error) error {
+	from := "templates/" + template
+	err := fs.WalkDir(templateFiles, from, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -97,7 +108,7 @@ func New(dir, name string) (string, []string, error) {
 		if !ok {
 			replacer = fill[""]
 		}
-		rel := strings.TrimPrefix(p, "template/")
+		rel := strings.TrimPrefix(p, from+"/")
 		target := filepath.Join(to, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
@@ -112,14 +123,17 @@ func New(dir, name string) (string, []string, error) {
 }
 
 // SchemaText is what `forge dash ext schema` prints: everything an author (or a model) needs to write
-// an extension, as one JSON text. manifest is forge-extension.json's schema (Contract 1), bridge the
-// method table the app's page and broker share (Contract 2), kit the kit's elements (Contract 4).
+// an extension, as one JSON text. manifest is forge-extension.json's schema (Contract 1), slots the places in
+// the app's own panels a piece may show (Contract 10), bridge the method table the app's page and broker
+// share (Contract 2), kit the kit's elements (Contract 4), icons the names of its icons.
 func SchemaText() []byte {
 	text, _ := json.MarshalIndent(struct {
 		Version  int             `json:"forge_dash_extension"`
 		Manifest json.RawMessage `json:"manifest"`
+		Slots    []Slot          `json:"slots"`
 		Bridge   json.RawMessage `json:"bridge"`
 		Kit      json.RawMessage `json:"kit"`
-	}{Version, SchemaJSON, apiJSON, componentsJSON}, "", "  ")
+		Icons    string          `json:"icons"`
+	}{Version, SchemaJSON, Slots, apiJSON, componentsJSON, strings.Join(IconNames, " ")}, "", "  ")
 	return append(text, '\n')
 }

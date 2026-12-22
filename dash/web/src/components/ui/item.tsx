@@ -17,7 +17,7 @@ function Item({ className, render, ...props }: useRender.ComponentProps<'div'>) 
     props: mergeProps<'div'>(
       {
         className: cn(
-          'flex min-h-row items-center gap-2 border-b border-rule px-3 text-ink-2 no-underline outline-none last:border-b-0 aria-[current=page]:bg-module-2 aria-[current=page]:shadow-[inset_2px_0_0_var(--fd-route)] aria-[current=true]:bg-module-2 aria-[current=true]:shadow-[inset_2px_0_0_var(--fd-route)] [a&]:cursor-pointer [a&]:hover:bg-module-2 [button&]:w-full [button&]:cursor-pointer [button&]:border-x-0 [button&]:border-t-0 [button&]:bg-transparent [button&]:text-left [button&]:hover:bg-module-2',
+          'flex min-h-row items-center gap-2 border-b border-rule px-3 text-ink-2 no-underline outline-none last:border-b-0 aria-[current=page]:bg-module-2 aria-[current=page]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)] aria-[current=true]:bg-module-2 aria-[current=true]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)] [a&]:cursor-pointer [a&]:hover:bg-module-2 [button&]:w-full [button&]:cursor-pointer [button&]:border-x-0 [button&]:border-t-0 [button&]:bg-transparent [button&]:text-left [button&]:hover:bg-module-2',
           className,
         ),
       },

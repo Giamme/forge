@@ -1,6 +1,6 @@
 // What an extension adds to the app besides its panels (X8, Contract 1): palette commands that open one
 // of its panels or act one of its actions with fixed fields, a key for a command (never one of the
-// app's), and layouts for the layout bank, in the app's layout export format. They come and go with the
+// app's), and layouts, which are workspaces, in the app's layout export format. They come and go with the
 // extension: only one that is on adds anything.
 import { useSyncExternalStore } from 'react'
 import type { SerializedDockview } from 'dockview-react'
@@ -8,6 +8,7 @@ import { describe, takenByApp, type Chord } from '@/workbench/keys'
 import { registry, extensionPanelId } from '@/workbench/registry'
 import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
 import { methodDef } from './bridge-api'
+import { isHidden, piece } from './extension-hidden'
 import type { Extension } from './extensions'
 
 export interface ExtensionCommand {
@@ -84,8 +85,10 @@ export function commandsOf(e: Extension, taken: Map<string, string>): { commands
   const commands: ExtensionCommand[] = []
   const problems: KeyProblem[] = []
   if (e.state !== 'on' || !e.manifest) return { commands, problems }
-  const panels = new Set((e.manifest.panels ?? []).map((p) => p.id))
+  // A command that opens a panel the user hid goes with it.
+  const panels = new Set((e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => p.id))
   for (const c of e.manifest.commands ?? []) {
+    if (isHidden(e.id, piece.command(c.id))) continue
     const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key }
     if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
     else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
@@ -154,7 +157,8 @@ let generation = 0
 
 // syncContributions puts the commands and layouts of the extensions that are on in the registry, and
 // takes out the rest. Layout files are read in the background; a later list wins over an earlier one.
-export function syncContributions(list: readonly Extension[]) {
+// complete: the list is whole, so once its layouts are read, so is the registry.
+export function syncContributions(list: readonly Extension[], complete = true) {
   const now = ++generation
   const taken = new Map<string, string>()
   const on = list.filter((e) => e.state === 'on' && e.manifest && e.frame)
@@ -168,8 +172,9 @@ export function syncContributions(list: readonly Extension[]) {
   registry.setCommands(commands)
   void Promise.all(
     on.map(async (e) => {
-      const results = await Promise.all((e.manifest!.layouts ?? []).map((path, i) => readLayout(e, path, i)))
-      return { e, results }
+      // A workspace keeps its number when one before it is hidden.
+      const results = await Promise.all((e.manifest!.layouts ?? []).map((path, i) => (isHidden(e.id, piece.workspace(path)) ? null : readLayout(e, path, i))))
+      return { e, results: results.filter((r) => r !== null) }
     }),
   ).then((all) => {
     if (now !== generation) return
@@ -180,6 +185,6 @@ export function syncContributions(list: readonly Extension[]) {
       if (problems.length) layoutProblems.set(e.key, problems)
       layouts.push(...results.filter((r): r is ExtensionLayout => typeof r !== 'string'))
     }
-    registry.setLayouts(layouts)
+    registry.setLayouts(layouts, complete)
   })
 }

@@ -3,13 +3,16 @@
 // the address its pages are served under. The "extensions" topic carries the list; its panels go into
 // the panel registry (workbench/registry.ts) while the extension is on, and out when it is not.
 import { useEffect, useSyncExternalStore } from 'react'
-import { ICON_NAMES, type IconName } from '@/components/icon-paths'
 import { api } from './api'
 import { syncContributions } from './extension-contributions'
+import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
+import { iconOf } from './extension-icons'
+import { piecesOf } from './extension-pieces'
 import { useTopic } from './live'
+import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
-import { registry, type ExtensionPanelDef } from '@/workbench/registry'
-import type { Home } from '@/workbench/panels'
+import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef } from '@/workbench/registry'
+import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
 export type ExtensionSource = 'dev' | 'built-in' | 'user' | 'project'
@@ -33,6 +36,8 @@ export interface ManifestPanel {
   summary?: string
   page: string
   icon?: string
+  role?: 'main' | 'detail' | 'stream' | 'tool'
+  scope?: Scope
   home?: Home
   rail?: boolean
   min_height?: number
@@ -77,6 +82,63 @@ export interface ManifestTrigger {
   title: string
 }
 
+// ManifestApp makes the extension an app of its own: a tile on the area bar, and a page laid out as it
+// says (round 2, contracts 7 and 8).
+export interface ManifestApp {
+  title?: string
+  icon: string
+  open: string // the main panel its page opens on
+  detail?: string[] // panels and chats of the detail pane, in order
+  drawer?: string[]
+  detail_open?: boolean
+}
+
+// ManifestAgent is who answers in one of its chats, and ManifestChat the chat: a panel the app draws.
+export interface ManifestAgent {
+  title: string
+  about?: string
+  file: string
+  skills?: string[]
+}
+
+export interface ManifestChat {
+  id: string
+  title: string
+  icon?: string
+  agent: string
+  tools?: string[]
+  hello?: string
+  starters?: string[]
+}
+
+// ManifestPiece is something it adds to one of the app's own panels (Contract 10).
+export interface ManifestPiece {
+  id: string
+  slot: string
+  kind: 'key' | 'menu' | 'mark' | 'section' | 'provider'
+  title: string
+  icon?: string
+  when?: Record<string, string>
+  act?: string
+  fields?: Record<string, string>
+  open?: string
+  page?: string
+  height?: number
+  state?: boolean // the background page says whether a key or a menu entry shows, and what it says
+}
+
+// ManifestModel is a model its pages run (Contract 11), fetched by the app once the user says so.
+export interface ManifestModel {
+  id: string
+  title: string
+  about?: string
+  license: string
+  home?: string
+  needs?: string[]
+  memory?: number // MB
+  files: { path: string; url?: string; sha256?: string; size?: number }[]
+}
+
 export interface Permissions {
   runs?: 'read' | 'control' | boolean | ''
   controls?: string[]
@@ -95,6 +157,13 @@ export interface Asks {
   on?: ManifestTrigger[] | null
   tools?: Record<string, ManifestTool> | null
   paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
+  places?: Record<string, { role?: string; scope?: string }> | null // where its panels show, when one says (Z18)
+  capabilities?: string[] | null
+  app?: ManifestApp | null
+  agents?: Record<string, ManifestAgent> | null
+  chats?: ManifestChat[] | null
+  pieces?: ManifestPiece[] | null
+  models?: ManifestModel[] | null
 }
 
 export interface Manifest {
@@ -113,14 +182,25 @@ export interface Manifest {
   settings?: Record<string, ManifestSetting>
   on?: ManifestTrigger[]
   tools?: Record<string, ManifestTool>
+  capabilities?: string[]
+  app?: ManifestApp
+  agents?: Record<string, ManifestAgent>
+  chats?: ManifestChat[]
+  pieces?: ManifestPiece[]
+  models?: ManifestModel[]
 }
 
-// ManifestTool is an action the extension offers an AI in a harness session (X26).
+// ManifestTool is what the extension offers an AI in a harness session: one of its actions (X26), or a
+// live tool its background page answers (handler page, Contract 9).
 export interface ManifestTool {
-  action: string
+  action?: string
   title?: string
   description: string
   fields?: Record<string, string>
+  handler?: 'page'
+  input?: unknown
+  changes?: 'document'
+  timeout?: number
 }
 
 export interface Extension {
@@ -232,23 +312,44 @@ export async function setTriggerAuto(key: string, project: string, index: number
   refreshExtensions()
 }
 
+// extensionBySlug is the extension an address names (#/extensions/manage/<slug>): the first with that id,
+// else the one with that key.
+export function extensionBySlug(list: readonly Extension[], slug: string): Extension | undefined {
+  return list.find((e) => e.id === slug) ?? list.find((e) => e.key === slug)
+}
+
+// manageAddress is the address of an extension's page under Manage: it names it by its id, or by its key
+// when its manifest gives none or another of the list has that id first (this one is listed with a problem).
+export function manageAddress(e: Extension, list: readonly Extension[]): string {
+  const slug = e.id && extensionBySlug(list, e.id)?.key === e.key ? e.id : e.key
+  return `#/extensions/manage/${encodeURIComponent(slug)}`
+}
+
 export interface ExtensionList {
   dir: string
   project?: string
   extensions: Extension[]
 }
 
-const ICONS = new Set<string>(ICON_NAMES)
+// roleOf is what a panel of an extension is: its role, else the one its home is read as.
+export function roleOf(p: ManifestPanel): Role {
+  return p.role ?? ROLE_OF_HOME[p.home ?? 'center']
+}
 
-// panelsOf is an extension's panels as the registry takes them: none unless it is on.
+// panelsOf is an extension's panels as the registry takes them, its chats among them: none unless it is
+// on, and none the user hid.
 export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'id'>[] {
   if (e.state !== 'on' || !e.frame || !e.manifest) return []
-  return (e.manifest.panels ?? []).map((p) => ({
+  const shown = (p: { id: string }) => !isHidden(e.id, piece.panel(p.id))
+  const chats = (e.manifest.chats ?? []).filter(shown).map((c) => chatPanel(e, c))
+  const panels = (e.manifest.panels ?? []).filter(shown).map((p) => ({
     panel: p.id,
     title: p.title,
     summary: p.summary ?? '',
-    icon: (p.icon && ICONS.has(p.icon) ? p.icon : 'blocks') as IconName,
-    home: p.home ?? 'center',
+    icon: iconOf(p.icon, e.frame) ?? 'blocks',
+    role: roleOf(p),
+    // A scope is a tab of a project or run page: only a main panel has one (ext check says so).
+    scope: roleOf(p) === 'main' ? p.scope : undefined,
     rail: !!p.rail,
     closable: false,
     needsRun: false,
@@ -256,20 +357,72 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     src: e.frame + p.page,
     extensionName: e.name,
     extensionKey: e.key,
+    capabilities: e.manifest?.capabilities,
+    frame: e.frame,
   }))
+  return [...panels, ...chats]
 }
 
-// shown are the extensions whose panels syncPanels put in the registry.
+// chatPanel is one of an extension's chats as a panel: the app draws it, in the detail pane unless the
+// extension's app puts it in its drawer.
+function chatPanel(e: Extension, c: ManifestChat): Omit<ExtensionPanelDef, 'extension' | 'id'> {
+  const agent = e.manifest?.agents?.[c.agent]
+  const tools = c.tools ?? Object.keys(e.manifest?.tools ?? {}) // all of them when it names none
+  return {
+    panel: c.id,
+    title: c.title,
+    summary: agent?.about ?? '',
+    icon: iconOf(c.icon, e.frame) ?? 'chat',
+    role: 'detail',
+    closable: false,
+    needsRun: false,
+    extensionName: e.name,
+    extensionKey: e.key,
+    frame: e.frame,
+    chat: { agent: agent?.title ?? c.title, hello: c.hello ?? agent?.about ?? '', starters: c.starters ?? [], tools: tools.length > 0 },
+  }
+}
+
+// appOf is the extension as an app of its own, when its manifest says so and it is on: its first panel and
+// its other main ones as tabs (one with a scope is a tab of a project or run page instead), what goes in
+// the detail pane and the drawer, and its tile. Null while the user hides the panel it opens on.
+export function appOf(e: Extension): ExtensionApp | null {
+  const app = e.manifest?.app
+  if (!app || e.state !== 'on') return null
+  const there = new Set(panelsOf(e).map((p) => p.panel))
+  if (!there.has(app.open)) return null
+  const id = (panel: string) => extensionPanelId(e.id, panel)
+  const beside = new Set([...(app.detail ?? []), ...(app.drawer ?? [])])
+  const main = (e.manifest?.panels ?? []).filter((p) => p.id !== app.open && roleOf(p) === 'main' && !p.scope && !beside.has(p.id))
+  const shown = (panels: string[] | undefined) => (panels ?? []).filter((p) => there.has(p)).map(id)
+  return {
+    extension: e.id,
+    key: e.key,
+    name: e.name,
+    title: app.title ?? e.name,
+    icon: iconOf(app.icon, e.frame) ?? 'blocks',
+    open: id(app.open),
+    tabs: shown([app.open, ...main.map((p) => p.id)]),
+    detail: shown(app.detail),
+    drawer: shown(app.drawer),
+    detailOpen: app.detail_open === true,
+    tile: !isHidden(e.id, piece.bar),
+  }
+}
+
+// shown are the extensions whose panels syncPanels put in the registry; synced, the list it followed.
 const shown = new Set<string>()
+let synced: readonly Extension[] = []
 
 // syncPanels puts the panels of the extensions that are on in the registry, and takes out the rest.
 export function syncPanels(list: readonly Extension[]) {
+  synced = list
   const now = new Set<string>()
   for (const e of list) {
     const panels = panelsOf(e)
     if (!panels.length || now.has(e.id)) continue
     now.add(e.id)
-    registry.setExtension(e.id, panels)
+    registry.setExtension(e.id, panels, appOf(e))
   }
   for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
   shown.clear()
@@ -315,12 +468,28 @@ export function refreshExtensions() {
   refresh()
 }
 
-// syncAll puts what the extensions that are on add in the registry: panels, commands, layouts.
-let synced: readonly Extension[] = []
-function syncAll(list: readonly Extension[]) {
-  synced = list
+// whole: the list the registry follows has the picked project's own extensions in it, if it has any.
+let whole = false
+
+// syncAll puts what the extensions that are on add in the registry: panels, the pieces in the app's own
+// panels, commands, layouts.
+export function syncAll(list: readonly Extension[], complete: boolean) {
+  whole = complete
   syncPanels(list)
-  syncContributions(list)
+  registry.setPieces(list.flatMap(piecesOf))
+  syncContributions(list, complete)
+}
+
+// manifestScope is the scope an extension's manifest gives its panel (by the panel's id in the
+// workbench), whether or not the panel is in the registry now (turned off, hidden): what tells a
+// project or run page which of its tabs are an extension's to take out.
+export function manifestScope(id: string): Scope | undefined {
+  for (const e of synced) {
+    for (const p of e.manifest?.panels ?? []) {
+      if (extensionPanelId(e.id, p.id) === id) return roleOf(p) === 'main' ? p.scope : undefined
+    }
+  }
+  return undefined
 }
 
 // listedExtension is an extension as the list the registry follows has it now.
@@ -328,26 +497,44 @@ export function listedExtension(key: string): Extension | undefined {
   return synced.find((e) => e.key === key)
 }
 
+// listedAddress is the address of that extension's page under Manage; null when it is not listed.
+export function listedAddress(key: string): string | null {
+  const e = listedExtension(key)
+  return e ? manageAddress(e, synced) : null
+}
+
+// isListed says whether the list the registry follows has an extension with that id, on or off.
+export function isListed(id: string): boolean {
+  return synced.some((e) => e.id === id)
+}
+
 // useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
 // panels in step with it. The app's root calls it once.
 export function useExtensionPanels() {
   const topic = useTopic<ExtensionList>('extensions')
   const root = usePickedRoot()
+  // No root before the projects are read is not yet no project.
+  const projectsRead = !!useProjects()[0].value
+  const [hidden] = usePref(HIDDEN_KEY, {}, isHiddenPieces)
+  // A piece hidden or shown again in "Where it shows" leaves or joins the registry at once.
+  useEffect(() => {
+    if (setHidden(hidden)) syncAll(synced, whole)
+  }, [hidden])
   useEffect(() => {
     if (!topic) return
     if (!root) {
       keepWithProject(null)
-      syncAll(topic.extensions ?? [])
+      syncAll(topic.extensions ?? [], projectsRead)
       return
     }
-    if (!withProject) syncAll(topic.extensions ?? [])
+    if (!withProject) syncAll(topic.extensions ?? [], false)
     let live = true
     const read = () =>
       api.get<ExtensionList>(`/app/extensions?project=${encodeURIComponent(root)}`).then(
         (list) => {
           if (!live) return
           keepWithProject(list)
-          syncAll(list.extensions ?? [])
+          syncAll(list.extensions ?? [], true)
         },
         () => {},
       )
@@ -357,5 +544,5 @@ export function useExtensionPanels() {
       live = false
       refresh = () => {}
     }
-  }, [topic, root])
+  }, [topic, root, projectsRead])
 }

@@ -2,6 +2,7 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
+import { repoOf, type RunSummary } from './forge'
 import { usePref } from './prefs'
 import { useFollow, useRead } from './live'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
@@ -146,20 +147,20 @@ export function useProjects() {
 }
 
 export function useProject(id: string | null) {
-  return useRead(id ? `/api/projects/${id}` : null, ProjectDetail)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
 }
 
 export function useFindings(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${id}/findings` : null, Findings, version)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/findings` : null, Findings, version)
 }
 
 export function useMemories(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${id}/memories` : null, Memories, version)
+  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/memories` : null, Memories, version)
 }
 
 // useTriage reads the project's triage, again every 5 s while one runs.
 export function useTriage(id: string | null, running: boolean, version?: unknown) {
-  return useFollow(id ? `/api/projects/${id}/triage` : null, Triage, running ? 5000 : null, version)
+  return useFollow(id ? `/api/projects/${encodeURIComponent(id)}/triage` : null, Triage, running ? 5000 : null, version)
 }
 
 // ---- the picked project
@@ -167,12 +168,16 @@ export function useTriage(id: string | null, running: boolean, version?: unknown
 const PICKED = 'projects.picked'
 const isId = (value: unknown): value is string | null => value === null || (typeof value === 'string' && /^[0-9a-f]{8}$/.test(value))
 
+// newestFirst are the projects, the one a run last worked in first.
+export function newestFirst(list: readonly ProjectRow[]): ProjectRow[] {
+  return [...list].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
+}
+
 // usePickedProject is the project the Projects panels show: the one picked, else the newest.
 export function usePickedProject(list: ProjectRow[] | undefined): [string | null, (id: string) => void] {
   const [picked, setPicked] = usePref<string | null>(PICKED, null, isId)
   if (picked && (!list || list.some((p) => p.id === picked))) return [picked, setPicked]
-  const newest = [...(list ?? [])].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))[0]
-  return [newest?.id ?? null, setPicked]
+  return [newestFirst(list ?? [])[0]?.id ?? null, setPicked]
 }
 
 // projectMeta is a project's line under its name: "3 runs · 1 live · 13 open findings · folder gone".
@@ -315,4 +320,17 @@ export function decided(p: Proposal): string | null {
     if (typeof d.state === 'string') return d.state
   }
   return typeof p.decided === 'string' ? p.decided : null
+}
+
+// sameFolder compares two folders as forge writes them, a trailing slash or a Windows case aside.
+export function sameFolder(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/')
+  const x = norm(a)
+  const y = norm(b)
+  return x === y || (/^[a-z]:\//i.test(x) && x.toLowerCase() === y.toLowerCase())
+}
+
+export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
+  return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
 }

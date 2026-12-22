@@ -64,6 +64,31 @@ export function closeTerminal(id: string): Promise<unknown> {
   return api.delete(`/app/terminals/${encodeURIComponent(id)}`)
 }
 
+// Terminals this page opened that the app's list does not have yet: a tile shows one at once. Once the
+// list has had a terminal, only the list says whether it is still there.
+const opened = new Map<string, TerminalInfo>()
+
+export function noteOpened(info: TerminalInfo) {
+  opened.set(info.id, info)
+}
+
+// sessionOf is a terminal as the list has it, or as it was opened here while the list has not.
+export function sessionOf(list: TerminalList | undefined, id: string): TerminalInfo | undefined {
+  const listed = list?.sessions.find((session) => session.id === id)
+  if (listed) {
+    opened.delete(id)
+    return listed
+  }
+  return opened.get(id)
+}
+
+// terminalLamp is a terminal's lamp and its word: unlit while it runs, green when it ended well, red
+// when it did not.
+export function terminalLamp(session: Pick<TerminalInfo, 'running' | 'exit_code'>): { state: 'off' | 'green' | 'red'; word: string } {
+  if (session.running) return { state: 'off', word: 'running' }
+  return session.exit_code === 0 ? { state: 'green', word: 'ended' } : { state: 'red', word: `ended with exit ${session.exit_code ?? '?'}` }
+}
+
 // showTerminal asks the Terminals panel to show a terminal in its focused pane: another panel opened
 // it, or lists it. The panel takes the request once it is open and the terminal is on its list.
 const SHOW = 'forge:show-terminal'

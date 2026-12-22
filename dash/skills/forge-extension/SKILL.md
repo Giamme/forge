@@ -1,6 +1,6 @@
 ---
 name: forge-extension
-description: Make or change an extension for the Forge dashboard app (panels, the git, gh or glab commands they may run, commands, layouts) from a description, check it with forge until the app takes it, try it in the running app, and add it. Use when asked for a Forge dashboard extension, panel or tool.
+description: Make or change an extension for the Forge dashboard app from a description. A panel beside forge's runs, or an app of its own with a document, an AI beside it and tools for it; keys, marks and sections in forge's own panels; models that run on the user's computer. Check it with forge until the app takes it, try it in the running app, and add it. Use when asked for a Forge dashboard extension, panel, app or tool.
 allowed-tools: [Read, Write, Edit, "Bash(forge dash ext *)"]
 ---
 
@@ -13,25 +13,46 @@ manifest declares and the person accepted on the extension's card. You write the
 checks it, and the person accepts the card. **No command accepts a card, and you must not try:**
 the person reads what the extension may do and decides.
 
+## Two shapes
+
+- **A panel** shows something beside forge's own panels, and runs a command or two. Most requests are
+  this. Everything it needs is on this page.
+- **An app** has an icon on the bar and a page that fills the window. It keeps a document in the
+  project, often with an AI beside it that works on the document through tools. For "a tool like …", "an
+  editor", "a studio", "a map". Read [references/app.md](references/app.md) before you write one.
+
+Either may also have these. Read the page before you use one:
+
+- **tools an AI calls, and a chat with an agent of its own**: [references/ai.md](references/ai.md)
+- **pieces**, which are keys, marks and sections inside forge's own panels:
+  [references/pieces.md](references/pieces.md)
+- **a model that runs on the user's computer**: [references/models.md](references/models.md)
+
 ## Steps
 
-1. **Read the contract:** `forge dash ext schema`. It has three parts.
+1. **Read the contract:** `forge dash ext schema`, one JSON text. Its parts:
    - `manifest`: every key of `forge-extension.json`, with its pattern, bounds and meaning.
+   - `slots`: the places in forge's own panels where a piece may show, and what each one tells you.
    - `bridge`: every method the page may call, with the permission it needs. `click` means it works
-     only from a click or a key in the frame. `later` means it is not there yet. The bridge also
-     lists the events and the error kinds.
-   - `kit`: the `fd-*` elements, with their attributes, properties and events, each with an
-     example.
+     only from a click or a key in the frame. It also lists the events, the requests the app makes of
+     the background page, the error kinds and the limits.
+   - `kit`: the `fd-*` elements, with their attributes, properties and events, each with an example;
+     the layout classes; the modules beside `forge-kit.js`.
+   - `icons`: every icon's name.
    Do not guess a name: only the schema's exist.
-2. **Settle what it does** with the person, if their description leaves it open: what each panel
-   shows, what it may change, and which programs (git, gh, glab) or web hosts it needs. Ask for the
-   fewest permissions that do the job. A panel that only reads is the easiest card to accept.
-3. **Start the folder:** `forge dash ext new "<Name>" --in <dir>`. It writes a starter that passes
-   the check: a manifest, `index.html`, `main.js` and a README. Or start from one of this skill's
-   examples (see below).
+2. **Settle what it does** with the person, if their description leaves it open: what it shows, what it
+   may change, and which programs (git, gh, glab) or web hosts it needs. Ask for the fewest permissions
+   that do the job. An extension that only reads is the easiest card to accept.
+3. **Start the folder:** `forge dash ext new "<Name>" --in <dir>`, and `--template app` for an app. Each
+   starter passes the check and works as it is. Read all of it, then change it into what was asked: a
+   part you do not need goes, with its line in the manifest. Or start from one of this skill's examples
+   (see below).
 4. **Write the manifest.**
-   - `panels`: each with `id`, `title`, `summary`, `page` and `home` (left, right, bottom or center).
-     Give `commands` an `open` entry for each panel, so the palette can open it.
+   - `panels`: each with `id`, `title`, `summary`, `page`, `icon` and `role` (main, detail, stream or
+     tool). A main panel may add `scope` (project or run): it is then a tab on every project or run page
+     and `forge.scope.get()` gives it that project or run. `home` is the old way to say the role and
+     `ext check` warns about it. Give `commands` an `open` entry for each panel, so the palette can open
+     it.
    - `actions`: each command the extension may run, as a fixed argument list. `run[0]` is a bare
      program named in `permissions.programs`. A `{field}` is filled from a field whose `pattern` is
      anchored (`^…$`) and as narrow as you can make it. Use `cwd: "project"` to run it in the picked
@@ -71,10 +92,14 @@ the person reads what the extension may do and decides.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
      too_large or cancelled. `cancelled` means the person said no. Show the error. Never leave a
      promise uncaught: the app lists that as a problem.
-   - Draw with the kit's elements, which wear the app's theme in every mode. Set text as text: set
-     `textContent`, or an element's property, never `innerHTML` with data. On an `fd-button`, pass
-     the words as its children in the HTML, and use `disabled` and `label`. Never set the button's
-     `textContent` from script.
+   - The picked project may be none, or one whose folder is gone (`missing: true`): say so, and offer
+     nothing that needs it.
+   - Draw with the kit's elements, which wear the app's theme in every mode, and take every colour and
+     size from its tokens (`var(--fd-ink)`, `var(--fd-module)`, `var(--fd-space-3)`): a colour of your own
+     is wrong in half of the themes. Set text as text: set `textContent`, or an element's property,
+     never `innerHTML` with data. A page that redraws itself uses `html.js` (lit-html), whose values are
+     always text. On an `fd-button`, pass the words as its children in the HTML, and use `disabled` and
+     `label`. Never set the button's `textContent` from script.
    - Call a `click` method (`ui.copy`, `ui.open_url`, `terminal.open`, `secrets.ask`) straight from
      the click handler, not after a wait.
    - A page loads only its own files and the kit. Remote scripts, styles, fonts, `eval` and
@@ -96,26 +121,14 @@ the person reads what the extension may do and decides.
 8. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
    to open the Extensions panel, read its card, and accept it. Stop `ext dev` first.
 
-## Tools for an AI
+## What makes it good
 
-An extension may offer some of its actions as tools, which an AI in a harness session calls through
-`forge dash mcp` (an MCP server: `claude mcp add forge-dash -- forge dash mcp`) or
-`forge dash ext call TOOL FIELD=VALUE…`. Add a `tools` object to the manifest:
-
-```json
-"tools": {
-  "tag": { "action": "tag", "description": "Tag a commit with a version.",
-           "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash" } }
-}
-```
-
-- A tool names one of the extension's actions. The action's permissions, patterns and limits hold.
-- Write `description` for the AI: what it does and when to use it. Describe every field.
-- A tool whose action changes something asks the person first, in the app, with the exact line.
-  Read-only mode refuses it. The AI is told when the person declines.
-- The AI calls it as `<extension id>__<tool>`, for example `tagger__tag`. `forge dash ext tools`
-  lists them.
-- Tools are on the card: adding one turns the extension off until the person accepts the card again.
+- It opens on something useful. With nothing to show, it says why, and offers the one next step.
+- It tells the person what happened in their words: "Tagged 1a2b3c4 as v1.2.0", not "Success".
+- One primary key at most. An icon alone has a tooltip and a name (`data-tip`, `aria-label`).
+- What is picked is a filled tile with a thin ring around it. Never mark it with a coloured left edge.
+- Everything works from the keyboard, with the focus in sight.
+- It stays usable at 320 pixels wide, unless it is an app's main page.
 
 ## Hard rules
 
@@ -129,7 +142,8 @@ An extension may offer some of its actions as tools, which an AI in a harness se
 
 ## Worked examples
 
-Both pass `forge dash ext check` with no problem and no warning. Read them before writing your own.
+They pass `forge dash ext check` with no problem and no warning. Read the nearest one before writing
+your own.
 
 - [examples/branches](examples/branches) is read-only. A panel lists the picked project's branches,
   newest first, through one fixed `git for-each-ref` action. It reads them again when another
@@ -139,15 +153,18 @@ Both pass `forge dash ext check` with no problem and no warning. Read them befor
   field held to `^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$` and a commit field held to a hash. The app
   shows the exact command before it runs. The page handles `cancelled` and read-only mode. It also
   offers `tags` and `tag` as tools for an AI.
+- `forge dash ext new NAME --template app` writes the example of an app: notes in Markdown, with undo,
+  four live tools, a chat with its agent and skill, and pieces on a run's row.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `forge dash ext schema` | the manifest's schema, the bridge's methods and events, and the kit's elements |
-| `forge dash ext new NAME --in DIR` | a starter extension in a new folder |
+| `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons |
+| `forge dash ext new NAME --in DIR` | a starter in a new folder: a panel, or an app with `--template app` |
 | `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its panels in the running app |
 | `forge dash ext dev DIR` | loads the folder in the running app, and reloads on every save, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
-| `forge dash ext tools`, `ext call TOOL FIELD=VALUE…` | the tools the extensions that are on offer, and a call of one |
+| `forge dash ext tools` | the tools the extensions that are on offer |
+| `forge dash ext call TOOL FIELD=VALUE…` | a call of one, as an AI makes it; `--fields JSON` for what is not text |

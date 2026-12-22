@@ -1,5 +1,7 @@
 // shadcn's Toast (Base UI build), as Forge's notice: a lamp, one line, and a way to the thing. Notices
-// stack at the bottom right. `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
+// stack at the bottom right, above a chat's composer that is there: what a person is typing stays in sight.
+// `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Toast as ToastPrimitive } from '@base-ui/react/toast'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -12,8 +14,25 @@ export interface ToastData {
 
 const toast = ToastPrimitive.createToastManager<ToastData>()
 
-function ToastList() {
-  const { toasts } = ToastPrimitive.useToastManager<ToastData>()
+const GAP = 8
+
+// standClear puts the notices above the composers they would lie over, and back in the corner otherwise.
+function standClear(notices: HTMLElement) {
+  notices.style.bottom = ''
+  const at = notices.getBoundingClientRect()
+  const over = [...document.querySelectorAll('[data-slot=composer]')]
+    .map((composer) => composer.getBoundingClientRect())
+    .filter((box) => box.right > at.left && box.bottom > at.top && box.top < at.bottom)
+  if (!over.length || !notices.offsetWidth) return
+  const zoom = at.width / notices.offsetWidth // the interface size: the page is measured with it, a style is not
+  notices.style.bottom = `${(window.innerHeight - Math.min(...over.map((box) => box.top)) + GAP) / zoom}px`
+}
+
+function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> }) {
+  const { toasts, close } = ToastPrimitive.useToastManager<ToastData>()
+  useLayoutEffect(() => {
+    if (viewport.current && toasts.length) standClear(viewport.current)
+  }, [viewport, toasts])
   return toasts.map((item) => (
     <ToastPrimitive.Root
       key={item.id}
@@ -26,7 +45,8 @@ function ToastList() {
         <ToastPrimitive.Title data-slot="toast-title" className="m-0 text-[13px] font-normal text-ink-strong" />
         <ToastPrimitive.Description data-slot="toast-description" className="m-0 text-[12px] text-ink-2" />
       </ToastPrimitive.Content>
-      <ToastPrimitive.Action data-slot="toast-action" className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
+      {/* Once its key is pressed, a notice has nothing left to offer. */}
+      <ToastPrimitive.Action data-slot="toast-action" onClick={() => close(item.id)} className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
       <ToastPrimitive.Close
         data-slot="toast-close"
         aria-label="Dismiss"
@@ -39,15 +59,17 @@ function ToastList() {
 }
 
 function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {
+  const viewport = useRef<HTMLDivElement>(null)
   return (
     <ToastPrimitive.Provider toastManager={toastManager} {...props}>
       {children}
       <ToastPrimitive.Portal>
         <ToastPrimitive.Viewport
+          ref={viewport}
           data-slot="toast-viewport"
           className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2 outline-none"
         >
-          <ToastList />
+          <ToastList viewport={viewport} />
         </ToastPrimitive.Viewport>
       </ToastPrimitive.Portal>
     </ToastPrimitive.Provider>

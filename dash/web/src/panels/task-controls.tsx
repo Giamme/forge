@@ -30,10 +30,14 @@ import {
   type Level,
   type Role,
 } from '@/lib/controls'
-import { SkillNames, type Controls, type RunDetail, type Task } from '@/lib/forge'
+import { aboutTask } from '@/lib/extension-pieces'
+import { repoOf, SkillNames, type Controls, type RunDetail, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { taskLook } from '@/lib/status'
 import { useSelection } from '@/workbench/context'
+import { PieceKeys } from '@/workbench/Pieces'
+import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, ControlsGate, Labelled, Note, SetField, Spec, Why } from './controls-parts'
 import { PickTask } from '@/workbench/PickInPlace'
 
@@ -78,6 +82,7 @@ function TaskControls({ controls, run, task, again }: Props) {
         again()
       },
     })
+  const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
   const state = taskLook(task)
   const attempts = task.attempt ? `attempt ${task.attempt}${task.attempt_cap ? ` of ${task.attempt_cap}` : ''}` : 'no attempt yet'
   const merged = task.status === 'MERGED'
@@ -91,6 +96,7 @@ function TaskControls({ controls, run, task, again }: Props) {
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {state.word} · {attempts}
         </div>
+        <PieceKeys placed={placed} look="words" className="mt-1.5 flex flex-wrap pl-[17px]" />
       </div>
       {merged ? (
         <div className="border-t border-rule">
@@ -182,9 +188,9 @@ function Budget({ controls, run, task, change }: PartProps) {
 
 function Pin({ controls, run, task, change }: PartProps) {
   const info = controls.tasks[task.id]
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const field = `ctl-${run.key}-${task.id}-pin`
+  const [text, setText] = useKept(field, '')
+  const [error, setError] = useState<string | null>(null)
   if (info?.pin) {
     return (
       <Labelled label="Model for the next full retry">
@@ -259,9 +265,9 @@ function Pin({ controls, run, task, change }: PartProps) {
 }
 
 function RetryNow({ run, task, change }: Omit<PartProps, 'controls'>) {
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const field = `ctl-${run.key}-${task.id}-retry`
+  const [text, setText] = useKept(field, '')
+  const [error, setError] = useState<string | null>(null)
   const retry = (event: FormEvent) => {
     event.preventDefault()
     const typed = text.trim()
@@ -373,12 +379,12 @@ const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
 
 function Skills({ controls, run, task, change }: PartProps) {
   const lines = skillLines(controls, task.id)
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [role, setRole] = useState<'' | Role>('')
+  const field = `ctl-${run.key}-${task.id}-skill`
+  const [adding, setAdding] = useKept(`${field}:open`, false)
+  const [name, setName] = useKept(field, '')
+  const [role, setRole] = useKept<'' | Role>(`${field}:role`, '')
   const [error, setError] = useState<string | null>(null)
   const [catalogue] = useRead(adding ? '/api/skills' : null, SkillNames)
-  const field = `ctl-${run.key}-${task.id}-skill`
   const send = (what: 'force' | 'block') => {
     const skill = skillOf(name)
     if (!skill.ok) return setError(skill.error)

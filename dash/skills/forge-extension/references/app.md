@@ -1,0 +1,71 @@
+# An app of its own
+
+An extension with `app` in its manifest has an icon on the area bar, and its page fills the window beside
+it. It should feel finished: a person who opens it with nothing else around would take it for a whole
+program. Start from `forge dash ext new "<Name>" --template app` and read its files first. Each part below
+is in it.
+
+```json
+"app": { "icon": "notebook-pen", "open": "notes", "detail": ["writer"], "detail_open": true }
+```
+
+- `open`: the main panel its icon opens. `detail`: panels and chats on its right. `drawer`: panels along the
+  bottom, for a log or a timeline.
+- `detail_open` is true when what is there helps from the first minute, such as the chat.
+
+## The page draws its surface, the app the rest
+
+Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, and it looks like the app:
+
+| You want | Call |
+|---|---|
+| the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })` |
+| keys in the header (8 at most): make, undo, redo, a mode | `forge.panel.actions({ actions: [{ id, title, icon, on, disabled, primary, menu }] })`, and `forge.on('panel.action', ({ id, item }) => …)` |
+| a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line |
+| a question, a line of text | `forge.ui.confirm({ title, text, danger })`, `forge.ui.prompt({ title, label, value })` |
+| a notice | `forge.ui.toast({ title, lamp })` |
+| commands in Ctrl K while the page is open | `forge.commands.set({ commands })`, and `command.run` |
+| a file for the person | `forge.ui.save({ name, data })`, from a click |
+| something long at work | `forge.jobs.start({ title })`, `jobs.progress`, `jobs.end`; stop on `jobs.stop` |
+
+Lay the surface out with the kit's classes: `<body class="fd-app">`, then `.fd-bar` for tools of the
+surface, `.fd-columns` with `.fd-pane` on a side and `<main>`, an `fd-handle` between them, `.fd-status` for
+facts along the bottom. The kit has the controls such a page needs: `fd-number`, `fd-slider`, `fd-select`,
+`fd-segmented`, `fd-color`, `fd-search`, `fd-tree`, `fd-popover`. `stage.js` pans and zooms a canvas or a map.
+
+## The document
+
+- Keep it as plain files in one declared folder of the project (`permissions.folders`), in a format a
+  person can read: Markdown, HTML, SVG, JSON with one thing on a line. Git keeps it, and an AI can read it.
+- Put reading and changing it in one module that both the page and the background page import. A change is
+  plain data that says what was there and what is there now: `{ title, items: [{ name, before, after }] }`.
+  It can then be told over the bus, taken back and done again.
+- `forge.files.list` answers nothing for a folder that is not there yet, and the first write makes it.
+  Never write only to open the page.
+- `forge.files.watch({ folder })` works for the project that is picked: call it again on `project.changed`.
+  Your own writes come back as `files.changed` too. Do not replace what a person is typing with what is on
+  the disk.
+- Undo and redo with `history.js`: `history({ changed })`, then
+  `do({ title, by, join, done, undo, redo })`. `join` makes one step of what is done in one go. Show the
+  title of the step on the key: "Undo: Rename Home".
+- Small things that are not the document (a zoom, a folded pane) go in `forge.state`, never in its files.
+
+## Two pages
+
+`background` in the manifest is a page that runs while no panel of the extension is open, in one of the
+app's windows. It answers the AI's tools and says what the pieces show. It has no document on screen, so
+after a change it tells the page: `forge.bus.send({ topic: 'change', data })`, which the page hears as
+`bus.message` and keeps as a step of its history, with who made it. The bus reaches the frames of the same
+window; `files.changed` reaches the others.
+
+## Before you call it done
+
+- No project is picked; the project's folder is gone (`missing: true`); the app is read-only
+  (`hello.read_only`): each has its own words, and nothing that cannot work is offered.
+- A first run with an empty folder says what to do, with the key that does it.
+- A file written by someone else shows within a second. A broken one is named, and the rest still works.
+- Another project is picked while it is open: what was open and its history go.
+- A long name, a thousand items, a window 900 pixels wide.
+- Every key has a tooltip with its shortcut (`data-tip`, `data-keys`). Ctrl K and the app's own shortcuts still
+  work: handle only the keys you use, and call `preventDefault` only on those.
+- Nothing moves by itself, but for work the person asked for.

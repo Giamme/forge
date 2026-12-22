@@ -5,8 +5,9 @@
    size and shape as a --fd-<name> variable, and the type styles as classes (.text-body, .label-small,
    .mono-meta ...). The app sets its current theme over them at hello and at each change, so a page that
    uses only these variables looks like an app panel in every theme. Then the page's ground, focus rings,
-   and the fd-* elements (elements.js). */
+   and the fd-* elements (elements.js; those of controls.js, and an app's layout, are controls.css). */
 @import url("./forge-kit-tokens.css");
+@import url("./controls.css");
 
 :root {
   background: var(--fd-module);
@@ -22,6 +23,15 @@ body {
 body {
   padding: var(--fd-space-3);
   box-sizing: border-box;
+}
+/* A section in one of the app's panels is as high as its page (forge-kit.js, fitSection). */
+html[data-fd-fit],
+html[data-fd-fit] body {
+  height: auto;
+  min-height: 0;
+}
+:where(html[data-fd-fit]) body {
+  padding-top: var(--fd-space-1);
 }
 [hidden] {
   display: none !important;
@@ -444,8 +454,8 @@ fd-list li > button:hover {
   background: var(--fd-key);
 }
 fd-list li > button[aria-current="true"] {
-  background: var(--fd-module-2);
-  box-shadow: inset 2px 0 0 var(--fd-route);
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
 }
 fd-list .fd-title {
   /* At least half the row: a long meta line is cut, not the title. */

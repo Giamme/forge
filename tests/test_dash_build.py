@@ -156,7 +156,8 @@ class BuildTests(unittest.TestCase):
 
     def test_yes_fetches_what_is_missing_then_builds_with_it(self):
         built = []
-        with mock.patch.object(BUILD, 'window_libraries_missing', return_value=[]), \
+        with mock.patch.object(BUILD.INSTALL, 'machine', return_value=('linux', 'amd64')), \
+                mock.patch.object(BUILD, 'window_libraries_missing', return_value=[]), \
                 mock.patch.object(BUILD, 'build', side_effect=lambda go, node, system, *_: built.append((go, node, system))), \
                 mock.patch('sys.stderr', new_callable=io.StringIO) as said:
             self.assertEqual(BUILD.main(['--yes']), 0, said.getvalue())

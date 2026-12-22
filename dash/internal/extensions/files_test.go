@@ -3,6 +3,10 @@ package extensions
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -86,9 +90,9 @@ func TestFilesStayInsideTheirFolderLinksIncluded(t *testing.T) {
 			t.Errorf("read %s", bad)
 		}
 	}
-	// A folder the project does not have yet says so.
-	if _, err := l.call(e.Key, "files.list", `{"folder": "docs/notes"}`); err == nil || err.Kind != KindUnavailable {
-		t.Fatalf("a missing folder: %v", err)
+	// A folder the project does not have yet is an empty one, and says so.
+	if a, err := l.call(e.Key, "files.list", `{"folder": "docs/notes"}`); err != nil || resultOf[map[string]any](t, a)["missing"] != true {
+		t.Fatalf("a missing folder: %+v %v", a, err)
 	}
 	// No project picked: nothing.
 	if _, err := l.m.Call(Call{Key: e.Key, Method: "files.list", Params: json.RawMessage(`{"folder": "design"}`)}); err == nil {
@@ -180,13 +184,13 @@ func TestAWatchedFolderTellsWhatChangedAndFramesSeeItsFiles(t *testing.T) {
 	}
 
 	// ~project/ serves the folder's files, in the project the page gave last, and nothing outside.
-	f, err := l.m.ProjectFile(e, "design/frames/home.html")
+	f, err := l.m.ProjectFile(e, "", "design/frames/home.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.Close()
 	for _, bad := range []string{"design/../outside.txt", "src/a.txt", "design", "docs/notes/x.md"} {
-		if f, err := l.m.ProjectFile(e, bad); err == nil {
+		if f, err := l.m.ProjectFile(e, "", bad); err == nil {
 			f.Close()
 			t.Errorf("served %s", bad)
 		}
@@ -206,5 +210,192 @@ func TestADotFolderIsAProblemOfTheCheck(t *testing.T) {
 	}
 	if got := strings.Join(at, " "); got != "/permissions/folders/1 /permissions/folders/2 /permissions/folders/3" {
 		t.Fatalf("problems at %q: %+v", got, problems)
+	}
+}
+
+func TestAFileIsMovedRemovedAndPutBack(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	root := filepath.Join(l.project, "design")
+	put(t, filepath.Join(root, "frames", "home.html"), "<p>home</p>")
+	put(t, filepath.Join(root, "frames", "taken.html"), "<p>taken</p>")
+	call := func(method, params string) (map[string]any, *CallError) {
+		t.Helper()
+		answer, err := l.m.Call(Call{Key: e.Key, Project: l.project, Method: method, Params: json.RawMessage(params)})
+		if err != nil {
+			return nil, err
+		}
+		return answer.Result.(map[string]any), nil
+	}
+	if _, err := call("files.move", `{"folder": "design", "path": "frames/home.html", "to": "frames/taken.html"}`); err == nil || err.Kind != KindInvalid {
+		t.Fatalf("a move over another file: %v", err)
+	}
+	for _, to := range []string{"../out.html", ".hidden.html", "frames/home.sh"} {
+		if _, err := call("files.move", fmt.Sprintf(`{"folder": "design", "path": "frames/home.html", "to": %q}`, to)); err == nil {
+			t.Fatalf("moved to %s", to)
+		}
+	}
+	moved, err := call("files.move", `{"folder": "design", "path": "frames/home.html", "to": "pages/start/home.html"}`)
+	if err != nil || moved["path"] != "pages/start/home.html" {
+		t.Fatalf("the move: %v %v", moved, err)
+	}
+	gone, err := call("files.remove", `{"folder": "design", "path": "pages/start/home.html"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, serr := os.Stat(filepath.Join(root, "pages")); !errors.Is(serr, fs.ErrNotExist) {
+		t.Fatalf("the folders it left empty stayed: %v", serr)
+	}
+	if _, err := call("files.restore", fmt.Sprintf(`{"folder": "design", "path": "frames/taken.html", "trash": %q}`, gone["trash"])); err == nil {
+		t.Fatal("put back over another file")
+	}
+	if _, err := call("files.restore", `{"folder": "design", "path": "pages/start/home.html", "trash": "../../x"}`); err == nil || err.Kind != KindInvalid {
+		t.Fatalf("a trash that is a path: %v", err)
+	}
+	if _, err := call("files.restore", fmt.Sprintf(`{"folder": "design", "path": "pages/start/home.html", "trash": %q}`, gone["trash"])); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "pages", "start", "home.html")); string(data) != "<p>home</p>" {
+		t.Fatalf("put back: %q", data)
+	}
+	// Read-only mode moves and removes nothing.
+	if _, err := l.m.Call(Call{Key: e.Key, Project: l.project, Method: "files.remove", ReadOnly: true, Params: json.RawMessage(`{"folder": "design", "path": "frames/taken.html"}`)}); err == nil {
+		t.Fatal("removed in read-only mode")
+	}
+}
+
+func TestAFilesBytesAreWrittenAsTheyAre(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	put(t, filepath.Join(l.project, "design", "keep.md"), "x")
+	bytesOf := func(n int) io.Reader { return strings.NewReader(strings.Repeat("\x00", n)) }
+	if _, err := l.m.PutFile(e.Key, l.project, "design", "art/a.png", bytesOf(1<<20), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(l.project, "design", "art", "a.png")); err != nil || info.Size() != 1<<20 {
+		t.Fatalf("the file: %v %v", info, err)
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, "design", "art/big.png", bytesOf(FileMax+1), false, false); err == nil || err.Kind != KindTooLarge {
+		t.Fatalf("over the limit: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(l.project, "design", "art", "big.png")); err == nil {
+		t.Fatal("part of a file too large stayed")
+	}
+	for name, kind := range map[string]string{"../x.png": KindInvalid, "a.exe": KindPermission, ".git/a.png": KindPermission} {
+		if _, err := l.m.PutFile(e.Key, l.project, "design", name, bytesOf(1), false, false); err == nil || err.Kind != kind {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, "src", "a.png", bytesOf(1), false, false); err == nil || err.Kind != KindPermission {
+		t.Fatalf("a folder it does not list: %v", err)
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, "design", "b.png", bytesOf(1), true, false); err == nil {
+		t.Fatal("written in read-only mode")
+	}
+}
+
+// A live tool's call is for the project the AI works in: its files are served under that project's id,
+// and the picked project stays what the panels show.
+func TestAToolsCallKeepsThePickedProject(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	other := t.TempDir()
+	put(t, filepath.Join(l.project, "design", "a.html"), "picked")
+	put(t, filepath.Join(other, "design", "a.html"), "the AI's")
+	read := func(project string, tool bool) map[string]any {
+		t.Helper()
+		answer, err := l.m.Call(Call{Key: e.Key, Project: project, Tool: tool, Method: "files.read", Params: json.RawMessage(`{"folder": "design", "path": "a.html"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer.Result.(map[string]any)
+	}
+	if got := read(l.project, false); got["href"] != "~project/design/a.html" || got["text"] != "picked" {
+		t.Fatalf("a panel's read: %v", got)
+	}
+	got := read(other, true)
+	id := projectID(other)
+	if got["href"] != "~projects/"+id+"/design/a.html" || got["text"] != "the AI's" {
+		t.Fatalf("a tool's read: %v", got)
+	}
+	for at, want := range map[string]string{"": "picked", id: "the AI's"} {
+		f, err := l.m.ProjectFile(e, at, "design/a.html")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(f)
+		f.Close()
+		if string(data) != want {
+			t.Fatalf("served %q for %q", data, at)
+		}
+	}
+	if _, err := l.m.ProjectFile(e, "0123456789abcdef", "design/a.html"); err == nil {
+		t.Fatal("served a project no call named")
+	}
+}
+
+func TestAFolderNobodyWroteInYetIsEmptyAndMadeByTheFirstWrite(t *testing.T) {
+	changed := make(chan FilesChange, 8)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changed <- c }
+	e := l.on("filing", filing, "index.html")
+	project := t.TempDir()
+	call := func(method, params string, readOnly bool) (Answer, *CallError) {
+		return l.m.Call(Call{Key: e.Key, Project: project, Method: method, Params: []byte(params), ReadOnly: readOnly})
+	}
+	a, cerr := call("files.list", `{"folder": "docs/notes", "deep": true}`, false)
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	if list := resultOf[struct {
+		Entries []FileEntry `json:"entries"`
+		Missing bool        `json:"missing"`
+	}](t, a); !list.Missing || list.Entries == nil || len(list.Entries) != 0 {
+		t.Fatalf("listed %+v", list)
+	}
+	if _, cerr := call("files.watch", `{"folder": "docs/notes"}`, false); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if _, cerr := call("files.read", `{"folder": "docs/notes", "path": "a.md"}`, false); cerr == nil || cerr.Kind != KindUnavailable {
+		t.Fatalf("read: %v", cerr)
+	}
+	// Reading makes nothing, and neither does a write in read-only mode.
+	if _, cerr := call("files.write", `{"folder": "docs/notes", "path": "a.md", "text": "x"}`, true); cerr == nil || cerr.Kind != KindPermission {
+		t.Fatalf("read-only: %v", cerr)
+	}
+	if entries, _ := os.ReadDir(project); len(entries) != 0 {
+		t.Fatalf("made %v", entries)
+	}
+	if _, cerr := call("files.write", `{"folder": "docs/notes", "path": "a.md", "text": "x"}`, false); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if data, err := os.ReadFile(filepath.Join(project, "docs", "notes", "a.md")); err != nil || string(data) != "x" {
+		t.Fatalf("%q %v", data, err)
+	}
+	select {
+	case c := <-changed:
+		if c.Folder != "docs/notes" || len(c.Paths) != 1 || c.Paths[0] != "a.md" {
+			t.Fatalf("told %+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watch never saw the folder come")
+	}
+}
+
+func TestAFolderIsNotMadeThroughALinkOutOfTheProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need rights on Windows")
+	}
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	project, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(project, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	if _, cerr := l.m.Call(Call{Key: e.Key, Project: project, Method: "files.write", Params: []byte(`{"folder": "docs/notes", "path": "a.md", "text": "x"}`)}); cerr == nil || cerr.Kind != KindPermission {
+		t.Fatalf("written through the link: %v", cerr)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("made %v outside", entries)
 	}
 }

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import { outputJSON } from '@/lib/commands'
+import { useKept } from '@/lib/kept'
 import {
   CATEGORY_WORD,
   keyOf,
@@ -32,7 +33,7 @@ export default function MemoriesPanel() {
   const [memories] = useMemories(id, version)
   const [detail] = useProject(id)
   const [category, setCategory] = useState<Category>('all')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useKept(`memory:${id}:open`, false)
   const learnings = useMemo(() => memories.value?.learnings ?? [], [memories.value])
   const shown = category === 'all' ? learnings : learnings.filter((l) => l.category === category)
   const onDisk = detail.value?.checkouts.some((c) => c.exists) ?? true
@@ -102,10 +103,10 @@ const STATE_TONE: Record<string, string> = { in_memory: 'text-ink', waiting: 'te
 
 function LearningItem({ project, learning, onChanged, editable }: { project: string; learning: Learning; onChanged: () => void; editable: boolean }) {
   const ask = useAsk()
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(learning.text)
   const state = learningState(learning)
   const key = keyOf(learning)
+  const [editing, setEditing] = useKept(`learning:${project}:${key}:open`, false)
+  const [text, setText] = useKept(`learning:${project}:${key}`, learning.text)
 
   const forget = () =>
     ask({
@@ -134,6 +135,7 @@ function LearningItem({ project, learning, onChanged, editable }: { project: str
       request: { kind: 'memory.edit', project, key, text: text.trim() },
       onDone: () => {
         setEditing(false)
+        setText(learning.text)
         onChanged()
       },
       closeOnDone: true,
@@ -197,9 +199,9 @@ function forgetSummary(state: Parameters<typeof outputJSON>[0]) {
 
 function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
   const ask = useAsk()
-  const [category, setCategory] = useState<'verify' | 'trap' | 'finding'>('trap')
-  const [text, setText] = useState('')
-  const [paths, setPaths] = useState('')
+  const [category, setCategory] = useKept<'verify' | 'trap' | 'finding'>(`memory:${project}:kind`, 'trap')
+  const [text, setText] = useKept(`memory:${project}`, '')
+  const [paths, setPaths] = useKept(`memory:${project}:paths`, '')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!text.trim()) return
@@ -212,7 +214,12 @@ function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
       text: 'forge appends it to the ledger of each checkout of this project and rebuilds memory.md: the next dwarves read it.',
       action: 'Add',
       request: { kind: 'memory.add', project, category, text: text.trim(), ...(list.length ? { paths: list } : {}) },
-      onDone,
+      onDone: () => {
+        setCategory('trap')
+        setText('')
+        setPaths('')
+        onDone()
+      },
       closeOnDone: true,
     })
   }

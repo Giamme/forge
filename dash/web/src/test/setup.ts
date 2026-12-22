@@ -1,11 +1,13 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { forgetKept } from '@/lib/kept'
 
 // The DOM parts apply where there is a DOM: some checks run in plain Node (tokens.test.ts).
 if (typeof window !== 'undefined') {
   afterEach(() => {
     cleanup()
+    forgetKept()
     window.localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
     delete document.documentElement.dataset.keyboard

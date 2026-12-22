@@ -12,10 +12,12 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
-import { useAsk } from '@/lib/ask'
-import { draftProblem, planRequest, useDraft, useProfiles, useRepos, type Draft, type Level, type ProfileChoice } from '@/lib/plans'
+import { attachTo, changeDesk, NEW_RUN } from '@/lib/chat-desk'
+import { useProfiles, useRepos, type Draft, type Level, type ProfileChoice } from '@/lib/plans'
 import { TIERS } from '@/lib/setup'
-import { useCommands } from '@/workbench/context'
+import { AttachFrom } from '@/workbench/AttachFrom'
+import { Carried } from './chat-composer'
+import { useNextRun } from './use-next-run'
 
 const OTHER = 'another folder'
 const MAX_FILE = 256 << 10 // a goal is a paragraph or a short spec
@@ -34,10 +36,9 @@ const GATES: { value: Draft['gate']; label: string }[] = [
 ]
 
 export function RunForm({ compact = false, again = false }: { compact?: boolean; again?: boolean }) {
-  const [draft, change] = useDraft()
-  const ask = useAsk()
-  const store = useCommands()
-  const [problem, setProblem] = useState<string | null>(null)
+  const { draft, change, desk, plan } = useNextRun()
+  const { problem } = desk
+  const setProblem = (text: string | null) => changeDesk(NEW_RUN, { problem: text })
   const [more, setMore] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const profiles = useProfiles()
@@ -51,21 +52,9 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   // stops at a plan whose tasks have no dwarf.
   const unrouted = profiles.value !== undefined && !profile && !profiles.routed
 
-  const plan = (event: FormEvent) => {
+  const planned = (event: FormEvent) => {
     event.preventDefault()
-    const why = draftProblem(draft)
-    setProblem(why)
-    if (why) return
-    ask({
-      title: 'Plan this run?',
-      text: 'forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do. Closing the app loses nothing.',
-      action: 'Plan it',
-      closeOnDone: true,
-      request: planRequest(draft),
-      onDone: (state) => {
-        if (state.plan) store.openPlan(state.plan)
-      },
-    })
+    plan()
   }
 
   const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -98,6 +87,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
           Goal
         </FieldLabel>
         <span className="flex-1" />
+        <AttachFrom project={draft.repo.trim()} onPick={(items) => attachTo(NEW_RUN, items)} />
         {!compact && (
           <>
             <input
@@ -122,6 +112,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
         onChange={(event) => change({ goal: event.target.value })}
         className={compact ? 'min-h-key text-[14px]' : 'text-[14px]'}
       />
+      <Carried place={NEW_RUN} />
     </Field>
   )
 
@@ -183,7 +174,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
 
   if (compact) {
     return (
-      <form data-slot="run-form" aria-label="Start a run" className="flex h-full min-h-0 flex-col gap-2 overflow-auto px-3 py-2.5 *:shrink-0" onSubmit={plan}>
+      <form data-slot="run-form" aria-label="Start a run" className="flex h-full min-h-0 flex-col gap-2 overflow-auto px-3 py-2.5 *:shrink-0" onSubmit={planned}>
         <div className="flex items-start gap-2">
           {goal}
           {submit}
@@ -206,7 +197,7 @@ export function RunForm({ compact = false, again = false }: { compact?: boolean;
   }
 
   return (
-    <form data-slot="run-form" aria-label="Plan settings" className="flex h-full min-h-0 flex-col" onSubmit={plan}>
+    <form data-slot="run-form" aria-label="Plan settings" className="flex h-full min-h-0 flex-col" onSubmit={planned}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 py-3 *:shrink-0">
         {goal}
         <div className="flex flex-wrap gap-2">

@@ -281,3 +281,37 @@ is sent over it. The board's README says so.
   offered; a harness that runs shell commands has the user's rights already.
 - The index is a list of pins kept in a public repository by its maintainers; it is a convenience,
   not a review, and the card still shows everything before anything runs.
+
+## Addendum: the new shell (milestone X)
+
+The new shell (#449, Z32) gives every view an address (`#/runs/<run>/changes?task=T3`), and an address
+can come from outside the page: a link, a hash typed in the address bar, later a notification. It adds
+terminal tiles that keep how their terminal was started, workspaces, and extension tabs on project and
+run pages, and (phase 4) workspaces with their own run and project, the user's views on the bar, and the
+one-time move of today's layout settings. The threat is input from outside the user's own clicks
+reaching a read, a command or the page's markup. Checked on phases 1 to 4 (`shell` at 65a2b84).
+
+| Check | How it holds | Tests |
+|---|---|---|
+| An address is data | `parse` (`workbench/address.ts`) reads a hash into plain segments and a query: at most 2048 characters, segments of 200, no control characters, no `.` or `..`, query keys of a fixed shape. It is matched against the app's own page patterns and never used as markup (React writes it as text) or as something to load. | `store.test.ts` (addresses, rule 6) |
+| An item has its kind's shape (**finding 7**) | Segments are decoded, so a run or project could hold a `/`, and `useProject` built `/api/projects/<id>` from it: `#/projects/a%2F..%2F..%2Fapp%2Ffolders` read `GET /app/folders`. Only reads (every `GET` route only reads), with the page's own token. Fixed: `resolve` refuses a page whose items do not have their kind's shape (`address-items.ts`: a run's key, a plain id, an extension's and panel's id as the manifest check allows them), the app goes to the nearest page above with a notice, and the project reads encode the id. A run or a project of the right shape that forge's list does not hold is asked for by that id alone: the answer (`not found`) takes the page away with a notice (`That run is gone`). | `address-items.test.ts` |
+| An extension and addresses | No bridge method takes an address. `ui.open` opens only the extension's own panels or the app's (by name, never another extension's), `selection.pick` takes only a run key, and `scope.get` (the project or run of a scoped tab) needs `runs`, like `project.get`. A scoped tab's place (role, scope) is in the consent digest, so an extension cannot become a tab on every run page without a new card. The frame cannot reach the page's location (sandbox, opaque origin), as the extensions e2e checks. | `ExtensionFrame.test.tsx`, `extension-methods.test.ts`, `places_test.go` |
+| A terminal tile's launch (**finding 8**) | A tile keeps how its terminal was started (a command or a harness, and a folder) so that Start again can run it once more. A layout file (imported) or an extension's workspace kept those records as they were, so a layout from someone else could hold a tile whose Start again ran a command they chose, behind a button that does not show it. Fixed: a layout read from a file, which is also how an extension's workspaces are read, keeps its tiles but not their launches, and an export leaves them out (they are this machine's commands and folders). The user's own arrangements, written by the page with its token, keep them. | `saved-layouts.test.ts` (a terminal tile's launch record) |
+| A workspace's run and project (**finding 9**) | A workspace's address names the run and project it shows (`#/workspaces/u-…?run=…&project=…`); they went unchecked into the picked run and project and the setting `workspaces.picked`. Every read takes them through `useRun` (a run key only) or the project checks above, so nothing was reached, but they are now held to their shapes with the path's items, and an address that fails opens the nearest page. | `address-items.test.ts` |
+| Views on the bar | A view is a name (text), an icon from a fixed list of the app's own, and an address that must be one the app has a page for (`isViewAddress`: `parse` and `resolve`, so the shapes above apply). A run filter it names (`?show=`) is one of four presets; anything else is ignored. | `bar-views.test.tsx` |
+| Workspaces from files and templates | New workspace's import reads the file through `readLayoutFile`, so terminal launches are dropped (finding 8). A template is kept as a mark naming one of the app's built-in layouts and laid out from the app's own code; an unknown mark is no template. A panel the app does not have becomes a gone panel whose only parameter is its old name, shown as text. | `workspaces.test.ts`, `saved-layouts.test.ts` |
+| The move from today's settings | It reads only the user's own settings, writes workspaces under fixed ids (`u-was<layout>`, so two windows make one), keeps every old setting under `layouts.v1`, and runs once. | `workspaces.test.ts` |
+| A session dropped on a view | The terminal being dragged is held in the page (`startSessionDrag`), not read from the drag's data, so a drag from another page or window tiles nothing. | |
+| Following a run | The run is read through `useRun`, which takes only a run key; a task's tile is an instance id whose key is checked by the registry's pattern. | |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 7 | A decoded `/` in an address's run or project reached a read's path, so a crafted link made the page read another `/app/` or `/api/` route (reads only). | Low | **Fixed** (above) | `address-items.test.ts` |
+| 8 | A layout file or an extension's workspace could carry a terminal tile whose Start again ran a command of its author's choosing, without showing it. | Medium (one click on a button that reads as harmless) | **Fixed** (above) | `saved-layouts.test.ts` |
+| 9 | A workspace address's `?run=` and `?project=` reached the picked run and project unchecked. No read used them unchecked. | Low | **Fixed** (above) | `address-items.test.ts` |
+
+**Speed.** `npm run e2e:speed` times each change of page on the demo runs, in the real binary and
+Chrome, and fails when the median is over 150 ms (`FORGE_DASH_SPEED_BUDGET`). It also times moving a
+panel by the keys on the run page, which keeps an Undo step (a copy of the arrangement) each time. `npm run size` reports what
+the page loads at start and in all, and compares with another build (`--base`). The numbers for each
+phase are in the pull request.

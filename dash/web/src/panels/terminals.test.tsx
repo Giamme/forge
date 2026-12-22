@@ -1,5 +1,5 @@
-// The Terminals panel (F2): a tab per terminal the app has, up to four on screen, New, Split, Find,
-// closing and hiding, starting again, and which terminals the window shows kept for a reload. The
+// The Terminals panel of the drawer (F2, Z23): a tab per terminal the app has, one on screen, New, Find,
+// Open in Terminals, closing, starting again, and which terminal the window shows kept for a reload. The
 // terminal itself (xterm.js) is a stand-in here: terminal-parts.test.ts and the browser check cover it.
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -110,7 +110,8 @@ describe('Terminals', () => {
     expect(document.querySelector('[data-slot="terminals"]')).toHaveAttribute('aria-busy', 'true')
     m.event('terminals', list([]))
     expect(screen.getByText('No terminal open')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Split' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Open in Terminals' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Split' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find' })).toBeDisabled()
   })
 
@@ -141,26 +142,15 @@ describe('Terminals', () => {
     expect(tabs().map((key) => key.getAttribute('aria-current'))).toEqual([null, 'true'])
   })
 
-  it('splits up to four, side by side, and hides one without ending it', async () => {
+  it('shows one terminal, and moves it to the Terminals page on request', async () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     app(m)
-    m.event('terminals', list([info('t0')]))
-    expect(panes()).toEqual(['shell t0'])
-    expect(screen.queryByRole('button', { name: /^Hide/ })).not.toBeInTheDocument() // one pane: no pane header
-    for (const count of [2, 3, 4]) {
-      await userEvent.click(screen.getByRole('button', { name: 'Split' }))
-      await waitFor(() => expect(panes()).toHaveLength(count))
-    }
-    expect(panes()).toEqual(['shell t0', 'shell t1', 'shell t2', 'shell t3'])
-    expect(focusedPane()).toBe('shell t3')
-    expect(screen.getByRole('button', { name: 'Split' })).toBeDisabled()
-    const grid = document.querySelector<HTMLElement>('[data-slot="terminal-panes"]')!
-    expect(grid.style.gridTemplateAreas).toBe('"a b" "c d"')
-    await userEvent.click(screen.getByRole('button', { name: 'Hide shell t1' }))
-    expect(panes()).toEqual(['shell t0', 'shell t2', 'shell t3'])
-    expect(tabs()).toHaveLength(4) // still running, still a tab
-    expect(focusedPane()).toBe('shell t3')
-    expect(screen.getByRole('button', { name: 'Split' })).toBeEnabled()
+    m.event('terminals', list([info('t0'), info('t1')]))
+    expect(panes()).toEqual(['shell t1'])
+    expect(screen.queryByRole('button', { name: /^Hide/ })).not.toBeInTheDocument()
+    const moved = vi.spyOn(m.store, 'openInTerminals').mockImplementation(() => {})
+    await userEvent.click(screen.getByRole('button', { name: 'Open in Terminals' }))
+    expect(moved).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
   })
 
   it('shows a tab in the pane with the focus, or moves the focus to where it is shown', async () => {
@@ -218,13 +208,13 @@ describe('Terminals', () => {
     expect(find).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it("keeps the window's panes and focus for a reload, and forgets terminals that are gone", async () => {
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ panes: ['t2', 'gone', 't1'], focus: 2 }))
+  it("keeps the window's terminal for a reload, and forgets terminals that are gone", async () => {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ panes: ['gone', 't2', 't1'], focus: 2 }))
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     m.event('terminals', list([info('t1'), info('t2'), info('t3')]))
-    expect(panes()).toEqual(['shell t2', 'shell t1'])
-    expect(focusedPane()).toBe('shell t1')
-    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(VIEW_KEY)!)).toEqual({ panes: ['t2', 't1'], focus: 1 }))
+    expect(panes()).toEqual(['shell t2'])
+    expect(focusedPane()).toBe('shell t2')
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(VIEW_KEY)!)).toEqual({ panes: ['t2'], focus: 0 }))
   })
 })
 

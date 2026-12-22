@@ -35,7 +35,7 @@
       "events": [
         "project.changed"
       ],
-      "about": "The picked project: id, name, root"
+      "about": "The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked"
     },
     {
       "name": "selection.get",
@@ -51,6 +51,15 @@
       "permission": "runs",
       "answers": "page",
       "about": "Picks a run, and a task in it: {run, task}"
+    },
+    {
+      "name": "scope.get",
+      "permission": "runs",
+      "answers": "page",
+      "events": [
+        "scope.changed"
+      ],
+      "about": "What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one"
     },
     {
       "name": "runs.events",
@@ -69,7 +78,7 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels, or an app panel, by id: {panel}"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
     },
     {
       "name": "ui.toast",
@@ -110,10 +119,72 @@
       "about": "Copies text: {text}"
     },
     {
+      "name": "ui.menu",
+      "permission": "",
+      "answers": "page",
+      "long": true,
+      "about": "The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it"
+    },
+    {
+      "name": "ui.confirm",
+      "permission": "",
+      "answers": "page",
+      "long": true,
+      "about": "Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}"
+    },
+    {
+      "name": "ui.prompt",
+      "permission": "",
+      "answers": "page",
+      "long": true,
+      "about": "Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled"
+    },
+    {
+      "name": "ui.save",
+      "permission": "",
+      "answers": "page",
+      "click": true,
+      "long": true,
+      "about": "Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
+    },
+    {
       "name": "ui.key",
       "permission": "",
       "answers": "page",
       "about": "Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app"
+    },
+    {
+      "name": "panel.set",
+      "permission": "",
+      "answers": "page",
+      "about": "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's"
+    },
+    {
+      "name": "panel.actions",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "panel.action"
+      ],
+      "about": "The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action"
+    },
+    {
+      "name": "commands.set",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "command.run"
+      ],
+      "about": "What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run"
+    },
+    {
+      "name": "bus.send",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "bus.message"
+      ],
+      "about": "Tells the extension's other open frames something at once: {topic, data}; they hear bus.message"
     },
     {
       "name": "state.get",
@@ -206,6 +277,31 @@
       "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode"
     },
     {
+      "name": "files.put",
+      "permission": "folders",
+      "answers": "page",
+      "long": true,
+      "about": "Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files"
+    },
+    {
+      "name": "files.move",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "Gives a file another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go"
+    },
+    {
+      "name": "files.remove",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "Moves a file to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes"
+    },
+    {
+      "name": "files.restore",
+      "permission": "folders",
+      "answers": "broker",
+      "about": "Puts a file files.remove took back: {folder, path, trash}"
+    },
+    {
       "name": "files.watch",
       "permission": "folders",
       "answers": "broker",
@@ -220,6 +316,89 @@
       "answers": "page",
       "click": true,
       "about": "Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}"
+    },
+    {
+      "name": "models.list",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "models.changed"
+      ],
+      "about": "The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready"
+    },
+    {
+      "name": "models.get",
+      "permission": "",
+      "answers": "page",
+      "long": true,
+      "about": "Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again"
+    },
+    {
+      "name": "models.pause",
+      "permission": "",
+      "answers": "page",
+      "about": "Stops a model's download and keeps what came: {model}"
+    },
+    {
+      "name": "jobs.start",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "jobs.stop"
+      ],
+      "about": "Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id}"
+    },
+    {
+      "name": "jobs.progress",
+      "permission": "",
+      "answers": "page",
+      "about": "How far it is: {id, done, text}; done from 0 to 1, left out when it is not known"
+    },
+    {
+      "name": "jobs.end",
+      "permission": "",
+      "answers": "page",
+      "about": "It ended: {id}"
+    },
+    {
+      "name": "chat.open",
+      "permission": "",
+      "answers": "page",
+      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}"
+    },
+    {
+      "name": "chat.send",
+      "permission": "",
+      "answers": "page",
+      "click": true,
+      "about": "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer"
+    },
+    {
+      "name": "chat.context",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "chat.changed"
+      ],
+      "about": "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends"
+    },
+    {
+      "name": "pieces.changed",
+      "permission": "",
+      "answers": "page",
+      "about": "What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them"
+    },
+    {
+      "name": "pieces.pick",
+      "permission": "",
+      "answers": "page",
+      "about": "In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel"
+    },
+    {
+      "name": "pieces.resize",
+      "permission": "",
+      "answers": "page",
+      "about": "In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height"
     }
   ],
   "events": [
@@ -246,12 +425,17 @@
     {
       "name": "project.changed",
       "permission": "runs",
-      "about": "The picked project"
+      "about": "The picked project, as project.get answers it"
     },
     {
       "name": "selection.changed",
       "permission": "runs",
       "about": "The picked run and task"
+    },
+    {
+      "name": "scope.changed",
+      "permission": "runs",
+      "about": "The project or run a tab with a scope is about, when the page shows another"
     },
     {
       "name": "settings.changed",
@@ -267,6 +451,46 @@
       "name": "files.changed",
       "permission": "folders",
       "about": "Files of a watched folder came, changed or went: {folder, paths}"
+    },
+    {
+      "name": "opened",
+      "permission": "",
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open"
+    },
+    {
+      "name": "context.changed",
+      "permission": "",
+      "about": "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again"
+    },
+    {
+      "name": "panel.action",
+      "permission": "",
+      "about": "A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu"
+    },
+    {
+      "name": "command.run",
+      "permission": "",
+      "about": "The user picked one of the frame’s commands in the palette: {id}"
+    },
+    {
+      "name": "bus.message",
+      "permission": "",
+      "about": "Another frame of the same extension sent something: {topic, data, from}"
+    },
+    {
+      "name": "models.changed",
+      "permission": "",
+      "about": "A model started, came on, ended or went: {models}, as models.list"
+    },
+    {
+      "name": "jobs.stop",
+      "permission": "",
+      "about": "The user pressed Stop on the job: {id}"
+    },
+    {
+      "name": "chat.changed",
+      "permission": "",
+      "about": "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in"
     },
     {
       "name": "plan.ready",
@@ -302,6 +526,16 @@
       "name": "run.ended",
       "permission": "runs",
       "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}"
+    }
+  ],
+  "requests": [
+    {
+      "name": "tool.call",
+      "about": "An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: \"text\", text} or {type: \"image\", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in"
+    },
+    {
+      "name": "piece.state",
+      "about": "The app’s own panels show a mark of the extension, or a key or menu entry that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project"
     }
   ],
   "errors": {

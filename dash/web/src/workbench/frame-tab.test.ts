@@ -1,7 +1,7 @@
 // Tab through an extension's frame where it shows (X28): the frame comes right after its group's tab and
 // buttons, though dockview draws it from the end of the page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_ENTER, leaveFrame, listenForTab, tabbables, tabInto, type DockLike } from './frame-tab'
+import { FOCUS_ENTER, leaveFrame, leaveInline, listenForTab, tabbables, tabInto, type DockLike } from './frame-tab'
 
 // jsdom lays nothing out: every element counts as shown unless it is display: none.
 beforeEach(() => {
@@ -52,6 +52,29 @@ describe('tabInto', () => {
     const [maximise] = [...q('#g1').querySelectorAll('button')].slice(-1)
     expect(tabInto(dock, document, maximise, false)).toEqual({ frame, from: 'start' })
     expect(tabInto(dock, document, q('#g2 .dv-tab'), true)).toEqual({ frame, from: 'end' })
+  })
+
+  it('seats the frame of a group whose tabs are hidden after the page header\'s tab row', () => {
+    document.body.innerHTML = `
+      <div data-slot="page-tabs-row" data-front="gallery"><div role="tab" tabindex="0">Gallery</div><button>More actions</button></div>
+      <div id="g1"><div class="dv-tab" tabindex="0" style="display: none">Gallery</div></div>
+      <div id="g2"><div class="dv-tab" tabindex="0">Extensions</div></div>
+      <div class="dv-render-overlay"><div id="c1"><iframe data-slot="extension-frame" title="Kit gallery, Starter"></iframe></div></div>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('iframe') as HTMLIFrameElement
+    const dock: DockLike = {
+      groups: [
+        { element: q('#g1'), activePanel: { id: 'gallery', api: { renderer: 'always' }, view: { content: { element: q('#c1') } } } },
+        { element: q('#g2'), activePanel: { id: 'extensions', api: { renderer: 'onlyWhenVisible' }, view: { content: { element: q('#g2') } } } },
+      ],
+    }
+    const more = q('[data-slot="page-tabs-row"] button')
+    expect(tabInto(dock, document, more, false)).toEqual({ frame, from: 'start' })
+    expect(leaveFrame(dock, frame, true)).toBe(true)
+    expect(document.activeElement).toBe(more)
+    // Another panel in front: the row is not this frame's.
+    q('[data-slot="page-tabs-row"]').dataset.front = 'other'
+    expect(tabInto(dock, document, more, false)).toBeNull()
   })
 
   it('leaves every other Tab alone', () => {
@@ -124,5 +147,25 @@ describe('listenForTab', () => {
     const after = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     maximise.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
+  })
+})
+
+describe('leaveInline', () => {
+  it('goes on from a frame that is in the page where it shows: to the stop after it, or back to the one before', () => {
+    document.body.innerHTML = `
+      <button id="fold">Deploys</button>
+      <iframe id="section" data-slot="piece-frame" title="Deploys, Harbor"></iframe>
+      <button disabled>Off</button><button id="next">Open</button>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('#section') as HTMLIFrameElement
+    expect(leaveInline(frame, false)).toBe(true)
+    expect(document.activeElement).toBe(q('#next'))
+    expect(leaveInline(frame, true)).toBe(true)
+    expect(document.activeElement).toBe(q('#fold'))
+    // Nothing follows it: the browser's own Tab goes on.
+    q('#next').remove()
+    expect(leaveInline(frame, false)).toBe(false)
+    frame.hidden = true
+    expect(leaveInline(frame, true)).toBe(false)
   })
 })

@@ -71,11 +71,11 @@ describe('the extensions’ panels', () => {
     expect(panelsOf(extension({ state: 'consent', frame: undefined }))).toEqual([])
     expect(panelsOf(extension({ state: 'changed' }))).toEqual([])
     syncPanels([extension()])
-    expect(registry.get('ext.github.prs')).toMatchObject({ src: '/ext/github/KEY/prs.html', home: 'right', rail: true, icon: 'branch', extensionName: 'GitHub' })
-    expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', home: 'center', icon: 'blocks' })
+    expect(registry.get('ext.github.prs')).toMatchObject({ src: '/ext/github/KEY/prs.html', role: 'detail', rail: true, icon: 'branch', extensionName: 'GitHub' })
+    expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', role: 'main', icon: 'blocks' })
     syncPanels([extension({ state: 'off', frame: undefined })])
     expect(registry.get('ext.github.prs')).toBeUndefined()
-    expect(registry.panels()).toEqual(PANELS)
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
   })
 })
 
@@ -192,14 +192,20 @@ describe('an extension’s bridge', () => {
     expect(statusItems()).toEqual([])
   })
 
-  it('opens its own panels and the app’s, and no one else’s', async () => {
+  it('opens its own panels on the same page, the app’s where they belong, and no one else’s', async () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const { call } = connect()
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
     expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
     expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
-    expect(open.mock.calls).toEqual([['ext.github.issues'], ['needs-you']])
+    // Z32: no address, and no way to another extension's page through a panel's name.
+    for (const panel of ['#/settings', '#/extensions/other/main', 'issues/../../other', '../ext.other.main', 'issues?x=1']) {
+      expect((await call('ui.open', { panel })).error?.data.kind, panel).toBe('invalid')
+    }
+    expect(here.mock.calls).toEqual([['ext.github.issues']])
+    expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
     expect(open).toHaveBeenLastCalledWith('start-run')
   })
@@ -272,6 +278,34 @@ describe('the files events', () => {
     await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(1))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(heard.filter((m) => m.method === 'files.changed').map((m) => m.params)).toEqual([{ folder: 'design', paths: ['board.json'] }])
+    port.close()
+  })
+})
+
+describe('the project a frame is given', () => {
+  it('says when its folder is not there', async () => {
+    const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
+    syncPanels([reading])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        'POST /app/extensions/call': { page: true },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [reading] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
+    const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
+    expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
+    const heard: { id?: number; result?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
     port.close()
   })
 })

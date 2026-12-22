@@ -12,11 +12,12 @@ const TABBABLE =
   'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
 
 // FOCUS_ENTER is the event an extension's frame element is sent to pass the focus on to its page:
-// detail {from: 'start' | 'end'}. ExtensionFrame forwards it to the page as focus.entered.
+// detail {from: 'start' | 'end'}. The frame's component forwards it to the page as focus.entered.
 export const FOCUS_ENTER = 'forge-focus-enter'
 export type FocusFrom = 'start' | 'end'
 
 interface PanelLike {
+  id?: string
   api: { renderer: string }
   view: { content: { element: HTMLElement } }
 }
@@ -50,7 +51,13 @@ function seats(dock: DockLike): Seat[] {
     const panel = group.activePanel
     if (!panel || panel.api.renderer !== 'always') continue
     const frame = panel.view.content.element.querySelector<HTMLIFrameElement>('iframe[data-slot="extension-frame"]')
-    const stops = tabbables(group.element)
+    // A group whose tabs are hidden (the page's tabs group) has its tabs and buttons in the page
+    // header's row, which names the panel in front.
+    let stops = tabbables(group.element)
+    if (!stops.length && panel.id) {
+      const row = [...group.element.ownerDocument.querySelectorAll<HTMLElement>('[data-slot="page-tabs-row"]')].find((el) => el.dataset.front === panel.id)
+      if (row) stops = tabbables(row)
+    }
     const last = stops[stops.length - 1]
     if (frame && last && frame.getClientRects().length > 0) out.push({ frame, last })
   }
@@ -92,6 +99,16 @@ export function leaveFrame(dock: DockLike, frame: HTMLIFrameElement, backward: b
   if (!target) return false
   if (target instanceof HTMLIFrameElement && target.dataset.slot === 'extension-frame') enterFrame(target, 'start')
   else target.focus()
+  return true
+}
+
+// leaveInline answers the same Tab for a frame that is in the page where it shows (a piece in one of the
+// app's own panels): on to the stop after it, or back to the one before.
+export function leaveInline(frame: HTMLIFrameElement, backward: boolean): boolean {
+  const all = tabbables(frame.ownerDocument)
+  const target = all[all.indexOf(frame) + (backward ? -1 : 1)]
+  if (!target || !all.includes(frame)) return false
+  target.focus()
   return true
 }
 

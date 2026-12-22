@@ -30,12 +30,14 @@ import {
   type DiffSource,
   type DiffWhere,
 } from '@/lib/diff'
-import type { FinalReviewSummary, RunDetail } from '@/lib/forge'
+import { repoOf, type FinalReviewSummary, type RunDetail } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
 import { clock, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useDiffPick, useSelection } from '@/workbench/context'
+import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
+import { usePlaced } from '@/workbench/use-pieces'
 import { Bar, Choices, Say } from './library-parts'
 
 // A diff of more rows than this draws only the rows in view.
@@ -61,10 +63,11 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const where = whereOf(url, run)
   const detail = live.value
   const show = (next: string) => selection.pickDiff({ run: run.key, url: next })
+  const [file, setFile] = useState('') // the file in view
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
-      <Sources run={run} url={url} where={where} detail={detail} picked={picked} onShow={show} />
+      <Sources run={run} url={url} where={where} detail={detail} picked={picked} file={file} onShow={show} />
       {review?.outdated && (
         <p className="m-0 border-b border-rule px-3 py-1.5 mono-meta text-warn-ink">
           {review.merged_since.length
@@ -79,7 +82,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       ) : !detail.available ? (
         <Say>No diff to show: {detail.reason ?? 'forge-ui found none'}.</Say>
       ) : (
-        <DiffView key={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} />
+        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onFile={setFile} />
       )}
     </div>
   )
@@ -109,6 +112,7 @@ function Sources({
   where,
   detail,
   picked,
+  file,
   onShow,
 }: {
   run: RunDetail
@@ -116,6 +120,7 @@ function Sources({
   where: DiffWhere | null
   detail: DiffDetail | undefined
   picked: string | null
+  file: string
   onShow: (url: string) => void
 }) {
   const finals = reviewsOf(run, 'final')
@@ -140,6 +145,7 @@ function Sources({
   const current = detail ? (detail.source.kind === 'task' ? (detail.source.which ?? 'current') : detail.source.id) : null
   const others = detail?.sources.filter((s) => s.url) ?? []
   const now = useNow(60_000)
+  const placed = usePlaced('diff.toolbar', { project: repoOf(run) ?? '', run: run.key, task: where?.task ?? '', file })
   return (
     <Bar>
       {options.length > 1 ? (
@@ -189,6 +195,7 @@ function Sources({
         </NativeSelect>
       )}
       <span className="flex-1" />
+      <PieceKeys placed={placed} />
       <span className="hidden items-center gap-1 mono-meta text-muted-foreground [@container(min-width:560px)]:inline-flex">
         <Kbd>n</Kbd>
         <Kbd>p</Kbd>
@@ -224,7 +231,7 @@ function estimate(row: DiffRow): number {
   }
 }
 
-function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void }) {
+function DiffView({ url, detail, pick, onReached, onFile }: { url: string; detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void; onFile: (path: string) => void }) {
   const model = useMemo(() => diffModel(detail), [detail])
   const scroller = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState<Spot>({ file: 0, finding: null, jump: 0 })
@@ -321,6 +328,8 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   const files = detail.files
+  const shown = files[spot.file] ? pathOf(files[spot.file]) : ''
+  useEffect(() => onFile(shown), [onFile, shown])
   const counted = model.findings.length
   const label = `Diff of ${files.length} ${files.length === 1 ? 'file' : 'files'}${counted ? `, ${counted} ${counted === 1 ? 'finding' : 'findings'}` : ''}`
   const draw = (row: DiffRow) => <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} spot={spot} />
@@ -336,7 +345,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
                 onClick={() => goFile(i)}
                 className={cn(
                   'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-                  i === spot.file && 'bg-module-2 shadow-[inset_2px_0_0_var(--color-ink-strong)]',
+                  i === spot.file && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
                 )}
               >
                 <span className={cn('min-w-0 flex-1 font-mono text-[12px] [overflow-wrap:anywhere]', i === spot.file ? 'text-ink-strong' : 'text-ink-2')}>{pathOf(file)}</span>
@@ -360,6 +369,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
         role="region"
         aria-label={label}
         tabIndex={0}
+        data-scroll-key={url}
         onScroll={onScroll}
         className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-offset-[-2px]"
       >
@@ -459,7 +469,7 @@ function FileHead({ file, count, current }: { file: DiffFile; count: number; cur
   return (
     <div
       data-file={pathOf(file)}
-      className={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-y border-rule bg-panel-head px-3 py-1.5', current && 'shadow-[inset_2px_0_0_var(--color-ink-strong)]')}
+      className={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-y border-rule bg-panel-head px-3 py-1.5', current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
     >
       <h3 className="m-0 min-w-0 flex-1 font-mono text-[13px] font-semibold [overflow-wrap:anywhere] text-ink-strong">
         {renamed ? `${file.old} → ${file.new}` : pathOf(file)}
