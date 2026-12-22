@@ -59,6 +59,7 @@ import {
   skippedWords,
   uniqueName,
 } from './saved-layouts'
+import { FLOATING, withPopoutsHome } from './popouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
@@ -806,12 +807,10 @@ export class WorkbenchStore {
     queueMicrotask(() => (this.settling = false))
   }
 
-  // arrangement is the dock's shape now, without the panels popped out into windows of their own.
+  // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are
+  // where they came from.
   arrangement(): SerializedDockview | null {
-    if (!this.api) return null
-    const json = this.api.toJSON()
-    delete json.popoutGroups
-    return json
+    return this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
   }
 
   private changedPages(): string[] {
@@ -1065,9 +1064,8 @@ export class WorkbenchStore {
       const left = this.prefs.get(working(`workspace:${from.copy}`))
       const shape = from.copy === this.workspaceShown() ? this.arrangement() : left && typeof left === 'object' ? left : (own?.arrangement ?? extension?.arrangement)
       if (!shape) throw new Error('That workspace is gone.')
-      arrangement = structuredClone(shape) as Record<string, unknown>
+      arrangement = withPopoutsHome(structuredClone(shape) as SerializedDockview) as unknown as Record<string, unknown>
       panels = shape === own?.arrangement ? own.panels : shape === extension?.arrangement ? extension.panels : shape === left ? versionOf(left) : PANELS_VERSION
-      delete arrangement.popoutGroups
       places = this.allPlaces()[`workspace:${from.copy}`]
     }
     await this.saved.put(id, uniqueName(cleanName(name), this.names()), arrangement as unknown as SerializedDockview, panels)
@@ -1880,7 +1878,7 @@ export class WorkbenchStore {
       return true
     }
     if (place.at === 'floating') {
-      this.add(api, id, undefined, { floating: { width: 480, height: 360, position: { top: 80, left: 120 } } })
+      this.add(api, id, undefined, { floating: FLOATING })
       return true
     }
     const group = api.getGroup(place.group)
@@ -2268,7 +2266,7 @@ export class WorkbenchStore {
       panel.api.moveTo({ group: tabs && tabs.api.location.type === 'grid' ? (tabs as DockviewGroupPanel) : this.centreGroup(), position: 'center' })
       return
     }
-    api.addFloatingGroup(panel, { width: 480, height: 360, position: { top: 80, left: 120 } })
+    api.addFloatingGroup(panel, FLOATING)
   }
 
   async popout(panel: IDockviewPanel) {
