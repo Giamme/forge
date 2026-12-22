@@ -3,33 +3,29 @@
 // back with Undo.
 import { Lamp } from '@/components/forge/lamp'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
-import { toast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
-import { earlierGoals } from '@/lib/plans'
+import { earlierGoals, useDraft } from '@/lib/plans'
+import { usePrefsStore } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
-import { useNextRun } from './use-next-run'
+import { takeGoal } from './take-goal'
 
 const MOST = 8
 
 export function EarlierGoals() {
-  const { draft, write } = useNextRun()
+  const [draft] = useDraft()
+  const prefs = usePrefsStore()
   const runs = useRuns()
   const now = useNow(60_000)
   const rows = earlierGoals(runs.value?.runs ?? [], draft.repo, MOST)
   const here = rows.length > 0 && rows.every((run) => repoOf(run) === draft.repo)
 
   const start = async (run: RunSummary) => {
-    const before = draft
     const answer = await api.get<{ request?: string | null }>(`/api/runs/${encodeURIComponent(run.key)}`).catch(() => null)
-    const goal = answer?.request?.trim() || run.goal!.trim() // its first line, when the rest cannot be read
-    write(goal, repoOf(run))
-    if (before.goal.trim() && before.goal.trim() !== goal) {
-      toast.add({ title: 'This goal took the place of the one you were writing', actionProps: { children: 'Undo', onClick: () => write(before.goal, before.repo) } })
-    }
+    takeGoal(prefs, answer?.request?.trim() || run.goal!.trim(), repoOf(run)) // its first line, when the rest cannot be read
   }
 
   return (

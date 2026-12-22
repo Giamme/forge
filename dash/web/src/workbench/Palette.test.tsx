@@ -5,8 +5,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
+import type { ManifestPiece } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
+import { report } from '@/test/harnesses'
+import { harbor } from '@/test/pieces'
 import { runSummary, whole } from '@/test/runs'
 import { KEYMAP, shortcut, words } from './keys'
 import { BAR_AREAS } from './pages'
@@ -43,6 +46,7 @@ async function renderApp(prefs: Record<string, unknown> = {}) {
   const ws = FakeWebSocket.last()
   act(() => ws.open())
   act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs: RUNS }) }))
+  return { event: (topic: string, data: unknown) => act(() => ws.deliver({ type: 'event', topic, data })) }
 }
 
 async function openPalette() {
@@ -163,6 +167,69 @@ describe('the command palette', () => {
     const again = (await openPalette()).dialog
     const first = within(within(again).getAllByRole('group')[0]).getAllByRole('option')[0]
     expect(first).toHaveTextContent(/^Skills.*#\/library\/skills/)
+  })
+
+  it('goes to a tab of the run picked, by its name', async () => {
+    await renderApp()
+    act(() => {
+      window.location.hash = '#/runs/k2/tasks'
+    })
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    const { dialog, input } = await openPalette()
+    type(input, 'verification')
+    const option = await within(dialog).findByRole('option', { name: /^Verification Webhook retries with backoff #\/runs\/k2\/verification$/ })
+    fireEvent.click(option)
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/verification'))
+  })
+
+  it('offers what the extensions add to the run and the task picked, and presses it', async () => {
+    const piece = (id: string, slot: string, title: string, more: Partial<ManifestPiece> = {}) => ({ id, slot, kind: 'key', title, open: 'deploys', ...more }) as ManifestPiece
+    const { event } = await renderApp()
+    event('extensions', { dir: '/x', extensions: [harbor([piece('deploy', 'run.header', 'Deploy this run'), piece('ask', 'task.actions', 'Ask Harbor'), piece('row', 'runs.row', 'Watch it')])] })
+    act(() => {
+      window.location.hash = '#/runs/k2/tasks?task=retry-backoff'
+    })
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    const { dialog, input } = await openPalette()
+    type(input, 'harbor')
+    const names = (await within(dialog).findAllByRole('option')).map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
+    expect(names).toContain('Ask Harbor Harbor · retry-backoff')
+    expect(names).toContain('Deploy this run Harbor · Webhook retries with backoff')
+    expect(names.filter((n) => n.startsWith('Watch it'))).toEqual([]) // a row's own entry stays with the row
+    fireEvent.click(within(dialog).getByRole('option', { name: /^Deploy this run/ }))
+    await waitFor(() => expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Deploys'))
+  })
+
+  it('finds a harness, and opens it in the Library', async () => {
+    const { event } = await renderApp()
+    const { dialog, input } = await openPalette()
+    event('harnesses', report())
+    type(input, 'opencode')
+    const option = await within(dialog).findByRole('option', { name: /^opencode 1\.19\.6 · found #\/library\/harnesses\/installed\?harness=opencode$/ })
+    fireEvent.click(option)
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/harnesses/))
+    await waitFor(() => expect(document.querySelector('[data-harness=opencode]')).toHaveAttribute('aria-selected', 'true'))
+  })
+
+  it('starts a run from a sentence: New run holds it as the goal', async () => {
+    await renderApp()
+    const { dialog, input } = await openPalette()
+    type(input, 'login redirect')
+    expect(await within(dialog).findByText(/Nothing matches “login redirect”/)).toBeInTheDocument()
+    type(input, 'fix the login redirect')
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/new\/describe/))
+    expect(await screen.findByRole('textbox', { name: 'What should this run do?' })).toHaveValue('fix the login redirect')
+  })
+
+  it('goes to an address pasted whole, by the name of what it shows', async () => {
+    await renderApp()
+    const { dialog, input } = await openPalette()
+    type(input, 'http://127.0.0.1:8790/#/runs/k2/changes?task=retry-backoff')
+    const option = await within(dialog).findByRole('option')
+    expect(option).toHaveTextContent('Webhook retries with backoff · Changes · retry-backoff')
+    fireEvent.click(option)
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/changes?task=retry-backoff'))
   })
 
   it('lets no key act while the user types, and shows the keyboard map on ?', async () => {

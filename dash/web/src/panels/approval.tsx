@@ -11,7 +11,6 @@ import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { toast } from '@/components/ui/toast'
 import { useAsk } from '@/lib/ask'
 import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
@@ -24,7 +23,8 @@ import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
-import { useNextRun, usePlanIt } from './use-next-run'
+import { takeGoal } from './take-goal'
+import { usePlanIt } from './use-next-run'
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -138,17 +138,11 @@ function WholeGoal({ text }: { text: string }) {
 // EditGoal puts the plan's goal back in the composer on Describe, to change it and plan it anew. What was
 // being written there comes back with Undo.
 function EditGoal({ plan, request }: { plan: Plan; request?: string | null }) {
-  const { draft, write } = useNextRun()
   const prefs = usePrefsStore()
   const store = useCommands()
   const edit = () => {
-    const before = draft
-    const goal = goalOf(prefs, plan, request)
-    write(goal, plan.repo)
+    takeGoal(prefs, goalOf(prefs, plan, request), plan.repo)
     store.openPlan(null)
-    if (before.goal.trim() && before.goal.trim() !== goal) {
-      toast.add({ title: 'This goal took the place of the one you were writing', actionProps: { children: 'Undo', onClick: () => write(before.goal, before.repo) } })
-    }
   }
   return (
     <Button variant="outline" size="sm" onClick={edit}>

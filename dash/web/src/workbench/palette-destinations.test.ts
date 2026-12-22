@@ -25,7 +25,15 @@ function data(over: Partial<PaletteData> = {}): PaletteData {
     ownViews: [{ id: 'v1', name: 'My runs', icon: 'star', address: '#/runs/all?filter=mine' }],
     recent: [],
     skills: [{ id: 'db-migrations', name: 'db-migrations', about: 'Write migrations' }],
+    agents: [
+      { id: 'user:backend', name: 'backend', about: 'Services and jobs' },
+      { id: 'repo:backend', name: 'backend', about: 'Services of this repository' },
+    ],
     models: ['sonnet', 'opus'],
+    harnesses: [
+      { id: 'claude', lamp: 'green', about: '2.4.0 · found' },
+      { id: 'opus', lamp: 'off', about: 'not installed' }, // a harness named as a model
+    ],
     areaPanels: new Map([['projects', 'projects']]),
     ...over,
   }
@@ -70,6 +78,43 @@ describe('the palette by destination', () => {
     expect(byId['workspace:w1'].title).toBe('Skills · workspace') // the Library's Skills keeps its name
   })
 
+  it('holds the tabs of the run and of the project picked, and opens one beside on Ctrl Enter', () => {
+    const none = destinations(data(), nav())
+    expect(none.filter((i) => i.id.startsWith('tab:'))).toEqual([])
+    const n = nav()
+    const byId = Object.fromEntries(destinations(data({ run: LOGIN, project: { id: 'p2', name: 'payments-api' } }), n).map((i) => [i.id, i]))
+    expect(byId['tab:runs/run:verification']).toMatchObject({ title: 'Verification', meta: 'Add auth: middleware, token model, login route, and docs', address: '#/runs/k1/verification' })
+    expect(byId['tab:projects/project:findings']).toMatchObject({ title: 'Findings', meta: 'payments-api', address: '#/projects/p2/findings' })
+    expect(byId['tab:projects/project:runs'].title).toBe('Runs · this project') // the area keeps its name
+    byId['tab:runs/run:verification'].act(true)
+    expect(n.openPanelBeside).toHaveBeenLastCalledWith('verification')
+    byId['tab:runs/run:verification'].act(false)
+    expect(n.go).toHaveBeenLastCalledWith('#/runs/k1/verification')
+    // A run being planned has no page yet: its plan is New run's.
+    expect(destinations(data({ run: PLANNED }), nav()).filter((i) => i.id.startsWith('tab:'))).toEqual([])
+  })
+
+  it('finds an agent and a harness by name, each on its page', () => {
+    const items = destinations(data(), nav())
+    expect(items.filter((i) => i.group === 'Agents').map((i) => [i.title, i.address])).toEqual([
+      ['backend · user', '#/library/agents/list?agent=user%3Abackend'],
+      ['backend · repo', '#/library/agents/list?agent=repo%3Abackend'],
+    ])
+    expect(items.filter((i) => i.title.startsWith('opus')).map((i) => i.title)).toEqual(['opus · model', 'opus · harness'])
+    expect(items.find((i) => i.group === 'Harnesses')).toMatchObject({ title: 'claude', meta: '2.4.0 · found', lamp: 'green', address: '#/library/harnesses/installed?harness=claude' })
+  })
+
+  it('tells two runs of one goal apart by when they started', () => {
+    const at = new Date()
+    at.setHours(9, 30, 0, 0)
+    const [one, two] = [at.getTime() / 1000, at.getTime() / 1000 + 900]
+    const runs = [runSummary({ key: 'a1', created: two }), runSummary({ key: 'a2', created: one })]
+    const items = destinations(data({ runs, taskRuns: runs }), nav())
+    const ends = (group: string, of = '') => items.filter((i) => i.group === group && i.title.startsWith(of)).map((i) => i.title.split(' · ').at(-1))
+    expect(ends('Runs')).toEqual(['09:45', '09:30'])
+    expect(ends('Tasks', 'tests')).toEqual(['09:45', '09:30']) // and so their tasks
+  })
+
   it('goes to the address on Enter, and on Ctrl Enter picks a run, a task, or opens an area panel beside', () => {
     const n = nav()
     const byId = Object.fromEntries(destinations(data(), n).map((i) => [i.id, i]))
@@ -108,6 +153,7 @@ describe('the palette by destination', () => {
     expect(nameOf('#/new/plan?plan=k4', d)).toBe('Plan the billing export · Plan')
     expect(nameOf('#/settings/terminals', d)).toBe('Settings · Terminals')
     expect(nameOf('#/settings/storage', d)).toBe('Settings · Storage')
+    expect(nameOf('#/library/agents/list?agent=user%3Abackend', d)).toBe('Agents · Agents · backend')
     expect(nameOf('#/nowhere', d)).toBeNull()
     expect(nameOf('javascript:alert(1)', d)).toBeNull()
     expect(runAddress(LOGIN)).toBe('#/runs/k1')

@@ -1,26 +1,35 @@
 // The command palette (#309, board 19; by destination since Z27): Ctrl K (Cmd K) or the header's search
-// field. Go to holds the places (the areas, the sidebars' items, the user's own views, the addresses
-// visited last), Do the commands, and the items follow (runs, tasks, projects, skills, models). Every
-// place shows its address, and one name always goes to one address. Enter goes there or runs the
-// command; Ctrl Enter opens it beside (an area's panel next to the active one, a run or a task picked
-// without leaving the page). Every command of the keyboard map is here, with its keys.
+// field. Go to holds the places (the areas, the tabs of the run and the project picked, the sidebars'
+// items, the user's own views, the addresses visited last), Do the commands, with what the extensions
+// offer for the run, the task and the project picked, and the items follow (runs, tasks, projects, skills,
+// agents, models, harnesses). Every place shows its address, and one name always goes to one address. Enter
+// goes there or runs the command; Ctrl Enter opens it beside (an area's panel next to the active one, a run
+// or a task picked without leaving the page). Every command of the keyboard map is here, with its keys. A
+// sentence can be the goal of a new run.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Icon, type IconName } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
+import { agentKey, useAgents, useAgentsVersion } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import { canRetry, useControls } from '@/lib/controls'
+import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions } from '@/lib/extensions'
+import { repoOf } from '@/lib/forge'
+import { useHarnesses } from '@/lib/harnesses'
 import { useRuns } from '@/lib/live'
 import { useModelFacts, useModelStats } from '@/lib/models'
 import { usePanelFaces } from '@/lib/panel-face'
+import { usePrefsStore } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useCatalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
+import { harnessLamp } from '@/panels/harness-logic'
+import { takeGoal } from '@/panels/take-goal'
 import { usePalettes } from '@/theme/palettes'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
@@ -30,11 +39,13 @@ import { isExtensionPanel, registry, useApps, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
 import { format } from './address'
 import { runExtensionCommand } from './extension-commands'
-import { destinations } from './palette-destinations'
-import { search, type PaletteItem, type PaletteSection } from './palette-search'
+import { destinations, nameOf, type PaletteData } from './palette-destinations'
+import { addressIn, isGoal, search, type PaletteItem, type PaletteSection } from './palette-search'
 import { appAddress, AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
+import { pressPiece } from './press-piece'
 import { recentAddresses, track } from './recent'
 import { tour } from './tour'
+import { pressable, titleOf, usePlaced } from './use-pieces'
 import type { WorkbenchStore } from './store'
 
 const MOST_RUNS = 300 // runs searched, newest first
@@ -57,8 +68,32 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
   const [query, setQuery] = useState('')
   const highlighted = useRef<PaletteItem | undefined>(undefined)
   const hint = useId()
-  const items = usePaletteItems(store)
-  const { sections, total } = useMemo(() => search(items, query), [items, query])
+  const prefs = usePrefsStore()
+  const root = usePickedRoot()
+  const [items, data] = usePaletteItems(store)
+  const found = useMemo(() => search(items, query), [items, query])
+  // An address pasted whole goes to what it shows, also when no result does: the app's own window has no address
+  // bar to put it in.
+  const address = found.total === 0 ? addressIn(query) : null
+  const name = address && nameOf(address, data)
+  const there: PaletteItem | null = name ? { id: 'typed:address', group: 'Go to', title: name, icon: 'arrow', address, act: () => store.go(address) } : null
+  // What was typed may be a goal: the last result writes it in New run, where it is read before it is planned.
+  const goal: PaletteItem | null = isGoal(query)
+    ? {
+        id: 'new:goal',
+        group: 'New run',
+        title: `Start a run: ${query.trim()}`,
+        meta: data.project && `in ${data.project.name}`,
+        icon: 'plus',
+        act: () => {
+          takeGoal(prefs, query.trim(), root)
+          store.go('#/new/describe')
+        },
+      }
+    : null
+  const more = [there, goal].filter((item) => item !== null)
+  const sections: PaletteSection[] = [...found.sections, ...more.map((item) => ({ value: item.group, items: [item] }))]
+  const total = found.total + more.length
   const choose = (item: PaletteItem | undefined, beside: boolean) => {
     if (!item) return
     store.setPalette(false)
@@ -97,7 +132,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
       </div>
       <div className="min-h-0 flex-[0_1_auto] overflow-y-auto overscroll-contain">
         <Autocomplete.Empty>
-          <p className="m-0 px-3.5 py-4 text-[13px] text-muted-foreground">Nothing matches “{query.trim()}”.</p>
+          <p className="m-0 px-3.5 py-4 text-[13px] text-muted-foreground">Nothing matches “{query.trim()}”. Write a goal in a few words to start a run with it.</p>
         </Autocomplete.Empty>
         <Autocomplete.List className="pb-1.5">
           {(section: PaletteSection) => (
@@ -118,8 +153,8 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                       <span className="text-[14px] font-semibold text-ink-strong">{item.title}</span>{' '}
                       {item.meta && <span className="ml-2 mono-meta text-muted-foreground">{item.meta}</span>}
                     </span>
-                    {item.note && <span className={cn('flex-none text-[11px]', item.note.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{item.note.text}</span>}
-                    {item.keys && <Kbd className="flex-none">{item.keys}</Kbd>}
+                    {item.note && <span className={cn('flex-none text-[11px]', item.note.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{item.note.text}</span>}{' '}
+                    {item.keys && <Kbd className="flex-none">{item.keys}</Kbd>}{' '}
                     {item.address && (
                       <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">
                         {item.address}
@@ -154,7 +189,8 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
 
 // ---- the results
 
-function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
+// usePaletteItems is every result, and what the places are named from.
+function usePaletteItems(store: WorkbenchStore): [PaletteItem[], PaletteData] {
   const panels = usePanels()
   const apps = useApps()
   const faces = usePanelFaces()
@@ -163,6 +199,9 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const projects = useProjects()[0].value?.projects
   const extensions = useExtensions()
   const [catalogue] = useCatalogue(0)
+  const [agentsVersion] = useAgentsVersion()
+  const [agents] = useAgents('', agentsVersion)
+  const harnesses = useHarnesses()
   const { stats } = useModelStats()
   const [facts] = useModelFacts()
   const ask = useAsk()
@@ -171,6 +210,14 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const palettes = usePalettes()
   const { controls, again } = useControls(picked.run)
   const live = controls.value
+
+  // What the extensions offer for what is picked: the keys and entries of the run's header, of the task and of the
+  // project's row.
+  const about = list?.find((r) => r.key === picked.run)
+  const task = about?.task_statuses.find((t) => t.id === picked.task)
+  const ofRun = usePlaced('run.header', about ? aboutRun(about) : null)
+  const ofTask = usePlaced('task.actions', about && task ? aboutTask(repoOf(about) ?? '', about.key, task) : null)
+  const ofProject = usePlaced('project.row', root ? aboutProject(root) : null)
 
   const runs = useMemo(
     () => [...(list ?? [])].sort((a, b) => (b.updated ?? b.created ?? 0) - (a.updated ?? a.created ?? 0)).slice(0, MOST_RUNS),
@@ -201,39 +248,43 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
     if (!isExtensionPanel(def) || regionOf(def.role) !== 'main') continue
     extensionPanels.set(def.extension, [...(extensionPanels.get(def.extension) ?? []), { id: def.id, panel: def.panel, title: def.title, icon: def.icon }])
   }
-  const items: PaletteItem[] = destinations(
-    {
-      runs,
-      taskRuns: [...runs.filter((r) => r.key === picked.run), ...runs.filter((r) => r.key !== picked.run)].slice(0, TASK_RUNS),
-      projects: projects ?? [],
-      workspaces: store.workspaces(),
-      terminalViews: store.terminalViews(),
-      extensions: (extensions?.extensions ?? [])
-        .filter((e) => e.state === 'on' && e.id)
-        .map((e) => {
-          const app = apps.find((a) => a.extension === e.id)
-          return {
-            id: e.id,
-            name: e.name,
-            manage: manageAddress(e, extensions?.extensions ?? []),
-            panels: extensionPanels.get(e.id) ?? [],
-            app: app && { title: app.title, icon: app.icon, address: appAddress(app), open: app.open },
-          }
-        }),
-      ownViews: store.barViews(),
-      recent: recentAddresses.all(),
-      current: format(store.address()),
-      skills: (catalogue.value?.skills ?? []).map((skill) => ({ id: skill.id ?? skill.name, name: skill.name, about: skill.description })),
-      models,
-      areaPanels,
-    },
-    {
-      go: (address) => store.go(address),
-      pickRun: (run) => selection.pickRun(run),
-      pickTask: (task, run) => selection.pickTask(task, run),
-      openPanelBeside: (id) => store.openPanelBeside(id),
-    },
-  )
+  const data: PaletteData = {
+    runs,
+    taskRuns: [...runs.filter((r) => r.key === picked.run), ...runs.filter((r) => r.key !== picked.run)].slice(0, TASK_RUNS),
+    run: about,
+    project: projects?.find((p) => p.root === root),
+    projects: projects ?? [],
+    workspaces: store.workspaces(),
+    terminalViews: store.terminalViews(),
+    extensions: (extensions?.extensions ?? [])
+      .filter((e) => e.state === 'on' && e.id)
+      .map((e) => {
+        const app = apps.find((a) => a.extension === e.id)
+        return {
+          id: e.id,
+          name: e.name,
+          manage: manageAddress(e, extensions?.extensions ?? []),
+          panels: extensionPanels.get(e.id) ?? [],
+          app: app && { title: app.title, icon: app.icon, address: appAddress(app), open: app.open },
+        }
+      }),
+    ownViews: store.barViews(),
+    recent: recentAddresses.all(),
+    current: format(store.address()),
+    skills: (catalogue.value?.skills ?? []).map((skill) => ({ id: skill.id ?? skill.name, name: skill.name, about: skill.description })),
+    agents: (agents.value?.agents ?? []).map((agent) => ({ id: agentKey(agent), name: agent.name, about: agent.description })),
+    models,
+    harnesses: [...(harnesses?.harnesses ?? [])]
+      .sort((a, b) => Number(a.state === 'missing') - Number(b.state === 'missing'))
+      .map((h) => ({ id: h.id, lamp: harnessLamp(h).state, about: [h.version, harnessLamp(h).word].filter(Boolean).join(' · ') })),
+    areaPanels,
+  }
+  const items: PaletteItem[] = destinations(data, {
+    go: (address) => store.go(address),
+    pickRun: (run) => selection.pickRun(run),
+    pickTask: (task, run) => selection.pickTask(task, run),
+    openPanelBeside: (id) => store.openPanelBeside(id),
+  })
 
   // On this page: what an extension's open panel offers now (commands.set); a background page's is in Do.
   for (const [panel, face] of faces) {
@@ -325,6 +376,25 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
             ),
         },
       )
+    }
+  }
+  for (const [placed, name] of [
+    [ofTask, task?.id],
+    [ofRun, about && runTitle(about)],
+    [ofProject, data.project?.name],
+  ] as const) {
+    for (const shown of [...placed.keys, ...placed.more]) {
+      const { piece, state } = shown
+      if (state.disabled || !pressable(piece)) continue
+      items.push({
+        id: `piece:${placed.slot}:${piece.id}`,
+        group: 'Do',
+        title: titleOf(shown),
+        meta: [piece.extensionName, name].filter(Boolean).join(' · '),
+        icon: piece.icon ?? 'puzzle',
+        words: 'extension',
+        act: () => void pressPiece(store, piece, placed.context, ask),
+      })
     }
   }
   for (const [, command] of KEYMAP) {
@@ -429,7 +499,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       act: (beside) => (beside ? store.openPanelBeside(def.id) : store.openPanel(def.id)),
     })
   }
-  return items
+  return [items, data]
 }
 
 function commandIcon(command: Command): PaletteItem['icon'] {

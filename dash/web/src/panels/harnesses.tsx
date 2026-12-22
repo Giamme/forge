@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAsk } from '@/lib/ask'
 import {
   checkHarnesses,
+  isHarnessId,
   newestOf,
   scanHarnesses,
   skillNeedsLink,
@@ -27,6 +28,7 @@ import { useNarrow } from '@/lib/size'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { useAddressPick } from '@/workbench/library-picks'
 import type { PanelProps } from '@/workbench/panels'
 import { checkedText, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
 import { HarnessLamp } from './harness-parts'
@@ -61,7 +63,9 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 text-body text-muted-foreground">Looking for the harnesses.</p>
+        <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
+          Looking for the harnesses.
+        </p>
       )}
     </div>
   )
@@ -69,6 +73,7 @@ export default function HarnessesPanel(_props: PanelProps) {
 
 function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usage: { uses?: Use[]; detail?: string } }) {
   const [picked, pick] = usePicked(report)
+  useAddressPick('harness', (id) => isHarnessId(id) && pick(id))
   const skipped = useSkipped()
   const ask = useAsk()
   const commands = useCommands()

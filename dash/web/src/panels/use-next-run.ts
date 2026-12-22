@@ -1,7 +1,7 @@
 // The next run, as Home, a new chat and Describe write it together: the goal and the settings (lib/plans.ts)
 // and what is attached to the goal (the desk NEW_RUN). It is talked over with a model first, or planned.
 import { useAsk } from '@/lib/ask'
-import { changeDesk, clearDesk, deskAt, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { draftProblem, keepGoal, planRequest, useDraft, type Draft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
@@ -48,12 +48,6 @@ export function useNextRun() {
     clearDesk(NEW_RUN)
   }
 
-  // write puts a goal in the composer, which takes the keys.
-  const write = (goal: string, repo?: string | null) => {
-    change(repo ? { goal, repo } : { goal })
-    changeDesk(NEW_RUN, { problem: null, focus: deskAt(NEW_RUN).focus + 1 })
-  }
-
   // talk starts a chat with the goal as its first message, and opens it.
   const talk = async () => {
     const project = draft.repo.trim()
@@ -80,5 +74,5 @@ export function useNextRun() {
     say(null)
   }
 
-  return { draft, change, desk, talk, plan, read, write, ready: !!draft.goal.trim() || desk.attached.length > 0 }
+  return { draft, change, desk, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
 }

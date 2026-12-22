@@ -13,10 +13,13 @@ import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
 import { useAppStatus } from '@/lib/live'
+import { useDraft } from '@/lib/plans'
+import { usePrefsStore } from '@/lib/prefs'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { useNextRun, usePlanIt } from './use-next-run'
+import { takeGoal } from './take-goal'
+import { usePlanIt } from './use-next-run'
 
 export function Problem({ text }: { text: string | null }) {
   if (!text) return null
@@ -267,12 +270,13 @@ function Working({ turn }: { turn: Chat['turn'] }) {
 // GoalCard is the goal the model drafted for forge's planner: plan it, or edit it first on Describe.
 function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: string; latest: boolean }) {
   const store = useCommands()
-  const { draft, write } = useNextRun()
+  const [draft] = useDraft()
+  const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
   const plan = () => planIt({ ...draft, goal: message.text, repo })
   const edit = () => {
-    write(message.text, repo)
+    takeGoal(prefs, message.text, repo)
     store.openPlan(null)
   }
   return (
