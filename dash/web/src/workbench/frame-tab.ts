@@ -52,11 +52,14 @@ function seats(dock: DockLike): Seat[] {
     if (!panel || panel.api.renderer !== 'always') continue
     const frame = panel.view.content.element.querySelector<HTMLIFrameElement>('iframe[data-slot="extension-frame"]')
     // A group whose tabs are hidden (the page's tabs group) has its tabs and buttons in the page
-    // header's row, which names the panel in front.
+    // header's row, which names the panel in front. Where no row does (an extension's page as an app shows
+    // no tabs), its frame comes after the page header.
     let stops = tabbables(group.element)
     if (!stops.length && panel.id) {
-      const row = [...group.element.ownerDocument.querySelectorAll<HTMLElement>('[data-slot="page-tabs-row"]')].find((el) => el.dataset.front === panel.id)
-      if (row) stops = tabbables(row)
+      const doc = group.element.ownerDocument
+      const row = doc.querySelector<HTMLElement>('[data-slot="page-tabs-row"][data-front]')
+      const place = !row ? doc.querySelector<HTMLElement>('[data-slot="page-header"]') : row.dataset.front === panel.id ? row : null
+      if (place) stops = tabbables(place)
     }
     const last = stops[stops.length - 1]
     if (frame && last && frame.getClientRects().length > 0) out.push({ frame, last })
@@ -91,12 +94,12 @@ export function tabInto(dock: DockLike, doc: Document, active: Element | null, b
 }
 
 // leaveFrame answers a Tab that the frame's page handed back at one of its ends: forward to what follows
-// the frame's group, backward to the group's last stop. False when the frame has no seat (a pop-out).
+// the frame's group (from the end of the page to its start, so that no frame keeps the focus for good),
+// backward to the group's last stop. False when the frame has no seat.
 export function leaveFrame(dock: DockLike, frame: HTMLIFrameElement, backward: boolean): boolean {
   const seat = seats(dock).find((s) => s.frame === frame)
   if (!seat) return false
-  const target = backward ? seat.last : after(frame.ownerDocument, seat.last, frame)
-  if (!target) return false
+  const target = backward ? seat.last : (after(frame.ownerDocument, seat.last, frame) ?? tabbables(frame.ownerDocument)[0])
   if (target instanceof HTMLIFrameElement && target.dataset.slot === 'extension-frame') enterFrame(target, 'start')
   else target.focus()
   return true

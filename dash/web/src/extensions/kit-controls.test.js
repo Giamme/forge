@@ -53,6 +53,52 @@ describe('a number field', () => {
   })
 })
 
+describe('a colour field', () => {
+  it('says that it has none, or that several have not the same', () => {
+    document.body.innerHTML = '<fd-color label="Fill"></fd-color>'
+    const color = document.querySelector('fd-color')
+    const chip = color.querySelector('.fd-chip')
+    expect([chip.hasAttribute('data-none'), chip.hasAttribute('data-mixed')]).toEqual([true, false])
+    color.setAttribute('placeholder', 'Mixed')
+    expect(chip.hasAttribute('data-mixed')).toBe(true)
+    color.value = '#ff0000'
+    expect([chip.hasAttribute('data-none'), chip.hasAttribute('data-mixed')]).toEqual([false, false])
+  })
+})
+
+describe('the bar between two panes', () => {
+  const bar = (attributes) => {
+    document.body.innerHTML = `<div class="fd-columns"><fd-handle for="left" ${attributes}></fd-handle></div>`
+    return document.querySelector('fd-handle')
+  }
+  const left = () => document.querySelector('.fd-columns').style.getPropertyValue('--left')
+
+  it('has the size it is given, within its limits, and its first one again at a double click', () => {
+    const handle = bar('size="240" min="200" max="400"')
+    expect(left()).toBe('240px')
+    handle.value = 900
+    expect([left(), handle.value]).toEqual(['400px', 400])
+    handle.addEventListener('change', ({ detail }) => heard(detail.value))
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+    handle.dispatchEvent(new MouseEvent('dblclick'))
+    expect(heard.mock.calls).toEqual([[392], [240]])
+    handle.value = 312
+    handle.value = null
+    expect(left()).toBe('240px')
+  })
+
+  it('leaves the size to the page until there is one', () => {
+    const handle = bar('')
+    expect([left(), handle.getAttribute('aria-valuenow')]).toEqual(['', '240'])
+    handle.setAttribute('size', '300')
+    expect(left()).toBe('300px')
+    // One that somebody chose stays.
+    handle.value = 320
+    handle.setAttribute('size', '260')
+    expect(left()).toBe('320px')
+  })
+})
+
 describe('the key of a side pane', () => {
   const sized = [] // what the browser calls when the columns get another size
   const wide = (width) => sized.forEach((run) => run([{ contentRect: { width } }]))
@@ -113,5 +159,47 @@ describe('the key of a side pane', () => {
     escape(pane('left').querySelector('button'))
     expect(key('left').open).toBe(false)
     expect(document.activeElement).toBe(key('left').button)
+  })
+})
+
+describe('a tree', () => {
+  const tree = () => {
+    const el = document.createElement('fd-tree')
+    el.setAttribute('renames', '')
+    document.body.replaceChildren(el)
+    el.rows = [{ id: 'a', depth: 0, title: 'Card' }, { id: 'b', depth: 0, title: 'Leaf' }]
+    return el
+  }
+  const row = (el, id) => el.querySelector(`[data-id=${id}]`)
+
+  it('keeps the field a name is typed in, whatever is picked, pointed at or put before it meanwhile', () => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('rename', ({ detail }) => told(detail))
+    row(el, 'a').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    const name = el.querySelector('.fd-rename')
+    expect(document.activeElement).toBe(name)
+    name.value = 'Two dots'
+    el.selected = ['a']
+    el.hovered = 'a'
+    el.rows = [{ id: 'new', depth: 0, title: 'New' }, ...el.rows]
+    expect(el.querySelector('.fd-rename')).toBe(name)
+    expect(document.activeElement).toBe(name)
+    expect(row(el, 'a').style.top).not.toBe('0px')
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(told.mock.calls).toEqual([[{ id: 'a', title: 'Two dots' }]])
+    expect(el.querySelector('.fd-rename')).toBe(null)
+    expect(row(el, 'a').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('tells of a picked row, and not of the text that is picked in a name', () => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('select', ({ detail }) => told(detail))
+    el.rename('b')
+    el.querySelector('.fd-rename').dispatchEvent(new Event('select', { bubbles: true }))
+    expect(told).not.toHaveBeenCalled()
+    row(el, 'a').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
   })
 })
