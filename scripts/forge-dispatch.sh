@@ -1050,6 +1050,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
 } | tee "$RUN_DIR/$ROLE.resolved"
 
 if [ "$PREFLIGHT" = 1 ]; then
+  # Not for a run's own preflight (FORGE_SLOW_NOTE=off): its forecast says these from the dataset it has loaded.
   # Stderr only, and only here: the block above is parsed from stdout and $ROLE.resolved,
   # and a dispatch would repeat this at every task's preflight. A failure to say it
   # changes nothing, including the exit code. The module's cwd is scripts/, so a
@@ -1068,7 +1069,8 @@ if [ "$PREFLIGHT" = 1 ]; then
     ""|/*|~*) ;;
     *) _slow_home="$PWD/$_slow_home" ;;
   esac
-  _slow="$(
+  _slow=""
+  [ "${FORGE_SLOW_NOTE:-on}" = off ] || _slow="$(
     cd "$SKILL_DIR/scripts" || exit 1
     if [ -n "$_slow_registry" ]; then export FORGE_REGISTRY="$_slow_registry"; fi
     if [ -n "$_slow_home" ]; then export FORGE_DATA_HOME="$_slow_home"; fi

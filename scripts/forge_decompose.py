@@ -319,6 +319,10 @@ def describe(values: dict) -> str:
             % (values['depth'], values['children'], values['nodes']))
 
 
+def limits_line(plan, values: dict) -> str:
+    return 'decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(plan) else '')
+
+
 # --- decisions -----------------------------------------------------------------------------
 
 def record(plan, task: str, decision: str, reason: str, by: str = 'default', **extra) -> dict:
@@ -885,6 +889,7 @@ def main(argv=None) -> int:
     p = sub.add_parser('settle')
     p.add_argument('plan')
     p.add_argument('--by', choices=DECIDERS, default='default')
+    p.add_argument('--limits', action='store_true', help='print the line of `limits` first')
     p = sub.add_parser('tree')
     p.add_argument('plan')
     p.add_argument('--json', action='store_true')
@@ -914,7 +919,7 @@ def main(argv=None) -> int:
             if args.json:
                 print(json.dumps(dict(values, frozen=is_frozen(args.plan), used=count_subnodes(root_of(args.plan)))))
             else:
-                print('decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(args.plan) else ''))
+                print(limits_line(args.plan, values))
             return 0
         if args.cmd == 'freeze':
             freeze(args.plan)
@@ -936,7 +941,10 @@ def main(argv=None) -> int:
             record(args.plan, args.task, args.decision, args.reason, args.by)
             return 0
         if args.cmd == 'settle':
-            for line in settle(args.plan, args.by):
+            lines = settle(args.plan, args.by)
+            if args.limits:
+                lines.insert(0, limits_line(args.plan, set_limits(args.plan)))
+            for line in lines:
                 print(line)
             return 0
         if args.cmd == 'tree':

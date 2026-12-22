@@ -364,7 +364,11 @@ fi
   python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo
   echo
   cat "$RUN/review.deps"
-  [ -s "$RUN/failfirst.txt" ] || echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+  forge_review_ran "$RUN" "$REPO" "$START" "$END" > "$RUN/ran.txt"
+  if [ -s "$RUN/ran.txt" ]; then cat "$RUN/ran.txt"
+  elif [ ! -s "$RUN/failfirst.txt" ]; then
+    echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+  fi
   echo
   if [ -s "$RUN/failfirst.txt" ]; then cat "$RUN/failfirst.txt"; echo; fi
   [ -z "$QA_TEST_MINS" ] || printf '%s\n' "$QA_TEST_MINS" > "$RUN/qa_test_minutes"

@@ -23,7 +23,6 @@ import math
 import os
 from pathlib import Path
 import re
-import subprocess
 
 from . import SITE_GATE, config_dir, load_repo, load_user
 
@@ -40,6 +39,7 @@ def find_repo(repo=None):
     env = os.environ.get('FORGE_DECIDE_REPO')
     if env:
         return env
+    import subprocess   # here, not above: the runners name the repository, so most commands never ask git
     try:
         out = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True,
                              timeout=5)

@@ -46,6 +46,14 @@ run on the combined result (not after each merge; if it fails, `forge-parallel.s
 searches the merge order). Without verification, the implementer runs the whole suite only
 when the task asks for it.
 
+What the implementer ran on its finished change reaches the reviewer as evidence, for a task and for
+a solo run (`scripts/forge-ran.py`; the block it printed is kept as `ran.txt` beside the prompt). It
+is copied from the session's log, never from the implementer's report: up to three commands that ended
+after the last change to a file of the diff, each with the end of its output, without the ones that
+only look at files. claude and openclaude logs carry the time of every command; a codex log is timed by
+the `dwarf.clock` file forge keeps beside it. Any other log, or a file changed after the last
+command, gives no block.
+
 A brief's `## Out of scope` section binds the reviewer (#264): `qa --part tail --brief
 tasks/<id>/prompt.md` lists its entries, numbered, and the reviewer writes a case one covers as a
 `FORGE_OUT_OF_SCOPE: <entry number> <the entry> — <file:line, the case>` line instead of a

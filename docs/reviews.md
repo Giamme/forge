@@ -33,6 +33,12 @@ way in is a finding at P1 or worse, whether or not the task mentions security. S
 lists known attacks where it could allow only what the feature needs. The implementer gets the same
 rule: escape free text, allow the names, identifiers and paths the feature needs, and refuse the rest.
 
+The reviewer does not take the implementer's word for what was tested, but it does get the evidence. forge
+copies the last commands the implementer ran on its finished change, with what they returned, from the
+session's log into the review prompt. The reviewer need not run them again, and spends its own runs on
+what they did not try. Without such a command, or from a harness whose log does not say when a command
+ran, the prompt has no such block and the reviewer tests the change itself.
+
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, asks for what causes it, or the problem was there
 before. Such a finding never blocks, whatever its severity; the run's report lists it for you to decide.

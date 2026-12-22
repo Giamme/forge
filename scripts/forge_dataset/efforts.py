@@ -15,9 +15,9 @@ built-in row applies, `haiku:max` against `haiku:xhigh` on the claude harness's 
     python3 -m forge_dataset.efforts SPEC
 
 prints the note, or nothing. Run it from `scripts/`. `plan_notes` gives the plan table's
-lines (`forge-dataset.py slow-notes PLAN`, printed by `forge-parallel.sh plan`), kept out
-of forge-plan-check.py: that file builds the planner's send-back prompt, and nothing that
-builds a prompt reads the dataset.
+lines (`forge-dataset.py slow-notes PLAN`, printed by `forge-parallel.sh plan`; a run says
+them from its forecast's process), kept out of forge-plan-check.py: that file builds the
+planner's send-back prompt, and nothing that builds a prompt reads the dataset.
 """
 from __future__ import annotations
 
@@ -184,25 +184,19 @@ def slow_note(spec, *, store=None):
         return None
 
 
-def plan_notes(plan) -> list:
-    """`note:` lines for the distinct slow specs in a plan's dwarf and qa columns.
+def plan_notes(plan, more=(), *, store=None) -> list:
+    """`note:` lines for the distinct slow specs in a plan's dwarf and qa columns, and in `more`.
 
     After routing, tasks.tsv holds concrete specs. The same spec twice is one line. A
     missing table prints nothing. A dwarf cell of `script` is a task kind, not a model spec.
     """
     from .harvest import tasks_rows
-    seen, out = set(), []
+    specs = []
     for row in tasks_rows(Path(plan) / 'tasks.tsv').values():
         dwarf = (row.get('dwarf') or '').strip()
-        qa = (row.get('qa') or '').strip()
-        for spec in (('' if dwarf in ('script', 'external') else dwarf), qa):
-            if not spec or spec == '-' or spec in seen:
-                continue
-            seen.add(spec)
-            text = slow_note(spec)
-            if text:
-                out.append('note: ' + text)
-    return out
+        specs += ['' if dwarf in ('script', 'external') else dwarf, (row.get('qa') or '').strip()]
+    notes = [slow_note(spec, store=store) for spec in dict.fromkeys([*specs, *more]) if spec and spec != '-']
+    return ['note: ' + text for text in notes if text]
 
 
 def main(argv=None) -> int:

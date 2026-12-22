@@ -831,10 +831,10 @@ class DwarfRulesTests(unittest.TestCase):
     def test_rules(self):
         text = contract.dwarf_text()
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
-                       'before your last message', 'which commands you ran and what each returned, or that you could not'):
+                       'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        # docs/bench-loop.md, iteration 8: every rule here is read by every implementer, and answered in its report.
-        self.assertLessEqual(len(text.split()), 340)
+        # docs/bench-loop.md, iterations 8 and 10: every rule here is read by every implementer, and answered in its report.
+        self.assertLessEqual(len(text.split()), 280)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -849,23 +849,24 @@ class DwarfRulesTests(unittest.TestCase):
         for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
-            for phrase in ('nothing more', 'an unrequested control', 'Use every name it gives exactly', 'support both',
-                           'take the plainest reading of its words and name it in your report', 'native controls',
-                           'shown only when and to whom they apply', 'exercise each requirement'):
+            for phrase in ('with its exact names, and nothing it does not ask for', 'Run what you built once',
+                           'take the plainest reading and name it in your report', 'native controls',
+                           'only when and to whom they apply', 'a form that was closed or submitted'):
                 self.assertIn(phrase, flat, phrase)
 
     def test_both_roles_ask_what_a_hostile_value_can_do(self):
         # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.
         # Of the guards that did not hold, most blocked the attacks their author knew: `__globals__` but not
         # `__init__`, an attribute but not the same name as a key.
-        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object', 'break out')
+        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object')
         for phrase in ('A value from outside the program', 'may be hostile, even when the task does not say so',
                        'the feature needs, on every way in, and refuse the rest with an error') + places:
             self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
         for kind in ('task', 'script', 'group', 'solo', 'final'):
             flat = ' '.join(contract.qa_text('head', kind).split())
             for phrase in ('Check what a hostile value can do', 'whether or not the task mentions security',
-                           'by attribute and by key', 'what the feature needs') + places:
+                           'by attribute and by key', 'what the feature needs', 'break out',
+                           'never loosen it') + places:
                 self.assertIn(phrase, flat, f'{kind}: {phrase}')
         for kind in ('sweep', 'adopt'):   # a sweep checks the listed findings; an adopted range has no task
             self.assertNotIn('hostile', contract.qa_text('head', kind))

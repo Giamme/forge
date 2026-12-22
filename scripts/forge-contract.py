@@ -173,7 +173,8 @@ _HOSTILE_CHECK = [
     'what lies next to the cases it blocks and every other way in (by attribute and by key, say): a',
     'guard that lists known attacks where it could allow only what the feature needs is a finding.',
     'What the task itself asks for, such as running code a user wrote, is not one: say once what it',
-    'leaves open, and do not go on looking for ways around it.',
+    'leaves open, and do not go on looking for ways around it. A guard the implementer added belongs to',
+    'the change even when the task did not ask for one: report what is wrong with it, never loosen it.',
 ]
 
 _HEAD = {
@@ -484,21 +485,22 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
 
 
 # The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
-# docs/bench-loop.md, iteration 8, has what they earn and what they cost.
+# docs/bench-loop.md, iterations 8 and 10, has what they earn and what they cost. Cut one only with a bench: the rule on
+# hostile input holds in full and fails in a third of its words, the others hold just as well in half of theirs.
 _VERIFY_SCOPE = (
-    '- Run the tests your change affects and any check the task names, not the whole suite or repo-wide',
-    '  lint, format or type checks. Finish every run before your last message, and say there which',
-    '  commands you ran and what each returned, or that you could not.',
+    '- Run what you built once, then the tests your change affects and any check the task names, not the',
+    '  whole suite or repo-wide lint, format or type checks. Finish every run before your last message,',
+    '  and say there what you ran and what it returned, or that you could not.',
 )
 
 # When the run verifies the repository, a task that names the whole suite in its acceptance criteria
 # no longer buys a full run per attempt: forge runs it once at the end of the run.
 _VERIFY_SCOPE_AFTER_MERGE = (
-    '- Run the tests your change affects. Never run the whole suite or repo-wide lint, format or type',
-    '  checks, even when the task or its acceptance criteria name them: forge runs the repository\'s',
-    '  verification once at the end of the run. Report that check as left to forge. Finish every run',
-    '  before your last message, and say there which commands you ran and what each returned, or that',
-    '  you could not.',
+    '- Run what you built once, then the tests your change affects. Never run the whole suite or',
+    '  repo-wide lint, format or type checks, even when the task or its acceptance criteria name them:',
+    '  forge runs the repository\'s verification once at the end of the run. Report it as left to forge.',
+    '  Finish every run before your last message, and say there what you ran and what it returned, or',
+    '  that you could not.',
 )
 
 # Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
@@ -507,15 +509,11 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # sentence is the three readings most setups got wrong there: scores as styled buttons, menu items and links
 # that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
-    '- Build what the task says and nothing more: an unrequested control, state, class name or text can',
-    '  fail a check as surely as a missing part. Use every name it gives exactly, on the element or',
-    '  symbol it describes; when one looks like a slip next to its siblings, support both.',
-    '- Where the task leaves something open, take the plainest reading of its words and name it in your',
-    '  report. In a user interface that means native controls (one choice of several is a radio group),',
-    '  menu items and links shown only when and to whom they apply, and nothing left in the page of a',
-    '  form that was closed or submitted.',
-    '- Before you finish, exercise each requirement: the normal case, then repeated quickly, undone, or',
-    '  with nothing entered.',
+    '- Build what the task says, with its exact names, and nothing it does not ask for. Where it leaves',
+    '  something open, take the plainest reading and name it in your report.',
+    '- In a user interface use native controls (one choice of several is a radio group), show menu items',
+    '  and links only when and to whom they apply, and leave nothing in the page of a form that was',
+    '  closed or submitted.',
 )
 
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
@@ -526,7 +524,7 @@ _HOSTILE_INPUT = (
     '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
     '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
     '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
-    '  in, and refuse the rest with an error. Try one made to break out.',
+    '  in, and refuse the rest with an error.',
 )
 
 # #149. Do not edit a file the task does not own. outside-stop reads these lines. A task that owns the whole

@@ -330,10 +330,20 @@ class UpdateTests(Market):
         self.assertEqual((offline.returncode, offline.stdout, offline.stderr), (0, '', ''))
 
     def test_the_runners_call_the_notice_when_a_run_ends(self):
-        text = (ROOT / 'scripts' / 'forge-metrics.sh').read_text()
-        body = text[text.index('forge_update_notice() {'):]
-        body = body[:body.index('\n}\n')]
-        self.assertIn('forge-skills.py" notice </dev/null >&2 2>/dev/null || true', body)
+        # The three checks run side by side; each says its line on stderr, whole, and none can fail the run.
+        skill, tmp = self.root / 'skill', self.root / 'tmp'
+        (skill / 'scripts').mkdir(parents=True)
+        tmp.mkdir()
+        for name in ('version', 'skills', 'ripwire'):
+            (skill / 'scripts' / f'forge-{name}.py').write_text(
+                f"import sys, time\ntime.sleep(0.2)\nprint('{name}', *sys.argv[1:2])\nprint('noise', file=sys.stderr)\nsys.exit(3)\n")
+        done = subprocess.run(['/bin/bash', '-c', 'set -e; SKILL_DIR="$1"; source "$2"; forge_update_notice; echo done', 'x', str(skill),
+                               str(ROOT / 'scripts' / 'forge-metrics.sh')],
+                              env=dict(self.env, TMPDIR=str(tmp), PATH=os.environ['PATH']), text=True, capture_output=True,
+                              stdin=subprocess.DEVNULL)
+        self.assertEqual((done.returncode, done.stdout), (0, 'done\n'), done.stderr)
+        self.assertEqual(sorted(done.stderr.splitlines()), ['ripwire --notice', 'skills notice', 'version notice'])
+        self.assertEqual(list(tmp.iterdir()), [])
 
 
 class RemoveTests(Market):

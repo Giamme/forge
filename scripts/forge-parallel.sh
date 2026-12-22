@@ -580,7 +580,13 @@ forge_retro_notice() { # forge_retro_notice <plan>
 # writes retro_mode, so AUTO_RETRO_FLAG (on, off, or empty) carries the flag that call will
 # hand to plan. Off from the environment still wins. Prints nothing and writes nothing.
 forge_retro_on() { # forge_retro_on <plan>
-  local flag="${AUTO_RETRO_FLAG:-}"
+  local flag="${AUTO_RETRO_FLAG:-}" off="${FORGE_RETRO:-}"
+  # A planned plan is frozen: its retro_mode says it, and no such file is off. Most calls end here.
+  if [ -z "$flag" ] && [ -e "$1/waves.tsv" ]; then
+    case "${off//[[:space:]]/}" in [oO][fF][fF]) return 1 ;; esac
+    case "$(forge_feature_file "$1" retro_mode)" in on|deep) return 0 ;; esac
+    return 1
+  fi
   PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" \
     python3 - "$1" "$flag" >/dev/null <<'PY'
 import os, sys
@@ -683,6 +689,12 @@ if signs.get("pending"):
         " (%d left out by the limit)" % left if left else "", plan))
 ' "$1"
   return 0
+}
+
+# The plan's repository has a screenshot hook (#267, #272). Without one forge-screenshots.py has nothing to do.
+forge_screens_here() { # forge_screens_here <plan>
+  local repo; repo="$(head -1 "$1/repo" 2>/dev/null)"
+  [ -n "$repo" ] && [ -e "$repo/.forge/screenshots" ]
 }
 
 # One line per feature that is on, from the plan files (what the run will do).
@@ -1574,7 +1586,7 @@ EOF
   fi
   forge_features_table "$PLAN"
   # Screenshots after merge (#267): nothing without the repo's .forge/screenshots.
-  python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
+  ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
@@ -1875,6 +1887,7 @@ worktree_setup_command() { # worktree_setup_command <plan> <repo>
 populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
   local repo="$1" wt="$2" tdir="$3" id="$4" st path _sha detail err
   rm -f "$tdir/submodules.txt"
+  git -C "$wt" ls-files -s 2>/dev/null | awk '$1 == "160000" { found = 1 } END { exit !found }' || return 0
   err="$(python3 "$SKILL_DIR/scripts/forge-submodules.py" populate --source "$repo" --worktree "$wt" \
     --out "$tdir/submodules.txt" 2>&1 >/dev/null)" \
     || note "$id: submodule population failed (continuing): $(printf '%s' "$err" | tail -1)"
@@ -2424,7 +2437,9 @@ do_task_body() (
     # A UI task's capture round (#272): offered only with the repo's hook, a ## Screens section, and an
     # implementer whose session forge can continue (claude, openclaude).
     rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
-    python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
+    if forge_screens_here "$PLAN"; then
+      python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
+    fi
     if [ -s "$tdir/dwarf.capture.offer" ]; then
       local cap_harness
       cap_harness="$(FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$PLAN/capabilities}" \
@@ -2743,8 +2758,11 @@ do_task_body() (
   # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
   # .forge/screenshots, for the reviewer to see. Nothing without the hook and a ## Screens section.
   local qa_images=() qa_image
-  python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
+  : > "$tdir/qa-screens.txt"
+  if forge_screens_here "$PLAN" || [ -e "$tdir/qa-screens" ]; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
+  fi
   if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
     while IFS= read -r qa_image; do
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
@@ -2756,7 +2774,7 @@ do_task_body() (
   [ "$is_script" != 1 ] || qa_kind=script
   # Opt-in (plan --review-fixes): this reviewer may repair what it confirms, in its snapshot.
   local fixes_flag=()
-  rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff"
+  rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff" "$tdir/ran.txt"
   if [ -f "$PLAN/review_fixes" ] && [ "$qa_kind" = task ]; then fixes_flag=(--fixes); fi
   # QA uses the dispatch-time ownership and baseline, never later merge state.
   /bin/bash "$MEMORY" inject "$REPO" qa --task "$tdir/prompt.md" \
@@ -2784,7 +2802,11 @@ do_task_body() (
     fi
     [ ! -f "$PLAN/sweep_ahead" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" ahead "$PLAN" "$id" --role qa 2>/dev/null
     cat "$tdir/review.deps"
-    [ -s "$tdir/failfirst.txt" ] || [ -s "$tdir/prereview.txt" ] || echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+    [ "$qa_kind" = script ] || forge_review_ran "$tdir" "$wt" "$base" "$reviewed" > "$tdir/ran.txt"
+    if [ -s "$tdir/ran.txt" ]; then cat "$tdir/ran.txt"
+    elif [ ! -s "$tdir/failfirst.txt" ] && [ ! -s "$tdir/prereview.txt" ]; then
+      echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+    fi
     echo
     if [ -s "$tdir/failfirst.txt" ]; then cat "$tdir/failfirst.txt"; echo; fi
     if [ -s "$tdir/prereview.txt" ]; then cat "$tdir/prereview.txt"; echo; fi
@@ -3055,7 +3077,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
       --set integration="$integration"
     # Screenshots of a UI task on the merged commit (#267): only with the repo's .forge/screenshots and the
     # task's `## Screens` section. Detached, so the scheduler never waits; a failure is a warning, never a status.
-    python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
+    ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort
@@ -3782,11 +3804,18 @@ write_results() { # write_results <plan>
   done
 }
 
-# `forge dataset forecast --run`, as note lines. Whatever it does (no dataset, a broken store, a slow
-# read), the run goes on and its exit code is its own. It needs only the plan and the dataset, so it is
-# computed beside the preflight and printed where it always was, once the worktrees stand.
-forecast_start() { # forecast_start <plan>: sets forecast_pid
-  python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$1" --run </dev/null > "$1/.forecast.out" 2>/dev/null &
+# `forge dataset forecast --run`, as note lines: the efforts that history calls slow, then what the plan is
+# likely to cost. Whatever it does (no dataset, a broken store, a slow read), the run goes on and its exit
+# code is its own. It needs only the plan and the dataset, so it is computed beside the preflight and
+# printed where it always was, once the worktrees stand.
+forecast_start() { # forecast_start <plan> <1|0: the forecast, not the notes alone> [<role> <spec>]...: sets forecast_pid
+  local plan="$1" on="${FORGE_FORECAST:-on}" specs=()
+  [ "$2" = 1 ] || on=off
+  shift 2
+  [ ! -s "$plan/planner" ] || specs+=(--spec "$(cat "$plan/planner")")
+  while [ $# -ge 2 ]; do specs+=(--spec "$2"); shift 2; done
+  set -- "$plan" ${specs[@]+"${specs[@]}"}
+  FORGE_FORECAST="$on" python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$@" --run --notes </dev/null > "$1/.forecast.out" 2>/dev/null &
   forecast_pid=$!
 }
 forecast_print() { # forecast_print <plan>
@@ -4098,10 +4127,8 @@ do_run() {
   if [ "$DRY" != 1 ]; then
     # The concurrency limit this run was given, for forge-ui to draw; a later run rewrites it.
     printf '%s\n' "$MAXP" > "$PLAN/max_parallel"
-    # Plan registers too; this also picks up plans made before it did. A sub-plan (#153) is reached
-    # through the plan it belongs to, and its limits are that plan's.
+    # A sub-plan's (#153) limits are those of the plan it belongs to.
     if [ "$is_sub" = 0 ]; then
-      forge_ui_register "$PLAN"
       forge_storage_check "$PLAN" "$REPO"
       # The decomposition limits do not change once the plan runs.
       forge_decompose_py freeze "$PLAN" >/dev/null 2>&1 || note "could not freeze the decomposition limits (decomposition.json)"
@@ -4137,6 +4164,8 @@ do_run() {
   forge_run_flags_write "$PLAN" "$MAXP" ${run_argv[@]+"${run_argv[@]}"}
 
   forge_metric_begin "$PLAN" parallel
+  # Plan registers too; this also picks up plans made before it did. A sub-plan is reached through its parent.
+  [ "$is_sub" = 1 ] || forge_ui_register "$PLAN"
   forge_metric_phase preflight
   [ "${FORGE_RIPWIRE:-}" != off ] || touch "$PLAN/no_ripwire"
   [ ! -f "$PLAN/no_ripwire" ] || export FORGE_RIPWIRE=off
@@ -4148,8 +4177,10 @@ do_run() {
   if [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; then
     extra_spec="$(forge_split_planner "$PLAN")"; [ -z "$extra_spec" ] || extra+=(planner "$extra_spec")
   fi
-  [ "$FORECAST" != 1 ] || forecast_start "$PLAN"
+  forecast_start "$PLAN" "$FORECAST" ${extra[@]+"${extra[@]}"}
+  export FORGE_SLOW_NOTE=off   # doctor's note on a slow effort: the forecast's process says it
   preflight_plan "$PLAN" ${extra[@]+"${extra[@]}"} || return $?
+  unset FORGE_SLOW_NOTE
   # A plan-level threshold other than the default, possibly left by `review --qa-threshold` (#226).
   qa_threshold_notice "$PLAN"
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
@@ -4206,7 +4237,9 @@ do_run() {
   # --max-parallel for the whole tree, counted in the root plan.
   export FORGE_RUN_RETRY_FAILED="$PP_RETRY_FAILED" FORGE_RUN_INFRA_RETRIES="$PP_INFRA_RETRIES"
   if [ "$is_sub" = 0 ] || [ -z "${FORGE_TREE_ROOT:-}" ]; then
-    FORGE_TREE_ROOT="$(forge_decompose_py root "$PLAN" 2>/dev/null)"; FORGE_TREE_ROOT="${FORGE_TREE_ROOT:-$PLAN}"
+    if [ -e "$PLAN/parent.json" ]; then FORGE_TREE_ROOT="$(forge_decompose_py root "$PLAN" 2>/dev/null)"
+    else FORGE_TREE_ROOT="$(cd "$PLAN" && pwd -P)"; fi
+    FORGE_TREE_ROOT="${FORGE_TREE_ROOT:-$PLAN}"
     export FORGE_TREE_ROOT FORGE_TREE_CAP="$MAXP"
   fi
   local sched_rc=0 paused=0 sched_args=()
@@ -4866,14 +4899,17 @@ case "$CMD" in
     # for. A signal goes to it as TERM; do_run stops the scheduler or the verification.
     run_signalled=0 run_job=""
     trap 'run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' TERM INT
+    # Older integrations' outcomes that came due (#120), read beside the run: bounded, never the exit code.
+    forge_outcomes_harvest "${1:-}" </dev/null >/dev/null 2>&1 &
+    outcomes_job=$!
     ( do_run "$@" ) <&0 &
     run_job=$!
     [ "$run_signalled" = 1 ] && kill -TERM "$run_job" 2>/dev/null
     run_wait "$run_job"; rc=$run_rc
     trap - TERM INT
     [ "$run_signalled" = 1 ] && [ "$rc" -gt 128 ] && rc=130
-    # Older integrations' outcomes that came due (#120), unless the run was interrupted: bounded, never the exit code.
-    [ "$run_signalled" = 1 ] || forge_outcomes_harvest "${1:-}"
+    if [ "$run_signalled" = 1 ]; then forge_kill_children "$outcomes_job"; kill "$outcomes_job" 2>/dev/null; fi
+    wait "$outcomes_job" 2>/dev/null
     forge_update_notice; exit "$rc" ;;
   retry)
     # As run: the handler lives at the pid the user started, and do_retry runs in a background

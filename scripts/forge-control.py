@@ -1754,17 +1754,9 @@ class _Turns:
         return self.ended
 
 
-_RUNTIME = None
-
-
 def _runtime():
-    global _RUNTIME
-    if _RUNTIME is None:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('forge_runtime', os.path.join(SKILL, 'scripts', 'forge-runtime.py'))
-        _RUNTIME = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_RUNTIME)
-    return _RUNTIME
+    import forge_runtime
+    return forge_runtime
 
 
 def user_message(text):

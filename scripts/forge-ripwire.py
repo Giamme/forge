@@ -27,7 +27,6 @@ import tempfile
 import threading
 import time
 import sys
-import urllib.request
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
@@ -108,6 +107,7 @@ def intel_mac():
 def latest_tag(timeout=5):
     """The release tag to install here: GitHub's latest, capped at v0.6.1 on an Intel Mac.
     Raises RuntimeError when it cannot be read."""
+    import urllib.request   # here, not above: it takes 20 ms, and most runs' ends ask nothing
     api = (os.environ.get('FORGE_RIPWIRE_API') or 'https://api.github.com').rstrip('/')
     request = urllib.request.Request(api + '/repos/%s/releases/latest' % REPO,
                                      headers={'Accept': 'application/vnd.github+json'})

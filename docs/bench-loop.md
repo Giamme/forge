@@ -12,6 +12,8 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [What the lost features have in common](#what-the-lost-features-have-in-common)
 - [Where the money goes inside a run](#where-the-money-goes-inside-a-run)
 - [Security: where there is room to gain](#security-where-there-is-room-to-gain)
+- [What the implementer's rules earn](#what-the-implementers-rules-earn)
+- [What the review earns](#what-the-review-earns)
 - [One task or a plan](#one-task-or-a-plan)
 - [Iterations](#iterations)
 
@@ -23,9 +25,9 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - **More tasks, from iteration 3 on.** [SusVibes](https://github.com/LeiLiLab/susvibes): a feature taken out of a
   real Python project, whose upstream version once shipped a CVE. A task counts when the project's own tests and
   the hidden security tests both pass.
-- **Two sets.** `dev` is 11 Web-Bench projects and 10 SusVibes tasks whose failures are read to find what to
-  change. `hold` is other projects whose failures are not read, so a gain that comes from tuning to `dev` shows
-  there as no gain.
+- **Two sets.** `dev` is 11 Web-Bench projects and 9 SusVibes tasks whose failures are read to find what to
+  change. `hold` is 12 other projects and 10 other tasks whose failures are not read, so a gain that comes from
+  tuning to `dev` shows there as no gain.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. The CLI
   and the models behind the aliases are pinned for the whole loop.
@@ -128,6 +130,12 @@ Six pairs, old and new in turn, went from 25.3 s to 18.1 s on average:
 | after an implementer ends | up to 3 s | 0.1 s | forge waits for its message feeder's file, not for the container to clean the process up |
 | note about slow efforts | about 1 s, twice | about 0.1 s, once | no second process for a spec nothing is known about |
 
+Iteration 10 took another quarter, from 14.7 s to 11.0 s over three pairs on the same machine, less busy than the
+time before. A run used to start about 100 helper processes, and most of them found that there was nothing to do. Now
+the shell looks first: no screenshot hook, no later stage, no split task and no submodule means no process. The records
+of a run and the check for new versions are written beside it, and scripts load their network code only when they
+use the network.
+
 ## Security: where there is room to gain
 
 Web-Bench leaves little room: plain is near 89 there and the ceiling is near 93. SusVibes leaves a lot. Before the
@@ -143,6 +151,56 @@ Every setup writes working code, and most of it is unsafe in the way the upstrea
 lets a line break into the header, a template that reaches private attributes, an HTML cleaner that lets a comment
 close early. forge's reviewer passed most of the unsafe changes without a finding. Nothing in either prompt asked
 what a hostile value could do.
+
+## What the implementer's rules earn
+
+forge adds a page of rules to every request. To see which of them earn their place, one Claude Code session (opus at
+low effort, no forge, no review) got the same requests with different rules under them. Each row compares the same
+projects and tasks with `plain`, which is opus at high effort without rules:
+
+| Rules under the request | Words | Web-Bench: score · cost · wall | SusVibes: score · cost · wall |
+|---|---|---|---|
+| none | 0 | +0.5 ± 1.1 · 0.76× · 0.76× | +11.1 ± 11.1 · 0.78× · 0.90× |
+| iteration 8's | 379 | +1.4 ± 2.2 · 0.81× · 0.81× | +33.3 ± 16.7 · 0.89× · 0.67× |
+| only the rule on hostile input | 86 | −0.6 ± 1.1 · 0.79× · 0.76× (8 projects) | +33.3 ± 16.7 · 0.96× · 1.04× |
+| all of them in a third of the words | 125 | +0.7 ± 1.3 · 0.68× · 0.62× (7 projects) | ±0.0 · 0.71× · 0.55× (8 tasks) |
+| hostile input in full, the rest in short | 291 | +0.9 ± 1.3 · 0.76× · 0.71× | +33.3 ± 16.7 · 0.86× · 0.63× |
+
+- The rule on hostile input makes the difference on the security tasks, and only in full. In a third of its words
+  it no longer names the places where such a value does harm, and the result falls back to a session without rules.
+- The other rules do the same work in half the words. A session answers every rule it reads: with the shorter ones it
+  writes about a tenth less and is a tenth faster.
+- Low effort loses nothing that shows on either set: high effort buys more thinking, not more passing tests.
+
+Iteration 10 gives every implementer the last row's text.
+
+## What the review earns
+
+In iteration 8, with sonnet at low effort, a review took $0.20 and 48 seconds of model time on average, a fifth of the
+run. To see what that buys, 34 security runs of iterations 4 to 8 were graded twice: as the implementer left them,
+and with the fixes of their reviewer. No hidden test changed its result, in either direction. The reviews still found
+real bugs that the hidden tests do not cover, and fixed them: a script link that survived an HTML cleaner, a statement
+that writes through a check for read-only SQL, corrected model code that ran without the cleaning its first version
+got. So the review stays, and has to be cheap.
+
+A reviewer ran the implementer's tests again, because it is told not to trust the implementer's report. Twenty
+finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other instructions, each on the same change:
+
+| Reviewer's instructions (sonnet at low effort) | Model time | Cost | Own commands | P0 and P1 findings, fixed or put to the user |
+|---|---|---|---|---|
+| as they were, twice | 47 s, 50 s | $0.153, $0.162 | 3.9, 4.2 | 9, 10 |
+| with the implementer's last commands and their output | 40 s | $0.136 | 2.9 | 5 |
+| the same, and told to spend its own runs on what those did not try | 41 s | $0.135 | 3.4 | 7 |
+| shortened to 60% | 42 s | $0.140 | 3.9 | 5 |
+| shortened, with the last commands, twice | 38 s, 36 s | $0.127, $0.123 | 3.0, 3.0 | 5, 3 |
+
+- The evidence takes a sixth off a review. With the request to try something else, it still finds the serious holes;
+  what it finds differs from one replay to the next as much as between these rows.
+- The shortened instructions were dropped. They missed several of the security problems, and one replay loosened the
+  implementer's guard to two names as a "fix". Reviewers are now told that such a guard belongs to the change.
+- Another reviewer with the same text is no better a deal. On the first ten changes, sonnet at low effort took 41 s of
+  model time and $0.14 a review. opus at low effort took 56 s and $0.31, for as many findings. haiku at high effort
+  took 156 s and $0.03; it missed the script link, and it sent two of the ten changes back to their implementer.
 
 ## One task or a plan
 
@@ -162,15 +220,26 @@ planned every one of these requests. Nothing over 10,300 characters was measured
 
 ## Iterations
 
-| # | Change | Commit | Result | Kept |
-|---|---|---|---|---|
-| 0 | baseline: dev 58013b6 on today's models | 58013b6 | running | – |
-| 1 | implementers build what was asked, and no more | ca63dd5 | running | – |
-| 2 | sessions carry only the tools a worker uses | 3e85ba1 | running | – |
-| 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | running | – |
-| 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
-| 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | [one task or a plan](#one-task-or-a-plan) | yes |
-| 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 4458037 | running | – |
-| 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | a145b45 | 25.3 s → 18.1 s per run | yes |
-| 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | d229617 | running | – |
-| 9 | [five minutes of prompt cache](#where-the-money-goes-inside-a-run) for the sessions forge starts | – | replayed: 14 to 19% off a run's cost | yes |
+Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
+A result is score · cost · wall against `plain` on the same projects or tasks, with the number of pairs; scores are the
+first grading, beside other runs. Every single run, with its tokens, cost and time, is in
+[`loop/RESULTS.md`](https://github.com/Giamme/forge-bench/blob/main/loop/RESULTS.md) of the harness.
+
+| # | Change | Commit | Models | Web-Bench | SusVibes | Kept |
+|---|---|---|---|---|---|---|
+| 0 | baseline: dev on today's models | 58013b6 | opus:high, opus:high | +1.4 ± 1.4 · 2.53× · 2.37× (7) | – | – |
+| 1 | implementers build what was asked, and no more | ca63dd5 | opus:high, opus:high | +2.1 ± 1.0 · 2.03× · 2.01× (7) | – | yes |
+| 2 | sessions carry only the tools a worker uses | 3e85ba1 | opus:medium, opus:medium | −0.5 ± 1.7 · 1.45× · 1.83× (11) | – | yes |
+| 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | opus:medium, sonnet:medium | +0.5 ± 1.4 · 1.10× · 1.53× (10) | – | yes |
+| 4 | both roles ask what a hostile value can do | 934ef78 | opus:medium, sonnet:medium | – | +11.1 ± 11.1 · 1.60× · 1.74× (9) | yes |
+| 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | – | [one task or a plan](#one-task-or-a-plan) | | yes |
+| 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 4458037 | opus:medium, sonnet:medium | +0.5 ± 1.6 · 1.18× · 1.55× (11) | +33.3 ± 16.7 · 1.28× · 1.69× (9) | yes |
+| | | | opus:low, sonnet:medium | −0.9 ± 2.7 · 1.10× · 1.38× (11) | +33.3 ± 16.7 · 1.34× · 2.01× (9) | |
+| 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | a145b45 | – | 25.3 s → 18.1 s per run | | yes |
+| 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | d229617 | opus:low, sonnet:medium | +3.6 ± 1.8 · 1.06× · 1.26× (11) | +33.3 ± 16.7 · 1.19× · 1.69× (9) | yes |
+| | | | opus:low, sonnet:low | +1.8 ± 2.3 · 1.02× · 1.28× (11) | +33.3 ± 16.7 · 1.10× · 1.42× (9) | |
+| 9 | [five minutes of prompt cache](#where-the-money-goes-inside-a-run) for the sessions forge starts | 7a92353 | – | replayed: 14 to 19% off a run's cost | | yes |
+| 10 | [half the rules](#what-the-implementers-rules-earn), [the implementer's test runs as evidence](#what-the-review-earns), another quarter off forge's own time | – | opus:low, sonnet:low | running | running | – |
+
+Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
+1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.

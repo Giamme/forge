@@ -366,6 +366,13 @@ forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affec
   return 0
 }
 
+forge_review_ran() { # run or task dir, checkout, base, reviewed: what the implementer ran on the finished change
+  # From the session's own log (forge-ran.py), for the reviewer to build on instead of running it again. Nothing when
+  # the log does not say, and never a failure.
+  python3 "$SKILL_DIR/scripts/forge-ran.py" "$1/dwarf.log" --worktree "$2" --base "$3" --head "$4" \
+      --clock "$1/dwarf.clock" 2>/dev/null || true
+}
+
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA
   # Writes <dir>/failfirst.json and the reviewer's section to <dir>/failfirst.txt; never fails
   # the run and never touches the snapshot (forge-fail-first.py exports through its own index).
