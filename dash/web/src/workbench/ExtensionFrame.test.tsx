@@ -1,0 +1,540 @@
+// An extension's frame (#361, #362): sandboxed, framed from its key's address, told its hello over a
+// port of its own when its kit asks, and deaf to every other window message; then its calls on that
+// port, the broker asked for what needs a permission.
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import type { IDockviewPanelProps } from 'dockview-react'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ExtensionPrompts } from '@/components/extension-prompts'
+import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
+import { statusItems } from '@/lib/extension-status'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import { mountWorkbench } from '@/test/workbench'
+import { contextOf } from './extension-frames'
+import { ExtensionPanel } from './ExtensionPanel'
+import { PANELS } from './panels'
+import { registry } from './registry'
+
+afterEach(() => {
+  cleanup()
+  syncPanels([])
+  registry.clear()
+  vi.unstubAllGlobals()
+})
+
+function extension(over: Partial<Extension> = {}): Extension {
+  return {
+    key: 'user:github',
+    id: 'github',
+    name: 'GitHub',
+    source: 'user',
+    trust: 'folder',
+    state: 'on',
+    hash: 'sha256:x',
+    problems: [],
+    frame: '/ext/github/KEY/',
+    manifest: {
+      forge_dash_extension: 1,
+      id: 'github',
+      name: 'GitHub',
+      panels: [
+        { id: 'prs', title: 'Pull requests', page: 'prs.html', icon: 'branch', home: 'right', rail: true },
+        { id: 'issues', title: 'Issues', page: 'pages/issues.html', icon: 'not-an-icon' },
+      ],
+      permissions: { notify: true },
+    },
+    settings: { state: 'open' },
+    ...over,
+  }
+}
+
+function fakeApi(id: string) {
+  let renderer = 'onlyWhenVisible'
+  let params: Record<string, unknown> = {}
+  return {
+    id,
+    getParameters: () => params,
+    updateParameters: vi.fn((next: Record<string, unknown>) => {
+      params = next
+    }),
+    onDidVisibilityChange: () => ({ dispose() {} }),
+    location: { type: 'grid' },
+    get renderer() {
+      return renderer
+    },
+    setRenderer: vi.fn((next: string) => {
+      renderer = next
+    }),
+    onDidLocationChange: () => ({ dispose() {} }),
+  } as unknown as IDockviewPanelProps['api']
+}
+
+// dockOf is a dock with that one panel in it.
+const dockOf = (api: IDockviewPanelProps['api']) => ({ getPanel: () => ({ params: api.getParameters() }) }) as unknown as IDockviewPanelProps['containerApi']
+
+describe('the extensions’ panels', () => {
+  it('are in the registry only while their extension is on', () => {
+    expect(panelsOf(extension({ state: 'consent', frame: undefined }))).toEqual([])
+    expect(panelsOf(extension({ state: 'changed' }))).toEqual([])
+    syncPanels([extension()])
+    expect(registry.get('ext.github.prs')).toMatchObject({ src: '/ext/github/KEY/prs.html', role: 'detail', rail: true, icon: 'branch', extensionName: 'GitHub' })
+    expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', role: 'main', icon: 'blocks' })
+    syncPanels([extension({ state: 'off', frame: undefined })])
+    expect(registry.get('ext.github.prs')).toBeUndefined()
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
+  })
+})
+
+async function renderFrame(api = fakeApi('ext.github.prs'), routes: Record<string, unknown> = {}, dock = dockOf(api)): Promise<PanelHarness> {
+  syncPanels([extension()])
+  const h = await renderPanel(<ExtensionPanel api={api} containerApi={dock} params={{}} />, { routes })
+  h.event('extensions', { dir: '/x', extensions: [extension()] })
+  return h
+}
+
+describe('an extension’s frame', () => {
+  it('is sandboxed, from its key’s address, and kept in one place', async () => {
+    const api = fakeApi('ext.github.prs')
+    await renderFrame(api)
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    expect(frame.tagName).toBe('IFRAME')
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    expect(frame.getAttribute('allow')).toBe('')
+    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
+    expect(api.setRenderer).toHaveBeenCalledWith('always')
+  })
+
+  it('loads its page again when the extension’s files change', async () => {
+    const h = await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const load = vi.spyOn(frame, 'src', 'set')
+    h.event('extensions', { dir: '/x', extensions: [extension({ settings: { state: 'closed' } })] })
+    expect(load).not.toHaveBeenCalled()
+    h.event('extensions', { dir: '/x', extensions: [extension({ hash: 'sha256:saved' })] })
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
+  })
+
+  it('gets its hello and a port when its kit asks, and nothing for anyone else', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const target = frame.contentWindow!
+    const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+    // Another window's request, or another message from the frame: nothing.
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'abc' }, source: window })))
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'token', nonce: 'abc' }, source: target })))
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'Not One!' }, source: target })))
+    expect(posted).not.toHaveBeenCalled()
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'abc' }, source: target })))
+    // The same request again (the kit asks until answered): answered once.
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'abc' }, source: target })))
+    expect(posted).toHaveBeenCalledTimes(1)
+    const [hello, origin, transfer] = posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]]
+    expect(hello).toMatchObject({
+      jsonrpc: '2.0',
+      method: 'hello',
+      params: { version: 1, extension: { id: 'github', name: 'GitHub' }, panel: 'prs', nonce: 'abc', permissions: { notify: true }, settings: { state: 'open' } },
+    })
+    // Without runs, neither the project nor the picked run.
+    expect(hello).not.toHaveProperty('params.project')
+    expect(hello).not.toHaveProperty('params.selection')
+    expect(JSON.stringify(hello)).not.toMatch(/KEY|\/ext\/|user:github/)
+    expect(origin).toBe('*')
+    expect(transfer).toHaveLength(1)
+    // A new page (a reload, a move to another window) asks with a new name and gets a new port.
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'def' }, source: target })))
+    expect(posted).toHaveBeenCalledTimes(2)
+    ;(posted.mock.calls[1] as unknown as [unknown, string, MessagePort[]])[2][0].close()
+    transfer[0].close()
+  })
+})
+
+describe('a page that loads', () => {
+  const dressed = () => screen.getByTitle('Pull requests, GitHub').hasAttribute('data-dressed')
+
+  it('is not seen in the kit’s own colours: only once it has read the app’s from its hello', async () => {
+    await renderFrame()
+    expect(dressed()).toBe(false)
+    const { call, port } = connect()
+    expect(dressed()).toBe(false)
+    await call('state.get')
+    await waitFor(() => expect(dressed()).toBe(true), { timeout: 200 })
+    port.close()
+  })
+
+  it('is seen all the same when it says nothing, or has no kit', async () => {
+    await renderFrame()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    act(() => void vi.advanceTimersByTime(500))
+    expect(dressed()).toBe(false)
+    act(() => void vi.advanceTimersByTime(200))
+    expect(dressed()).toBe(true)
+  })
+})
+
+// connect does the kit's part: asks for the hello and answers the port, with call() over it.
+function connect() {
+  const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+  const target = frame.contentWindow!
+  const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+  act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'n1' }, source: target })))
+  const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+  const replies: { id?: number; result?: unknown; error?: { data: { kind: string } } }[] = []
+  port.onmessage = (event) => replies.push(event.data as never)
+  let id = 0
+  const call = async (method: string, params: unknown = {}) => {
+    const mine = ++id
+    port.postMessage({ jsonrpc: '2.0', id: mine, method, params })
+    await vi.waitFor(() => expect(replies.some((r) => r.id === mine)).toBe(true))
+    return replies.find((r) => r.id === mine)!
+  }
+  return { call, port }
+}
+
+describe('an extension’s bridge', () => {
+  it('keeps the panel’s state, sets its status item, and asks the broker only what needs it', async () => {
+    const api = fakeApi('ext.github.prs')
+    const h = await renderFrame(api, {
+      'POST /app/extensions/call': (body: { method: string }) =>
+        body.method === 'runs.list' ? { error: { kind: 'permission', message: 'runs.list needs the permission runs' } } : { result: { found: false } },
+    })
+    const { call, port } = connect()
+    expect((await call('state.set', { state: { tab: 2 } })).result).toEqual({})
+    expect(api.updateParameters).toHaveBeenCalledWith({ state: { tab: 2 } })
+    expect((await call('state.get')).result).toEqual({ state: { tab: 2 } })
+    expect((await call('ui.status', { text: '3 open', lamp: 'green' })).result).toEqual({})
+    expect(statusItems()).toEqual([{ extension: 'user:github', name: 'GitHub', text: '3 open', lamp: 'green' }])
+    expect((await call('ui.status', { text: 'x', lamp: 'purple' })).error?.data.kind).toBe('invalid')
+    expect((await call('runs.list')).error?.data.kind).toBe('permission')
+    expect((await call('store.get', { key: 'a' })).result).toEqual({ found: false })
+    const asked = h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/call').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(asked).toEqual([
+      { key: 'user:github', project: '', method: 'runs.list', params: {} },
+      { key: 'user:github', project: '', method: 'store.get', params: { key: 'a' } },
+    ])
+    // A key only while the frame has the focus.
+    expect((await call('ui.key', { key: 'k', ctrl: true })).error?.data.kind).toBe('permission')
+    port.close()
+  })
+
+  it('finds the panel’s state again when its layout comes back', async () => {
+    // As at a start of the app: the dock is made from what was kept, and nothing has changed the panel since.
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    dock.addPanel({ id: 'ext.github.prs', component: 'extension', params: { state: { tab: 2 } } })
+    dock.fromJSON(dock.toJSON())
+    await renderFrame(dock.getPanel('ext.github.prs')!.api, {}, dock)
+    const { call, port } = connect()
+    expect((await call('state.get')).result).toEqual({ state: { tab: 2 } })
+    await call('state.set', { state: { tab: 3 } })
+    expect((await call('state.get')).result).toEqual({ state: { tab: 3 } })
+    expect(dock.toJSON().panels['ext.github.prs'].params).toEqual({ state: { tab: 3 } })
+    port.close()
+    cleanup()
+    // The status item goes with the extension's last frame.
+    expect(statusItems()).toEqual([])
+  })
+
+  it('opens its own panels on the same page, the app’s where they belong, and no one else’s', async () => {
+    const h = await renderFrame()
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const { call } = connect()
+    expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
+    expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
+    expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
+    // Z32: no address, and no way to another extension's page through a panel's name.
+    for (const panel of ['#/settings', '#/extensions/other/main', 'issues/../../other', '../ext.other.main', 'issues?x=1']) {
+      expect((await call('ui.open', { panel })).error?.data.kind, panel).toBe('invalid')
+    }
+    expect(here.mock.calls).toEqual([['ext.github.issues']])
+    expect(open.mock.calls).toEqual([['needs-you']])
+    expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
+    expect(open).toHaveBeenLastCalledWith('start-run')
+  })
+
+  it('opens a file on the page of the extension that is for its kind', async () => {
+    const h = await renderFrame()
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const { call } = connect()
+    expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
+    expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
+    const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]
+    // An icon goes by the name that a page has for it; the extension's own file is not for another one's page.
+    for (const [icon, known] of [['icon.svg', 'blocks'], ['shapes', 'shapes'], ['eye', 'eye']]) {
+      const app = { title: 'SVG Studio', icon, open: 'main', opens: ['svg'] }
+      act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
+      expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: known }] })
+    }
+    expect((await call('ui.open', { file: 'icons/logo.svg', with: 'other' })).error?.data.kind).toBe('unavailable')
+    expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
+    await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))
+    expect(contextOf('user:svg', 'main')).toEqual({ context: { file: 'icons/logo.svg' }, from: 'file' })
+  })
+})
+
+describe('the run events', () => {
+  it('reach a frame whose extension may read the runs, each once, and only the stream’s own', async () => {
+    const withRuns = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
+    syncPanels([withRuns])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />)
+    h.event('extensions', { dir: '/x', extensions: [withRuns] })
+    const ended = { seq: 4, event: 'run.ended', at: 1, data: { run: 'r1', outcome: 'finished', goal: 'Ship it' } }
+    // Before the frame connects: a snapshot, then an event it does not get later.
+    h.event('run-events', { last: 3, events: [] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ev1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    h.event('run-events', { last: 4, events: [ended] })
+    h.event('run-events', { last: 4, events: [ended] }) // the same again: once
+    h.event('run-events', { last: 5, events: [{ seq: 5, event: 'not.an.event', at: 1, data: {} }] })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'run.ended')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard.filter((m) => m.method && m.method !== 'run.ended')).toEqual([])
+    expect(heard.find((m) => m.method === 'run.ended')?.params).toEqual(ended)
+    port.close()
+  })
+
+  it('do not reach a frame without runs', async () => {
+    const h = await renderFrame()
+    h.event('run-events', { last: 0, events: [] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ev2' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: unknown[] = []
+    port.onmessage = (event) => heard.push(event.data)
+    h.event('run-events', { last: 1, events: [{ seq: 1, event: 'run.ended', at: 1, data: { run: 'r1' } }] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard).toEqual([])
+    port.close()
+  })
+})
+
+describe('the files events', () => {
+  it('reach a frame only for its own folders, in the project it shows', async () => {
+    const filing = extension({ manifest: { ...extension().manifest!, permissions: { folders: ['design'] } } })
+    syncPanels([filing])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: { '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] } },
+    })
+    h.event('extensions', { dir: '/x', extensions: [filing] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'fi1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    // The picked project is read before the events come.
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    h.event('extension-files', { key: 'user:other', project: '/src/shop', folder: 'design', paths: ['a.html'] }) // another extension
+    h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
+    h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
+    h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(heard.filter((m) => m.method === 'files.changed').map((m) => m.params)).toEqual([{ folder: 'design', paths: ['board.json'] }])
+    port.close()
+  })
+})
+
+describe('the end of an action', () => {
+  it('reaches the frames of the extension whose action it was', async () => {
+    syncPanels([extension()])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />)
+    h.event('extensions', { dir: '/x', extensions: [extension()] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ac1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    const end = { project: '/src/shop', action: 'merge', fields: { number: 12 }, code: 0, tool: 'github__merge' }
+    h.event('extension-acts', {}) // what a page that subscribes gets first
+    h.event('extension-acts', { key: 'user:other', ...end })
+    h.event('extension-acts', { key: 'user:github', ...end })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'action.ended')).toHaveLength(1))
+    expect(heard.find((m) => m.method === 'action.ended')?.params).toEqual(end)
+    port.close()
+  })
+})
+
+describe('the project a frame is given', () => {
+  it('says when its folder is not there', async () => {
+    const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
+    syncPanels([reading])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        'POST /app/extensions/call': { page: true },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [reading] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
+    const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
+    expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
+    const heard: { id?: number; result?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
+    port.close()
+  })
+})
+
+describe('an extension’s actions', () => {
+  const acting = () =>
+    extension({
+      manifest: {
+        ...extension().manifest!,
+        permissions: { programs: ['gh'] },
+        actions: {
+          list: { title: 'List pull requests', run: ['gh', 'pr', 'list'] },
+          merge: { title: 'Merge the pull request', run: ['gh', 'pr', 'merge', '{number}'], fields: { number: { pattern: '^[0-9]+$' } }, changes: true, destructive: true },
+        },
+      },
+    })
+
+  async function renderActing(routes: Record<string, unknown>) {
+    syncPanels([acting()])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, { routes })
+    h.event('extensions', { dir: '/x', extensions: [acting()] })
+    return h
+  }
+
+  it('answer a read from the broker, and ask the user in the confirm dialog for a change', async () => {
+    const prepared = {
+      id: 'x1',
+      kind: 'extension.act',
+      extension: 'github',
+      line: 'gh pr merge 12',
+      copy: 'gh pr merge 12',
+      state: 'prepared',
+      output: [],
+      prepared: 1,
+      timeout: 30,
+      destructive: true,
+    }
+    const h = await renderActing({
+      'POST /app/extensions/call': (body: { method: string; params: { name: string } }) =>
+        body.params.name === 'list' ? { result: { stdout: '#12 Login\n', stderr: '', code: 0 } } : { page: true },
+      'POST /app/commands': prepared,
+      'POST /app/commands/x1/run': { ...prepared, state: 'running', started: 2 },
+    })
+    const { call } = connect()
+    expect((await call('act', { name: 'list' })).result).toEqual({ stdout: '#12 Login\n', stderr: '', code: 0 })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    const merging = call('act', { name: 'merge', fields: { number: '12' } })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Merge the pull request?')
+    expect(dialog).toHaveTextContent('GitHub asks to run this')
+    expect(await screen.findByText('gh pr merge 12')).toBeInTheDocument()
+    const asked = h.fetch.mock.calls.filter(([path, init]) => path === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(asked).toEqual([{ kind: 'extension.act', extension: 'user:github', project: '', action: 'merge', fields: { number: '12' } }])
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/x1/run')).toBe(true))
+    h.event('command:x1', { ...prepared, state: 'done', exit: 0, started: 2, ended: 3, output: [{ stream: 'out', text: 'Merged #12' }] })
+    expect((await merging).result).toEqual({ stdout: 'Merged #12', stderr: '', code: 0 })
+  })
+
+  it('end with cancelled when the user does not run the change', async () => {
+    await renderActing({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/commands': { id: 'x2', kind: 'extension.act', line: 'gh pr merge 3', copy: 'gh pr merge 3', state: 'prepared', output: [], prepared: 1, timeout: 30 },
+    })
+    const { call } = connect()
+    const merging = call('act', { name: 'merge', fields: { number: '3' } })
+    await screen.findByText('gh pr merge 3')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((await merging).error?.data.kind).toBe('cancelled')
+  })
+})
+
+describe('an extension’s requests and secrets', () => {
+  const networked = () =>
+    extension({
+      manifest: {
+        ...extension().manifest!,
+        permissions: { hosts: ['api.example.com'] },
+        secrets: { token: { title: 'API token', header: 'Authorization', prefix: 'Bearer ', hosts: ['api.example.com'] } },
+      },
+    })
+
+  async function renderNetworked(routes: Record<string, unknown>) {
+    syncPanels([networked()])
+    const h = await renderPanel(
+      <>
+        <ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />
+        <ExtensionPrompts />
+      </>,
+      { routes },
+    )
+    h.event('extensions', { dir: '/x', extensions: [networked()] })
+    return h
+  }
+
+  const calls = (h: PanelHarness) => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/call').map(([, init]) => JSON.parse(String(init?.body)))
+
+  it('send a change only once the user confirmed it in the app’s dialog', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': (body: { confirmed?: boolean }) => (body.confirmed ? { result: { status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' } } : { page: true }),
+    })
+    const { call } = connect()
+    // A frame's own "confirmed" stays inside its params: the page alone says the user confirmed.
+    const params = { url: 'https://api.example.com/x', method: 'POST', body: '{"a":1}', secret: 'token', confirmed: true }
+    const sending = call('net.fetch', params)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Send this request?')
+    expect(dialog).toHaveTextContent('GitHub asks to send it, with your secret API token')
+    expect(dialog).toHaveTextContent('POST https://api.example.com/x')
+    expect(dialog).toHaveTextContent('{"a":1}')
+    expect(calls(h)).toEqual([{ key: 'user:github', project: '', method: 'net.fetch', params }])
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect((await sending).result).toEqual({ status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' })
+    expect(calls(h)[1]).toEqual({ key: 'user:github', project: '', method: 'net.fetch', params, confirmed: true })
+
+    const again = call('net.fetch', { ...params, method: 'DELETE' })
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((await again).error?.data.kind).toBe('cancelled')
+    expect(calls(h)).toHaveLength(3)
+  })
+
+  it('let the user type a secret in a box the app owns, and tell the frame only that it is kept', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/extensions/secret': { key: 'user:github', secrets_set: ['token'] },
+    })
+    const { call } = connect()
+    expect((await call('secrets.ask', { name: 'token' })).error?.data.kind).toBe('permission') // no click
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    ;(screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).focus()
+    const asking = call('secrets.ask', { name: 'token' })
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Type in API token')
+    expect(dialog).toHaveTextContent('only in the Authorization header to api.example.com. The extension never sees it.')
+    fireEvent.change(screen.getByLabelText('API token'), { target: { value: 's3cr3t' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect((await asking).result).toEqual({ set: true })
+    const kept = h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/secret').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(kept).toEqual([{ key: 'user:github', project: '', name: 'token', value: 's3cr3t' }])
+    expect(JSON.stringify(calls(h))).not.toContain('s3cr3t')
+  })
+})

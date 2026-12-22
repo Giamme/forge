@@ -63,6 +63,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import forge_flock as fcntl  # noqa: E402
+import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 DEFAULT_MAX = 5     # fix tasks one sweep may add
@@ -259,7 +260,7 @@ class Context:
     def __init__(self, plan: Path):
         self.plan = plan
         self.repo = read(plan / 'repo')
-        wt_root = read(plan / 'wt_root')
+        wt_root = forge_posix.host_path(read(plan / 'wt_root'))
         self.integration = os.path.join(wt_root, '_integration') if wt_root else ''
         rc, tip = git(self.integration, 'rev-parse', 'HEAD') if self.integration else (1, b'')
         self.tip = tip.decode().strip() if not rc else ''
@@ -371,7 +372,7 @@ def groups(kept: list, limit: int) -> tuple:
 
 def pools(plan: Path) -> dict:
     try:
-        data = json.loads(read(plan / 'fractal-routing.json') or '{}')
+        data = json.loads(read(forge_legacy.pools_path(plan)) or '{}')
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}

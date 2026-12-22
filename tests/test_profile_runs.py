@@ -7,7 +7,6 @@ dispatch gets, which is how the frozen gates are observed.
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -149,7 +148,7 @@ class ProfileRunsTests(unittest.TestCase):
                                qa_threshold='P1', timeout='111', verify_retries='2', explore='0\n',
                                shadow_qa='sol\n', shadow_rate='0.5\n', fast='dwarf\nqa\n').items():
             self.assertEqual((p / name).read_text(), text, name)
-        self.assertEqual(json.loads((p / 'fractal-routing.json').read_text()),
+        self.assertEqual(json.loads((p / 'dwarf-routing.json').read_text()),
                          {k: v for k, v in FULL['routing']['dwarf'].items()})
         self.assertEqual(json.loads((p / 'qa-routing.json').read_text()), FULL['routing']['qa'])
         lines = self.output.splitlines()
@@ -287,7 +286,7 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.rows(p), {'a': dict(dwarf='opus', qa='sol'), 'b': dict(dwarf='opus:low', qa='sol:low'),
                                         'c': dict(dwarf='sol:medium', qa='opus:medium')})
-        self.assertEqual(json.loads((p / 'fractal-routing.json').read_text()), {'any': ['opus']})
+        self.assertEqual(json.loads((p / 'dwarf-routing.json').read_text()), {'any': ['opus']})
         self.assertEqual(json.loads((p / 'qa-routing.json').read_text()), {'any': ['sol']})
         # a re-plan that names no profile leaves the rows as they are
         self.assertEqual(self.plan(p).returncode, 0)
@@ -552,19 +551,6 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(self.run_script('forge-parallel.sh', 'integrate', q, '--approved').returncode, 0)
         self.assertEqual(self.calls().count('qa'), before)
 
-    def test_run_passes_the_profiles_fractal_planner_with_automatic_decomposition(self):
-        self.decide({'P': {**SMALL, 'routing': {**SMALL['routing'], 'fractal_planner': 'sol:high'}}})
-        p = self.planned('--profile', 'P')
-        r = self.run_script('forge-parallel.sh', 'run', p, '--fractal-auto-decompose', '--dry-run')
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn('"planner": "sol:high"', r.stdout)
-        flagged = self.run_script('forge-parallel.sh', 'run', p, '--fractal-auto-decompose', '--fractal-planner', 'opus', '--dry-run')
-        self.assertEqual(flagged.returncode, 0, flagged.stdout)
-        self.assertIn('"planner": "opus"', flagged.stdout)
-        plain = self.run_script('forge-parallel.sh', 'run', p, '--fractal', '--dry-run')
-        self.assertEqual(plain.returncode, 0, plain.stdout)
-        self.assertNotIn('"planner": "sol:high"', plain.stdout)
-
     # --- solo ---------------------------------------------------------------------------
     def test_solo_takes_its_models_and_policies_from_the_profile(self):
         self.decide({'P': FULL})
@@ -683,6 +669,35 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(mixed.returncode, 0, mixed.stdout)
         self.assertFalse((self.root / 'mixed' / 'profile.json').exists())
         self.assertIn('the plans do not agree on profile.json', mixed.stdout)
+
+    def test_refused_plan_does_not_freeze_opus_and_replan_notes_kept_qa(self):
+        # 1. Refused call with missing --dwarf must leave qa='-' unfrozen so a later
+        #    `plan --qa <spec>` resolves the reviewer to <spec>.
+        p = self.make_plan(tasks=(('a', 'low'),), name='refused-plan')
+        first = self.plan(p, '--no-profile')
+        self.assertEqual(first.returncode, 2, first.stdout)
+        self.assertIn('UNASSIGNED', first.stdout)
+        self.assertEqual(self.rows(p)['a'], dict(dwarf='-', qa='-'))
+        self.assertEqual(sorted(x.name for x in p.glob('.tasks.tsv.orig*')), [])   # the copy went back
+
+        second = self.plan(p, '--no-profile', '--dwarf', 'sol', '--qa', 'sol')
+        self.assertEqual(second.returncode, 0, second.stdout)
+        self.assertEqual(self.rows(p)['a'], dict(dwarf='sol', qa='sol'))
+        self.assertEqual(sorted(x.name for x in p.glob('.tasks.tsv.orig*')), [])
+
+        # 2. A reviewer explicitly written in tasks.tsv is preserved across both a refused
+        #    call and a subsequent re-plan, with a note when `--qa` did not overwrite it.
+        kept = self.make_plan(tasks=(('a', 'low'),), name='explicit-qa')
+        t = (kept / 'tasks.tsv').read_text()
+        (kept / 'tasks.tsv').write_text(t.replace('\t-\t-\tA', '\t-\topus:medium\tA'))
+        refused = self.plan(kept, '--no-profile')
+        self.assertEqual(refused.returncode, 2, refused.stdout)
+        self.assertEqual(self.rows(kept)['a'], dict(dwarf='-', qa='opus:medium'))
+
+        replan = self.plan(kept, '--no-profile', '--dwarf', 'sol', '--qa', 'sol')
+        self.assertEqual(replan.returncode, 0, replan.stdout)
+        self.assertEqual(self.rows(kept)['a'], dict(dwarf='sol', qa='opus:medium'))
+        self.assertIn('left existing reviewer(s) unchanged on: a (opus:medium)', replan.stdout)
 
 
 if __name__ == '__main__':

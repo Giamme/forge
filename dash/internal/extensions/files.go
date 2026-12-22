@@ -1,0 +1,955 @@
+package extensions
+
+// Project files (Contract 3 of the extensions plan, X20): files.list, files.read, files.write, files.put,
+// files.move, files.remove, files.restore and files.watch work only inside a folder the manifest lists
+// in permissions.folders, relative to the picked project's root. Every path is checked after its links
+// are followed, so neither `..`, an absolute path nor a link leads out of the folder. A file is 2 MB at
+// most (512 MB with the capability large-files) and a listing 2,000 entries. A write makes no dot file
+// or folder (.git hooks, .github workflows, .env), writes only the file types the app serves, and is
+// refused in read-only mode. What is removed goes to the extension's own trash, from where it can be
+// put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at
+// ~project/<folder>/<path>, under its extension's own address and headers. The folder "." is the whole
+// project, for the kinds of files in permissions.files (kinds.go).
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	// FileMax is the most a project file read or written through files.* may hold.
+	FileMax = 2 << 20
+	// LargeFileMax is the most files.put writes for an extension with the capability large-files.
+	LargeFileMax = 512 << 20
+	// ListMax is the most entries one listing gives.
+	ListMax = 2000
+	// WatchMax is the most folders one extension watches at once; the oldest is dropped past it.
+	WatchMax = 16
+	// WatchEvery is how often a watched folder is looked at.
+	WatchEvery = 400 * time.Millisecond
+)
+
+// FileEntry is one entry of a listing: its path from the folder, '/' between parts.
+type FileEntry struct {
+	Path     string `json:"path"`
+	Dir      bool   `json:"dir,omitempty"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"` // epoch milliseconds
+	// Href is where a frame of the extension loads it: ~project/<folder>/<path>.
+	Href string `json:"href,omitempty"`
+}
+
+// FilesTopic carries each FilesChange to the app's pages, which hand it to the extension's frames.
+const FilesTopic = "extension-files"
+
+// FilesChange is what files.changed tells the frames of an extension that watch a folder.
+type FilesChange struct {
+	Key     string   `json:"key"`
+	Project string   `json:"project"`
+	Folder  string   `json:"folder"`
+	Paths   []string `json:"paths"` // the paths that came, changed or went
+}
+
+type fileParams struct {
+	Folder string   `json:"folder"`
+	Path   string   `json:"path"`
+	Deep   bool     `json:"deep"`
+	To     string   `json:"to"`    // files.move: the new path in the same folder
+	Trash  string   `json:"trash"` // files.restore: what files.remove answered
+	Text   *string  `json:"text"`
+	Data   *string  `json:"data"`  // base64, for a file that is not text
+	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
+}
+
+// folderOf checks a call's folder and project: the folder is one the manifest lists, the project is the
+// picked one's root, and the folder is there, or is made now when the call writes in it. It answers the
+// folder's real path; one that is not there is a refusal with missing set.
+func folderOf(e Extension, project, folder string, write bool) (string, *CallError) {
+	if project == "" {
+		return "", callError(KindUnavailable, "no project is picked, or its folder is not there: files.* works in the picked project's folders").at("", "")
+	}
+	if e.Manifest == nil || !slices.Contains(e.Manifest.Permissions.Folders, folder) || DotPart(folder) {
+		return "", callError(KindPermission, "%q is not a folder the extension lists in permissions.folders", clipText(folder, 200)).
+			at("/permissions/folders", "list the folder in permissions.folders, relative to the project's root")
+	}
+	real, err := Inside(project, filepath.FromSlash(folder))
+	if errors.Is(err, fs.ErrNotExist) && write {
+		real, err = makeFolder(project, filepath.FromSlash(folder))
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		cerr := callError(KindUnavailable, "the picked project has no folder %s yet", folder)
+		cerr.missing = true
+		return "", cerr
+	}
+	if errors.Is(err, ErrOutside) {
+		return "", callError(KindPermission, "the folder %s leads out of the picked project", folder)
+	}
+	if err != nil {
+		return "", callError(KindUnavailable, "the folder %s could not be opened: %v", folder, err)
+	}
+	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+		return "", callError(KindUnavailable, "%s is not a folder in the picked project", folder)
+	}
+	return real, nil
+}
+
+// makeFolder makes a folder the manifest lists where the project has none yet. The nearest folder above
+// it that is there must be inside the project before anything is made below it.
+func makeFolder(project, folder string) (string, error) {
+	for up := filepath.Dir(folder); ; up = filepath.Dir(up) {
+		_, err := Inside(project, up)
+		if errors.Is(err, fs.ErrNotExist) && up != "." {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		break
+	}
+	if err := os.MkdirAll(filepath.Join(project, folder), 0o755); err != nil {
+		return "", err
+	}
+	return Inside(project, folder)
+}
+
+// localPath checks a path inside a folder: relative, '/' between parts, no '..', no '\'.
+func localPath(name string) bool {
+	return name != "" && fs.ValidPath(name) && !strings.Contains(name, `\`) && name != "."
+}
+
+// DotPart says whether a part of a '/' path starts with a dot: a dot file or folder (.git, .env,
+// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be.
+func DotPart(name string) bool {
+	for _, part := range strings.Split(name, "/") {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+// files carries out files.list, files.read and the methods that change files.
+func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
+	var p fileParams
+	if err := params(c.Params, &p); err != nil {
+		return nil, err
+	}
+	read := method == "files.list" || method == "files.read"
+	if !read && c.ReadOnly {
+		return nil, callError(KindPermission, "the app is read-only: %s changes nothing", method)
+	}
+	if p.Folder == Everywhere {
+		return m.kindFiles(e, method, c, p)
+	}
+	root, err := folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
+	if err != nil {
+		if err.missing && method == "files.list" {
+			// A folder nobody wrote in yet is an empty one, and says so.
+			return map[string]any{"folder": p.Folder, "path": "", "entries": []FileEntry{}, "truncated": false, "missing": true}, nil
+		}
+		return nil, err
+	}
+	switch method {
+	case "files.list":
+		return listFolder(root, hrefOf(c)+p.Folder+"/", p.Folder, p.Path, p.Deep)
+	case "files.read":
+		return readFile(root, hrefOf(c)+p.Folder+"/", p.Path)
+	}
+	switch method {
+	case "files.write":
+		return writeProjectFile(root, p)
+	case "files.move":
+		return moveProjectFile(root, p)
+	case "files.remove":
+		return m.removeProjectFile(e, root, p)
+	case "files.restore":
+		return m.restoreProjectFile(e, root, p)
+	}
+	return nil, callError(KindUnavailable, "there is no method %s", method)
+}
+
+// hrefOf is where a frame loads the files of a call's project: ~project/, the project the page shows,
+// or, for a live tool's call, ~projects/<id>/, since an AI may work in another one.
+func hrefOf(c Call) string {
+	if c.Tool {
+		return "~projects/" + projectID(c.Project) + "/"
+	}
+	return "~project/"
+}
+
+// projectID names a project's root in an address of an extension's frame.
+func projectID(root string) string {
+	sum := sha256.Sum256([]byte(root))
+	return hex.EncodeToString(sum[:8])
+}
+
+func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
+	start := root
+	if sub != "" {
+		if !localPath(sub) || DotPart(sub) {
+			return nil, callError(KindInvalid, "path is relative to the folder, with '/' between parts and no '..'")
+		}
+		real, err := Inside(root, filepath.FromSlash(sub))
+		if err != nil {
+			return nil, outsideOrMissing(err, sub)
+		}
+		start = real
+	}
+	entries := []FileEntry{}
+	truncated := false
+	var walk func(dir, rel string) error
+	walk = func(dir, rel string) error {
+		list, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, d := range list {
+			if len(entries) >= ListMax {
+				truncated = true
+				return nil
+			}
+			name := d.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			full := filepath.Join(dir, name)
+			// A link is listed only when it stays inside the folder.
+			real, err := Inside(root, mustRel(root, full))
+			if err != nil {
+				continue
+			}
+			info, err := os.Stat(real)
+			if err != nil {
+				continue
+			}
+			p := path.Join(rel, name)
+			entry := FileEntry{Path: p, Dir: info.IsDir(), Modified: info.ModTime().UnixMilli()}
+			if !info.IsDir() {
+				entry.Size = info.Size()
+				entry.Href = href + p
+			}
+			entries = append(entries, entry)
+			if info.IsDir() && deep && d.Type()&fs.ModeSymlink == 0 {
+				if err := walk(full, p); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	base := ""
+	if sub != "" {
+		base = path.Clean(sub)
+	}
+	if err := walk(start, base); err != nil {
+		return nil, callError(KindUnavailable, "the folder could not be listed: %v", err)
+	}
+	return map[string]any{"folder": folder, "path": base, "entries": entries, "truncated": truncated}, nil
+}
+
+func mustRel(root, full string) string {
+	rel, err := filepath.Rel(root, full)
+	if err != nil {
+		return full
+	}
+	return rel
+}
+
+func outsideOrMissing(err error, name string) *CallError {
+	if errors.Is(err, fs.ErrNotExist) {
+		return callError(KindUnavailable, "there is no %s in the folder", clipText(name, 200))
+	}
+	return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
+}
+
+func readFile(root, href, name string) (any, *CallError) {
+	if !localPath(name) {
+		return nil, callError(KindInvalid, "files.read takes {folder, path}: a path relative to the folder, with '/' between parts and no '..'")
+	}
+	if DotPart(name) {
+		return nil, callError(KindPermission, "files.read reads no dot file or folder (%s)", clipText(name, 200))
+	}
+	real, err := Inside(root, filepath.FromSlash(name))
+	if err != nil {
+		return nil, outsideOrMissing(err, name)
+	}
+	info, err := os.Stat(real)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, callError(KindUnavailable, "%s is not a file", clipText(name, 200))
+	}
+	if info.Size() > FileMax {
+		return nil, callError(KindTooLarge, "%s is %d KB: files.read reads 2 MB at most", clipText(name, 200), info.Size()>>10).
+			at("", "fetch its href, which has no such limit and answers ranges")
+	}
+	data, err := os.ReadFile(real)
+	if err != nil {
+		return nil, callError(KindUnavailable, "%s could not be read: %v", clipText(name, 200), err)
+	}
+	if len(data) > FileMax {
+		return nil, callError(KindTooLarge, "%s is over 2 MB", clipText(name, 200))
+	}
+	answer := map[string]any{"path": path.Clean(name), "size": len(data), "modified": info.ModTime().UnixMilli(), "href": href + path.Clean(name)}
+	if utf8.Valid(data) && !bytes.ContainsRune(data, 0) {
+		answer["text"] = string(data)
+	} else {
+		answer["data"] = base64.StdEncoding.EncodeToString(data)
+	}
+	return answer, nil
+}
+
+// writeProjectFile writes a file of the folder from text or base64.
+func writeProjectFile(root string, p fileParams) (any, *CallError) {
+	target, dir, cerr := writable(root, "files.write", p.Path)
+	if cerr != nil {
+		return nil, cerr
+	}
+	var data []byte
+	switch {
+	case p.Text != nil && p.Data == nil:
+		data = []byte(*p.Text)
+	case p.Data != nil && p.Text == nil:
+		decoded, err := base64.StdEncoding.DecodeString(*p.Data)
+		if err != nil {
+			return nil, callError(KindInvalid, "data is the file's bytes in base64")
+		}
+		data = decoded
+	default:
+		return nil, callError(KindInvalid, "files.write takes text or data (base64), one of the two")
+	}
+	if len(data) > FileMax {
+		return nil, callError(KindTooLarge, "files.write writes 2 MB at most").at("", "send the bytes with files.put, and declare the capability large-files")
+	}
+	return place(target, dir, p.Path, bytes.NewReader(data), FileMax)
+}
+
+// writable checks a path files.* may write at and answers it with its folder: relative, no dot file, a
+// type the app serves. method is the method that writes, for the message.
+func writable(root, method, name string) (target, dir string, cerr *CallError) {
+	if !localPath(name) {
+		return "", "", callError(KindInvalid, "%s takes a path relative to the folder, with '/' between parts and no '..'", method)
+	}
+	if DotPart(name) {
+		return "", "", callError(KindPermission, "%s makes no dot file or folder (%s)", method, clipText(name, 200))
+	}
+	if _, ok := FileTypes[strings.ToLower(path.Ext(name))]; !ok {
+		return "", "", callError(KindPermission, "%s writes only the file types the app serves (.html, .css, .json, .md, .svg, .png…), not %s", method, clipText(name, 200))
+	}
+	target = filepath.Join(root, filepath.FromSlash(name))
+	dir = filepath.Dir(target)
+	if cerr := staysIn(root, dir, name); cerr != nil {
+		return "", "", cerr
+	}
+	// A link where the file goes is not followed: it is refused, whatever it points at.
+	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
+		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+	}
+	return target, dir, nil
+}
+
+// staysIn says that dir is inside root, whatever of it is there yet: the nearest folder that is there decides,
+// before anything is made below it.
+func staysIn(root, dir, name string) *CallError {
+	for up := dir; up != root; up = filepath.Dir(up) {
+		if _, err := os.Lstat(up); err != nil {
+			continue
+		}
+		if _, err := Inside(root, mustRel(root, up)); err != nil {
+			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
+		}
+		break
+	}
+	return nil
+}
+
+// litter is what a file manager leaves in the folders it shows.
+var litter = map[string]bool{".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
+
+// wholeFolder answers the folder at a path of root that files.move and files.remove take as a whole: a real
+// one, with nothing in it that the extension could not have removed file by file. It answers "" where there
+// is no folder, and leaves the path to writable.
+func wholeFolder(root, method, name string) (string, *CallError) {
+	if !localPath(name) || DotPart(name) {
+		return "", nil
+	}
+	target := filepath.Join(root, filepath.FromSlash(name))
+	if info, err := os.Lstat(target); err != nil || !info.IsDir() || target == root {
+		return "", nil
+	}
+	if cerr := staysIn(root, target, name); cerr != nil {
+		return "", cerr
+	}
+	seen := 0
+	err := filepath.WalkDir(target, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if seen++; seen > ListMax {
+			return fmt.Errorf("it holds more than %d files", ListMax)
+		}
+		_, served := FileTypes[strings.ToLower(filepath.Ext(at))]
+		if litter[entry.Name()] || !DotPart(entry.Name()) && (entry.IsDir() || entry.Type().IsRegular() && served) {
+			return nil
+		}
+		return fmt.Errorf("it holds %s, which an extension does not touch", clipText(filepath.ToSlash(mustRel(root, at)), 200))
+	})
+	if err != nil {
+		return "", callError(KindPermission, "%s does not take the folder %s: %v", method, clipText(name, 200), err)
+	}
+	return target, nil
+}
+
+// weigh is the size of a file, or of all that a folder holds.
+func weigh(at string) int64 {
+	var all int64
+	_ = filepath.WalkDir(at, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			if info, err := entry.Info(); err == nil {
+				all += info.Size()
+			}
+		}
+		return nil
+	})
+	return all
+}
+
+// place writes a file, making its folders: in a file beside it first, then renamed into place, so a
+// watcher never reads half of it.
+func place(target, dir, name string, from io.Reader, most int64) (any, *CallError) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	}
+	temp, err := os.CreateTemp(dir, ".forge-write-*")
+	if err != nil {
+		return nil, callError(KindUnavailable, "it could not be written: %v", err)
+	}
+	size, werr := io.Copy(temp, io.LimitReader(from, most+1))
+	cerr := temp.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(temp.Name())
+		return nil, callError(KindUnavailable, "it could not be written: %v", errors.Join(werr, cerr))
+	}
+	if size > most {
+		os.Remove(temp.Name())
+		return nil, callError(KindTooLarge, "%s is over %d MB", clipText(name, 200), most>>20)
+	}
+	_ = os.Chmod(temp.Name(), 0o644)
+	if err := os.Rename(temp.Name(), target); err != nil {
+		os.Remove(temp.Name())
+		return nil, callError(KindUnavailable, "it could not be written: %v", err)
+	}
+	return written(target, name), nil
+}
+
+// written is what files.write and its like answer about the file they left at target.
+func written(target, name string) map[string]any {
+	out := map[string]any{"path": path.Clean(name), "size": int64(0), "modified": int64(0)}
+	if info, err := os.Stat(target); err == nil {
+		out["size"], out["modified"] = info.Size(), info.ModTime().UnixMilli()
+	}
+	return out
+}
+
+// PutFile writes the bytes a frame sent as they are (files.put): the page posts them in a request of
+// their own, so they need no base64 and no room in a message.
+func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, readOnly, tool bool) (any, *CallError) {
+	e, ok := m.Live(key)
+	if !ok || e.Manifest == nil {
+		return nil, callError(KindUnavailable, "the extension is not on")
+	}
+	if e.Source == SourceProject {
+		project = e.Project
+	}
+	if readOnly {
+		return nil, callError(KindPermission, "the app is read-only: files.put changes nothing")
+	}
+	most := int64(FileMax)
+	if e.Manifest.Can(CapLargeFiles) {
+		most = LargeFileMax
+	}
+	var root string
+	var cerr *CallError
+	if folder == Everywhere {
+		root, body, cerr = m.putKind(e, project, name, body, most)
+	} else {
+		root, cerr = folderOf(e, project, folder, true)
+	}
+	if cerr != nil {
+		return nil, m.refuse(e, "files.put", cerr, Problem{})
+	}
+	target, dir, cerr := writable(root, "files.put", name)
+	if cerr != nil {
+		return nil, m.refuse(e, "files.put", cerr, Problem{})
+	}
+	m.sawProject(e.Key, project, !tool)
+	out, cerr := place(target, dir, name, body, most)
+	if cerr != nil && cerr.Kind == KindTooLarge && !e.Manifest.Can(CapLargeFiles) {
+		cerr = cerr.at("/capabilities", "declare the capability large-files to write files of up to 512 MB")
+	}
+	return out, cerr
+}
+
+// moveProjectFile gives a file, or a folder, another path in its folder. It does not write over one that is
+// there.
+func moveProjectFile(root string, p fileParams) (any, *CallError) {
+	from, cerr := wholeFolder(root, "files.move", p.Path)
+	if cerr != nil {
+		return nil, cerr
+	}
+	var to, dir string
+	if from != "" {
+		to, dir, cerr = folderPath(root, "files.move", p.To)
+		if cerr == nil && strings.HasPrefix(to+string(filepath.Separator), from+string(filepath.Separator)) && to != from {
+			cerr = callError(KindInvalid, "a folder cannot be moved into itself")
+		}
+	} else if from, _, cerr = writable(root, "files.move", p.Path); cerr == nil {
+		to, dir, cerr = writable(root, "files.move", p.To)
+	}
+	if cerr != nil {
+		return nil, cerr
+	}
+	if _, err := os.Lstat(from); err != nil {
+		return nil, outsideOrMissing(err, p.Path)
+	}
+	if there, err := os.Lstat(to); err == nil {
+		// Another case of the same name is the same file on some systems.
+		if here, err := os.Lstat(from); err != nil || !os.SameFile(there, here) {
+			return nil, callError(KindInvalid, "there is a file %s already", clipText(p.To, 200))
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	}
+	if err := os.Rename(from, to); err != nil {
+		return nil, callError(KindUnavailable, "it could not be moved: %v", err)
+	}
+	pruneEmpty(root, filepath.Dir(from))
+	return written(to, p.To), nil
+}
+
+// folderPath checks a path where a folder is to go: like writable, without a type.
+func folderPath(root, method, name string) (target, dir string, cerr *CallError) {
+	if !localPath(name) || path.Clean(name) == "." {
+		return "", "", callError(KindInvalid, "%s takes a path relative to the folder, with '/' between parts and no '..'", method)
+	}
+	if DotPart(name) {
+		return "", "", callError(KindPermission, "%s makes no dot file or folder (%s)", method, clipText(name, 200))
+	}
+	target = filepath.Join(root, filepath.FromSlash(name))
+	return target, filepath.Dir(target), staysIn(root, filepath.Dir(target), name)
+}
+
+// pruneEmpty removes dir and the folders above it that are empty now, up to root.
+func pruneEmpty(root, dir string) {
+	for dir != root && strings.HasPrefix(dir, root+string(filepath.Separator)) {
+		if os.Remove(dir) != nil {
+			return
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+// The trash of an extension: what files.remove took out of the project, in the extension's data folder,
+// one folder each, with the path it had. The oldest go past trashKeep or trashBytes.
+const (
+	trashFolder = "trash"
+	trashKeep   = 200
+	trashBytes  = 200 << 20
+)
+
+var trashName = regexp.MustCompile(`^[0-9]{13}-[0-9a-f]{8}$`)
+
+func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
+	from, cerr := wholeFolder(root, "files.remove", p.Path)
+	if from == "" && cerr == nil {
+		from, _, cerr = writable(root, "files.remove", p.Path)
+	}
+	if cerr != nil {
+		return nil, cerr
+	}
+	if _, err := os.Lstat(from); err != nil {
+		return nil, outsideOrMissing(err, p.Path)
+	}
+	size := weigh(from)
+	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
+	into := filepath.Join(m.dataDir(e), trashFolder, name)
+	if err := os.MkdirAll(into, 0o700); err != nil {
+		return nil, callError(KindUnavailable, "it could not be moved to the trash: %v", err)
+	}
+	if err := moveAcross(from, filepath.Join(into, "file")); err != nil {
+		os.RemoveAll(into)
+		return nil, callError(KindUnavailable, "it could not be moved to the trash: %v", err)
+	}
+	pruneEmpty(root, filepath.Dir(from))
+	m.emptyTrash(filepath.Dir(into), name)
+	return map[string]any{"path": path.Clean(p.Path), "size": size, "trash": name}, nil
+}
+
+// restoreProjectFile puts what files.remove took back at path (where it was, unless the frame says
+// another), when nothing is there now.
+func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
+	if !trashName.MatchString(p.Trash) {
+		return nil, callError(KindInvalid, "files.restore takes {folder, path, trash}: trash is what files.remove answered")
+	}
+	from := filepath.Join(m.dataDir(e), trashFolder, p.Trash)
+	info, err := os.Lstat(filepath.Join(from, "file"))
+	check := writable
+	if err == nil && info.IsDir() {
+		check = folderPath
+	}
+	to, dir, cerr := check(root, "files.restore", p.Path)
+	if cerr != nil {
+		return nil, cerr
+	}
+	if err != nil {
+		return nil, callError(KindUnavailable, "it is no longer in the trash")
+	}
+	if _, err := os.Lstat(to); err == nil {
+		return nil, callError(KindInvalid, "there is a file %s already", clipText(p.Path, 200))
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	}
+	if err := moveAcross(filepath.Join(from, "file"), to); err != nil {
+		return nil, callError(KindUnavailable, "it could not be put back: %v", err)
+	}
+	_ = os.Remove(from)
+	return written(to, p.Path), nil
+}
+
+// moveAcross renames a file or a folder, or copies it where the two places are not on one disk.
+func moveAcross(from, to string) error {
+	if os.Rename(from, to) == nil {
+		return nil
+	}
+	return copyOver(from, to)
+}
+
+func copyOver(from, to string) error {
+	if info, err := os.Lstat(from); err != nil {
+		return err
+	} else if info.IsDir() {
+		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+			os.RemoveAll(to)
+			return err
+		}
+		return os.RemoveAll(from)
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(to)
+		return err
+	}
+	in.Close()
+	return os.Remove(from)
+}
+
+// emptyTrash drops the oldest of an extension's trash past its limits, never the newest.
+func (m *Manager) emptyTrash(dir, newest string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	names := make([]string, 0, len(entries))
+	sizes := map[string]int64{}
+	var all int64
+	for _, entry := range entries {
+		if !trashName.MatchString(entry.Name()) {
+			continue
+		}
+		names = append(names, entry.Name())
+		sizes[entry.Name()] = weigh(filepath.Join(dir, entry.Name(), "file"))
+		all += sizes[entry.Name()]
+	}
+	slices.Sort(names) // the oldest first
+	for i, name := range names {
+		if name == newest || len(names)-i <= trashKeep && all <= trashBytes {
+			return
+		}
+		_ = os.RemoveAll(filepath.Join(dir, name))
+		all -= sizes[name]
+	}
+}
+
+func hex8() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// ProjectFile opens a file of a folder the extension lists: what ~project/<folder>/<path> serves, in the
+// project its frames were last given, and ~projects/<id>/<folder>/<path>, in another one a live tool's
+// call was for (id is "" for the first). Anything wrong answers fs.ErrNotExist.
+func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
+	m.mu.Lock()
+	project := m.projectOf[e.Key]
+	if id != "" {
+		project = m.projectsOf[e.Key][id]
+	}
+	m.mu.Unlock()
+	if project == "" || e.Manifest == nil {
+		return nil, fs.ErrNotExist
+	}
+	for _, folder := range e.Manifest.Permissions.Folders {
+		rest, ok := strings.CutPrefix(name, folder+"/")
+		if !ok || !localPath(rest) || DotPart(rest) {
+			continue
+		}
+		root, err := folderOf(e, project, folder, false)
+		if err != nil {
+			return nil, fs.ErrNotExist
+		}
+		real, ierr := Inside(root, filepath.FromSlash(rest))
+		if ierr != nil {
+			return nil, fs.ErrNotExist
+		}
+		return os.Open(real)
+	}
+	// A file of a kind it opens wherever it is.
+	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
+		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
+			return os.Open(real)
+		}
+	}
+	return nil, fs.ErrNotExist
+}
+
+// sawProject keeps a project the page gave a call of the extension, so its files can be served: the one
+// its panels show (shown) at ~project/, and each under its id at ~projects/. Only the page names a
+// project, never a frame.
+func (m *Manager) sawProject(key, project string, shown bool) {
+	if project == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.projectOf == nil {
+		m.projectOf, m.projectsOf = map[string]string{}, map[string]map[string]string{}
+	}
+	if shown {
+		m.projectOf[key] = project
+	}
+	if m.projectsOf[key] == nil {
+		m.projectsOf[key] = map[string]string{}
+	}
+	m.projectsOf[key][projectID(project)] = project
+}
+
+// A watched folder: what it held at the last look. root is "" while the project has no such folder yet.
+type folderWatch struct {
+	change  FilesChange
+	root    string
+	kinds   []string          // of the whole project (Everywhere)
+	seen    map[string]string // path -> size and time
+	since   time.Time         // when it was asked for
+	next    time.Time         // of the whole project: when it is looked at again
+	looking bool              // it is being looked at
+}
+
+func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
+
+// watch starts looking at a folder for the extension, if it does not yet: files.changed tells its
+// frames, through Options.FilesChanged, what came, changed or went.
+func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
+	var p fileParams
+	if err := params(c.Params, &p); err != nil {
+		return nil, err
+	}
+	w := &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, since: time.Now()}
+	if p.Folder == Everywhere {
+		kinds, root, err := kindRoot(e, c.Project)
+		if err != nil {
+			return nil, err
+		}
+		w.root, w.kinds = root, kinds.all()
+	} else {
+		root, err := folderOf(e, c.Project, p.Folder, false)
+		if err != nil && !err.missing {
+			return nil, err
+		}
+		w.root = root
+	}
+	if m.opts.FilesChanged == nil {
+		return nil, callError(KindUnavailable, "this app tells no file changes")
+	}
+	k := watchKey(e.Key, c.Project, p.Folder)
+	again := func() bool {
+		if old, ok := m.watches[k]; ok {
+			old.since = w.since
+			return true
+		}
+		return false
+	}
+	m.mu.Lock()
+	watched := again()
+	m.mu.Unlock()
+	if watched {
+		return map[string]bool{"watching": true}, nil
+	}
+	w.look() // before the lock: a project may be large
+	m.mu.Lock()
+	if again() {
+		m.mu.Unlock()
+		return map[string]bool{"watching": true}, nil
+	}
+	if m.watches == nil {
+		m.watches = map[string]*folderWatch{}
+	}
+	// Past WatchMax for this extension, its oldest watch goes.
+	var mine []string
+	for wk := range m.watches {
+		if strings.HasPrefix(wk, e.Key+"\x00") {
+			mine = append(mine, wk)
+		}
+	}
+	if len(mine) >= WatchMax {
+		slices.SortFunc(mine, func(a, b string) int { return m.watches[a].since.Compare(m.watches[b].since) })
+		delete(m.watches, mine[0])
+	}
+	m.watches[k] = w
+	start := !m.watching
+	m.watching = true
+	m.mu.Unlock()
+	if start {
+		go m.lookAtFolders()
+	}
+	return map[string]bool{"watching": true}, nil
+}
+
+// look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
+// look. Only one goroutine at a time looks.
+func (w *folderWatch) look() []string {
+	var now map[string]string
+	if w.kinds != nil {
+		began := time.Now()
+		entries, _ := listKinds(context.Background(), w.root, "", "", w.kinds)
+		now = make(map[string]string, len(entries))
+		for _, f := range entries {
+			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
+		}
+		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
+	} else {
+		if w.root == "" {
+			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+		}
+		now = snapshot(w.root)
+	}
+	var paths []string
+	for p, v := range now {
+		if w.seen[p] != v {
+			paths = append(paths, p)
+		}
+	}
+	for p := range w.seen {
+		if _, ok := now[p]; !ok {
+			paths = append(paths, p)
+		}
+	}
+	w.seen = now
+	slices.Sort(paths)
+	return paths[:min(len(paths), 200)]
+}
+
+// snapshot is a folder's files, deep, as size and time: 2,000 at most.
+func snapshot(root string) map[string]string {
+	seen := map[string]string{}
+	if root == "" {
+		return seen
+	}
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || len(seen) >= ListMax {
+			return filepath.SkipDir
+		}
+		if p != root && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		seen[filepath.ToSlash(rel)] = info.ModTime().String() + "/" + strconv.FormatInt(info.Size(), 10)
+		return nil
+	})
+	return seen
+}
+
+// lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
+// is on. A whole project is looked at less often, beside the others.
+func (m *Manager) lookAtFolders() {
+	ticker := time.NewTicker(WatchEvery)
+	defer ticker.Stop()
+	for range ticker.C {
+		m.mu.Lock()
+		watches := make([]*folderWatch, 0, len(m.watches))
+		for k, w := range m.watches {
+			if _, on := m.liveLocked(w.change.Key); !on {
+				delete(m.watches, k)
+				continue
+			}
+			if w.looking || time.Now().Before(w.next) {
+				continue
+			}
+			w.looking = true
+			watches = append(watches, w)
+		}
+		if len(m.watches) == 0 {
+			m.watching = false
+			m.mu.Unlock()
+			return
+		}
+		m.mu.Unlock()
+		for _, w := range watches {
+			tell := func() {
+				paths := w.look()
+				m.mu.Lock()
+				w.looking = false
+				m.mu.Unlock()
+				if len(paths) > 0 {
+					change := w.change
+					change.Paths = paths
+					m.opts.FilesChanged(change)
+				}
+			}
+			if w.kinds != nil {
+				go tell()
+			} else {
+				tell()
+			}
+		}
+	}
+}

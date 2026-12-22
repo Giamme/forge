@@ -228,6 +228,43 @@ class PlanOpsTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.status(p, 'a'), 'MERGED')
 
+    def test_accept_after_verification_marks_verification_stale_until_next_run(self):
+        # #194: accept merges onto accepted.integration without running verification; any earlier PASS
+        # must flip to STALE (clearing verification.exit) so watchers never read PASS for the new tip.
+        p = self.plan_of([('a', '-', 'a.txt'), ('b', '-', 'b.txt'), ('c', '-', 'c.txt')])
+        self.scenario({'a.qa.*': {'verdict': 'FAIL', 'findings': P1},
+                       'b.qa.*': {'verdict': 'FAIL', 'findings': P1}})
+        r = self.forge('run', p, '--verify', 'true')
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual([self.status(p, x) for x in 'abc'], ['FAIL', 'FAIL', 'MERGED'])
+        self.assertEqual(self.text(p, 'verification.status'), 'PASS')
+        self.assertEqual(self.text(p, 'verification.exit'), '0')
+        verified_commit = self.text(p, 'verification.commit')
+        self.assertEqual(self.text(p, 'accepted.integration'), verified_commit)
+
+        for task in ('a', 'b'):
+            r = self.forge('accept', p, task, '--reason', 'ship it', '--approved')
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(self.text(p, 'verification.status'), 'STALE')
+            self.assertFalse((p / 'verification.exit').exists())
+            self.assertEqual(self.text(p, 'verification.commit'), verified_commit)
+            self.assertNotEqual(self.text(p, 'accepted.integration'), verified_commit)
+            self.assertIn('unverified', r.stdout)
+
+        self.scenario({})
+        r_rev = self.forge('review', p)
+        self.assertEqual(r_rev.returncode, 0, r_rev.stdout)
+        out = sorted(p.glob('final-review-*'))[-1]
+        self.assertIn('status: STALE (verified %s, before later merges)' % verified_commit[:7],
+                      (out / 'qa.input').read_text())
+
+        r = self.forge('run', p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.text(p, 'verification.status'), 'PASS')
+        self.assertEqual(self.text(p, 'verification.exit'), '0')
+        self.assertEqual(self.text(p, 'verification.commit'), self.text(p, 'accepted.integration'))
+        self.assertNotEqual(self.text(p, 'verification.commit'), verified_commit)
+
     def test_accept_that_cannot_merge_exits_6_and_records_nothing(self):
         # Two tasks create a.txt with different contents from the same base: whichever merges
         # second conflicts. The one the reviewer failed is the one that is accepted.
@@ -550,15 +587,17 @@ class PlanOpsTests(unittest.TestCase):
             (p / 'tasks/c/status').write_text('RUNNING\n')
             refused('--tasks', 'b,c', why='RUNNING')
             (p / 'tasks/c/status').write_text('BLOCKED\n')
-        with self.subTest('fractal-backed plan'):
+        with self.subTest('a plan made with Fractal, which forge removed'):
             selection = p / 'fractal-selection.json'
-            original = selection.read_text() if selection.exists() else None
             selection.write_text('{"enabled": true}')
-            refused('--tasks', 'b,c', why='Fractal')
-            if original is None:
+            try:
+                r = self.forge('split', p, new, '--tasks', 'b,c')
+                self.assertEqual(r.returncode, 3, r.stdout)
+                self.assertIn('made with Fractal, which forge 0.23 removed', r.stdout)
+            finally:
                 selection.unlink()
-            else:
-                selection.write_text(original)
+            self.assertEqual(self.snapshot(p), before)
+            self.assertFalse(new.exists())
         with self.subTest('new plan dir exists'):
             refused('--tasks', 'b,c', why='not empty', target=occupied)
             self.assertEqual([x.name for x in occupied.iterdir()], ['x'])

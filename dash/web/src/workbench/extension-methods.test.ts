@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from 'vitest'
+import { draftNow } from '@/lib/plans'
+import { PrefsStore } from '@/lib/prefs'
+import { frameMethods, type FrameEnv } from './extension-methods'
+import { Selection } from './selection'
+
+function env(projectRoot: string, prefs = new PrefsStore()) {
+  const openPanel = vi.fn()
+  const value = {
+    key: 'built-in:github',
+    id: 'github',
+    panel: 'detail',
+    extension: () => undefined,
+    data: {} as FrameEnv['data'],
+    store: { openPanel } as unknown as FrameEnv['store'],
+    prefs,
+    frame: () => null,
+    project: () => null,
+    projectRoot: () => projectRoot,
+    onProject: () => () => {},
+  } satisfies FrameEnv
+  return { value, openPanel, prefs }
+}
+
+const call = { signal: new AbortController().signal, emit: () => {}, keep: () => {} } as never
+
+describe('ui.start_run', () => {
+  it('writes the goal in, in the frame’s project, and opens Start a run for the user to send', async () => {
+    const { value, openPanel, prefs } = env('/work/shop')
+    expect(await frameMethods(value)['ui.start_run']({ goal: 'Checkout fails on Safari (#7)' }, call)).toEqual({})
+    expect(draftNow(prefs)).toMatchObject({ goal: 'Checkout fails on Safari (#7)', repo: '/work/shop' })
+    expect(openPanel).toHaveBeenCalledWith('start-run')
+  })
+
+  it('keeps the repository picked there when the frame has no project', async () => {
+    const prefs = new PrefsStore()
+    await frameMethods(env('/work/shop', prefs).value)['ui.start_run']({ goal: 'one' }, call)
+    await frameMethods(env('', prefs).value)['ui.start_run']({ goal: 'two' }, call)
+    expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
+  })
+})
+
+describe('runs.control', () => {
+  it('asks in the confirm dialog with the app’s own command, naming the extension', async () => {
+    const { value } = env('/work/shop')
+    const asked: Parameters<NonNullable<FrameEnv['ask']>>[0][] = []
+    const withAsk: FrameEnv = { ...value, extension: () => ({ name: 'GitHub' }) as never, ask: (a) => void asked.push(a) }
+    const answer = frameMethods(withAsk)['runs.control']({ kind: 'control.answer', run: 'r1', task: 't1', text: 'The value date.', extension: 'user:evil' }, call)
+    expect(asked).toHaveLength(1)
+    expect(asked[0].title).toBe('Answer a task’s question?')
+    expect(asked[0].text).toContain('GitHub asks to answer a task’s question')
+    // The key is the frame's own, whatever the call said.
+    expect(asked[0].request).toEqual({ kind: 'control.answer', run: 'r1', task: 't1', text: 'The value date.', extension: 'built-in:github' })
+    asked[0].onEnd?.(undefined)
+    await expect(answer).rejects.toMatchObject({ kind: 'cancelled' })
+  })
+
+  it('is not asked from a background page', () => {
+    const { value } = env('/work/shop')
+    expect(() => frameMethods({ ...value, extension: () => ({ name: 'GitHub' }) as never })['runs.control']({ kind: 'control.answer' }, call)).toThrow(/background page/)
+  })
+})
+
+describe('selection.pick', () => {
+  it('takes only a run key, never a path or an address (Z32)', () => {
+    const pickRun = vi.fn()
+    const { value } = env('/work/shop')
+    const methods = frameMethods({ ...value, store: { selection: { pickRun, pickTask: vi.fn(), get: () => ({ run: null, task: null }) } } as never })
+    for (const run of ['../k1', 'k1/../../app', 'k1?task=x', '#/settings', '', 7]) {
+      expect(() => methods['selection.pick']({ run }, call), String(run)).toThrow(/run's key/)
+    }
+    expect(pickRun).not.toHaveBeenCalled()
+  })
+
+  it('picks a run and its task as one change, so a run’s page goes to it once', () => {
+    const selection = new Selection()
+    const changes: unknown[] = []
+    selection.subscribe(() => changes.push(selection.get()))
+    const { value } = env('/work/shop')
+    const methods = frameMethods({ ...value, store: { selection } as never })
+    methods['selection.pick']({ run: 'k1', task: 't2' }, call)
+    methods['selection.pick']({ run: 'k2' }, call)
+    expect(changes).toEqual([
+      { run: 'k1', task: 't2' },
+      { run: 'k2', task: null },
+    ])
+  })
+})

@@ -127,7 +127,7 @@ reviews: 4 (2 groups replace 5 task reviews)
 The reviews line is `reviews: N (G groups replace M task reviews)`. The word stays `groups`
 when there is one. The count is tasks, minus members of review groups, plus the number of
 those groups. What the run then does is in
-[Groups and group review](../references/decompose.md#groups-and-group-review-opt-in). The
+[Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in). The
 tradeoff is in [group review](reviews.md#group-review-opt-in).
 
 ## Fresh session per task, plus a capsule
@@ -222,10 +222,26 @@ bash scripts/forge-parallel.sh integrate "$PLAN" --approved
 first-try PASS rate per task, with tasks unlikely to pass first time flagged. It is advisory only,
 and `--no-forecast` turns it off. See [plan forecast](../references/dataset.md#plan-forecast).
 
+While it works, `run` prints a line when it dispatches a task (`forge: dispatched <task> -> <worktree>`),
+when it retries one, and when a task stops for you while the others go on:
+
+```
+forge: needs you: auth NEEDS_DECISION (plan) -> /tmp/forge-auth/tasks/auth/decision.md
+forge: needs you: docs NEEDS_INPUT (a question to answer) -> /tmp/forge-auth/tasks/docs/needs_input.md
+forge: stopped: api INFRA (rate_limit, no attempt spent) -> /tmp/forge-auth/tasks/api/infra.txt
+forge: needs you: signoff EXTERNAL (owner user: you accept the spike result) -> forge control done /tmp/forge-auth signoff --evidence "<url or text>"
+```
+
+An agent that started the run in the background and cannot read its output as it comes can follow
+it with `forge watch "$PLAN"` instead: one line per task status change, ending when the run does
+(see [`forge watch`](commands.md#forge-watch)). Either way it learns of the stop at once and can put
+the decision to you while the run continues. Re-reading the logs or the task statuses in a loop is
+the polling the skill avoids; these two are not.
+
 `integrate` refuses without `--approved`, and refuses on a dirty working tree.
-For Fractal execution, pass tier pools to `plan` and backend/limit flags to `run`.
-`--max-parallel` limits task pipelines; the shared `--fractal-concurrency` limit includes
-all their child invocations and QA. See [decomposed Fractal execution](../references/decompose.md#fractal-within-decomposed-tasks).
+A task that turns out to be several pieces can be split into subtasks without editing the plan:
+see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the
+whole run, subtasks included.
 
 A plan can start from a finished plan's integration branch. `A` and `B` are plan directories:
 
@@ -240,7 +256,7 @@ branch tip is `A`'s `accepted.integration`, and `A`'s scheduler is not live. It 
 and `integration.base`, and creates `B`'s integration branch at that tip. `run` exits 3 if `A`
 moved and `B` has not yet merged a task. `integrate` prints `this brings plans` and the run
 ids, oldest first. `forge runs` shows `after <run>` on `B`. See
-[Chained plans](../references/decompose.md#chained-plans).
+[Chained plans](../references/decompose-integration.md#chained-plans).
 
 ## Resuming an interrupted run
 
@@ -250,7 +266,8 @@ harness that outlived its dispatch. A task that had already finished is reaped f
 still merges); only the tasks still running become `INTERRUPTED`, with their partial work kept
 in the worktree. Verification is skipped, or stopped if it had started (`verification.status`
 `INTERRUPTED`, not rerun). The summary lists each interrupted task with its `retry` command,
-the plan lock is released, and `run` exits 130.
+the plan lock is released, and `run` exits 130. A task stopped while its committed attempt was
+under review is retried with that review only, when its worktree still matches the commit.
 
 Run `run` again to skip MERGED tasks, merge saved PASS results after fingerprint checks,
 and dispatch eligible pending tasks. Tasks paused on an infrastructure failure (`INFRA`) are
@@ -262,10 +279,14 @@ operations for the same plan are excluded by an advisory lock.
 To pause a run on purpose, drain it instead of signalling it (see below): nothing is
 interrupted, and `forge control resume` continues the same run.
 
-For a Fractal-backed run, use `forge fractal resume RUN_ID` to recover recorded execution
-and pipeline checkpoints. A task/subtree selector resumes only that execution scope.
-Explicit `retry` retains the backend and frozen pools; a replacement dwarf must already
-belong to that pool. See [recovery](../references/fractal.md#limits-and-lifecycle).
+A split task resumes the same way. Its subtasks are a plan of their own
+(`<plan-dir>/tasks/<id>/sub`): `run <plan-dir>` enters the task again, runs the subtasks that
+have not merged, and never makes a subtask twice. A failed subtask is retried in that plan
+(`retry <plan-dir>/tasks/<id>/sub <subtask>`).
+
+A plan made with Fractal, the backend forge 0.23 removed, can still be read (`forge runs`,
+forge-ui) but `run`, `retry` and `forge handoff resume` refuse it (exit 3). Start a new run for
+the work that is left.
 
 ### From another session or harness
 
@@ -284,22 +305,33 @@ matching run exits 3.
 `forge handoff resume RUN_DIR` carries a decomposed run on. It claims the run first; a
 refused claim exits 3 and changes nothing else. A live scheduler is followed and nothing is
 started — leave that run to `forge control show`, and do not start `run` beside it. A
-Fractal plan is not restarted here; resume names `forge fractal resume`. Otherwise each
-task still `RUNNING` is recovered, and only when its worktree is exactly `<wt_root>/<id>`
+plan made with Fractal (removed in forge 0.23) is not restarted, and resume says so. When another forge
+command holds the plan's lock (`schedule.lock`), resume says which and changes and starts
+nothing; otherwise it holds that lock while it recovers, so a `run` started meanwhile is refused
+instead of racing the reset. Each task still `RUNNING` is then recovered, and only when its worktree is exactly `<wt_root>/<id>`
 on `forge/<run_id>/<id>` and any leftover `dwarf.harness` or `qa.harness` has been stopped:
 the uncommitted work, untracked files included, is saved to
 `tasks/<id>/interrupted-<epoch>.diff`, and only then is the worktree reset and cleaned, the
 status set to `INTERRUPTED`, and the attempt counter rewound when `attempts.tsv` has no row
-for that attempt, so the attempt is not counted twice. A guard that fails leaves that
-worktree untouched. Every `INTERRUPTED` task, including one that was already interrupted,
+for that attempt, so the attempt is not counted twice. An attempt that had already committed
+its work was stopped during its review: it keeps its number, and the retry re-runs only the
+review (as for a reviewer that gave no verdict), so its unchanged code is not refused as
+identical to the previous attempt. A guard that fails leaves that worktree untouched.
+Every `INTERRUPTED` task, including one that was already interrupted,
 is prepared with `retry --no-dispatch`. `run` then starts again, detached, from
 `run.flags.json`. Output goes to `resume-<epoch>.log`; the exit code is written to
 `resume-<epoch>.done` when the run ends. A launch that fails exits 1.
 
+The same recovery is done one level down, in the sub-plan of every split task whose subtasks
+have not merged into the task yet: a subtask left `RUNNING` is saved, reset and marked
+`INTERRUPTED` under that sub-plan's own lock, and every `INTERRUPTED` subtask is prepared.
+Those rows carry `plan`, the sub-plan's directory. A sub-plan another command holds is left
+alone, with a warning.
+
 `run` writes `run.flags.json` at each real start. A dry run and a `retry` do not, and a
 split or rerun does not copy it. The fields are `retry_failed`, `infra_retries`, `sweep`,
 `sweep_max`, `sweep_plausible`, `sweep_ahead`, `max_parallel`, `timeout`, `verify`,
-`fractal`, `argv` and `at`. `retry_failed` and `infra_retries` are the budgets the
+`argv` and `at`. `retry_failed` and `infra_retries` are the budgets the
 scheduler removes when it stops (`retry_budget`, `infra_budget`, and each task's
 `retry_budget`), so resume can pass them again. Resume rebuilds the `run` command from
 those fields; it does not replay `argv` as typed. A run from before 0.19 has no file:
@@ -321,6 +353,10 @@ and refresh `last_seen`. A different driver last seen under 12 hours ago is refu
 Replacing a driver appends one `control.log` line (`action` `take-over`, `actor` `cli`,
 `key` `driver`) and a dataset `control` event. When `control.log` is not a regular file
 the replacement is refused before the driver file changes. Take over only when asked.
+While a driver seen under 12 hours ago holds the run, `show` suggests
+`forge handoff resume RUN_DIR --harness HARNESS --take-over` (put your harness for `HARNESS`)
+instead of a plain resume, which would be refused. Codex documents no session id it passes to its tools, so a
+Codex driver's `session` stays empty unless you pass `--session` yourself.
 
 Running `run` again, and an explicit `retry` for a failed or interrupted task, stays
 the way to finish by hand. That is also the command resume prints when
@@ -355,6 +391,39 @@ forge control add <plan-dir> docs-fix             # queue a row you appended to 
 forge control accept <plan-dir> docs --reason "the P2 is a test-only nit" --approved   # queue an accept
 ```
 
+To tell an implementer something, queue a message for the task's next attempt (no live run needed):
+
+```bash
+forge control steer <plan-dir> docs "keep the old function name; callers outside this repo use it"
+forge control steer <plan-dir> docs --file note.md     # or --file - for stdin; 1 to 8000 characters
+```
+
+A message starts nothing. It waits in `tasks/<id>/steer.jsonl` until the task's next implementer
+attempt starts, whatever starts it (the run's own retry, `forge control retry`, a resume), and goes
+into that attempt's prompt beside any review findings; the reviewer of that attempt sees it too, as
+part of the requirements. A running attempt is not interrupted. `control.log` records `steer` (the
+length and a hash, never the text) and `steer-delivered` with the attempt.
+
+A claude or openclaude implementer also takes a message **while it runs** (#252):
+
+```bash
+forge control steer <plan-dir> docs "the fixture is wrong, not the code" --now
+```
+
+`--now` gives the message to the task's running implementer at its next tool call, inside the same
+turn, without stopping it. Those implementers start with `--input-format stream-json
+--replay-user-messages`: forge feeds the prompt as the first message, then each `--now` message, and
+the log replays each one where the CLI took it in. `--now` is refused (exit 3) when the task has no
+implementer running live, so nothing is queued by mistake: another harness, Windows, a CLI whose help
+lacks the flags, `FORGE_LIVE_STEER=off`, or no attempt running. A message that arrives after the
+model's final result goes back to the queue for the next attempt. `control.log` records `steer`
+(value `live`) and `steer-sent` with the attempt, and the message joins that attempt's messages with
+`mode: live`, so its reviewer sees it too. Because the CLI's input stays open, forge ends the
+implementer `FORGE_LIVE_GRACE` seconds (default 10) after its final result when no background task is
+open; with one open, the result grace below applies. The attempt is marked steered in forge-ui and in the dataset,
+and `forge dataset routing`, `reviewers`, `pairs` and `export` leave a steered task out from its
+first steered attempt on unless given `--include-steered`. forge-ui's leaderboard censors those attempts.
+
 A stop skips verification and exits 130, unless every task had merged by then, and a drain
 with nothing left to start lets the run end as usual: both act on work still to do.
 `retry` and `add` only queue a request in `control.requests/`; the scheduler applies or refuses
@@ -373,8 +442,11 @@ live run which `forge control` command to use instead.
 
 Editing a task's `prompt.md` or `approach.md` while a run is going is allowed. An attempt
 already running is not reviewed against the new text: it is marked `STALE` and re-dispatched
-with the new requirements, and the attempt is not spent. `control.log` records `prompt-changed`
-with actor `scheduler`. See [failures that are the plan's](reviews.md#failures-that-are-the-plans).
+with the new requirements, and the attempt is not spent. An edit made while the attempt is
+being reviewed is treated the same way: that review's verdict does not count, and its findings go to
+the next attempt for reference. `control.log` records `prompt-changed` with actor `scheduler` for
+every brief change, whenever it lands: one made between attempts or while the task waits is logged
+when its next attempt starts. See [failures that are the plan's](reviews.md#failures-that-are-the-plans).
 
 Each change is validated, written under `control.lock`, and says when it applies:
 
@@ -399,7 +471,7 @@ Each change is validated, written under `control.lock`, and says when it applies
   says a pin waits (`pinned; after the QA-only re-run`) only when the next entry really
   re-runs QA: a `resume` marker, or an unreviewed verdict, that still matches the
   worktree. A marker the next retry will discard is reported as `pinned`.
-  Fractal plans never apply pins, and a MERGED task refuses one.
+  A MERGED task refuses one.
 - **Who decided an escalation.** The last column of `tasks/<id>/escalations.tsv` is `policy`
   (`--escalate-after`), `retry` (a typed `retry --dwarf`), `pin` or `fallback`
   (`--infra-fallback` moved a task off a model at capacity); rows from before it was added
@@ -416,6 +488,216 @@ Every change is appended to `control.log` (one JSON line: `at`, `actor` `cli` or
 human interventions are on the record next to what the policy did. Setting a control to the
 value it already has changes and logs nothing.
 
+## Screenshots after merge
+
+A reviewer judges a UI task from its diff and tests; you judge it by eye. With an executable
+`.forge/screenshots` in the repo, forge captures a task's screens as soon as it merges onto the
+integration branch, on the merged commit (so earlier merged work is in them), while the other tasks
+keep running. You can then ask for a change during the run: `forge control add` for a follow-up task,
+or a note for a dependent task that has not started.
+
+A task opts in with a `## Screens` section in `tasks/<id>/prompt.md` naming the routes, states and
+widths that show its change. The approval table names the tasks it will capture and suggests the
+section for tasks whose `files` look like UI (components, styles, templates). Without the hook, or
+without the section, nothing changes.
+
+forge exports the merged commit into a throwaway directory (dependency directories such as
+`node_modules` are linked in) and calls the hook there, detached from the scheduler, one capture of a
+run at a time:
+
+```
+.forge/screenshots <task id> <checkout> <out dir> [<declared file>...]
+```
+
+The working directory is the checkout. The environment has `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`,
+`_OUT`, `_COMMIT`, `_FILES` (one per line), `_SCREENS` (a file holding the task's `## Screens` section)
+and `_RUN_DIR`. The hook starts the app however the repo needs, writes PNGs into the out dir, and may
+write `<out dir>/index.json`, a list of `{"file", "route", "width", "state", "title"}`. forge copies the
+PNGs into `tasks/<id>/screenshots/` with its own `index.json` (status, commit, the images) and the
+hook's output in `hook.log`, and the run prints `forge: screenshots for <id>: <dir> (N images)`. They
+also show in forge-ui on the task and in `forge handoff`.
+
+A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600) is one
+`forge: warning: screenshots for <id> failed: …` line. It never changes a task's status or the run's
+verdict. The hook is read from your repo, never from the merged checkout, and must be owned by you and
+not writable by others. The full contract is in
+[references/decompose-opt-in.md](../references/decompose-opt-in.md#screenshots-after-merge-opt-in).
+
+### Screens in the review
+
+The same hook and section also put the look in front of the task's own reviewer and implementer (#272),
+because their sandboxes usually cannot start the app or a browser (`listen EPERM` on `127.0.0.1`).
+Captures always run outside them, in forge's own process.
+
+- **The reviewer** sees the change. After the implementer commits and before the review, forge runs the
+  hook on the attempt's commit and on the task's base (`FORGE_SCREENSHOTS_PHASE` is `after`, then
+  `before`) and puts both sets in the review prompt, with the brief's reference images. A codex reviewer
+  gets them attached as images. Every other harness opens the listed files, which a run dir it can read
+  holds. The reviewer says what it sees, and a finding about the look ends with `evidence=seen`.
+- **Reference images**: in the `## Screens` section, `- reference: design/board.png — the mockup` or a
+  Markdown image `![phone mockup](phone.jpg)`. The path is read from the task dir
+  (`tasks/<id>/phone.jpg`) or from the repository at the task's base. PNG and JPEG only.
+- **The implementer** can ask to look once per attempt. A claude or openclaude implementer is told it may
+  end its reply with `FORGE_CAPTURE: <which screens, states and widths>`. forge then captures its working
+  tree (`FORGE_SCREENSHOTS_PHASE=request`, `FORGE_SCREENSHOTS_REQUEST` holds what it asked) and continues
+  the same session once with the images. Harnesses that cannot continue a session are not offered the
+  round.
+
+A capture that fails is said in the prompt, and the review goes on from the code. A group review
+(`review=group`) gets no captures. Review captures wait for the run's capture lock, like the ones after
+a merge, and each one is bounded by `FORGE_SCREENSHOTS_TIMEOUT`. The images stay in
+`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
+
+An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
+route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.
+
+```bash
+#!/bin/bash
+# .forge/screenshots <task> <checkout> <out> [files...]
+set -euo pipefail
+task="$1"; out="$3"
+port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+npx next dev -p "$port" -H 127.0.0.1 &   # its output lands in tasks/<id>/screenshots/hook.log
+server=$!
+trap 'pkill -P "$server" 2>/dev/null; kill "$server" 2>/dev/null || true' EXIT
+for _ in $(seq 120); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+routes="$(sed -n 's/^- \(\/[^ ]*\).*/\1/p' "$FORGE_SCREENSHOTS_SCREENS")"
+ROUTES="${routes:-/}" PORT="$port" OUT="$out" node --input-type=module -e '
+import { chromium } from "playwright";
+const browser = await chromium.launch({ channel: "chrome" });
+const index = [];
+for (const route of process.env.ROUTES.split("\n")) {
+  for (const [name, width] of [["desktop", 1280], ["phone", 390]]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(`http://127.0.0.1:${process.env.PORT}${route}`, { waitUntil: "networkidle" });
+    const file = `${route.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "home"}-${name}.png`;
+    await page.screenshot({ path: `${process.env.OUT}/${file}`, fullPage: true });
+    index.push({ file, route, width, state: "default" });
+    await page.close();
+  }
+}
+await browser.close();
+(await import("node:fs")).writeFileSync(`${process.env.OUT}/index.json`, JSON.stringify(index));
+'
+```
+
+## Splitting a task into subtasks
+
+A task can itself be split, and so can each of its subtasks: goal, plans, tasks and subtasks
+follow one rule at every level. Nothing outside forge is needed.
+
+A split task's subtasks are a plan of their own, in `<plan-dir>/tasks/<id>/sub`. They are routed
+with the plan's difficulty pools, each owns paths inside the task's `files`, they depend only on
+each other, and they run on the same scheduler under the run's one `--max-parallel`. Each
+subtask is built in its own worktree and reviewed against its own prompt. When every subtask has
+merged, their work is brought onto the task's branch and **the task is reviewed once more, on
+the whole diff**, against the task's own prompt. Only then does the task merge into the run.
+
+There are three ways a task gets split. None is forced: keeping a task whole is always a valid
+answer, and it is recorded with its reason.
+
+| Who | How | Recorded as decided by |
+|---|---|---|
+| the planner, when it plans | a task of its reply carries `subtasks` (and a one-line `reason`); `plan` makes the sub-plan and shows it under the table | `planner` |
+| you, for a task that stopped | `retry <plan-dir> <id> --decide split --subtasks FILE --reason "…" --approved`, or `--planner SPEC` instead of the file to ask a planner | `user` |
+| the run, when you asked for it | `run --auto-split [--split-planner SPEC]`: a task that stops for a decision with `split` among its reasons is split by the planner without waiting | `auto` |
+| the run, when nobody is there to decide | `run --on-decision split` or `split,accept` (the default of `auto --approved`) | `auto` |
+
+Without `--auto-split` or an `--on-decision` policy, a task that stops on `split` waits for your
+choice, as every `NEEDS_DECISION` does. Its `decision.md` names the split among the choices.
+
+**Unattended runs (`--on-decision`).** An `auto --approved` run has nobody to answer a decision, so
+by default a task that stops for one is split by the planner, and when no split is made (no planner,
+a limit, a planner that keeps it whole) or the split work still stops, its last reviewed attempt is
+accepted: merged, with the reviewer's findings recorded as known issues and the acceptance recorded
+as forge's, not yours. The run summary lists such tasks on their own, and the run exits `5`, as
+for a failed review, although their work merged. `--on-decision stop` keeps the
+old behaviour (wait), `split` or `accept` does only that step, and a profile can set
+`policy.on_decision`. Before an unattended accept, when the repository has a
+`.forge/verify-subset` command, forge runs the tests the attempt affects on the reviewed commit, as
+`plan --pre-review-tests` does; when one fails on it and passes on the task's base, the task is not
+accepted and waits for you (`tasks/<id>/accept.tests.md` says which, and `decision.md` says why).
+
+```bash
+# the subtasks, as a forge-plan block or its bare JSON (forge-planner.py node-prompt describes it)
+cat > /tmp/halves.md <<'JSON'
+{"reason": "the parser and the docs can be reviewed apart",
+ "tasks": [
+  {"id": "parser", "deps": [], "difficulty": "medium", "files": ["src/config.py"],
+   "title": "Parse the limits section", "approach": "",
+   "prompt": "…\n\n## Acceptance criteria\n\n- …"},
+  {"id": "docs", "deps": ["parser"], "difficulty": "low", "files": ["docs/config.md"],
+   "title": "Document the limits section", "approach": "",
+   "prompt": "…\n\n## Acceptance criteria\n\n- …"}]}
+JSON
+bash scripts/forge-parallel.sh retry "$PLAN" config --decide split --subtasks /tmp/halves.md \
+  --reason "two halves that can be reviewed apart" --approved
+```
+
+`retry --decide split` makes the sub-plan and runs it, then reviews the task. With
+`--no-dispatch` it only makes it, and the next `run` runs it. On a live run, use
+`forge control retry <plan-dir> <id> --decide split --subtasks FILE --reason "…" --approved`:
+the scheduler makes the split and runs it. The split is refused, and nothing changes, when a
+subtask's file is outside the task's `files`, a dependency is not a sibling, the ids repeat or
+form a cycle, or the task is `MERGED`, `RUNNING` or already split. One task in the answer means
+"keep it whole": that is recorded, and the task stays as it was.
+
+**The task's existing work.** `--decide split` keeps it: the subtasks start from the task's
+branch as it stands and are told what the last review found. `--decide split=fresh` starts over
+from the task's base; the earlier work stays on `refs/forge/kept/<run>/<id>`.
+
+**Limits.** Three limits bound every split. `plan` shows them under the task table, so they are
+approved with the plan, and the first `run` freezes them: a later `plan` that would change one is
+refused.
+
+| Flag (on `plan`) | Default | Bounds |
+|---|---|---|
+| `--split-depth N` | 2 | levels of subtasks below a task of the plan; `0` turns splitting off |
+| `--split-children N` | 6 | subtasks one split may make |
+| `--split-nodes N` | 24 | subtasks in the whole run, over every level |
+
+A split that would pass a limit is not made. The task is recorded as `bounded`, with the limit
+it met, and runs as one task.
+
+**When a subtask fails.** The task waits (`BLOCKED`, with the subtasks it waits for in
+`tasks/<id>/sub.waiting`); no attempt of the task is spent. Retry the subtask in its own plan,
+then run the plan again:
+
+```bash
+bash scripts/forge-parallel.sh retry "$PLAN/tasks/config/sub" docs
+bash scripts/forge-parallel.sh run "$PLAN"
+```
+
+`run --retry-failed N` and `--infra-retries M` apply to the subtasks too. Retrying the task
+itself continues its subtasks: accepted decisions are kept and no subtask is made twice.
+
+**Reading the tree.** `forge runs tree <plan-dir>` prints every level with each node's status,
+decision and reason, and where each sub-plan is. `forge control show`, `forge handoff` and
+`forge watch` list subtasks by path (`config/docs`). forge-ui shows the tree on the task, with
+the decision, who made it, its reason, the model, the tokens and the diff of every node. A
+subtask is a task of its sub-plan, so every command that takes a plan dir and a task id works
+on it: `forge control pin <plan-dir>/tasks/config/sub docs sol:high`.
+
+The record is `decomposition.json` in each plan of the tree: one node per task with `decision`
+(`atomic`, `split` or `bounded`), `reason`, `by` (`planner`, `user`, `auto` or `default`) and
+the limits in force when it was decided. The root plan's file also holds `limits` and `frozen`.
+
+## A goal larger than one plan
+
+A planner that finds the goal too large for one plan plans the first coherent stage and lists
+the stages that follow in `later` (a title and a goal each). `plan` shows them under the table.
+When the plan has merged, plan the next stage:
+
+```bash
+bash scripts/forge-parallel.sh next "$PLAN"   # the new plan dir is <first plan dir>-<stage>, or name one
+```
+
+`next` refuses unless every task of `$PLAN` is `MERGED`. The new plan starts from `$PLAN`'s
+integration branch (as `plan --after` does), takes its pools, options and limits, and is planned
+by the same planner (`--planner SPEC` names another) from the code as it now is. It stops at the
+table: each plan of a chain is approved on its own, then run. `integrate --approved` on the
+last plan brings the whole chain.
+
 ## Splitting and combining plans
 
 `run --retry-failed N` removes most of the reason to split a plan (a failed task no longer holds
@@ -427,8 +709,8 @@ instead of hand-built git plumbing:
   findings, reviewed commit, status) into a new plan: their branches and worktrees are renamed to
   the new run (`forge/<new>/<id>`), the new integration branch starts at the source's accepted
   tip, dependencies on already-merged tasks are dropped, and the source forgets the moved rows
-  (`split-<new>.txt` records them). It refuses — changing nothing — for a Fractal-backed plan, a
-  MERGED or RUNNING task, a selection that leaves a dependent behind, or a dependency that is
+  (`split-<new>.txt` records them). It refuses — changing nothing — for a plan made with Fractal
+  (removed in forge 0.23), a MERGED or RUNNING task, a selection that leaves a dependent behind, or a dependency that is
   neither moving nor merged. Copy first, delete last; an interrupted split rolls back.
 - `combine <new-plan> <plan-a> <plan-b>…` joins plans whose tasks are **all `MERGED`** into one
   plan: a new integration branch merges each source's, the per-task records are copied, and
@@ -446,11 +728,30 @@ in the summary and in the QA prompt:
 
 ```
 scope drift (touched files the task did not declare):
-  auth           src/db.py
+  auth           src/db.py docs/auth.md (named in the brief)
 ```
 
+A path the task's brief names, as when you added it to `prompt.md` mid-run, is marked
+`(named in the brief)`, so an approved scope change reads apart from drift nothing explains.
+
 Never a failure — a dwarf that genuinely needed one more file did the right thing. What it
-buys is that a merge `CONFLICT` two waves later arrives with its cause already named.
+buys is that a merge `CONFLICT` two waves later arrives with its cause already named. A drifted path
+another task of the run declares is named to the reviewer and in the run output. A `CONFLICT` task's
+retry (`forge control retry` on a live run) re-bases its reviewed commit on the integration branch:
+no model when that is clean, else the implementer resolves the conflict and only the resolution is
+reviewed, and no attempt is spent.
+
+An edit of a file that a later task owns is dropped instead: when a task that depends on this
+one, directly or through others, lists the exact path in its `files`, the runner restores the
+file to the task's base (or removes it, if the base has none) before the diff is captured. It
+never reaches the review or the merge, so two page tasks that each ran the build and committed a
+partial `index.html` no longer conflict over a file the assemble task writes anyway. The review
+prompt names the dropped files, `tasks/<id>/drift.dropped` lists them, and the summary marks them:
+
+```
+scope drift (touched files the task did not declare):
+  page-history   index.html (dropped: owned by assemble)
+```
 
 ## `tasks.tsv`
 
@@ -470,7 +771,7 @@ docs	-	low	README.md	-	-	Document the auth flow
 | `deps` | comma-list of task ids that must land first, or `-` |
 | `difficulty` | `low` \| `medium` \| `high` |
 | `files` | expected touch set, comma-separated — **drives disjointness** |
-| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs `tasks/<id>/run` |
+| `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs `tasks/<id>/run`; `external` is a step done outside forge |
 | `title` | one line, shown in the approval table and the capsule |
 
 Each task also needs `tasks/<id>/prompt.md`, written the same way a single-task forge goal is.
@@ -488,3 +789,13 @@ A `dwarf` value of `script` runs the executable `tasks/<id>/run` and is not give
 implementer dispatch. A non-zero exit or a timeout is `FAIL` with no review and no escalation.
 A retry runs the command again from the base, so the way to change the diff is to edit `run`.
 See [Scripted tasks](../references/decompose.md#scripted-tasks).
+
+A `dwarf` value of `external` (with `qa` `-`) is a step forge never runs: a spike, a dependency
+choice, a look check against a design, a sign-off, an outward action such as a deploy. Use one
+instead of a task when forge cannot do or review the work, so the plan, not the agent's notes,
+holds the order between that step and the tasks. Its `prompt.md` needs an `owner: user` (or
+`owner: agent`) line and a `done when: ...` line. Once its deps merge it waits as `EXTERNAL`
+("waiting on a person"), its dependents wait for it, and
+`forge control done "$PLAN" <id> --evidence "<url or text>"` marks it done and lets them start.
+`plan --after` refuses to chain after a plan with an open external step. See
+[External steps](../references/decompose.md#external-steps).

@@ -1,0 +1,327 @@
+# Security review of the dashboard app
+
+The review that issue #348 asks for, done on 2026-12-17 on the `dashboard` branch (PR #354), before
+the app's first release. It covers `dash/` and the parts of forge-ui that the app runs as its data
+server. Each check below says what was looked at and which tests hold it. Each finding is either
+fixed, with a test, or filed as an issue.
+
+## What is at stake
+
+The app is a local web server that runs commands and opens terminals for the user. Anyone holding its
+token can open a terminal and run any program as that user. So the token is worth as much as the
+user's own shell, and the review asks one question throughout: can anything other than the user's
+own browser tab get the token, or get the app to act without it?
+
+## Threat model
+
+| Who | What they can do | Out of scope |
+|---|---|---|
+| **Pages in the user's browser**: another site, or a page served by another local server | Send requests to `127.0.0.1` with the user's cookies (CSRF), make their own domain resolve to `127.0.0.1` (DNS rebinding), open websockets, frame the app, open it in a window | Reading the app's answers, unless a check below fails |
+| **Other users of the machine** | Connect to any loopback port, and read every process's command line (`ps`, `/proc/*/cmdline`) | The user's files (0600 in 0700 folders) and a process's environment |
+| **Other programs of the same user** | Everything the user can do, including reading the app's state folder | Not a boundary: they are the user. The app still never hands its token to the programs it starts. |
+| **Other machines** | Nothing: the app and its data server listen on `127.0.0.1` only | |
+
+## Checks
+
+### Loopback only
+
+- The app binds `127.0.0.1` (`server.Listen`). If the port it prefers is taken, it falls back to a free
+  one. A probe catches a `0.0.0.0` or `[::]` listener that macOS would let share the port.
+  Test: `TestListenFallsBackToAFreePortAndStaysOnLoopback`.
+- The data server (forge-ui) binds `127.0.0.1` and has no host option (forge-ui's
+  `test_there_is_no_host_option`).
+
+### The token on every request and websocket
+
+- Every request passes `checks` (`internal/server/server.go`) before any route, including static
+  files, `/api/`, `/app/ws` and each terminal's stream. The token comes from the cookie or from
+  `X-Forge-Dash-Token`, and is compared in constant time. Tests: `TestNoRequestWithoutTheTokenIsServed`,
+  `TestTheTokenIsAcceptedFromTheCookieOrTheHeader` and `TestTheWebsocketNeedsTheTokenAndThePagesOrigin`.
+- The link's `?token=` becomes a cookie: `HttpOnly`, `SameSite=Lax` (finding 1), `Path=/`, and named after
+  the port so that two apps don't replace each other's cookie. A redirect then takes the token out of
+  the address bar and the history. Answers carry `Referrer-Policy: no-referrer`. Test:
+  `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`.
+- The token is new at every start (32 random bytes). It reaches the server process in an environment
+  variable, which the server unsets at once. It is stored only in the state folder: in `server.json`,
+  and in `open.html`, the page the browser opens (below). Both files are 0600.
+  Tests: `TestStateRoundTripIsPrivateToTheUser`, `TestTheEnvironmentDropsAnotherTerminalsVariables`
+  and `TestChildEnvKeepsOnlyForgesCLISettings`.
+- The token never appears on a command line. `forge dash open` hands the desktop window the link on
+  its standard input, and gives a browser a page in the state folder (0600) that sends it on to the
+  link, never the link itself. Tests: `TestOpenShowsTheAppInItsOwnWindow`,
+  `TestTheBrowserGetsAPrivatePageNotTheLink`, and
+  `test_the_token_stays_out_of_logs_and_process_lists_and_the_data_server_wants_its_own` in
+  `tests/test_dash.py`, which reads `ps` while the app runs.
+
+### `Origin`, `Host` and requests from other pages
+
+- `Host` must be `127.0.0.1` or `localhost`, on any port, which stops DNS rebinding. Test:
+  `TestOnlyLocalHostNamesAreServed`.
+- An `Origin` header, when sent, must be the app's own. Fetch metadata (`Sec-Fetch-Site`) must be
+  `same-origin` or `none`. The one exception is a plain navigation to a page, which is never allowed
+  for `/app/` or `/api/`. The websocket library checks the origin a second time. Test:
+  `TestRequestsFromOtherPagesAreRefused`.
+- Anything but `GET` and `HEAD` must be `application/json`, which no HTML form and no "simple" request
+  can send. The app sends no CORS headers, so a preflight from another origin fails. Test:
+  `TestWritesMustBeJSON`.
+- Every answer carries a Content-Security-Policy (this origin only, no inline script), `X-Frame-Options:
+  DENY` with `frame-ancestors 'none'`, `nosniff`, COOP and CORP `same-origin`, and `no-store`. Test:
+  `TestEveryAnswerCarriesThePolicyHeaders`. `npm run build` fails if the page would load anything
+  from another host.
+
+### The allowed commands, and no argument becoming a second command
+
+- The page cannot name a program. It sends a command *kind* from a fixed list (`internal/command`:
+  `kinds.go`, `library.go`, `plans.go`, `harness.go`). The runner builds the argument list and runs
+  it without a shell, and the dialog shows that same list, quoted, before anything runs. Unknown
+  fields are refused. Every value is checked for type, length, pattern or membership in a list, and
+  a value that starts with `-` is refused or sent as `--name=value`. Free text (answers, steer
+  messages, goals) goes on stdin. A delete runs only after its own dry run, with the same choices.
+  Tests: `TestACommandRequestIsChecked`, `TestACommandIsShownThenRunOnConfirm` and the `internal/command`
+  tests for each kind.
+- The only shell lines are the harness installers that pipe a vendor's script to `sh`, as each vendor
+  documents. They come from the catalogue compiled into the binary, never from a request or the
+  network. The dialog shows the line, and nothing runs before the user confirms it.
+- On Windows, forge runs through Git Bash, whose runtime reads its own command line and expands
+  what it finds outside double quotes: wildcards, braces, a leading `~`, and an argument that starts
+  with `@`, which it replaces with the words of that file (finding 4).
+
+### Who may open a terminal, and read-only mode
+
+- A terminal runs any program the page asks for, so any token holder can open one. That is the
+  feature, and it is why the token is guarded as above.
+- Read-only mode opens no terminal and no harness session, and refuses every command. That holds for
+  the `--read-only` flag and for the `app.read-only` setting, which is read again at each request.
+  While the setting is on, an open terminal keeps running but takes no input. Tests:
+  `TestReadOnlyOpensNoTerminal`, `TestReadOnlyRefusesARunSentStraightToTheServer`,
+  `TestTheReadOnlySettingRefusesEveryChangeWhileItIsOn`,
+  `TestTheReadOnlySettingStopsTheInputOfAnOpenTerminal`, `TestTheReadOnlySettingRefusesSessionsWhileItIsOn`
+  and `test_the_read_only_setting_reaches_every_change`.
+- The flag is the boundary. A token holder can turn the setting off again, because the setting is a
+  guard against mistakes, not against the token.
+
+### The data server is reached only through the app
+
+- The page reads forge's data only through `/api/`. The app passes `GET` and `HEAD` there to the data
+  server, and refuses every other method (405). It drops the cookie, its own token, `Origin` and
+  `Referer`, and adds the data server's token. Test: `TestTheAPIGoesToTheDataServer`.
+- The data server now takes no write from anyone (finding 2), and answers nothing but `/api/health`
+  without its token (finding 3). Tests: `TestTheRealForgeUIListsRegisteredRuns`,
+  `test_a_given_token_guards_the_reads_too` and the `tests/test_dash.py` test above.
+
+### Nothing secret in logs
+
+- The request log (`--log-requests`, off by default) has the method, the path, the status and the
+  time. It never has the query, the cookie or the header. Test: `TestTheRequestLogHoldsNoToken`.
+- `server.log` holds what the server prints. Its start line never carries the token. The link is
+  printed only by `serve` started by hand, which makes its own token. The `tests/test_dash.py` test
+  above reads it.
+- The command log (`commands.jsonl`) holds each command's kind, run, task, line, state, exit code and
+  time. A line can hold what the user typed into an argument (a reason, a handoff note). It is the
+  user's own text, in a 0600 file.
+- Every file the app writes in its state and settings folders is 0600, and those folders are created
+  0700.
+
+### The desktop window
+
+`forge-dash-window` (`window/`, Wails 3 on the system's web view) shows the app's own page and nothing
+else of its own:
+
+- It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
+  Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
+- The page reaches the window only through Wails' bridge, and only with Wails' own window messages
+  (move, resize) and four bare events: minimise, maximise, close, and "back to the app". The window
+  binds no Go method for the page to call, serves no page of its own (its asset server answers 404),
+  and takes no event with data. A page of another site that gets into the window (a link the page's
+  own handling missed) is sent back to the app's address; outside links go to the user's browser
+  through `POST /app/open-url` as they do from the Chrome window.
+- Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
+  that turns WebKitGTK's off is used only in this review's container, which runs as root.
+- It grants the page no microphone, camera or location. System notifications only where the web view
+  can show them.
+- `POST /app/save-file` (exports, as the web view does not download): a name and text from the page,
+  or an `/api/` address of the data server, whose answer the app fetches with its own token. The file
+  goes in the user's Downloads folder only, under a name stripped of folders and of characters the
+  system refuses, never over a file that is there (`O_EXCL`, a number added), and readable by the
+  user only (0600). It is allowed in read-only mode, as a browser's download would be. Tests:
+  `server/save_test.go`.
+- `POST /app/clipboard` (copy, as the web view may refuse the page's clipboard): text from the page,
+  at most 1 MiB, written to the system clipboard through the system's own tool (`pbcopy`, PowerShell's
+  `Set-Clipboard`, `wl-copy`, `xclip` or `xsel`) on its standard input, never in its arguments. It
+  only writes: no route reads the clipboard. Allowed in read-only mode. Tests:
+  `server/clipboard_test.go`, `clipboard/clipboard_test.go`.
+- Its log, `window.log` in the state folder, is 0600 and carries no token.
+- One window at a time: while it is open the window listens on `127.0.0.1` (a port of the system's
+  choosing) and writes `window.json` in the state folder (0600, written to a temporary file and
+  renamed): its pid, the port, and a random token of its own. A second `forge dash open` reads the
+  file, checks that the pid is alive, sends a random nonce to `POST /hello` and checks the answer is
+  HMAC-SHA256(token, nonce), then sends the new link to `POST /show`. Both routes want the token in
+  `X-Forge-Window-Token`; `/show` loads only a link `launcher.Link` makes, as the window's standard
+  input does, and brings the window forward. Another process that took the port answers no proof and
+  is told nothing; the window removes the file when it closes, and only its own. Tests:
+  `window/live_test.go`, `browser/reuse_test.go`.
+
+### Dependencies
+
+- `npm audit`, on 2026-12-17: no known vulnerability in the 305 packages of `dash/web`, development
+  tools included.
+- `govulncheck` could not run where this review was written, because its database host was not
+  reachable. CI now runs it on every change to `dash/`, with the newest Go, since the binary ships Go's
+  standard library. The same job runs `npm audit` on the packages the page ships (the
+  `Dependencies` job in `.github/workflows/dash.yml`).
+- The release binaries (#299) are built with the newest Go, not the minimum in `go.mod`.
+- 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
+  neither ships in the page.
+- The desktop window links Wails 3.1.0, purego, go-ole, godbus and `golang.org/x/sys`; CI runs
+  `govulncheck` on it too.
+
+### The downloaded program
+
+`forge dash install`, and `forge dash open` when there is no program, fetch the app from the GitHub
+release of the installed forge (`scripts/forge-dash-install.py`, #299):
+
+- Nothing is fetched without a yes: a question on a terminal, or `--yes`. Off a terminal, `open` asks
+  nothing and fetches nothing. The question names the file, the release and the folder.
+- Only `https://`, or a local folder named by `FORGE_DASH_RELEASES` (a release candidate, the tests).
+- The program's SHA-256 is checked against the release's `forge-dash-sha256.txt` before it is put in
+  place; a mismatch, a short or oversized download, or a release without that file installs nothing and
+  leaves no partial file. The new program replaces the old one in one rename.
+- The checksums come from the same release as the program, so they catch a damaged or swapped
+  download, not a release that was itself replaced: that needs signing, which #299 leaves out.
+- The programs are built by the release workflow from the tag, in one job (`make -C dash release`),
+  with no cgo.
+- The app's window, `forge-dash-window`, comes the same way, checked against the same file, and goes
+  beside the program. A window that is missing from the release or fails its check is not installed,
+  and the app opens in a Chrome window; the program is not touched by it.
+
+Tests: `tests/test_dash_install.py` (each machine's build, a wrong checksum on a fresh machine and over
+an installed program, no checksum line, no release, `http://` refused, `open` asking on a terminal and
+fetching nothing off one, the offer after a forge update).
+
+## Findings
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 1 | `forge dash open` gives the browser a local page that sends it on to the link. Chrome withholds a `SameSite=Strict` cookie on the redirect of a navigation that a local file started, so the app showed its "open the dashboard with the link" refusal instead of the page. Found by opening that page in headless Chrome. | High (the usual way to open the app failed) | **Fixed.** The cookie is `SameSite=Lax`. That adds only top-level `GET` navigations from other sites, which the checks above refuse for `/app/` and `/api/`, and which read nothing back. | `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`. The end-to-end pass (#347) opens the app through that page in a real browser. |
+| 2 | The data server took writes unless the app was read-only, though the app never uses them: its changes go through forge commands. Anything that could reach its port could try them. | High | **Fixed.** The app always starts it with `--read-only`. | `TestTheRealForgeUIListsRegisteredRuns` (a write is 405) |
+| 3 | The data server answered reads without a token, as forge-ui does. While the app ran, another user of the machine could read every run's prompts, diffs and transcripts from its port. | Medium | **Fixed.** forge-ui takes a token from `FORGE_UI_TOKEN`, in the environment and never on a command line, and then answers only `/api/health` without it. The app makes a token for each start and sends it with each read. | forge-ui: `test_a_given_token_guards_the_reads_too`, `test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment`, `test_a_malformed_token_is_exit_2`. App: `TestTheAPIGoesToTheDataServer`, `TestHTTPFetchReadsTheDataServer`, `TestTheRealForgeUIListsRegisteredRuns`, `tests/test_dash.py` |
+| 4 | On Windows, forge runs through Git Bash, whose MSYS2 runtime reads its command line by its own rules. Go quotes only an argument with a space or a quote, so a bare `fix*` or `{a,b}` reached forge as file names or two words, and `@notes` as the words of the file `notes`: an extra flag could come from a file in the folder. The first fix, `MSYS=noglob`, was worse: it also turns off `\"` inside quotes, so a note with a double quote split into several arguments, which Windows CI showed. | Medium (an argument could become several, including a flag) | **Fixed.** The app writes Git Bash's command line itself (`proc.MSYSCommandLine`): each argument in double quotes, with MSYS2's escapes, and nothing expanded. `noglob` is taken out of `MSYS` for forge, so those rules hold. forge's commands, reads and Git Bash terminals all start this way. | `TestMSYSCommandLineReadsBackExactly` (a model of MSYS2's parser, written from its source, against hard cases and 20,000 random ones), `TestProgramEnvKeepsGitBashsOwnParsingOnWindowsOnly`, and `TestGitBashGetsEachArgumentAsItWasSent` with the real Git Bash on Windows CI |
+| 5 | Browsers send a cookie to every port of a host, so the app's cookie also goes to any other server on `127.0.0.1` that the user opens in the same browser. A server run by another user of the machine would get the token. | Low (it needs another user, their server and the user's visit) | **Filed:** #355, with two designs | |
+| 6 | No `govulncheck` in CI, and CI builds with the oldest Go that `go.mod` allows. | Low | **Fixed** for CI (the `Dependencies` job). The release workflow builds with the newest Go (#299). | The CI job itself |
+
+## Accepted, by design
+
+- A token holder can do what the user can do: open a terminal, install a harness, delete a run. The
+  token is guarded so that no one else holds it.
+- Harness installers pipe a vendor's script to a shell, as the vendor documents. The line is shown
+  before it runs, and comes only from the compiled catalogue.
+- The development mode (`serve --dev URL`) allows inline scripts, which the Vite dev server injects,
+  and proxies the page from that URL. It is for working on the app, and the launcher never uses it.
+- `POST /app/shutdown` stops the app for any token holder.
+- `GET /app/folders` lists the folders (never files) in a folder, for picking a repository without
+  typing its path, for any token holder and in read-only mode too: read-only mode guards changes, and
+  a token holder can read the same folders in a terminal. `GET /app/health` names the running
+  terminals (their titles), so that `open` and `stop` can ask before they end them; it wants the
+  token like every route.
+
+## Running the checks again
+
+```
+cd dash && go test -race ./...                       # the Go tests named above
+cd dash/web && npm run check && npm audit            # the page's tests, licences and audit
+cd ui && python3 -m unittest tests.test_server       # forge-ui's token tests
+cd tests && python3 -m unittest test_dash            # the app's binary: logs, ps, the data server
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...  # in dash/, where vuln.go.dev is reachable
+```
+
+## Addendum: extensions (milestone V)
+
+Extensions add code the user did not write to the app: panels from a folder, a repository or the index,
+and a repository's own `.forge/extensions`. The threat is that code: an extension that tries to get the
+token, run a program or reach a host it did not declare, change something without asking, read files
+outside its folders, or turn itself on. The guide is [docs/extensions.md](../docs/extensions.md).
+
+| Check | How it holds | Tests |
+|---|---|---|
+| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes made at each start of the app. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing` |
+| The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers, objects, forms or base. | `TestTheExtensionRoutesHaveTheirOwnHeaders` |
+| The broker | The server checks every call: the extension is on, the method is known, the manifest grants it. A refusal is answered as an error, listed on the extension with its field and fix, and never reaches the program, host or file. | `TestACallWithoutItsPermissionIsRefusedAndListed`, `TestEveryRefusalIsAProblemWithAFix` |
+| Actions | Only declared command lines run, as an argument list with no shell. The program is a bare name in `permissions.programs`; shells, interpreters, `env`, `xargs`, `sudo`, `ssh` and the like are refused. A field fills one whole argument, matches its pattern and never starts with `-`; `git -c`, `--exec` and aliases are refused. A command that prints a sign-in token (`gh auth token`, `gh auth status -t`, `git credential`, a token from `glab config`) is never run. The environment is a short list, without `SSH_AUTH_SOCK` or anything of the app's. A changing verb of `git`, `gh` or `glab` must be declared `changes: true`. | `TestAnActCallIsCheckedAgainstItsAction`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt`, `TestTheAppTellsWhichCommandsChangeSomething`, `TestAReadEndsWithItsTimeAndItsOutputIsCapped` |
+| Changes ask first | A changing action, a non-GET fetch, a run control and a trigger's changing action go to the page's confirm dialog with the exact command line, and into the command log with the extension's id. Read-only mode refuses each of them in the server. | `TestAChangeIsLeftToTheConfirmDialog`, `TestAChangeIsAskedForAndReadOnlyRefusesIt`, `TestARunControlOnTheListIsLeftToTheConfirmDialog` |
+| A program found elsewhere | The card shows each program's full path; that path is part of what the user accepted. When `PATH` finds the program somewhere else, the card is shown again, and an action never runs a path other than the accepted one. | `TestAProgramPATHFindsElsewhereIsAskedForAgain`, `TestTheCardGetsEachProgramsFullPath` |
+| The network | `net.fetch` reaches only listed hosts, over https on the default port. The app's own transport dials the address it checked: never loopback, private, link-local, multicast, shared or unspecified (NAT64 addresses are read as the IPv4 they carry), so DNS cannot be turned against the check. A redirect is followed only to a listed host. Answers are capped at 960 KB and 30 s. | `TestAFetchReachesOnlyAListedHostOverHTTPS`, `TestPublicAddresses` |
+| Secrets | Typed into a box the app owns, kept in a file only the user can read (0600), filled into the named header on requests to the secret's hosts only, dropped on a redirect to another host, taken out of every answer, never returned to a page, forgotten when the extension is removed. | `TestASecretGoesOnlyInItsHeaderToItsHostsAndNeverComesBack` |
+| Project files | Only inside the listed folders of the picked project, never a dot folder or a dot file, never through a link out of the folder; writes are a temporary file and a rename, and read-only mode refuses them. `~project/` answers carry a stricter sandbox: no `connect-src`, forms that send nothing (`form-action 'none'`), scripts only from the listed folders, and the extension's page may frame only them. A page shown in a colour scheme (`~project-dark/`, `~project-light/`) starts with a script of the app's (`live.js`) that posts its own path, title and the links pressed that lead out to the page around it, which takes them as the page's words. | `TestFilesStayInsideTheirFolderLinksIncluded`, `TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt`, `TestAProjectFileIsServedInASandboxOfItsOwn`, `TestAPageInAFrameStartsWithItsScript` |
+| Consent | Each extension is off until the user accepts its card in the page. Consent is kept as a digest of what it asks (permissions, programs with their paths, actions, secrets, controls, triggers); any change to it turns the extension off until a card showing the difference is accepted. No command and no route an extension can reach accepts a card or turns on a trigger's Run without asking; `ext enable` refuses an extension with no consent. A repository's own extension is offered, never on; consent is per clone. A broken consent file turns everything off. | `TestNothingIsOnWithoutConsent`, `TestConsentFollowsWhatTheExtensionAsks`, `TestTheControlsAreInTheDigest`, `TestAProjectsConsentIsForThatClone`, `TestABrokenConsentFileTurnsEverythingOff`, `TestTheExtensionsRoutesKeepConsentAndReadOnly` |
+| Triggers | A read runs; a change only puts a note in the bell, unless the user turns on Run without asking for that trigger in that project, in the page. A changed command line turns it off. At most 10 firings an hour per extension, each event once; one older than 10 minutes is listed as missed. Never in read-only mode. | `TestAnEventFiresItsTriggersOnceWithinTheLimits`, `TestOnlyTheUserLetsAChangeRunWithoutAskingAndAChangedLineTurnsItOff`, `TestAChangeRunsWithoutAskingOnlyWithTheSwitchAndNeverReadOnly` |
+| Tools for AIs | A tool is one of the extension's declared actions, offered on its card (a new tool turns it off until accepted). `forge dash mcp` and `ext call` hold no code of the extension and reach only the running app's tool routes, which check the call as a panel's: the extension is on for that project, the fields match. A read runs at once and is logged with the tool's name. A change is sent only to the page that runs the background pages, which opens the confirm dialog with the exact line; the call waits (10 minutes at most) and answers that the user declined when they did. The server takes back only a command of that extension and that tool. Read-only mode refuses a change before anyone is asked. | `TestAHarnessCallsAnExtensionsToolsUnderItsRules`, `TestToolsAreOfferedOnlyOnceTheirCardIsAccepted`, `TestTheCheckReadsTools` |
+| Installing from a repository | `git` fetches one commit over https only (`protocol.allow=never` but https), with no hooks, no credential helper, no askpass, no fsmonitor, no submodules, no LFS smudge and no system config, then drops `.git`. The install is checked and copied without dot files or links, and pinned to the fetched commit; an update that asks for more is off until its card is accepted. An index install follows the index's pin, never a newer commit upstream. | `TestAnExtensionComesFromARepositoryPinnedToACommit`, `TestARepositoryIsNamedPlainly`, `TestAnUpdateThatAsksForMoreIsOffUntilItsCardIsAccepted`, `TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex`, `TestInstallCopiesACheckedExtension` |
+
+The e2e (`npm run e2e:extensions`, on the three systems in CI) loads a hostile extension that tries
+each way out (the app's routes and websocket with and without credentials, the cookie, local storage,
+`window.parent` and `top`, navigating the top window, a pop-up, another site, a frame and a form post of
+its own, methods it was not granted, a link with no click) and fails on any that works. Design's steps
+(`e2e/design.mjs`) put a page on the canvas that holds everything that runs or loads with no script of its own,
+play a probe page that tries nine ways out of its frame, and press a link that leads out, behind a proxy that
+fails on any host but Chrome's own services.
+
+**A board's pages on Design's canvas.** The canvas shares Design's own page, so nothing of a board's page may
+run there. Design never hands it to the browser as HTML: it reads the text itself and makes each element with
+`createElementNS`, in a shadow tree. A script, style, link, meta, base or template stands there empty; a frame
+or an object shows its box with no address; handlers (`on…`), `srcdoc`, `autofocus`, `autoplay` and the like
+are left out; its stylesheets are written anew for the frame. A layer over the frames takes the pointer, so no
+link of a page is pressed. Behind that stands the policy of Design's own frame: `script-src` its own address
+with no `'unsafe-inline'` (so no `javascript:` address either), pictures and fonts from its own address alone,
+no frame but the project's files. The pictures the tools take of a page are made the same way.
+
+**Known limit.** Full Chrome's predictor may open a connection (a DNS lookup and a TLS handshake) to
+the host of an outside page that a press or a script leads to in Play, before the app stops it. Nothing
+is sent over it. Design's README says so.
+
+**Accepted, by design.**
+- A user who accepts a card lets the extension do what the card says, including changes, each asked
+  first. The card is the trust decision, as installing a program is.
+- An extension's own pages may load anything from its own folder, including inline styles; its scripts
+  run with no access to the app beyond the bridge.
+- `files.write` inside a listed folder asks nothing: the card names the folder. Read-only mode
+  refuses it.
+- `forge dash mcp` and `ext call` read the app's token from its state file, as every `forge dash`
+  command does: a program of the user's that reads that file can call the app's routes, including
+  the commands route, without the dialog. The ask-first rule for tools is about what the harness is
+  offered; a harness that runs shell commands has the user's rights already.
+- The index is a list of pins kept in a public repository by its maintainers; it is a convenience,
+  not a review, and the card still shows everything before anything runs.
+
+## Addendum: the new shell (milestone X)
+
+The new shell (#449, Z32) gives every view an address (`#/runs/<run>/changes?task=T3`), and an address
+can come from outside the page: a link, a hash typed in the address bar, later a notification. It adds
+terminal tiles that keep how their terminal was started, workspaces, and extension tabs on project and
+run pages, and (phase 4) workspaces with their own run and project, the user's views on the bar, and the
+one-time move of today's layout settings. The threat is input from outside the user's own clicks
+reaching a read, a command or the page's markup. Checked on phases 1 to 4 (`shell` at 65a2b84).
+
+| Check | How it holds | Tests |
+|---|---|---|
+| An address is data | `parse` (`workbench/address.ts`) reads a hash into plain segments and a query: at most 2048 characters, segments of 200, no control characters, no `.` or `..`, query keys of a fixed shape. It is matched against the app's own page patterns and never used as markup (React writes it as text) or as something to load. | `store.test.ts` (addresses, rule 6) |
+| An item has its kind's shape (**finding 7**) | Segments are decoded, so a run or project could hold a `/`, and `useProject` built `/api/projects/<id>` from it: `#/projects/a%2F..%2F..%2Fapp%2Ffolders` read `GET /app/folders`. Only reads (every `GET` route only reads), with the page's own token. Fixed: `resolve` refuses a page whose items do not have their kind's shape (`address-items.ts`: a run's key, a plain id, an extension's and panel's id as the manifest check allows them), the app goes to the nearest page above with a notice, and the project reads encode the id. A run or a project of the right shape that forge's list does not hold is asked for by that id alone: the answer (`not found`) takes the page away with a notice (`That run is gone`). | `address-items.test.ts` |
+| An extension and addresses | No bridge method takes an address. `ui.open` opens only the extension's own panels or the app's (by name, never another extension's), `selection.pick` takes only a run key, and `scope.get` (the project or run of a scoped tab) needs `runs`, like `project.get`. A scoped tab's place (role, scope) is in the consent digest, so an extension cannot become a tab on every run page without a new card. The frame cannot reach the page's location (sandbox, opaque origin), as the extensions e2e checks. | `ExtensionFrame.test.tsx`, `extension-methods.test.ts`, `places_test.go` |
+| A terminal tile's launch (**finding 8**) | A tile keeps how its terminal was started (a command or a harness, and a folder) so that Start again can run it once more. A layout file (imported) or an extension's workspace kept those records as they were, so a layout from someone else could hold a tile whose Start again ran a command they chose, behind a button that does not show it. Fixed: a layout read from a file, which is also how an extension's workspaces are read, keeps its tiles but not their launches, and an export leaves them out (they are this machine's commands and folders). The user's own arrangements, written by the page with its token, keep them. | `saved-layouts.test.ts` (a terminal tile's launch record) |
+| A workspace's run and project (**finding 9**) | A workspace's address names the run and project it shows (`#/workspaces/u-…?run=…&project=…`); they went unchecked into the picked run and project and the setting `workspaces.picked`. Every read takes them through `useRun` (a run key only) or the project checks above, so nothing was reached, but they are now held to their shapes with the path's items, and an address that fails opens the nearest page. | `address-items.test.ts` |
+| Views on the bar | A view is a name (text), an icon from a fixed list of the app's own, and an address that must be one the app has a page for (`isViewAddress`: `parse` and `resolve`, so the shapes above apply). A run filter it names (`?show=`) is one of four presets; anything else is ignored. | `bar-views.test.tsx` |
+| Workspaces from files and templates | New workspace's import reads the file through `readLayoutFile`, so terminal launches are dropped (finding 8). A template is kept as a mark naming one of the app's built-in layouts and laid out from the app's own code; an unknown mark is no template. A panel the app does not have becomes a gone panel whose only parameter is its old name, shown as text. | `workspaces.test.ts`, `saved-layouts.test.ts` |
+| The move from today's settings | It reads only the user's own settings, writes workspaces under fixed ids (`u-was<layout>`, so two windows make one), keeps every old setting under `layouts.v1`, and runs once. | `workspaces.test.ts` |
+| A session dropped on a view | The terminal being dragged is held in the page (`startSessionDrag`), not read from the drag's data, so a drag from another page or window tiles nothing. | |
+| Following a run | The run is read through `useRun`, which takes only a run key; a task's tile is an instance id whose key is checked by the registry's pattern. | |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 7 | A decoded `/` in an address's run or project reached a read's path, so a crafted link made the page read another `/app/` or `/api/` route (reads only). | Low | **Fixed** (above) | `address-items.test.ts` |
+| 8 | A layout file or an extension's workspace could carry a terminal tile whose Start again ran a command of its author's choosing, without showing it. | Medium (one click on a button that reads as harmless) | **Fixed** (above) | `saved-layouts.test.ts` |
+| 9 | A workspace address's `?run=` and `?project=` reached the picked run and project unchecked. No read used them unchecked. | Low | **Fixed** (above) | `address-items.test.ts` |
+
+**Speed.** `npm run e2e:speed` times each change of page on the demo runs, in the real binary and
+Chrome, and fails when the median is over 150 ms (`FORGE_DASH_SPEED_BUDGET`). It also times moving a
+panel by the keys on the run page, which keeps an Undo step (a copy of the arrangement) each time. `npm run size` reports what
+the page loads at start and in all, and compares with another build (`--base`). The numbers for each
+phase are in the pull request.

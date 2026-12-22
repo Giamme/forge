@@ -191,7 +191,7 @@ def plan_notes(plan) -> list:
     for row in tasks_rows(Path(plan) / 'tasks.tsv').values():
         dwarf = (row.get('dwarf') or '').strip()
         qa = (row.get('qa') or '').strip()
-        for spec in (('' if dwarf == 'script' else dwarf), qa):
+        for spec in (('' if dwarf in ('script', 'external') else dwarf), qa):
             if not spec or spec == '-' or spec in seen:
                 continue
             seen.add(spec)

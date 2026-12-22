@@ -1,0 +1,154 @@
+// words.js: editing the words of an element where they stand on the canvas. While it goes on, the element
+// takes the pointer and the keys itself; what it says then goes into its page as a change of those words.
+import { removeAll, setHtml } from '../doc/edit.js'
+import { outer } from '../doc/markup.js'
+import { retext, squeeze, typed } from '../doc/text.js'
+
+const KEPT = /^(b|i|u|em|strong|s|sub|sup|code|mark|small)$/
+const CHORDS = new Set('acvxyzbiu'.split('').concat('backspace', 'delete', 'home', 'end', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'))
+
+// editWords starts it. at is the event of the press that asks for it, to put the caret there; all picks all
+// the words instead.
+export function editWords(canvas, { frame, key, view, page, node, file }, at = null, { all = !at } = {}) {
+  const { studio } = canvas
+  if (studio.readOnly || studio.editing) return
+  const el = view.el(key)
+  const host = canvas.hostOf(frame.id)
+  const texts = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
+  for (const kid of node.children) if (kid.type === 'text') texts.shift().data = squeeze(page.text.slice(kid.start, kid.end), edges(node, kid)).said
+  const before = say(el, { view, page })
+  const listening = new AbortController()
+  const { signal } = listening
+  host.removeAttribute('aria-hidden')
+  el.contentEditable = 'true'
+  el.style.setProperty('white-space', 'pre-wrap', 'important')
+  el.style.setProperty('outline', 'none', 'important')
+  el.style.setProperty('cursor', 'text', 'important')
+  el.style.setProperty('user-select', 'text', 'important')
+
+  // end stops it. keep writes the words down, and takes an element away that says nothing any more. An AI may have
+  // changed the page meanwhile: they go where they stand now, in the place of other words it wrote there.
+  const end = (keep) => {
+    if (signal.aborted) return
+    listening.abort()
+    studio.editing = null
+    view.written = null
+    host.setAttribute('aria-hidden', 'true')
+    const after = say(el, { view, page })
+    const edits = keep && after !== before ? changes(el, { view, page, node }) : null
+    const html = whole(el, { view, page })
+    view.forget(key)
+    if (!edits) return studio.draw()
+    const empty = !after.replace(/&nbsp;|\s/g, '')
+    studio.attempt(() =>
+      studio.act(empty ? 'Delete an empty text' : `Write "${clip(el.textContent)}"`, (draft) => {
+        const now = draft.page(file)
+        const there = now?.node(key)
+        if (!there) return
+        const by = there.open - node.open
+        if (empty) removeAll(draft, file, [key])
+        else if (Array.isArray(edits) && now.text.slice(there.open, there.close) === page.text.slice(node.open, node.close)) draft.edit(file, edits.map((edit) => ({ ...edit, start: edit.start + by, end: edit.end + by })))
+        else setHtml(draft, file, key, html)
+      }),
+    )
+  }
+
+  el.addEventListener('keydown', (event) => {
+    const chord = event.ctrlKey || event.metaKey
+    if (event.key === 'Escape' || (event.key === 'Enter' && chord)) {
+      event.preventDefault()
+      end(true)
+      canvas.el.focus({ preventScroll: true })
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      document.execCommand('insertLineBreak')
+    } else if (event.key === 'Tab') {
+      event.preventDefault()
+    } else if ((chord || event.altKey) && !CHORDS.has(event.key.toLowerCase())) {
+      return // it is not for the words: the page or the app takes it
+    }
+    event.stopPropagation()
+  }, { signal })
+  el.addEventListener('keyup', (event) => event.stopPropagation(), { signal })
+  el.addEventListener('paste', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\r/g, ''))
+  }, { signal })
+  for (const name of ['copy', 'cut']) el.addEventListener(name, (event) => event.stopPropagation(), { signal })
+  el.addEventListener('input', () => studio.draw('canvas'), { signal })
+  // A link in the words leads nowhere while they are written.
+  host.shadowRoot.addEventListener('click', (event) => event.preventDefault(), { signal, capture: true })
+  window.addEventListener('pointerdown', (event) => {
+    if (event.composedPath().includes(el)) return
+    end(true)
+    // The press that ends it does what it does elsewhere.
+    if (event.composedPath().includes(canvas.world)) canvas.down(event)
+  }, { signal, capture: true })
+  window.addEventListener('blur', () => end(true), { signal })
+
+  studio.editing = { frame: frame.id, key, end }
+  view.written = key
+  studio.now()
+  el.focus({ preventScroll: true })
+  const selection = window.getSelection()
+  const caret = !all && at && document.caretPositionFromPoint?.(at.clientX, at.clientY, { shadowRoots: [host.shadowRoot] })
+  if (caret && el.contains(caret.offsetNode)) selection.setBaseAndExtent(caret.offsetNode, caret.offset, caret.offsetNode, caret.offset)
+  else selection.selectAllChildren(el)
+}
+
+const clip = (text) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 32 ? `${line.slice(0, 31)}…` : line
+}
+
+// edges says where a text of an element is at the start or the end of a line.
+function edges({ children }, kid) {
+  const i = children.indexOf(kid)
+  const breaks = (other) => !other || other.tag === 'br'
+  return { first: breaks(children[i - 1]), last: breaks(children[i + 1]) }
+}
+
+// say is what the element says now, as HTML: what its page already had in it with the tags it has there, and
+// of what the browser put in, the marks a text may have.
+function say(el, { view, page }) {
+  let html = ''
+  for (const child of el.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) html += typed(child.data)
+    else if (child.nodeType === Node.ELEMENT_NODE) {
+      const known = page.node(view.keys.get(child) ?? '')
+      const tag = child.localName
+      const inner = say(child, { view, page })
+      if (known) html += known.alone ? outer(page.text, known) : `${page.text.slice(known.start, known.open)}${inner}${page.text.slice(known.close, known.end)}`
+      else if (tag === 'br') html += '<br />'
+      else if (KEPT.test(tag)) html += `<${tag}>${inner}</${tag}>`
+      else html += /^(div|p|li)$/.test(tag) && html ? `<br />${inner}` : inner
+    }
+  }
+  return html
+}
+
+// changes are the edits of the page: only of the words that changed when the rest stands as it did, else all
+// that the element holds, as HTML.
+function changes(el, { view, page, node }) {
+  const says = (kid) => squeeze(page.text.slice(kid.start, kid.end), edges(node, kid)).said
+  const nodes = [...el.childNodes].filter((n) => n.nodeType === Node.ELEMENT_NODE || n.data)
+  const kids = node.children.filter((kid) => (kid.type === 'text' ? says(kid) : kid.type === 'element'))
+  const same = (kid, n) => (kid.type === 'text' ? n.nodeType === Node.TEXT_NODE : view.keys.get(n) === kid.key)
+  if (nodes.length !== kids.length || !kids.every((kid, i) => same(kid, nodes[i]))) return whole(el, { view, page })
+  const edits = []
+  for (const [i, kid] of kids.entries()) {
+    if (kid.type === 'text') {
+      const edit = retext(page.text.slice(kid.start, kid.end), nodes[i].data.replace(i === kids.length - 1 ? /\n+$/ : /$^/, ''), edges(node, kid))
+      if (edit) edits.push({ start: kid.start + edit.start, end: kid.start + edit.end, text: edit.text })
+      continue
+    }
+    const was = page.text.slice(kid.open, kid.close)
+    const now = say(nodes[i], { view, page })
+    if (!kid.alone && now !== was) edits.push({ start: kid.open, end: kid.close, text: now })
+  }
+  return edits
+}
+
+// The browser keeps a break of its own at the end, for the line after it to be written in.
+const whole = (el, at) => say(el, at).replace(/(<br \/>)+$/, '')

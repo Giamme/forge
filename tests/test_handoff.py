@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts' / 'forge-handoff.py'
 FORGE = ROOT / 'forge'
-KEYS = {'run', 'choices', 'flags', 'scheduler', 'tasks', 'needs_you', 'changes', 'stale', 'notes', 'driver', 'next'}
+KEYS = {'run', 'choices', 'flags', 'scheduler', 'tasks', 'needs_you', 'screenshots', 'changes', 'stale', 'notes', 'driver', 'next', 'subtasks'}
 
 
 def dead_pid():
@@ -87,6 +87,18 @@ class ShowTests(HandoffCase):
         self.assertIn('live, pid %d' % os.getpid(), text)
         self.assertIn('schedule.holder: run', text)
 
+    def test_a_tasks_own_agent_and_skills(self):
+        plan = self.make([('a', 'MERGED'), ('b', 'PENDING')])
+        (plan / 'tasks' / 'b' / 'agent').write_text('dwarf=ui\nqa=-\n')
+        (plan / 'tasks' / 'b' / 'skills').write_text('+pdf\nqa:-docx\n')
+        (plan / 'agents.json').write_text('{"roles": {"dwarf": {"any": "ui"}}}\n')
+        tasks = {t['id']: t for t in self.data(plan)['tasks']}
+        self.assertNotIn('agent', tasks['a'])
+        self.assertEqual((tasks['b']['agent'], tasks['b']['skills']), ('dwarf=ui qa=-', '+pdf qa:-docx'))
+        text = self.run_cli(str(plan)).stdout
+        self.assertIn('agent dwarf=ui qa=-  skills +pdf qa:-docx', text)
+        self.assertIn('agents.json', text)
+
     def test_run_section_and_text_order(self):
         plan = self.make()
         data = self.data(plan)
@@ -122,6 +134,25 @@ class ShowTests(HandoffCase):
         plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
         commands = [step['command'] for step in self.data(plan)['next']]
         self.assertEqual(commands, [f'forge handoff resume {plan}'])
+
+    def test_resume_offers_take_over_when_another_driver_is_recent(self):
+        # #230: a driver seen inside the stale window refuses a plain resume, so the next command says --take-over.
+        plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
+        now = time.time()
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'session': 's1',
+                                                              'since': now - 600, 'last_seen': now - 60}))
+        data = self.data(plan)
+        self.assertEqual([step['command'] for step in data['next']],
+                         [f'forge handoff resume {plan} --harness HARNESS --take-over'])
+        self.assertIn('claude-code/s1 holds this run', data['next'][0]['why'])
+        self.assertIn('--take-over', self.run_cli(str(plan)).stdout)
+        # Seen 12 hours ago or earlier: claim replaces it without the flag, so plain resume again.
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'session': 's1',
+                                                              'since': now - 50000, 'last_seen': now - 13 * 3600}))
+        self.assertEqual([step['command'] for step in self.data(plan)['next']], [f'forge handoff resume {plan}'])
+        # A record claim would not read is no holder either.
+        (plan / 'handoff.driver.json').write_text(json.dumps({'harness': 'claude-code', 'last_seen': now}))
+        self.assertEqual([step['command'] for step in self.data(plan)['next']], [f'forge handoff resume {plan}'])
 
     def test_relative_run_dir_gives_absolute_commands(self):
         plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
@@ -174,12 +205,16 @@ class ShowTests(HandoffCase):
         self.assertIn('INFRA, auth on codex/gpt (dwarf stage)', text)
         self.assertIn('log in to codex again', text)
 
-    def test_fractal_plan_points_at_fractal_resume(self):
+    def test_an_old_fractal_plan_is_read_and_points_at_no_resume(self):
+        # Made with Fractal, which forge 0.23 removed: the summary still reads it, and its next step opens it.
         plan = self.make([('a', 'FAIL')])
         (plan / 'fractal-selection.json').write_text(json.dumps({'enabled': True}))
         data = self.data(plan)
         self.assertEqual(data['run']['kind'], 'fractal')
-        self.assertIn(f'forge fractal resume demo', [s['command'] for s in data['next']])
+        commands = [s['command'] for s in data['next']]
+        self.assertFalse([c for c in commands if 'resume' in c or 'retry' in c or ' run ' in c], commands)
+        step = next(s for s in data['next'] if s['command'].startswith('forge ui open '))
+        self.assertIn('made with Fractal, which forge 0.23 removed', step['why'])
         self.assertEqual(self.data(self.make(name='forge-plain', tasks=[('a', 'FAIL')]))['run']['kind'], 'decomposed')
 
     def test_missing_flags_file_warns(self):
@@ -204,6 +239,25 @@ class ShowTests(HandoffCase):
         self.assertEqual(data['warnings'], [])
         text = self.run_cli(str(plan)).stdout
         self.assertIn('sweep                    "P3"', text)
+
+    def test_a_choice_in_both_plan_files_and_flags_is_listed_once(self):
+        # #230: max_parallel and timeout are plan files and run.flags.json keys; the text lists each once.
+        plan = self.make()
+        (plan / 'max_parallel').write_text('4\n')
+        (plan / 'timeout').write_text('1800\n')
+        (plan / 'run.flags.json').write_text(json.dumps({'max_parallel': 4, 'timeout': 900, 'retry_failed': 1,
+                                                         'argv': [], 'at': 1.0}))
+        lines = self.run_cli(str(plan)).stdout.splitlines()
+        start = lines.index('Launch choices')
+        section = lines[start + 1:lines.index('', start)]
+        keys = [line.split()[0] for line in section]
+        self.assertEqual(len(keys), len(set(keys)), section)
+        self.assertIn('  max_parallel             4', section)
+        self.assertIn('  timeout                  1800 (plan file); run.flags.json: 900', section)
+        self.assertIn('  retry_failed             1', section)
+        # --json keeps both sources as they are.
+        data = self.data(plan)
+        self.assertEqual((data['choices']['timeout'], data['flags']['timeout']), ('1800', 900))
 
     def test_malformed_notes_and_driver_are_tolerated(self):
         plan = self.make()

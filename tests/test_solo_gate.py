@@ -2,7 +2,6 @@
 the default P2 threshold, --qa-threshold, known_issues.md, qa.gate, and --native-review left alone.
 
 Drives forge-solo.sh (and, for parity, forge-parallel.sh) through the fake CLIs of test_forge.py."""
-from pathlib import Path
 import unittest
 
 import test_forge as fixtures
@@ -36,7 +35,8 @@ class SoloGateTests(unittest.TestCase):
         self.assertIn('verdict: FAIL (' + OVERRIDE % 'P2' + ')', r.stdout)
         fields = (run / 'qa.gate').read_text().rstrip('\n').split('\t')
         self.assertEqual(fields[:2], ['P2', 'fail'])
-        self.assertEqual(len(fields), 6)
+        self.assertEqual(len(fields), 7)
+        self.assertEqual(fields[6], 'findings')
         self.assertFalse((run / 'qa_threshold').exists())
 
     def test_a_pass_with_only_a_confirmed_p3_stays_pass_and_records_it(self):
@@ -53,6 +53,12 @@ class SoloGateTests(unittest.TestCase):
         self.assertTrue((run / 'qa.gate').read_text().startswith('P2\taccept'))
         self.assertIn('verdict: PASS (accepted with known issues: %s)' % (run / 'known_issues.md'), r.stdout)
         self.assertIn('cosmetic problem', (run / 'known_issues.md').read_text())
+
+    def test_partial_tests_and_qa_test_minutes_surface_in_solo_run(self):
+        run, r = self.review('FORGE_TESTS: PARTIAL — typecheck stopped', 'PASS', '--qa-test-minutes', '0')
+        self.assertEqual(self.verdict(run), 'PASS', r.stdout)
+        self.assertIn('partial: typecheck stopped', r.stdout)
+        self.assertIn('no separate test-minute cap', (run / 'qa.input').read_text())
 
     def test_the_flag_sets_the_threshold(self):
         for value in ('P3', 'none'):

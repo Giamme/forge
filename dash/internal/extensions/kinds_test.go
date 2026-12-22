@@ -1,0 +1,283 @@
+package extensions
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const drawing = `{"forge_dash_extension": 1, "id": "drawing", "name": "Drawing",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "permissions": {"folders": ["design"], "files": {"read": ["png", "md"], "write": ["svg"]}}}`
+
+const square = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>`
+
+// tracked makes the lab's project a repository, with what is in it known to git.
+func tracked(t *testing.T, root string) {
+	t.Helper()
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+}
+
+func pathsOf(t *testing.T, a Answer) string {
+	t.Helper()
+	var paths []string
+	for _, f := range resultOf[struct {
+		Entries []FileEntry `json:"entries"`
+	}](t, a).Entries {
+		paths = append(paths, f.Path)
+	}
+	return strings.Join(paths, ",")
+}
+
+func TestFilesOfAKindAreOpenedWhereverTheyAre(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("drawing", drawing, "index.html")
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	put(t, filepath.Join(l.project, "web", "Logo.SVG"), square)
+	put(t, filepath.Join(l.project, "shot.png"), "png")
+	put(t, filepath.Join(l.project, "app.js"), "run()")
+	put(t, filepath.Join(l.project, ".github", "badge.svg"), square)
+	put(t, filepath.Join(l.project, "dist", "a.svg"), square)
+	put(t, filepath.Join(l.project, ".gitignore"), "dist/\n")
+	outside := filepath.Join(t.TempDir(), "outside.svg")
+	put(t, outside, square)
+	if runtime.GOOS != "windows" {
+		_ = os.Symlink(outside, filepath.Join(l.project, "icons", "link.svg"))
+	}
+	list := func(params string) string {
+		t.Helper()
+		a, err := l.call(e.Key, "files.list", params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pathsOf(t, a)
+	}
+
+	// Where there is no git to ask, folders that builds fill are left out by their names.
+	if got := list(`{"folder": "."}`); got != "icons/a.svg,shot.png,web/Logo.SVG" {
+		t.Fatalf("listed %s", got)
+	}
+	tracked(t, l.project)
+	put(t, filepath.Join(l.project, "new.svg"), square)
+	put(t, filepath.Join(l.project, "dist", "b.svg"), square)
+	if got := list(`{"folder": ".", "kinds": ["svg"]}`); got != "icons/a.svg,new.svg,web/Logo.SVG" {
+		t.Fatalf("the drawings are %s", got)
+	}
+	if _, err := l.call(e.Key, "files.list", `{"folder": ".", "kinds": ["svg", "go"]}`); err == nil || err.Kind != KindPermission {
+		t.Fatalf("another kind: %v", err)
+	}
+	if got := list(`{"folder": "."}`); got != "icons/a.svg,new.svg,shot.png,web/Logo.SVG" {
+		t.Fatalf("listed in a repository: %s", got)
+	}
+	if got := list(`{"folder": ".", "path": "icons"}`); got != "icons/a.svg" {
+		t.Fatalf("listed below a folder: %s", got)
+	}
+
+	// A file: its address, and what a page loads from there.
+	a, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "icons/a.svg"}`)
+	if err != nil || resultOf[map[string]any](t, a)["href"] != "~project/icons/a.svg" {
+		t.Fatalf("read: %+v %v", a, err)
+	}
+	if f, err := l.m.ProjectFile(e, "", "icons/a.svg"); err != nil {
+		t.Fatalf("served: %v", err)
+	} else {
+		f.Close()
+	}
+	for _, bad := range []string{"app.js", ".github/badge.svg", "../outside.svg", "icons/link.svg"} {
+		if f, err := l.m.ProjectFile(e, "", bad); err == nil {
+			f.Close()
+			t.Fatalf("%s is served", bad)
+		}
+	}
+	for path, kind := range map[string]string{"app.js": KindPermission, ".github/badge.svg": KindPermission, "../outside.svg": KindInvalid, "icons/none.svg": KindUnavailable} {
+		_, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "`+path+`"}`)
+		if err == nil || err.Kind != kind {
+			t.Fatalf("reading %s: %v, want %s", path, err, kind)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if _, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "icons/link.svg"}`); err == nil || err.Kind != KindPermission {
+			t.Fatalf("reading through a link out of the project: %v", err)
+		}
+	}
+}
+
+func TestFilesOfAKindAreChangedOneByOne(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("drawing", drawing, "index.html")
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	put(t, filepath.Join(l.project, "icons", "a.js"), "run()")
+	put(t, filepath.Join(l.project, "shot.png"), "png")
+	text := strings.ReplaceAll(square, `"`, `\"`)
+
+	if _, err := l.call(e.Key, "files.write", `{"folder": ".", "path": "art/new/b.svg", "text": "`+text+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.call(e.Key, "files.move", `{"folder": ".", "path": "art/new/b.svg", "to": "art/c.svg"}`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := l.call(e.Key, "files.remove", `{"folder": ".", "path": "art/c.svg"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trash := resultOf[map[string]any](t, a)["trash"].(string)
+	if _, err := os.Stat(filepath.Join(l.project, "art")); err == nil {
+		t.Fatal("the empty folder is still there")
+	}
+	if _, err := l.call(e.Key, "files.restore", `{"folder": ".", "path": "art/c.svg", "trash": "`+trash+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(l.project, "art", "c.svg")); err != nil || string(data) != square {
+		t.Fatalf("put back: %s %v", data, err)
+	}
+
+	for what, params := range map[string]string{
+		"files.write one it only reads":  `{"folder": ".", "path": "shot.png", "text": "x"}`,
+		"files.write one it is not for":  `{"folder": ".", "path": "icons/a.js", "text": "x"}`,
+		"files.remove a folder":          `{"folder": ".", "path": "icons"}`,
+		"files.move to another kind":     `{"folder": ".", "path": "icons/a.svg", "to": "icons/a.html"}`,
+		"files.write in a dot folder":    `{"folder": ".", "path": ".github/a.svg", "text": "` + text + `"}`,
+		"files.write out of the project": `{"folder": ".", "path": "../a.svg", "text": "` + text + `"}`,
+	} {
+		method, _, _ := strings.Cut(what, " ")
+		if _, err := l.call(e.Key, method, params); err == nil || err.Kind != KindPermission && err.Kind != KindInvalid {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	// A listed folder still takes what permissions.folders allows there.
+	if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "page.html", "text": "<p>"}`); err != nil {
+		t.Fatal(err)
+	}
+	// The bytes sent as they are go the same way.
+	if _, err := l.m.PutFile(e.Key, l.project, Everywhere, "art/d.svg", strings.NewReader(square), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, Everywhere, "art/d.png", strings.NewReader("png"), false, false); err == nil {
+		t.Fatal("files.put writes a kind that it only reads")
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, Everywhere, "art/e.svg", strings.NewReader(`<svg onload="x()"/>`), false, false); err == nil {
+		t.Fatal("files.put brings a script")
+	}
+}
+
+func TestAnExtensionWithNoKindsHasNoWholeProject(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	put(t, filepath.Join(l.project, "a.svg"), square)
+	for _, method := range []string{"files.list", "files.read", "files.watch"} {
+		if _, err := l.call(e.Key, method, `{"folder": ".", "path": "a.svg"}`); err == nil || err.Kind != KindPermission {
+			t.Errorf("%s: %v", method, err)
+		}
+	}
+	if f, err := l.m.ProjectFile(e, "", "a.svg"); err == nil {
+		f.Close()
+		t.Fatal("a.svg is served")
+	}
+}
+
+func TestAPictureBringsNoCode(t *testing.T) {
+	wrap := func(inner string) string {
+		return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">` + inner + `</svg>`
+	}
+	for name, one := range map[string]string{
+		"a script":                    wrap(`<script>alert(1)</script>`),
+		"a script of another prefix":  `<x:svg xmlns:x="http://www.w3.org/2000/svg"><x:script>alert(1)</x:script></x:svg>`,
+		"a handler":                   `<svg onload="alert(1)"/>`,
+		"a handler of any case":       wrap(`<rect OnClick="alert(1)"/>`),
+		"an address":                  wrap(`<a xlink:href="javascript:alert(1)"/>`),
+		"an address with blanks":      wrap(`<a href=" java&#10;script&#x3a;alert(1)"/>`),
+		"an address of an animation":  wrap(`<a><animate attributeName="href" values="#;javascript:alert(1)"/></a>`),
+		"an animated handler":         wrap(`<rect><set attributeName="onclick" to="alert(1)"/></rect>`),
+		"a page":                      wrap(`<foreignObject><iframe srcdoc="x"/></foreignObject>`),
+		"a page in an address":        wrap(`<a href="data:text/html,x"/>`),
+		"an entity of elements":       `<!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]><svg/>`,
+		"an entity from elsewhere":    `<!DOCTYPE svg [<!ENTITY x SYSTEM "a.xml">]><svg/>`,
+		"an address in an entity":     `<!DOCTYPE svg [<!ENTITY x "javascript:alert(1)">]><svg><a href="&x;"/></svg>`,
+		"a handler of the type":       `<!DOCTYPE svg [<!ATTLIST svg onload CDATA "alert(1)">]><svg/>`,
+		"a style sheet's instruction": `<?xml-stylesheet type="text/xsl" href="a.xsl"?><svg/>`,
+		"code in a comment":           wrap(`<!--><script>alert(1)</script>-->`),
+		"code in plain text":          wrap(`<desc><![CDATA[><img src=x onerror=alert(1)>]]></desc>`),
+	} {
+		code, err := codeIn([]byte(one))
+		if err != nil || len(code) == 0 {
+			t.Errorf("%s: %q %v", name, code, err)
+		}
+	}
+	for name, one := range map[string]string{
+		"a drawing":           square,
+		"a style":             wrap(`<style>.a{fill:red}</style><rect class="a" id="once"/>`),
+		"a picture in it":     wrap(`<image href="data:image/png;base64,AAAA"/>`),
+		"an animation":        wrap(`<rect><animate attributeName="opacity" values="0;1" begin="click" dur="1s"/></rect>`),
+		"words":               wrap(`<text>&lt;script&gt; on = off</text>`),
+		"a comment":           wrap(`<!-- the base, once <g> closes -->`),
+		"addresses' entities": `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [ <!ENTITY ns_svg "http://www.w3.org/2000/svg"> ]><svg xmlns="&ns_svg;"/>`,
+	} {
+		if code, err := codeIn([]byte(one)); err != nil || len(code) > 0 {
+			t.Errorf("%s: %q %v", name, code, err)
+		}
+	}
+	for name, one := range map[string]string{
+		"a page": "<html><svg/></html>", "nothing": "", "half a file": "<svg><g></svg>", "another encoding": "<svg>\xff</svg>",
+		"a named encoding": `<?xml version="1.0" encoding="utf-7"?><svg/>`,
+	} {
+		if _, err := codeIn([]byte(one)); err == nil {
+			t.Errorf("%s reads as SVG", name)
+		}
+	}
+
+	// A file's own code stays through an edit; more of it does not come in.
+	at := filepath.Join(t.TempDir(), "a.svg")
+	put(t, at, wrap(`<script>grow()</script><rect onclick="grow()"/>`))
+	if err := bringsCode(at, "a.svg", []byte(wrap(`<script>grow()</script><rect onclick="grow()" fill="red"/>`))); err != nil {
+		t.Fatalf("an edit beside its own code: %v", err)
+	}
+	if err := bringsCode(at, "a.svg", []byte(wrap(`<script>grow();steal()</script>`))); err == nil || err.Kind != KindPermission {
+		t.Fatalf("an edit of its code: %v", err)
+	}
+}
+
+func TestAWatchedProjectTellsOfItsKinds(t *testing.T) {
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	e := l.on("drawing", drawing, "index.html")
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	if _, err := l.call(e.Key, "files.watch", `{"folder": "."}`); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(l.project, "app.js"), "run()")
+	put(t, filepath.Join(l.project, "web", "b.svg"), square)
+	select {
+	case c := <-changes:
+		if c.Folder != "." || strings.Join(c.Paths, ",") != "web/b.svg" {
+			t.Fatalf("told %+v", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing was told")
+	}
+}
+
+func TestAListingGoesOnWithNoGit(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, "a.svg"), square)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if names, err := gitFiles(ctx, root, []string{"svg"}); err == nil {
+		t.Fatalf("git answered %v", names)
+	}
+	if entries, _ := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(entries) != 1 || errors.Is(ctx.Err(), nil) {
+		t.Fatalf("listed %+v", entries)
+	}
+}

@@ -1,0 +1,177 @@
+// The Tasks panel (E5): the picked run's tasks in the grid, the State column, the bank of states, summaries,
+// the decomposition tree, the selection it drives, and a live update that changes a row without losing the
+// user's place.
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DecompositionNode, RunDetail } from '@/lib/forge'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import { runDetail, task } from '@/test/runs'
+import TasksPanel from './tasks'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const PICKED = { selection: { run: 'k1', task: null } }
+
+function threeTasks(): RunDetail {
+  const detail = runDetail()
+  detail.tasks.push(
+    task({ id: 'docs', title: 'Docs for the login route', wave: 3, status: 'PENDING', verdict: null, merged_at: null, executions: [], attempts_total: 0, waiting: { kind: 'deps', on: ['tests'] } }),
+  )
+  return detail
+}
+
+const node = (over: Partial<DecompositionNode> & { id: string; parent: string }): DecompositionNode => ({
+  run: 'sub1',
+  task: over.id.split('/').pop()!,
+  level: over.id.split('/').length - 1,
+  title: null,
+  status: 'MERGED',
+  model: 'sonnet:high',
+  attempts: 1,
+  has_diff: true,
+  ...over,
+})
+
+const grid = () => screen.getByLabelText('Tasks', { selector: 'table' })
+const row = (id: string) => grid().querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
+const rowIds = () => [...grid().querySelectorAll<HTMLElement>('[data-row]')].map((r) => r.dataset.row)
+
+describe('Tasks', () => {
+  it("lists the run's tasks with where each is now and why it waits", async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    expect(screen.getByText('Reading the run.')).toBeInTheDocument()
+    m.send('run:k1', threeTasks())
+    const bank = screen.getByRole('group', { name: 'Which tasks' })
+    expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'At work 1', 'Waiting 1', 'Done 1'])
+    expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
+    expect(row('tests')).toHaveTextContent('Dwarf · workfor')
+    expect(row('tests')).toHaveTextContent('2/8')
+    expect(row('docs')).toHaveTextContent('Waits on tests')
+    expect(row('token-model')).toHaveTextContent('Token table, hashing and expiry')
+    expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
+  })
+
+  it('keeps the tasks of one state, and says when none is in it any more', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', threeTasks())
+    await userEvent.click(screen.getByRole('button', { name: 'At work 1' }))
+    expect(rowIds()).toEqual(['tests'])
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/status', value: 'MERGED' }, { op: 'replace', path: '/tasks/1/now', value: null }] })
+    expect(screen.getByText('No task is in this state now')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all of them' }))
+    expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
+  })
+
+  it('counts the tasks of a run that has them all in one state, with nothing to choose', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task(), task({ id: 'docs' })] }))
+    expect(screen.getByText('2 tasks')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Which tasks' })).toBeNull()
+  })
+
+  it('sorts by where tasks are now: running, then waiting, then the rest', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', threeTasks())
+    await userEvent.click(screen.getByRole('button', { name: 'State' }))
+    expect(rowIds()).toEqual(['tests', 'docs', 'token-model'])
+  })
+
+  it("shows each task's summary sentence while Summaries is on, and its title when off", async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const detail = threeTasks()
+    detail.tasks[0] = task({ summary: { text: 'Adds a token table.', sentence: 'Tokens are stored hashed, with an expiry.', model: null, generated_at: 1, stale: false, error: null } })
+    m.send('run:k1', detail)
+    expect(row('token-model')).toHaveTextContent('Tokens are stored hashed, with an expiry.')
+    await userEvent.click(screen.getByRole('button', { name: 'Summaries', pressed: true }))
+    expect(row('token-model')).toHaveTextContent('Token table, hashing and expiry')
+    expect(m.saved.get('tasks.summaries')).toBe(false)
+  })
+
+  it('opens a split task into its subtasks, through every level', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const detail = threeTasks()
+    detail.tasks[1] = {
+      ...detail.tasks[1],
+      decomposition: {
+        decision: 'split',
+        reason: null,
+        by: 'planner',
+        sub: { key: 'sub1', run_id: null, path: '/runs/sub1' },
+        nodes: [
+          node({ id: 'tests/unit', parent: 'tests', title: 'Unit tests' }),
+          node({ id: 'tests/e2e', parent: 'tests', title: 'End-to-end tests', status: 'RUNNING' }),
+          node({ id: 'tests/unit/hashing', parent: 'tests/unit', title: 'Hashing' }),
+        ],
+      },
+    }
+    m.send('run:k1', detail)
+    expect(grid()).toHaveAttribute('role', 'treegrid')
+    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its subtasks' }))
+    expect(rowIds()).toEqual(['token-model', 'tests', 'tests/unit', 'tests/e2e', 'docs'])
+    expect(row('tests/unit')).toHaveAttribute('aria-level', '2')
+    expect(row('tests/e2e')).toHaveTextContent('End-to-end tests')
+    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its subtasks' }))
+    expect(row('tests/unit/hashing')).toHaveAttribute('aria-level', '3')
+    expect(row('tests/unit/hashing')).toHaveTextContent('hashing')
+  })
+
+  it('picks a task for the inspector and opens it with Enter', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const openPanel = vi.spyOn(m.store, 'openPanel')
+    m.send('run:k1', threeTasks())
+    await userEvent.click(within(row('docs')!).getByText('Docs for the login route'))
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'docs' })
+    grid().focus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(m.store.selection.get().task).toBe('tests')
+    await userEvent.keyboard('{Enter}')
+    expect(openPanel).toHaveBeenCalledWith('inspector')
+  })
+
+  it("opens the picked task's session", async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const openPanel = vi.spyOn(m.store, 'openPanel')
+    m.send('run:k1', threeTasks())
+    expect(screen.getByRole('button', { name: 'Session' })).toBeDisabled()
+    await userEvent.click(within(row('tests')!).getByText('tests'))
+    await userEvent.click(screen.getByRole('button', { name: 'Session' }))
+    expect(openPanel).toHaveBeenCalledWith('session')
+  })
+
+  it('keeps the selection, the scroll and the rows that did not change across a live update', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: { selection: { run: 'k1', task: 'docs' } } })
+    m.send('run:k1', threeTasks())
+    const scroller = grid().parentElement!
+    scroller.scrollTop = 80
+    const untouched = row('token-model')
+    expect(row('docs')).toHaveAttribute('aria-selected', 'true')
+    m.event('run:k1', {
+      seq: 2,
+      at: Date.now(),
+      ops: [
+        { op: 'replace', path: '/tasks/1/status', value: 'MERGED' },
+        { op: 'replace', path: '/tasks/1/now', value: null },
+        { op: 'replace', path: '/tasks/2/waiting', value: null },
+        { op: 'replace', path: '/tasks/2/status', value: 'RUNNING' },
+      ],
+    })
+    expect(row('tests')).toHaveTextContent('merged')
+    expect(row('docs')).toHaveTextContent('running')
+    expect(row('docs')).toHaveAttribute('aria-selected', 'true')
+    expect(scroller.scrollTop).toBe(80)
+    expect(row('token-model')).toBe(untouched)
+  })
+
+  it('says why it has no rows', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [], waves: [] }))
+    expect(screen.getByText('No tasks yet')).toBeInTheDocument()
+    m.event('run:k1', { seq: 9, at: Date.now(), error: 'forge-ui answered 500' })
+    expect(screen.getByText('forge could not read this run: forge-ui answered 500.')).toBeInTheDocument()
+  })
+})

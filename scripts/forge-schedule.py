@@ -25,6 +25,10 @@ Group review (#140) is opt-in through groups.tsv: the members of a `review=group
 IMPLEMENTED, and once all are, the scheduler runs the group as one unit of work (`_group`, keyed
 `group:<gid>` in `active`), then merges a PASS (`_merge_group`) or sends the implicated members back
 (`_group_settle`, then the ordinary requeue). A plan without such a group never reaches that code.
+
+An external step (#227, a dwarf cell of `external`, forge_external.py) is never dispatched. Once its deps have
+merged it is marked EXTERNAL with a `forge: needs you:` line, and its dependents wait until `forge control done`
+marks it MERGED. A run that has nothing else to do ends then, leaving those dependents PENDING, not BLOCKED.
 """
 from __future__ import annotations
 
@@ -49,6 +53,8 @@ import time
 # forge_infra.py sits beside this file; forge-control.py loads this module by path.
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_decompose  # noqa: E402
+import forge_external  # noqa: E402
 import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
@@ -214,7 +220,7 @@ def spec_pair(registry: list, spec: str) -> tuple | None:
     `script` is a task kind (it runs tasks/<id>/run), not a model. It is none even when a
     registry alias is named script, so a pause on that alias's harness cannot hold the task
     through its implementer."""
-    if not spec or spec in ('-', 'UNASSIGNED', 'script') or ',' in spec:
+    if not spec or spec in ('-', 'UNASSIGNED', 'script', 'external') or ',' in spec:
         return None
     parts = spec.split(':')
     alias, harness = parts[0], ':'.join(parts[2:])
@@ -389,22 +395,6 @@ def drained(plan: object) -> bool:
     return _read_small(plan, 'drain') is not None
 
 
-def _fractal_plan(plan: object) -> bool:
-    """fractal-selection.json enabled (unreadable counts: fail closed, as forge-control does)."""
-    try:
-        text = Path(_resolve(plan, 'fractal-selection.json')).read_text()
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-    if not text.strip():
-        return False
-    try:
-        return bool(json.loads(text).get('enabled'))
-    except (ValueError, AttributeError):
-        return True
-
-
 def live_capacity(plan: object, default: int) -> int:
     """`forge control set max-parallel` (1-64), else the argument the run started with."""
     text = _read_small(plan, 'max_parallel')
@@ -488,7 +478,8 @@ REQUESTS = 'control.requests'
 REQUEST_MAX = 64 * 1024
 ANSWER_MAX = 8000   # characters of a NEEDS_INPUT answer a request may carry (#147)
 # What `forge control retry --decide` may carry: retry=N (1 to 20) or threshold=Pn.
-DECISION = re.compile(r'retry=(?:[1-9]|1[0-9]|20)|threshold=P[0-3]')
+DECISION = re.compile(r'retry=(?:[1-9]|1[0-9]|20)|threshold=P[0-3]|split(?:=keep|=fresh)?|files\+=[^\s,]+(?:,[^\s,]+)*')
+SPLIT_DECISIONS = ('split', 'split=keep', 'split=fresh')   # #153: the task becomes a sub-plan of subtasks
 # NEEDS_INPUT is in neither: a task stopped for the user's answer resumes only through
 # `retry <plan> <id> --answer`, whose preparation refuses without one. Nor is NEEDS_DECISION (#69):
 # a task whose reviews do not converge, or that the retry policy cannot move to a stronger model,
@@ -496,10 +487,49 @@ DECISION = re.compile(r'retry=(?:[1-9]|1[0-9]|20)|threshold=P[0-3]')
 # No budget, pin or sweep reaches it, because every automatic path asks for a status in AUTO_RETRY.
 # STALE (the prompt changed while the attempt ran, #150) is retryable by hand, but it is not in AUTO_RETRY:
 # its path is prompt_requeue, which spends no retry.
-RETRYABLE = ('FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED', 'STALE')
+# CONFLICT (#271): a task that passed review and only failed to merge. Its retry re-bases the reviewed commit
+# on the integration branch (forge-lib-remerge.sh); like STALE it is retried by hand, never by a budget.
+RETRYABLE = ('FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED', 'STALE', 'CONFLICT')
 # What --retry-failed retries on its own. INVALIDATED only for a review voided while the committed
 # work stayed as it was (tasks/<id>/invalidated.reason is `review`): that retry is a fresh review.
 AUTO_RETRY = ('FAIL', 'UNKNOWN', 'INVALIDATED')
+
+
+def held_reason(plan: object, name: str) -> str | None:
+    """Why no run re-queues this task by itself, whatever its --retry-failed (#265); None when nothing
+    on disk holds it. The file checks of the scheduler's `retryable`, shared with the end-of-run hint
+    (`forge-schedule.py held`) so the hint offers `run --retry-failed` only where a run would act."""
+    if _read_budget(plan, 'tasks', name, 'decided.left') == 0:
+        return 'the attempts a decision allowed are used up'
+    root = Path(plan) / 'tasks' / name
+    if (root / 'noretry').exists():
+        return 'its last attempt produced no new work'
+    if (root / 'escalation.stop').exists() and not _pinned(plan, name):
+        return 'the retry policy found no stronger model to try'
+    return None
+
+
+def held_report(plan: str, names: list) -> None:
+    """For each named task a run with --retry-failed would look at (a status in AUTO_RETRY): `auto<TAB>id`
+    when it would re-queue it, `held<TAB>id<TAB>reason` when it would not. Other tasks print nothing."""
+    for name in names:
+        root = Path(plan) / 'tasks' / name
+        if (root / 'merged').exists():
+            continue
+        try:
+            state = (root / 'status').read_text().strip()
+        except OSError:
+            continue
+        if state not in AUTO_RETRY:
+            continue
+        if state == 'INVALIDATED':
+            try:
+                if (root / 'invalidated.reason').read_text().strip() != 'review':
+                    continue
+            except OSError:
+                continue
+        reason = held_reason(plan, name)
+        print('held\t' + name + '\t' + reason if reason else 'auto\t' + name)
 
 
 def list_requests(plan: object) -> list:
@@ -522,6 +552,37 @@ def decision_head(plan: object, name: str) -> str:
     except OSError:
         return 'see decision.md'
     return ' '.join(line.strip() for line in lines[:3] if line.strip())[:300]
+
+
+def waiting_line(plan: object, name: str, state: str) -> str | None:
+    """The line `run` prints when a task stops for the user while the run goes on (#193), in the form of its
+    `dispatched` and `retrying` lines: `forge: needs you: <task> <STATUS> (<why>) -> <file to read>`. An
+    INFRA stop needs no one unless its pause says so, so it reads `forge: stopped: …`. None for any other state."""
+    root = Path(plan) / 'tasks' / name
+    if state == 'NEEDS_DECISION':
+        try:
+            first = (root / 'decision.md').read_text(errors='replace').splitlines()[:1]
+        except OSError:
+            first = []
+        reasons = first[0][len('reasons: '):].strip() if first and first[0].startswith('reasons: ') else ''
+        return 'forge: needs you: %s NEEDS_DECISION (%s) -> %s' % (name, reasons or 'see decision.md', root / 'decision.md')
+    if state == 'NEEDS_INPUT':
+        return 'forge: needs you: %s NEEDS_INPUT (a question to answer) -> %s' % (name, root / 'needs_input.md')
+    if state == forge_external.STATUS:
+        return forge_external.waiting_line(plan, name)
+    if state == 'CONFLICT' and not (root / 'remerge').exists():
+        try:
+            files = ', '.join(line for line in (root / 'conflict.files').read_text(errors='replace').splitlines() if line)
+        except OSError:
+            files = ''
+        return ('forge: needs you: %s CONFLICT (passed review; merging onto the integration branch conflicted%s. '
+                'forge control retry %s %s re-bases the reviewed commit: no model on a clean re-base, else the implementer '
+                'resolves and only the resolution is reviewed) -> %s') % (
+                    name, ' in ' + files if files else '', plan, name, root / 'conflict.files')
+    if state == 'INFRA':
+        cause = forge_infra.cause_of(infra_info(root).get('class'))
+        return 'forge: stopped: %s INFRA (%s, no attempt spent) -> %s' % (name, cause, root / 'infra.txt')
+    return None
 
 
 def read_request(plan: object, name: str) -> dict | None:
@@ -708,7 +769,14 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if GROUP_KEY + g.id in tasks:
                 raise ValueError('task ' + GROUP_KEY + g.id + ' clashes with group ' + g.id)
     group_of = {m: g.id for g in rgroups.values() for m in g.members}   # member -> its review group
+    external = {name for name, row in tasks.items() if row[4] == forge_external.KIND}   # never dispatched (#227)
     active = {}        # task id, or GROUP_KEY + gid for a running group review
+    task_jobs: dict[str, forge_proc.ProcessJob] = {}
+
+    def _track_job(key: str, pid: int) -> None:
+        job = forge_proc.ProcessJob()
+        if job.attach(pid):
+            task_jobs[key] = job
     pending = list(tasks)
     interrupted = False
     group_again = set()   # groups to review once more whatever their status says (a resume, an UNKNOWN)
@@ -716,7 +784,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     retries = {}       # automatic reviewer-driven retries used per task, this run
     per_model_seen = {}  # task -> the per-model answer that allowed its latest automatic retry
     refused = {}       # task -> budget at the time its retry could not be prepared
-    retried = set()    # tasks whose next dispatch is a retry (FORGE_FRACTAL_RETRY=1)
+    retried = set()    # tasks whose next dispatch is a retry
     offsets = {}       # how much of each task.out was already echoed under --output full
     infra_seen = []    # tasks stopped by an infrastructure failure, awaiting resume
     held = set()       # INFRA tasks not resumed: their pin could not be applied
@@ -735,16 +803,33 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     backoff_warned = [] # an invalid infra_backoff file is reported once
     graceful = False   # `forge control stop`: start nothing more, end once running tasks are done
     human = set()      # tasks whose next dispatch is a `forge control retry` (dataset trigger human)
+    # One --max-parallel for a run and every sub-plan run under it (#153): each task that works holds
+    # a slot of the root plan's tree.slots. A split task waiting for its subtasks holds none.
+    try:
+        tree_root = forge_decompose.root_of(plan)
+    except Exception:
+        tree_root = plan
+    tree_slots = forge_decompose.Slots(tree_root)
+    slot_of = {}       # task -> the slot it holds
+
+    def split_open(name: str) -> bool:
+        try:
+            return forge_decompose.is_open(plan, name)
+        except Exception:
+            return False
+
+    def give_slot(name: str) -> None:
+        forge_decompose.Slots.give(slot_of.pop(name, None))
     for name in tasks:  # `retry --no-dispatch` (#118) prepared it for this run: still a person's retry
         if (plan / 'tasks' / name / 'retry.prepared').exists():
             retried.add(name)
             human.add(name)
-    fractal = _fractal_plan(plan)
     drain_told = False # the drained message was printed for this drain
     sweep_asked = False  # this invocation already asked for the finding sweep
     sweep_checked = {}   # the answer of this invocation's one `plan --check`
     brief_mode = brief_level(plan)   # advisory never waits; strict was settled before the scheduler started
     brief_told = set()   # (task, qid or '') whose brief wait was already printed
+    remerge_told = set()  # (task, other) whose re-merge wait was already printed (#271)
     brief_waiting = set()  # tasks the last dispatch pass held for a brief answer or the brief writer
     # When the writer was last looked at, and what was seen. -inf, not 0.0: time.monotonic() has no
     # defined start, and where it is small (seen with Python 3.9 on a macOS runner) the first look
@@ -783,6 +868,35 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if failed:
             _warn('brief: could not flag the dependents of ' + name + ' as possibly stale'
                   + (' (' + detail[0] + ')' if detail else ''))
+
+    def remerge_waits(name: str) -> bool:
+        """A CONFLICT task's re-merge (#271) waits while a running task declares or has edited (its drift) one
+        of the files it conflicted on, the overlap rule of waves: started now, it would conflict again."""
+        root = plan / 'tasks' / name
+        if not (root / 'remerge').exists():
+            return False
+        try:
+            files = ','.join(line for line in (root / 'conflict.files').read_text(errors='replace').splitlines()
+                             if line and ',' not in line)
+        except OSError:
+            return False
+        if not files:
+            return False
+        for other in active:
+            if other not in tasks or other == name:
+                continue
+            try:
+                drift = ','.join(line for line in (plan / 'tasks' / other / 'drift.txt').read_text(
+                    errors='replace').splitlines() if line and ',' not in line)
+            except OSError:
+                drift = ''
+            if overlap(files, tasks[other][3]) or (drift and overlap(files, drift)):
+                if (name, other) not in remerge_told:
+                    remerge_told.add((name, other))
+                    print('forge: ' + name + ' waits for ' + other + ', which works on a file it conflicted on, '
+                          'before its re-merge', file=sys.stderr, flush=True)
+                return True
+        return False
 
     def brief_held(name: str) -> bool:
         """Under gated only: the task has a must_answer question nobody answered, or no brief.json yet while
@@ -888,6 +1002,19 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             and (not (root / 'escalation.stop').exists() or _pinned(plan, name))
         )
 
+    def policy_accept(name: str) -> bool:
+        """run --on-decision accept (#263): a FAIL with no retry left, or a task a refused retry stopped
+        for a decision, has its last reviewed attempt accepted for merging when nobody is there to
+        decide. True when the task is PASS now; forge-parallel.sh says why when it refuses."""
+        try:
+            policy = (plan / 'on_decision').read_text().strip()
+        except OSError:
+            return False
+        if 'accept' not in policy.split(',') or status(name) not in ('FAIL', 'NEEDS_DECISION'):
+            return False
+        subprocess.run([forge_proc.bash_executable(), script, '_policy_accept', str(plan), name])
+        return status(name) == 'PASS'
+
     def requeue(name: str) -> bool:
         """Prepare a retry exactly as `retry` does, then put the task at the queue head. A task at its
         attempt cap (#69) is not prepared: _prepare_retry stops it for a decision instead."""
@@ -955,6 +1082,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if status(name) == 'NEEDS_DECISION':
                 print('forge: ' + name + ' is not resumed: it is at its attempt cap and waits for your decision',
                       file=sys.stderr, flush=True)
+                print(waiting_line(plan, name, 'NEEDS_DECISION'), file=sys.stderr, flush=True)
                 return False
             held.add(name)
             print('forge: ' + name + ' is not resumed: its escalation pin could not be applied',
@@ -995,7 +1123,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             qa_only = (plan / 'tasks' / name / 'resume').exists() and subprocess.run(
                 [forge_proc.bash_executable(), script, '_qa_only', str(plan), name],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            specs = [row[5]] if qa_only or row[4] == 'script' else [row[4], row[5]]
+            specs = [] if name in external else [row[5]] if qa_only or row[4] == 'script' else [row[4], row[5]]
             pairs_cache[name] = [spec_pair(registry, spec) for spec in specs]
         return pairs_cache[name]
 
@@ -1007,7 +1135,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         implementer to the next healthy model of its tier, or, when only its reviewer is held, the reviewer
         to a peer. Tried once for each set of pauses and models: a move changes the models, so a task with
         both on the paused harness moves its implementer, then its reviewer. True when the task moved."""
-        if interrupted or graceful or fractal or _read_small(plan, 'infra_fallback') != 'on':
+        if interrupted or graceful or _read_small(plan, 'infra_fallback') != 'on':
             return False
         pairs = next_pairs(name)
         seen = (frozenset(pauses), tuple(pairs))
@@ -1065,7 +1193,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         exhausted pair is excluded (and a harness stop excludes the whole harness); a pool all
         stopped cannot bounce the task forever. True when the task moved, and so left the pause."""
         stage = info.get('stage')
-        if interrupted or graceful or fractal or _read_small(plan, 'infra_fallback') != 'on':
+        if interrupted or graceful or _read_small(plan, 'infra_fallback') != 'on':
             return False
         # A pin waits for the next full retry, which a review's move is not.
         if stage not in ('dwarf', 'qa') or (stage == 'dwarf' and _pinned(plan, name)):
@@ -1279,10 +1407,28 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                   file=sys.stderr, flush=True)
         write_paused()
 
+    STORED_SUBTASKS = re.compile(r'split\.request\.[0-9]+-[0-9]+\.json')
+
     def apply_retry(request: dict) -> tuple:
+        """_apply_retry, and a split's stored subtasks never outlive a request that was refused."""
+        outcome = _apply_retry(request)
+        stored = request.get('subtasks')
+        if isinstance(stored, str) and STORED_SUBTASKS.fullmatch(stored) and isinstance(request.get('task'), str) \
+                and request['task'] in tasks:
+            leftovers = [stored] + ([forge_decompose.PROPOSAL] if outcome[0] == 'refused' else [])
+            for leftover in leftovers:
+                try:
+                    (plan / 'tasks' / request['task'] / leftover).unlink()
+                except OSError:
+                    pass
+        return outcome
+
+    def _apply_retry(request: dict) -> tuple:
         name, dwarf = request['task'], request.get('dwarf')
         if name not in tasks:
             return 'refused', 'this run does not know task ' + name
+        if name in external:
+            return 'refused', name + ' is an external step: forge never runs it; mark it done with forge control done'
         if name in active:
             return 'refused', 'the task is running'
         if name in pending:
@@ -1305,14 +1451,31 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                                + ' ' + name + ' --answer \u2026 (on a live run: forge control retry ' + str(plan)
                                + ' ' + name + ' --answer \u2026)')
         decide, reason, approved = request.get('decide'), request.get('reason'), request.get('approved') is True
-        if decide and state != 'NEEDS_DECISION':
+        splitting = decide in SPLIT_DECISIONS
+        if decide and state != 'NEEDS_DECISION' and not splitting:
             return 'refused', name + ' is ' + state + ', not waiting for a decision; --decide only decides a NEEDS_DECISION task'
         decision = []
-        if state == 'NEEDS_DECISION':
+        if splitting:
+            # A split (#153): any task that has not passed, with a reason and --approved. Its subtasks were
+            # checked and stored by `forge control retry --decide split`.
+            if dwarf:
+                return 'refused', 'a split does not take --dwarf: the subtasks are routed with the plan\'s pools'
+            if not (reason or '').strip() or not approved:
+                return 'refused', 'a split needs --reason and --approved'
+            stored = request.get('subtasks')
+            if not isinstance(stored, str) or not STORED_SUBTASKS.fullmatch(stored):
+                return 'refused', 'a split needs its subtasks: forge control retry ' + str(plan) + ' ' + name \
+                    + ' --decide split --subtasks FILE'
+            try:
+                os.replace(plan / 'tasks' / name / stored, plan / 'tasks' / name / forge_decompose.PROPOSAL)
+            except OSError:
+                return 'refused', 'the subtasks of this split are no longer stored; ask again'
+            decision = ['--decide', decide, '--reason', reason, '--approved']
+        elif state == 'NEEDS_DECISION':
             # Only a person's explicit decision resumes it: a choice, a reason, and --approved.
             if not decide and not dwarf:
                 return 'refused', (name + ' is waiting for your decision, and only a decision resumes it: '
-                                   + decision_head(plan, name) + ' (retry --decide retry=N | threshold=Pn, or --dwarf SPEC,'
+                                   + decision_head(plan, name) + ' (retry --decide retry=N | threshold=Pn | files+=PATH, or --dwarf SPEC,'
                                    + ' with --reason and --approved)')
             if not (reason or '').strip() or not approved:
                 return 'refused', name + ' is waiting for your decision: a decision needs --reason and --approved'
@@ -1330,6 +1493,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         command = [forge_proc.bash_executable(), script, '_prepare_retry', str(plan), name] + (
             ['--prompt'] if state == 'STALE' else (['--dwarf', dwarf] if dwarf else []) + decision)
         rc = subprocess.run(command).returncode
+        if rc and splitting:
+            return 'refused', 'the task was not split (exit ' + str(rc) + '; the run output says why)'
+        if rc == 6:
+            return 'refused', ('the paths were not added to its files: another task declares one, or it owns them '
+                               'already (the run output says which); nothing was written')
         if rc == 3:
             try:
                 why = (plan / 'tasks' / name / 'split.suggested').read_text().strip()
@@ -1591,6 +1759,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(),
         )
         active[GROUP_KEY + gid] = process, log
+        _track_job(GROUP_KEY + gid, process.pid)
         group_again.discard(gid)
         print('forge: reviewing group ' + gid + ' (' + ', '.join(rgroups[gid].members) + ')',
               file=sys.stderr, flush=True)
@@ -1697,6 +1866,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     into.add(name)
                 log.close()
                 del active[name]
+                give_slot(name)
+                job = task_jobs.pop(name, None)
+                if job is not None:
+                    job.disarm()
+                    job.close()
                 if name.startswith(GROUP_KEY) and name not in tasks:
                     gid = name[len(GROUP_KEY):]
                     if os.environ.get('FORGE_OUTPUT') == 'full':
@@ -1714,13 +1888,44 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     infra_stopped(name)
                 elif allow_requeue and not interrupted and not graceful \
                         and state in AUTO_RETRY and retryable(name):
-                    requeue(name)
+                    # A retry the attempt cap refused stopped the task for a decision instead (#69).
+                    if not requeue(name) and policy_accept(name):
+                        merge(name)
+                elif allow_requeue and not interrupted and not graceful and state == 'FAIL' and policy_accept(name):
+                    merge(name)
                 elif state == 'STALE' and allow_requeue and not interrupted and not graceful:
                     prompt_requeue(name)
                 elif state == 'IMPLEMENTED' and allow_requeue and name in group_of:
                     start_ready_groups()   # the last member in: its group is reviewed now, with no wave barrier
+                announce_wait(name)
             if not reaped:
                 return
+
+    def waits_on_person() -> set:
+        """The pending tasks that wait, through their deps, on an external step that is EXTERNAL now (#227)."""
+        held_by = {name for name in external if status(name) == forge_external.STATUS}
+        found = set()
+        changed = True
+        while changed:
+            changed = False
+            for name in pending:
+                if name in found:
+                    continue
+                deps = [d for d in tasks[name][1].split(',') if d and d != '-']
+                if any(dep in held_by or dep in found for dep in deps):
+                    found.add(name)
+                    changed = True
+        return found
+
+    def announce_wait(name: str) -> None:
+        """#193: say at once that a task stopped for the user, so the agent driving the run can put it to them while
+        the other tasks go on. An INFRA stop dispatched again at once, or a task already queued again, says nothing."""
+        state = status(name)
+        if state == 'INFRA' and name in pending:
+            return
+        line = waiting_line(plan, name, state)
+        if line:
+            print(line, file=sys.stderr, flush=True)
 
     summary_seen = {}      # task -> what the scheduler last saw of it (status, attempt trail, verdict, retries)
     summary_due = set()    # tasks that changed and wait for a summarize
@@ -1832,6 +2037,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    forge_proc.install_signal(forge_proc.SIGBREAK, stop)
     try:
         live_start(plan, tasks, retry_failed, infra_retries, rgroups)
         summaries_on_change()
@@ -1851,6 +2057,16 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 mark(name, 'INTERRUPTED')
             if state in AUTO_RETRY and not interrupted and retryable(name):
                 requeue(name)
+            elif state in AUTO_RETRY and not interrupted and budget(name) > 0:
+                # A run asked for retries does not re-queue this one: say which task and why (#265),
+                # rather than end with the same summary and no word.
+                why = held_reason(plan, name)
+                if why is None and per_model_limit() is not None and per_model_seen.get(name) is not None:
+                    why = 'the retry policy allows no further attempt'
+                if why is not None:
+                    print('forge: ' + name + ' stays ' + state + ', not re-queued by --retry-failed: ' + why
+                          + '; resume it with: forge-parallel.sh retry ' + str(plan) + ' ' + name,
+                          file=sys.stderr, flush=True)
             if state == 'STALE' and not interrupted:
                 prompt_requeue(name)   # left by an interrupted run; the task is PENDING again, so it stays in pending
             if state == 'INFRA' and not interrupted and not resume(name):
@@ -1858,6 +2074,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 continue
             if status(name) not in ('PENDING', 'BLOCKED', 'INFRA'):
                 pending.remove(name)   # an IMPLEMENTED member is not implemented again: its group is reviewed
+            if name in external and status(name) == forge_external.STATUS:
+                print(waiting_line(plan, name, forge_external.STATUS), file=sys.stderr, flush=True)
         for gid in rgroups:
             if gmerged(gid):
                 continue
@@ -1943,6 +2161,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 write_paused()
             end_scoped_waits()
             handle_requests()
+            # A running task that has become a split task (run --auto-split) waits for its subtasks
+            # now: they need its slot.
+            for name in list(slot_of):
+                if name in active and split_open(name):
+                    give_slot(name)
             cap = live_capacity(plan, capacity)
             draining = drained(plan)   # again: the infrastructure wait above can last minutes
             brief_waiting.clear()
@@ -1956,11 +2179,20 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 deps = [d for d in tasks[name][1].split(',') if d and d != '-']
                 if any(status(dep) != 'MERGED' for dep in deps):
                     continue
+                if name in external:
+                    # Done outside forge (#227): no dispatch, no slot. It waits on its owner from now on.
+                    pending.remove(name)
+                    if status(name) != 'MERGED':
+                        forge_external.mark_waiting(plan, name)
+                        print(waiting_line(plan, name, forge_external.STATUS), file=sys.stderr, flush=True)
+                    continue
                 if brief_held(name):
                     # A wait, not a stop: the rest of the plan runs, and the run does not end while it lasts.
                     brief_waiting.add(name)
                     continue
                 if any(overlap(tasks[name][3], tasks[other][3]) for other in active if other in tasks):
+                    continue
+                if remerge_waits(name):
                     continue
                 if pauses and scope_held(name):
                     # Each move changes the models it is held on: the implementer, then the reviewer, in one pass,
@@ -1969,16 +2201,25 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                         pass
                     if scope_held(name):
                         continue
+                # The tree's bound, last of the checks: a task that will only run its subtasks takes no
+                # slot, they do. None means every slot of the tree is taken, here or in another plan of it.
+                slot = False if split_open(name) else tree_slots.take(live_capacity(tree_root, capacity))
+                if slot is None:
+                    break
                 root = plan / 'tasks' / name
-                if not (root / 'base_ref').exists():
-                    worktree = Path((plan / 'wt_root').read_text().strip()) / '_integration'
-                    base = subprocess.check_output(['git', '-C', str(worktree), 'rev-parse', 'HEAD'])
-                    (root / 'base_ref').write_bytes(base)
-                log = open(root / 'task.out', 'ab')
-                # A retried task runs with the same environment `retry` gives it, so the
-                # no-progress guard (byte-identical diff) applies under Fractal too.
-                env = (dict(os.environ, FORGE_FRACTAL_RETRY='1',
-                            FORGE_DATASET_TRIGGER='human' if name in human else 'auto')
+                try:
+                    if not (root / 'base_ref').exists():
+                        worktree = Path(forge_posix.host_path((plan / 'wt_root').read_text().strip())) / '_integration'
+                        base = subprocess.check_output(['git', '-C', str(worktree), 'rev-parse', 'HEAD'])
+                        (root / 'base_ref').write_bytes(base)
+                    log = open(root / 'task.out', 'ab')
+                except BaseException:
+                    forge_decompose.Slots.give(slot)
+                    raise
+                if slot:
+                    slot_of[name] = slot
+                # A retried task runs with the dataset trigger `retry` gives it.
+                env = (dict(os.environ, FORGE_DATASET_TRIGGER='human' if name in human else 'auto')
                        if name in retried else None)
                 human.discard(name)
                 _remove(plan, 'tasks', name, 'retry.prepared')
@@ -1987,6 +2228,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     stdout=log, stderr=subprocess.STDOUT, env=env, **forge_proc.popen_group_kwargs(),
                 )
                 active[name] = process, log
+                _track_job(name, process.pid)
                 pending.remove(name)
                 print('forge: dispatched ' + name + ' -> ' + str(root), file=sys.stderr, flush=True)
             if not active and graceful:
@@ -2007,9 +2249,15 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     break
                 if not pending and sweep_due() and start_sweep():
                     continue
+                person = waits_on_person()
                 for name in pending:
-                    if status(name) != 'IMPLEMENTED':   # waiting for its group, not blocked
+                    # Waiting for its group, or for an external step's owner (#227): not blocked.
+                    if status(name) != 'IMPLEMENTED' and name not in person:
                         mark(name, 'BLOCKED')
+                if person:
+                    print('forge: ' + str(len(person)) + ' task(s) wait for an external step: '
+                          + ', '.join(sorted(person)) + '; mark it done with forge control done, then run again',
+                          file=sys.stderr, flush=True)
                 break
             time.sleep(0.05)
         report_waiting_groups()
@@ -2045,11 +2293,16 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         for name, (process, log) in stopping:
             if name in waiting:
                 forge_proc.kill_tree(process.pid, force=True)
+            job = task_jobs.pop(name, None)
+            if job is not None:
+                job.terminate()
+                job.close()
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
             log.close()
+            give_slot(name)
         stopped_groups = [name[len(GROUP_KEY):] for name, _ in stopping if name.startswith(GROUP_KEY) and name not in tasks]
         stop_harnesses(plan, [name for name, _ in stopping if name in tasks], stopped_groups)
         for name, _ in stopping:
@@ -2067,6 +2320,9 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         return 130
     if paused or any(live_pause(pause) for pause in pauses.values()) \
             or any(status(name) == 'INFRA' for name in tasks):
+        return INFRA_EXIT
+    # A split task whose subtasks paused on an infrastructure failure (#153): the same pause, one level down.
+    if any(status(name) == 'BLOCKED' and (plan / 'tasks' / name / 'sub.infra').exists() for name in tasks):
         return INFRA_EXIT
     # A fix task that did not merge leaves its findings for `forge issues`; the run's own work is done.
     return 0 if all(status(name) == 'MERGED' for name in tasks if not is_fix(name)) else 5
@@ -2106,6 +2362,9 @@ def main() -> None:
             except ValueError as error:
                 print('forge: --infra-backoff: ' + str(error), file=sys.stderr)
                 sys.exit(2)
+            sys.exit(0)
+        if sys.argv[1] == 'held':
+            held_report(sys.argv[2], sys.argv[3:])
             sys.exit(0)
         if sys.argv[1] == 'lock':
             _, script, command, plan, *args = sys.argv[1:]

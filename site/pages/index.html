@@ -278,8 +278,7 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
     <div>
       <h2>Built with forge</h2>
       <p class="lede">forge develops itself. Its own history is full of runs: tasks attempted, reviewed, retried and merged by forge, then checked by a person.</p>
-      <ol class="releases" aria-label="Releases, oldest first"><li><b>0.2</b></li><li><b>0.3</b></li><li><b>0.4</b></li><li><b>0.5</b></li><li><b>0.6</b></li><li><b>0.7</b></li><li><b>0.7.1</b></li><li><b>0.8</b></li><li><b>0.9</b></li><li><b>0.10</b></li><li><b>0.11</b></li><li><b>0.11.1</b></li><li><b>0.12</b></li><li><b>0.12.1</b></li><li><b>0.13</b></li><li><b>0.13.1</b></li><li><b>0.14</b></li><li><b>0.14.1</b></li><li><b>0.15</b></li><li><b>0.16</b></li><li><b>0.17</b></li><li><b>0.18</b></li><li><b>0.19</b></li><li><b>0.20</b></li></ol>
-      <p class="releases-note">24 releases since 6 October 2026.</p>
+      {{releases}}
     </div>
 <pre class="gitlog" data-nocopy><span class="c"># git log on forge's dev branch</span>
 <span class="h">d8a6eed</span> forge: merge sweep-1
@@ -297,26 +296,25 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
   <div class="band-inner">
     <div class="band-head">
       <h2>What's coming</h2>
-      <p class="lede">forge moves fast and in the open. Here is what 0.20 brought and what's planned next, straight from the issue tracker.</p>
+      <p class="lede">forge moves fast and in the open. Here is what 0.23 brought and what's planned next, straight from the issue tracker.</p>
     </div>
     <div class="next">
       <div class="next-col">
-        <h3><span class="lamp is-green"></span>New in 0.20</h3>
+        <h3><span class="lamp is-green"></span>New in 0.24</h3>
         <ul>
-          <li><b>Findings you can trust</b><span>A filed, fixed, dismissed or swept finding no longer shows as open: one record per repository, issue states read from GitHub.</span><a href="https://github.com/Giamme/forge/issues/160">#160</a></li>
-          <li><b>Manage findings</b><span>Mark, tag, note and file them with <code>forge findings</code> or from forge-ui's Findings tab.</span><a href="https://github.com/Giamme/forge/issues/161">#161</a></li>
-          <li><b>A triage agent</b><span>On a model you name, it proposes duplicates, issues and fix plans; nothing changes until you approve.</span><a href="https://github.com/Giamme/forge/issues/161">#161</a></li>
-          <li><b>A sweep per finding</b><span>A plan that keeps growing sweeps its new findings in later rounds, never the same one twice.</span><a href="https://github.com/Giamme/forge/issues/152">#152</a></li>
-          <li><b>Edit memory from forge-ui</b><span>Add and edit learnings next to Forget, or with <code>forge memory add</code> and <code>edit</code>.</span><a href="https://github.com/Giamme/forge/issues/161">#161</a></li>
+          <li><b>A catalogue of your skills</b><span><code>forge skills</code> lists every skill each agent CLI loads, under what name, and flags two skills that clash.</span><a href="https://github.com/Giamme/forge/issues/235">#235</a></li>
+          <li><b>A skills marketplace</b><span>Search, install and update skills from forge-skills, with every folder shown before anything is written.</span><a href="https://github.com/Giamme/forge/issues/236">#236</a></li>
+          <li><b>Named agents</b><span>Group skills into an agent and give it to a plan's implementers or reviewers: each attempt loads exactly that set.</span><a href="https://github.com/Giamme/forge/issues/237">#237</a></li>
+          <li><b>UI tasks with screenshots</b><span>Captures as each UI task merges, and reviewers who see the before and after next to the design.</span><a href="https://github.com/Giamme/forge/issues/272">#272</a></li>
+          <li><b>Unattended runs that ship</b><span>With nobody there to decide, <code>run --on-decision</code> splits or accepts a stuck task, after the tests it touches pass.</span><a href="https://github.com/Giamme/forge/issues/263">#263</a></li>
+          <li><b>Steps forge can't run</b><span>A plan tracks a sign-off, a spike or a deploy, and the tasks after it wait until you mark it done.</span><a href="https://github.com/Giamme/forge/issues/227">#227</a></li>
         </ul>
       </div>
       <div class="next-col">
         <h3><span class="lamp"></span>Planned</h3>
         <ul>
-          <li><b>Long-running plans</b><span>Verification, <code>adopt</code>, <code>integrate</code> and memory that hold up when a plan keeps growing over days.</span><a href="https://github.com/Giamme/forge/issues/151">#151</a></li>
-          <li><b>Decomposition at every level</b><span>Goal to plans to tasks to subtasks, native to forge, each split a recorded decision within limits you set.</span><a href="https://github.com/Giamme/forge/issues/153">#153</a></li>
-          <li><b>One way to split</b><span>The optional Fractal runtime goes once decomposition is native.</span><a href="https://github.com/Giamme/forge/issues/154">#154</a></li>
-          <li><b>Steering a live dwarf</b><span>Prompting a running dwarf from forge-ui, harness by harness.</span><a href="https://github.com/Giamme/forge/issues/134">#134</a></li>
+          <li><b>Measure reviews and routing</b><span>What reviewer effort buys, task risk apart from difficulty, and finding facts, measured in shadow before anything changes a verdict.</span><a href="https://github.com/Giamme/forge/issues/121">#121</a></li>
+          <li><b>Benchmarks beyond hidden tests</b><span>Defects shipped, tests written, and a replay of forge's own history.</span><a href="https://github.com/Giamme/forge/issues/94">#94</a></li>
         </ul>
       </div>
     </div>

@@ -7,7 +7,6 @@ outcome is `INFRA <cause> <harness> <model> [retry_after]`. The real routing and
 exercised in test_infra_fallback.py."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import json
-from pathlib import Path
 import subprocess
 import time
 import unittest
@@ -36,7 +35,7 @@ WORKER = scope_tests.WORKER.replace(
 WORKER = WORKER.replace('[ -f "$plan/gate" ] && break', '[ -f "$plan/gate" ] || [ -f "$plan/gate.$name" ] && break', 1)
 assert 'gate.$name' in WORKER and WORKER.count('after') > 3 and '_prepare_retry)' in WORKER
 
-SOL = 'codex gpt-6.1-sol'
+SOL = 'codex gpt-6.2-sol'
 SONNET = 'claude sonnet'
 
 
@@ -65,6 +64,8 @@ class RecoveryBase(scope_tests.InfraScopeBase):
         return scheduler, self.paused_scopes()
 
     def paused_scopes(self, until=lambda scopes: bool(scopes)):
+        """The scopes of infra.paused once they are as `until` wants them. It looks every 0.05 s, later on a loaded
+        machine, so a wait it has to see must last seconds, not this file's usual 0.05 s."""
         deadline = time.monotonic() + 20
         scopes = []
         while time.monotonic() < deadline:
@@ -73,9 +74,9 @@ class RecoveryBase(scope_tests.InfraScopeBase):
             except (OSError, ValueError):
                 scopes = []
             if until(scopes):
-                break
+                return scopes
             time.sleep(0.05)
-        return scopes
+        self.fail(f'no such pause in 20 s; infra.paused ended with {scopes}')
 
     def release(self, scheduler):
         (self.plan / 'gate').write_text('')
@@ -97,6 +98,7 @@ class LateralTests(RecoveryBase):
 
     def test_a_task_that_moved_leaves_a_pause_the_others_still_wait_in(self):
         self.peer('sonnet')
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the pause must last until it is seen
         self.task('a', [f'INFRA usage_limit {SOL}', 'PASS'], dwarf='sol')
         self.task('b', ['PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
@@ -109,7 +111,7 @@ class LateralTests(RecoveryBase):
         self.task('a', [f'INFRA capacity {SOL}', 'PASS'], dwarf='sol')
         r = self.run_scheduler('--infra-retries', 1)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.fallbacks(), ['a fallback codex/gpt-6.1-sol --cause capacity'])
+        self.assertEqual(self.fallbacks(), ['a fallback codex/gpt-6.2-sol --cause capacity'])
         self.assertNotIn('is over', r.stderr)           # its own pause is not waited out
 
     def test_capacity_with_no_peer_waits(self):
@@ -147,12 +149,14 @@ class LateralTests(RecoveryBase):
         self.assertEqual((self.calls('a'), self.calls('b')), (2, 1))
 
     def test_network_pauses_all_and_waits(self):
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the wait must last until it is seen
         self.task('a', [f'INFRA network {SOL}', 'PASS'], dwarf='sol')
         self.task('b', ['PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
         self.assertEqual([(s['scope'], s['class'], s['tasks'], s['needs_you'], s['hint']) for s in scopes],
                          [('all', 'network', ['a'], False, None)])
-        scopes = self.paused_scopes(lambda found: any(s['until'] for s in found))      # the drain, then the wait
+        (self.plan / 'gate').write_text('')             # b ends: the drain, then the wait
+        scopes = self.paused_scopes(lambda found: any(s['until'] for s in found))
         self.assertEqual((scopes[0]['exhausted'], scopes[0]['reset_at']), (False, None))
         code, err = self.release(scheduler)
         self.assertEqual(code, 0, err)
@@ -182,6 +186,7 @@ class AskTests(RecoveryBase):
 
     def test_auth_asks_and_raising_the_budget_restarts_the_pause(self):
         (self.plan / 'nopeer').write_text('')
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the restarted pause must last until it is seen
         self.task('a', [f'INFRA auth {SONNET}', 'PASS'], dwarf='sonnet')
         self.task('b', ['PASS'], dwarf='sol', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
@@ -190,8 +195,6 @@ class AskTests(RecoveryBase):
         time.sleep(0.3)
         self.assertTrue(self.paused_scopes()[0]['exhausted'])      # the budget of 1 does not restart it
         (self.plan / 'infra_budget').write_text('2')               # what `forge control set infra-retries` does
-        # Wait for the restarted pause itself: the file can read as empty for a moment while the
-        # scheduler rewrites it, and a loaded runner caught it then.
         scopes = self.paused_scopes(lambda found: bool(found) and found[0]['until'] is not None)
         self.assertEqual((scopes[0]['exhausted'], scopes[0]['needs_you'], scopes[0]['hint']), (False, False, None))
         code, err = self.release(scheduler)
@@ -256,7 +259,7 @@ class AskTests(RecoveryBase):
         (self.plan / 'nopeer').write_text('')
         self.env['FORGE_INFRA_BACKOFF'] = '3'
         self.task('a', [f'INFRA provider_down {SOL}', 'PASS'], dwarf='sol')
-        self.task('b', [f'INFRA usage_limit codex gpt-6-astra 8', 'PASS'], dwarf='astra', hold=True)
+        self.task('b', ['INFRA usage_limit codex gpt-6.2-astra 8', 'PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 2)
         self.assertEqual((scopes[0]['class'], scopes[0]['tasks']), ('provider_down', ['a']))
         started = time.time()
@@ -270,7 +273,7 @@ class AskTests(RecoveryBase):
     def test_a_usage_limit_joining_an_exhausted_pause_keeps_its_reset_for_the_restart(self):
         (self.plan / 'nopeer').write_text('')
         self.task('a', [f'INFRA provider_down {SOL}', 'PASS'], dwarf='sol')
-        self.task('b', ['INFRA usage_limit codex gpt-6-astra 4', 'PASS'], dwarf='astra', hold=True)
+        self.task('b', ['INFRA usage_limit codex gpt-6.2-astra 4', 'PASS'], dwarf='astra', hold=True)
         self.task('c', ['PASS'], dwarf='sonnet', qa='sonnet', hold=True)   # keeps the run alive
         scheduler, scopes = self.live('--infra-retries', 0, capacity=3)
         self.assertEqual((scopes[0]['class'], scopes[0]['exhausted']), ('provider_down', True))
@@ -291,7 +294,7 @@ class AskTests(RecoveryBase):
     def test_a_budget_stop_over_a_known_reset_restarts_from_that_reset(self):
         (self.plan / 'nopeer').write_text('')
         self.task('a', [f'INFRA usage_limit {SOL} 20', 'PASS'], dwarf='sol')
-        self.task('b', ['INFRA budget codex gpt-6-astra', 'PASS'], dwarf='astra', hold=True)
+        self.task('b', ['INFRA budget codex gpt-6.2-astra', 'PASS'], dwarf='astra', hold=True)
         self.task('c', ['PASS'], dwarf='sonnet', qa='sonnet', hold=True)   # keeps the run alive
         scheduler, scopes = self.live('--infra-retries', 1, capacity=3)
         (self.plan / 'gate.b').write_text('')
@@ -309,7 +312,7 @@ class AskTests(RecoveryBase):
     def test_a_later_reset_joining_an_asking_pause_still_asks_and_shows_the_reset(self):
         (self.plan / 'nopeer').write_text('')
         self.task('a', [f'INFRA budget {SOL}', 'PASS'], dwarf='sol')
-        self.task('b', ['INFRA usage_limit codex gpt-6-astra 60', 'PASS'], dwarf='astra', hold=True)
+        self.task('b', ['INFRA usage_limit codex gpt-6.2-astra 60', 'PASS'], dwarf='astra', hold=True)
         self.task('c', ['PASS'], dwarf='sonnet', qa='sonnet', hold=True)   # keeps the run alive
         scheduler, scopes = self.live('--infra-retries', 1, capacity=3)
         (self.plan / 'gate.b').write_text('')
@@ -339,7 +342,7 @@ class RetryMoveTests(RecoveryBase):
         r = self.run_scheduler('--infra-retries', 1)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.events()[:5], ['a start 1', 'a end INFRA', 'a start 2', 'a end INFRA',
-                                             'a fallback codex/gpt-6.1-sol --cause empty'])
+                                             'a fallback codex/gpt-6.2-sol --cause empty'])
         self.assertIn('dispatching it again at once', r.stderr)
         self.assertEqual(r.stderr.count('dispatching it again at once'), 1)
         self.assertNotIn('is over', r.stderr)            # the moved task does not wait for its old model
@@ -357,7 +360,7 @@ class RetryMoveTests(RecoveryBase):
         self.task('b', ['PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
         self.assertEqual([(s['scope'], s['class'], s['exhausted'], s['needs_you'], s['hint']) for s in scopes],
-                         [('model:codex/gpt-6.1-sol', 'cancelled', True, True,
+                         [('model:codex/gpt-6.2-sol', 'cancelled', True, True,
                            "check codex's approval and permission settings")])
         code, err = self.release(scheduler)
         self.assertEqual(code, 8, err)

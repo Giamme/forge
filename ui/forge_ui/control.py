@@ -296,6 +296,32 @@ def _text(body, name):
     return value
 
 
+_SKILL_REF = re.compile(r'[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?')
+
+
+def _skill_items(body):
+    """The argv of a task's skill changes: +S forces, =S drops, --block=S blocks (a -S would read as an option).
+    The +S and =S items come first: argparse takes no positional after an option."""
+    tail, named = [], 0
+    for field, form in (('force', '+{}'), ('drop', '={}'), ('block', '--block={}')):
+        items = body.get(field, [])
+        if not isinstance(items, list) or len(items) > 32:
+            raise BadBody(f'{field} must be a list of at most 32 skills')
+        for item in items:
+            if not isinstance(item, str) or not _SKILL_REF.fullmatch(item):
+                raise BadBody(f'{field} holds a value that is not a skill name')
+            tail.append(form.format(item))
+            named += 1
+    clear = body.get('clear', False)
+    if not isinstance(clear, bool):
+        raise BadBody('clear must be true or false')
+    if not named and not clear:
+        raise BadBody('skills needs force, block, drop or clear')
+    if 'role' in body:
+        tail += ['--role', body['role']]
+    return tail + (['--clear'] if clear else [])
+
+
 def validate_body(body):
     """The argv tail (after the plan dir) for a controls body; BadBody for a wrong shape or type.
 
@@ -306,7 +332,11 @@ def validate_body(body):
     shapes = {'set': ({'action', 'key', 'value', 'task'}, ('key', 'value')),
               'pin': ({'action', 'task', 'spec'}, ('task', 'spec')),
               'unpin': ({'action', 'task'}, ('task',)),
+              'models': ({'action', 'tier', 'dwarf', 'qa'}, ('tier',)),
               'retry': ({'action', 'task', 'dwarf'}, ('task',)),
+              'agent': ({'action', 'task', 'agent', 'role'}, ('task', 'agent')),
+              'agents': ({'action', 'tier', 'dwarf', 'qa'}, ('tier',)),
+              'skills': ({'action', 'task', 'force', 'block', 'drop', 'role', 'clear'}, ('task',)),
               'drain': ({'action'}, ()),
               'resume': ({'action'}, ()),
               'stop': ({'action', 'now'}, ())}
@@ -321,6 +351,25 @@ def validate_body(body):
         tail += ['--task', _text(body, 'task')]
     if action == 'retry' and 'dwarf' in body:
         tail += ['--dwarf', _text(body, 'dwarf')]
+    if action == 'models':
+        if 'dwarf' not in body and 'qa' not in body:
+            raise BadBody('models needs dwarf, qa or both')
+        for role in ('dwarf', 'qa'):
+            if role in body:
+                tail += ['--' + role, _text(body, role)]
+    if action in ('agent', 'skills') and 'role' in body:
+        if body['role'] not in ('dwarf', 'qa'):
+            raise BadBody('role must be dwarf or qa')
+    if action == 'agent' and 'role' in body:
+        tail += ['--role', body['role']]
+    if action == 'agents':
+        if 'dwarf' not in body and 'qa' not in body:
+            raise BadBody('agents needs dwarf, qa or both')
+        for role in ('dwarf', 'qa'):
+            if role in body:
+                tail += ['--' + role, _text(body, role)]
+    if action == 'skills':
+        tail += _skill_items(body)
     if action == 'stop' and 'now' in body:
         if not isinstance(body['now'], bool):
             raise BadBody('now must be true or false')
@@ -349,7 +398,9 @@ class Context:
         `limit` is the route's timeout; a timeout given to `dispatch` (a test's) replaces it.
         `stdin` is bytes for a call that uses `--file -`, or None. `json_stdout` is false when a
         successful CLI prints text (a brief answer, including a late-answer notice)."""
-        result = run_cli([str(self.cli), *args], self.timeout or limit or TIMEOUT_S, stdin=stdin)
+        raw = [str(self.cli), *args]
+        argv = forge_proc.resolve_win_command(raw)[1] if forge_proc.IS_WINDOWS else raw
+        result = run_cli(argv, self.timeout or limit or TIMEOUT_S, stdin=stdin)
         return map_exit(result) if json_stdout else _text_exit(result)
 
     def locked(self, work):
@@ -1450,6 +1501,43 @@ def _scheduler_live(path):
     return forge_proc.pid_alive(pid)
 
 
+def _task_text(ctx, allowed=('text',)):
+    """The stripped `text` of a task message body as UTF-8 bytes (an answer, a steer message), or BadBody."""
+    body = _body_object(ctx, allowed)
+    text = body.get('text')
+    if not isinstance(text, str):
+        raise BadBody('text must be a string')
+    text = text.strip()
+    if '\x00' in text:
+        raise BadBody('text must not contain a NUL')
+    if not 1 <= len(text) <= MAX_TASK_ANSWER:
+        raise BadBody(f'text must be 1 to {MAX_TASK_ANSWER} characters')
+    try:
+        return text.encode('utf-8')
+    except UnicodeEncodeError:
+        raise BadBody('text must be valid text')
+
+
+def _task_steer(ctx):
+    """POST `{text, now?}`: `forge control steer <plan> <id> --file - --actor ui --json`, the text on stdin (#134).
+    The message waits in the task's steer.jsonl for its next implementer attempt; nothing is started. With `now`
+    true it goes to the running implementer instead (#252: `--now`), refused when none runs live."""
+    ctx.route = 'steer'
+    task = ctx.parts[0]
+    try:
+        stdin = _task_text(ctx, ('text', 'now'))
+        now = ctx.body.get('now', False)
+        if not isinstance(now, bool):
+            raise BadBody('now must be true or false')
+    except BadBody as exc:
+        return _invalid(str(exc))
+    path = ctx.locate(('plan',))
+    if path is None:
+        return 404, {'error': 'not found'}
+    return ctx.locked(lambda: ctx.call('control', 'steer', path, task, '--file', '-', '--actor', 'ui', '--json',
+                                       *(('--now',) if now else ()), stdin=stdin))
+
+
 def _task_answer(ctx):
     """POST `{text}`: `forge control retry <plan> <id> --answer-file - --actor ui --json`, the text on stdin.
 
@@ -1457,19 +1545,7 @@ def _task_answer(ctx):
     ctx.route = 'answer'
     task = ctx.parts[0]
     try:
-        body = _body_object(ctx, ('text',))
-        text = body.get('text')
-        if not isinstance(text, str):
-            raise BadBody('text must be a string')
-        text = text.strip()
-        if '\x00' in text:
-            raise BadBody('text must not contain a NUL')
-        if not 1 <= len(text) <= MAX_TASK_ANSWER:
-            raise BadBody(f'text must be 1 to {MAX_TASK_ANSWER} characters')
-        try:
-            stdin = text.encode('utf-8')
-        except UnicodeEncodeError:
-            raise BadBody('text must be valid text')
+        stdin = _task_text(ctx)
     except BadBody as exc:
         return _invalid(str(exc))
     path = ctx.locate(('plan',))
@@ -1644,7 +1720,6 @@ def _findings_action(ctx):
     `--text-file`). `findings_lock` makes a second write 409 `busy`. Exit 3 is 409 with the CLI's
     message. A successful call drops the project screen's issues listings and its run cache.
     """
-    from forge_ui import projects
     op = ctx.parts[0]
     ctx.route = 'findings ' + op
     try:
@@ -1943,7 +2018,10 @@ def _specs_check(ctx):
         spec = _triage_spec(params['spec'])
     except BadBody as exc:
         return _invalid(str(exc))
-    result = run_cli(['bash', _DISPATCH, 'doctor', '--spec', spec, '--role', 'side'], ctx.timeout or TIMEOUT_S)
+    argv = forge_proc.bash_cmd(_DISPATCH, 'doctor', '--spec', spec, '--role', 'side') if forge_proc.IS_WINDOWS else [
+        'bash', _DISPATCH, 'doctor', '--spec', spec, '--role', 'side',
+    ]
+    result = run_cli(argv, ctx.timeout or TIMEOUT_S)
     if result.timed_out:
         return 504, {'error': 'timeout', 'detail': TIMEOUT_DETAIL}
     if result.error:
@@ -1966,6 +2044,7 @@ ROUTES = [
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/issues/dismiss'), _issues_dismiss),
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/delete'), _delete),
     ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,127})/answer'), _task_answer),
+    ('POST', re.compile(r'/api/runs/([0-9a-f]{12})/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,127})/steer'), _task_steer),
     ('POST', re.compile(r'/api/worktrees/remove()'), _worktrees_remove),
     ('POST', re.compile(r'/api/storage/compact()'), _storage_compact),
     ('POST', re.compile(r'/api/projects/([0-9a-f]{8})/memories/forget'), _memories_forget),
@@ -1988,7 +2067,21 @@ ROUTES = [
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})/memories'), _project_memories),
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})/triage'), _triage_get),
     ('GET', re.compile(r'/api/specs/check()'), _specs_check),
+    # the Skills, Marketplace and Agents screens (#239): forge_ui/skillsctl.py
+    ('GET', re.compile(r'/api/skills()'), lambda ctx: _skillsctl().catalogue(ctx)),
+    ('POST', re.compile(r'/api/skills/scan()'), lambda ctx: _skillsctl().scan(ctx)),
+    ('GET', re.compile(r'/api/skills/market()'), lambda ctx: _skillsctl().market(ctx)),
+    ('POST', re.compile(r'/api/skills/install()'), lambda ctx: _skillsctl().install(ctx)),
+    ('POST', re.compile(r'/api/skills/update()'), lambda ctx: _skillsctl().update(ctx)),
+    ('POST', re.compile(r'/api/skills/remove()'), lambda ctx: _skillsctl().remove(ctx)),
+    ('GET', re.compile(r'/api/agents()'), lambda ctx: _skillsctl().agents(ctx)),
+    ('POST', re.compile(r'/api/agents()'), lambda ctx: _skillsctl().agent_change(ctx)),
 ]
+
+
+def _skillsctl():
+    from forge_ui import skillsctl
+    return skillsctl
 
 
 def match(method, path):

@@ -17,6 +17,8 @@ import test_forge as fixtures
 from test_dispatch import HELP
 
 ROOT = Path(__file__).resolve().parents[1]
+# MSYS2's procps-ng installs its ps as procps; /bin/ps there is Cygwin's, which has no -o.
+from test_forge import PS  # noqa: E402
 
 # Writes its pid, then runs for a minute. TERM is answered only after 30 s, far longer than
 # the scheduler's grace: a harness still alive after the grace was never KILLed by anyone.
@@ -42,7 +44,7 @@ esac
 
 
 def alive(pid):
-    state = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'stat='], stdout=subprocess.PIPE, text=True).stdout.strip()
+    state = subprocess.run([PS, '-p', str(pid), '-o', 'stat='], stdout=subprocess.PIPE, text=True).stdout.strip()
     return bool(state) and not state.startswith('Z')
 
 
@@ -75,11 +77,10 @@ class InterruptHarnessTests(unittest.TestCase):
                         PROMPT=str(prompt), HARNESS_PID=str(self.pidfile),
                         FORGE_INTERRUPT_GRACE=str(self.GRACE), FORGE_ORPHAN_GUARD='on',
                         FORGE_CAPABILITY_CACHE=str(self.root / 'capabilities'))
-        self.env.pop('FORGE_FRACTAL_RUN', None)
         self.addCleanup(self.kill_harness)
 
     def kill_harness(self):
-        if self.pidfile.exists():
+        if self.pidfile.exists() and self.pidfile.read_text().strip():
             pid = int(self.pidfile.read_text())
             for target in (lambda: os.killpg(pid, signal.SIGKILL), lambda: os.kill(pid, signal.SIGKILL)):
                 try:
@@ -94,7 +95,10 @@ class InterruptHarnessTests(unittest.TestCase):
 
     def harness_started(self):
         record = self.plan / 'tasks' / 'a' / 'dwarf.harness'
-        self.assertTrue(wait_until(self.pidfile.exists, 30), 'the fake harness never started')
+        # open() creates the pid file before the fake harness's write reaches it: wait for the pid,
+        # not for the file
+        self.assertTrue(wait_until(lambda: self.pidfile.exists() and self.pidfile.read_text().strip(), 30),
+                        'the fake harness never started')
         pid = int(self.pidfile.read_text())
         wait_until(record.exists, 10)   # what the backstop reads; its absence shows below
         return pid

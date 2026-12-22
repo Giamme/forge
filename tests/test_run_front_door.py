@@ -1,0 +1,235 @@
+"""forge run: plan a run, look at its approval table and start it, with no agent session (#328).
+
+Drives scripts/forge-run.py with test_forge's fake CLIs and test_auto's scripted planner: the planner is the
+fake codex answering as a reviewer of the task `change` (see test_auto), so `calls()` is ['qa'] when the
+planner was the only model called. A started run is followed to its end through its done file, so no test
+leaves a run working in a folder it removes.
+"""
+import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+
+import test_auto as auto
+from test_auto import reply, task
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONT = ROOT / 'scripts' / 'forge-run.py'
+PARALLEL = ROOT / 'scripts' / 'forge-parallel.sh'
+PLAN_FLAGS = ('--planner', 'sol', '--plan', 'always', '--dwarf', 'sol', '--qa', 'opus', '--explore', '0', '--no-memory')
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import forge_registry  # noqa: E402
+
+
+class FrontDoorCase(auto.AutoCase):
+    def front(self, *args, stdin=None):
+        return subprocess.run([sys.executable, str(FRONT), *map(str, args)], cwd=self.repo, env=self.env, input=stdin,
+                              text=True, capture_output=True, timeout=300)
+
+    def state(self, result):
+        try:
+            return json.loads(result.stdout)
+        except ValueError:
+            self.fail('not JSON on stdout (exit %d): %r\n%s' % (result.returncode, result.stdout, result.stderr))
+
+    def show(self, plan, *args):
+        result = self.front('show', plan, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.state(result)
+
+    def until(self, plan, check, what, timeout=120):
+        deadline = time.time() + timeout
+        while True:
+            shown = self.show(plan)
+            if check(shown):
+                return shown
+            if time.time() > deadline:
+                self.fail('%s: still %s' % (what, json.dumps(shown, indent=1)))
+            time.sleep(0.2)
+
+    def planned(self, *tasks, args=(), run_args=('--max-parallel', '2')):
+        self.planner_says(reply(*tasks))
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, *args,
+                            *(('--', *run_args) if run_args else ()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.state(result)
+        self.assertEqual(shown['state'], 'waiting', shown)
+        return Path(shown['plan_dir']), shown
+
+    def ended(self, plan):
+        return self.until(plan, lambda s: s['state'] == 'started' and s['run'] and s['run']['exit'] is not None,
+                          'the run did not end')
+
+
+class PlanTests(FrontDoorCase):
+    def test_plan_stops_at_the_approval_table_with_the_command_that_starts_it(self):
+        plan, shown = self.planned(task('a'), task('b'))
+        real = plan.resolve()   # macOS's /var is /private/var
+        self.assertEqual(real.parent, Path(os.environ['FORGE_DATA_HOME']).resolve() / 'plans')
+        self.assertTrue(plan.name.startswith('repo-'), plan)
+        self.assertEqual(shown['repo'], str(self.repo.resolve()))
+        self.assertEqual(shown['goal'], 'Add a limits section to the config.')
+        self.assertEqual(shown['planner'], 'sol')
+        self.assertTrue(shown['run_id'])
+        self.assertEqual([(t['id'], t['deps'], t['files'], t['dwarf'], t['qa'], t['wave']) for t in shown['tasks']],
+                         [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
+        self.assertEqual(shown['waves'], 1)
+        self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
+        self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--max-parallel', '2'])
+        # The planner was the only model called, and the request is kept verbatim.
+        self.assertEqual(self.calls(), ['qa'])
+        self.assertEqual((plan / 'request.md').read_text(), auto.SMALL_GOAL)
+        self.assertEqual((plan / 'plan.done').read_text().strip(), '0')
+        self.assertIn('auto: dispatching the planner', (plan / 'plan.log').read_text())
+        # The plan is registered, as every plan is, so forge-ui lists it.
+        self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
+
+    def test_the_goal_can_come_from_stdin_into_a_plan_dir_of_your_choice(self):
+        self.planner_says(reply(task('a'), task('b')))
+        mine = self.root / 'plans' / 'mine'
+        result = self.front('plan', '--repo', self.repo, '--goal-file', '-', '--plan-dir', mine, *PLAN_FLAGS,
+                            stdin='# Limits\n\nAdd a limits section.\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.state(result)
+        self.assertEqual((shown['state'], shown['plan_dir'], shown['goal']), ('waiting', str(mine.resolve()), 'Limits'))
+        self.assertEqual((mine / 'request.md').read_text(), '# Limits\n\nAdd a limits section.\n')
+
+    def test_a_detached_plan_answers_at_once_and_show_follows_it(self):
+        self.scenario({'change.qa.*': {'findings': reply(task('a'), task('b')), 'verdict': 'none', 'sleep': 1}})
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, '--detach')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.state(result)
+        self.assertEqual(shown['state'], 'planning', shown)
+        self.assertIsInstance(shown['plan']['pid'], int)
+        plan = Path(shown['plan_dir'])
+        # While it plans, show gives the end of plan.log and the planner's transcript as it comes.
+        planning = self.show(plan)
+        if planning['state'] == 'planning':
+            self.assertIsInstance(planning['log'], list)
+            self.assertIsInstance(planning['planner_events'], list)
+        done = self.until(plan, lambda s: s['state'] == 'waiting', 'the plan did not finish')
+        self.assertEqual([t['id'] for t in done['tasks']], ['a', 'b'])
+        # The planner's transcript stays to read once it planned; --planner-events 0 leaves it out.
+        self.assertIsInstance(done['planner_events'], list)
+        self.assertEqual(self.show(plan, '--planner-events', '0')['planner_events'], [])
+
+    def test_a_planner_reply_that_is_refused_ends_failed_with_the_reason(self):
+        self.planner_says('There is no plan in this reply.')
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        shown = self.state(result)
+        self.assertEqual((shown['state'], shown['plan']['exit']), ('failed', 4))
+        self.assertTrue(any('refused' in line for line in shown['log']), shown['log'])
+
+    def test_bad_command_lines_change_nothing(self):
+        for args, why in [(('plan', '--goal-file', self.goal()), 'needs --repo'),
+                          (('plan', '--repo', self.repo), 'needs --goal-file'),
+                          (('plan', '--repo', self.root / 'missing', '--goal-file', self.goal()), 'not a directory'),
+                          (('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', self.repo / 'p'), 'inside the repository'),
+                          (('show', self.root), 'not a plan dir'),
+                          (('start', self.root), 'not a plan dir'),
+                          (('discard', self.root), 'was not made by forge run plan'),
+                          (('again',), 'unknown command')]:
+            result = self.front(*args)
+            self.assertEqual(result.returncode, 2, (args, result.stdout, result.stderr))
+            self.assertIn(why, result.stderr, args)
+        empty = self.root / 'empty.md'
+        empty.write_text('\n')
+        self.assertEqual(self.front('plan', '--repo', self.repo, '--goal-file', empty).returncode, 2)
+        busy = self.root / 'busy'
+        busy.mkdir()
+        (busy / 'notes').write_text('x')
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', busy)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse((self.repo / 'p').exists())
+        self.assertEqual(self.calls(), [])
+
+
+class StartTests(FrontDoorCase):
+    def test_start_runs_the_approved_plan_detached_and_only_once(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        result = self.front('start', plan)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.state(result)
+        self.assertEqual(shown['state'], 'started')
+        self.assertIsInstance(shown['run']['pid'], int)
+        again = self.front('start', plan)
+        self.assertEqual(again.returncode, 3)
+        self.assertIn('error', self.state(again))
+        end = self.ended(plan)
+        self.assertEqual(end['run']['exit'], 0, Path(end['run']['log']).read_text())
+        self.assertEqual(sorted(self.calls()), ['dwarf', 'dwarf', 'qa', 'qa', 'qa'])
+        log = Path(end['run']['log']).read_text()
+        self.assertIn('MERGED', log)
+        # The run flags kept at planning went to the run.
+        self.assertEqual(json.loads((plan / 'run.flags.json').read_text())['max_parallel'], 2)
+
+    def test_start_refuses_a_plan_that_does_not_wait_for_approval(self):
+        self.planner_says('There is no plan in this reply.')
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS)
+        plan = Path(self.state(result)['plan_dir'])
+        refused = self.front('start', plan)
+        self.assertEqual(refused.returncode, 3)
+        self.assertEqual(self.state(refused)['state'], 'failed')
+        self.assertFalse((plan / 'run.start').exists())
+
+    def test_a_plan_run_some_other_way_shows_as_started(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        ran = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        shown = self.show(plan)
+        self.assertEqual((shown['state'], shown['run']), ('started', None))
+        self.assertEqual(self.front('start', plan).returncode, 3)
+
+
+class DiscardTests(FrontDoorCase):
+    def test_discard_removes_a_plan_that_never_ran(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        real = str(plan.resolve())   # what discard prints and the registry holds: macOS's /var is /private/var
+        result = self.front('discard', plan)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state(result), {'plan_dir': real, 'state': 'discarded'})
+        self.assertFalse(plan.exists())
+        self.assertNotIn(real, forge_registry.runs_registry(self.repo).read_text())
+
+    def test_discard_stops_a_planning_first(self):
+        self.scenario({'change.qa.*': {'findings': reply(task('a')), 'verdict': 'none', 'sleep': 60}})
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, '--detach')
+        shown = self.state(result)
+        plan, pid = Path(shown['plan_dir']), shown['plan']['pid']
+        self.until(plan, lambda s: (plan / 'planner.prompt').exists(), 'the planner did not start')
+        started = time.time()
+        gone = self.front('discard', plan)
+        self.assertEqual(gone.returncode, 0, gone.stderr)
+        self.assertLess(time.time() - started, 30)
+        self.assertFalse(plan.exists())
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(pid, 0)
+
+    def test_discard_keeps_a_plan_that_ran(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.ended(plan)
+        refused = self.front('discard', plan)
+        self.assertEqual(refused.returncode, 3)
+        self.assertIn('forge runs rm', self.state(refused)['error'])
+        self.assertTrue((plan / 'tasks.tsv').exists())
+
+
+class LauncherTests(FrontDoorCase):
+    def test_forge_run_is_the_front_door(self):
+        result = subprocess.run(['bash', str(ROOT / 'forge'), 'run', '--help'], cwd=self.repo, env=self.env,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('forge run plan --repo DIR', result.stdout)
+        bare = subprocess.run(['bash', str(ROOT / 'forge'), 'run'], cwd=self.repo, env=self.env, text=True, capture_output=True)
+        self.assertEqual((bare.returncode, bare.stdout), (2, ''))
+
+
+if __name__ == '__main__':
+    unittest.main()

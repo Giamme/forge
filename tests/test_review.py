@@ -225,6 +225,27 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(set(seen)), len(cases))                                 # every review kept its own directory
         self.assertEqual(self.calls().count('qa'), 2 + len(cases))
 
+    def test_a_review_threshold_stays_in_the_plan_and_both_review_and_run_say_so(self):
+        # #226: review --qa-threshold writes $PLAN/qa_threshold, so it gates the plan's later task
+        # reviews too. The review says so and how to reset it; run names a non-default threshold.
+        p = self.merged_plan()
+        self.scenario({ANY_REVIEW: {'verdict': 'FAIL', 'findings': P2}})
+        r = self.review(p, '--qa-threshold', 'P1')
+        self.assertEqual(r.returncode, 0, r.stdout)                                  # P1 tolerates the P2
+        self.assertEqual(self.text(p, 'qa_threshold'), 'P1')
+        self.assertIn("--qa-threshold P1 was saved in %s/qa_threshold" % p, r.stdout)
+        self.assertIn("next task reviews", r.stdout)
+        self.assertIn("forge control set %s qa-threshold default" % p, r.stdout)
+        r = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertIn('QA threshold in force: P1, from %s/qa_threshold (the default is P2' % p, r.stdout)
+        r = self.review(p, '--qa-threshold', 'default')                              # a reset is not announced
+        self.assertFalse((p / 'qa_threshold').exists())
+        self.assertNotIn('was saved in', r.stdout)
+        r = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertNotIn('QA threshold in force', r.stdout)
+        r = self.review(p)                                                           # no flag, no note
+        self.assertNotIn('was saved in', r.stdout)
+
     def test_a_reviewer_that_modifies_a_checkout_invalidates_the_review(self):
         p = self.merged_plan()
         self.env['MUTATE'] = '1'                                                    # only the review runs from here on

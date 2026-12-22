@@ -30,12 +30,14 @@ forge ui stop</pre>
   <dt>Conversations</dt><dd>What each dwarf and reviewer said, ran (with exit codes) and changed, read from its CLI's own log, live while it runs.</dd>
   <dt>Models</dt><dd>A leaderboard of your models on your runs: first-attempt pass rate with a confidence interval, retries, escalations, time and tokens.</dd>
   <dt>Projects</dt><dd>One page per repository: its runs, every finding of every review and what happened to each, and its memory, which you can forget, add to and edit.</dd>
+  <dt>Skills and agents</dt><dd>The skills each agent CLI loads, a marketplace to install more after a dry run, and an editor for named agents. See <a href="skills-and-agents.html">Skills and agents</a>.</dd>
+  <dt>Screenshots</dt><dd>A UI task's captures as it merges, and the before and after its reviewer saw, beside the reference images.</dd>
   <dt>Worktrees and disk</dt><dd>Every worktree forge created and its state, and what forge takes on disk, each with the command that safely removes it.</dd>
 </dl>
 <p>The lamps mean one thing everywhere: <span class="lamp is-amber"></span> amber running, <span class="lamp is-green"></span> green merged, <span class="lamp is-red"></span> red failed, unlit pending. Every state also has a text label.</p>
 
 <h2>Where a task stands</h2>
-<p>A running task names the model at work, the command it's running and for how long, and flags a log that has gone quiet. A waiting task says what it waits on: another task, a free slot, a drain, or a paused provider with a countdown. The task inspector opens on its goal, acceptance criteria and links, then an attempt trail saying why each attempt ran, then its summary and its brief questions with answer boxes.</p>
+<p>A running task names the model at work, the command it's running and for how long, and flags a log that has gone quiet. A waiting task says what it waits on: another task, a free slot, a drain, a paused provider with a countdown, or a person, for a step forge doesn't run (who, since when, and what counts as done). The task inspector opens on its goal, acceptance criteria and links, then an attempt trail saying why each attempt ran, then its summary and its brief questions with answer boxes.</p>
 
 <h2>Changing a run from the page</h2>
 <p>forge-ui reads everything and changes things only by calling forge's own commands, so the page and the terminal share one set of rules and one log. Every change asks you to confirm. Start it with <code>FORGE_UI_READONLY=1 forge ui open</code> to make it watch-only; it then shows each command to copy instead of a button.</p>
@@ -46,6 +48,9 @@ forge ui stop</pre>
   <li><strong>Triage:</strong> on the Findings tab, name a model (checked before anything is spent), then start a read-only agent that proposes duplicates, fixes, tags, issues and plans. You approve each one; the approval is tied to that proposal. An issue is only marked to file, a plan is written for you to run later, and nothing runs by itself. A read-only page shows the commands.</li>
   <li><strong>Disk:</strong> compact one run or all of them, with the space it frees shown first.</li>
   <li><strong>A waiting task:</strong> answer its question in the task panel.</li>
+  <li><strong>A message for a task:</strong> queue one for its next attempt, or send it now to a claude or openclaude implementer that is running. See <a href="steering.html#message">Message a task</a>.</li>
+  <li><strong>Agents and skills:</strong> a task's agent per role, its forced and blocked skills as chips, and an agent for every task of a difficulty that hasn't started. Installing, removing and deleting on the Skills and Agents screens ask first.</li>
+  <li><strong>Models per difficulty:</strong> from a plan's inspector, set the implementer and reviewer of the low, medium or high tasks that haven't started. Every model field shows the model it runs, also while you type.</li>
 </ul>
 
 <h2>Privacy and sharing</h2>

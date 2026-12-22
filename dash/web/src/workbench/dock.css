@@ -1,0 +1,250 @@
+/* dockview in the Forge look. Every value is a Forge token: panels are modules with a hairline border
+   and an 8px radius, 6px apart; the active panel's border is a shade stronger, and turns route while the
+   keyboard moves in it; a dragged panel's landing zone is the drop-zone ground with a route border;
+   floating panels lift with the float shadow. */
+
+.dockview-theme-forge {
+  color-scheme: inherit;
+  --dv-group-view-background-color: var(--fd-module);
+  --dv-tabs-and-actions-container-background-color: var(--fd-panel-head-fill);
+  --dv-tabs-and-actions-container-height: var(--fd-size-panel-head);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tab-font-size: 12px;
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--fd-ink-strong);
+  --dv-activegroup-hiddenpanel-tab-color: var(--fd-muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--fd-ink-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--fd-muted);
+  --dv-tab-divider-color: transparent;
+  --dv-tab-margin: 0;
+  --dv-tab-border-radius: var(--fd-radius-small);
+  --dv-tab-close-icon-size: 12px;
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--fd-rule);
+  --dv-paneview-active-outline-color: var(--fd-route);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--fd-muted);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.2s;
+  --dv-sash-border-radius: 1px;
+  --dv-drag-over-background-color: var(--fd-drop-zone);
+  --dv-drag-over-border-color: var(--fd-route);
+  --dv-drag-over-border: 1.5px solid var(--fd-route);
+  --dv-edge-dock-indicator-color: var(--fd-route);
+  --dv-floating-box-shadow: var(--fd-shadow-float);
+  --dv-floating-border: 1px solid var(--fd-route);
+  --dv-floating-group-border: 1px solid var(--fd-route);
+  --dv-floating-titlebar-background-color: var(--fd-panel-head);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--fd-rule);
+  --dv-icon-hover-background-color: var(--fd-key);
+  --dv-scrollbar-background-color: var(--fd-rule-2);
+  --dv-tabs-container-scrollbar-color: var(--fd-rule-2);
+  --dv-context-menu-background-color: var(--fd-module-2);
+  --dv-context-menu-color: var(--fd-ink-strong);
+  --dv-border-radius: var(--fd-radius-panel);
+  --dv-dropdown-border-radius: var(--fd-radius-panel);
+  --dv-spacing-padding: 0px;
+  --dv-overlay-z-index: 40;
+  box-sizing: border-box;
+  padding: var(--fd-gutter);
+  background-color: var(--fd-desk);
+  color: var(--fd-ink-2);
+}
+
+/* What is in a panel can ask for the panel's height (@container panel): an empty state drops its picture and its
+   air in a short drawer, so its keys stay in sight. */
+.dockview-theme-forge .dv-content-container {
+  container: panel / size;
+}
+
+/* A panel scrolls, never the dock around it: a pane a pixel too tall would bring a second scroll bar. */
+.dockview-theme-forge .dv-view {
+  overflow: clip;
+}
+
+/* The desk shows between two panels docked side by side. */
+.dockview-theme-forge .dv-dockview {
+  background-color: transparent;
+}
+
+/* Each group is a panel: module ground, hairline border, panel radius. */
+.dockview-theme-forge .dv-groupview {
+  border: 1px solid var(--fd-panel-line);
+  border-radius: var(--fd-radius-panel);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dockview-theme-forge .dv-groupview.dv-active-group {
+  border-color: var(--fd-panel-line-active);
+}
+
+/* Home's blocks are panels of their own: the group that holds them draws no frame around them. */
+.dockview-theme-forge .dv-groupview:has([data-slot='home']) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.dockview-theme-forge .dv-resize-container [data-slot='home'] {
+  padding: var(--fd-gutter);
+}
+
+/* Where the next key goes: the panel of the control that Tab reached, or the active one after a key of the
+   workbench. A box pressed to write in has its own ring, and its panel none (App.tsx sets data-keyboard). */
+[data-keyboard] .dockview-theme-forge .dv-groupview:has(:focus-visible),
+[data-keyboard='on'] .dockview-theme-forge .dv-groupview.dv-active-group {
+  border-color: var(--fd-route);
+}
+.dockview-theme-forge .dv-content-container:focus-visible {
+  outline: none;
+}
+
+/* A terminal tile with the keys (Z20): a 1 px ring, the route's colour, never a coloured edge. */
+.dockview-theme-forge .dv-groupview.dv-active-group:has(.dv-content-container [data-slot='terminal-tile']) {
+  border-color: var(--fd-route);
+}
+
+/* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
+.dockview-theme-forge .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--fd-rule);
+  padding-left: 4px;
+  box-sizing: border-box;
+}
+
+.dockview-theme-forge .dv-tab {
+  padding: 0 2px;
+}
+
+.dockview-theme-forge .dv-tab:focus-visible {
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
+}
+
+/* The page of an extension that is an app of its own (Workbench.tsx): its panel fills the page, and a
+   line parts it from what is docked beside it. Floating panels keep their box. */
+[data-app-page] .dockview-theme-forge {
+  padding: 0;
+  background-color: var(--fd-rule);
+}
+[data-app-page] .dockview-theme-forge .dv-groupview {
+  border: 0;
+  border-radius: 0;
+}
+[data-app-page] .dockview-theme-forge .dv-drop-target-anchor {
+  border-radius: 0;
+}
+
+/* The gutter between panels is the splitter: a short bar shows on hover. */
+.dockview-theme-forge .dv-sash {
+  border-radius: 1px;
+}
+
+/* Floating panels and the drop zone. */
+.dockview-theme-forge .dv-resize-container {
+  border-radius: var(--fd-radius-panel);
+  border: 1px solid var(--fd-route);
+  box-shadow: var(--fd-shadow-float);
+}
+
+.dockview-theme-forge .dv-resize-container .dv-groupview {
+  border: 0;
+}
+
+.dockview-theme-forge .dv-drop-target-anchor {
+  border-radius: var(--fd-radius-panel);
+}
+
+.dockview-theme-forge .dv-watermark-container {
+  background: var(--fd-module);
+}
+
+/* The dock's own overflow list and context menu, if they show. */
+.dockview-theme-forge .dv-tabs-overflow-container,
+.dockview-theme-forge .dv-tabs-overflow-dropdown-default {
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  box-shadow: var(--fd-shadow-pop);
+}
+
+/* The shown tab is underlined in the route colour, as wide as its title. */
+.dockview-theme-forge .dv-tab {
+  position: relative;
+}
+.dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after,
+.dockview-theme-forge .dv-tab.dv-active-tab::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: var(--fd-tab-mark);
+  border-radius: 1px;
+  background: var(--fd-rule-2);
+}
+/* A theme may fill the shown tab or set it bold instead (emphasis: Shown tab). */
+.dockview-theme-forge .dv-tab.dv-active-tab {
+  background: var(--fd-tab-active-fill);
+}
+.dockview-theme-forge .dv-tab.dv-active-tab [data-slot='panel-tab'] > .label-plate {
+  font-weight: var(--fd-tab-active-weight);
+}
+.dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after {
+  background: var(--fd-route);
+}
+
+/* A panel's own actions (close, menu, maximise) show while the pointer is on the panel or the
+   keyboard is in it; they keep their place so nothing moves. */
+.dockview-theme-forge .dv-groupview:not(:hover):not(:focus-within) [data-slot='panel-actions'] {
+  opacity: 0;
+}
+[data-slot='panel-actions'] {
+  transition: opacity 120ms;
+}
+
+/* Panels drawn over their group (renderer 'always': an extension's frame, which would reload if its
+   element moved) are placed by dockview from getBoundingClientRect, which measures the zoomed page
+   (#root's zoom, the interface size) while the box it writes is zoomed again. The box undoes the
+   zoom, so it lands where measured; the panel's body inside takes it back. */
+.dv-render-overlay {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+.dv-render-overlay > * {
+  zoom: var(--fd-zoom, 0.9);
+}
+/* The floating panels' boxes too: dockview measures one to keep it, and to move and size it with the
+   pointer, so a box zoomed again would be smaller, and elsewhere, each time its page is shown. */
+.dv-floating-overlay-host {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+.dv-floating-overlay-host > .dv-resize-container > .dv-grid-view {
+  zoom: var(--fd-zoom, 0.9);
+}
+/* Its edges can be dragged: dockview gives their handles a z-index that names itself, which is none, and
+   the panel lay over them. */
+.dv-resize-container > [class^='dv-resize-handle-'] {
+  z-index: 1;
+}
+
+/* A narrow window's detail pane (Z28, detail-over.ts): the workbench is laid out wider by the pane's
+   width and the pane slides back over the main area's right edge, raised, with no splitter to drag. */
+[data-detail-over] > * {
+  width: calc(100% + var(--fd-detail-over)) !important;
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-view-container > .dv-view:has(> .dv-edge-group) {
+  transform: translateX(calc(-1 * var(--fd-detail-over)));
+  z-index: 20;
+  box-shadow: var(--fd-shadow-float);
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-sash-container {
+  visibility: hidden;
+}
+
+/* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
+[data-tour-mark] {
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
+}

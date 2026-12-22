@@ -1,0 +1,326 @@
+// forge's data for the page, kept once for every panel. The run list and each run a panel shows come
+// live over the app's socket (internal/live): a topic's first message is the whole answer and later
+// ones the changes to it, which are applied so that what did not change keeps its identity. What a
+// panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
+// ask for the same thing make one request; what was asked while forge's data server was not there yet
+// is asked again once it is. Every answer is checked against its shape (lib/forge.ts), and what does
+// not match is listed for the status bar.
+import { api, RequestError, type AppStatus } from './api'
+import { applyOps, PatchError, share, type Op } from './patch'
+import { problemsOf, type Shape } from './shape'
+import type { Socket } from './socket'
+
+// Live is one answer as a panel sees it.
+export interface Live<T> {
+  value?: T
+  error?: string // the run is gone ("not found"), or why the last read failed
+  loading: boolean // nothing has come yet
+}
+
+// Mismatch: an answer, by its topic or path, that does not have the shape the app expects.
+export interface Mismatch {
+  source: string
+  problems: string[]
+}
+
+// A stream message (internal/live.Message).
+interface Message {
+  seq: number
+  at: number
+  full?: unknown
+  ops?: Op[]
+  error?: string
+}
+
+function asMessage(data: unknown): Message | null {
+  if (typeof data !== 'object' || data === null) return null
+  const m = data as Record<string, unknown>
+  if (typeof m.seq !== 'number' || typeof m.at !== 'number') return null
+  if (m.ops !== undefined && !Array.isArray(m.ops)) return null
+  if (m.error !== undefined && typeof m.error !== 'string') return null
+  return m as unknown as Message
+}
+
+const LOADING: Live<never> = Object.freeze({ loading: true })
+export const NOTHING: Live<never> = Object.freeze({ loading: false })
+
+interface Stream {
+  shape: Shape<unknown>
+  live: Live<unknown>
+  seq: number
+  at?: number
+  whole: boolean // has a whole answer that changes apply to
+  asked: number // when it last asked for the whole answer again
+  listeners: Set<() => void>
+  stop: () => void // ends the socket subscription
+  release?: ReturnType<typeof setTimeout>
+}
+
+interface Read {
+  shape?: Shape<unknown>
+  live: Live<unknown>
+  version: unknown // what the answer in live was read for
+  reading: unknown // what is being read now
+  ticket: number // the newest request: older answers are dropped
+  pending?: Promise<void> // the request for reading, until it ends
+  lost: boolean // nobody was there to answer it: read again once somebody is
+  listeners: Set<() => void>
+  used: number
+}
+
+const NEVER = Symbol('never read')
+const NONE = Symbol('not reading')
+
+// nobodyThere is whether a read failed because nobody was there to answer it: the app says 503 while forge's data
+// server is not running and 502 when it went in the middle, and there is no answer at all while the app is away.
+function nobodyThere(error: unknown): boolean {
+  return error instanceof RequestError ? error.status === 502 || error.status === 503 : error instanceof TypeError
+}
+
+// isUp is whether the app's status says that forge's data server runs.
+function isUp(status: unknown): boolean {
+  return (status as Partial<AppStatus> | null | undefined)?.data_server?.state === 'up'
+}
+
+export interface ForgeDataOptions {
+  get?: (path: string) => Promise<unknown>
+  linger?: number // how long a topic nobody watches is kept, in ms
+  keep?: number // how many answers nobody watches are kept for a panel that comes back
+  now?: () => number
+}
+
+export class ForgeData {
+  private readonly socket: Socket
+  private readonly get: (path: string) => Promise<unknown>
+  private readonly linger: number
+  private readonly keep: number
+  private readonly now: () => number
+  private streams = new Map<string, Stream>()
+  private reads = new Map<string, Read>()
+  private found = new Map<string, string[]>()
+  private mismatchList: readonly Mismatch[] = []
+  private mismatchListeners = new Set<() => void>()
+  private uses = 0
+  private follows = false // hears the app's status
+  private up: unknown // the last status that said forge's data server runs
+
+  constructor(socket: Socket, options: ForgeDataOptions = {}) {
+    this.socket = socket
+    this.get = options.get ?? ((path) => api.get<unknown>(path))
+    this.linger = options.linger ?? 1000
+    this.keep = options.keep ?? 64
+    this.now = options.now ?? Date.now
+  }
+
+  // stream is a topic's answer as it stands.
+  stream(topic: string): Live<unknown> {
+    return this.streams.get(topic)?.live ?? LOADING
+  }
+
+  // updatedAt is when the app last read the topic's data from forge, epoch ms.
+  updatedAt(topic: string): number | undefined {
+    return this.streams.get(topic)?.at
+  }
+
+  // watch subscribes to a stream topic: listener is called whenever its answer changes. The function it
+  // returns ends that; the topic stays a moment for a panel that comes straight back.
+  watch(topic: string, shape: Shape<unknown>, listener: () => void): () => void {
+    let stream = this.streams.get(topic)
+    if (!stream) {
+      const created: Stream = { shape, live: LOADING, seq: 0, whole: false, asked: -Infinity, listeners: new Set(), stop: () => {} }
+      this.streams.set(topic, created)
+      created.stop = this.socket.subscribe(topic, (data) => this.receive(topic, created, data))
+      stream = created
+    }
+    const mine = stream
+    clearTimeout(mine.release)
+    mine.listeners.add(listener)
+    return () => {
+      if (!mine.listeners.delete(listener) || mine.listeners.size > 0) return
+      clearTimeout(mine.release)
+      mine.release = setTimeout(() => {
+        if (mine.listeners.size > 0 || this.streams.get(topic) !== mine) return
+        this.streams.delete(topic)
+        mine.stop()
+        this.note(topic, [])
+      }, this.linger)
+    }
+  }
+
+  private receive(topic: string, stream: Stream, data: unknown) {
+    const message = asMessage(data)
+    if (!message) {
+      this.note(topic, ['a message the app cannot read'])
+      return
+    }
+    if (message.full !== undefined) {
+      stream.whole = true
+      this.settle(topic, stream, share(stream.live.value, message.full), message)
+    } else if (message.error !== undefined) {
+      // The run is gone: what comes next, if it comes back, is a whole answer.
+      stream.whole = false
+      stream.seq = message.seq
+      stream.at = message.at
+      if (stream.live.error !== message.error || stream.live.value !== undefined) {
+        stream.live = { error: message.error, loading: false }
+        this.note(topic, [])
+        this.tell(stream.listeners)
+      }
+    } else if (stream.whole && message.seq === stream.seq + 1 && message.ops?.length) {
+      let value: unknown
+      try {
+        value = applyOps(stream.live.value, message.ops)
+      } catch (error) {
+        if (!(error instanceof PatchError)) throw error
+        this.again(topic, stream)
+        return
+      }
+      this.settle(topic, stream, value, message)
+    } else if (stream.whole && message.seq === stream.seq && !message.ops?.length) {
+      stream.at = message.at // nothing changed: the data is only newer
+    } else {
+      this.again(topic, stream) // a change was missed, or came before the whole answer
+    }
+  }
+
+  private settle(topic: string, stream: Stream, value: unknown, message: Message) {
+    stream.seq = message.seq
+    stream.at = message.at
+    if (value === stream.live.value && !stream.live.loading && stream.live.error === undefined) return
+    this.note(topic, problemsOf(stream.shape, value))
+    stream.live = { value, loading: false }
+    this.tell(stream.listeners)
+  }
+
+  // again asks for the topic's whole answer, at most every two seconds.
+  private again(topic: string, stream: Stream) {
+    stream.whole = false
+    const now = this.now()
+    if (now - stream.asked < 2000) return
+    stream.asked = now
+    this.socket.resubscribe(topic)
+  }
+
+  // readState is what the cache has for path.
+  readState(path: string): Live<unknown> {
+    return this.reads.get(path)?.live ?? LOADING
+  }
+
+  // watchRead calls listener whenever the answer for path changes; the function it returns ends that.
+  watchRead(path: string, listener: () => void): () => void {
+    const read = this.entry(path)
+    read.listeners.add(listener)
+    return () => {
+      read.listeners.delete(listener)
+      read.used = ++this.uses
+      this.evict()
+    }
+  }
+
+  // read makes sure the answer for path is the one read for version, or on its way. A panel passes as
+  // version what the answer depends on: the task's summary in its live run, say, which keeps its
+  // identity until that task changes. Without a version an answer is read once; force reads it again.
+  // What it returns settles once that read ended, well or not (at once when there is nothing to read).
+  read(path: string, shape: Shape<unknown>, version: unknown = undefined, force = false): Promise<void> {
+    this.follow()
+    const read = this.entry(path)
+    read.shape = shape
+    if (!force && read.reading === version) return read.pending ?? Promise.resolve()
+    if (!force && read.reading === NONE && read.version === version) return Promise.resolve()
+    read.reading = version
+    const ticket = ++read.ticket
+    const up = this.up
+    read.pending = this.get(path).then(
+      (answer) => {
+        if (read.ticket !== ticket || this.reads.get(path) !== read) return
+        read.reading = NONE
+        read.version = version
+        read.lost = false
+        const value = share(read.live.value, answer)
+        this.note(path, problemsOf(shape, value))
+        if (value === read.live.value && read.live.error === undefined && !read.live.loading) return
+        read.live = { value, loading: false }
+        this.tell(read.listeners)
+      },
+      (error: unknown) => {
+        if (read.ticket !== ticket || this.reads.get(path) !== read) return
+        read.reading = NONE
+        read.version = version
+        const message =
+          error instanceof RequestError && error.status === 404
+            ? 'not found'
+            : error instanceof Error
+              ? error.message
+              : String(error)
+        read.live = { value: read.live.value, error: message, loading: false }
+        read.lost = nobodyThere(error)
+        this.tell(read.listeners)
+        // It may have come up between the question and this refusal: that was heard already then.
+        if (this.up !== up) this.retry(path, read)
+      },
+    )
+    return read.pending
+  }
+
+  // follow hears when forge's data server runs. It starts after the app, by seconds on a slow computer, and starts
+  // anew when forge is updated: a page that asks meanwhile is refused, and nothing else would make it ask again.
+  private follow() {
+    if (this.follows) return
+    this.follows = true
+    this.socket.subscribe('status', (status) => {
+      if (!isUp(status)) return
+      this.up = status
+      for (const [path, read] of this.reads) this.retry(path, read)
+    })
+  }
+
+  // retry asks again for what nobody was there to answer: now when a panel shows it, else when one does.
+  private retry(path: string, read: Read) {
+    if (!read.lost || !read.shape || read.reading !== NONE) return
+    if (read.listeners.size) void this.read(path, read.shape, read.version, true)
+    else read.version = NEVER
+  }
+
+  private entry(path: string): Read {
+    let read = this.reads.get(path)
+    if (!read) {
+      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, lost: false, listeners: new Set(), used: ++this.uses }
+      this.reads.set(path, read)
+    }
+    return read
+  }
+
+  // evict drops the answers nobody watches, oldest first, past the number kept.
+  private evict() {
+    const idle = [...this.reads].filter(([, read]) => read.listeners.size === 0)
+    if (idle.length <= this.keep) return
+    idle.sort((a, b) => a[1].used - b[1].used)
+    for (const [path] of idle.slice(0, idle.length - this.keep)) {
+      this.reads.delete(path)
+      this.note(path, [])
+    }
+  }
+
+  mismatches(): readonly Mismatch[] {
+    return this.mismatchList
+  }
+
+  watchMismatches(listener: () => void): () => void {
+    this.mismatchListeners.add(listener)
+    return () => this.mismatchListeners.delete(listener)
+  }
+
+  private note(source: string, problems: string[]) {
+    const had = this.found.get(source)
+    if (!problems.length && !had) return
+    if (had && had.length === problems.length && had.every((p, i) => p === problems[i])) return
+    if (problems.length) this.found.set(source, problems)
+    else this.found.delete(source)
+    this.mismatchList = [...this.found].map(([where, list]) => ({ source: where, problems: list }))
+    this.tell(this.mismatchListeners)
+  }
+
+  private tell(listeners: Set<() => void>) {
+    for (const listener of [...listeners]) listener()
+  }
+}

@@ -217,6 +217,15 @@ class RetroWiringTests(unittest.TestCase):
         printed = next(line for line in noted_run.stdout.splitlines() if line.startswith(summary))
         self.assertEqual(Path(printed[len(summary):-len('/retro.md')]).resolve(), noted.resolve())
         self.assertTrue((noted / 'retro.md').is_file())
+        # #274: one forge pattern not answered yet, so the run names the command that files it.
+        issues = 'retro: to file what forge should fix (1, you see the exact text first): forge retro issues '
+        named = [item for item in noted_run.stdout.splitlines() if item.startswith(issues)]
+        self.assertEqual(len(named), 1, noted_run.stdout)
+        self.assertEqual(Path(named[0][len(issues):]).resolve(), noted.resolve())
+        self.assertNotIn('forge retro issues', quiet_run.stdout)
+        # Retro on is not deep: no check of the records, no signs file, no signs line.
+        self.assertFalse((noted / 'retro' / 'signs.json').exists())
+        self.assertNotIn('warning sign', noted_run.stdout)
 
         events = self.retro_events((noted / 'run_id').read_text().strip())
         self.assertEqual([event['summary'] for event in events],
@@ -321,6 +330,49 @@ class RetroWiringTests(unittest.TestCase):
         report = (plan / 'retro.md').read_text(encoding='utf-8')
         self.assertIn(REVIEW_NOTE['summary'], report)
         self.assertNotIn(EMPTY_REPORT, report)
+
+    def test_deep_checks_the_records_at_the_end_and_names_the_signs(self):
+        # #275: a review with no verdict is a warning sign. Deep adds nothing to a prompt.
+        # `*`: the two runs share the fake's call counter.
+        self.scenario({'a.qa.*': {'findings': 'looked at it', 'verdict': 'none'}})
+        on = self.plan_of('--retro', name='verdictless-on')
+        on_run = self.run_script('forge-parallel.sh', 'run', on)
+        deep = self.plan_of('--retro=deep', name='verdictless-deep')
+        self.assertEqual((deep / 'retro_mode').read_text(encoding='utf-8').strip(), 'deep')
+        deep_run = self.run_script('forge-parallel.sh', 'run', deep)
+        self.assertEqual(deep_run.returncode, on_run.returncode, deep_run.stdout)
+        self.assertEqual((deep / 'tasks' / 'a' / 'status').read_text().strip(), 'UNKNOWN')
+        for filename in ('dwarf.input', 'qa.input'):
+            self.assertEqual(self.norm((deep / 'tasks' / 'a' / filename).read_text(encoding='utf-8'), deep),
+                             self.norm((on / 'tasks' / 'a' / filename).read_text(encoding='utf-8'), on), filename)
+        self.assertFalse((on / 'retro' / 'signs.json').exists())
+        saved = json.loads((deep / 'retro' / 'signs.json').read_text(encoding='utf-8'))
+        self.assertEqual([(sign['kind'], sign['task'], sign['attempt'], sign['record']) for sign in saved['signs']],
+                         [('no-verdict', 'a', 1, 'tasks/a/attempts.tsv')])
+        report = (deep / 'retro.md').read_text(encoding='utf-8')
+        self.assertIn('## Warning signs (deep mode)', report)
+        self.assertIn('1 found, 0 reviewed, 0 left out by the limit of 5.', report)
+        lines = [item for item in deep_run.stdout.splitlines() if 'warning sign' in item]
+        self.assertEqual(len(lines), 1, deep_run.stdout)
+        self.assertTrue(lines[0].startswith('retro: deep found 1 warning sign to review: forge retro signs '))
+        self.assertNotIn('warning sign', on_run.stdout)
+
+    def test_a_failed_deep_check_leaves_the_run_result(self):
+        plan = self.plan_of('--retro=deep', name='deep-broken')
+        (plan / 'retro' / 'signs.json').mkdir(parents=True)
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((plan / 'tasks' / 'a' / 'status').read_text().strip(), 'PASS')
+        self.assertIn("retro: could not check the run's records for warning signs", result.stdout)
+        self.assertNotIn('Traceback', result.stdout)
+
+    def test_a_clean_deep_run_asks_nothing(self):
+        plan = self.plan_of('--retro=deep', name='deep-clean')
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads((plan / 'retro' / 'signs.json').read_text(encoding='utf-8'))['signs'], [])
+        self.assertFalse(any(item.startswith('retro: ') for item in result.stdout.splitlines()), result.stdout)
+        self.assertIn(EMPTY_REPORT, (plan / 'retro.md').read_text(encoding='utf-8'))
 
     def test_a_final_review_with_retro_off_does_not_grow_a_retro_dir(self):
         plan = self.plan_of(name='review-off')

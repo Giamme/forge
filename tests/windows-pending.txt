@@ -15,6 +15,7 @@
 # imports fcntl, which Windows does not have (most of these are the end-to-end tests built on test_forge.py's fixtures)
 forge:test_addressed_gate
 forge:test_adopt
+forge:test_agent_runs
 forge:test_attempt_cap
 forge:test_attribute
 forge:test_attribution_gate
@@ -26,16 +27,21 @@ forge:test_brief_proposals
 forge:test_brief_schedule
 forge:test_chain
 forge:test_compare
+forge:test_conflict_retry
 forge:test_control
 forge:test_control_answer
 forge:test_control_requests
 forge:test_dataset
 forge:test_dataset_history
-forge:test_decomposition
+forge:test_decompose_control
+forge:test_decompose_run
+forge:test_decompose_tools
 forge:test_dispatch
+forge:test_drift_owned
 forge:test_effort_step
 forge:test_efforts
 forge:test_escalation_pin
+forge:test_external_steps
 forge:test_fail_first
 forge:test_fast_roles
 forge:test_feature_plan_options
@@ -43,7 +49,7 @@ forge:test_findings_store.LockTests
 forge:test_forecast
 forge:test_forge
 forge:test_forge_submodules
-forge:test_fractal
+forge:test_fractal_removed
 forge:test_group_cli
 forge:test_group_member
 forge:test_group_review
@@ -59,10 +65,14 @@ forge:test_interrupt_harness
 forge:test_issues
 forge:test_lateral
 forge:test_locations
+forge:test_memory_checkout
 forge:test_message_gate
 forge:test_needs_decision
 forge:test_needs_input
+forge:test_on_decision
+forge:test_out_of_scope
 forge:test_outside_stop
+forge:test_output_limit
 forge:test_plan_ops
 forge:test_plan_shape_flow
 forge:test_policy
@@ -75,24 +85,32 @@ forge:test_repo_identity
 forge:test_report_replay
 forge:test_retro_wiring
 forge:test_retry
+forge:test_retry_failed_held
 forge:test_retry_per_model_run
 forge:test_retry_sources
 forge:test_review
 forge:test_review_continuity
 forge:test_review_deps
+forge:test_review_submodules
 forge:test_review_large_diff
 forge:test_review_sessions
 forge:test_ripwire
+forge:test_setup_stale.SetupStaleRunTests
+forge:test_run_front_door
+forge:test_run_chat
 forge:test_run_flags
 forge:test_runs_rm
 forge:test_runtime
 forge:test_schedule_live
+forge:test_screenshots
 forge:test_script_plan
 forge:test_script_run
 forge:test_side
 forge:test_side_triage
 forge:test_snapshot_cleanup
 forge:test_solo_gate
+forge:test_steer
+forge:test_live_steer
 forge:test_storage
 forge:test_summaries
 forge:test_summary_triggers
@@ -102,6 +120,7 @@ forge:test_triage
 forge:test_triage_apply
 forge:test_ui
 forge:test_update
+forge:test_verify_branch_lanes
 forge:test_verify_freeze
 forge:test_verify_lanes_config
 forge:test_verify_lanes_run
@@ -109,6 +128,7 @@ forge:test_worktree_events
 
 # starts a forge script, a fake CLI or a POSIX tool directly (also the UI control endpoints, which answer 502 when they cannot start the forge CLI); Windows cannot run a #! script without the launchers part 2 adds
 forge:test_config
+forge:test_agents.LauncherTests
 forge:test_decide_flags.OptionsShellTests
 forge:test_findings_cli
 forge:test_guards.IdentityStopTests
@@ -132,9 +152,9 @@ forge:test_worktrees_cli.RemoveTests
 ui:test_control_actions.AnswerTests
 ui:test_control_actions.CompactTests
 ui:test_control_actions.MemoriesForgetTests
+ui:test_control_actions.SteerTests
 ui:test_control_api.ArgvAndMappingTests
 ui:test_control_api.ReadOnlyTests
-ui:test_control_api.RealForgeTests
 ui:test_control_api.RefusalTests
 ui:test_control_api.TimeoutAndBusyTests
 ui:test_control_endpoints.BriefAnswerTests
@@ -153,6 +173,7 @@ ui:test_control_memories_edit
 ui:test_control_triage
 
 # calls bash from PATH, which on Windows is the WSL stub in System32, not Git Bash
+forge:test_dash
 forge:test_jev.JevActRunnerTests
 forge:test_jev_verify.VerifyAnnouncementTests
 forge:test_plan_gates.WavesTests
@@ -163,8 +184,6 @@ forge:test_guards.SessionTests
 forge:test_handoff.ShowTests
 forge:test_identity
 forge:test_pr
-forge:test_retro.CliTests
-forge:test_retro.RecordTests
 forge:test_submodules
 forge:test_worktrees_cli.FailureTests
 ui:test_diffs.EndpointTests
@@ -181,6 +200,7 @@ forge:test_jev.ConfigTests
 forge:test_verify_lanes.OutputFileTests
 
 # compares paths or text that differ on Windows: backslashes, 8.3 short names (RUNNER~1), CRLF line ends, or a home that Path.home() takes from USERPROFILE, not HOME
+forge:test_agents.LevelTests
 forge:test_brief_prompts
 forge:test_decide_report.CountingTests
 forge:test_findings_store.FileRuleTests
@@ -194,7 +214,6 @@ ui:test_endpoints
 ui:test_executions.ExecutionTests
 ui:test_executions.LazyTests
 ui:test_export
-ui:test_fractal.FractalTests
 ui:test_groups
 ui:test_projects.GroupingTests
 ui:test_projects_state.OnlineStateTests
@@ -261,12 +280,24 @@ ui:test_control_api.TokenPlacementTests
 ui:test_control_endpoints.ProjectsTests
 ui:test_control_endpoints.ReadOnlyProjectsTests
 ui:test_control_endpoints.ReadOnlyWorktreesTests
-ui:test_control_endpoints.SummariesRealCliTests
 ui:test_control_endpoints.WorktreesTests
-ui:test_fractal.FractalEndpointTests
 ui:test_models
 ui:test_projects_state.OpenCountTests
 ui:test_projects_state.RecordStateTests
 ui:test_projects_state.ReviewRuleTests
 ui:test_reader.SummaryExtensionTests
 ui:test_run_checks.Now
+
+# native decomposition (#153), written after the first Windows runs and never run there: they compare plan paths as text
+forge:test_decompose
+forge:test_planner_split
+ui:test_decomposition
+
+# skills and agents (#238, #234), written after the first Windows runs and never run there: they stage skill
+# folders with links (a junction or a copy on Windows) and compare the paths those point at
+forge:test_skillsets.PrepareTests
+
+# skills and agents in forge-ui (#239), written after the first Windows runs and never run there: the routes call
+# a fake forge CLI (a #! script), and the agents JSON tests compare repository paths as text
+ui:test_skills_api
+forge:test_agents.JsonTests

@@ -1,0 +1,472 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Giamme/forge/dash/internal/extensions"
+)
+
+// The extensions (internal/extensions) over HTTP:
+//
+//	GET  /app/extensions[?project=DIR]  {dir, project, extensions, read_only}: every extension found,
+//	                                    with the picked project's own when DIR (its absolute root) is given
+//	POST /app/extensions/allow          {key, project, digest}: the user accepted the card whose digest
+//	                                    was shown; the extension is on
+//	POST /app/extensions/enable         {key, project}: turns an allowed extension on again
+//	POST /app/extensions/disable        {key, project}: turns it off
+//	POST /app/extensions/remove         {key}: deletes an extension of the extensions folder and its
+//	                                    consent (the page asks first; so does `forge dash ext rm`)
+//	POST /app/extensions/update         {key, check}: looks for a newer commit of the ref an extension was
+//	                                    installed from (forge dash ext add owner/repo) and, unless check,
+//	                                    puts it in; one asking for more is off until its card is accepted
+//	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
+//	                                    when installed; kept an hour, and kept to answer when it cannot be read
+//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins; it
+//	                                    is off until the user accepts its card, as any other
+//	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
+//	                                    extension, each fitting its setting in the manifest
+//	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
+//	                                    app's dialog ("" forgets it); it is never sent back
+//	POST /app/extensions/trigger        {key, project, index, on}: the user's "Run without asking" switch
+//	                                    of the trigger at index (manifest on) in that project; only for
+//	                                    a trigger whose action changes something, and never from the CLI
+//	POST /app/extensions/dev            {dir, drop}: loads the folder DIR (absolute) as an extension
+//	                                    being written, or stops loading it with drop (`forge dash ext dev`)
+//	POST /app/extensions/call           {key, project, method, params, confirmed}: the broker, for a call a frame
+//	                                    made (the page knows whose frame): {page: true} when the page
+//	                                    carries it out, {result} when the broker did, or {error: {kind,
+//	                                    message}} with 200, as the bridge's own error
+//	POST /app/extensions/report         {key, method, kind, problem}: a call the page refused (busy,
+//	                                    too_large), kept with the broker's refusals
+//
+// Each answers the extension as it is now; changes go out on the "extensions" topic. Read-only mode
+// refuses every change.
+func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
+	project, ok := extensionProject(w, r.URL.Query().Get("project"))
+	if !ok {
+		return
+	}
+	list := s.opts.Extensions.List(project)
+	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions, "read_only": s.readOnly()})
+}
+
+// extensionProject checks a project's root as the page sends it: absolute, clean, and a folder.
+func extensionProject(w http.ResponseWriter, project string) (string, bool) {
+	if project == "" {
+		return "", true
+	}
+	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": "the project is its root folder's absolute path"})
+		return "", false
+	}
+	if info, err := os.Stat(project); err != nil || !info.IsDir() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": project + " is not a folder"})
+		return "", false
+	}
+	return project, true
+}
+
+func (s *Server) changeExtension(verb string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.refuseReadOnly(w) {
+			return
+		}
+		var sent struct {
+			Key     string `json:"key"`
+			Project string `json:"project"`
+			Digest  string `json:"digest"`
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project" + map[bool]string{true: ", digest"}[verb == "allow"] + "}"})
+			return
+		}
+		project, ok := extensionProject(w, sent.Project)
+		if !ok {
+			return
+		}
+		var e extensions.Extension
+		switch verb {
+		case "allow":
+			e, err = s.opts.Extensions.Allow(sent.Key, project, sent.Digest)
+		case "enable":
+			e, err = s.opts.Extensions.SetOn(sent.Key, project, true)
+		default:
+			e, err = s.opts.Extensions.SetOn(sent.Key, project, false)
+		}
+		if err != nil {
+			status := http.StatusInternalServerError
+			switch {
+			case errors.Is(err, extensions.ErrNotFound):
+				status = http.StatusNotFound
+			case errors.Is(err, extensions.ErrProblems), errors.Is(err, extensions.ErrStale), errors.Is(err, extensions.ErrNoConsent):
+				status = http.StatusConflict
+			}
+			writeJSON(w, status, map[string]any{"error": "the extension was not changed", "detail": err.Error(), "extension": e})
+			return
+		}
+		writeJSON(w, http.StatusOK, e)
+	}
+}
+
+func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key string `json:"key"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key}"})
+		return
+	}
+	if err := s.opts.Extensions.Remove(sent.Key); err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNotRemoved):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the extension was not removed", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+}
+
+func (s *Server) extensionSettings(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string         `json:"key"`
+		Project string         `json:"project"`
+		Values  map[string]any `json:"values"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Values == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, values}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetSettings(sent.Key, project, sent.Values)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrSetting):
+			status = http.StatusBadRequest
+		case errors.Is(err, extensions.ErrNoConsent), errors.Is(err, extensions.ErrProblems):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the settings were not saved", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) extensionTrigger(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string `json:"key"`
+		Project string `json:"project"`
+		Index   *int   `json:"index"`
+		On      *bool  `json:"on"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Index == nil || sent.On == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, index, on}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetAuto(sent.Key, project, *sent.Index, *sent.On)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNotOn):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the switch was not changed", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) devExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Dir  string `json:"dir"`
+		Drop bool   `json:"drop"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || !filepath.IsAbs(sent.Dir) || filepath.Clean(sent.Dir) != sent.Dir {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {dir, drop}: dir is the folder's absolute path"})
+		return
+	}
+	if sent.Drop {
+		s.opts.Extensions.DropDev(sent.Dir)
+		writeJSON(w, http.StatusOK, map[string]bool{"dropped": true})
+		return
+	}
+	e, err := s.opts.Extensions.AddDev(sent.Dir)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad folder", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
+	if !s.readOnly() {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only",
+		"detail": "the app is read-only: turn read-only off in Settings to change extensions"})
+	return true
+}
+
+// The most a call may carry: the bridge's message limit, and room for the rest.
+const maxCall = 1<<20 + 64<<10
+
+func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
+	var call extensions.Call
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}})
+		return
+	}
+	if json.Unmarshal(body, &call) != nil || call.Key == "" || call.Method == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"})
+		return
+	}
+	// A project whose folder went is news for the page, as any other refusal: a mark on the runs of a
+	// project that was moved, say.
+	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
+		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}})
+		return
+	}
+	project, ok := extensionProject(w, call.Project)
+	if !ok {
+		return
+	}
+	call.Project = project
+	call.Ctx = r.Context()
+	call.ReadOnly = s.readOnly()
+	answer, cerr := s.opts.Extensions.Call(call)
+	if cerr != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})
+		return
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Key     string `json:"key"`
+		Method  string `json:"method"`
+		Kind    string `json:"kind"`
+		Problem string `json:"problem"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Problem == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, method, kind, problem}"})
+		return
+	}
+	switch sent.Kind {
+	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript:
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission or script"})
+		return
+	}
+	if !s.opts.Extensions.Report(sent.Key, sent.Method, sent.Kind, sent.Problem) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": "no extension that is on has that key"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"kept": true})
+}
+
+func (s *Server) extensionSecret(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key     string `json:"key"`
+		Project string `json:"project"`
+		Name    string `json:"name"`
+		Value   string `json:"value"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" || sent.Name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, name, value}"})
+		return
+	}
+	project, ok := extensionProject(w, sent.Project)
+	if !ok {
+		return
+	}
+	e, err := s.opts.Extensions.SetSecret(sent.Key, project, sent.Name, sent.Value)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrSecret):
+			status = http.StatusBadRequest
+		case errors.Is(err, extensions.ErrProblems):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": "the secret was not kept", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"key": e.Key, "secrets_set": e.SecretsSet})
+}
+
+// ActsTopic carries the end of each action of an extension that changed something (command.ActEnd): the
+// app's pages hand it to that extension's frames.
+const ActsTopic = "extension-acts"
+
+// ProbeTopic carries probes: {last, key, seconds}. Each open page loads every panel of the extension
+// with key in hidden frames for that long, so their script errors and refusals reach its Problems list
+// (forge dash ext check --live).
+const ProbeTopic = "extensions-probe"
+
+// ProbeSeconds is how long a probe keeps the panels loaded.
+const ProbeSeconds = 6
+
+// probeExtension asks the open pages to load an extension's panels: {key}. It answers how many pages
+// were asked; with none, nothing loads them.
+func (s *Server) probeExtension(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Key string `json:"key"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key}"})
+		return
+	}
+	if e, ok := s.opts.Extensions.Live(sent.Key); !ok || len(e.Manifest.Panels) == 0 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "not on", "detail": "the extension is not on, or has no panel: accept its card first"})
+		return
+	}
+	pages := 0
+	if s.opts.Hub != nil {
+		pages = s.opts.Hub.Subscribed()[ProbeTopic]
+		last := s.probes.Add(1)
+		s.opts.Hub.PublishStream(ProbeTopic, map[string]int64{"last": last},
+			map[string]any{"last": last, "key": sent.Key, "seconds": ProbeSeconds})
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"pages": pages, "seconds": ProbeSeconds})
+}
+
+// newExtension starts an extension in the app (New extension): {name, template}, template one of
+// extensions.Templates, a panel when left out. It writes the starter and the forge-extension skill into a
+// new folder among the drafts, loads it, and answers the extension, which still needs its card.
+func (s *Server) newExtension(w http.ResponseWriter, r *http.Request) {
+	if s.readOnly() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": "the app is read-only: it starts no extension"})
+		return
+	}
+	var sent struct {
+		Name     string `json:"name"`
+		Template string `json:"template"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || strings.TrimSpace(sent.Name) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name, template}"})
+		return
+	}
+	e, err := s.opts.Extensions.NewDraft(sent.Name, sent.Template)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not started", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		Key   string `json:"key"`
+		Check bool   `json:"check"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, check}"})
+		return
+	}
+	result, problems, err := s.opts.Extensions.Update(r.Context(), sent.Key, "", sent.Check)
+	if err != nil {
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, extensions.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrNoOrigin):
+			status = http.StatusConflict
+		case errors.Is(err, extensions.ErrHasProblems):
+			status = http.StatusUnprocessableEntity
+		}
+		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": err.Error(), "problems": problems})
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) extensionIndex(w http.ResponseWriter, r *http.Request) {
+	x, err := s.opts.Extensions.Index(r.Context(), r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the index of extensions could not be read", "detail": err.Error(), "url": x.URL})
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		ID string `json:"id"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.ID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}"})
+		return
+	}
+	e, problems, err := s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	if err != nil {
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, extensions.ErrNotInIndex):
+			status = http.StatusNotFound
+		case errors.Is(err, extensions.ErrInstalled):
+			status = http.StatusConflict
+		case errors.Is(err, extensions.ErrHasProblems):
+			status = http.StatusUnprocessableEntity
+		}
+		writeJSON(w, status, map[string]any{"error": "the extension was not installed", "detail": err.Error(), "problems": problems})
+		return
+	}
+	writeJSON(w, http.StatusOK, e)
+}

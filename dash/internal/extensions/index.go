@@ -1,0 +1,242 @@
+package extensions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// IndexURL is the index of known extensions: a section of the skills marketplace's repository,
+// Giamme/forge-skills, each entry pinned to a commit by its bump workflow. IndexVariable names
+// another (an https address, or an absolute path to a file, for a test or a mirror).
+const (
+	IndexURL      = "https://raw.githubusercontent.com/Giamme/forge-skills/main/extensions.json"
+	IndexVariable = "FORGE_DASH_EXTENSIONS_INDEX"
+	indexMax      = 2 << 20
+	indexFresh    = time.Hour
+	indexCache    = ".index.json" // in the extensions' data folder: a dot name, never an extension's id
+)
+
+// IndexEntry is one extension the index knows (Giamme/forge-skills, schema/extensions.schema.json).
+type IndexEntry struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name,omitempty"`
+	About       string          `json:"about,omitempty"`
+	Repo        string          `json:"repo"`
+	Path        string          `json:"path"`
+	Ref         string          `json:"ref,omitempty"`
+	Homepage    string          `json:"homepage,omitempty"`
+	License     string          `json:"license,omitempty"`
+	Tags        []string        `json:"tags,omitempty"`
+	Version     string          `json:"version,omitempty"`
+	Commit      string          `json:"commit,omitempty"`
+	Updated     string          `json:"updated,omitempty"`
+	Permissions json.RawMessage `json:"permissions,omitempty"`
+	Changes     []string        `json:"changes,omitempty"`
+	// Installed is the key of the extension of the extensions folder with this id, and Current says
+	// it is the index's own at the commit the index pins now.
+	Installed string `json:"installed,omitempty"`
+	Current   bool   `json:"current,omitempty"`
+}
+
+// Index is the index as the app lists it.
+type Index struct {
+	URL        string       `json:"url"`
+	Extensions []IndexEntry `json:"extensions"`
+	At         time.Time    `json:"at"`
+	// Note says the index could not be read now and the copy kept from At answers instead.
+	Note string `json:"note,omitempty"`
+}
+
+var (
+	ErrNoIndex      = errors.New("the index of extensions could not be read")
+	ErrNotInIndex   = errors.New("the index has no such extension, or it is not pinned to a commit yet")
+	indexHTTPClient = &http.Client{Timeout: 30 * time.Second}
+)
+
+// indexURL is the index this app reads: IndexVariable, else IndexURL.
+func indexURL() string {
+	if v := strings.TrimSpace(os.Getenv(IndexVariable)); v != "" {
+		return v
+	}
+	return IndexURL
+}
+
+// fetchIndex reads the index at address: https, or a file named by its absolute path.
+func fetchIndex(ctx context.Context, address string) ([]byte, error) {
+	if filepath.IsAbs(address) {
+		f, err := os.Open(address)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return io.ReadAll(io.LimitReader(f, indexMax+1))
+	}
+	if !strings.HasPrefix(address, "https://") {
+		return nil, fmt.Errorf("%s is not an https address", address)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "forge-dash")
+	resp, err := indexHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s answered %d", address, resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, indexMax+1))
+}
+
+// parseIndex reads the index's text, keeping only the entries the app can install: a plain id, a
+// GitHub repository, a plain folder and a pinned commit.
+func parseIndex(data []byte) ([]IndexEntry, error) {
+	if len(data) > indexMax {
+		return nil, fmt.Errorf("the index is over %d MB", indexMax>>20)
+	}
+	var doc struct {
+		Version    int          `json:"version"`
+		Extensions []IndexEntry `json:"extensions"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("the index is not JSON: %w", err)
+	}
+	if doc.Version != 1 {
+		return nil, fmt.Errorf("the index is version %d; this app reads version 1", doc.Version)
+	}
+	out := []IndexEntry{}
+	for _, e := range doc.Extensions {
+		path := e.Path
+		if path == "." {
+			path = ""
+		}
+		if !idPattern.MatchString(e.ID) || !repoSpec.MatchString(e.Repo) || strings.Contains(e.Repo, "@") || CheckPath(path) != nil || !commitName.MatchString(e.Commit) {
+			continue
+		}
+		e.Installed, e.Current = "", false
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// ReadIndex is the index: fetched again when refresh or when the copy kept in cacheDir is over an
+// hour old; when it cannot be fetched, the copy kept answers, with a note.
+func ReadIndex(ctx context.Context, cacheDir string, refresh bool, now time.Time) (Index, error) {
+	address := indexURL()
+	cache := ""
+	if cacheDir != "" {
+		cache = filepath.Join(cacheDir, indexCache)
+	}
+	var kept struct {
+		URL  string          `json:"url"`
+		At   time.Time       `json:"at"`
+		Data json.RawMessage `json:"data"`
+	}
+	if cache != "" {
+		if data, err := os.ReadFile(cache); err == nil && json.Unmarshal(data, &kept) == nil && kept.URL != address {
+			kept.Data = nil
+		}
+	}
+	fromKept := func(note string) (Index, error) {
+		entries, err := parseIndex(kept.Data)
+		if len(kept.Data) == 0 || err != nil {
+			return Index{URL: address}, fmt.Errorf("%w: %s", ErrNoIndex, note)
+		}
+		return Index{URL: address, Extensions: entries, At: kept.At, Note: note}, nil
+	}
+	if !refresh && len(kept.Data) > 0 && now.Sub(kept.At) < indexFresh {
+		return fromKept("")
+	}
+	data, err := fetchIndex(ctx, address)
+	if err != nil {
+		return fromKept(err.Error())
+	}
+	entries, err := parseIndex(data)
+	if err != nil {
+		return fromKept(err.Error())
+	}
+	if cache != "" {
+		body, _ := json.Marshal(map[string]any{"url": address, "at": now.UTC(), "data": json.RawMessage(data)})
+		if os.MkdirAll(cacheDir, 0o700) == nil {
+			tmp := cache + ".tmp"
+			if os.WriteFile(tmp, body, 0o600) == nil {
+				_ = os.Rename(tmp, cache)
+			}
+		}
+	}
+	return Index{URL: address, Extensions: entries, At: now.UTC()}, nil
+}
+
+// Find is the index's entry for id.
+func (x Index) Find(id string) (IndexEntry, bool) {
+	for _, e := range x.Extensions {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return IndexEntry{}, false
+}
+
+// githubURL is a GitHub repository's address (tests point it at one on disk).
+var githubURL = func(repo string) string { return "https://github.com/" + repo + ".git" }
+
+// OriginOf is where an install from the index fetches entry: its repository, pinned to its commit.
+func (entry IndexEntry) OriginOf() Origin {
+	path := entry.Path
+	if path == "." {
+		path = ""
+	}
+	return Origin{Repo: entry.Repo, URL: githubURL(entry.Repo), Path: path, Ref: entry.Commit, Index: entry.ID}
+}
+
+// Index is the index, with each entry marked when an extension of the extensions folder has its id.
+func (m *Manager) Index(ctx context.Context, refresh bool) (Index, error) {
+	x, err := ReadIndex(ctx, m.opts.Data, refresh, m.opts.Now())
+	if err != nil {
+		return x, err
+	}
+	m.mu.Lock()
+	for i, entry := range x.Extensions {
+		if e, ok := m.find(string(SourceUser)+":"+entry.ID, ""); ok {
+			x.Extensions[i].Installed = e.Key
+			x.Extensions[i].Current = e.Origin != nil && e.Origin.Index == entry.ID && e.Origin.Commit == entry.Commit
+		}
+	}
+	m.mu.Unlock()
+	return x, nil
+}
+
+// InstallFromIndex fetches the index's extension id at the commit the index pins and installs it,
+// off until the user accepts its card, as any other.
+func (m *Manager) InstallFromIndex(ctx context.Context, id string) (Extension, []Problem, error) {
+	x, err := ReadIndex(ctx, m.opts.Data, false, m.opts.Now())
+	if err != nil {
+		return Extension{}, nil, err
+	}
+	entry, ok := x.Find(id)
+	if !ok {
+		return Extension{}, nil, ErrNotInIndex
+	}
+	done, problems, err := addFromRepo(ctx, entry.OriginOf(), m.opts.Dir, false, m.opts.Now(), entry.ID)
+	if err != nil {
+		return Extension{}, problems, err
+	}
+	m.publish()
+	e, ok := m.Find(done.Key, "")
+	if !ok {
+		return Extension{}, nil, ErrNotFound
+	}
+	return e, nil, nil
+}

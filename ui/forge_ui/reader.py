@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import posixpath
 import re
+import shlex
 import stat
 import sys
 import time
@@ -19,13 +20,14 @@ _inserted = _SCRIPTS not in sys.path
 if _inserted:
     sys.path.insert(0, _SCRIPTS)
 try:
+    import forge_external  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
 
-from forge_ui import checks, diffs, executions, findings, fractal, groups, links, repos, transcripts
+from forge_ui import checks, diffs, executions, findings, groups, links, repos, skillsets, transcripts
 from forge_ui.findings import verdict as _verdict
 
 
@@ -331,8 +333,28 @@ def _nullable(value):
 
 
 def _model_name(spec):
-    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, so it is not one."""
-    return None if not spec or spec == 'script' else spec
+    """A dwarf or qa cell that names a model. `script` runs tasks/<id>/run, and `external` is a step done
+    outside forge (#227), so neither is one."""
+    return None if not spec or spec in ('script', 'external') else spec
+
+
+def _external(reader, prefix, prompt):
+    """An external step (#227): owner, done_when, since (when it started waiting, epoch seconds) and done (the
+    record `forge control done` wrote: evidence, by, at), each None when unknown."""
+    found = forge_external.parse(prompt or '')
+    since = reader.word(prefix + '/' + forge_external.SINCE)
+    try:
+        since = float(since) if since else None
+    except ValueError:
+        since = None
+    record = reader.object(prefix + '/' + forge_external.RECORD) if reader.exists(prefix + '/' + forge_external.RECORD) else None
+    done = None
+    if record is not None:
+        at = record.get('at')
+        done = dict(evidence=record.get('evidence') if isinstance(record.get('evidence'), str) else None,
+                    by=record.get('by') if isinstance(record.get('by'), str) else None,
+                    at=at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
+    return dict(owner=found['owner'], done_when=found['done_when'], since=since, done=done)
 
 
 def _tasks(reader):
@@ -351,7 +373,48 @@ def _tasks(reader):
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None,
                           accepted=_nonempty(reader, prefix + '/accepted.by')))
+    _mark_stale(reader, tasks)
     return tasks
+
+
+# The forge commands that run a plan's tasks while they hold its lock: `run` (from before its scheduler starts
+# until after it ends) and `retry`, which dispatches a task with no scheduler at all.
+_DISPATCHING_HOLDERS = ('run', 'retry')
+
+
+def _live_pid(reader, name):
+    """The pid a JSON file of the run dir names, or None."""
+    pid = (reader.object(name) or {}).get('pid') if reader.exists(name) else None
+    return pid if type(pid) is int else None
+
+
+def run_live(reader):
+    """Whether a forge process runs this plan's tasks now: its scheduler (scheduler.live names a live pid), or
+    the `run` or `retry` command holding the plan lock (schedule.holder, which each command that takes the lock
+    writes). forge-handoff.py's `scheduler.live` check alone would read a starting run, or a retry, as gone."""
+    if forge_proc.pid_alive(_live_pid(reader, 'scheduler.live')):
+        return True
+    holder = (reader.object('schedule.holder') or {}) if reader.exists('schedule.holder') else {}
+    return holder.get('command') in _DISPATCHING_HOLDERS and forge_proc.pid_alive(_live_pid(reader, 'schedule.holder'))
+
+
+def _run_gone(reader):
+    """Whether the run dir records the forge process that ran it (scheduler.live, which a run that ends normally
+    removes, or schedule.holder) and none of it runs now. A dir with neither record tells nothing, and is left
+    as it reads."""
+    recorded = reader.exists('scheduler.live') or reader.exists('schedule.holder')
+    return recorded and not run_live(reader)
+
+
+def _mark_stale(reader, tasks):
+    """#229: a task left RUNNING by a forge process that is gone (a crash, a SIGKILL, a closed terminal: nothing
+    marked it INTERRUPTED) reads as INTERRUPTED with `stale` set, so the page stops its clock, the run and its
+    project stop counting as live and its worktrees as in use. Nothing is probed while no task says RUNNING."""
+    running = [task for task in tasks if task['status'] == 'RUNNING']
+    if not running or not _run_gone(reader):
+        return
+    for task in running:
+        task.update(status='INTERRUPTED', stale=True)
 
 
 _TITLE_CAP = 160
@@ -368,7 +431,12 @@ def _created(path, names):
             info = os.stat(path / name)
         except (OSError, ValueError):
             continue
-        value = getattr(info, 'st_birthtime', None) or info.st_mtime
+        birth = getattr(info, 'st_birthtime', None)
+        if birth and sys.platform in ('win32', 'cygwin'):
+            # Windows keeps a file's creation time when its mtime is set earlier, where macOS moves
+            # the birth time back with it: the earlier of the two is the start there too.
+            birth = min(birth, info.st_mtime)
+        value = birth or info.st_mtime
         if math.isfinite(value):
             times.append(float(value))
     return min(times) if times else None
@@ -447,6 +515,241 @@ def _followers(listed, target):
     return found
 
 
+# scripts/forge_legacy.REMOVED_IN and its selection file: a run made with Fractal stays readable.
+_REMOVED_IN = '0.23'
+_OLD_SELECTION = 'fractal-selection.json'
+
+
+def _removed(reader):
+    """RunSummary `removed`: {name, since, note} for a run made with Fractal, which forge removed, else None.
+
+    The rule of scripts/forge_legacy.was_fractal: the old selection file says `enabled`, and one that
+    cannot be read or parsed counts, since nothing may resume a run whose backend cannot be told."""
+    if not reader.exists(_OLD_SELECTION):
+        return None
+    raw = reader.text(_OLD_SELECTION)
+    if raw is not None and not raw.strip():
+        return None
+    try:
+        data = json.loads(raw) if raw is not None else None
+    except ValueError:
+        data = None
+    if isinstance(data, dict) and not data.get('enabled', True):
+        return None
+    return dict(name='Fractal', since=_REMOVED_IN,
+                note=f'made with Fractal, which forge {_REMOVED_IN} removed: it can be read here, '
+                     'not run, retried or resumed')
+
+
+# --- decomposition (#153): a split task's subtasks are a plan of their own, <plan>/tasks/<id>/sub ---
+
+_DECISIONS = ('atomic', 'split', 'bounded')
+_DECIDERS = ('planner', 'user', 'auto', 'default')
+_DEFAULT_LIMITS = dict(depth=2, children=6, nodes=24)    # scripts/forge_decompose.DEFAULT_LIMITS
+_MAX_TREE_NODES = 600      # the limit on subtasks in a run tops out at 500
+_MAX_TREE_DEPTH = 8        # the depth limit tops out at 6
+
+
+def sub_plan(path, ident):
+    """The sub-plan of a split task, `<plan>/tasks/<id>/sub` with a task table, or None."""
+    sub = Path(path) / 'tasks' / ident / 'sub'
+    try:
+        return sub if (sub / 'tasks.tsv').is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def sub_plans(path, depth=0):
+    """Every sub-plan under a plan dir, a task's before those of its subtasks. A plan with no
+    decomposition.json has none: a split always writes one, so an older plan costs one stat."""
+    path = Path(path)
+    try:
+        if depth >= _MAX_TREE_DEPTH or not (path / 'decomposition.json').is_file():
+            return
+        children = sorted((path / 'tasks').iterdir())
+    except (OSError, ValueError):
+        return
+    for child in children:
+        sub = sub_plan(path, child.name)
+        if sub is not None:
+            yield sub
+            yield from sub_plans(sub, depth + 1)
+
+
+def _parent_plan(path):
+    """(plan dir, task id) of the task a sub-plan belongs to, read off its path; None for any other plan."""
+    path = Path(path)
+    if path.name != 'sub' or path.parent.parent.name != 'tasks':
+        return None
+    try:
+        if not (path / 'parent.json').is_file() or not (path.parents[2] / 'tasks.tsv').is_file():
+            return None
+    except (OSError, ValueError):
+        return None
+    return path.parents[2], path.parent.name
+
+
+def _parent(reader):
+    """RunSummary `parent`: `{key, task, run_id, path}` of the split task a sub-plan holds the subtasks of, else None."""
+    found = _parent_plan(reader.path)
+    if found is None:
+        return None
+    plan, task = found
+    reader.exists('parent.json')
+    return dict(key=run_key(plan), task=task, run_id=_first_line(plan, 'run_id'), path=str(plan))
+
+
+def _nodes_file(reader):
+    """decomposition.json as ({task: record}, limits or None, frozen); empty for a plan that has none."""
+    if not reader.exists('decomposition.json'):
+        return {}, None, False
+    data = reader.object('decomposition.json') or {}
+    nodes = data.get('nodes')
+    limits = data.get('limits')
+    if isinstance(limits, dict):
+        limits = {key: limits[key] if type(limits.get(key)) is int else default for key, default in _DEFAULT_LIMITS.items()}
+    else:
+        limits = None
+    return (nodes if isinstance(nodes, dict) else {}), limits, data.get('frozen') is True
+
+
+def _node_decision(record, split):
+    """(decision, reason, by, at) of one task's record. An undecided task is what it is on disk."""
+    record = record if isinstance(record, dict) else {}
+    decision = record.get('decision') if record.get('decision') in _DECISIONS else ('split' if split else 'atomic')
+    if split:
+        decision = 'split'
+    elif decision == 'split':
+        decision = 'atomic'       # recorded as split, and its sub-plan is gone
+    by = record.get('by') if record.get('by') in _DECIDERS else 'default'
+    reason = record.get('reason') if isinstance(record.get('reason'), str) else ''
+    at = record.get('at') if _is_number(record.get('at')) else None
+    return decision, reason[:2000] or None, by, at
+
+
+def _run_limits(reader):
+    """The limits of the run a plan belongs to: the root plan's, with whether its first run froze them."""
+    path, hops = reader.path, 0
+    while hops < _MAX_TREE_DEPTH:
+        found = _parent_plan(path)
+        if found is None:
+            break
+        path, hops = found[0], hops + 1
+    if path == reader.path:
+        _nodes, limits, frozen = _nodes_file(reader)
+    else:
+        _nodes, limits, frozen = _nodes_file(_Read(path))
+    return dict(limits or _DEFAULT_LIMITS, frozen=frozen)
+
+
+def _sub_statuses(reader, plan_path, ids, prefix='', depth=0):
+    """[{id, status}] for the tasks of the sub-plans of these tasks of a plan dir, through every level, in
+    tree order. An id is the path from the plan's own task (`d/a`, `d/a/one`). The sub-plans' status files
+    move `updated`, so a run whose subtasks are working reads as active."""
+    out = []
+    if depth >= _MAX_TREE_DEPTH:
+        return out
+    for ident in ids:
+        sub_path = sub_plan(plan_path, ident)
+        if sub_path is None:
+            continue
+        sub = _Read(sub_path)
+        for child in _tasks(sub):
+            out.append(dict(id=f"{prefix}{ident}/{child['id']}", status=child['status']))
+            out += _sub_statuses(reader, sub.path, [child['id']], f'{prefix}{ident}/', depth + 1)
+        if sub.updated is not None and (reader.updated is None or sub.updated > reader.updated):
+            reader.updated = sub.updated
+        if len(out) > _MAX_TREE_NODES:
+            break
+    return out
+
+
+def _decomposition_summary(reader, tasks):
+    """RunSummary `decomposition`: `{limits, split, subtasks, statuses}`, or None for a plan no decision was
+    recorded in.
+
+    `split` counts this plan's tasks that have a sub-plan, `subtasks` the tasks of every sub-plan below it,
+    and `statuses` is `[{id, status}]` for those, in tree order."""
+    if not reader.exists('decomposition.json'):
+        return None
+    split = sum(1 for task in tasks if sub_plan(reader.path, task['id']) is not None)
+    statuses = _sub_statuses(reader, reader.path, [task['id'] for task in tasks]) if split else []
+    return dict(limits=_run_limits(reader), split=split, subtasks=len(statuses), statuses=statuses)
+
+
+def _node_tokens(sub, task):
+    """What a subtask spent, summed over its executions: {input, cached, output}, or None when none reported any."""
+    total, seen = dict(input=0, cached=0, output=0), False
+    for item in _task_execs(sub, task):
+        tokens = item.get('tokens')
+        if isinstance(tokens, dict):
+            for key in total:
+                if _is_number(tokens.get(key)):
+                    total[key] += tokens[key]
+                    seen = True
+    return total if seen else None
+
+
+def _tree_nodes(reader, sub_path, parent_id, level, budget):
+    """The nodes of one sub-plan and of every sub-plan below it, in tree order. `budget` is a one-item
+    list: how many more nodes may be read, so a damaged tree cannot grow the answer without bound."""
+    sub = _Read(sub_path)
+    records = _nodes_file(sub)[0]
+    key, run_id, out = run_key(sub.path), sub.line('run_id'), []
+    for task in _tasks(sub):
+        if budget[0] <= 0:
+            reader.truncated.append('decomposition')
+            break
+        budget[0] -= 1
+        ident = task['id']
+        below = sub_plan(sub.path, ident) if level < _MAX_TREE_DEPTH else None
+        decision, reason, by, _at = _node_decision(records.get(ident), below is not None)
+        task['attempts'], task['attempt'] = _attempt_state(sub, f'tasks/{ident}')
+        node_id = f'{parent_id}/{ident}'
+        out.append(dict(id=node_id, parent=parent_id, run=key, run_id=run_id, task=ident, level=level,
+                        title=_brief(task['title']), status=task['status'], difficulty=task['difficulty'] or None,
+                        model=task['dwarf'], qa=task['qa'], decision=decision, reason=reason, by=by,
+                        attempts=len(task['attempts']), tokens=_node_tokens(sub, task),
+                        has_diff=_nonempty(sub, f'tasks/{ident}/changes.diff')))
+        if below is not None:
+            out += _tree_nodes(reader, below, node_id, level + 1, budget)
+    if sub.updated is not None and (reader.updated is None or sub.updated > reader.updated):
+        reader.updated = sub.updated
+    reader.warnings += [f'{parent_id}/sub: {warning}' for warning in sub.warnings]
+    return out
+
+
+def _attach_decomposition(reader, tasks):
+    """Set `decomposition` on every task of a plan (#153): the decision about it and, for a split task,
+    its subtasks through every level. A plan that has no decomposition.json gains nothing: no key.
+
+    {decision, reason, by, at, sub: {key, run_id, path} | None, merged, waiting, start, kept, nodes}:
+    `merged` says the subtasks' work is on the task's branch, `waiting` lists the subtasks it waits for,
+    `start` is keep or fresh, and `kept` the commit a fresh split set the earlier work aside at."""
+    records = _nodes_file(reader)[0]
+    present = reader.exists('decomposition.json')
+    budget = [_MAX_TREE_NODES]
+    for task in tasks:
+        ident = task['id']
+        sub = sub_plan(reader.path, ident)
+        if not present and sub is None:
+            continue
+        decision, reason, by, at = _node_decision(records.get(ident), sub is not None)
+        entry = dict(decision=decision, reason=reason, by=by, at=at, sub=None, merged=None, waiting=None, start=None,
+                     kept=None, nodes=[])
+        if sub is not None:
+            prefix = f'tasks/{ident}'
+            link = reader.object(prefix + '/sub/parent.json') or {}
+            entry.update(sub=dict(key=run_key(sub), run_id=_first_line(sub, 'run_id'), path=str(sub)),
+                         merged=reader.exists(prefix + '/sub.merged'),
+                         waiting=[line.strip() for line in (reader.text(prefix + '/sub.waiting') or '').splitlines()
+                                  if line.strip()][:50] or None,
+                         start=link.get('start') if link.get('start') in ('keep', 'fresh') else 'keep',
+                         kept=reader.line(prefix + '/sub.kept'),
+                         nodes=_tree_nodes(reader, sub, ident, 1, budget))
+        task['decomposition'] = entry
+
+
 def _summary(reader, source):
     result = dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='plan',
                   run_id=reader.line('run_id'), repo=reader.line('repo'),
@@ -464,6 +767,23 @@ def _summary(reader, source):
     # accepted.integration (or the published verdict / review.meta) moves the activity time.
     final_review_outdated = _published_outdated(reader, tasks)
     after = _predecessor(reader)
+    result['removed'] = _removed(reader)
+    # Recursive decomposition (#153). Absent, not null, on a plan that has none of it: its JSON does not change.
+    parent, tree = _parent(reader), _decomposition_summary(reader, tasks)
+    if parent is not None:
+        result['parent'] = parent
+    if tree is not None:
+        result['decomposition'] = tree
+    # External steps waiting on their owner now (#227). Absent on a plan that has none.
+    waiting_on = [dict(id=task['id'], **{key: value for key, value in
+                                         _external(reader, f"tasks/{task['id']}", reader.text(f"tasks/{task['id']}/prompt.md")).items()
+                                         if key != 'done'})
+                  for task in tasks if task['status'] == forge_external.STATUS]
+    if waiting_on:
+        result['waiting_on'] = waiting_on
+    # A plan that was planned and never ran waits for its approval (#328). Absent on any other plan.
+    if _waits_for_approval(reader, tasks):
+        result['approval'] = 'waiting'
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -472,6 +792,21 @@ def _summary(reader, source):
                   scripted=scripted, final_review=final_review, final_review_outdated=final_review_outdated,
                   after=after)
     return result, tasks
+
+
+# What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
+_RUN_STARTED_FILES = ('run.flags.json', 'results.tsv', 'run.start')
+
+
+def _waits_for_approval(reader, tasks):
+    """Whether the plan has tasks, every one still PENDING, nothing says it ever ran, and its planning did
+    not fail: `forge run plan` keeps auto's exit code in plan.done, and a refused plan (tasks with no
+    dwarf, say) has its table written all the same."""
+    if not tasks or any(task['status'] != 'PENDING' for task in tasks):
+        return False
+    if any(reader.exists(name) for name in _RUN_STARTED_FILES):
+        return False
+    return reader.line('plan.done') in (None, '0')
 
 
 def _resolved_spec(value):
@@ -500,7 +835,8 @@ def _solo_summary(reader, source):
     goal = reader.line('goal.txt')
     # Before `updated` is copied out: a present `after` file is part of what the summary read.
     after = _predecessor(reader)
-    return dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='solo',
+    removed = _removed(reader)
+    return dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
                 run_id=reader.path.name, repo=reader.line('repo'), goal=goal,
                 decompose_level=None, verification_status=None, updated=reader.updated,
                 created=_created(reader.path, _SOLO_START_FILES),
@@ -712,7 +1048,7 @@ def _now(reader, owner_dir, execs):
 def _scheduler(reader):
     """RunDetail.scheduler: whether a scheduler runs this plan now, and, while one does, what holds it: a drain, a
     stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to."""
-    pid = (reader.object('scheduler.live') or {}).get('pid') if reader.exists('scheduler.live') else None
+    pid = _live_pid(reader, 'scheduler.live')
     live = forge_proc.pid_alive(pid)
     result = dict(live=live, drained=False, stopping=None, pauses=[], max_parallel=None)
     if not live:
@@ -748,7 +1084,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING',))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED'))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -989,6 +1325,11 @@ def _waiting(reader, tasks, scheduler):
     running = [task for task in tasks if task['status'] == 'RUNNING']
     for task in tasks:
         task['waiting'] = None
+        if task.pop('stale', False):
+            # #229: left RUNNING by a forge process that is gone. handoff resume saves its work and resets it.
+            task['waiting'] = dict(kind='stale', status='RUNNING',
+                                   command='forge handoff resume ' + shlex.quote(str(reader.path)))
+            continue
         if task['status'] in ('RUNNING', 'MERGED'):
             continue
         stop = _escalation_stop(reader, task['id'])
@@ -1321,8 +1662,44 @@ def _attempt_review(execs, attempt):
     return chosen
 
 
-def _trail(reader, rows, execs, sources_name, escalations, queue_times):
-    """One entry per attempts.tsv row: its review, why it ran, and its execution ids."""
+_STEER_LIMIT = 50   # messages read from one steer file
+
+
+def _steer_list(reader, name, with_text=False):
+    """The messages of a steer file (#134: `forge control steer`), oldest first: `{actor, at, chars}`, and `text`
+    (capped) when asked. A line that is not such an object is warned and skipped."""
+    out = []
+    for n, line in enumerate((reader.text(name) or '').splitlines()[:_STEER_LIMIT], 1):
+        if not line.strip():
+            continue
+        obj = reader.object(f'{name} line {n}', line)
+        if not isinstance(obj, dict) or not isinstance(obj.get('text'), str):
+            if obj is not None:
+                reader.warn(name, f'line {n} is not a message')
+            continue
+        item = dict(actor=obj.get('actor') if isinstance(obj.get('actor'), str) else None,
+                    at=obj.get('at') if _is_number(obj.get('at')) else None, chars=len(obj['text']))
+        if obj.get('mode') == 'live':      # sent to the running implementer (#252)
+            item['mode'] = 'live'
+        if with_text:
+            item['text'] = reader.cap(obj['text'], name, size=8000)
+        out.append(item)
+    return out
+
+
+def _steer_live(reader, prefix):
+    """The attempt whose implementer takes messages live now (#252: steer.live names a live feeder), or None."""
+    name = prefix + '/steer.live'
+    obj = (reader.object(name) or {}) if reader.exists(name) else {}
+    pid, attempt = obj.get('pid'), obj.get('attempt')
+    if type(pid) is not int or type(attempt) is not int or not forge_proc.pid_alive(pid):
+        return None
+    return attempt
+
+
+def _trail(reader, rows, execs, sources_name, escalations, queue_times, prefix=None):
+    """One entry per attempts.tsv row: its review, why it ran, its execution ids, and the messages a person sent it
+    (`steered`, a plan task's only)."""
     sources = _retry_sources(reader, sources_name)
     manual = _manual_indexes(rows, queue_times)
     result = []
@@ -1339,7 +1716,9 @@ def _trail(reader, rows, execs, sources_name, escalations, queue_times):
             worst=summary.get('worst') if summary else None, reason=_attempt_reason(
                 index, row, rows, sources, escalations, manual),
             executions=[item['id'] for item in execs
-                        if item.get('attempt') == row['attempt'] and not item.get('shadow')]))
+                        if item.get('attempt') == row['attempt'] and not item.get('shadow')],
+            steered=_steer_list(reader, f"{prefix}/steered.{row['attempt']}.jsonl")
+            if prefix and isinstance(row['attempt'], int) else []))
     return result
 
 
@@ -1623,7 +2002,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     ident = task['id']
     prefix = f'tasks/{ident}'
     task.update(wave=waves.get(ident), branch=branches.get(ident))
-    if not task['branch'] and run_id:
+    if task['dwarf'] == forge_external.KIND:
+        task['branch'] = None   # done outside forge: results.tsv holds its evidence there, and it has no branch
+    elif not task['branch'] and run_id:
         try:
             if (reader.path / prefix).is_dir():
                 task['branch'] = f'forge/{run_id}/{ident}'
@@ -1646,6 +2027,10 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
         task[field] = reader.cap(texts[field], prefix + '/' + field)
     # the implementer's question for the user, when the task stopped NEEDS_INPUT
     task['needs_input'] = reader.cap(reader.text(prefix + '/needs_input.md'), prefix + '/needs_input')
+    # a step done outside forge (#227): its owner, what counts as done, and once done its evidence. Absent on
+    # every other task.
+    if task['dwarf'] == forge_external.KIND:
+        task['external'] = _external(reader, prefix, texts['prompt'])
     # the stop records: why an INFRA dispatch stopped, the lateral moves, the review ledger, and a NEEDS_DECISION's question
     task['infra'] = _infra(reader, prefix, task['status'], task['id'])
     task['lateral'] = _lateral(reader, prefix + '/lateral.tsv')
@@ -1664,7 +2049,10 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     execs = _task_execs(reader, task)
     task['executions'] = execs
     task['header'] = _header(reader, task['title'], texts['prompt'], texts['approach'], request, prefix, origin)
-    task['trail'] = _trail(reader, logged, execs, prefix + '/retry_sources.tsv', task['escalations'], queues)
+    task['trail'] = _trail(reader, logged, execs, prefix + '/retry_sources.tsv', task['escalations'], queues, prefix)
+    task['steer_waiting'] = _steer_list(reader, prefix + '/steer.jsonl', with_text=True)
+    task['steer_live'] = _steer_live(reader, prefix)
+    task['steer_sending'] = _steer_list(reader, prefix + '/steer.inbox.jsonl', with_text=True)
     task['now'] = _now(reader, prefix, execs) if task['status'] == 'RUNNING' else None
     merged = reader.stat(prefix + '/merged') if task['status'] == 'MERGED' else None
     task['merged_at'] = float(merged.st_mtime) if merged is not None else None
@@ -1684,6 +2072,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
+    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
+    if task['status'] == 'MERGED':
+        reader.stat(prefix + '/screenshots/index.json')
     return execs + [item for _, items, _ in shadows for item in items]
 
 
@@ -1761,7 +2152,7 @@ def _sweep(reader, tasks):
 _RUN_CONTROLS = ('control.log', 'retry_budget', 'infra_budget', 'drain', 'stop', 'max_parallel', 'infra.paused', 'infra.last',
                  'infra_backoff', 'escalate_effort', 'control.requests', 'summaries', 'summaries_model')
 _TASK_CONTROLS = ('qa_threshold', 'retry_budget', 'retries.used', 'escalation.pin', 'escalation.stop', 'escalation.next',
-                  'summaries')
+                  'summaries', 'steer.jsonl', 'steer.live', 'steer.inbox.jsonl')
 
 
 _FAIL_FIRST_RESULTS = ('proven', 'passes_without_change', 'inconclusive', 'error')
@@ -2260,6 +2651,7 @@ def _solo_detail(reader, source):
     request = reader.text('request.md')
     result['request'] = reader.cap(request, 'request')
     result['retro'] = _retro(reader)
+    result['handoff'] = _handoff(reader)
     result['summaries'] = None  # generated summaries are for plan tasks only
     result['brief'] = None  # brief mode is a plan's questions, not a solo run's
     result['settings'] = dict.fromkeys(_SOLO_SETTINGS)
@@ -2288,12 +2680,13 @@ def _solo_detail(reader, source):
                 gate=_gate(reader, 'qa.gate'), known_issues=_nonempty(reader, 'known_issues.md'),
                 fail_first=_fail_first(reader, 'failfirst.json'), pre_review=None,
                 now=_now(reader, '', execs) if status == 'RUNNING' else None, waiting=None, sweep=None, swept=[],
-                summary=None, summaries_override=None, brief=None)
+                summary=None, summaries_override=None, brief=None, steer_waiting=[], steer_live=None,
+                steer_sending=[])
     task['header'] = _header(reader, task['title'], prompt, approach, request, 'tasks/solo',
                              _github_origin(reader))
     task['trail'] = _trail(reader, logged, execs, 'retry_sources.tsv', [], _queued_retries(reader).get('solo', ()))
     result.update(timeline=_timeline(execs, [], []), integration=None, final_review=None, final_reviews=[], adoptions=[],
-                  deferrals=[], findings_available=findings.available(), fractal=fractal.summary(reader),
+                  deferrals=[], findings_available=findings.available(),
                   scheduler=None, sweep=None)
     result.update(tasks=[task], warnings=reader.warnings, truncated=reader.truncated, updated=reader.updated)
     return result
@@ -2380,6 +2773,59 @@ def _retro(reader):
     return dict(text=reader.cap(reader.text('retro.md'), 'retro'), **counts)
 
 
+# --- handoff: who drives the run, and the notes sessions left for the next one (forge handoff, #146) ----
+
+_DRIVER_STALE_S = 12 * 3600      # forge-handoff.py DRIVER_STALE_S: past this, another session may claim the run
+_HANDOFF_NOTES_MAX = 50          # newest first; older ones stay in handoff.notes.jsonl
+_HANDOFF_NOTE_CHARS = 2000       # forge-handoff.py NOTE_MAX
+
+
+def _short(value, size):
+    return value if isinstance(value, str) and value and len(value) <= size else None
+
+
+def _handoff(reader):
+    """RunDetail.handoff from handoff.driver.json and handoff.notes.jsonl, or null when the run has neither.
+
+    driver: {harness, session, since, last_seen, stale} or null (absent or not a driver record, warned); stale
+    when last_seen is over 12 hours ago, so another session may claim the run without --take-over.
+    notes: [{at, actor, text}], newest first, at most 50; a line that is not a note is skipped with one warning."""
+    has_driver, has_notes = reader.exists('handoff.driver.json'), reader.exists('handoff.notes.jsonl')
+    if not (has_driver or has_notes):
+        return None
+    driver = None
+    if has_driver:
+        name = 'handoff.driver.json'
+        obj = reader.object(name)
+        since, seen = (obj.get('since'), obj.get('last_seen')) if obj is not None else (None, None)
+        harness, session = (obj.get('harness'), obj.get('session')) if obj is not None else (None, None)
+        if (_short(harness, 40) and (session is None or _short(session, 200))
+                and _finite(since) is not None and _finite(seen) is not None):
+            driver = dict(harness=harness, session=session, since=_finite(since), last_seen=_finite(seen),
+                          stale=time.time() - _finite(seen) > _DRIVER_STALE_S)
+        elif obj is not None:
+            reader.warn(name, 'not a driver record')
+    notes, skipped = [], 0
+    for line in (reader.text('handoff.notes.jsonl') or '').split('\n'):
+        if not line.strip():
+            continue
+        try:
+            note = json.loads(line)
+        except (ValueError, RecursionError):
+            note = None
+        text = note.get('text') if isinstance(note, dict) else None
+        if not (isinstance(text, str) and text.strip()):
+            skipped += 1
+            continue
+        if len(text) > _HANDOFF_NOTE_CHARS:
+            text = text[:_HANDOFF_NOTE_CHARS] + '…'
+        notes.append(dict(at=_finite(note.get('at')),
+                          actor=_short(note.get('actor'), 40), text=text))
+    if skipped:
+        reader.warn('handoff.notes.jsonl', f'{skipped} malformed line{"" if skipped == 1 else "s"} skipped')
+    return dict(driver=driver, notes=notes[::-1][:_HANDOFF_NOTES_MAX], notes_total=len(notes))
+
+
 def detail(path, source='plan') -> dict:
     reader = _Read(path)
     if _kind(reader.path) == 'solo':
@@ -2388,6 +2834,7 @@ def detail(path, source='plan') -> dict:
     request = reader.text('request.md')
     result['request'] = reader.cap(request, 'request')
     result['retro'] = _retro(reader)
+    result['handoff'] = _handoff(reader)
     threshold = _threshold(reader)
     result['settings'] = dict(explore=reader.number('explore'), shadow_rate=reader.number('shadow_rate'),
                               shadow_qa=_list(reader.text('shadow_qa') or ''), timeout=reader.number('timeout', int),
@@ -2409,6 +2856,7 @@ def detail(path, source='plan') -> dict:
     for name in _RUN_CONTROLS:
         reader.stat(name)
     result['scheduler'] = _scheduler(reader)
+    result['scheduler']['stale'] = [task['id'] for task in tasks if task.get('stale')]
     _waiting(reader, tasks, result['scheduler'])
     result['sweep'] = _sweep(reader, tasks)
     run_execs = _run_execs(reader)
@@ -2434,7 +2882,6 @@ def detail(path, source='plan') -> dict:
     result['adoptions'] = _adoptions(reader)
     result['deferrals'] = [line.strip() for line in (reader.text('deferrals.txt') or '').splitlines() if line.strip()]
     result['findings_available'] = findings.available()
-    result['fractal'] = fractal.summary(reader)
     brief = _attach_brief(reader, tasks)
     result['brief'] = brief
     # Absent, not empty, when brief is off: proposals/ is not listed, so the run JSON does not change.
@@ -2451,8 +2898,31 @@ def detail(path, source='plan') -> dict:
                 owner.setdefault(member, item['id'])
         for task in tasks:
             task['group'] = owner.get(task['id'])
+    _attach_decomposition(reader, tasks)
+    later = _later(reader)
+    if later is not None:
+        result['later'] = later
     result.update(tasks=tasks, warnings=reader.warnings, truncated=reader.truncated, updated=reader.updated)
     return result
+
+
+def _later(reader):
+    """RunDetail `later`: the stages a planner proposed after this plan (goal -> plans, #153), and where this
+    plan stands in its chain: `{stages: [{title, goal}], stage, first}`. None (and no key) for a plan that is
+    the whole goal."""
+    stages = []
+    if reader.exists('later.json'):
+        raw = (reader.object('later.json') or {}).get('later')
+        for item in raw if isinstance(raw, list) else []:
+            if isinstance(item, dict) and isinstance(item.get('title'), str) and item['title'].strip():
+                goal = item.get('goal') if isinstance(item.get('goal'), str) else ''
+                stages.append(dict(title=item['title'].strip()[:200], goal=goal[:4000]))
+    chain = (reader.object('chain.json') or {}) if reader.exists('chain.json') else {}
+    stage = chain.get('stage') if type(chain.get('stage')) is int else None
+    if not stages and stage is None:
+        return None
+    first = chain.get('first') if isinstance(chain.get('first'), str) else None
+    return dict(stages=stages[:10], stage=stage, first=dict(key=run_key(first), path=_real_path(first)) if first else None)
 
 
 # --- lazy details: one task, one execution, one final review ------------------------------
@@ -2469,6 +2939,132 @@ def _plan_task(reader, tasks, task_id):
     if task is not None:
         task['attempts'], task['attempt'] = _attempt_state(reader, f'tasks/{task_id}')
     return task
+
+
+# --- screenshots of a UI task, captured after it merged (#267) ----------------------------------------
+
+SCREENSHOT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png')
+_SCREENSHOT_STATES = ('running', 'ok', 'failed', 'timeout')
+_MAX_SCREENSHOTS = 50
+_MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024
+
+
+def _json_number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+def _screenshots(reader, prefix):
+    """TaskDetail.screenshots: what .forge/screenshots captured on the task's merged commit, from
+    tasks/<id>/screenshots/index.json; None when nothing was captured. Only images whose file is there are listed."""
+    obj = reader.object(prefix + 'screenshots/index.json')
+    if obj is None:
+        return None
+    images = _image_list(reader, prefix + 'screenshots/', obj.get('images'))
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), started=_json_number(obj.get('started')),
+                ended=_json_number(obj.get('ended')), images=images)
+
+
+def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
+    """The images of a capture index whose file is in `folder`, with what the hook said of each."""
+    images = []
+    for item in list(items or [])[:_MAX_SCREENSHOTS]:
+        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not names.fullmatch(item['file']):
+            continue
+        if not reader.exists(folder + item['file']):
+            continue
+        width = item.get('width')
+        images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
+                           title=_text_or_none(item.get('title')),
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+    return images
+
+
+# The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
+# capture round (#272). Each folder is served from its own place in the task dir; only references may be JPEG.
+REFERENCE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|jpe?g)', re.IGNORECASE)
+CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-screens', 'after'),
+                   'qa-screens/before': ('qa-screens', 'before'),
+                   'qa-screens/reference': ('qa-screens', 'reference'), 'capture-request': ('capture-request',)}
+
+
+def _review_screens(reader, prefix):
+    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
+    tasks/<id>/qa-screens/index.json; None when no review was captured."""
+    obj = reader.object(prefix + 'qa-screens/index.json')
+    if obj is None:
+        return None
+    sides = {}
+    for side in ('after', 'before'):
+        part = obj.get(side) if isinstance(obj.get(side), dict) else {}
+        status = part.get('status')
+        sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
+                           images=_image_list(reader, prefix + f'qa-screens/{side}/', part.get('images')))
+    refs = []
+    for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
+        if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
+                and reader.exists(prefix + 'qa-screens/reference/' + item['file'])):
+            refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
+    missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
+               for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
+    status = obj.get('status')
+    attempt = obj.get('attempt')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(attempt, 20),
+                commit=_text_or_none(obj.get('commit'), 64), base=_text_or_none(obj.get('base'), 64),
+                started=_json_number(obj.get('started')), ended=_json_number(obj.get('ended')),
+                after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
+
+
+def _capture_request(reader, prefix):
+    """TaskDetail.capture_request: the implementer's capture round (FORGE_CAPTURE), or None."""
+    obj = reader.object(prefix + 'capture-request/index.json')
+    if obj is None:
+        return None
+    status = obj.get('status')
+    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(obj.get('attempt'), 20),
+                request=_text_or_none(obj.get('request')), reason=_text_or_none(obj.get('reason')),
+                commit=_text_or_none(obj.get('commit'), 64), ended=_json_number(obj.get('ended')),
+                images=_image_list(reader, prefix + 'capture-request/', obj.get('images')))
+
+
+def capture_file(path, task_id, folder, name, source='plan'):
+    """(bytes, content type) of one captured image of a plan task, or None. `folder` is a key of
+    CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
+    (or a JPEG among the references)."""
+    parts = CAPTURE_FOLDERS.get(folder)
+    names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
+    if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
+        return None
+    reader = _Read(path)
+    if not any(task['id'] == task_id for task in _tasks(reader)):
+        return None
+    task_dir = reader.path / 'tasks' / task_id
+    where = task_dir.joinpath(*parts)
+    try:
+        root = where.resolve()
+        target = (where / name).resolve()
+        if target.parent != root or root != task_dir.resolve().joinpath(*parts):
+            return None
+        with target.open('rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_SCREENSHOT_BYTES:
+                return None
+            body = stream.read(_MAX_SCREENSHOT_BYTES + 1)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if body.startswith(b'\x89PNG\r\n\x1a\n'):
+        return body, 'image/png'
+    if names is REFERENCE_NAME and body.startswith(b'\xff\xd8\xff'):
+        return body, 'image/jpeg'
+    return None
+
+
+def screenshot_file(path, task_id, name, source='plan'):
+    """The bytes of one captured PNG of a plan task, or None. The file must be a regular file directly in
+    tasks/<id>/screenshots/ of a task of tasks.tsv, after symlinks are resolved, and a PNG."""
+    found = capture_file(path, task_id, 'screenshots', name, source)
+    return None if found is None else found[0]
 
 
 def _review(kind, item, text):
@@ -2489,7 +3085,7 @@ def task_detail(path, task_id, source='plan'):
     reader = _Read(path)
     kind = _kind(reader.path)
     if kind == 'solo' and task_id == 'solo':
-        base, shadows, wanted = '', [], _SOLO_TEXTS
+        base, shadows, wanted, agents = '', [], _SOLO_TEXTS, None
         attempts = _history(reader, 'attempts.tsv')
         execs = _solo_execs(reader, _solo_status(reader), attempts)
         attempt, spec = max((item['attempt'] for item in attempts), default=None), _role_spec(reader, 'qa')
@@ -2497,6 +3093,7 @@ def task_detail(path, task_id, source='plan'):
         task = _plan_task(reader, _tasks(reader), task_id)
         if task is None:
             return None
+        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'))
         base, wanted = f'tasks/{task_id}/', [field for field, _ in _TEXTS]
         execs = _task_execs(reader, task)
         shadows = _shadows(reader, task_id, execs)
@@ -2524,8 +3121,12 @@ def task_detail(path, task_id, source='plan'):
                             spec=entry['spec'] if isinstance(entry['spec'], str) else None, verdict=entry['verdict'],
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
+    shots = _screenshots(reader, base) if kind == 'plan' else None
+    review_shots = _review_screens(reader, base) if kind == 'plan' else None
+    asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
-                reviews=reviews, truncated=reader.truncated, warnings=reader.warnings)
+                reviews=reviews, agents=agents, screenshots=shots, review_screens=review_shots, capture_request=asked,
+                truncated=reader.truncated, warnings=reader.warnings)
 
 
 def _execution(reader, name):
@@ -2593,8 +3194,14 @@ def execution_detail(path, name, source='plan'):
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
             listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+        # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
+        skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
+        if skills is None and running:
+            skills = skillsets.attempt_record(reader, posixpath.join(owner_dir, f'{role}.skills'))
+    else:
+        skills = None
     result = dict(item)
-    result.update(resolved=dict(resolved) if resolved is not None else None,
+    result.update(skills=skills, resolved=dict(resolved) if resolved is not None else None,
                   dataset=dict(item.dataset) if item.dataset is not None else None, prompt=prompt, last=last,
                   findings=listed, owner=owner, truncated=reader.truncated, warnings=reader.warnings)
     return result
@@ -3238,33 +3845,6 @@ def files_detail(path, source='plan'):
                 overlaps=overlaps, deferrals=deferrals, truncated=truncated, warnings=reader.warnings)
 
 
-# --- Fractal: the child tasks inside a task ---------------------------------------------------
-
-def _fractal(path, task_id, read, *args):
-    reader = _Read(path)
-    kind = _kind(reader.path)
-    if kind == 'solo' and task_id == 'solo':
-        target = str(reader.path)
-    elif kind == 'plan' and any(task['id'] == task_id for task in _tasks(reader)):
-        # forge hands Fractal the task dir as --run-dir, resolved: its realpath names the Fractal task.
-        target = os.path.realpath(reader.path / 'tasks' / task_id)
-    else:
-        return None
-    return read(reader, run_key(reader.path), task_id, target, *args)
-
-
-def fractal_detail(path, task_id, source='plan'):
-    return _fractal(path, task_id, fractal.task)
-
-
-def fractal_node(path, task_id, node, source='plan'):
-    return _fractal(path, task_id, fractal.node, node)
-
-
-def fractal_node_diff(path, task_id, node, source='plan'):
-    return _fractal(path, task_id, fractal.node_diff, node)
-
-
 # --- verification logs by path ---------------------------------------------------------------
 
 LANE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
@@ -3418,33 +3998,56 @@ class Catalog:
         """The keys of every run the list shows, without summarizing any of them."""
         return {run_key(path) for path, _source in discover(**self.options)}
 
+    def _where(self, key, found=None):
+        """(found, (path, source)) for the run with this key; the pair is None for an unknown key.
+
+        A sub-plan (#153, the subtasks of a split task) is never listed: it is found under the listed
+        plan it belongs to, with source `sub`, and only when no listed run has the key."""
+        found = discover(**self.options) if found is None else found
+        for path, source in found:
+            if run_key(path) == key:
+                return found, (path, source)
+        for path, _source in found:
+            for sub in sub_plans(path):
+                if run_key(sub) == key:
+                    return found, (Path(os.path.realpath(sub)), 'sub')
+        return found, None
+
+    def _batch(self, key):
+        """batch() over the listed runs, with the run of this key added when it is a sub-plan."""
+        found, where = self._where(key)
+        if where is not None and where[1] == 'sub':
+            found = found + [where]
+        return batch(found)
+
     def identity(self, key):
         """The identity of the run with this key, resolved in the same batch as the list; None for no such run."""
-        listed, identities = batch(discover(**self.options))
+        listed, identities = self._batch(key)
         for path, _source, entry in listed:
             if run_key(path) == key:
                 return identities[entry[0]]
         return None
 
     def _find(self, key, read, *args):
-        for path, source in discover(**self.options):
-            if run_key(path) == key:
-                result = read(path, *args, source=source)
-                return result if _kind(path) else None
-        return None
+        _found, where = self._where(key)
+        if where is None:
+            return None
+        path, source = where
+        result = read(path, *args, source=source)
+        return result if _kind(path) else None
 
     def locate(self, key):
         """(path, kind) of the run with this key, kind 'plan' or 'solo'; None for an unknown key.
 
         The only way a write finds a run dir: the client names a key, never a path."""
-        for path, _source in discover(**self.options):
-            if run_key(path) == key:
-                kind = _kind(path)
-                return (str(path), kind) if kind else None
-        return None
+        _found, where = self._where(key)
+        if where is None:
+            return None
+        kind = _kind(where[0])
+        return (str(where[0]), kind) if kind else None
 
     def get(self, key):
-        listed, identities = batch(discover(**self.options))
+        listed, identities = self._batch(key)
         for path, source, entry in listed:
             if run_key(path) == key:
                 result = _with_repo(detail(path, source=source), identities[entry[0]])
@@ -3454,6 +4057,16 @@ class Catalog:
 
     def task(self, key, task_id):
         return self._find(key, task_detail, task_id)
+
+    def screenshot(self, key, task_id, name):
+        """The bytes of a task's captured PNG (#267), or None."""
+        _found, where = self._where(key)
+        return None if where is None else screenshot_file(where[0], task_id, name, source=where[1])
+
+    def capture(self, key, task_id, folder, name):
+        """(bytes, content type) of a task's review capture, reference image or requested capture (#272), or None."""
+        _found, where = self._where(key)
+        return None if where is None else capture_file(where[0], task_id, folder, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)
@@ -3496,15 +4109,6 @@ class Catalog:
 
     def findings(self, key):
         return self._find(key, run_findings)
-
-    def fractal(self, key, task_id):
-        return self._find(key, fractal_detail, task_id)
-
-    def fractal_node(self, key, task_id, node):
-        return self._find(key, fractal_node, task_id, node)
-
-    def fractal_node_diff(self, key, task_id, node):
-        return self._find(key, fractal_node_diff, task_id, node)
 
     def verification_log(self, key, lane=None, k=None, first=None, retry=False):
         return self._find(key, verification_log, lane, k, first, retry)

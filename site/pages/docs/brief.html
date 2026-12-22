@@ -1,7 +1,7 @@
 <!--
 title: Questions before a task
 description: Brief mode asks you what only you can answer before each task starts; task summaries say where each task stands; retro notes record what got in the way.
-source: references/decompose.md
+source: references/decompose-opt-in.md
 station: approve,build
 -->
 <h1>Questions before a task</h1>
@@ -41,4 +41,5 @@ forge control set "$PLAN" summaries off --task docs  <span class="c"># or per ta
 <p>With <code>--retro</code> (or <code>forge config set retro on</code>), builders and reviewers note what got in their way: a missing tool, a flaky test, a sandbox that blocked a command, a wrong instruction. Each note carries its command and error and is checked against the run's own logs.</p>
 <pre>forge retro report "$PLAN"   <span class="c"># retro.md: forge's problems, your project's, the environment's</span>
 forge retro issues "$PLAN"   <span class="c"># drafts redacted issues for forge's own repository</span></pre>
-<p>Nothing leaves your machine unless you approve a draft by its hash. The notes are about your setup as much as forge's: a missing dependency or a slow test lane shows up there too.</p>
+<p>Nothing leaves your machine unless you approve a draft by its hash. When a run's report has something forge should fix that nobody has answered yet, the run ends with a line naming <code>forge retro issues</code>, and your agent shows you the exact drafts and asks once whether to file, comment on or skip each. An unattended run asks nothing. The notes are about your setup as much as forge's: a missing dependency or a slow test lane shows up there too.</p>
+<p><code>--retro=deep</code> (or <code>forge config set retro deep</code>) adds a check at the end of the run, with no model call, of the run's own records for warning signs: a task left running, a review without a verdict, attempt counts that disagree, repeated work. <code>forge retro signs</code> lists them.</p>

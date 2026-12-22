@@ -1,0 +1,493 @@
+// The bridge's method table (Contract 2 of the extensions plan): each method a frame may call, the
+// permission it needs, and who answers it. The page is where the table is written; a test writes it to
+// dash/internal/extensions/api.json, which the Go broker embeds, so the two never disagree about what a
+// method needs. The kit (#363) is typed from the same file.
+//
+// answers: 'page' is a method about the workbench, which the page carries out; when it needs a
+// permission, the broker is asked first (POST /app/extensions/call answers {page: true}) and decides.
+// 'broker' is one the broker carries out itself. later names the issue a method comes with: until then
+// it answers unavailable.
+
+// The permissions a method can need, as the manifest's permissions name them.
+export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal'
+
+export interface MethodDef {
+  name: string
+  permission: Permission
+  answers: 'page' | 'broker'
+  // click: only while the user has just clicked or typed in the frame (the browser's user activation).
+  click?: boolean
+  // events: what the frame is sent after it called this method.
+  events?: string[]
+  // long: the page gives it no time limit of its own; its own limits hold (an action's timeout, the
+  // user's answer in the confirm dialog).
+  long?: boolean
+  later?: string
+  about: string
+}
+
+export interface EventDef {
+  name: string
+  permission: Permission
+  about: string
+}
+
+// RequestDef is what the app may ask of a frame, over the same port: a JSON-RPC request the page's kit
+// answers (forge.tools.handle, forge.pieces.handle).
+export interface RequestDef {
+  name: string
+  about: string
+}
+
+export const BRIDGE_API_VERSION = 1
+
+export const METHODS: MethodDef[] = [
+  { name: 'hello', permission: '', answers: 'page', about: 'The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted' },
+  { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them" },
+  { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}' },
+  { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
+  { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked' },
+  { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
+  { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it: {run, task}' },
+  {
+    name: 'scope.get',
+    permission: 'runs',
+    answers: 'page',
+    events: ['scope.changed'],
+    about: "What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one",
+  },
+  {
+    name: 'runs.events',
+    permission: 'runs',
+    answers: 'broker',
+    about: 'The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open',
+  },
+  {
+    name: 'runs.control',
+    permission: 'control',
+    answers: 'broker',
+    long: true,
+    about:
+      "Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled",
+  },
+  {
+    name: 'ui.open',
+    permission: '',
+    answers: 'page',
+    about:
+      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it',
+  },
+  { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
+  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
+  { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
+  {
+    name: 'ui.notify',
+    permission: 'notify',
+    answers: 'broker',
+    about:
+      "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page",
+  },
+  { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it" },
+  { name: 'ui.open_url', permission: '', answers: 'page', click: true, about: 'Opens an http or https address in the browser: {url}' },
+  { name: 'ui.copy', permission: '', answers: 'page', click: true, about: 'Copies text: {text}' },
+  {
+    name: 'ui.menu',
+    permission: '',
+    answers: 'page',
+    long: true,
+    about:
+      'The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it',
+  },
+  { name: 'ui.confirm', permission: '', answers: 'page', long: true, about: 'Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}' },
+  {
+    name: 'ui.prompt',
+    permission: '',
+    answers: 'page',
+    long: true,
+    about: 'Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled',
+  },
+  {
+    name: 'ui.save',
+    permission: '',
+    answers: 'page',
+    click: true,
+    long: true,
+    about: 'Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it',
+  },
+  { name: 'ui.key', permission: '', answers: 'page', about: 'Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app' },
+  {
+    name: 'panel.set',
+    permission: '',
+    answers: 'page',
+    about: "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's",
+  },
+  {
+    name: 'panel.actions',
+    permission: '',
+    answers: 'page',
+    events: ['panel.action'],
+    about:
+      "The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action",
+  },
+  {
+    name: 'commands.set',
+    permission: '',
+    answers: 'page',
+    events: ['command.run'],
+    about: 'What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run',
+  },
+  { name: 'bus.send', permission: '', answers: 'page', events: ['bus.message'], about: "Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message" },
+  { name: 'state.get', permission: '', answers: 'page', about: "This panel's own small state, kept with the layout" },
+  { name: 'state.set', permission: '', answers: 'page', about: "Keeps this panel's state: {state}, 64 KB at most" },
+  { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project' },
+  { name: 'store.set', permission: '', answers: 'broker', about: 'Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed' },
+  { name: 'store.remove', permission: '', answers: 'broker', about: 'Removes a stored value: {key, scope}' },
+  { name: 'store.keys', permission: '', answers: 'broker', about: 'The stored keys: {scope, prefix}' },
+  { name: 'settings.get', permission: '', answers: 'broker', events: ['settings.changed'], about: "The extension's settings, as the user set them or by default" },
+  {
+    name: 'act',
+    permission: 'programs',
+    answers: 'broker',
+    long: true,
+    about:
+      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled',
+  },
+  {
+    name: 'net.fetch',
+    permission: 'hosts',
+    answers: 'broker',
+    long: true,
+    about:
+      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}',
+  },
+  { name: 'secrets.status', permission: 'hosts', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
+  { name: 'secrets.ask', permission: 'hosts', answers: 'page', click: true, about: 'Opens the app’s dialog where the user types a secret in: {name}; answers {set}' },
+  {
+    name: 'files.list',
+    permission: 'folders',
+    answers: 'broker',
+    about:
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those",
+  },
+  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
+  {
+    name: 'files.write',
+    permission: 'folders',
+    answers: 'broker',
+    about:
+      'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused',
+  },
+  {
+    name: 'files.put',
+    permission: 'folders',
+    answers: 'page',
+    long: true,
+    about: 'Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files',
+  },
+  { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
+  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes" },
+  { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often' },
+  {
+    name: 'terminal.open',
+    permission: 'terminal',
+    answers: 'page',
+    click: true,
+    about: 'Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}',
+  },
+  {
+    name: 'models.list',
+    permission: '',
+    answers: 'page',
+    events: ['models.changed'],
+    about:
+      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
+  },
+  {
+    name: 'models.get',
+    permission: '',
+    answers: 'page',
+    long: true,
+    about: 'Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again',
+  },
+  { name: 'models.pause', permission: '', answers: 'page', about: "Stops a model's download and keeps what came: {model}" },
+  {
+    name: 'jobs.start',
+    permission: '',
+    answers: 'page',
+    events: ['jobs.stop'],
+    about: 'Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id}',
+  },
+  { name: 'jobs.progress', permission: '', answers: 'page', about: 'How far it is: {id, done, text}; done from 0 to 1, left out when it is not known' },
+  { name: 'jobs.end', permission: '', answers: 'page', about: 'It ended: {id}' },
+  {
+    name: 'chat.open',
+    permission: '',
+    answers: 'page',
+    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}",
+  },
+  {
+    name: 'chat.send',
+    permission: '',
+    answers: 'page',
+    click: true,
+    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer",
+  },
+  {
+    name: 'chat.context',
+    permission: '',
+    answers: 'page',
+    events: ['chat.changed'],
+    about:
+      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
+  },
+  {
+    name: 'pieces.changed',
+    permission: '',
+    answers: 'page',
+    about: "What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them",
+  },
+  {
+    name: 'pieces.pick',
+    permission: '',
+    answers: 'page',
+    about: 'In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel',
+  },
+  {
+    name: 'pieces.resize',
+    permission: '',
+    answers: 'page',
+    about: "In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height",
+  },
+]
+
+export const EVENTS: EventDef[] = [
+  { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
+  { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
+  { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
+  { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
+  { name: 'project.changed', permission: 'runs', about: 'The picked project, as project.get answers it' },
+  { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
+  { name: 'scope.changed', permission: 'runs', about: 'The project or run a tab with a scope is about, when the page shows another' },
+  { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
+  { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
+  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
+  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
+  { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
+  { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
+  {
+    name: 'action.ended',
+    permission: '',
+    about:
+      "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed",
+  },
+  { name: 'command.run', permission: '', about: 'The user picked one of the frame’s commands in the palette: {id}' },
+  { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },
+  { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
+  { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
+  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
+  // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
+  { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
+  { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },
+  { name: 'task.needs_you', permission: 'runs', about: 'A task asks a question, needs a decision or waits on a person: data {run, project, task, which}' },
+  { name: 'task.failed', permission: 'runs', about: 'A task failed; forge may still retry it: data {run, project, task, status}' },
+  { name: 'run.verification', permission: 'runs', about: "A run's verification failed: data {run, project, goal}" },
+  { name: 'run.review', permission: 'runs', about: 'A final review gave its verdict: data {run, project, verdict}' },
+  { name: 'run.ended', permission: 'runs', about: 'A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started' },
+]
+
+export const REQUESTS: RequestDef[] = [
+  {
+    name: 'tool.call',
+    about:
+      'An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in',
+  },
+  {
+    name: 'piece.state',
+    about:
+      'The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project',
+  },
+]
+
+// RUN_EVENTS are the events of the run-events stream, which a frame with runs gets unasked.
+export const RUN_EVENTS = new Set(['plan.ready', 'task.status', 'task.needs_you', 'task.failed', 'run.verification', 'run.review', 'run.ended'])
+
+// The errors a call can get, by data.kind, with their JSON-RPC codes.
+export const ERRORS = {
+  invalid: -32602,
+  unavailable: -32601,
+  permission: -32003,
+  cancelled: -32004,
+  too_large: -32005,
+  timeout: -32006,
+  busy: -32007,
+} as const
+export type ErrorKind = keyof typeof ERRORS
+
+// The limits: the calls not answered yet and the size of a message, per frame; the storage, per
+// extension; the kept state, per panel.
+export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
+
+const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))
+
+export function methodDef(name: string): MethodDef | undefined {
+  return BY_NAME.get(name)
+}
+
+// apiText is api.json, as the Go broker embeds it.
+export function apiText(): string {
+  return `${JSON.stringify({ version: BRIDGE_API_VERSION, methods: METHODS, events: EVENTS, requests: REQUESTS, errors: ERRORS, limits: LIMITS }, null, 2)}\n`
+}
+
+// ---- the kit's copy of the table (internal/extensions/kit/api.js) and its types (forge-kit.d.ts),
+// written by bridge-api.test.ts as api.json is
+
+const camel = (name: string) => name.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase())
+
+// kitApiText is the kit's module of the method and event names.
+export function kitApiText(): string {
+  const methods = METHODS.map((m) => ({ name: m.name, permission: m.permission, ...(m.later ? { later: m.later } : {}) }))
+  return [
+    '// Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.',
+    `export const VERSION = ${BRIDGE_API_VERSION}`,
+    `export const METHODS = ${JSON.stringify(methods)}`,
+    `export const EVENTS = ${JSON.stringify(EVENTS.map((e) => e.name))}`,
+    `export const LIMITS = ${JSON.stringify(LIMITS)}`,
+    '',
+  ].join('\n')
+}
+
+// KIT_EXTRAS is what forge-kit.js adds to the bridge's methods, for its types.
+const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
+  top: [
+    "  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */",
+    '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>',
+    '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
+    '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
+    '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
+    '  worker(path: string, options?: { name?: string }): Worker',
+    '  /** On the background page: answers the live tools (handler page), by name. An error thrown is what the AI reads. */',
+    '  tools: {',
+    '    handle(name: string, handler: (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>): void',
+    '    handle(handlers: Record<string, (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>>): void',
+    '  }',
+  ],
+  groups: {
+    pieces: [
+      "    /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */",
+      '    handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void',
+      '    handle(handlers: Record<string, (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>>): void',
+    ],
+    models: [
+      '    /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */',
+      '    open(id: string): Promise<Model & { url: string; file(path: string): string }>',
+      '    /** What this frame can run a model on, and why not when it cannot. */',
+      '    device(): Promise<Device>',
+    ],
+  },
+}
+
+// kitTypesText is forge-kit.d.ts: what an editor (and an AI writing an extension) sees of the kit.
+export function kitTypesText(): string {
+  const doc = (m: MethodDef) =>
+    `  /** ${m.about}.${m.permission ? ` Needs the permission ${m.permission}.` : ''}${m.click ? ' Only after a click or key in the frame.' : ''}${m.later ? ` Comes with ${m.later}: unavailable until then.` : ''} */`
+  const groups = new Map<string, MethodDef[]>()
+  const top: MethodDef[] = []
+  for (const m of METHODS) {
+    const [group, member] = m.name.split('.')
+    if (!member) {
+      if (m.name !== 'hello') top.push(m) // forge.hello is the hello itself; call('hello') asks again
+    }
+    else groups.set(group, [...(groups.get(group) ?? []), m])
+  }
+  const out = [
+    '// Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.',
+    '// The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".',
+    '',
+    `export type Method = ${METHODS.map((m) => `'${m.name}'`).join(' | ')}`,
+    `export type EventName = ${EVENTS.map((e) => `'${e.name}'`).join(' | ')}`,
+    `export type ErrorKind = ${Object.keys(ERRORS).map((k) => `'${k}'`).join(' | ')}`,
+    'export type Params = Record<string, unknown>',
+    "export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'",
+    '',
+    "export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }",
+    'export interface Project { id: string; name: string; root: string; missing?: true }',
+    'export interface Picked { run: string | null; task: string | null }',
+    'export interface Hello {',
+    '  version: number',
+    '  extension: { id: string; name: string; version?: string }',
+    '  panel: string',
+    '  theme: Theme',
+    '  permissions: Record<string, unknown>',
+    '  settings: Record<string, unknown>',
+    '  /** What the manifest asked of the frame and the browser gives it: wasm, workers, fullscreen ... */',
+    '  capabilities: string[]',
+    '  /** The app was started with --read-only: nothing can be written or run. */',
+    '  read_only: boolean',
+    '  /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */',
+    '  context?: unknown',
+    '  /** Who opened it so: the piece or the panel, and <extension>/<panel> when it is another extension. */',
+    '  from?: string',
+    '  /** The page is a section in one of the app\'s panels, or a panel a composer opened to pick something in. */',
+    '  piece?: { id: string; slot: string; kind: \'section\' | \'provider\'; fit?: boolean }',
+    '  /** With the permission runs only. */',
+    '  project?: Project | null',
+    '  /** With the permission runs only. */',
+    '  selection?: Picked',
+    '}',
+    '',
+    '/** A call the app refused or could not carry out. */',
+    'export declare class ForgeError extends Error {',
+    '  kind: ErrorKind',
+    '}',
+    '',
+    '/** signal gives up on the call; transfer hands its buffers over instead of copying them. */',
+    'export interface CallOptions { signal?: AbortSignal; transfer?: Transferable[] }',
+    'export interface Picture { type: \'image\'; mime: string; data: string }',
+    'export type ToolAnswer = string | object | { content: (string | { type: \'text\'; text: string } | Picture)[] } | null | undefined | void',
+    '/** The bridge, for the project the AI works in, and what is known of its call. */',
+    'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; changes: boolean; signal: AbortSignal }',
+    '/** A slot\'s context, one per row: project, run, status ... as the slot gives them; empty when there is none. */',
+    'export type Row = Record<string, string>',
+    'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',
+    '/** The bridge, for the project the rows are of: its calls work in that project. */',
+    'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
+    'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
+    'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
+    'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }',
+    '',
+    'export interface Forge {',
+    '  /** The hello: who the page is, the theme, the permissions granted, the settings. */',
+    '  hello: Promise<Hello>',
+    '  /** Any method, by name. */',
+    '  call(method: Method, params?: Params, options?: CallOptions): Promise<any>',
+    '  /** Listens to an event; answers the function that stops listening. */',
+    '  on(event: EventName, listener: (params: any) => void): () => void',
+    ...KIT_EXTRAS.top,
+  ]
+  for (const m of top) {
+    out.push(doc(m))
+    out.push(m.name === 'act' ? '  act(name: string, fields?: Record<string, string>): Promise<any>' : `  ${m.name}(params?: Params): Promise<any>`)
+  }
+  for (const [group, methods] of groups) {
+    out.push(`  ${group}: {`)
+    for (const m of methods) {
+      const member = m.name.split('.')[1]
+      out.push(`  ${doc(m)}`, `    ${member}(params?: Params, options?: CallOptions): Promise<any>`)
+      if (camel(member) !== member) out.push(`  ${doc(m)}`, `    ${camel(member)}(params?: Params, options?: CallOptions): Promise<any>`)
+    }
+    out.push(...(KIT_EXTRAS.groups[group] ?? []))
+    out.push('  }')
+  }
+  out.push(
+    '}',
+    '',
+    'export declare const forge: Forge',
+    '/** The hello and the port, once the app answered; forge uses it. */',
+    'export declare function connect(): Promise<{ hello: Hello; port: MessagePort }>',
+    '/** Sets a theme\'s tokens on the page; the kit does it at hello and at each change. */',
+    'export declare function applyTheme(theme: Theme): void',
+    '',
+  )
+  return out.join('\n')
+}

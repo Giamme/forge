@@ -1,0 +1,187 @@
+// Chat: talk a new run over with a model you pick before forge plans it. Each answer is one read-only
+// model call in the repository (`forge run chat say`): the model can read the code and run read-only
+// commands, and changes nothing. While it works, what it reads and runs shows under the talk. When the
+// talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
+// as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
+import { useState } from 'react'
+import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
+import { repoName } from '@/lib/forge'
+import { useAppStatus } from '@/lib/live'
+import { ago, useNow } from '@/lib/time'
+import { useChatPick, useCommands } from '@/workbench/context'
+import { ChatComposer } from './chat-composer'
+import { Messages, Problem } from './chat-messages'
+import { ModelChip, RepoChip } from './chat-parts'
+import { Note } from './controls-parts'
+import { useNextRun } from './use-next-run'
+
+export default function ChatPanel() {
+  const [key] = useChatPick()
+  return key ? <ChatView key={key} chatKey={key} /> : <NewChat />
+}
+
+// ---- a new chat
+
+// NewChat is the empty chat: a composer in the middle, and the latest chats below it.
+function NewChat() {
+  const { draft, change, desk, talk } = useNextRun()
+  const store = useCommands()
+  const status = useAppStatus()
+  const { models, model, choose } = useChatModels()
+  const chats = useChats()
+  const now = useNow(60_000)
+  const readOnly = status?.read_only ?? false
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-auto">
+      <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col justify-center gap-4 px-5 py-8">
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>
+          <p className="m-0 text-body text-muted-foreground">Talk it over with a model first: it reads the repository, asks what is unclear, and drafts the goal when you are ready.</p>
+        </div>
+        <ChatComposer
+          place={NEW_RUN}
+          project={draft.repo.trim()}
+          label="Your message"
+          placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : 'Describe the change, or ask about the code…'}
+          value={draft.goal}
+          onChange={(goal) => change({ goal })}
+          onSend={() => void talk()}
+          disabled={readOnly || !!desk.sending || !model}
+          autoFocus
+          minRows={3}
+          chips={
+            <>
+              <RepoChip repo={draft.repo} onPick={(repo) => change({ repo })} />
+              <ModelChip model={model} models={models} onPick={choose} />
+            </>
+          }
+        />
+        <Problem text={desk.problem} />
+        <p className="m-0 -mt-2 px-1 text-[12px] text-muted-foreground">
+          Read-only: the model may read the repository and changes nothing. Enter sends, Shift+Enter starts a new line.
+        </p>
+        {(chats.value?.length ?? 0) > 0 && (
+          <div className="flex flex-col gap-1">
+            <span className="label-small px-1 text-muted-foreground">Recent chats</span>
+            {chats.value!.slice(0, 5).map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => store.openChat(c.key)}
+                className="flex items-center gap-2 rounded-small px-2 py-1.5 text-left hover:bg-key-hover"
+              >
+                <Icon name="chat" size={13} className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{chatTitle(c)}</span>
+                <span className="mono-meta text-muted-foreground">{c.repo ? repoName(c.repo) : ''}</span>
+                <span className="mono-meta w-20 text-right text-muted-foreground">{(c.updated ?? c.made) ? ago(now - (c.updated ?? c.made)! * 1000) : ''}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---- a chat
+
+function ChatView({ chatKey }: { chatKey: string }) {
+  const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
+  if (live.error === 'not found') return <Gone />
+  if (!chat) return <Note busy={live.loading}>{live.error ? `forge could not read the chat: ${live.error}.` : 'Reading the chat.'}</Note>
+  return <Talk chat={chat} />
+}
+
+const placeOf = (chat: string) => `talk\n${chat}`
+
+function Gone() {
+  const store = useCommands()
+  return (
+    <div className="flex flex-col items-start gap-2 px-3 py-3">
+      <Note>This chat is gone: it was removed, or forge&apos;s data folder moved.</Note>
+      <Button variant="outline" size="sm" className="ml-3" onClick={() => store.openChat(null)}>
+        New chat
+      </Button>
+    </div>
+  )
+}
+
+function Talk({ chat }: { chat: Chat }) {
+  const store = useCommands()
+  const status = useAppStatus()
+  const { models, choose } = useChatModels()
+  const place = placeOf(chat.key)
+  const desk = useDesk(place)
+  const [acting, setActing] = useState(false)
+  const busy = chat.state !== 'idle' || !!desk.sending
+  const readOnly = status?.read_only ?? false
+  const shown = desk.model ?? chat.model ?? ''
+  const spoke = chat.messages.some((m) => m.role === 'user')
+  const changedModel = shown === chat.model ? undefined : shown
+
+  const act = async (what: () => Promise<Chat>, failed: string) => {
+    setActing(true)
+    await actIn(place, what, failed)
+    setActing(false)
+  }
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '' })
+  const draftGoal = () => void act(() => chatApi.goal(chat.key, changedModel), 'No goal was drafted')
+  const stop = () => void act(() => chatApi.stop(chat.key), 'It could not be stopped')
+
+  return (
+    <div data-slot="chat" className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-9 items-center gap-2 border-b border-rule px-3 py-1.5">
+        <span className="min-w-0 truncate text-[13px] font-medium text-ink-strong">{chatTitle(chat)}</span>
+        {chat.repo && <span className="mono-meta shrink-0 text-muted-foreground" title={chat.repo}>{repoName(chat.repo)}</span>}
+        <span className="flex-1" />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!spoke || busy || acting || readOnly}
+          onClick={draftGoal}
+          title="The model writes the goal for forge's planner from this talk"
+        >
+          <Icon name="sparkle" size={12} />
+          Draft the goal
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => store.openChat(null)}>
+          <Icon name="plus" size={12} />
+          New chat
+        </Button>
+      </div>
+      <Messages chat={chat} sending={desk.sending} />
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
+        <Problem text={desk.problem} />
+        <ChatComposer
+          place={place}
+          project={chat.repo ?? ''}
+          label="Your message"
+          placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : busy ? 'The model is answering…' : 'Reply…'}
+          value={desk.text}
+          onChange={(text) => changeDesk(place, { text })}
+          onSend={send}
+          onStop={stop}
+          busy={busy}
+          disabled={readOnly || acting}
+          chips={
+            <>
+              <RepoChip repo={chat.repo ?? ''} fixed />
+              <ModelChip
+                model={shown}
+                models={models.map(specWithEffort).includes(shown) || !shown ? models : [shown, ...models]}
+                disabled={busy}
+                onPick={(spec) => {
+                  changeDesk(place, { model: specWithEffort(spec) })
+                  choose(spec)
+                }}
+              />
+            </>
+          }
+        />
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,299 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RequestError } from './api'
+import { ForgeData } from './forgedata'
+import { arr, int, obj, str } from './shape'
+import type { Socket } from './socket'
+
+// The socket as the store uses it: the test delivers messages and sees what was asked again.
+class FakeSocket {
+  handlers = new Map<string, (data: unknown) => void>()
+  subscribed: string[] = []
+  stopped: string[] = []
+  again: string[] = []
+  subscribe(topic: string, handler: (data: unknown) => void) {
+    this.subscribed.push(topic)
+    this.handlers.set(topic, handler)
+    return () => {
+      this.stopped.push(topic)
+      this.handlers.delete(topic)
+    }
+  }
+  resubscribe(topic: string) {
+    this.again.push(topic)
+  }
+  deliver(topic: string, data: unknown) {
+    this.handlers.get(topic)?.(data)
+  }
+}
+
+const Run = obj('Run', { key: str, tasks: arr(obj('Task', { id: str, status: str })), n: int })
+
+const RUN = { key: 'k1', n: 1, tasks: [{ id: 'a', status: 'RUNNING' }, { id: 'b', status: 'PENDING' }] }
+
+let socket: FakeSocket
+let clock: number
+
+function store(options: ConstructorParameters<typeof ForgeData>[1] = {}) {
+  return new ForgeData(socket as unknown as Socket, { now: () => clock, ...options })
+}
+
+beforeEach(() => {
+  socket = new FakeSocket()
+  clock = 10_000
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('ForgeData streams', () => {
+  it('takes the whole answer, then its changes, keeping what did not change', () => {
+    const data = store()
+    const seen = vi.fn()
+    data.watch('run:k1', Run, seen)
+    expect(data.stream('run:k1').loading).toBe(true)
+    socket.deliver('run:k1', { seq: 1, at: 5, full: RUN })
+    const first = data.stream('run:k1').value as typeof RUN
+    expect(first).toEqual(RUN)
+    expect(data.updatedAt('run:k1')).toBe(5)
+
+    socket.deliver('run:k1', { seq: 2, at: 7, ops: [{ op: 'replace', path: '/tasks/0/status', value: 'MERGED' }] })
+    const second = data.stream('run:k1').value as typeof RUN
+    expect(second.tasks[0].status).toBe('MERGED')
+    expect(second.tasks[1]).toBe(first.tasks[1])
+    expect(seen).toHaveBeenCalledTimes(2)
+
+    // Nothing changed: only the time the data was read moves, and no panel re-renders.
+    socket.deliver('run:k1', { seq: 2, at: 9 })
+    expect(data.stream('run:k1').value).toBe(second)
+    expect(data.updatedAt('run:k1')).toBe(9)
+    expect(seen).toHaveBeenCalledTimes(2)
+    expect(data.mismatches()).toEqual([])
+  })
+
+  it('asks for the whole answer again after a missed change, and waits for it', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    // A change before any whole answer (a page that came back within the socket's linger) cannot be applied.
+    socket.deliver('run:k1', { seq: 4, at: 1, ops: [{ op: 'replace', path: '/n', value: 2 }] })
+    expect(socket.again).toEqual(['run:k1'])
+    socket.deliver('run:k1', { seq: 4, at: 2, full: RUN })
+    socket.deliver('run:k1', { seq: 6, at: 3, ops: [{ op: 'replace', path: '/n', value: 3 }] }) // seq 5 was missed
+    expect(socket.again).toEqual(['run:k1']) // asked less than 2 s ago: not again yet
+    expect((data.stream('run:k1').value as typeof RUN).n).toBe(1)
+    clock += 2500
+    socket.deliver('run:k1', { seq: 7, at: 4, ops: [{ op: 'replace', path: '/n', value: 4 }] })
+    expect(socket.again).toEqual(['run:k1', 'run:k1'])
+    socket.deliver('run:k1', { seq: 7, at: 5, full: { ...RUN, n: 4 } })
+    expect((data.stream('run:k1').value as typeof RUN).n).toBe(4)
+    // A change that does not fit the answer it has is a missed change too.
+    clock += 2500
+    socket.deliver('run:k1', { seq: 8, at: 6, ops: [{ op: 'replace', path: '/gone', value: 1 }] })
+    expect(socket.again).toHaveLength(3)
+  })
+
+  it('says when a run is gone, and takes it back when it returns', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    socket.deliver('run:k1', { seq: 1, at: 1, full: RUN })
+    socket.deliver('run:k1', { seq: 1, at: 2, error: 'not found' })
+    expect(data.stream('run:k1')).toEqual({ error: 'not found', loading: false })
+    socket.deliver('run:k1', { seq: 1, at: 3, full: RUN })
+    expect(data.stream('run:k1').value).toEqual(RUN)
+    expect(data.stream('run:k1').error).toBeUndefined()
+  })
+
+  it('lists answers that do not have their shape, until they do or nobody watches', () => {
+    const data = store({ linger: 100 })
+    const stop = data.watch('run:k1', Run, () => {})
+    const told = vi.fn()
+    data.watchMismatches(told)
+    socket.deliver('run:k1', { seq: 1, at: 1, full: { ...RUN, n: 'one' } })
+    expect(data.mismatches()).toEqual([{ source: 'run:k1', problems: ['n: expected an integer, got string'] }])
+    socket.deliver('run:k1', { seq: 2, at: 2, ops: [{ op: 'replace', path: '/n', value: 1 }] })
+    expect(data.mismatches()).toEqual([])
+    socket.deliver('run:k1', { seq: 3, at: 3, ops: [{ op: 'remove', path: '/key' }] })
+    expect(data.mismatches()[0].problems).toEqual(['key: missing'])
+    stop()
+    vi.advanceTimersByTime(150)
+    expect(data.mismatches()).toEqual([])
+    expect(told).toHaveBeenCalledTimes(4)
+    socket.deliver('run:k1', 'not a message')
+    expect(data.mismatches()).toEqual([]) // nobody subscribed: the socket does not deliver it
+  })
+
+  it('keeps a topic a moment for a panel that comes straight back', () => {
+    const data = store({ linger: 100 })
+    const stop = data.watch('runs', Run, () => {})
+    stop()
+    vi.advanceTimersByTime(50)
+    const again = data.watch('runs', Run, () => {})
+    vi.advanceTimersByTime(500)
+    expect(socket.subscribed).toEqual(['runs'])
+    expect(socket.stopped).toEqual([])
+    again()
+    vi.advanceTimersByTime(150)
+    expect(socket.stopped).toEqual(['runs'])
+    expect(data.stream('runs').loading).toBe(true)
+  })
+})
+
+describe('ForgeData reads', () => {
+  const Detail = obj('Detail', { id: str })
+
+  function answers() {
+    const pending: { path: string; resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = []
+    const get = (path: string) => new Promise<unknown>((resolve, reject) => pending.push({ path, resolve, reject }))
+    return { pending, get }
+  }
+  const settled = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
+
+  it('reads once for every panel that asks for the same answer, and again when it changes', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const version = { status: 'RUNNING' }
+    data.watchRead('/api/runs/k1/tasks/a', () => {})
+    data.watchRead('/api/runs/k1/tasks/a', () => {})
+    data.read('/api/runs/k1/tasks/a', Detail, version)
+    data.read('/api/runs/k1/tasks/a', Detail, version)
+    expect(pending).toHaveLength(1)
+    pending[0].resolve({ id: 'a' })
+    await Promise.resolve()
+    const first = data.readState('/api/runs/k1/tasks/a')
+    expect(first).toEqual({ value: { id: 'a' }, loading: false })
+    data.read('/api/runs/k1/tasks/a', Detail, version)
+    expect(pending).toHaveLength(1)
+
+    // A newer version: read again, and the older answer, late, is dropped.
+    data.read('/api/runs/k1/tasks/a', Detail, { status: 'MERGED' })
+    data.read('/api/runs/k1/tasks/a', Detail, { status: 'MERGED', again: true })
+    expect(pending).toHaveLength(3)
+    pending[2].resolve({ id: 'a' })
+    pending[1].resolve({ id: 'old' })
+    await Promise.resolve()
+    expect(data.readState('/api/runs/k1/tasks/a')).toBe(first) // equal answer: same identity
+  })
+
+  it('says why a read failed, keeps the last answer, and reads again when asked', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.read('/api/runs/k1/tasks/zz', Detail)
+    pending[0].reject(new RequestError(404, 'task not found'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(data.readState('/api/runs/k1/tasks/zz')).toEqual({ error: 'not found', loading: false })
+    data.read('/api/runs/k1/tasks/zz', Detail)
+    expect(pending).toHaveLength(1)
+    data.read('/api/runs/k1/tasks/zz', Detail, undefined, true)
+    pending[1].resolve({ id: 7 })
+    await Promise.resolve()
+    expect(data.readState('/api/runs/k1/tasks/zz').value).toEqual({ id: 7 })
+    expect(data.mismatches()).toEqual([{ source: '/api/runs/k1/tasks/zz', problems: ['id: expected a string, got number'] }])
+  })
+
+  it('tells when a read ended, well or not, to everyone who asked for it', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const ended = vi.fn()
+    const path = '/api/runs/k1/executions/e1/transcript'
+    const first = data.read(path, Detail, 1).then(ended)
+    const same = data.read(path, Detail, 1).then(ended)
+    expect(pending).toHaveLength(1)
+    await Promise.resolve()
+    expect(ended).not.toHaveBeenCalled()
+    pending[0].reject(new Error('forge-ui is down'))
+    await Promise.all([first, same])
+    expect(ended).toHaveBeenCalledTimes(2)
+    expect(data.readState(path).error).toBe('forge-ui is down')
+    // Read for that version already: nothing to wait for.
+    await data.read(path, Detail, 1)
+    expect(pending).toHaveLength(1)
+  })
+
+  // The app is there before forge's data server is, by seconds on a slow computer: a page that is open by then is
+  // refused, and asks again by itself.
+  it('asks again for what was refused while forge started, once it runs', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const seen = vi.fn()
+    socket.deliver('status', { data_server: { state: 'starting' } })
+    data.watchRead('/api/projects', seen)
+    data.read('/api/projects', Detail)
+    pending[0].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    expect(data.readState('/api/projects')).toEqual({ error: 'the data server is not running', loading: false })
+    socket.deliver('status', { data_server: { state: 'starting' } })
+    expect(pending).toHaveLength(1)
+
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ id: 'all' })
+    await settled()
+    expect(data.readState('/api/projects')).toEqual({ value: { id: 'all' }, loading: false })
+    expect(seen).toHaveBeenCalledTimes(2)
+
+    // What was answered stays as it is when forge's data server starts anew; what went in the middle does not.
+    data.watchRead('/api/runs/k1/tasks/a', () => {})
+    data.read('/api/runs/k1/tasks/a', Detail, 1)
+    pending[2].reject(new RequestError(502, 'the data server did not answer'))
+    await settled()
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending.map((one) => one.path)).toEqual(['/api/projects', '/api/projects', '/api/runs/k1/tasks/a', '/api/runs/k1/tasks/a'])
+    pending[3].resolve({ id: 'a' })
+    await settled()
+    data.read('/api/runs/k1/tasks/a', Detail, 1)
+    expect(pending).toHaveLength(4)
+  })
+
+  it('asks once more when forge came up while its refusal was on the way, and not for ever', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', Detail)
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(1) // it may still be answered
+    pending[0].reject(new TypeError('Failed to fetch'))
+    await settled()
+    expect(pending).toHaveLength(2)
+    pending[1].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    expect(pending).toHaveLength(2)
+    expect(data.readState('/api/projects').error).toBe('the data server is not running')
+  })
+
+  it('leaves what forge did answer, and what nobody looks at until somebody does', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.watchRead('/api/runs/k1/tasks/zz', () => {})
+    data.read('/api/runs/k1/tasks/zz', Detail)
+    pending[0].reject(new RequestError(404, 'task not found'))
+    const stop = data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', Detail)
+    pending[1].reject(new RequestError(503, 'the data server is not running'))
+    await settled()
+    stop()
+    socket.deliver('status', { data_server: { state: 'up' } })
+    expect(pending).toHaveLength(2)
+    data.read('/api/projects', Detail)
+    expect(pending).toHaveLength(3)
+  })
+
+  it('drops the oldest answers nobody watches past those it keeps', async () => {
+    const { pending, get } = answers()
+    const data = store({ get, keep: 2 })
+    for (const id of ['a', 'b', 'c']) {
+      const stop = data.watchRead(`/x/${id}`, () => {})
+      data.read(`/x/${id}`, Detail)
+      stop()
+    }
+    pending.forEach((p) => p.resolve({ id: p.path }))
+    await Promise.resolve()
+    expect(data.readState('/x/a').loading).toBe(true) // dropped
+    expect(data.readState('/x/b').value).toEqual({ id: '/x/b' })
+    expect(data.readState('/x/c').value).toEqual({ id: '/x/c' })
+  })
+})

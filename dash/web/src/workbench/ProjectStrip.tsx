@@ -1,0 +1,95 @@
+// A project's strip (Z14, the Project board): its name, folder and branch, its runs, and what starts here:
+// a terminal, a shell or one of your harnesses, in its folder, and New run in this project. Under the
+// page's tabs, whichever tab shows.
+import { useEffect } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useHarnesses } from '@/lib/harnesses'
+import { useAppStatus } from '@/lib/live'
+import { useDraft } from '@/lib/plans'
+import { useProject, useProjectNow, useProjects } from '@/lib/projects'
+import { shortPath } from '@/lib/short-path'
+import type { WorkbenchStore } from './store'
+import { terminalFor } from './terminal-for'
+
+export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
+  const [list, again] = useProjects()
+  const row = list.value?.projects.find((p) => p.id === id)
+  const [detail] = useProject(list.value ? id : null)
+  // A project the list does not hold is newer than the list, which is read again then, or gone: its own
+  // answer says which.
+  const newer = !!list.value && !row && !!detail.value
+  const gone = !!list.value && !row && detail.error === 'not found'
+  useEffect(() => {
+    if (newer) again()
+    else if (gone) store.projectGone(id)
+  }, [newer, gone, again, store, id])
+  const [, change] = useDraft()
+  const nowOf = useProjectNow()
+  if (!row) return null
+  const now = nowOf(row)
+  const branch = detail.value?.checkouts.find((c) => c.root)?.branch ?? detail.value?.checkouts[0]?.branch
+  const here = () => {
+    change({ repo: row.root })
+    store.go('#/new/describe')
+  }
+  return (
+    <section data-slot="project-strip" aria-label="This project" className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-rule px-3.5 py-2">
+      <Lamp state={now.lamp} label={now.word} />
+      <h1 className="m-0 text-[15px] font-semibold text-ink-strong">{row.name}</h1>
+      <span className="min-w-0 flex-[1_1_240px] truncate mono-meta text-muted-foreground" title={row.root}>
+        {shortPath(row.root)}
+        {branch ? ` · ${branch}` : ''}
+        {` · ${row.runs} ${row.runs === 1 ? 'run' : 'runs'}`}
+        {row.live > 0 ? `, ${row.live} at work` : ''}
+        {now.waits > 0 ? `, ${now.waits} ${now.waits === 1 ? 'needs' : 'need'} you` : ''}
+      </span>
+      <TerminalHere store={store} dir={row.root} disabled={!row.exists} />
+      <Button size="sm" variant="outline" onClick={here} disabled={!row.exists}>
+        <Icon name="plus" size={13} />
+        New run here
+      </Button>
+    </section>
+  )
+}
+
+// TerminalHere opens a terminal in the project's folder, in the drawer: a plain shell, or a harness as you
+// would start it yourself.
+function TerminalHere({ store, dir, disabled }: { store: WorkbenchStore; dir: string; disabled: boolean }) {
+  const readOnly = useAppStatus()?.read_only ?? false
+  const installed = (useHarnesses()?.harnesses ?? []).filter((harness) => harness.state !== 'missing')
+  return (
+    <DropdownMenu>
+      <Tip label={readOnly ? 'Read-only: no terminal opens' : 'Open a terminal in this folder'}>
+        <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={disabled || readOnly} />}>
+          <Icon name="term" size={13} />
+          Terminal
+          <Icon name="chev-d" size={11} />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={() => void terminalFor(store, { dir })}>
+          <Icon name="term" size={14} />
+          A plain shell
+        </DropdownMenuItem>
+        {installed.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>A harness of yours</DropdownMenuLabel>
+              {installed.map(({ id }) => (
+                <DropdownMenuItem key={id} onClick={() => void terminalFor(store, { harness: id, dir })}>
+                  <Icon name="chipset" size={14} />
+                  {id}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

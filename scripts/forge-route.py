@@ -38,7 +38,7 @@ bias (inverse-propensity weighting needs the probability each choice had).
       once the streak no longer holds. A pending tasks/<id>/escalation.pin (a human's one-shot
       choice, applied by prepare_retry) is what `--check` reports as the next model instead
       (escalation.next = its spec), whatever escalate_after says, unless the next retry is a
-      QA-only resume or the plan is Fractal (pins never apply there). `--qa-only-next` is
+      QA-only resume. `--qa-only-next` is
       that fact as the caller measured it; without the option, a resume marker or an
       unreviewed commit is taken as QA-only. Nothing has applied the pin yet, so the policy's
       own stop and split markers stay as the policy decided them beneath it: they are what
@@ -89,7 +89,7 @@ bias (inverse-propensity weighting needs the probability each choice had).
 
 The propensity of the chosen spec is (1-E)*[chosen == SPEC] + E/2. Forge never picks a
 model the user did not name: both helpers read only the pools `plan` stored in
-fractal-routing.json, and "stronger" means only "in a higher tier of those pools" --
+dwarf-routing.json, and "stronger" means only "in a higher tier of those pools" --
 registry.tsv has no cost or capability column to say more. FORGE_ROUTE_EXPLORE_SEED makes
 the draws reproducible (tests only). Any failure prints SPEC (explore) or nothing
 (escalation): neither ever changes a run by breaking.
@@ -118,9 +118,10 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import forge_flock as fcntl  # noqa: E402
+import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
 REGISTRY = SCRIPTS.parent / 'registry.tsv'
-FAILED = ('FAIL', 'TIMEOUT', 'BOUNCED', 'INCOMPLETE')   # a judgment against the spec that ran
+FAILED = ('FAIL', 'TIMEOUT', 'BOUNCED', 'INCOMPLETE', 'CUTOFF')   # a judgment against the spec that ran
 NEUTRAL = ('INFRA', 'UNKNOWN', 'ERROR', 'RUNNING', 'INTERRUPTED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'STALE')   # say nothing about it
 DEFAULT_ESCALATE_AFTER = 3
 DEFAULT_MAX_ATTEMPTS = 8                          # `plan --max-attempts`; a plan without the file
@@ -176,7 +177,7 @@ def registry_models(path=None) -> dict:
 
 
 def canonical(spec: str, registry: dict) -> str:
-    """The model a spec runs, so `sol` and `sol:xhigh` count as one model and `gpt-6.1-sol` too."""
+    """The model a spec runs, so `sol` and `sol:xhigh` count as one model and `gpt-6.2-sol` too."""
     parts = str(spec).split(':')
     alias = parts[0]
     harness = parts[2] if len(parts) > 2 else None
@@ -190,10 +191,9 @@ def canonical(spec: str, registry: dict) -> str:
 
 def model_key(spec: str, registry: dict) -> str:
     """The model a spec runs, named so that one model reached through two harnesses compares equal
-    (`gpt-6.1-sol` on codex and `github-copilot/gpt-6.1-sol` on opencode): the id it resolves to, without
-    its provider prefix and with dots and dashes alike. Two ids are compared, never two aliases, since
-    one alias may list different models on different harnesses (`gemini` is Flash on antigravity and
-    Pro on opencode)."""
+    (`gpt-6.2-sol` on codex and `github-copilot/gpt-6.2-sol` on opencode): the id it resolves to, without
+    its provider prefix and with dots and dashes alike. Two ids are compared, never two aliases: an
+    alias names one model on every harness now (#187), but a literal id has no alias at all."""
     return canonical(spec, registry).rsplit('/', 1)[-1].lower().replace('.', '-')
 
 
@@ -230,10 +230,30 @@ def load_pools(path) -> dict:
 
 
 def rank_of(spec: str, pools: dict, registry: dict):
-    """The highest tier whose pool runs this spec's model, or None when no pool does."""
+    """The tier a spec escalates from: the highest whose pool holds this very arm (model and effort),
+    else the highest whose pool runs its model, or None when no pool does.
+
+    One model can sit in several pools at different efforts (`lite` runs sonnet:medium on the medium
+    tier and sonnet:high on the high one). Placed by its model alone, sonnet:medium would count as
+    high-tier already, with nothing above it, and a medium task failing on it stopped for a decision
+    instead of moving to the high pool."""
+    own = arm(spec, registry)
+    exact = [i for i, tier in enumerate(TIERS) for s in pools.get(tier, ()) if arm(s, registry) == own]
+    if exact:
+        return max(exact)
     model = canonical(spec, registry)
     ranks = [i for i, tier in enumerate(TIERS) for s in pools.get(tier, ()) if canonical(s, registry) == model]
     return max(ranks) if ranks else None
+
+
+def effort_laddered(spec: str, pools: dict, registry: dict) -> bool:
+    """Whether the pools name this spec's model at two or more efforts, this spec's among them: the
+    profile escalates that model by effort, so a failure streak counts per effort and each step up
+    gets its own patience. A bare spec (the harness's default effort) names none."""
+    model = canonical(spec, registry)
+    efforts = {arm(s, registry)[1] for tier in TIERS for s in pools.get(tier, ()) if canonical(s, registry) == model}
+    efforts.discard('')
+    return len(efforts) > 1 and arm(spec, registry)[1] in efforts
 
 
 def _aligned(spec: str, pool_of_spec: list, other: list, key):
@@ -278,6 +298,13 @@ def stronger(spec: str, pools: dict, registry: dict):
     own = pools.get(TIERS[rank]) or [spec]
     for tier in TIERS[rank + 1:]:
         pick = _aligned(spec, own, pools.get(tier) or [], lambda s: canonical(s, registry))
+        if pick:
+            return pick, None
+    # No other model above: a higher tier may run this one at another effort (lite's high tier is
+    # sonnet:high over the medium tier's sonnet:medium). That is the escalation the profile configured.
+    for tier in TIERS[rank + 1:]:
+        named = [s for s in pools.get(tier) or [] if arm(s, registry)[1]]   # a bare spec is no step up
+        pick = _aligned(spec, own, named, lambda s: arm(s, registry))
         if pick:
             return pick, None
     return None, 'it is already in the highest tier of this plan\'s pools (%s)' % TIERS[rank]
@@ -380,6 +407,12 @@ def escalation_target(source: str, frm: str, to: str, running: str, pools: dict,
     a person named a model, which is in the nearest pool to the tier the task was running in."""
     model = canonical(to, registry)
     if model == canonical(frm, registry):
+        # Except where the policy climbed a profile's effort ladder: the tier whose pool runs that arm.
+        rank = rank_of(frm, pools, registry) if source == 'policy' else None
+        if rank is not None:
+            for tier in TIERS[rank + 1:]:
+                if any(arm(s, registry) == arm(to, registry) for s in pools.get(tier, ())):
+                    return tier
         return running
     rank = rank_of(frm, pools, registry) if source == 'policy' else None
     first = rank + 1 if rank is not None else TIERS.index(running)
@@ -442,7 +475,7 @@ def record_running_tier(plan: str, task: str, row: str, control) -> None:
         return
     tier = running_tier(Path(plan), task, frm)
     if tier and source != 'fallback':
-        tier = escalation_target(source, frm, to, tier, load_pools(Path(plan) / 'fractal-routing.json'),
+        tier = escalation_target(source, frm, to, tier, load_pools(forge_legacy.pools_path(plan)),
                                  registry_models())
     if tier:
         write_running_tier(plan, task, tier, to, control)
@@ -455,7 +488,7 @@ def fallback(args) -> int:
     current = _dwarf_of(plan, args.task)
     if not current or current in ('-', 'UNASSIGNED'):
         return 1
-    pick = fallback_pick(current, load_pools(plan / 'fractal-routing.json'), registry_models(),
+    pick = fallback_pick(current, load_pools(forge_legacy.pools_path(plan)), registry_models(),
                          parse_excluded(args.exclude), running_tier(plan, args.task, current),
                          _row_cell(plan, args.task, 5))
     if not pick:
@@ -736,7 +769,7 @@ def _setting(plan: Path) -> int:
 # scheduler and the plan table ask (may it retry, what is the worst case) are answered here.
 
 MAX_RUNGS = 12
-NON_MODEL_DWARFS = ('', '-', 'UNASSIGNED', 'script')
+NON_MODEL_DWARFS = ('', '-', 'UNASSIGNED', 'script', 'external')
 
 
 def per_model_setting(plan: Path):
@@ -753,16 +786,17 @@ def per_model_setting(plan: Path):
 def rungs_above(spec: str, plan: Path) -> list:
     """The specs the policy would move through from `spec`, in order: repeated stronger() until it
     returns None, then, with the effort step on, repeated _next_effort_spec on the last one. A spec
-    in none of the pools has none. Stops on a repeat, and at MAX_RUNGS."""
+    in none of the pools (every spec of a plan without tier pools) has no stronger model, but still
+    has its effort steps when the step is on, as escalation() moves it (#222). Stops on a repeat, and
+    at MAX_RUNGS."""
     if spec in NON_MODEL_DWARFS:
         return []
     registry = registry_models()
-    pools = load_pools(plan / 'fractal-routing.json')
-    if rank_of(spec, pools, registry) is None:
-        return []
+    pools = load_pools(forge_legacy.pools_path(plan))
+    pooled = rank_of(spec, pools, registry) is not None
     out, seen = [], {spec}
     current = spec
-    while len(out) < MAX_RUNGS:
+    while pooled and len(out) < MAX_RUNGS:
         target, _why = stronger(current, pools, registry)
         if not target or target in seen:
             break
@@ -799,8 +833,9 @@ def per_model(plan: Path, task: str) -> dict:
     tdir = plan / 'tasks' / task
     decided = decided_attempt(tdir)
     rows = [row for row in attempt_rows(tdir) if row[0] > decided]
-    failed = failed_streak(rows, current, registry_models(), by_effort=_effort_step(plan),
-                           laterals=lateral_rows(tdir))
+    registry = registry_models()
+    by_effort = _effort_step(plan) or effort_laddered(current, load_pools(forge_legacy.pools_path(plan)), registry)
+    failed = failed_streak(rows, current, registry, by_effort=by_effort, laterals=lateral_rows(tdir))
     left = len(rungs_above(current, plan))
     out.update(rung=current, failed_on_rung=failed, rungs_left=left, retry=failed < limit or left > 0)
     return out
@@ -844,13 +879,6 @@ def worst_case(plan: Path) -> dict:
             capped.append(task)
     total = sum(t['dwarf'] + t['qa'] + t['shadow'] for t in tasks)
     return {'per_model': limit, 'tasks': tasks, 'total': total, 'capped': capped}
-
-
-def _fractal(plan: Path) -> bool:
-    try:
-        return bool(json.loads((plan / 'fractal-selection.json').read_text()).get('enabled'))
-    except (OSError, ValueError, AttributeError):
-        return False
 
 
 # --- attempt cap (#69) -------------------------------------------------------------
@@ -1074,11 +1102,13 @@ def _decide(plan: Path, tdir: Path, args, after: int):
     # A person's decision (decisions.tsv) restarts the count: only attempts after it can fail the model.
     decided = decided_attempt(tdir)
     rows = [row for row in attempt_rows(tdir) if row[0] > decided]
-    streak = failed_streak(rows, current, registry, by_effort=step, laterals=lateral_rows(tdir))
+    pools = load_pools(forge_legacy.pools_path(plan))
+    streak = failed_streak(rows, current, registry, by_effort=step or effort_laddered(current, pools, registry),
+                           laterals=lateral_rows(tdir))
     # `--decide retry=N --dwarf <spec>` (#118) is N attempts on that model, whatever the usual patience is.
     if streak < max(after, held_attempts(tdir, current)):
         return MARKERS, (), '', 0
-    target, why = stronger(current, load_pools(plan / 'fractal-routing.json'), registry)
+    target, why = stronger(current, pools, registry)
     # Only once no higher tier has a model. A tier-up is still the stronger move.
     if target is None and step:
         target = _next_effort_spec(current)
@@ -1105,16 +1135,14 @@ def escalation(args) -> int:
         _clear(tdir, *MARKERS)
         return 0
     after = _patience(plan)
-    fractal = _fractal(plan)
-    # Fractal plans freeze their eligible set at selection; a QA-only resume spends no dwarf
-    # attempt, so neither is a moment to change the implementer.
-    idle = after <= 0 or fractal or (tdir / 'resume').exists()
+    # A QA-only resume spends no dwarf attempt, so it is not a moment to change the implementer.
+    idle = after <= 0 or (tdir / 'resume').exists()
     # A pin is a human's choice and outranks the policy, so `--check` reports it as the next
     # model whatever escalate_after says; prepare_retry applies it and claims the file. The
     # policy is still decided underneath it and its markers kept current. The policy's own
     # idle test above is separate and stays on the raw resume marker.
     qa_only = _qa_next(tdir) if args.qa_only_next is None else args.qa_only_next == 'yes'
-    pin = _pin(tdir) if args.check and not fractal and not qa_only else None
+    pin = _pin(tdir) if args.check and not qa_only else None
     clear, writes, shown, rc = (MARKERS if after <= 0 else ()), (), '', 0
     if not idle:
         clear, writes, shown, rc = _decide(plan, tdir, args, after)

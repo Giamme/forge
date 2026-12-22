@@ -38,7 +38,7 @@ blocks on a plate, with cables between them and lamps that light up as things ha
 - **Beyond one run:** a full-screen **run cloud** of every run, grouped by project, in five
   layouts with filters and runs you can drag anywhere; **diffs** with each finding under the
   line it names; each dwarf's and reviewer's **conversation**, read from its CLI's log; a
-  **model leaderboard**; a **files heatmap**; **Fractal** child-task trees;
+  **model leaderboard**; a **files heatmap**; the **subtasks** of a split task as a tree;
   **quick jump** and **notifications**; and **export** of a run as one HTML file. See
   [What you see](#what-you-see).
 
@@ -225,6 +225,9 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
 - **Retro:** a run with a retro report or retro notes has a Retro section in *Run details*: its note
   counts on one line (for example *5 notes: 3 you can fix, 2 for forge · 4 verified, 1 claimed · 1
   blocking*), then the report, collapsed.
+- **Handoff:** a run with `handoff.driver.json` or `handoff.notes.jsonl` (`forge handoff claim` /
+  `note`) has a Handoff section in *Run details*: the driver on one line (harness, session, since,
+  last seen, *stale* past 12 hours), then the notes, newest first (the newest 50).
 - **Read-only:** a server started with `--read-only` shows all of this, without the switches or the
   answer boxes.
 - **Now and checks:** a running task's *Now* names the agent at work and its attempt, the phase
@@ -320,6 +323,24 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
   events `worktree_created` and `worktree_removed`); older ones are derived from run dirs and the
   dataset, without dates. The screen reads `/api/worktrees` when it opens and every minute, never on
   the page's poll; sizes fill in as they are measured. A run's header links to its worktrees.
+- **Skills (`#/skills`, `#/skills/market`):** every skill on this machine and which agent harness loads it,
+  the same catalogue and matrix as `forge skills list`: per harness *yes*, *skip* (in a folder it reads, but it
+  skips it; hover for why) or *-*, a clash when two skills go by one name, and where each came from (a folder, a
+  link, a plugin or the marketplace, with its version). Filter by name, harness or source; *Rescan* reads every
+  folder again. The *Marketplace* tab lists what [forge-skills](https://github.com/Giamme/forge-skills) offers,
+  what is installed here and what has a newer version. An install starts with a dry run that names every folder
+  it would write and the harnesses that read each one; a folder installed by hand or changed since is left as it
+  is unless you tick *Replace those folders too*. Installing, updating and removing each ask first, and are
+  `forge skills install`, `update` and `remove` (#236): the files are only copied and checked against the index,
+  never run.
+- **Agents (`#/agents`, `#/agents/<project id>`):** the named agents forge hands to a task's implementer or
+  reviewer (`forge agents list`): yours, and with a repository chosen its own `.forge/agents` as well (one of
+  the same name as yours wins there). *New agent* opens an editor: a name, a description, the mode (*isolated*:
+  only its skills; *additive*: the harness's own too) and what to do on a harness that cannot hide its own
+  skills, the roles it serves, its skills picked from the catalogue (searchable, by harness), and instructions
+  put at the top of each attempt's prompt. Saving runs the same check as `forge agents create` and lists what
+  it refuses; deleting asks first, and runs already planned keep their own copy. A run takes an agent in its
+  Controls (below).
 - **Diffs (`…/tasks/<id>/diff[/<source>][/file/<path> | /finding/<id>]`, `…/final-review/<name>/diff[/finding/<id>]`):** a task's
   `changes.diff`, its previous or committed diff, or exactly the diff one reviewer read (the last
   diff in that review's prompt), picked from a row of sources with each review's verdict; a final
@@ -344,12 +365,16 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
   check or an environment problem (`/event/<n>` opens it there and stops following the end).
 
   <img src="docs/media/conversation.png" width="760" alt="A dwarf's conversation: its thinking, the files it wrote, a test run that failed with exit 1 and the run that passed after the fix.">
-- **Fractal child tasks:** when a run used Fractal, a task's inspector shows the tree it was split
-  into (status, difficulty, model, phase, cost, the split decision), and the opened task in 3D
-  carries the same tree floating above it. A node (`…/tasks/<id>/fractal/<node>`) shows its goal,
-  paths, timings, cost and tokens, its decomposition and the children it admitted, its last
-  messages, and its candidate diff. Fractal's state is read under `$XDG_STATE_HOME/forge/fractal`
-  (default `~/.local/state`), only read, without following symlinks.
+- **Subtasks:** when a task was split into subtasks, its inspector has a **Decomposition**
+  section: the decision (split, kept whole, or kept whole at a limit), who made it (the planner,
+  you, or the run with `--auto-split`) and why, then the tree of its subtasks through every
+  level, each with its status, model, difficulty, attempts, tokens and a link to its diff. The
+  opened task in 3D carries the same tree above it. A subtask opens as a task of its own, with
+  its attempts, reviews, findings and controls; *Open the subtasks as a plan of their own* shows
+  the sub-plan as a run, and that run links back to its task. The run's header shows the limits
+  every split works within, how much of the run was split, and, for a goal larger than one plan,
+  the stage this plan is and the stages after it. forge records tokens, not prices, so the tree
+  shows tokens. A run made with Fractal, which forge 0.23 removed, still opens, read-only.
 - **Export:** *Export…* in a run's header downloads the run as one HTML file that opens in any
   browser without forge-ui, offline included (in 2D; in 3D when cdn.jsdelivr.net is reachable).
   It asks each time: by default prompts, reviewer reports, logs, finding details and diffs are
@@ -390,7 +415,21 @@ takes effect, except a brief answer, which is sent when you press *Send*. The ro
   infra-retry budgets. A task has a threshold override (`Inherit`, P0–P3 or `None`, which
   exempts it from the run's threshold), its own retry budget and a **model pin**: the model
   its next full retry uses, once. A control that cannot apply (no live scheduler, a merged
-  task) is disabled and says why. A Fractal plan's pin control is hidden.
+  task) is disabled and says why.
+- **Models per difficulty (`forge control models`):** in a plan's inspector, the implementer and
+  reviewer of the `low`, `medium` and `high` tasks that have not started yet, one spec or a pool
+  separated by commas. Started tasks keep their model. Every spec on the page, a pin or a tier's
+  pool included, shows the model id it runs (`astra:xhigh runs gpt-6.2-astra on codex`), also while
+  you type it, so a pin never changes the model generation unnoticed.
+- **Agents and skills (`forge control agent`, `agents`, `skills`):** a task's implementer and reviewer each
+  show the agent they run with and where it comes from (set for the task, the plan's for its difficulty, or the
+  plan's for every task); a picker sets the task's own agent, *none* or *inherit*. The task's skills are chips:
+  *force* loads a skill at its next attempt with its agent's, *block* keeps one away even where the harness
+  loads it on its own (a block beats a force), each for both roles or one, and a chip's × drops its line. In the
+  run's inspector, *Agents per difficulty* gives every not-started task of a tier an agent as its own. Each
+  applies at the task's next attempt (or when it starts); the inspector's *Agent and skills* section of an
+  attempt shows what it really had: each skill and how it was given, the blocked ones as blocked, not missing,
+  and for claude what it said it loaded. Read-only and exported pages show the same, without the pickers.
 - **Open findings (`forge issues`):** the findings a run, or every run of its repository,
   left open. The list opens from a quick offline listing and then fills in what is already
   filed; select findings to file as GitHub issues, or dismiss them (and undo that).
@@ -416,6 +455,10 @@ when one is sent, as JSON of at most 64 KiB, or it is refused before any CLI run
 CORS headers. One write per run at a time (`409 busy`). `--read-only` or `FORGE_UI_READONLY=1`
 turns all of it off: no token is issued, every change is a 405, and the controls say the page cannot change the run. The summaries switches and the answer boxes are not shown either.
 `forge ui open` never reuses a server running in the other mode.
+A program that starts the server for its own use can give it a token in `FORGE_UI_TOKEN` (32 to 256
+letters, digits, `-` or `_`, never on the command line): the server takes that token as its own and
+then answers nothing but `/api/health` without it in `X-Forge-UI-Token`, reads included, so it serves
+its API and not its page. The dashboard app starts its data server this way, and read-only.
 
 ## Layout of the code
 
@@ -445,12 +488,15 @@ turns all of it off: no token is issued, every change is a 405, and the controls
 - `forge_ui/static/briefview.js`: a task's brief questions and answer boxes in the inspector, and the run's
   open questions above its task table (its ordering and start line are pure, node-tested).
 - `forge_ui/static/files.js`: the files heatmap (`matrix()` is pure and node-tested).
+- `forge_ui/static/skillsview.js`, `agentsview.js`, `skillsinfo.js`, `forge_ui/skillsctl.py`, `skillsets.py`: the
+  Skills and Agents screens, an attempt's and a task's agent and skills in the inspector, their routes (each one
+  `forge skills` or `forge agents` call), and the reading of a plan's `agents.json` and an attempt's skills record.
 - `forge_ui/export.py`: a run as one HTML file (the page's scripts and styles inlined, the API
   responses it reads, the 3D stage's modules as one module text, a hash-based policy).
 - `forge_ui/static/modelstats.js`, `leaderboard.js`: the leaderboard's aggregation (outcomes as
   `scripts/forge_dataset/export.py` labels them, the interval of its `routing.py`) and its page.
-- `forge_ui/diffs.py`, `fractal.py`, `models.py`: diff parsing and finding pins, the Fractal state
-  reader, and the facts behind the model leaderboard.
+- `forge_ui/diffs.py`, `models.py`: diff parsing and finding pins, and the facts behind the model
+  leaderboard.
 - `forge_ui/static/search.js`, `notify.js`, `favicon.svg`: the quick jump and the notifications
   (ranking and change detection are in `runmodel.js`).
 - `tests/`: reader, executions, endpoints, server, static-script and browser checks; `run_fixture.py`

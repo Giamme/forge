@@ -1,0 +1,263 @@
+// The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
+// places line up, and how code is read.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
+import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
+import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
+import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
+import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
+import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import { partsApart } from '../../../internal/extensions/builtin/svg/doc/edit.js'
+import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { fakeBridge } from './fake-bridge.js'
+import { studioOn } from './svg-studio.js'
+
+const page = (body, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${body}</svg>`
+const shapes = '<rect id="a" x="2" y="2" width="4" height="4"/><circle id="b" cx="12" cy="12" r="2"/><g id="g"><path id="c" d="M1 20h4"/><path id="d" d="M8 20h4"/></g>'
+
+let studio
+let copied
+// open has a drawing open in a studio that has a canvas with nothing to see on it.
+async function open(text) {
+  const { bridge } = fakeBridge({ 'art.svg': text })
+  copied = null
+  studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
+  await studio.start({ id: 'p', name: 'Shop', root: '/' })
+  studio.canvas = { pen: { works: false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
+  await studio.open('art.svg')
+}
+const body = () => studio.doc.text.slice(studio.doc.drawing.root.head, studio.doc.drawing.root.tail)
+const pick = (...ids) => studio.pick(ids.map((id) => studio.doc.drawing.byId(id).key))
+const picked = () => studio.nodes.map((node) => studio.called([node.key]))
+const key = (key, { ctrl = false, shift = false, alt = false } = {}) => press(studio, new KeyboardEvent('keydown', { key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key === ']' ? 'BracketRight' : key === '[' ? 'BracketLeft' : '', ctrlKey: ctrl, shiftKey: shift, altKey: alt }))
+
+describe('the open drawing', () => {
+  beforeEach(() => open(page(shapes)))
+
+  it('loses, groups and orders what is picked by their keys', () => {
+    pick('a', 'b')
+    expect(key('g', { ctrl: true })).toBe(true)
+    expect(body()).toBe('<g><rect id="a" x="2" y="2" width="4" height="4"/><circle id="b" cx="12" cy="12" r="2"/></g><g id="g"><path id="c" d="M1 20h4"/><path id="d" d="M8 20h4"/></g>')
+    expect(picked()).toEqual(['a group'])
+    key('G', { ctrl: true, shift: true })
+    expect(body()).toBe(shapes)
+    expect(picked()).toEqual(['a', 'b'])
+    pick('a')
+    key(']')
+    expect(body()).toMatch(/^<circle[^>]*><rect[^>]*><g id="g">/)
+    key('Delete')
+    expect(body()).toBe(shapes.slice(shapes.indexOf('<circle')))
+    expect(studio.picked).toEqual([])
+    // With nothing picked there is nothing to delete.
+    expect(key('Delete')).toBe(false)
+  })
+
+  it('moves with the arrows, many of them one step back', async () => {
+    pick('a')
+    for (const name of ['ArrowRight', 'ArrowRight', 'ArrowDown']) key(name)
+    key('ArrowLeft', { shift: true })
+    expect(body()).toContain('<rect id="a" x="-2" y="2.5" width="4" height="4"/>')
+    await studio.back(true)
+    expect(body()).toBe(shapes)
+  })
+
+  it('is gone through with Tab, Enter and Shift Enter', () => {
+    key('a', { ctrl: true })
+    expect(picked()).toEqual(['a', 'b', 'g'])
+    pick('g')
+    key('Enter')
+    expect(picked()).toEqual(['d'])
+    key('Tab')
+    expect(picked()).toEqual(['c'])
+    key('Enter', { shift: true })
+    expect(picked()).toEqual(['g'])
+    key('Escape')
+    expect(picked()).toEqual([])
+  })
+
+  it('takes up a tool by its key, but only those that change nothing while it is locked', () => {
+    for (const { id, keys } of TOOLS.filter((one) => !/ /.test(one.keys))) {
+      key(keys.toLowerCase())
+      expect(studio.tool).toBe(id)
+    }
+    studio.use('select')
+    studio.locked = true
+    pick('a')
+    key('r')
+    expect(studio.tool).toBe('select')
+    expect(key('Delete')).toBe(false)
+    key('h')
+    expect(studio.tool).toBe('hand')
+  })
+
+  it('gives what is picked to the clipboard as a drawing of its size, and takes it back a little aside', async () => {
+    pick('b')
+    key('c', { ctrl: true })
+    await vi.waitFor(() => expect(copied ?? body()).toBeTruthy())
+    const own = page('<circle id="b" cx="12" cy="12" r="2"/>')
+    paste(studio, own)
+    expect(body()).toBe(`${shapes}<circle id="b-2" cx="13" cy="13" r="2"/>`)
+    expect(picked()).toEqual(['b-2'])
+    // One of another size lands in the middle, in the paint it said of itself.
+    paste(studio, '<svg viewBox="0 0 10 10" fill="red"><path d="M0 0h10v10z"/></svg>')
+    expect(body()).toMatch(/<g fill="red" transform="translate\(7 7\)"><path d="M0 0h10v10z"\/><\/g>$/)
+    paste(studio, 'Look: <rect width="4" height="4"/>'.slice(6))
+    expect(body()).toMatch(/<rect width="4" height="4"\/>$/)
+    expect(() => paste(studio, 'only words')).toThrow('There is no SVG')
+    expect(() => paste(studio, '<svg></svg>')).toThrow('There is nothing in the SVG')
+  })
+
+  it('shows what is being changed, and is as it was when that is let go', async () => {
+    pick('a')
+    studio.edit('Move it', (draft) => draft.do((change, drawing) => change.set(drawing.byId('a'), 'x', '9')), { live: true })
+    expect(studio.doc.shown.byId('a').attrs.find((one) => one.name === 'x').value).toBe('9')
+    expect(body()).toBe(shapes)
+    studio.doc.show(null)
+    expect(studio.doc.shown).toBe(studio.doc.drawing)
+  })
+})
+
+describe('drawing the page', () => {
+  it('draws all of it when that is asked for at once, whatever waits', () => {
+    const drawn = []
+    const studio = studioOn(fakeBridge({}).bridge, { draw: (part) => drawn.push(part) })
+    studio.draw('canvas')
+    studio.now()
+    expect(drawn).toEqual(['canvas'])
+    studio.draw('canvas') // the canvas has just been moved, and is drawn with the next picture
+    studio.now('all')
+    expect(drawn).toEqual(['canvas', 'all'])
+    studio.draw()
+    studio.draw('canvas')
+    studio.now()
+    expect(drawn).toEqual(['canvas', 'all', 'all'])
+  })
+})
+
+describe('a path of parts', () => {
+  it('comes apart with its holes', () => {
+    const ring = 'M0 0h10v10H0zm2 2v6h6V2z'
+    const drawing = new Drawing(page(`<path id="p" d="${ring}M14 0h4v4h-4z"/>`))
+    expect(partsApart(drawing, drawing.byId('p')).map((part) => write(part))).toEqual([ring, 'M14 0h4v4h-4z'])
+    const line = new Drawing(page(`<path id="p" fill="none" stroke="red" d="${ring}"/>`))
+    expect(partsApart(line, line.byId('p'))).toHaveLength(2)
+  })
+
+  it('keeps every hole with what it is cut from, however the path says it', () => {
+    const parts = (d, more = '') => {
+      const drawing = new Drawing(page(`<path id="p"${more} d="${d}"/>`))
+      return partsApart(drawing, drawing.byId('p')).map((part) => write(part))
+    }
+    const even = ' fill-rule="evenodd"'
+    // A ring of arcs goes far beyond the points that its commands name.
+    const arcs = 'M10 0a5 10 0 010 20 5 10 0 010-20zm0 5a3 5 0 000 10 3 5 0 000-10z'
+    expect(parts(arcs)).toEqual([arcs])
+    // Under evenodd a hole may go the same way round, and what stands in the hole is a part of its own.
+    const [square, hole, island] = ['M0 0h20v20H0z', 'M4 4h12v12H4z', 'M8 8h4v4H8z']
+    expect(parts(square + hole + island, even)).toEqual(['M0 0h20v20H0zm4 4h12v12H4z', island])
+    // Where only the way round counts, the same three show as one.
+    expect(parts(square + hole + island)).toHaveLength(1)
+    // Two that stand side by side share a box, but no more.
+    expect(parts('M0 0h20L0 20zM20 6v14H6z')).toHaveLength(2)
+  })
+})
+
+describe('where a hand is', () => {
+  const canvas = (zoom, more = {}) => ({ studio: { snaps: true, keylines: false, doc: { drawing: new Drawing(page(shapes)) }, ...more }, stage: { at: { zoom } } })
+
+  it('is said as finely as a pixel shows', () => {
+    expect([0.4, 1, 8, 16, 33, 250].map(stepOf)).toEqual([2, 1, 0.1, 0.05, 0.02, 0.002])
+    expect([2, 8, 30].map(gridOf)).toEqual([null, 1, 0.5])
+  })
+
+  it('lines up with the edges and middles of the others, then with whole units', () => {
+    const at = canvas(20)
+    const places = placesOf(at)
+    expect(spotAt(at, { x: 6.2, y: 13.9 }, places)).toMatchObject({ x: 6, y: 14 })
+    expect(spotAt(at, { x: 8.1, y: 8.28 }, places)).toMatchObject({ x: 8, y: 8 })
+    expect(spotAt(at, { x: 6.2, y: 13.9 }, places, { free: true })).toMatchObject({ x: 6.2, y: 13.9 })
+    expect(spotAt(canvas(20, { snaps: false }), { x: 6.21, y: 13.9 }, places).x).toBeCloseTo(6.2)
+  })
+
+  it('stays on one of eight ways with Shift, and lines up along it', () => {
+    const at = canvas(20)
+    const from = { x: 4, y: 9 }
+    expect(along(at, from, { x: 9.93, y: 9.4 }, placesOf(at))).toMatchObject({ x: 10, y: 9 })
+    expect(along(at, from, { x: 4.3, y: 1.1 }, placesOf(at))).toMatchObject({ x: 4, y: 1 })
+    const { x, y } = along(at, from, { x: 9.1, y: 13.7 }, placesOf(at))
+    expect([x - from.x, y - from.y]).toEqual([5, 5])
+  })
+
+  it('has the keylines of a square drawing', () => {
+    expect(keylinesOf({ x: 0, y: 0, width: 48, height: 48 })).toMatchObject({ circle: { x: 4, y: 4, width: 40 }, boxes: [{ x: 6, width: 36, height: 36 }, { width: 32, height: 40 }, { width: 40, height: 32 }] })
+    expect(keylinesOf({ x: 0, y: 0, width: 48, height: 20 })).toBe(null)
+  })
+
+  it('sizes a box by a side, in its proportions, or from the middle', () => {
+    const box = { x: 0, y: 0, width: 10, height: 20 }
+    expect(sized(box, 'e', { x: 5, y: 9 })).toEqual({ x: 0, y: 0, width: 15, height: 20 })
+    expect(sized(box, 'nw', { x: 2, y: 4 })).toEqual({ x: 2, y: 4, width: 8, height: 16 })
+    expect(sized(box, 'se', { x: 10, y: 0 }, { even: true })).toEqual({ x: 0, y: 0, width: 20, height: 40 })
+    expect(sized(box, 'e', { x: 5, y: 0 }, { alt: true })).toEqual({ x: -5, y: 0, width: 20, height: 20 })
+  })
+})
+
+describe('the points of a path', () => {
+  const run = (d) => runs(read(d))[0]
+
+  it('are smooth or a corner', () => {
+    const [, middle] = run('M0 0C0 4 4 8 8 8S16 4 16 0').points
+    expect(smoothAt(middle)).toBe(true)
+    expect(smoothAt(run('M0 0L8 8L16 0').points[1])).toBe(false)
+    const round = rounded({ x: 8, y: 8 }, { x: 2, y: 8 }, { x: 14, y: 8 })
+    expect([round.in, round.out]).toEqual([[6, 8], [10, 8]])
+    expect(rounded({ x: 0, y: 0 }, null, { x: 3, y: 0 })).toMatchObject({ in: null, out: [1, 0] })
+  })
+
+  it('go away one by one, and the run with its last', () => {
+    const all = runs(read('M0 0h4v4h-4zM9 9h4'))
+    expect(without(all, new Set(['0.1'])).map((one) => one.points.length)).toEqual([3, 2])
+    expect(without(all, new Set(['0.0', '0.1']))[0].closed).toBe(false)
+    expect(without(all, new Set(['1.0']))).toHaveLength(1)
+  })
+
+  it('part a run where it is cut', () => {
+    const square = run('M0 0h4v4h-4z')
+    const [line, ...none] = cutRun(square, [1])
+    expect(none).toEqual([])
+    expect([line.closed, line.points.map((p) => [p.x, p.y])]).toEqual([false, [[4, 0], [4, 4], [0, 4], [0, 0], [4, 0]]])
+    expect(cutRun(square, [0, 2]).map((one) => one.points.length)).toEqual([3, 3])
+    expect(cutRun(run('M0 0h4h4h4'), [0, 2]).map((one) => one.points.length)).toEqual([3, 2])
+  })
+
+  it('stay in the words of their shape as long as it can say them', () => {
+    const draft = new Draft(new Drawing(page('<line id="l" x1="0" y1="0" x2="4" y2="4"/><polygon id="p" points="0,0 4,0 4,4"/>')))
+    const [l, p] = ['l', 'p'].map((id) => draft.drawing.byId(id).key)
+    put(draft, l, [{ closed: false, points: [{ x: 1, y: 0 }, { x: 5, y: 4 }] }])
+    put(draft, p, [{ closed: true, points: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 4, y: 4 }] }])
+    expect(draft.drawing.source(draft.get(l))).toBe('<line id="l" x1="1" y1="0" x2="5" y2="4"/>')
+    expect(draft.drawing.source(draft.get(p))).toBe('<polygon id="p" points="0,0 6,0 4,4"/>')
+    put(draft, p, [{ closed: false, points: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 4, y: 4 }] }])
+    expect(draft.drawing.source(draft.get(p))).toBe('<path id="p" d="M0 0h6L4 4"/>')
+  })
+})
+
+describe('code', () => {
+  it('is read into its parts, all of it and in order, whatever is wrong with it', () => {
+    const say = (text) => tokens(text).map(({ kind, from, to }) => [kind, text.slice(from, to)])
+    expect(say('<g id="a">x</g><!-- c -->')).toEqual([['tag', '<g'], ['name', 'id'], ['tag', '='], ['value', '"a"'], ['tag', '>'], ['text', 'x'], ['tag', '</g'], ['tag', '>'], ['note', '<!-- c -->']])
+    expect(say('<g id="a <path d="M0"/')).toEqual([['tag', '<g'], ['name', 'id'], ['tag', '='], ['value', '"a <path d="'], ['name', 'M0'], ['value', '"/']])
+    for (const text of ['<', '<<<', '<a b=>', "<a b='", '<!-- ', '<![CDATA[ x', '</', 'a > b < c', '<?xml version="1.0"?><svg/>']) {
+      const all = tokens(text)
+      expect(all.every((one, i) => one.from >= (all[i - 1]?.to ?? 0) && one.to > one.from)).toBe(true)
+      expect(text.replace(/\s/g, '')).toBe(all.map(({ from, to }) => text.slice(from, to)).join('').replace(/\s/g, ''))
+    }
+  })
+
+  it('knows which element a place is in', () => {
+    const drawing = new Drawing(page('<g id="g"><path id="p" d="M0 0"/></g>'))
+    const at = (words) => elementAt(drawing, drawing.text.indexOf(words) + 1)
+    expect([at('<g'), at('M0'), at('</g')].map((node) => node.attrs[0].value)).toEqual(['g', 'p', 'g'])
+    expect(elementAt(drawing, 0)).toBe(drawing.root)
+  })
+})

@@ -1,0 +1,62 @@
+name: Windows probe
+on:
+  push:
+    branches: [ci/windows-probe3]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Windows probe ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: npm ci
+        working-directory: dash/web
+        run: npm ci
+      - name: Build the page
+        working-directory: dash/web
+        run: npm run build
+      - name: Build the binary
+        working-directory: dash
+        run: go build -trimpath -o bin/forge-dash.exe .
+      - name: forge's commands alone, one after another, then together
+        run: |
+          one() { local s=$(date +%s%N); ./forge "$@" > "$RUNNER_TEMP/out.$BASHPID" 2> "$RUNNER_TEMP/err.$BASHPID"; local code=$?; local e=$(date +%s%N); echo "$*: exit $code, $(( (e-s)/1000000 )) ms, $(wc -c < "$RUNNER_TEMP/out.$BASHPID") bytes; $(tail -c 300 "$RUNNER_TEMP/err.$BASHPID")"; }
+          if [ "${{ matrix.n }}" = 1 ]; then
+            for i in 1 2; do for c in "setup show --json" "models --json" "config profile list --json" "config profile show balanced --json"; do one $c; done; done
+            echo "together, eight times setup show"
+            for i in 1 2 3 4 5 6 7 8; do one setup show --json & done; wait
+          fi
+      - name: The pass, with times
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_THEMES: dark
+        run: |
+          (typeperf -si 3 '\Processor(_Total)\% Processor Time' > "$RUNNER_TEMP/cpu.txt" 2>&1 &)
+          node e2e/zz-timed.mjs || true
+          cut -d, -f1,2 "$RUNNER_TEMP/cpu.txt" | tr -d '"' | awk -F, 'NR>2{printf "%s=%d ", substr($1,12,8), $2} END{print ""}'
+      - name: Again, warm
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_THEMES: dark
+        run: node e2e/zz-timed.mjs || true

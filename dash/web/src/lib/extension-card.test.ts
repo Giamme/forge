@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+import { cardDiff, cardLines, commandLine } from './extension-card'
+import type { Asks } from './extensions'
+
+const asks: Asks = {
+  permissions: { runs: true, notify: true, programs: ['gh', 'glab'], hosts: ['api.github.com'], folders: ['docs'] },
+  actions: {
+    view: { title: 'View a pull request', run: ['gh', 'pr', 'view', '{number}', '--json', 'title'] },
+    comment: { title: 'Comment', run: ['gh', 'pr', 'comment', '{number}', '--body-file', '-'], stdin: 'body', changes: true, cwd: 'project' },
+    close: { title: 'Close it', run: ['glab', 'mr', 'close', "it's {n}"], changes: true, destructive: true, cwd: 'none' },
+  },
+  secrets: { token: { title: 'A token', header: 'Authorization', prefix: 'Bearer ', hosts: ['api.github.com'] } },
+  on: [{ event: 'run.ended', when: { outcome: 'done' }, act: 'view', title: 'Show the pull request' }],
+}
+const programs = { gh: '/usr/bin/gh', glab: '' }
+
+describe('the consent card', () => {
+  it('says each thing it asks for, programs by their full path, actions by their command line', () => {
+    const lines = cardLines(asks, programs)
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? '', l.tone ?? ''])).toEqual([
+      ['runs', 'See forge’s runs, their tasks and the picked project', '', ''],
+      ['notify', 'Put notifications in the bell', '', ''],
+      ['program', 'Run gh, only as its actions below say', '/usr/bin/gh', ''],
+      ['program', 'Run glab, which is not on PATH here', 'glab', ''],
+      ['host', 'Reach api.github.com over https', 'https://api.github.com', ''],
+      ['folder', 'Read and write docs in the picked project', 'docs', ''],
+      ['action', 'Close it: asks you first, with this line, in an empty folder', "glab mr close 'it'\\''s {n}'", 'destructive'],
+      ['action', 'Comment: asks you first, with this line, in the picked project', '/usr/bin/gh pr comment {number} --body-file - < {body}', 'changes'],
+      ['action', 'View a pull request: runs at once, in the picked project', '/usr/bin/gh pr view {number} --json title', 'reads'],
+      ['secret', 'Keep a secret, A token, that you type in; it goes only in the Authorization header to api.github.com', '', ''],
+      ['trigger', 'When a run ends, if its outcome is done: Show the pull request', 'view', ''],
+    ])
+  })
+
+  it('names run control and each control in words', () => {
+    const lines = cardLines({ permissions: { runs: 'control', controls: ['control.answer', 'handoff.note'] } })
+    expect(lines.map((l) => l.text)).toEqual([
+      'See forge’s runs and the picked project, and ask to control runs: each control opens the confirm dialog first',
+      'Ask to answer a task’s question',
+      'Ask to write a note to a run’s handoff',
+    ])
+  })
+
+  it('names each tool an AI may call, and whether it asks first', () => {
+    const lines = cardLines({
+      permissions: { programs: ['git'] },
+      actions: { list: { title: 'List the tags', run: ['git', 'tag', '--list'] }, tag: { title: 'Tag a commit', run: ['git', 'tag', '{name}'], changes: true } },
+      tools: { tags: { action: 'list', description: 'x' }, tag: { action: 'tag', title: 'Tag HEAD', description: 'y' } },
+    }).filter((l) => l.kind === 'tool')
+    expect(lines.map((l) => [l.text, l.code])).toEqual([
+      ['Your AI may call Tag HEAD (it asks you first, as the extension does)', 'tag'],
+      ['Your AI may call List the tags (it runs at once)', 'tags'],
+    ])
+  })
+
+  it('says which kinds of files it opens wherever they are', () => {
+    const lines = cardLines({ permissions: { files: { read: ['png', 'jpg', 'svg'], write: ['svg'] } }, app: { icon: 'box', open: 'main', opens: ['svg'] } })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? ''])).toEqual([
+      ['folder', 'Read and change every .svg file of the picked project, wherever it is', '*.svg'],
+      ['folder', 'Read every .png or .jpg file of the picked project, wherever it is', '*.png *.jpg'],
+      ['app', 'Have an icon of its own on the bar and a page that fills the window', ''],
+      ['app', 'Be offered where the app shows a .svg file, to open it', ''],
+    ])
+  })
+
+  it('is empty for an extension that asks for nothing', () => {
+    expect(cardLines({ permissions: {}, actions: null, secrets: null, on: null })).toEqual([])
+    expect(cardLines(undefined)).toEqual([])
+  })
+
+  it('marks what is new since it was allowed, and what it no longer asks for', () => {
+    const allowed: Asks = { permissions: { runs: true, programs: ['gh'] }, actions: { view: asks.actions!.view } }
+    const now: Asks = {
+      permissions: { runs: true, programs: ['gh', 'git'] },
+      actions: { view: { ...asks.actions!.view, changes: true } },
+    }
+    const lines = cardDiff(allowed, now, { gh: '/usr/bin/gh', git: '/usr/bin/git' })
+    expect(lines.map((l) => [l.change ?? '', l.text])).toEqual([
+      ['', 'See forge’s runs, their tasks and the picked project'],
+      ['', 'Run gh, only as its actions below say'],
+      ['new', 'Run git, only as its actions below say'],
+      ['new', 'View a pull request: asks you first, with this line, in the picked project'],
+      ['gone', 'View a pull request: runs at once, in the picked project'],
+    ])
+  })
+
+  it('shows a program PATH now finds elsewhere as a new line, with its actions', () => {
+    const allowed: Asks = { permissions: { programs: ['gh'] }, actions: { view: asks.actions!.view }, paths: { gh: '/usr/bin/gh' } }
+    const now: Asks = { ...allowed, paths: { gh: '/home/me/bin/gh' } }
+    const lines = cardDiff(allowed, now, { gh: '/home/me/bin/gh' })
+    expect(lines.map((l) => [l.change ?? '', l.code])).toEqual([
+      ['new', '/home/me/bin/gh'],
+      ['new', '/home/me/bin/gh pr view {number} --json title'],
+      ['gone', '/usr/bin/gh'],
+      ['gone', '/usr/bin/gh pr view {number} --json title'],
+    ])
+  })
+
+  it('says when the app cannot tell which actions of a program change something', () => {
+    const lines = cardLines({ permissions: { programs: ['gh', 'jq'] }, paths: { gh: '/usr/bin/gh', jq: '/usr/bin/jq' } }, undefined, ['jq'])
+    expect(lines.map((l) => l.text)).toEqual([
+      'Run gh, only as its actions below say',
+      'Run jq, only as its actions below say. The app does not know jq’s commands, so it cannot tell which of them change something: it asks you first only for the ones the extension marks',
+    ])
+  })
+
+  it('says where its panels show when it names a role or a scope, by their titles', () => {
+    const panels = [
+      { id: 'prs', title: 'Pull requests', page: 'prs.html' },
+      { id: 'detail', title: 'GitHub detail', page: 'detail.html' },
+    ]
+    const now: Asks = { places: { prs: { role: 'main', scope: 'project' }, detail: { role: 'detail' } } }
+    expect(cardLines(now, undefined, [], panels).map((l) => l.text)).toEqual(['Show GitHub detail in the detail pane', 'Show Pull requests as a tab on every project page, given that project'])
+    expect(cardDiff({}, now, undefined, [], panels).every((l) => l.change === 'new')).toBe(true)
+  })
+
+  it('says what makes it an app: its page, agents, chats, pieces, models, and what its frame may use', () => {
+    const lines = cardLines({
+      capabilities: ['wasm', 'fullscreen'],
+      app: { title: 'Design', icon: 'pen', open: 'canvas' },
+      tools: {
+        add_frame: { handler: 'page', title: 'Add a frame', description: 'x', changes: 'document' },
+        read_page: { handler: 'page', title: 'Read a page', description: 'y' },
+      },
+      agents: { designer: { title: 'Designer', file: 'agents/designer.md', skills: ['skills/web'] } },
+      chats: [{ id: 'chat', title: 'Designer', agent: 'designer' }],
+      pieces: [{ id: 'open', slot: 'run.header', kind: 'key', title: 'Open in Design', open: 'canvas' }],
+      models: [
+        {
+          id: 'svg',
+          title: 'Unlimited-SVG',
+          license: 'MIT',
+          files: [
+            { path: 'a.onnx', url: 'https://huggingface.co/a.onnx', sha256: 'aa', size: 2_000_000_000 },
+            { path: 'b.onnx', url: 'https://huggingface.co/b.onnx', sha256: 'bb', size: 600_000_000 },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text])).toEqual([
+      ['tool', 'Your AI may call Add a frame (it changes the extension’s own documents at once, and you can undo it there)'],
+      ['tool', 'Your AI may call Read a page (it only reads, at once)'],
+      ['app', 'Have an icon of its own on the bar, Design, and a page that fills the window'],
+      ['agent', 'Bring an agent, Designer, with its instructions and 1 skill of its own'],
+      ['chat', 'Have a chat, Designer, where Designer answers on the harness you pick: it reads your project and uses 2 tools of the extension'],
+      ['piece', 'Put a key, Open in Design: the strip at the top of a run\'s page'],
+      ['model', 'Ask you to get the model Unlimited-SVG, 2.6 GB from huggingface.co. It runs on this computer'],
+      ['capability', 'Run compiled code (WebAssembly) inside its own page'],
+      ['capability', 'Fill the screen when you ask it to'],
+    ])
+  })
+
+  it('says where a panel that names no role shows by its home', () => {
+    const panels = [
+      { id: 'notes', title: 'Notes', page: 'notes.html', home: 'right' as const },
+      { id: 'log', title: 'Log', page: 'log.html', home: 'bottom' as const },
+      { id: 'prs', title: 'Pull requests', page: 'prs.html' },
+    ]
+    const now: Asks = { places: { notes: { scope: 'project' }, log: { scope: 'run' }, prs: { scope: 'project' } } }
+    expect(cardLines(now, undefined, [], panels).map((l) => l.text)).toEqual([
+      'Show Log in the drawer',
+      'Show Notes in the detail pane',
+      'Show Pull requests as a tab on every project page, given that project',
+    ])
+  })
+
+  it('writes an argument a shell would split in quotes', () => {
+    expect(commandLine({ title: 't', run: ['git', 'log', '--format=%h %s', ''] })).toBe("git log '--format=%h %s' ''")
+  })
+})

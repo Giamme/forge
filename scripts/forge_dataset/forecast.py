@@ -31,7 +31,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import SKILL, connect, dataset_dir, record
+from . import connect, dataset_dir, record
 from .export import Runs, Store
 from .names import registry_models  # noqa: F401  (forge-route, forge-compare and efforts import it from here)
 from .routing import tasks as routing_tasks, wilson
@@ -81,7 +81,7 @@ def plan_tasks(plan: Path) -> tuple:
         tid = row.get('id')
         if not tid:
             continue
-        if (row.get('dwarf') or '').strip() == 'script':
+        if (row.get('dwarf') or '').strip() in ('script', 'external'):
             continue
         if (plan / 'tasks' / tid / 'merged').exists():
             merged.append(tid)

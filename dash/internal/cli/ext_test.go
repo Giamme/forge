@@ -1,0 +1,337 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/extensions"
+	"github.com/Giamme/forge/dash/internal/launcher"
+	"github.com/Giamme/forge/dash/internal/paths"
+)
+
+// sandbox points the settings and state folders at a new temporary folder.
+func sandbox(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+}
+
+func runCLI(args ...string) (int, string, string) {
+	var out, errOut bytes.Buffer
+	code := Main(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestExtCommandsWithoutTheApp(t *testing.T) {
+	sandbox(t)
+	work := t.TempDir()
+
+	code, out, _ := runCLI("ext", "schema")
+	var schema map[string]json.RawMessage
+	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["manifest"] == nil || schema["bridge"] == nil || schema["kit"] == nil {
+		t.Fatalf("schema: %d %.200q", code, out)
+	}
+	code, out, _ = runCLI("ext", "dir", "--json")
+	var dir struct{ Dir string }
+	if code != 0 || json.Unmarshal([]byte(out), &dir) != nil || !strings.HasSuffix(dir.Dir, filepath.Join("forge", "dash", "extensions")) {
+		t.Fatalf("dir: %d %q", code, out)
+	}
+
+	// new, then check passes.
+	code, out, _ = runCLI("ext", "new", "GitHub viewer", "--in", work, "--json")
+	var made struct {
+		Dir   string
+		ID    string
+		Files []string
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 4 {
+		t.Fatalf("new: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "check", made.Dir); code != 0 || !strings.Contains(out, `an extension the app takes (github-viewer, "GitHub viewer")`) {
+		t.Fatalf("check: %d %q", code, out)
+	}
+	// --live with no app running says why it saw nothing, and is not a pass.
+	if code, out, _ := runCLI("ext", "check", "--live", made.Dir); code != launcher.ExitState || !strings.Contains(out, "in the app: the app is not running") {
+		t.Fatalf("check --live without the app: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "new", "GitHub viewer", "--in", work); code != launcher.ExitState || !strings.Contains(errOut, "not empty") {
+		t.Fatalf("new over it: %d %q", code, errOut)
+	}
+
+	// --template app writes the starter of an app, and no other is taken.
+	code, out, _ = runCLI("ext", "new", "Notes", "--template", "app", "--in", work, "--json")
+	if code != 0 || !strings.Contains(out, "background.js") {
+		t.Fatalf("new --template app: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "check", filepath.Join(work, "notes")); code != 0 {
+		t.Fatalf("check the app: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "new", "Game", "--template", "game", "--in", work); code != launcher.ExitUsage || !strings.Contains(errOut, "panel or app") {
+		t.Fatalf("new --template game: %d %q", code, errOut)
+	}
+
+	// A broken one: exit 5, and each problem as a record.
+	broken := filepath.Join(work, "broken")
+	_ = os.MkdirAll(broken, 0o700)
+	_ = os.WriteFile(filepath.Join(broken, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "broken", "name": "Broken",
+  "panels": [{"id": "main", "title": "Main", "page": "missing.html"}], "permissions": {}}`), 0o600)
+	code, out, _ = runCLI("ext", "check", "--json", made.Dir, filepath.Join(broken, extensions.ManifestName))
+	var checks map[string]checked
+	if code != ExitProblems || json.Unmarshal([]byte(out), &checks) != nil {
+		t.Fatalf("check broken: %d %q", code, out)
+	}
+	bad := checks[filepath.Join(broken, extensions.ManifestName)]
+	if bad.OK || len(bad.Problems) != 1 || bad.Problems[0].Field != "/panels/0/page" || bad.Dir != broken || !checks[made.Dir].OK {
+		t.Fatalf("check results: %+v", checks)
+	}
+	if code, _, errOut := runCLI("ext", "add", broken); code != ExitProblems || !strings.Contains(errOut, "missing.html") {
+		t.Fatalf("add broken: %d %q", code, errOut)
+	}
+
+	// add, list, enable (it has no consent), rm.
+	if code, out, _ := runCLI("ext", "add", made.Dir); code != 0 || !strings.Contains(out, "runs only once the card is accepted") {
+		t.Fatalf("add: %d %q", code, out)
+	}
+	code, out, _ = runCLI("ext", "list", "--json")
+	var list extensions.List
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil {
+		t.Fatalf("list: %d %.400q", code, out)
+	}
+	// The one added, and those that come with the app: each waits for its card.
+	var added, builtIn int
+	for _, e := range list.Extensions {
+		if e.State != extensions.StateConsent {
+			t.Fatalf("listed %s in state %s", e.Key, e.State)
+		}
+		if strings.HasPrefix(e.Key, "built-in:") {
+			builtIn++
+		} else if e.ID == "github-viewer" {
+			added++
+		}
+	}
+	if added != 1 || builtIn < 5 || added+builtIn != len(list.Extensions) {
+		t.Fatalf("listed %d of the app's and %d added, of %d", builtIn, added, len(list.Extensions))
+	}
+	if code, _, errOut := runCLI("ext", "enable", "github-viewer"); code != launcher.ExitState || !strings.Contains(errOut, "accept its card") {
+		t.Fatalf("enable: %d %q", code, errOut)
+	}
+	if code, out, _ := runCLI("ext", "enable", "nothing", "--json"); code != launcher.ExitState || !strings.Contains(out, `"error"`) {
+		t.Fatalf("enable nothing: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "rm", "user:github-viewer"); code != 0 || !strings.Contains(out, "Removed GitHub viewer") {
+		t.Fatalf("rm: %d %q", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir.Dir, "github-viewer")); err == nil {
+		t.Fatal("rm left the folder")
+	}
+
+	// A repository is named plainly, and fetched only then (the extensions package tests fetching).
+	if code, _, errOut := runCLI("ext", "add", "owner/repo@--upload-pack=x"); code != launcher.ExitUsage || !strings.Contains(errOut, "not a branch") {
+		t.Fatalf("add a repository with an option for its ref: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "add", "owner/repo", "--path", "../up"); code != launcher.ExitUsage || !strings.Contains(errOut, "--path") {
+		t.Fatalf("add with a path out of the repository: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "add", made.Dir, "--path", "x"); code != launcher.ExitUsage || !strings.Contains(errOut, "--path is for a repository") {
+		t.Fatalf("add a folder with --path: %d %q", code, errOut)
+	}
+	if code, out, _ := runCLI("ext", "update"); code != 0 || !strings.Contains(out, "No extension here was installed from a repository") {
+		t.Fatalf("update with none from a repository: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "update", "built-in:github"); code != launcher.ExitState || !strings.Contains(errOut, "not installed from a repository") {
+		t.Fatalf("update a built-in one: %d %q", code, errOut)
+	}
+	// A bare name is the index's: an empty index has none.
+	empty := filepath.Join(t.TempDir(), "extensions.json")
+	_ = os.WriteFile(empty, []byte(`{"version": 1, "extensions": []}`), 0o600)
+	t.Setenv(extensions.IndexVariable, empty)
+	if code, _, errOut := runCLI("ext", "add", "nothing"); code != launcher.ExitUsage || !strings.Contains(errOut, "the index has no extension nothing") {
+		t.Fatalf("add from the index: %d %q", code, errOut)
+	}
+	if code, out, _ := runCLI("ext", "index"); code != 0 || !strings.Contains(out, "lists no extension yet") {
+		t.Fatalf("index: %d %q", code, out)
+	}
+	if code, _, _ := runCLI("ext", "update", "--ref", "main"); code != launcher.ExitUsage {
+		t.Fatalf("update --ref with no extension: %d", code)
+	}
+	if code, _, errOut := runCLI("ext", "dev", made.Dir); code != launcher.ExitNotRunning || !strings.Contains(errOut, "forge dash open") {
+		t.Fatalf("dev with no app: %d %q", code, errOut)
+	}
+	for _, args := range [][]string{{"ext"}, {"ext", "nope"}, {"ext", "new"}, {"ext", "check"}, {"ext", "rm", "a", "b"}, {"ext", "list", "--bogus"}} {
+		if code, _, _ := runCLI(args...); code != launcher.ExitUsage {
+			t.Errorf("%v: exit %d", args, code)
+		}
+	}
+}
+
+// fakeApp answers as the running app: its health, its list, and the routes ext uses, keeping what
+// they were sent.
+type fakeApp struct {
+	mu   sync.Mutex
+	sent []string
+	list extensions.List
+}
+
+func (f *fakeApp) start(t *testing.T) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /app/health", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(launcher.Health{App: "forge-dash", PID: os.Getpid()})
+	})
+	mux.HandleFunc("GET /app/extensions", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(f.list)
+	})
+	mux.HandleFunc("POST /app/extensions/{verb}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Forge-Dash-Token") != "secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		text, _ := json.Marshal(body)
+		f.mu.Lock()
+		f.sent = append(f.sent, r.PathValue("verb")+" "+string(text))
+		f.mu.Unlock()
+		switch r.PathValue("verb") {
+		case "enable":
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "the extension was not changed", "detail": extensions.ErrProblems.Error()})
+		case "dev":
+			_ = json.NewEncoder(w).Encode(extensions.Extension{Key: "dev:x", State: extensions.StateConsent})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		}
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+	n, _ := strconv.Atoi(port)
+	dir, err := paths.StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := launcher.WriteState(dir, &launcher.State{PID: os.Getpid(), Port: n, Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fakeApp) calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.sent...)
+}
+
+func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
+	sandbox(t)
+	app := &fakeApp{list: extensions.List{Dir: "/x", Extensions: []extensions.Extension{
+		{Key: "user:board", ID: "board", Name: "Board", State: extensions.StateOff, Dir: "/x/board"},
+	}}}
+	app.start(t)
+
+	if code, out, _ := runCLI("ext", "list"); code != 0 || !strings.Contains(out, "user:board") {
+		t.Fatalf("list: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "enable", "board"); code != ExitProblems || !strings.Contains(errOut, "has problems") {
+		t.Fatalf("enable: %d %q", code, errOut)
+	}
+	if code, _, _ := runCLI("ext", "rm", "board"); code != 0 {
+		t.Fatalf("rm: %d", code)
+	}
+	if got := app.calls(); len(got) != 2 || got[0] != `enable {"key":"user:board","project":""}` || got[1] != `remove {"key":"user:board"}` {
+		t.Fatalf("the app was sent %q", got)
+	}
+
+	// dev: loads the folder, loads it again at a save, lets it go when stopped.
+	devEvery = 20 * time.Millisecond
+	t.Cleanup(func() { devEvery = 500 * time.Millisecond })
+	folder, _, err := extensions.New(t.TempDir(), "board", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var out, errOut bytes.Buffer
+	done := make(chan int)
+	go func() { done <- ext(ctx, []string{"dev", folder, "--json"}, &out, &errOut) }()
+	waitFor := func(n int) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); len(app.calls()) < n; {
+			if time.Now().After(deadline) {
+				t.Fatalf("the app was sent %q", app.calls())
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	waitFor(3)
+	time.Sleep(50 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(folder, "main.js"), []byte("// saved again\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(4)
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("dev: %d %q", code, errOut.String())
+	}
+	got := app.calls()[2:]
+	load := `dev {"dir":` + strconv.Quote(folder) + `}`
+	if len(got) != 3 || got[0] != load || got[1] != load || got[2] != `dev {"dir":`+strconv.Quote(folder)+`,"drop":true}` {
+		t.Fatalf("dev sent %q", got)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	var first struct {
+		Key   string
+		State string
+		Check checked
+	}
+	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK {
+		t.Fatalf("dev printed %q", out.String())
+	}
+}
+
+// The forge-extension skill's worked examples pass the check with no problem and no warning, and the
+// skill names only verbs that exist.
+func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
+	sandbox(t)
+	skill := filepath.Join("..", "..", "skills", "forge-extension")
+	examples, _ := filepath.Glob(filepath.Join(skill, "examples", "*"))
+	if len(examples) < 2 {
+		t.Fatalf("examples: %v", examples)
+	}
+	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, examples...)...)
+	var checks map[string]checked
+	if code != 0 || json.Unmarshal([]byte(out), &checks) != nil {
+		t.Fatalf("check: %d %s", code, out)
+	}
+	for path, r := range checks {
+		if !r.OK || len(r.Warnings) > 0 {
+			t.Errorf("%s: %+v", path, r)
+		}
+	}
+	text, err := os.ReadFile(filepath.Join(skill, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range regexp.MustCompile("forge dash ext ([a-z]+)").FindAllStringSubmatch(string(text), -1) {
+		if !strings.Contains("new check dev add list rm enable disable dir schema tools call", verb[1]) {
+			t.Errorf("the skill names ext %s", verb[1])
+		}
+	}
+}

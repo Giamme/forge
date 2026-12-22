@@ -107,6 +107,8 @@ attribute_verify() { # attribute_verify <k>
       attribute_scratch_remove
       return 1
     fi
+    # The scratch checkout's own setup record, so verification's stale-setup check sees it fresh.
+    python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$ATTR_SCRATCH" 2>/dev/null || true
   fi
   t0="$(date +%s)"
   # In the background, as `run` does: a stop reaches this shell, which passes it on, and the
@@ -231,8 +233,13 @@ attribute_evidence() { # attribute_evidence <plan> <force>
   [ -s "$plan/wt_root" ] && [ -s "$plan/repo" ] || die "this plan has never been run: there is nothing to attribute"
   repo="$(cat "$plan/repo")"; run_id="$(cat "$plan/run_id" 2>/dev/null)"
   if [ "$force" != 1 ]; then
-    [ "$(cat "$plan/verification.status" 2>/dev/null)" = FAIL ] \
-      || die "the run's verification did not fail (verification.status is '$(cat "$plan/verification.status" 2>/dev/null)'): nothing to attribute; --force verifies the tip itself"
+    local vstatus
+    vstatus="$(cat "$plan/verification.status" 2>/dev/null)"
+    if [ "$vstatus" = STALE ]; then
+      die "the failed verification was not of the accepted integration commit (verification.status is 'STALE'): it says nothing about the tip; --force verifies the tip itself"
+    fi
+    [ "$vstatus" = FAIL ] \
+      || die "the run's verification did not fail (verification.status is '$vstatus'): nothing to attribute; --force verifies the tip itself"
     [ -s "$plan/verification.commit" ] && [ -s "$plan/accepted.integration" ] \
       && [ "$(cat "$plan/verification.commit")" = "$(cat "$plan/accepted.integration")" ] \
       || die "the failed verification was not of the accepted integration commit: it says nothing about the tip; --force verifies the tip itself"
@@ -357,7 +364,7 @@ attribute_search() { # attribute_search <plan> <force 0|1>
   if verify_lanes_present "$ATTR_PLAN/verification.lanes.d"; then ATTR_SOURCE="lanes:$ATTR_PLAN/verification.lanes.d"
   elif [ -s "$ATTR_PLAN/verification.command" ]; then ATTR_SOURCE="command:$ATTR_PLAN/verification.command"
   elif [ "$force" = 1 ]; then
-    src="$(verify_source_for "$ATTR_PLAN" "$ATTR_REPO")"; kind="${src%%$'\t'*}"; loc="${src#*$'\t'}"
+    src="$(verify_source_for "$ATTR_PLAN" "$ATTR_REPO" "$(cat "$ATTR_PLAN/wt_root" 2>/dev/null)/_integration")"; kind="${src%%$'\t'*}"; loc="${src#*$'\t'}"
     case "$kind" in
       lanes:*) ATTR_SOURCE="lanes:$loc" ;;
       command:*) ATTR_SOURCE="command:$loc" ;;

@@ -4,7 +4,12 @@ One draft per pattern in the forge group. The text is built from the report, the
 and nothing is posted unless ``--apply`` carries the sha256 of those exact drafts and choices.
 The repository is the skill's ``package.json`` repository, never the plan's.
 
-  forge retro issues PLAN [--json] [--choice rN=new|comment:N|skip ...] [--apply --approve HASH]
+  forge retro issues PLAN [--json] [--all] [--choice rN=new|comment:N|skip ...] [--apply --approve HASH]
+
+Asked once (#274): each draft that ``--apply`` filed, commented or skipped is written to
+``retro/handled.jsonl``, and a later call for the same plan (after a retry, say) leaves that
+pattern out. Drafts keep their number among all the forge patterns, so ``r2`` stays ``r2``.
+``--all`` offers the handled ones again.
 
 Exit codes: 0 drafted or posted, 2 usage, 3 refused (not a plan, never-send, ``gh`` unavailable,
 or the approval hash does not match).
@@ -20,6 +25,7 @@ import platform
 import re
 import sys
 import tempfile
+import time
 
 from forge_decide.providers import privacy_floor
 from forge_retro import SKILL
@@ -810,6 +816,8 @@ def _body(pattern: dict, notes: list, fingerprint: str, redact) -> str:
     ]
     lines.extend(report._render_evidence(pattern))
     lines += ['', 'Checks: %d verified, %d claimed.' % (pattern['verified'], pattern['claimed'])]
+    if pattern.get('deep'):
+        lines += ["Found by forge's deep retro: a check of the run's own records, reviewed against them."]
     # The word "forge" on the version line is ours. Redact the values, then append it,
     # so a repository whose name is forge does not eat the label.
     text = redact('\n'.join(lines) + '\n')
@@ -820,10 +828,16 @@ def _body(pattern: dict, notes: list, fingerprint: str, redact) -> str:
     return text
 
 
-def _drafts(plan: Path, slug: str) -> list:
+def _drafts(plan: Path, slug: str, include_handled: bool = False) -> tuple:
+    """(drafts, handled count). A pattern already answered for this plan is left out unless asked."""
     redact = Redactor(plan)
+    handled = report.handled_keys(plan)
     drafts = []
+    skipped = 0
     for number, (key, pattern, notes) in enumerate(_forge_patterns(plan), start=1):
+        if key in handled and not include_handled:
+            skipped += 1
+            continue
         fingerprint = _fingerprint(slug, key)
         title = _filer().escape(_title(pattern, redact))
         drafts.append({
@@ -831,10 +845,24 @@ def _drafts(plan: Path, slug: str) -> list:
             'title': title,
             'body': _body(pattern, notes, fingerprint, redact),
             'fingerprint': fingerprint,
+            'key': list(key),
             'related': [],
             'choice': 'new',
         })
-    return drafts
+    return drafts, skipped
+
+
+def _remember(plan: Path, draft: dict, result: dict) -> None:
+    """One line in retro/handled.jsonl: this pattern was answered, so it is not offered again."""
+    item = {'key': draft['key'], 'fingerprint': draft['fingerprint'], 'choice': draft['choice'],
+            't': int(time.time())}
+    for field in ('url', 'issue', 'skipped'):
+        if result.get(field) is not None:
+            item[field] = result[field]
+    directory = plan / 'retro'
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / report.HANDLED).open('a', encoding='utf-8', newline='\n') as handle:
+        handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + '\n')
 
 
 def _parse_choices(values) -> dict:
@@ -1052,13 +1080,21 @@ def _public(draft: dict) -> dict:
     }
 
 
-def _render(slug: str, drafts: list, approve: str, posted=None, as_json=False) -> str:
+def _render(slug: str, drafts: list, approve: str, posted=None, as_json=False, handled=0) -> str:
     if as_json:
-        payload = {'approve': approve, 'repo': slug, 'drafts': [_public(draft) for draft in drafts]}
+        payload = {'approve': approve, 'repo': slug, 'drafts': [_public(draft) for draft in drafts],
+                   'handled': handled}
         if posted is not None:
             payload['posted'] = posted
         return json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
     lines = ['repo: %s' % slug, '']
+    if handled:
+        lines.append('already answered for this run: %d (not offered again; --all shows them)' % handled)
+        lines.append('')
+    if not drafts and posted is None:
+        lines.append('nothing to file')
+        return '\n'.join(lines) + '\n'
+
     if posted is not None:
         for item in posted:
             if item.get('url'):
@@ -1109,19 +1145,23 @@ def _send(slug: str, draft: dict) -> dict:
         os.unlink(path)
 
 
-def _post(slug: str, drafts: list) -> list:
+def _post(slug: str, drafts: list, plan: Path) -> list:
+    """Post each draft by its choice, and remember each answer as soon as it is done."""
     posted = []
     for draft in drafts:
         choice = draft['choice']
         if choice == 'skip':
-            posted.append({'id': draft['id'], 'choice': 'skip'})
-            continue
-        if choice.startswith('comment:'):
-            number = choice.split(':', 1)[1]
-            if not _adds(draft, _fetch_issue(slug, number)):
-                posted.append({'id': draft['id'], 'choice': choice, 'skipped': 'adds nothing'})
-                continue
-        posted.append(_send(slug, draft))
+            result = {'id': draft['id'], 'choice': 'skip'}
+        elif choice.startswith('comment:') and not _adds(
+                draft, _fetch_issue(slug, choice.split(':', 1)[1])):
+            result = {'id': draft['id'], 'choice': choice, 'skipped': 'adds nothing'}
+        else:
+            result = _send(slug, draft)
+        posted.append(result)
+        try:
+            _remember(plan, draft, result)
+        except OSError as error:
+            _warn('forge retro: could not record %s as answered: %s' % (draft['id'], error))
     return posted
 
 
@@ -1142,7 +1182,11 @@ def execute(args) -> int:
         _warn('forge retro: the repository is never-send; nothing was posted')
         return 3
     try:
-        drafts = _drafts(plan, slug)
+        drafts, handled = _drafts(plan, slug, getattr(args, 'all', False))
+        if not drafts:
+            # Nothing to ask about: no gh call, and nothing posted.
+            _emit(_render(slug, drafts, _hash(drafts), as_json=args.as_json, handled=handled))
+            return 0
         _apply_overrides(drafts, overrides)
     except Usage as error:
         _warn('forge retro: %s' % error)
@@ -1172,23 +1216,23 @@ def execute(args) -> int:
     approve = _hash(drafts)
     as_json = args.as_json
     if gh_error is not None:
-        _emit(_render(slug, drafts, approve, as_json=as_json))
+        _emit(_render(slug, drafts, approve, as_json=as_json, handled=handled))
         _warn('forge retro: %s' % gh_error)
         _warn('forge retro: nothing was posted')
         return 3
     if not args.apply:
-        _emit(_render(slug, drafts, approve, as_json=as_json))
+        _emit(_render(slug, drafts, approve, as_json=as_json, handled=handled))
         return 0
     given = (args.approve or '').strip().lower()
     if given != approve:
-        _emit(_render(slug, drafts, approve, as_json=as_json))
+        _emit(_render(slug, drafts, approve, as_json=as_json, handled=handled))
         _warn('forge retro: approval hash mismatch')
         return 3
     try:
-        posted = _post(slug, drafts)
+        posted = _post(slug, drafts, plan)
     except filer.Fail as error:
         _warn('forge retro: %s' % error)
         _warn('forge retro: nothing further was posted')
         return 3
-    _emit(_render(slug, drafts, approve, posted=posted, as_json=as_json))
+    _emit(_render(slug, drafts, approve, posted=posted, as_json=as_json, handled=handled))
     return 0

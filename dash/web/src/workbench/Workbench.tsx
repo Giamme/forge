@@ -1,0 +1,159 @@
+// The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
+// out the layout once dockview is ready.
+import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
+import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { zoomNow } from '@/theme/theme'
+import { HeaderActions, Tab, Watermark } from './chrome'
+import { useWorkbench } from './context'
+import { detailOver, useDetailOver } from './detail-over'
+import { InItsWindow } from './InItsWindow'
+import { useNarrow } from './narrow'
+import { PanelFrame } from './PanelFrame'
+import { ExtensionPanel } from './ExtensionPanel'
+import { PANELS } from './panels'
+import { Placeholder } from './Placeholder'
+import { EXTENSION_COMPONENT } from './registry'
+import { listenForTab } from './frame-tab'
+
+// The dock's component table: one component per panel of the app's own, and one that draws every
+// extension's panel (it finds the panel in the registry by id). A panel's code loads when it first opens.
+const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = {
+  ...Object.fromEntries(
+    PANELS.map((def) => {
+      const Lazy = def.load ? lazy(def.load) : null
+      const Body = ({ api, params }: IDockviewPanelProps) => (
+        <InItsWindow api={api}>{Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
+      )
+      Body.displayName = `Panel(${def.id})`
+      return [def.id, Body]
+    }),
+  ),
+  [EXTENSION_COMPONENT]: ExtensionPanel,
+}
+
+const THEME: DockviewTheme = {
+  name: 'forge',
+  className: 'dockview-theme-forge',
+  gap: 6,
+  dndOverlayMounting: 'absolute',
+  dndPanelOverlay: 'group',
+}
+
+// On the page of an extension that is an app of its own, the panels stand edge to edge with a line between
+// them (dock.css, data-app-page): the page is the app, not a desk of panels.
+const APP_THEME: DockviewTheme = { ...THEME, name: 'forge-app', gap: 1 }
+
+// A click on the open tab of a dock leaves the dock open. dockview folds a dock then, as VS Code's
+// panel does, which hides the very panel the user clicked to look at; the header's dock keys show and
+// hide docks instead. A folded dock still opens on a click. React's capture phase runs before
+// dockview's own listener on the tab, which skips a click whose default is prevented.
+function keepDocksOpen(event: MouseEvent<HTMLDivElement>) {
+  const tab = (event.target as Element).closest('.dv-tab.dv-active-tab')
+  const dock = tab?.closest('.dv-groupview-edge')
+  if (dock && !dock.classList.contains('dv-edge-collapsed')) event.preventDefault()
+}
+
+// At an interface size other than 100% the desk is zoomed (theme.ts), and dockview moves a dock's edge by
+// the pointer's pixels, which are not the desk's: the edge would run ahead of the pointer, or lag behind
+// it. While an edge is dragged, its moves go to dockview in the desk's pixels instead.
+const SCALED = Symbol('scaled')
+
+function useEdgesFollowThePointer() {
+  useEffect(() => {
+    let drag: { x: number; y: number; zoom: number } | null = null
+    const down = (event: PointerEvent) => {
+      const zoom = zoomNow()
+      const sash = event.target instanceof Element && event.target.closest('.dv-sash')
+      drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
+    }
+    const move = (event: PointerEvent) => {
+      if (!drag || (event as PointerEvent & { [SCALED]?: true })[SCALED]) return
+      event.stopImmediatePropagation()
+      const scaled = new PointerEvent('pointermove', {
+        clientX: drag.x + (event.clientX - drag.x) / drag.zoom,
+        clientY: drag.y + (event.clientY - drag.y) / drag.zoom,
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        buttons: event.buttons,
+        bubbles: true,
+      })
+      Object.assign(scaled, { [SCALED]: true })
+      document.dispatchEvent(scaled)
+    }
+    const up = () => {
+      drag = null
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
+}
+
+// dockview takes a new size of its box a frame late, so the first frame of a page drew its panels at the
+// size of the page before: from Home, which has no sidebar and no tabs, a run's came out past the window's
+// edge. Here the dock takes it in the frame that draws it.
+function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
+  const store = useWorkbench()
+  useEffect(() => {
+    const dock = root.current?.querySelector('.dv-shell')
+    if (!dock) return
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
+      if (width && height) store.api?.layout(width, height)
+    })
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [store, root])
+}
+
+export function Workbench() {
+  const store = useWorkbench()
+  useEdgesFollowThePointer()
+  // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
+  // the store saves the layout while it can still be read and never uses a disposed dock.
+  useLayoutEffect(() => () => store.detach(), [store])
+  // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
+  useEffect(() => listenForTab(document, () => store.api), [store])
+  // A narrow window's detail pane lays over the main area (Z28).
+  const root = useRef<HTMLDivElement>(null)
+  useDockFillsItsBox(root)
+  useNarrow()
+  useDetailOver(store, root)
+  const over = detailOver(store)
+  const app = !!store.appShown()
+  return (
+    <div
+      ref={root}
+      className="h-full w-full"
+      onClickCapture={keepDocksOpen}
+      data-app-page={app || undefined}
+      data-detail-over={over.over || undefined}
+      style={over.over ? over.style : undefined}
+    >
+      <DockviewReact
+        className="h-full w-full"
+        theme={app ? APP_THEME : THEME}
+        components={PANEL_COMPONENTS}
+        defaultTabComponent={Tab}
+        rightHeaderActionsComponent={HeaderActions}
+        watermarkComponent={Watermark}
+        onReady={(event) => store.attach(event.api)}
+        popoutUrl="/popout.html"
+        floatingGroupBounds="boundedWithinViewport"
+        floatingGroupDragHandle="tabbar"
+        tabGroupAccent="off"
+        singleTabMode="default"
+        // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
+        // More menu lists the tabs of its group.
+        disableTabsOverflowList
+      />
+    </div>
+  )
+}

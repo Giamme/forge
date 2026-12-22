@@ -118,6 +118,11 @@ class GateTableTests(unittest.TestCase):
                 ('ran', 'FORGE_TESTS: RAN', dict(status='ran', reason=None)),
                 ('ran, with a count', 'FORGE_TESTS: RAN (3 passed)', dict(status='ran', reason='3 passed')),
                 ('not needed', 'FORGE_TESTS: NOT NEEDED — docs only', dict(status='not_needed', reason='docs only')),
+                ('partial', 'FORGE_TESTS: PARTIAL — typecheck:tests stopped after 5m',
+                 dict(status='partial', reason='typecheck:tests stopped after 5m')),
+                ('partial echoed after real partial',
+                 'FORGE_TESTS: PARTIAL — typecheck stopped\n  FORGE_TESTS: PARTIAL — <what stopped or was skipped>',
+                 dict(status='partial', reason='typecheck stopped')),
                 ('a hyphen, CRLF', 'FORGE_TESTS: COULD NOT RUN - no deps\r', could_not),
                 ('a colon', 'FORGE_TESTS: COULD NOT RUN: no deps', could_not),
                 ('brackets', 'FORGE_TESTS: COULD NOT RUN (no deps)', could_not),
@@ -129,6 +134,11 @@ class GateTableTests(unittest.TestCase):
                 ('the last one counts', 'FORGE_TESTS: COULD NOT RUN — x\nFORGE_TESTS: RAN', dict(status='ran', reason=None)),
                 ('the prompt echoed after its own word', 'FORGE_TESTS: COULD NOT RUN — no deps\n  FORGE_TESTS: NOT NEEDED — why', could_not),
                 ('another word', 'FORGE_TESTS: MAYBE', dict(status='unclear', reason='MAYBE')),
+                ('ran with failed names', 'FORGE_TESTS: RAN — FAILED: test_one, test_two',
+                 dict(status='ran', reason='FAILED: test_one, test_two')),
+                ('the prompt echoed after FAILED',
+                 'FORGE_TESTS: RAN — FAILED: test_one\n  FORGE_TESTS: RAN — FAILED: <names>',
+                 dict(status='ran', reason='FAILED: test_one')),
                 ('an older reply', 'all fine', None),
                 ('quoted in prose', 'the form is `FORGE_TESTS: RAN`', None)):
             with self.subTest(name):
@@ -138,14 +148,72 @@ class GateTableTests(unittest.TestCase):
         for kind in contract.KINDS:
             with self.subTest(kind):
                 tail = contract.qa_text('tail', kind)
+                self.assertIn('FORGE_TESTS: RAN — FAILED: <names>', tail)
+                self.assertIn('FORGE_TESTS: PARTIAL — <what stopped or was skipped>', tail)
                 self.assertIn('FORGE_TESTS: COULD NOT RUN', tail)
                 self.assertIn('do not install anything', tail)     # report it, rather than hunt for dependencies
+                self.assertIn('take priority over that 5-minute guideline', tail)
+        uncapped = contract.qa_text('tail', 'task', test_minutes=0)
+        self.assertIn('no separate test-minute cap', uncapped)
+        self.assertNotIn('5 minutes', uncapped)
+        raised = contract.qa_text('tail', 'task', test_minutes=15)
+        self.assertIn('15 minutes', raised)
+        self.assertIn('15-minute guideline', raised)
         reply = '- [P3][CONFIRMED] a.py:1 — x\n  more about x\nFORGE_TESTS: COULD NOT RUN — path/b.py:2 needs a display\nFORGE_VERDICT: PASS'
         findings = contract.parse_findings(reply)
         self.assertEqual(len(findings), 1)
         self.assertNotIn('display', findings[0].text)
         bold = contract.parse_findings('- [P3][CONFIRMED] a.py:1 — x\n**FORGE_TESTS: RAN**\nFORGE_VERDICT: PASS')
         self.assertNotIn('*', bold[0].text)
+        failed_line = contract.parse_findings(
+            '- [P3][CONFIRMED] a.py:1 — x\nFORGE_TESTS: RAN — FAILED: path/b.py:2\n'
+            'FORGE_TESTS_FAILED: path/c.py:3\nFORGE_VERDICT: FAIL')
+        self.assertEqual(len(failed_line), 1)
+        self.assertNotIn('b.py', failed_line[0].text)
+        self.assertNotIn('c.py', failed_line[0].text)
+
+    def test_failing_tests_keep_fail_and_block_pass(self):
+        # #171: a FAIL with only milder findings still stays FAIL when tests failed; none reported accepts as before.
+        p3_reply = 'The three new tests fail: test_one, test_two.\n\n- [P3][CONFIRMED] a.py:1 — docstring nit\n\n'
+        for line in ('FORGE_TESTS: RAN — FAILED: test_one, test_two',
+                     '**FORGE_TESTS: RAN — FAILED: test_one**',
+                     '- FORGE_TESTS: RAN -- FAILED: test_one\r',
+                     'FORGE_TESTS: RAN — FAILED',
+                     'FORGE_TESTS: FAILED — test_one',
+                     'FORGE_TESTS: RAN\nFORGE_TESTS_FAILED: test_one, test_two',
+                     'FORGE_TESTS_FAILED: test_one'):
+            with self.subTest(line=line):
+                self.assertTrue(contract.tests_failed(p3_reply + line + '\nFORGE_VERDICT: FAIL'))
+                fail_res = contract.gate('FAIL', p3_reply + line + '\nFORGE_VERDICT: FAIL', 'P2')
+                self.assertEqual((fail_res.decision, fail_res.reason), ('keep', 'tests'))
+                pass_res = contract.gate('PASS', p3_reply + line + '\nFORGE_VERDICT: PASS', 'P2')
+                self.assertEqual((pass_res.decision, pass_res.reason), ('fail', 'tests'))
+        for ok_line in ('FORGE_TESTS: RAN',
+                        'FORGE_TESTS: RAN (3 passed)',
+                        'FORGE_TESTS: RAN — 2 tests that failed before this change now pass',
+                        'FORGE_TESTS: RAN — FAILED: none',
+                        'FORGE_TESTS: COULD NOT RUN — docker setup failed',
+                        'FORGE_TESTS: NOT NEEDED — docs only',
+                        '  FORGE_TESTS: RAN — FAILED: <names>',
+                        'FORGE_TESTS_FAILED: <names>',
+                        'The rule says `FORGE_TESTS: RAN — FAILED: test_one`.',
+                        ''):
+            with self.subTest(ok_line=ok_line):
+                self.assertIsNone(contract.tests_failed(p3_reply + ok_line + '\nFORGE_VERDICT: FAIL'))
+                acc = contract.gate('FAIL', p3_reply + ok_line + '\nFORGE_VERDICT: FAIL', 'P2')
+                self.assertEqual((acc.decision, acc.reason), ('accept', '-'))
+                self.assertEqual(decide('PASS', p3_reply + ok_line + '\nFORGE_VERDICT: PASS', 'P2'),
+                                 ('keep', 'P3', 1, 0, 1))
+        # Echoing the FAILED placeholder or a bare `  FORGE_TESTS: RAN` after a real failure keeps the block.
+        after_echo = p3_reply + 'FORGE_TESTS: RAN — FAILED: test_one\n  FORGE_TESTS: RAN — FAILED: <names>\nFORGE_VERDICT: FAIL'
+        self.assertEqual(decide('FAIL', after_echo, 'P2'), ('keep', 'P3', 1, 0, 1))
+        after_ran = p3_reply + 'FORGE_TESTS: RAN — FAILED: test_one\n  FORGE_TESTS: RAN\nFORGE_VERDICT: FAIL'
+        self.assertEqual(contract.tests_failed(after_ran), 'test_one')
+        self.assertEqual(contract.gate('FAIL', after_ran, 'P2').decision, 'keep')
+        # An UNSTATED mild finding plus failing tests reports reason `tests`, not `findings`.
+        unstated_and_fail = '- [P3] a.py:1 — unstated\nFORGE_TESTS: RAN — FAILED: test_one\nFORGE_VERDICT: PASS\n'
+        res = contract.gate('PASS', unstated_and_fail, 'P2')
+        self.assertEqual((res.decision, res.worst, res.n_unlabelled, res.reason), ('fail', '-', 1, 'tests'))
 
     def test_default_is_p2_and_none_is_p3(self):
         self.assertEqual(contract.DEFAULT_THRESHOLD, 'P2')
@@ -315,6 +383,69 @@ class GateTableTests(unittest.TestCase):
         self.assertEqual([f.severity for f in result.tolerated], [3])
 
 
+class RecapTests(unittest.TestCase):
+    """#254: a retry round's recap of the last round is not a finding of this round."""
+
+    E3 = ('**Verdict: PASS.** Both findings from the last round are fixed, and I found nothing new.\n\n'
+          '**Previous findings**\n'
+          '- **P1, surname match beating the flipped exact name (fixed).** It runs the name + dates step '
+          '(`load_book.py:265-268`) first.\n'
+          '- **P2, date filtering after a limited, leading-wildcard query (fixed).** `load_book.py:270` '
+          'filters before the limit now.\n\n'
+          'FORGE_VERDICT: PASS\n')
+
+    def test_the_e3_recap_keeps_a_pass(self):
+        self.assertEqual(contract.parse_findings(self.E3), [])
+        self.assertEqual(decide('PASS', self.E3, 'P2'), ('keep', '-', 0, 0, 0))
+        self.assertEqual(decide('PASS', self.E3, 'P3'), ('keep', '-', 0, 0, 0))
+
+    def test_the_command_line_keeps_the_e3_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            qa = Path(tmp) / 'qa.last'
+            qa.write_text(self.E3, encoding='utf-8')
+            known = Path(tmp) / 'ki.md'
+            res = run('gate', '--verdict', 'PASS', '--qa-last', qa, '--threshold', 'P2', '--known-issues', known)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.split('\t')[0], 'keep')
+
+    def test_recap_titles(self):
+        item = '- **P1, a thing (done).** `a.py:3` changed.\n'
+        for title in ('## Previous findings', '**Previous findings:**', 'Previous round:',
+                      '### Findings from the previous round', '__Recap__', 'Earlier findings:',
+                      '**Last review\'s findings**'):
+            with self.subTest(title=title):
+                text = title + '\n' + item + '\nFORGE_VERDICT: PASS\n'
+                self.assertEqual(contract.parse_findings(text), [])
+                self.assertEqual(decide('PASS', text, 'P2')[0], 'keep')
+
+    def test_a_fixed_marker_without_a_title(self):
+        for first in ('- **P1, x (fixed).** `a.py:3`', '- P1 a.py:3 — x [resolved]', '- [P1][CONFIRMED] a.py:3 — x (now fixed)'):
+            with self.subTest(first=first):
+                self.assertEqual(decide('PASS', first + '\nFORGE_VERDICT: PASS\n', 'P2')[0], 'keep')
+
+    def test_a_finding_still_open_stays_blocking(self):
+        for text in ('**Previous findings**\n- **P1, x (not fixed).** `a.py:3` still wrong.\n',
+                     '**Previous findings**\n- **P1, x.** `a.py:3` is still present.\n',
+                     '- **P1, x (partially fixed).** `a.py:3`\n',
+                     '## Previous findings\n- [P1][CONFIRMED] a.py:3 — the fix regressed y\n'):
+            with self.subTest(text=text):
+                self.assertEqual(decide('PASS', text + 'FORGE_VERDICT: PASS\n', 'P2')[0], 'fail')
+
+    def test_a_new_confirmed_finding_in_the_recap_list_still_blocks(self):
+        text = ('**Previous findings**\n- **P2, old thing (fixed).** `a.py:3`\n'
+                '- [P1][CONFIRMED] b.py:9 — the fix breaks empty names\nFORGE_VERDICT: PASS\n')
+        self.assertEqual(decide('PASS', text, 'P2'), ('fail', 'P1', 1, 0, 0))
+
+    def test_findings_after_the_recap_count(self):
+        new = '- [P1][CONFIRMED] b.py:9 — new bug\n'
+        for sep in ('\n## New findings\n', '\n**This round**\n', '\nNew findings:\n', '\nI also found one bug.\n\n'):
+            with self.subTest(sep=sep):
+                text = self.E3.replace('FORGE_VERDICT: PASS\n', '') + sep + new + 'FORGE_VERDICT: PASS\n'
+                self.assertEqual(decide('PASS', text, 'P2'), ('fail', 'P1', 1, 0, 0))
+        # Without the recap, an untagged located finding still blocks a PASS.
+        self.assertEqual(decide('PASS', '- P1 a.py:3 — x\nFORGE_VERDICT: PASS\n', 'P2')[0], 'fail')
+
+
 class FactsTests(unittest.TestCase):
     """#119: a finding's reach, origin and evidence, in a suffix at the end of its line, decide nothing."""
     ALL = dict(reach='unusual', origin='new', evidence='traced')
@@ -410,7 +541,7 @@ class KnownIssuesFileTests(unittest.TestCase):
     def test_written_verbatim_under_threshold_heading(self):
         result = self.gate('FAIL', 'P1')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, 'accept\tP2\t2\t0\t2\n')
+        self.assertEqual(result.stdout, 'accept\tP2\t2\t0\t2\t-\n')
         text = self.out.read_text(encoding='utf-8')
         self.assertTrue(text.startswith('## Known issues (QA findings below blocking threshold P1)\n'))
         self.assertIn('- [P3][CONFIRMED] a.py:1 — nit\n  more detail ß\n', text)
@@ -420,7 +551,7 @@ class KnownIssuesFileTests(unittest.TestCase):
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
 
     def test_only_the_tolerated_ones_are_listed(self):
-        self.assertEqual(self.gate('FAIL', 'P2').stdout, 'keep\tP2\t2\t0\t1\n')
+        self.assertEqual(self.gate('FAIL', 'P2').stdout, 'keep\tP2\t2\t0\t1\tfindings\n')
         text = self.out.read_text(encoding='utf-8')
         self.assertIn('a.py:1', text); self.assertNotIn('b.py:2', text)
 
@@ -429,23 +560,23 @@ class KnownIssuesFileTests(unittest.TestCase):
             with self.subTest(verdict=verdict):
                 if self.out.exists():
                     self.out.unlink()
-                self.assertEqual(self.gate(verdict, 'P1').stdout, 'keep\tP2\t2\t0\t2\n')
+                self.assertEqual(self.gate(verdict, 'P1').stdout, 'keep\tP2\t2\t0\t2\t-\n')
                 self.assertTrue(self.out.exists())
 
     def test_written_for_a_pass_turned_into_fail(self):
         # Default threshold P2: the CONFIRMED P2 blocks the PASS, the P3 is still recorded.
-        self.assertEqual(self.gate('PASS', None).stdout, 'fail\tP2\t2\t0\t1\n')
+        self.assertEqual(self.gate('PASS', None).stdout, 'fail\tP2\t2\t0\t1\tfindings\n')
         text = self.out.read_text(encoding='utf-8')
         self.assertTrue(text.startswith('## Known issues (QA findings below blocking threshold P2)\n'))
         self.assertIn('a.py:1', text); self.assertNotIn('b.py:2', text)
 
     def test_not_created_without_tolerated_findings(self):
-        self.assertEqual(self.gate('FAIL', 'P3').stdout, 'keep\tP2\t2\t0\t0\n')
-        self.assertEqual(self.gate('PASS', 'none').stdout, 'fail\tP2\t2\t0\t0\n')
+        self.assertEqual(self.gate('FAIL', 'P3').stdout, 'keep\tP2\t2\t0\t0\tfindings\n')
+        self.assertEqual(self.gate('PASS', 'none').stdout, 'fail\tP2\t2\t0\t0\tfindings\n')
         self.assertFalse(self.out.exists())
         self.qa.write_text('- [P1][CONFIRMED] a.py:1 — bad\n', encoding='utf-8')
-        self.assertEqual(self.gate('FAIL', 'P2').stdout, 'keep\tP1\t1\t0\t0\n')
-        self.assertEqual(self.gate('FAIL', None).stdout, 'keep\tP1\t1\t0\t0\n')
+        self.assertEqual(self.gate('FAIL', 'P2').stdout, 'keep\tP1\t1\t0\t0\tfindings\n')
+        self.assertEqual(self.gate('FAIL', None).stdout, 'keep\tP1\t1\t0\t0\tfindings\n')
         self.assertFalse(self.out.exists())
 
     def test_unwritable_destination_is_exit_3(self):
@@ -475,7 +606,8 @@ class PromptTextTests(unittest.TestCase):
         for kind in contract.KINDS:
             tail = ' '.join(contract.qa_text('tail', kind).split())
             for phrase in ('only the tests that touch the changed code', 'never the whole suite',
-                           '%d minutes' % contract.QA_TEST_MINUTES, 'say so instead of running everything'):
+                           '%d minutes' % contract.QA_TEST_MINUTES,
+                           'report what stayed unchecked with PARTIAL instead of RAN'):
                 self.assertIn(phrase, tail, (kind, phrase))
 
     def test_the_implementer_verifies_within_its_change(self):
@@ -574,6 +706,11 @@ class PromptTextTests(unittest.TestCase):
                 self.assertIn('blocking threshold (%s or worse)' % threshold, tail)
         self.assertIn('recorded as a known issue', contract.qa_text('tail', 'task', 'P2'))
         self.assertIn('(P3) is recorded', contract.qa_text('tail', 'task', 'P2'))
+        for kind in contract.KINDS:
+            for threshold in contract.SEVERITIES:
+                tail = ' '.join(contract.qa_text('tail', kind, threshold).split())
+                self.assertIn('Use FAILED only for tests failing because of this change; mention unrelated failures in prose.', tail)
+                self.assertIn('File tests that fail with this change (new, or passed without it) as a CONFIRMED finding at %s or worse (they block); mention unrelated failures in prose.' % threshold, tail)
 
     def test_deterministic_clean_text(self):
         for part in ('head', 'tail'):
@@ -623,12 +760,49 @@ class PromptTextTests(unittest.TestCase):
         self.assertNotIn('immediately before the facts', contract.qa_text('tail', 'sweep'))
         self.assertEqual(tail.splitlines()[-2:], contract.qa_text('tail', 'task').splitlines()[-2:])
         self.assertIn('List every CONFIRMED finding you find', tail)
-        # Task head and sweep stay byte-identical to v0.18. Task tails gained the
-        # {outside=…} paragraph (#149); the pin is that tail with the paragraph removed.
+        # Task head and sweep head stay byte-identical to v0.18. Tails gained `{outside=…}` (#149,
+        # task only) and the #171 failing-tests contract lines; the pin strips those exact additions.
         outside = '\n' + '\n'.join(contract._OUTSIDE) + '\n'
+        verify_extra = (
+            'Use FAILED only for tests failing because of this change; mention unrelated failures in\n'
+            'prose.\n'
+        )
+        v018_verify = (
+            'spend at most about 5 minutes running tests. Use any test evidence forge gives you above\n'
+            'before running a test yourself. When the targeted tests would take longer, or the change\n'
+            'touches shared infrastructure (a test helper, a build file, a lockfile), say so instead of\n'
+            'running everything. If a test needs a dependency your checkout does not have, do not look for\n'
+            'it elsewhere and do not install anything: report that it could not run.\n'
+        )
+        v223_verify = (
+            "spend at most about 5 minutes running tests. Checks named in the task's acceptance\n"
+            'criteria take priority over that 5-minute guideline: run them unless the review\n'
+            'timeout stops them, and never report an unrun or stopped acceptance check as RAN. Use\n'
+            'any test evidence forge gives you above before running a test yourself. When a targeted\n'
+            'or required check is stopped at a time limit or skipped (such as shared infrastructure),\n'
+            'report what stayed unchecked with PARTIAL instead of RAN. If a test needs a dependency\n'
+            'your checkout does not have, do not look for it elsewhere and do not install anything:\n'
+            'report that it could not run.\n'
+        )
         for (kind, part, threshold), digest in _V018.items():
             with self.subTest(kind=kind, part=part, threshold=threshold):
                 text = contract.qa_text(part, kind, threshold)
+                if part == 'tail':
+                    self.assertEqual(text.count(v223_verify), 1)
+                    text = text.replace(v223_verify, v018_verify, 1)
+                    self.assertEqual(text.count('  FORGE_TESTS: RAN — FAILED: <names>\n'), 1)
+                    text = text.replace('  FORGE_TESTS: RAN — FAILED: <names>\n', '', 1)
+                    self.assertEqual(text.count('  FORGE_TESTS: PARTIAL — <what stopped or was skipped>\n'), 1)
+                    text = text.replace('  FORGE_TESTS: PARTIAL — <what stopped or was skipped>\n', '', 1)
+                    self.assertEqual(text.count(verify_extra), 1)
+                    text = text.replace(verify_extra, '', 1)
+                    rank = threshold or contract.DEFAULT_THRESHOLD
+                    failed_rule = (
+                        'File tests that fail with this change (new, or passed without it) as a CONFIRMED\n'
+                        'finding at %s or worse (they block); mention unrelated failures in prose.\n' % rank
+                    )
+                    self.assertEqual(text.count(failed_rule), 1)
+                    text = text.replace(failed_rule, '', 1)
                 if kind == 'task' and part == 'tail':
                     self.assertEqual(text.count(outside), 1)
                     text = text.replace(outside, '', 1)
@@ -662,13 +836,13 @@ class DwarfRulesTests(unittest.TestCase):
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task
-        # asking for it, so every attempt ran the 15-minute suite that the run's --verify runs after the merge.
+        # asking for it, so every attempt ran the 15-minute suite that the run's --verify runs at the end of the run.
         default = ' '.join(contract.dwarf_text().split())
         after = ' '.join(contract.dwarf_text(verify_after_merge=True).split())
         self.assertIn('unless the task asks for them', default)
         self.assertNotIn('unless the task asks', after)
         for phrase in ('Never run the whole suite', 'even when the task or its acceptance criteria name them',
-                       "forge runs the repository's verification after the merge", 'left to forge'):
+                       "forge runs the repository's verification once at the end of the run", 'left to forge'):
             self.assertIn(phrase, after, phrase)
             self.assertNotIn(phrase, default, phrase)
 
@@ -713,23 +887,23 @@ class CommandLineTests(unittest.TestCase):
             last = Path(tmp) / 'qa.last'
             last.write_bytes(b'- [P3][CONFIRMED] a.py:1 \xe2\x80\x94 nit\r\n\r\nFORGE_VERDICT: FAIL\r\n')
             result = run('gate', '--verdict', 'FAIL', '--qa-last', last, '--threshold', 'P2')
-            self.assertEqual((result.returncode, result.stdout), (0, 'accept\tP3\t1\t0\t1\n'))
+            self.assertEqual((result.returncode, result.stdout), (0, 'accept\tP3\t1\t0\t1\t-\n'))
             result = run('gate', '--verdict', 'FAIL', '--qa-last', last, '--threshold', 'none')
-            self.assertEqual((result.returncode, result.stdout), (0, 'keep\tP3\t1\t0\t0\n'))
+            self.assertEqual((result.returncode, result.stdout), (0, 'keep\tP3\t1\t0\t0\tfindings\n'))
             result = run('gate', '--verdict', 'PASS', '--qa-last', last, '--threshold', 'NONE')
-            self.assertEqual((result.returncode, result.stdout), (0, 'fail\tP3\t1\t0\t0\n'))
+            self.assertEqual((result.returncode, result.stdout), (0, 'fail\tP3\t1\t0\t0\tfindings\n'))
             last.write_bytes(b'\xff\xfe- [P3][CONFIRMED] a.py:1 invalid utf-8\n')
             self.assertEqual(run('gate', '--verdict', 'FAIL', '--qa-last', last, '--threshold', 'P2').returncode, 0)
             last.write_bytes(b'')
             self.assertEqual(run('gate', '--verdict', 'UNKNOWN', '--qa-last', last, '--threshold', 'p2').stdout,
-                             'keep\t-\t0\t0\t0\n')
+                             'keep\t-\t0\t0\t0\t-\n')
 
     def test_gate_without_a_threshold_is_p2(self):
         with tempfile.TemporaryDirectory() as tmp:
             last = Path(tmp) / 'qa.last'
-            for reply, verdict, line in (('- [P2][CONFIRMED] a.py:1 — x\n', 'PASS', 'fail\tP2\t1\t0\t0\n'),
-                                         ('- [P3][CONFIRMED] a.py:1 — x\n', 'PASS', 'keep\tP3\t1\t0\t1\n'),
-                                         ('- [P3][CONFIRMED] a.py:1 — x\n', 'FAIL', 'accept\tP3\t1\t0\t1\n')):
+            for reply, verdict, line in (('- [P2][CONFIRMED] a.py:1 — x\n', 'PASS', 'fail\tP2\t1\t0\t0\tfindings\n'),
+                                         ('- [P3][CONFIRMED] a.py:1 — x\n', 'PASS', 'keep\tP3\t1\t0\t1\t-\n'),
+                                         ('- [P3][CONFIRMED] a.py:1 — x\n', 'FAIL', 'accept\tP3\t1\t0\t1\t-\n')):
                 with self.subTest(reply=reply, verdict=verdict):
                     last.write_text(reply, encoding='utf-8')
                     self.assertEqual(run('gate', '--verdict', verdict, '--qa-last', last).stdout, line)

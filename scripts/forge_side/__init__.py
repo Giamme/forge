@@ -8,8 +8,8 @@ never raises on a dispatch failure.
 Precedence for each switch, first match wins:
 
 1. `FORGE_RETRO=off`, `FORGE_BRIEF=off` or `FORGE_SUMMARIES=off` forces that switch off.
-2. The plan file, when it names a value: `retro_mode` (`on` or `off`; not `retro`, which is
-   the notes directory), `brief` (the level, or `off`), `brief_scope`, `brief_model`,
+2. The plan file, when it names a value: `retro_mode` (`on`, `deep` or `off`; not `retro`,
+   which is the notes directory), `brief` (the level, or `off`), `brief_scope`, `brief_model`,
    `summaries` (`on` or `off`), `summaries_model`. An `off` file is an explicit off (`plan
    --no-retro`, `--brief off`, `--summaries off`) and beats the user setting.
 3. The user `features` object in decide.json (`forge_decide.load_user`), only before the
@@ -61,6 +61,8 @@ BRIEF_KINDS = ('brief', 'brief-change')
 _TRIAGE_CAP = 200
 _TRIAGE_KEY = re.compile(r'^[0-9a-f]{16}$')
 ON_OFF = ('off', 'on')
+# Retro's levels (#275): `deep` is `on` plus forge's check of the run's own records.
+RETRO_LEVELS = ('off', 'on', 'deep')
 BRIEF_LEVELS = ('off', 'advisory', 'gated', 'strict')
 BRIEF_SCOPES = ('task', 'wave', 'plan')
 SUMMARY_MODES = ON_OFF
@@ -136,7 +138,7 @@ def stored_features() -> dict:
     brief = _mapping(features.get('brief'))
     summaries = _mapping(features.get('summaries'))
     return {
-        'retro': _choice(features.get('retro'), ON_OFF) or 'off',
+        'retro': _choice(features.get('retro'), RETRO_LEVELS) or 'off',
         'brief': _choice(brief.get('level'), BRIEF_LEVELS) or 'off',
         'brief.scope': _choice(brief.get('scope'), BRIEF_SCOPES) or 'task',
         'brief.model': _model_of(brief.get('model')) or None,
@@ -151,10 +153,12 @@ def stored_features() -> dict:
 def settings(plan) -> dict:
     """Effective `{retro, brief: {level, scope, model}, summaries: {mode, model}}` for a plan dir.
 
-    `retro` is a bool. Levels, scopes and modes are the stored words (`off` when nothing
+    `retro` is a bool: true for `on` and for `deep`, so every check for retro being on also
+    accepts deep (`retro_level` names which). Levels, scopes and modes are the stored words (`off` when nothing
     turns them on). A model is the spec string, or `''` when none is configured.
     """
     resolved = _resolve(Path(plan))
+    resolved.pop('retro_level')
     if _env_off('FORGE_RETRO'):
         resolved['retro'] = False
     if _env_off('FORGE_BRIEF'):
@@ -162,6 +166,23 @@ def settings(plan) -> dict:
     if _env_off('FORGE_SUMMARIES'):
         resolved['summaries']['mode'] = 'off'
     return resolved
+
+
+def retro_level(plan) -> str:
+    """`off`, `on` or `deep` for a plan dir, as `settings` resolves retro. `FORGE_RETRO=off` is `off`."""
+    if _env_off('FORGE_RETRO'):
+        return 'off'
+    return _resolve(Path(plan))['retro_level']
+
+
+def fallback_model(plan, feature) -> str:
+    """The model `feature` (`brief` or `summaries`) would have without the plan's own `<feature>_model`
+    file (#163): the user setting before the plan is planned, `''` once it is (a planned plan is frozen)."""
+    if feature not in ('brief', 'summaries'):
+        raise ValueError('feature must be brief or summaries, not %r' % (feature,))
+    if (Path(plan) / 'waves.tsv').exists():
+        return ''
+    return _model_of(_mapping(_user_features().get(feature)).get('model'))
 
 
 def plan_files(plan) -> dict:
@@ -173,7 +194,7 @@ def plan_files(plan) -> dict:
     off switches are not applied: they are run-time switches, not this plan's choice.
     """
     resolved = _resolve(Path(plan))
-    out = {'retro_mode': 'on' if resolved['retro'] else 'off',
+    out = {'retro_mode': resolved['retro_level'],
            'brief': resolved['brief']['level'], 'summaries': resolved['summaries']['mode']}
     if out['brief'] != 'off':
         out['brief_scope'] = resolved['brief']['scope']
@@ -195,7 +216,10 @@ def _resolve(plan: Path) -> dict:
     # An `off` file is a choice of its own (plan --no-retro, --brief off, --summaries off): it
     # is a recognised value, so it beats the user setting even before planning.
     file = _read(plan / 'retro_mode')
-    retro = (file == 'on') if file is not None else _choice(features.get('retro'), ON_OFF) == 'on'
+    if file is not None:
+        retro_level = _choice(file, RETRO_LEVELS) or 'off'
+    else:
+        retro_level = _choice(features.get('retro'), RETRO_LEVELS) or 'off'
     level = _choice(_read(plan / 'brief'), BRIEF_LEVELS) or _choice(brief.get('level'), BRIEF_LEVELS) or 'off'
     scope = _choice(_read(plan / 'brief_scope'), BRIEF_SCOPES) or _choice(brief.get('scope'), BRIEF_SCOPES) or 'task'
     model = _model_of(_read(plan / 'brief_model')) or _model_of(brief.get('model'))
@@ -203,7 +227,8 @@ def _resolve(plan: Path) -> dict:
             or _choice(summaries.get('mode'), SUMMARY_MODES) or 'off')
     summary_model = _model_of(_read(plan / 'summaries_model')) or _model_of(summaries.get('model'))
     return {
-        'retro': retro,
+        'retro': retro_level != 'off',
+        'retro_level': retro_level,
         'brief': {'level': level, 'scope': scope, 'model': model},
         'summaries': {'mode': mode, 'model': summary_model},
     }
@@ -253,6 +278,13 @@ def _count(kind_dir: Path) -> int:
     return total
 
 
+def _slot_number(name: str) -> int | None:
+    """Parse an ASCII base-10 slot directory name, ignoring Unicode digits like `²`."""
+    if not (name.isascii() and name.isdigit()):
+        return None
+    return int(name)
+
+
 def _next_n(kind_dir: Path, task: str) -> int:
     """1 + the highest numeric `<n>` already under this task. Other tasks have their own count."""
     highest = 0
@@ -263,8 +295,9 @@ def _next_n(kind_dir: Path, task: str) -> int:
         except OSError:
             children = []
         for child in children:
-            if child.is_dir() and child.name.isdigit():
-                highest = max(highest, int(child.name))
+            number = _slot_number(child.name)
+            if number is not None and child.is_dir():
+                highest = max(highest, number)
     return highest + 1
 
 
@@ -357,7 +390,8 @@ def _triage_slots(home: Path) -> tuple[int, int]:
     except OSError:
         return 0, 0
     for child in children:
-        if not child.name.isdigit():
+        number = _slot_number(child.name)
+        if number is None:
             continue
         try:
             info = child.lstat()
@@ -367,7 +401,7 @@ def _triage_slots(home: Path) -> tuple[int, int]:
             raise ValueError('triage dispatch dir must be a real directory, not a symlink')
         if not stat.S_ISDIR(info.st_mode):
             continue
-        highest = max(highest, int(child.name))
+        highest = max(highest, number)
         count += 1
     return highest, count
 

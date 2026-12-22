@@ -3,7 +3,8 @@
 This file is the contract between the three parts of forge-ui. It is fixed for tasks and
 dwarves: implement it as written, and do not edit it as part of a task. Its owner revised it
 deliberately for 0.3.0 (executions, findings, final reviews, the lazy endpoints and the 3D view)
-and for 0.4.0 (diffs with pinned findings, the files heatmap, model facts and Fractal child tasks).
+and for 0.4.0 (diffs with pinned findings, the files heatmap and model facts). forge 0.23 removed
+Fractal and its endpoints, and added the subtasks of a split task (Decomposition, below).
 
 ```
 forge_ui/reader.py      reads forge run dirs from disk, returns plain dicts (no I/O beyond reads)
@@ -11,7 +12,6 @@ forge_ui/executions.py  the attempts/<role>-<uuid>/ dirs: parsing, nesting, atte
 forge_ui/findings.py    QA findings and gate lines, parsed by scripts/forge-contract.py
 forge_ui/diffs.py       unified diffs: parsing, the ```diff fence of a review prompt, pinning findings, cached reads
 forge_ui/models.py      per-run model facts (attempts and reviews) for the leaderboard, cached per run
-forge_ui/fractal.py     Fractal child tasks under $XDG_STATE_HOME/forge/fractal, read through dir fds
 forge_ui/transcripts.py an agent CLI's `<role>.log` read as one conversation, whichever harness wrote it
 forge_ui/checks.py      the checks an agent ran, its running call and the environment problems it met, from a transcript
 forge_ui/server.py      serves those dicts as JSON plus the static page, 127.0.0.1 only; authenticates writes
@@ -76,7 +76,7 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/merged` | exists when the task was merged; its mtime is when |
 | `tasks/<id>/status` | one word: `RUNNING PASS FAIL ERROR INFRA TIMEOUT UNKNOWN INVALIDATED BLOCKED INTERRUPTED NOCHANGES CONFLICT NEEDS_INPUT NEEDS_DECISION IMPLEMENTED`. `IMPLEMENTED` means the member's own work is in and it is waiting for its group's review |
 | `tasks/<id>/attempt` | the current attempt number |
-| `tasks/<id>/attempts.tsv` | `epoch<TAB>attempt<TAB>status<TAB>infra_class` per line, one per attempt entry; status may also be `MERGED`, `BOUNCED` or `INCOMPLETE` (a send-back that no reviewer judged: the task status stays `FAIL`), `infra_class` may be empty, `-` or missing |
+| `tasks/<id>/attempts.tsv` | `epoch<TAB>attempt<TAB>status<TAB>infra_class` per line, one per attempt entry; status may also be `MERGED`, `BOUNCED`, `INCOMPLETE` or `CUTOFF` (a send-back that no reviewer judged: the task status stays `FAIL`), `infra_class` may be empty, `-` or missing |
 | `tasks/<id>/escalations.tsv` | `epoch<TAB>attempt<TAB>from_spec<TAB>to_spec[<TAB>source]` per line; `source` (who decided: `policy`, a human's `retry --dwarf` as `retry`, or a `pin`) is missing on older rows, which read as `policy` |
 | `tasks/<id>/qa.last` | the reviewer's final message; its last line matching `FORGE_VERDICT: PASS` or `FORGE_VERDICT: FAIL` is the verdict |
 | `tasks/<id>/prompt.md`, `approach.md`, `retry_findings.md` | free text |
@@ -109,7 +109,10 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/drift.txt`, `conflict.files` | one path per line: files the diff changed without declaring them; files that conflicted on merge |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
-| `fractal-selection.json` | `{"enabled": true, "run": "run-<20 hex>"}` (or `enabled: false`): the run's Fractal choice, see Fractal below |
+| `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
+| `decomposition.json` | `{version, nodes: {<task id>: {decision, reason, by, at, limits_used}}}`, and in a root plan also `limits: {depth, children, nodes}` and `frozen`: the split decisions of this plan's tasks (Decomposition below) |
+| `tasks/<id>/sub/` | the subtasks of a split task: a plan dir of its own (`tasks.tsv`, `run_id` `<run>--<id>`, `tasks/…`) with `parent.json` `{task, run_id, start, by, at, reason}`. Beside it: `sub.merged` (the commit of the subtasks' work once it is on the task's branch), `sub.waiting` (the subtasks the task waits for, one per line), `sub.kept` (the commit `split=fresh` set aside) |
+| `later.json`, `chain.json` | `{later: [{title, goal}]}`, the stages a planner proposed after this plan; `{stage, first, previous}`, where a plan made by `next` stands in its goal |
 | `tasks/<id>/route.jsonl` | one JSON object per line, one per routing decision: `at` (epoch), `task`, `tier`, `epsilon`, `candidates` (list of specs), `default` (spec), `chosen` (spec), `explored` (bool), `propensity` (probability the chosen spec had), `inputs` (object), `decision` (a short hash identifying the decision). Keep unknown fields |
 | `tasks/<id>/route.explored` | exists when the task's route was an exploratory pick |
 | `shadow/<id>/<attempt>-<k>/shadow.json` | JSON: `task`, `attempt`, `reviewed`, `primary`, `spec`, `pick` (`other_family`, `same_model`, `same_family` or `control`: identical to the primary), `started`. A second, never-read review of attempt `<attempt>` |
@@ -139,6 +142,14 @@ task that depends on one waits on it (it is not a stopped dependency). `status_c
 `failed` (the stopped statuses, `NOCHANGES` included) puts it in `stopped`, and `waiting`
 leaves it in `on` only. `PASS` is neither: it is saved and not merged yet, so a dependent
 still lists it.
+
+A task whose `status` file says `RUNNING` reads as `INTERRUPTED` when the run dir records the forge
+process that ran it (`scheduler.live` or `schedule.holder`) and none of it is running: neither the pid
+in `scheduler.live` nor a `run` or `retry` command holding the plan lock (`schedule.holder`). That is a
+run killed outright, which nothing could mark `INTERRUPTED` (#229). Its clock stops, the run and its
+project stop counting as live, its worktrees stop being in use, and `scheduler.stale` and the task's
+`waiting` name it and `forge handoff resume`. The reader writes nothing, and a run dir with neither file
+reads as before.
 
 Only the ids listed in `tasks.tsv` are tasks: `tasks/` may also hold forge's own dirs (e.g.
 `tasks/_integration/`), and a task dir holds many other files (`attempts/` is a directory of
@@ -217,9 +228,8 @@ def execution_transcript(path, name, source='plan') -> dict | None # an Executio
 def execution_checks(path, name, source='plan') -> dict | None   # ExecutionChecks
 def task_checks(path, task_id, source='plan') -> dict | None     # TaskChecks
 def run_environment(path, source='plan') -> dict | None          # RunEnvironment
-def fractal_detail(path, task_id, source='plan') -> dict | None    # a TaskFractal
-def fractal_node(path, task_id, node, source='plan') -> dict | None       # a FractalNodeDetail
-def fractal_node_diff(path, task_id, node, source='plan') -> dict | None  # a DiffDetail
+def sub_plan(path, task_id) -> Path | None                         # the plan dir of a split task's subtasks
+def sub_plans(path) -> list[Path]                                  # every sub-plan under a plan, through every level
 def verification_log(path, lane=None, k=None, first=None, retry=False, source='plan') -> dict | None  # a VerificationLog
 
 class Catalog:
@@ -234,8 +244,6 @@ class Catalog:
     def diff(self, key, task_id, which='current'), execution_diff(self, key, name),
         final_review_diff(self, key, name), files(self, key), findings(self, key), transcript(self, key, name),
         execution_checks(self, key, name), task_checks(self, key, task_id), environment(self, key),
-        fractal(self, key, task_id),
-        fractal_node(self, key, task_id, node), fractal_node_diff(self, key, task_id, node),
         verification_log(self, key, lane=None, k=None, first=None) -> dict | None
     def models(self) -> dict            # Models, over every run
     def locate(self, key) -> tuple[str, str] | None  # (run dir, 'plan' | 'solo'); None for an unknown key
@@ -303,6 +311,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/runs/<key>/issues/dismiss` | dismiss or (`undo`) restore findings; authenticated |
 | `POST /api/runs/<key>/delete` | dry-run or delete a run with `forge runs rm`; authenticated, 900 s timeout; later requests for the key answer `404` |
 | `POST /api/runs/<key>/tasks/<id>/answer` | answer a task that waits for input (`forge control retry … --answer-file -`); authenticated, see Controls |
+| `POST /api/runs/<key>/tasks/<id>/steer` | queue a message for a task's next attempt, or with `now` send it to its running implementer (`forge control steer … --file - [--now]`); authenticated, see Controls |
 | `POST /api/worktrees/remove` | remove chosen worktrees (`forge worktrees rm`); authenticated, 900 s timeout |
 | `POST /api/projects/<id>/memories/forget` | forget learnings in a project's checkouts (`forge memory forget`); authenticated |
 | `POST /api/projects/<id>/memories/add` | add a learning in a project's checkouts (`forge memory add`); body `{path?, category, text, paths?}`; authenticated |
@@ -332,9 +341,13 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/config` | set or unset one allowed key (`repo.verify`, `repo.setup`, `repo.verify-subset`, `decide.gate.<gate>`, `decide.gate.<gate>.provider`, `decide.gate.<gate>.model`); `jev.enabled` is gone; authenticated |
 | `GET /api/config/profiles?run=<key>` | `200` every profile of that run's repository, each with its level, shadowed levels, default flag and body (see Profiles) |
 | `POST /api/config/profiles` | create, edit, set, unset, remove or select a profile through `forge config profile`; authenticated |
+| `GET /api/skills` | `200` the saved skills catalogue (`forge skills list --json --as-saved`, built by a scan first when there is none) plus `home`; see Skills and agents |
+| `POST /api/skills/scan` | rescan every skills folder (`forge skills scan --json --as-saved`); authenticated, 180 s timeout |
+| `GET /api/skills/market[?refresh=1]` | `200` the marketplace index with what is installed here (`forge skills search --json`), plus `home` |
+| `POST /api/skills/install`, `/update`, `/remove` | install (or with `dry_run` plan), update or remove marketplace skills; authenticated, 300 s timeout for install and update |
+| `GET /api/agents[?run=<key>\|project=<id>]` | `200` the agents (`forge agents list --json --check`): yours, and with a run or project its repository's too |
+| `POST /api/agents` | save (create or replace) or remove an agent (`forge agents create … --force`, `forge agents remove`); authenticated |
 | `GET /api/runs/<key>/export?texts=0\|1&paths=0\|1` | `200` the run as one HTML file (see Export), `Content-Disposition: attachment`, `Content-Security-Policy: default-src 'none'; sandbox`; `404` for an unknown run |
-| `GET /api/runs/<key>/tasks/<id>/fractal` | `200 TaskFractal` |
-| `GET /api/runs/<key>/tasks/<id>/fractal/nodes/<node>[/diff]` | `200 FractalNodeDetail`, or with `/diff` a `DiffDetail` of its `candidate.diff`; `<node>` matches `[A-Za-z0-9][A-Za-z0-9_-]{0,100}` |
 | `GET /` | `forge_ui/static/index.html` |
 | `GET /<name>` | that file from `forge_ui/static/` (`.html .js .css .svg` only, no subdirs) |
 | anything else | `404 {"error": "not found"}` (an unknown path or run); a method a path does not take (PUT, DELETE, OPTIONS, a POST to a read path): `405` with `Allow`, except that a GET to a path that only takes POST (`/api/runs/<key>/delete`, `/api/runs/<key>/issues/dismiss`) answers `404` |
@@ -342,8 +355,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 The lazy endpoints answer `404 {"error": "not found"}` for an unknown run, task, group,
 execution or review; the diff endpoints also for a `<which>` the run kind has not (`existing`
 of a plan task, `prev` of a solo run), the diff and transcript endpoints for an execution that is
-not `qa` or `dwarf`; the
-Fractal node endpoints for an unknown node or a task whose Fractal state is not `available`. A
+not `qa` or `dwarf`. A
 diff that is not there yet is a `200` with `available: false`. An execution is looked for only where executions are written:
 `attempts/`, `tasks/<id>/attempts/`, `shadow/<id>/<a>-<k>/attempts/`,
 `final-review-*/attempts/`, `integrate-*/final-review/attempts/` and `groups/<gid>/attempts/`,
@@ -429,6 +441,12 @@ nothing when there is none. Every other response keeps
   FinalReviewSummary `outdated`, below. `null` when there is no such review, it has no verdict, or
   `accepted.integration` is missing; always `null` for a solo run. RunDetail keeps this field
   (it is not replaced by the newest review's `outdated`).
+
+- `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
+  exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
+  run it again: the page shows `note` and offers no control that would.
+- `parent`, `decomposition`: Decomposition, below. Both keys are **absent** on a plan that records
+  none, so a client reads them with a default.
 
 `kind` is `"plan"` or `"solo"`. `updated` is the newest mtime (epoch seconds, float) among
 the run dir and the files the reader read. Any field it cannot determine is `null`
@@ -602,7 +620,8 @@ Every RunSummary field, plus:
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
   `null`) and `reset_at` (an epoch or `null`), which an older scope lacks, so they read as `false`, `null`, `null`);
-  while no scheduler runs they are `false`, `null`, `null` and `[]`.
+  while no scheduler runs they are `false`, `null`, `null` and `[]`. `stale` lists the tasks a forge process
+  that is gone left `RUNNING` (see the task `status` below), `[]` otherwise.
   A solo run's `scheduler` is `null`.
 - `sweep`: the run's finding sweep (`run --sweep`), `null` without `sweep/plan.json` (and for a solo
   run). `tasks` are its fix tasks (tasks with a `sweep.json`), `findings` how many findings they took
@@ -612,8 +631,8 @@ Every RunSummary field, plus:
   `group-cap`, `over-max`, `no-model`) and, for `changed`, the tasks that `merged_since` the review.
 - `deferrals`: the non-empty lines of `deferrals.txt`, `[]` when it is missing.
 - `findings_available`: whether `scripts/forge-contract.py` could be loaded.
-- `fractal`: `null` without `fractal-selection.json`, else `{"enabled", "run", "available", "reason"}`
-  (Fractal below). Plan and solo runs alike.
+- `later`: only on a plan that is one stage of a larger goal (Decomposition below); the key is
+  absent otherwise.
 - A solo run has `integration` `null`, `final_review` `null`, `final_reviews` and
   `deferrals` `[]`.
 - `waves` comes from `waves.tsv` (index 0 is wave 1); `[]` when it is missing. A solo run's
@@ -816,6 +835,8 @@ Every RunSummary field, plus:
   `started` comes from the harness's own times, from `<role>.clock`, or, when the call is the log's
   last line, the log's mtime. Every value but the call is `null` when unknown.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
+  `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
+  process that is gone left `RUNNING` (#229); else
   `{"kind": "escalation", "attempts", "model", "split"}` when `escalation.stop` exists (whether or
   not a scheduler runs); else, while `scheduler.live` is true, for a `PENDING` or `INFRA` task:
   `infra` (a pause in `scheduler.pauses` holds it: scope `all`, or its id in `tasks`; the pause's
@@ -844,6 +865,13 @@ Every RunSummary field, plus:
   a merge changes the status the page shows. `error` is the text of `tasks/<id>/summary.error`, or `null` when
   the file is missing or blank. A task whose first generation failed has no `summary.json`, so its `summary` is
   `null` and its error is not shown. The export blanks `text` and `error` unless texts are chosen.
+- `steer_waiting`: the messages `forge control steer` queued for the task's next attempt, oldest first, from
+  `tasks/<id>/steer.jsonl`: `{actor, at, chars, text}` (text capped at 8000 characters). `[]` for a solo task. Each
+  `trail` entry has `steered`, the same objects without `text`, from `tasks/<id>/steered.<attempt>.jsonl`: the
+  messages that attempt was given (`[]` when none), with `mode: "live"` on one sent while it ran.
+- `steer_live`: the attempt whose implementer takes messages live now (#252: `tasks/<id>/steer.live` names a
+  live feeder), or `null`. `steer_sending`: the `--now` messages not yet sent to it, from
+  `tasks/<id>/steer.inbox.jsonl`, shaped as `steer_waiting`. A solo task has `null` and `[]`.
 - `summaries_override`: `on` or `off` from `tasks/<id>/summaries`, or `null` when the file is missing or holds
   anything else (the task then follows the run's switch). A solo run's task has `null` for `summary` and
   `summaries_override`.
@@ -1085,13 +1113,30 @@ TaskDetail:
  "truncated": [], "warnings": []}
 ```
 
+`agents` (#239): the plan's agent for each role of this task and the task's own skills, from `agents.json`,
+`tasks/<id>/agent` and `tasks/<id>/skills` (`null` for a solo run, and for a plan that names no agent where the task
+has neither file):
+
+```json
+{"dwarf": {"agent": "ui", "from": "high", "forced": ["lint"], "blocked": []},
+ "qa": {"agent": null, "from": "task", "forced": ["lint"], "blocked": ["pdf"]},
+ "skills": ["+lint", "qa:-pdf"],
+ "agents": {"ui": {"mode": "isolated", "fallback": "refuse", "roles": ["dwarf"], "level": "user",
+                   "description": "Front-end work", "skills": ["pdf"]}}}
+```
+
+`from` is where the role's agent comes from: `task` (its own; `agent` `null` there is "none"), `low`, `medium` or
+`high` (the plan's agent for that difficulty), `role` (the plan's for every task) or `null` (none named). `forced`
+and `blocked` are the task's lines that apply to the role; a skill both forced and blocked is blocked. `skills` is
+the task's lines as written, and `agents` the frozen copy of each agent named (its skills by name).
+
 `texts` read `prompt.md`, `approach.md`, `retry_findings.md`, `accepted.by`,
 `known_issues.md`, `dwarf.input` and `qa.input` (a solo run: `prompt.md`, `known_issues.md`,
 `dwarf.input`, `qa.input`; the others are `null`). `reviews` lists each non-shadow `qa`
 execution with the findings of its own `qa.last` copy (`null` until it is done); then the
 task's current `qa.last` as a `primary` review with `execution` `null`, only when no
 execution's copy is identical to it; then one `shadow` review per shadow dir. `tests` is the
-reply's `FORGE_TESTS` line: `status` `ran`, `not_needed`, `could_not_run` or `unclear` (it says
+reply's `FORGE_TESTS` line: `status` `ran`, `partial`, `not_needed`, `could_not_run` or `unclear` (it says
 something else), and `reason` or `null`; `null` when the reply has none.
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
@@ -1100,7 +1145,18 @@ ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.re
 `.prompt`, then `.input`), `last` (the `<role>.last` copy), `findings` (a list of Findings for
 a finished `qa`, else `null`, in place of the summary), `owner`
 (`{"kind": "task" | "shadow" | "final_review" | "run" | "group", "id": ...}`: the task id (`solo` for a
-solo run), `<task>/<attempt>-<k>`, the review name, the group id, or `null`), `truncated` and `warnings`.
+solo run), `<task>/<attempt>-<k>`, the review name, the group id, or `null`), `skills`, `truncated` and `warnings`.
+
+`skills` (#239) is what the attempt ran with, from the `<role>.skills` record forge writes into the attempt (while it
+runs, the owner dir's), or `null` for an attempt without one (no agent and no skill of the task's own):
+`{agent, agent_level, agent_from, asked_mode, mode, harness, skills: [{name, id, how, as, why}], forced, blocked,
+hidden, notes, instructions, loaded, unexpected}`. `how` is `native` (the harness loads it from its own folders),
+`staged` (linked into a skills folder of this attempt alone) or `inline` (put at the top of the prompt: codex takes
+no skills folder for one run); `as` is the name the harness knows it by; `why` is `agent` or `forced`. `mode` differs
+from `asked_mode` when an isolated agent ran additive on a harness that cannot hide its own skills. `blocked` is
+what was kept away on purpose (the page shows it as blocked, not missing), `hidden` the harness's own skills an
+isolated agent hid. `loaded` and `unexpected` are what claude said it loaded and what it loaded besides
+(claude and openclaude only; `null` elsewhere). Stage folders, argv and environment are never passed on.
 
 FinalReviewDetail: the FinalReviewSummary, plus `meta` (every `review.meta` key),
 `tasks_summary`, `qa_input`, `qa_last`, `known_issues` (texts or `null`), `findings` (a list
@@ -1132,10 +1188,10 @@ of Findings, in place of the summary), `tests` (as on a TaskDetail review), `tru
 
 | Field | Meaning |
 |---|---|
-| `source.kind` | `task`, `execution`, `final_review` or `fractal`; `id` the task id, execution name, review name or node |
-| `source.which` | `current` `prev` `committed` `existing` (task), `reviewed` (execution, final review), `candidate` (fractal) |
+| `source.kind` | `task`, `execution` or `final_review`; `id` the task id, execution name or review name |
+| `source.which` | `current` `prev` `committed` `existing` (task), `reviewed` (execution, final review) |
 | `source.execution`, `attempt` | the qa execution whose prompt held the diff (a final review: its newest), its attempt; a task's `current` and `committed` carry the task's attempt, `prev` and `existing` `null` |
-| `source.file` | the file read, relative to the run dir (fractal: to the Fractal state's `runs/<run>/tasks/`); `null` when none was |
+| `source.file` | the file read, relative to the run dir; `null` when none was |
 | `sources` | what else can be shown. Task (and its executions): every diff file present (`id` = `which`, `label` = file name, `bytes` its size), then every primary and shadow qa execution whose prompt has a fence (`id` the execution, `label` `reviewed diff, attempt N` / `shadow review, attempt N`, `attempt`, `verdict`, `kind` `primary`/`shadow`, `bytes` of the fenced diff). Final review: itself plus the newest 20 reviews that kept a `combined.diff` (`id` the name, `kind` `final`, `verdict`, `bytes` or `null`). Fractal: `[{"id": "candidate", "label": "candidate.diff", "bytes"}]`. Every entry but fractal's has `url`, the endpoint that shows it |
 | `available`, `reason` | whether a diff was read; else why: `no changes.diff` (any missing file's name), `unreadable (see warnings)`, `no diff in the review prompt`, `no review prompt`, `no review of this attempt` (a dwarf), `not inlined (larger than 400 KB)` (final reviews), `no review prompt yet`, `no candidate diff yet` |
 | `bytes` | the file's size, or the fenced diff's (UTF-8); `null` when unavailable |
@@ -1155,8 +1211,7 @@ is `combined.diff`, else the fence of its newest execution's `qa.prompt`, then o
 
 Which findings: a task diff gets every review (primary, the task's own `qa.last` when no copy
 matches it, shadows) of the task's latest attempt; an execution diff that review's (a
-primary's also brings the shadows of its attempt); a final review's its `qa.last`'s; a fractal
-node's none.
+primary's also brings the shadows of its attempt); a final review's its `qa.last`'s.
 
 Parsing: `git diff --binary` output and plain unified diffs; renames, copies, mode changes,
 `/dev/null`, C-quoted paths (`"a/caf\303\251"`), CRLF, the mnemonic and no-prefix forms.
@@ -1441,78 +1496,58 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   The whole value is `null` when the file cannot be read or no tier qualifies. The object
   above is what the shipped file answers today.
 
-## Fractal (`forge_ui/fractal.py`)
+## Decomposition (subtasks of a split task)
 
-A run that chose Fractal (`fractal-selection.json`) has its tasks executed by
-`scripts/forge_fractal` as trees of child tasks, in a managed run under the state root:
-`realpath($XDG_STATE_HOME or ~/.local/state)/forge/fractal` (unlike forge, an empty
-`XDG_STATE_HOME` counts as unset). forge-ui never imports that package.
+A task of a plan can be split into subtasks, which are a plan dir of their own under the task
+(`tasks/<id>/sub`), and a subtask can be split again. A sub-plan is **never listed** by
+`/api/runs`: it belongs to its run. It is a run all the same: its key (`run_key` of its path)
+answers every `/api/runs/<key>/…` endpoint, with `source` `sub`, so a subtask's detail, executions,
+diffs and controls are those of a task of that run. The keys below are absent, not `null`, where
+a plan records nothing, so older plans read exactly as before.
 
-| Path under `runs/<run>/` | Read |
-|---|---|
-| `run.json` (≤ 1 MiB) | its `runner` must be the run dir's realpath |
-| `tasks/task-<sha256(T)[:16]>/` | the Fractal task of forge task `T` = realpath of `tasks/<id>` (plan) or of the run dir (solo) |
-| `…/request.json` (≤ 2 MiB) | its `output` must be `T` |
-| `…/state.json`, `outcome.json` (≤ 256 KiB) | `state`, `outcome` |
-| `…/events.jsonl` | its last 64 KiB |
-| `…/nodes/<n>/node.json` (≤ 4 MiB) | one node; a bigger one is skipped with a warning |
-| `…/nodes/<n>/candidate.diff` | the node's imported change |
+RunSummary (and RunDetail):
 
-Everything is opened through directory fds, one component at a time with `O_NOFOLLOW`
-(files also `O_NONBLOCK`, regular only, bounded): a symlink anywhere is refused with a
-warning. `nodes/` is the only dir listed, and only names matching
-`[A-Za-z0-9][A-Za-z0-9_-]{0,100}`. `control/`, `nodes/*/product/`, `planning/`, `steps/` and
-the ledger are never opened, nor any absolute path a node stores. Parses are kept by
-signature and path.
+- `parent`: only on a sub-plan. `{"key", "task", "run_id", "path"}`: the run and the task it holds
+  the subtasks of.
+- `decomposition`: only on a plan with `decomposition.json`.
+  `{"limits": {"depth", "children", "nodes", "frozen"}, "split", "subtasks", "statuses"}`. `limits`
+  are the tree's (the root plan's, each default where it set none: 2, 6, 24), `frozen` once the
+  plan has run. `split` counts this plan's tasks that have subtasks, `subtasks` the tasks of every
+  sub-plan below it, and `statuses` is `[{"id": "d/a", "status"}]` for those, in tree order.
 
-RunDetail `fractal`: `{"enabled", "run", "available", "reason"}`. `enabled` is true only for
-`"enabled": true`; `run` must match `run-[0-9a-f]{20}`. Reasons: `Fractal is off for this run`,
-`invalid fractal-selection.json` (not a ≤ 64 KiB JSON object), `invalid run id`,
-`managed run not found`, `invalid run.json`, `runner mismatch`, `not supported on this
-platform`.
+RunDetail:
 
-TaskFractal:
+- `later`: only on a stage of a larger goal. `{"stages": [{"title", "goal"}], "stage", "first"}`:
+  the stages its planner proposed after it (at most 10), which stage of its chain this plan is
+  (`null` for the first), and `first`, `{"key", "path"}` of the chain's first plan, or `null`.
+
+Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decomposition.json`:
 
 ```json
-{"run": "3f9a0c1d2e4b", "task": "reader", "fractal_run": "run-…", "fractal_task": "task-…",
- "available": true, "reason": null,
- "state": {"status": "active", "acceptance": "pending", "elapsed": 120.5, "started_at": 1760600020.0,
-           "ended_at": null, "exit_code": null, "error": null, "qa_status": null},
- "outcome": {"acceptance": "PASS", "verification": "passed", "task_status": "PASS"},
- "nodes": [{"id": "implementation", "parent": null, "depth": 0, "goal": "…", "difficulty": "medium",
-            "paths": ["ui"], "deps": [], "model": "sol:xhigh", "resolved_model": "…", "status": "waiting",
-            "ui_status": "RUNNING", "phase": "implementation", "iteration": 1, "started_at": 1760600022.0,
-            "ended_at": null, "cost": 0.42, "unknown_cost_steps": 0,
-            "tokens": {"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 2},
-            "decomposition": {"phase": "accepted", "decision": "split", "reason": "…", "children": ["a", "b"]},
-            "error": null, "has_diff": false, "reserved": false}],
- "events": [{"at": 1760600021.0, "kind": "node_created", "node": "implementation"}],
- "warnings": [], "truncated": []}
+"decomposition": {
+  "decision": "split", "reason": "two halves that can be reviewed apart", "by": "user", "at": 1760621000.0,
+  "sub": {"key": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page", "path": "…/tasks/page/sub"},
+  "merged": false, "waiting": ["docs"], "start": "keep", "kept": null,
+  "nodes": [{"id": "page/markup", "parent": null, "run": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page",
+             "task": "markup", "level": 1, "title": "Write the markup", "status": "MERGED", "difficulty": "low",
+             "model": "sol:high", "qa": "opus", "decision": "atomic", "reason": null, "by": "default",
+             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}]
+}
 ```
 
-- `available: false` (`state`, `outcome` `null`, `nodes`, `events` `[]`) with the RunDetail
-  reasons, or `Fractal is not selected for this run`, `no Fractal task for this task yet`,
-  `request does not match this task`, `invalid request.json`.
-- `nodes`: tree order (a parent, then its children by id), at most 500 node dirs (else
-  `truncated` has `nodes`). Children a decomposition admitted (`decomposition.admission` and
-  `decomposition_history[].admission`) that have no dir yet are listed with `status`
-  `reserved` and `reserved: true`. `depth` counts parents. `goal` and `error` keep 240
-  characters, a decision's `reason` 2,000. Values of the wrong type are `null` (lists `[]`).
-  `has_diff`: `candidate.diff` is a regular file.
-- `ui_status`: `pending` `PENDING`, `active`/`waiting` `RUNNING`, `paused` `BLOCKED`,
-  `completed` `MERGED`, `timeout` `TIMEOUT`, `interrupted`/`stopped` `INTERRUPTED`, `reserved`
-  `PENDING`, any other status `FAIL`, none `UNKNOWN`.
-- `events`: the newest 50 JSON lines of `events.jsonl` with a `kind`, oldest first: `at`,
-  `kind`, `node`, and those of `phase decision status acceptance exit_code iteration cost
-  difficulty model reason` the line has. Other lines are counted in a warning.
-
-FractalNodeDetail (`…/fractal/nodes/<node>`): the node as listed, plus `goal`, `error` (20,000
-characters), `last` and `planning_last` (their last 20,000, behind `…`), `planning_tokens`,
-`decomposition` in full (`phase decision reason attempts error`, and `admission`: `name goal
-difficulty paths deps model` each), `decomposition_history` (its newest 20, each like
-`decomposition`, `reason` and `error` 2,000), and `run`, `task`, `fractal_run`,
-`fractal_task`, `warnings`, `truncated` (the texts cut). A reserved node has these `null` or
-`[]`, with its admission's `goal`.
+- `decision`: `atomic` (kept whole), `split` or `bounded` (a split a limit of the run refused; the
+  task runs as one). `by`: `planner`, `user`, `auto` (`run --auto-split`) or `default` (nobody
+  decided). `reason` and `at` may be `null`.
+- `sub`: the sub-plan as a run, or `null` for a task that is not split. `merged`: its subtasks'
+  work is on the task's branch. `waiting`: the subtasks the task waits for. `start`: `keep` or
+  `fresh`; `kept`: the commit `fresh` set aside, else `null`.
+- `nodes`: every subtask below the task, through every level, in tree order (at most 600; past it
+  the detail's `truncated` names `decomposition`). `id` is the path from the task
+  (`page/markup/one`), `parent` the node above (`null` for a direct subtask), `run` the key of the
+  sub-plan the node is a task of and `task` its id there: its detail is
+  `/api/runs/<run>/tasks/<task>` and its diff `/api/runs/<run>/tasks/<task>/diff`. `tokens` sums
+  the node's executions, or is `null`; forge records tokens, not a price. `has_diff` says its
+  `changes.diff` is there and not empty.
 
 ## Export (`forge_ui/export.py`)
 
@@ -1522,17 +1557,16 @@ difficulty paths deps model` each), `decomposition_history` (its newest 20, each
 - It holds `style.css` (with the labels' face, `D-DINCondensed-Bold.woff2`, inlined as a `data:`
   URL) and the classic scripts the run view uses (`theme.js icons.js datatable.js shell.js
   runmodel.js cloudmodel.js graph.js gantt.js verifyview.js checksview.js briefview.js groupsview.js
-  panel.js diffview.js convo.js files.js map3d.js search.js app.js`), inline; the import map; a `<script type="application/json" id="forge-snapshot">` with
+  findingsactions.js triageview.js skillsinfo.js panel.js diffview.js convo.js files.js map3d.js search.js app.js`), inline; the import map; a `<script type="application/json" id="forge-snapshot">` with
   `{meta, api}`; and a `<script type="text/plain" id="forge-stage">` holding `iso.js`,
   `cloud3d.js`, `findings3d.js`, `stagectl.js` and `scene3d.js` bundled into one module (each
   module in its own scope, relative imports bound to the earlier ones' exports, `createStage`
   exported), which `map3d.js` imports from a `blob:` URL.
 - `api` maps each path the page requests to that endpoint's response as the server would answer
   it (server.api_get): `/api/runs` (this run only), the RunDetail, every TaskDetail, every
-  Group detail, every ExecutionDetail the RunDetail or a Group names, every FinalReviewDetail, Files, RunFindings, and the
-  Fractal trees and nodes. A script named above whose file is not in `forge_ui/static/` yet is left out,
+  Group detail, every ExecutionDetail the RunDetail or a Group names, every FinalReviewDetail, Files and RunFindings. A script named above whose file is not in `forge_ui/static/` yet is left out,
   so `groupsview.js` can be listed before the group page adds it. With `texts=1` also every diff the page can open (each task's diff and its `sources`,
-  each final review's, each Fractal node's), every `dwarf` and `qa` ExecutionTranscript (at most 2 MB each)
+  each final review's), every `dwarf` and `qa` ExecutionTranscript (at most 2 MB each)
   and ExecutionChecks, every TaskChecks, the RunEnvironment,
   and the VerificationLog tail of `verification.log`, of each lane's log and of each lane run's log
   (under their tail paths; line ranges are not stored, so the page shows the tail).
@@ -1646,7 +1680,7 @@ object its stdout holds, when that parses as one.
 |---|---|---|
 | 0 | `200` | the CLI's stdout JSON object, as it is |
 | 2 (invalid input) | `400` | `invalid` |
-| 3 (refused: not live, MERGED, a Fractal plan, a pin that fails doctor, the control lock busy) | `409` | `refused` |
+| 3 (refused: not live, MERGED, a plan made with Fractal, a pin that fails doctor, the control lock busy) | `409` | `refused` |
 | 4 (a failure the CLI reported) | `500` | `failed` |
 | anything else, a signal, a missing CLI, or a 0 with no JSON object | `502` | `bad gateway` |
 | timeout | `504` | `timeout` |
@@ -1663,9 +1697,18 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 
 ### `GET /api/runs/<key>/controls`
 
-`forge control show <plan dir> --json`: `200` with its object (`plan`, `run_id`, `live`, `fractal`,
-`run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `dwarf`, `qa`, `qa_threshold`,
-`retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`) and `log`). No token
+`forge control show <plan dir> --json`: `200` with its object (`plan`, `run_id`, `live`, `removed` (`"Fractal"` for a plan made with it, else `null`),
+`decomposition` (`{limits: {depth, children, nodes, frozen}, nodes: [{id, plan, task, level, status, title, decision, reason, by, …}]}`, every node of the tree in order),
+`run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
+`retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
+difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
+pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
+plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
+fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
+skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent) and
+`registry` ({alias: [[harness, model], ...]}, the first row the alias's default), from which the page
+resolves a spec typed in a picker before it is applied). No token
 is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `null`), `infra_backoff`
 (the shape, `exp:60` when unset), `escalate_effort` (`on`/`off`), `drained` and `stopping`
 (`graceful`, `now` or `null`) while live, and `infra_paused` while live: one
@@ -1687,15 +1730,20 @@ known or a spec runs is for the CLI to say (its `400` or `409` comes back as abo
 | `{"action": "set", "key": "qa-threshold", "value": "P2"}` (`default` at run level removes the setting, `none` is P3; for a task `inherit` drops the override) | `control set <dir> qa-threshold P2 --actor ui --json` |
 | `{"action": "set", "key": "retry-budget", "value": "inherit", "task": "reader"}` | `control set <dir> retry-budget inherit --task reader --actor ui --json` |
 | `{"action": "set", "key": "summaries", "value": "on"}` (or `off`) | `control set <dir> summaries on --actor ui --json` |
+| `{"action": "set", "key": "summaries-model", "value": "haiku:low"}` (or `default`) | `control set <dir> summaries-model haiku:low --actor ui --json` |
 | `{"action": "set", "key": "summaries", "value": "inherit", "task": "reader"}` (`on` or `off` with `task` too) | `control set <dir> summaries inherit --task reader --actor ui --json` |
 | `{"action": "pin", "task": "graph", "spec": "sol:high:codex"}` | `control pin <dir> graph sol:high:codex --actor ui --json` |
 | `{"action": "unpin", "task": "graph"}` | `control unpin <dir> graph --actor ui --json` |
+| `{"action": "models", "tier": "low", "dwarf": "haiku:xhigh,sonnet", "qa": "opus"}` (`dwarf`, `qa` or both; each one spec or a comma-separated pool) | `control models <dir> low --dwarf haiku:xhigh,sonnet --qa opus --actor ui --json` |
 | `{"action": "drain"}` | `control drain <dir> --actor ui --json` |
 | `{"action": "resume"}` | `control resume <dir> --actor ui --json` |
 | `{"action": "stop"}` (or `"now": false`) | `control stop <dir> --actor ui --json` |
 | `{"action": "stop", "now": true}` | `control stop <dir> --now --actor ui --json` |
 | `{"action": "retry", "task": "graph"}` | `control retry <dir> graph --actor ui --json` |
 | `{"action": "retry", "task": "graph", "dwarf": "sol:high:codex"}` | `control retry <dir> graph --dwarf sol:high:codex --actor ui --json` |
+| `{"action": "agent", "task": "graph", "agent": "ui", "role": "qa"}` (`agent` a name, `none` or `inherit`; `role` `dwarf`, the default, or `qa`) | `control agent <dir> graph ui --role qa --actor ui --json` |
+| `{"action": "agents", "tier": "low", "dwarf": "ui", "qa": "none"}` (`dwarf`, `qa` or both: a name, `none` or `inherit`) | `control agents <dir> low --dwarf ui --qa none --actor ui --json` |
+| `{"action": "skills", "task": "graph", "force": ["pdf"], "drop": ["lint"], "block": ["docx"], "role": "dwarf"}` (each list at most 32 names: a name, `plugin:name` or `name#id`; `clear: true` drops the role's lines first) | `control skills <dir> graph +pdf =lint --block=docx --role dwarf --actor ui --json` |
 
 `value` is always a string. `task` is optional on `set`, and only for the keys the CLI allows it
 for; the page sets `max-parallel`, `infra-backoff` (`none` drops it) and `escalate-effort`
@@ -1707,6 +1755,12 @@ hand, so its CLI is the place to queue it. A success is
 (`409`) when no scheduler is live. A `retry` only queues: `200 {"queued": true, "request": "<id>"}`.
 Its refusals before queueing (not live, a MERGED task, a spec that fails doctor) are the CLI's
 `409`/`400`; the scheduler applies or refuses it later, in the `log` line with that `request` id.
+A `models` change answers like `set`, plus `tasks` (each changed task with its `dwarf` and `qa` as
+`[before, after]`), `kept` ({task: status} of the tier's tasks that had already started and keep their
+model) and `models` (the label of each spec given). An `agents` change answers the same way (`tasks` with each role's agent
+as `[before, after]`, `tasks` empty when none needed a change) and logs one line only when a task changed. `agent`
+and `skills` answer like `set` and apply at the task's next attempt; the CLI checks the agent (and freezes it into
+`agents.json`) or a forced skill against the catalogue first, and refuses a MERGED task.
 
 ### `POST /api/runs/<key>/tasks/<id>/brief/<qid>`
 
@@ -1895,6 +1949,17 @@ RunDetail's `scheduler.live`) and `result` is `{"queued": true, "request"}` or `
 "prepared": true}`. Exit 3 (the task is not `NEEDS_INPUT`) is `409` with the CLI's message. Holds
 the run's write lock (`409 busy`); timeout 60 s. Refused under `--read-only` and without the token.
 
+### `POST /api/runs/<key>/tasks/<id>/steer`
+
+Body: `{"text": string, "now"?: boolean}`, checked as for `/answer`. The run must be a plan (`404`
+otherwise). Runs `control steer <plan> <id> --file - --actor ui --json` with the stripped text on
+stdin, plus `--now` when `now` is true; the answer is `200` with the CLI's object, `{"ok": true,
+"queued": true, "task", "waiting", "live", "chars"}`, or with `now` `{"ok": true, "queued": false,
+"sent": true, "task", "attempt", "waiting", "live": true, "chars"}`. Exit 3 (a MERGED task, 20
+messages already waiting, or with `now` no implementer running live) is `409` with the CLI's message. Nothing is
+started: the task's next implementer attempt gets the message (#134). Holds the run's write lock
+(`409 busy`); timeout 60 s. Refused under `--read-only` and without the token.
+
 ### `GET /api/models/reviewers`
 
 Runs `dataset reviewers --json` and answers with its object: `horizon_days`, `min_landed`,
@@ -1918,7 +1983,7 @@ ProjectRow = {id, name, root, exists, runs, live, last, path_only (runs tied by 
 Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
            checkouts: [{path, exists, branch, runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
 ProjectFindings = {id, rows: [Finding], notes: [text], runs, dataset_runs, computed, available,
-                   issues_online (true when that listing was the online one), issues_read_at (unix time the listing was read, or null)}
+                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null)}
 Finding = {source: run|dataset, run (key or null), run_id, task, final_review (its dir name, 'final' from the
            dataset), attempt, kind: primary|shadow|final, reviewer, verdict, at, id, severity, confidence, location,
            summary, text, fp (forge issues' key, null when it cannot parse the line), record_fp (the finding
@@ -2004,9 +2069,10 @@ Storage = {state: measuring | ready | error | unavailable, error, started, progr
            data: Report | null (the last measurement, kept while the next one runs)}
 Report = {repo: null, computed, complete, totals: {runs, worktrees, data_home, reclaimable, snapshots, logs, strays},
           runs: [{path, run_id, repo, updated, total, snapshots, snapshot_count, logs, gz, compressible, strays,
-                  fractal, other, reclaimable, complete, key: forge-ui run key | null (not in the run list), commands: [{label, command}]}],
+                  other, reclaimable, complete, key: forge-ui run key | null (not in the run list), commands: [{label, command}]}],
           strays: [{path, bytes, kind: dependencies | git, run}], worktrees: [{repo, run_id, path, bytes, complete}],
           data_home: {path, bytes, parts: {dataset, blobs, archive, exports, legacy, storage, other}} | null,
+          removed: [{name, path, bytes, since, complete}] (what a removed part of forge left on disk: today Fractal's state dir),
           commands: [{label, command, bytes?}]}
 ```
 
@@ -2102,6 +2168,46 @@ built-in profile (`balanced`, `lite`) that has no copy at the level being writte
 says it is read-only and names `forge config profile create NAME --from <name>`. The CLI does the validation and the writing, so a profile created here is
 byte-for-byte the file `forge config profile create` writes.
 
+### Skills and agents (`forge_ui/skillsctl.py`, #239)
+
+The Skills, Marketplace and Agents screens read and change skills and agents through the forge CLI only, so
+they show exactly what `forge skills list --json`, `forge skills search --json` and `forge agents list --json`
+say. Every route checks the shape of its query or body first (an unknown field is `400`) and calls nothing on a
+`400`. One skills write and one agents write at a time: a second is `409 {"error": "busy"}`, except an install's
+dry run, which writes nothing and needs no turn. Reads are answered in read-only mode; writes need the token.
+
+| Request | CLI call (after `forge`) |
+|---|---|
+| `GET /api/skills` | `skills list --json --as-saved` (180 s) |
+| `POST /api/skills/scan` `{}` | `skills scan --json --as-saved` (180 s) |
+| `GET /api/skills/market[?refresh=1]` | `skills search --json [--refresh]` |
+| `POST /api/skills/install` `{name, harnesses?, force?, dry_run?}` | `skills install NAME [--harness H]... --json --as-saved --dry-run` or `--yes [--force]` (300 s) |
+| `POST /api/skills/update` `{names?, force?, check?}` | `skills update [NAME]... --json --as-saved [--check] [--force]` (300 s) |
+| `POST /api/skills/remove` `{name, harnesses?, force?}` | `skills remove NAME [--harness H]... --yes --json --as-saved [--force]` |
+| `GET /api/agents[?run=<key>\|project=<id>]` | `agents list --json --check` with `--repo <root>` of the run or project, else `--no-project` (180 s) |
+| `POST /api/agents` `{action: "save", name, level, create?, description?, skills?, mode?, fallback?, roles?, instructions?, run?\|project?}` | `agents create NAME --level L [--force] [--description=D] [--skill=S]... --mode M --fallback F [--role R]... --instructions-file - --json` plus `--repo` or `--no-project`; the instructions go on stdin |
+| `POST /api/agents` `{action: "remove", name, level, run?\|project?}` | `agents remove NAME --level L --json` plus `--repo` or `--no-project` |
+
+`--as-saved` keeps the project folders the saved catalogue already covers (the server runs in no repository).
+`GET /api/skills`, the scan and the market add `home` (the server's home folder) so the page can show paths as
+`~/...`, as the CLI's tables do. A market name matches `[a-z0-9][a-z0-9-]{0,63}`, an agent name
+`[a-z0-9][a-z0-9_-]{0,63}`, a skill reference (an agent's skills) `[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}`, optionally
+`#` and 8 hex (a catalogue id); `harnesses` is a list of `claude`, `openclaude`, `codex`, `opencode`,
+`antigravity`, `grok`. An agent has at most 64 skills, a one-line description of at most 300 characters and at most
+32,000 characters of instructions. A save without `create` replaces the agent at its level with exactly the
+editor's fields (`--force`); `create: true` is refused when the agent exists. A `repo` agent needs `run` or
+`project`, whose repository keeps it in `.forge/agents`. A run whose repository folder is gone lists your agents only.
+
+`forge skills install`, `update` and `remove` exit 1, with their JSON outcome on stdout, when they left a folder as
+it was (installed by hand, changed since it was installed, or a link): that is `200` with the outcome and
+`partial: true`. Exit 1 without an outcome (an unknown skill, an index that could not be read) is `409` with the
+CLI's message whole. The outcomes: a dry run is `{name, version, commit, license, repo, path, description,
+file_count, size, harnesses, notes, targets: [{folder, for, readers, holder}]}` (`holder` is `none`, `ours`,
+`changed`, `hand` or `link`); an install adds `done`, `current` and `skipped: [{folder, why}]`; a removal is
+`{removed, skipped, hand, lost}`; an update `{skills: [{name, from, to, status, folders, skipped, note}]}`. A refused
+agent save (exit 2) keeps every line of the CLI's message in `detail`, and `result.check` holds the check's
+`errors` and `warnings`.
+
 ## Status vocabulary for the page and the graph
 
 Both the page and the graph mark a task by its status with the CSS class
@@ -2150,10 +2256,13 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 |---|---|---|
 | `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
 | `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on wall-clock time in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
-| `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification, integration or Fractal node; for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
+| `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification or integration; a split task's `Decomposition` section lists its subtasks (`decompositionSection`); for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
 | `verifyview.js` | `ForgeVerify` | `render(host, {run, now, fetchJSON, rerender})`: the verification inspector panel.js delegates to: while it runs, the elapsed time, step, last line and a flag past 5 minutes without output, and a live tail of the followed lane's log (or the single log) read again each poll; when it failed, the failing tests first, grouped by lane with new or known, each opening its lane's log at its line (in an export, the tail); a lanes table (state, time, reruns, counts). Pure helpers (`model`, `laneRow`, `groupFailing`, `idleWarning`, `openStep`, `tailLane`, `logPath`, `linesPath`, `tailLines`) are a CommonJS module too |
 | `checksview.js` | `ForgeChecks` | where each task stands and the checks its agents ran: `cell(task, now, ctx)` (the task table's Now column: the running call and for how long, a `quiet N min` flag past 5 minutes without output, or why it waits), `nowSection`, `execSection` and the attempts' checks and acceptance-criteria lines (`taskChecks`, `underExecution`, `attemptCriteria`) for panel.js, `schedulerFields` (the run inspector), `banner(head, ctx)` (the run header: environment problems more than one task met, read again at most every 15 s while tasks run) and `tick(root, now)`, which app.js calls each refresh to move `data-since`, `data-until` and `data-quiet` times. Pure helpers (`nowModel`, `waitingModel`, `nowRank`, `checkRow`, `countsText`, `coverageModel`, `bannerProblems`, `schedulerModel`, `quietText`, `untilText`) are a CommonJS module too |
-| `controls.js` | `ForgeControls` | the run and task control panels that panel.js mounts (`mountRun`, `mountTask`) and the pure model under them: what each key is called and where it applies (`KEYS`), `prepare` (a draft's request body and confirm text), `bodyFor`, `savedText` and `agoText`. Every change goes through `ForgeUI` (uikit.js) to `POST /api/runs/<key>/controls`. Also a CommonJS module |
+| `controls.js` | `ForgeControls` | the run and task control panels that panel.js mounts (`mountRun`, `mountTask`) and the pure model under them: what each key is called and where it applies (`KEYS`), `prepare` (a draft's request body and confirm text), `bodyFor`, `savedText` and `agoText`; a task's agent per role and skill chips, and agents per difficulty (#239: `agentState`, `planAgent`, `agentOptions`, `skillLine`). Every change goes through `ForgeUI` (uikit.js) to `POST /api/runs/<key>/controls`. Also a CommonJS module |
+| `skillsinfo.js` | `ForgeSkillsInfo` | the inspector's read-only *Agent and skills* section of an attempt (`attemptSection(host, ExecutionDetail.skills)`: its agent, harness and mode, each skill with how it was given and whether the harness loaded it, the blocked ones as blocked, a fallback to additive) and *Agents and skills* of a task (`taskSection(host, TaskDetail.agents)`); in exports too. Pure helpers (`attemptRows`, `attemptHead`, `roleLine`, `fromText`) are a CommonJS module too |
+| `skillsview.js` | `ForgeSkills` | `render(host, {tab, tablePrefs, saveTablePrefs})`: the `#/skills` matrix of the catalogue (as `forge skills list`), its rescan, update and remove, and `#/skills/market` (the marketplace, an install that starts with a dry run). Pure helpers (`cellOf`, `sourceText`, `updateOf`, `marketState`, `filterSkills`, `targetLines`, …) are a CommonJS module too |
+| `agentsview.js` | `ForgeAgents` | `render(host, {project})`: the `#/agents` list, editor (skills picked from the catalogue) and delete. Pure helpers (`validate`, `saveBody`, `skillRef`, `resolve`, `pickable`, `checkOf`) are a CommonJS module too |
 | `briefview.js` | `ForgeBrief` | a task's brief questions in the inspector (`taskSection(host, ctx, task)`: each question with its flags and answer, the parked ones in a collapsed *Parked (wider scope)*, and an answer box per question where the page can write, which posts to `POST …/brief/<qid>`), and the run's open questions above the task table (`renderList(host, {run, projections, now, href})`, flagged first, then by projected start). Pure helpers (`openQuestions`, `orderQuestions`, `startLine`) are a CommonJS module too |
 | `diffview.js` | `ForgeDiff` | `render(host, {run, spec, fetchJSON, rerender, href, closeHref})`: a DiffDetail with its findings under their lines; `spec` is `{kind: task, task, source, file}`, `{kind: final, name, file}` or `{kind: fractal, task, node, file}` |
 | `convo.js` | `ForgeConvo` | `render(host, {run, spec: {task, exec}, brief, live, fetchJSON, rerender, diffHash, closeHref, focus})`: an ExecutionTranscript as a timeline, with search, the errors and, while the execution runs, a read of its log every 2.5 s; `focus` (an event index) opens it at that event once and stops following the end |
@@ -2171,12 +2280,12 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 
 Routes (the URL hash): `#/` the map of every run; `#/cloud`, `#/cloud/runs/<key>` (a run
 selected), `#/cloud/projects/<id>` (a project in focus), `#/cloud/models/<alias>` (the cloud
-filtered to that model); `#/models` the leaderboard; `#/runs/<key>`; `…/tasks/<id>`;
+filtered to that model); `#/models` the leaderboard; `#/skills` and `#/skills/market` the Skills screen; `#/agents` and `#/agents/<project id>` the Agents screen (your agents, and a repository's as well); `#/runs/<key>`; `…/tasks/<id>`;
 `…/tasks/<id>/executions/<name>`; `…/executions/<name>` (an execution that belongs to no
-task); an agent's conversation, `…/executions/<name>/conversation[/event/<n>]` after either; `…/final-review[/<name>]`; `…/verification`; `…/integration`; `…/tasks/<id>/fractal/<node>`;
+task); an agent's conversation, `…/executions/<name>/conversation[/event/<n>]` after either; `…/final-review[/<name>]`; `…/verification`; `…/integration`; a subtask is a task of its sub-plan's run, `#/runs/<sub-plan key>/tasks/<id>`;
 and the diff viewer: `…/tasks/<id>/diff[/<source>][/file/<path>]` (`source` is `current`, `prev`,
-`committed`, `existing` or an execution), `…/final-review/<name>/diff[/file/<path>]`,
-`…/tasks/<id>/fractal/<node>/diff[/file/<path>]` (`path` percent-encoded whole).
+`committed`, `existing` or an execution) and `…/final-review/<name>/diff[/file/<path>]`
+(`path` percent-encoded whole).
 
 Kept in the browser (localStorage, every access guarded): `forge-ui-view`, `-mode`, `-overlay`,
 `-speed`, `-map-filter`; `forge-ui-cloud` (filter, layout, shape, panel) and

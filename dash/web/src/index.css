@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "./theme/tokens.css";
+@import "dockview-react/dist/styles/dockview.css";
+@import "./workbench/dock.css";
+
+/* The tokens carry both themes, so parts rarely need dark:. When one does, it follows the chosen theme,
+   and the system's when none is chosen. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
+     everything in it, floating panels included (Base UI's advice). */
+  #root {
+    isolation: isolate;
+  }
+
+  body {
+    margin: 0;
+    background: var(--fd-desk);
+    color: var(--fd-ink-2);
+    font: 13px/1.45 var(--fd-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--fd-rule);
+  }
+
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, in the app's own colour, and
+     with no ground of their own. */
+  :root {
+    scrollbar-color: var(--fd-rule-2) transparent;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* What scrolls holds what is placed in it. The words that only a screen reader says are placed: they would stick
+     out of a box that scrolls, and make the one around it scroll too. */
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    position: relative;
+  }
+
+  /* A paragraph does not leave a word alone on its last line. What a model is writing stays as it comes:
+     its last lines would move with every word. */
+  p,
+  li,
+  dd {
+    text-wrap-style: pretty;
+  }
+  [data-slot='chat-writing'] :is(p, li, dd) {
+    text-wrap-style: auto;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--fd-route);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--fd-route);
+    color: var(--fd-route-ink);
+  }
+
+  /* What folds away has the app's own chevron before its words, pointing down while it is open: the
+     browser's triangle is a shape of its own on each system. */
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 0 2px;
+    vertical-align: 1px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    transition: transform 100ms;
+  }
+  details[open] > summary::before {
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
+  [data-glass] {
+    --fd-lamp-green: var(--fd-glass-green);
+    --fd-lamp-amber: var(--fd-glass-amber);
+    --fd-lamp-red: var(--fd-glass-red);
+    --fd-lamp-off: var(--fd-glass-off);
+    background: var(--fd-glass);
+    color: var(--fd-glass-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* The interface size (Settings, 90% unless set): the desk and each popup zoom by it, each once. The
+     positioners that place a popup by its key are left out, so the popup still lands by its key (theme.ts). */
+  #root,
+  [data-slot='popover-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='tooltip-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='toast-viewport'] {
+    zoom: var(--fd-zoom, 0.9);
+  }
+
+  /* Less motion, chosen in Settings whatever the system says. */
+  [data-motion='less'] *,
+  [data-motion='less'] ::before,
+  [data-motion='less'] ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
+   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
+   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
+   window the cursor says the window resizes from there, whatever is under it. */
+:root[data-desktop] [data-window-drag] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-desktop='linux'] [data-window-drag],
+:root[data-desktop='windows'] [data-window-drag] {
+  padding-right: calc(46px * 3 + 10px);
+}
+
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
+  padding-left: 84px;
+}
+
+:root[data-window-edge='n'],
+:root[data-window-edge='n'] *,
+:root[data-window-edge='s'],
+:root[data-window-edge='s'] * {
+  cursor: ns-resize !important;
+}
+
+:root[data-window-edge='e'],
+:root[data-window-edge='e'] *,
+:root[data-window-edge='w'],
+:root[data-window-edge='w'] * {
+  cursor: ew-resize !important;
+}
+
+:root[data-window-edge='ne'],
+:root[data-window-edge='ne'] *,
+:root[data-window-edge='sw'],
+:root[data-window-edge='sw'] * {
+  cursor: nesw-resize !important;
+}
+
+:root[data-window-edge='nw'],
+:root[data-window-edge='nw'] *,
+:root[data-window-edge='se'],
+:root[data-window-edge='se'] * {
+  cursor: nwse-resize !important;
+}
+
+/* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
+   that come and go at once are a flicker. */
+:is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
+  animation: fd-late 120ms linear 250ms backwards;
+}
+
+@keyframes fd-late {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A running lamp breathes; only a lamp that is running moves on the page. */
+@keyframes fd-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@utility animate-pulse-lamp {
+  animation: fd-pulse 1.6s ease-in-out infinite;
+}

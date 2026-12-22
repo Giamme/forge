@@ -466,6 +466,13 @@ test('the retro section reads as one line of counts; unsure notes appear only wh
   assert.equal(RM.retroSummary(undefined), null);
 });
 
+test('an external step (#227) waits on a person like NEEDS_INPUT, and says so', () => {
+  assert.equal(RM.isWaiting('EXTERNAL'), true);
+  assert.equal(RM.statusText({ status: 'EXTERNAL' }), 'waiting on a person');
+  assert.equal(RM.runState({ counts: { EXTERNAL: 1, MERGED: 2 } }), 'pending');
+  assert.equal(RM.finishState({ tasks: [{ id: 'a', status: 'MERGED' }, { id: 'g', status: 'EXTERNAL' }] }).integration.status, 'WAITING');
+});
+
 test('NEEDS_INPUT and NEEDS_DECISION wait for the user: neither done nor failed, and no failure notification', () => {
   assert.equal(RM.isWaiting('FAIL'), false);
   // only the user is missing: the integration waits; a failed task still blocks it; work still pending stays pending
@@ -591,4 +598,14 @@ test('a task in INFRA reads with its cause; without a cause it reads INFRA, and 
   assert.equal(RM.statusText({ status: 'FAIL', infra: { cause: 'budget' } }), 'FAIL');
   assert.equal(RM.statusText({ status: 'MERGED', accepted: true }), 'ACCEPTED');
   assert.equal(RM.statusText(null), 'PENDING');
+});
+
+test('the handoff driver reads as one line; a long session id is cut; a stale driver says so; no driver, no line', () => {
+  const d = { harness: 'claude-code', session: '1da3e1ef-0d0c-4240-a4b3-5a7abc56c62d', since: 1000, last_seen: 7000, stale: false };
+  assert.equal(RM.handoffDriverLine(d, 7250), 'claude-code · session 1da3e1ef… · since 1h44m · seen 4m10s ago');
+  assert.equal(RM.handoffDriverLine({ ...d, session: 'short' }, 7250), 'claude-code · session short · since 1h44m · seen 4m10s ago');
+  assert.equal(RM.handoffDriverLine({ ...d, session: null, stale: true }, 7250),
+    'claude-code · since 1h44m · seen 4m10s ago (stale: another session can claim the run)');
+  assert.equal(RM.handoffDriverLine(null, 0), null);
+  assert.equal(RM.handoffDriverLine({ harness: '' }, 0), null);
 });

@@ -55,17 +55,14 @@ window.ForgeApp = (() => {
     if (sel.kind === 'adoption') return `${base}/adoptions/${e(sel.name)}`;
     if (sel.kind === 'verification') return `${base}/verification`;
     if (sel.kind === 'integration') return `${base}/integration`;
-    if (sel.kind === 'fractal') return `${base}/tasks/${e(sel.task)}/fractal/${e(sel.node)}`;
     return base;
   }
-  // a diff: {kind: 'task', task, source, file} | {kind: 'final', name, file} | {kind: 'adoption', name, file}
-  // | {kind: 'fractal', task, node, file},
+  // a diff: {kind: 'task', task, source, file} | {kind: 'final', name, file} | {kind: 'adoption', name, file},
   // opened at a file, or at one finding (its id from /findings)
   function diffHash(key, spec) {
     const e = encodeURIComponent, base = '#/runs/' + e(key), file = spec.finding ? '/finding/' + e(spec.finding) : spec.file ? '/file/' + e(spec.file) : '';
     if (spec.kind === 'final') return `${base}/final-review/${e(spec.name)}/diff${file}`;
     if (spec.kind === 'adoption') return `${base}/adoptions/${e(spec.name)}/diff${file}`;
-    if (spec.kind === 'fractal') return `${base}/tasks/${e(spec.task)}/fractal/${e(spec.node)}/diff${file}`;
     return `${base}/tasks/${e(spec.task)}/diff${spec.source && spec.source !== 'current' ? '/' + e(spec.source) : ''}${file}`;
   }
   // an execution's conversation, in the stage's place like a diff; opened at one of its events when given
@@ -82,6 +79,10 @@ window.ForgeApp = (() => {
     const pj = hash.match(/^#\/projects(?:\/([0-9a-f]{8})(?:\/(runs|findings|memories))?)?\/?$/);
     if (pj) return { key: null, sel: null, projects: { id: pj[1] || null, tab: pj[2] || 'runs' } };
     if (/^#\/disk\/?$/.test(hash)) return { key: null, sel: null, disk: true };
+    const sk = hash.match(/^#\/skills(?:\/(market))?\/?$/);
+    if (sk) return { key: null, sel: null, skills: { tab: sk[1] ? 'market' : 'installed' } };
+    const ag = hash.match(/^#\/agents(?:\/([0-9a-f]{8}))?\/?$/);
+    if (ag) return { key: null, sel: null, agents: { project: ag[1] || null } };
     const w = hash.match(/^#\/worktrees(?:\/(repo|runs)\/([^/]+))?\/?$/);
     if (w) return { key: null, sel: null, worktrees: { repo: w[1] === 'repo' ? decodeURIComponent(w[2]) : '', run: w[1] === 'runs' ? decodeURIComponent(w[2]) : '' } };
     const m = hash.match(/^#\/runs\/([^/]+)(\/.*)?$/);
@@ -91,7 +92,6 @@ window.ForgeApp = (() => {
     let sel = null, r;
     if ((r = rest.match(/^\/group\/([^/]+)\/?$/))) return { key: d(m[1]), sel: null, group: d(r[1]) };
     if ((r = rest.match(/^\/tasks\/([^/]+)\/diff(?:\/(?!file\/|finding\/)([^/]+))?(?:\/finding\/([^/]+))?(?:\/file\/(.+?))?\/?$/))) return { key: d(m[1]), sel: { kind: 'task', id: d(r[1]) }, diff: { kind: 'task', task: d(r[1]), source: r[2] ? d(r[2]) : 'current', finding: r[3] ? d(r[3]) : null, file: r[4] ? d(r[4]) : null } };
-    if ((r = rest.match(/^\/tasks\/([^/]+)\/fractal\/([^/]+)\/diff(?:\/file\/(.+?))?\/?$/))) return { key: d(m[1]), sel: { kind: 'task', id: d(r[1]) }, diff: { kind: 'fractal', task: d(r[1]), node: d(r[2]), file: r[3] ? d(r[3]) : null } };
     if ((r = rest.match(/^\/final-review\/([^/]+)\/diff(?:\/finding\/([^/]+))?(?:\/file\/(.+?))?\/?$/))) return { key: d(m[1]), sel: { kind: 'final', name: d(r[1]) }, diff: { kind: 'final', name: d(r[1]), finding: r[2] ? d(r[2]) : null, file: r[3] ? d(r[3]) : null } };
     if ((r = rest.match(/^\/adoptions\/([^/]+)\/diff(?:\/finding\/([^/]+))?(?:\/file\/(.+?))?\/?$/))) return { key: d(m[1]), sel: { kind: 'adoption', name: d(r[1]) }, diff: { kind: 'adoption', name: d(r[1]), finding: r[2] ? d(r[2]) : null, file: r[3] ? d(r[3]) : null } };
     if ((r = rest.match(/^\/(?:tasks\/([^/]+)\/)?executions\/([^/]+)\/conversation(?:\/event\/(\d{1,7}))?\/?$/))) {
@@ -111,14 +111,13 @@ window.ForgeApp = (() => {
     else if ((r = rest.match(/^\/adoptions\/([^/]+)\/?$/))) sel = { kind: 'adoption', name: d(r[1]) };
     else if (/^\/verification\/?$/.test(rest)) sel = { kind: 'verification' };
     else if (/^\/integration\/?$/.test(rest)) sel = { kind: 'integration' };
-    else if ((r = rest.match(/^\/tasks\/([^/]+)\/fractal\/([^/]+)\/?$/))) sel = { kind: 'fractal', task: d(r[1]), node: d(r[2]) };
     return { key: d(m[1]), sel };
   }
   const select = sel => { location.hash = hashFor(state.key, sel); };
   function link(text, key, sel) { const a = el('a', text); a.href = hashFor(key, sel); return a; }
 
   const statuses = new Set(['merged', 'pass', 'running', 'pending', 'fail', 'error', 'infra',
-    'timeout', 'unknown', 'invalidated', 'blocked', 'interrupted', 'nochanges', 'conflict', 'accepted', 'outdated', 'needs_input', 'needs_decision', 'implemented']);
+    'timeout', 'unknown', 'invalidated', 'blocked', 'interrupted', 'nochanges', 'conflict', 'accepted', 'outdated', 'needs_input', 'needs_decision', 'external', 'implemented']);
   function chip(value, cls) {
     const status = String(cls || value || 'unknown').toLowerCase();
     return el('span', value || '—', 'chip st-' + (statuses.has(status) ? status : 'unknown'));
@@ -317,6 +316,7 @@ window.ForgeApp = (() => {
     window.ForgeMap3D.load().then(mod => mod.createStage(stageHost, {
       onSelect: sel => select(sel),
       onOpenRun: key => { location.hash = hashFor(key, null); },
+      onOpenNode: n => { location.hash = hashFor(n.run, { kind: 'task', id: n.task }); },   // a subtask, in its sub-plan's run
       onBack: () => { location.hash = '#/'; },
       onMode: mode => setMode(mode),
       onLayers: L => { state.layers = L; store.set('layers', L); syncLayerKeys(); },   // the stage's I key
@@ -585,6 +585,29 @@ window.ForgeApp = (() => {
       runHref: key => '#/runs/' + encodeURIComponent(key),
       tablePrefs: id => state.tablePrefs[id], saveTablePrefs: (id, p) => { state.tablePrefs = { ...state.tablePrefs, [id]: p }; store.set('tables', state.tablePrefs); },
     });
+  }
+
+  /* ---------- the skills on this machine and the marketplace (#/skills, #/skills/market) ---------- */
+  // It reads /api/skills and /api/skills/market itself, when opened: never on the page's poll.
+  function renderSkills() {
+    const main = $('main');
+    if (main.dataset.view === 'skills' && state.skillsView) { state.skillsView.go(state.skills.tab); return; }
+    setView(main, 'skills'); delete main.dataset.run;
+    main.replaceChildren();
+    const v = el('section', undefined, 'worktrees-view skills-view'); v.id = 'skills-view'; main.append(v);
+    state.skillsView = window.ForgeSkills.render(v, {
+      tab: state.skills.tab,
+      tablePrefs: id => state.tablePrefs[id], saveTablePrefs: (id, p) => { state.tablePrefs = { ...state.tablePrefs, [id]: p }; store.set('tables', state.tablePrefs); },
+    });
+  }
+  /* ---------- the agents (#/agents, #/agents/<project id>) ---------- */
+  function renderAgents() {
+    const main = $('main');
+    if (main.dataset.view === 'agents' && state.agentsView) { state.agentsView.go(state.agents.project); return; }
+    setView(main, 'agents'); delete main.dataset.run;
+    main.replaceChildren();
+    const v = el('section', undefined, 'worktrees-view agents-view'); v.id = 'agents-view'; main.append(v);
+    state.agentsView = window.ForgeAgents.render(v, { project: state.agents.project });
   }
 
   /* ---------- each repository's runs, findings and memories (#/projects) ---------- */
@@ -936,13 +959,34 @@ window.ForgeApp = (() => {
           value => window.ForgePanel.changeSummaries(host.querySelector('.sum-msgs'), null, key, { input: value }, () => loadRun(key)),
           'Summaries for this run'));
       } else kids.push(el('span', undefined, 'sum-state'));
-      kids.push(el('span', undefined, 'sum-model'), el('div', undefined, 'sum-msgs'));
+      kids.push(el('span', undefined, 'sum-model'));
+      // The model they use (#163): a planned run never reads `forge config set summaries.model` again, so this sets
+      // the run's own (`forge control set summaries-model`); the CLI refuses `on` while the run has none.
+      if (summaryWritable) kids.push(summaryModelForm(host, key));
+      kids.push(el('div', undefined, 'sum-msgs'));
       host.replaceChildren(...kids);
     }
     for (const b of host.querySelectorAll('.sum-bank button')) b.setAttribute('aria-pressed', String(b.dataset.value === mode));
     const word = host.querySelector('.sum-state');
     if (word) word.textContent = mode;
-    host.querySelector('.sum-model').replaceChildren(...(mode === 'on' && run.summaries.model ? [window.ForgeIcons.modelPlate(run.summaries.model)] : []));
+    const model = run.summaries && run.summaries.model;
+    host.querySelector('.sum-model').replaceChildren(...(model ? [window.ForgeIcons.modelPlate(model)]
+      : mode === 'on' ? [] : [el('span', 'no model set', 'muted')]));
+    const field = host.querySelector('.sum-model-form input');
+    if (field && document.activeElement !== field) field.placeholder = model ? 'change model' : 'model, e.g. haiku:low';
+  }
+  function summaryModelForm(host, key) {
+    const form = el('form', undefined, 'sum-model-form');
+    const field = el('input'); field.type = 'text'; field.spellcheck = false; field.autocomplete = 'off';
+    field.setAttribute('aria-label', 'Summaries model for this run (a model spec)');
+    const go = el('button', 'Set model'); go.type = 'submit';
+    form.append(field, go);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      window.ForgePanel.changeSummaries(host.querySelector('.sum-msgs'), null, key, { key: 'summaries-model', input: field.value },
+        res => { if (res && res.ok) field.value = ''; loadRun(key); });
+    });
+    return form;
   }
   function renderInspector(run) {
     const host = $('inspector'); if (!host || !window.ForgePanel) return;
@@ -955,7 +999,9 @@ window.ForgeApp = (() => {
         refresh: () => loadRun(run.key),                    // a change made here shows at once, not at the next poll
         hash: s => hashFor(run.key, s), onSelect: s => select(s), diffHash: spec => diffHash(run.key, spec),
         convoHash: (s, event) => convoHash(run.key, s, event),
-        onFractal: (id, data) => { if (state.stage && state.stage.setFractal) state.stage.setFractal(id, data); },
+        // a split task's subtasks, drawn over it on the map; a node opens its own task in the sub-plan's run
+        onSubtasks: (id, nodes) => { if (state.stage && state.stage.setSubtasks) state.stage.setSubtasks(id, nodes); },
+        nodeHash: n => hashFor(n.run, { kind: 'task', id: n.task }),
       });
       scoped(host, run.key + ':');
     });
@@ -1167,6 +1213,8 @@ window.ForgeApp = (() => {
     if (state.settings) { renderSettings(); return; }
     if (state.worktrees) { renderWorktrees(); return; }
     if (state.disk) { renderDisk(); return; }
+    if (state.skills) { renderSkills(); return; }
+    if (state.agents) { renderAgents(); return; }
     if (state.projects) { renderProjects(); return; }
     if (state.key && state.findingsPage) { renderFindings(); return; }
     if (state.key && state.groupId) { renderGroup(); return; }
@@ -1227,7 +1275,7 @@ window.ForgeApp = (() => {
       if (state.cloud) renderCloud();
       else if (state.settings) state.settingsView?.poll();       // the picker follows the run list; the page stays
       else if (state.projects) state.projectsView?.poll();
-      else if (!state.key && !state.models && !state.worktrees && !state.disk) renderMap({ rebuildBar: $('map-filters') ? !$('map-filters').contains(document.activeElement) : true });
+      else if (!state.key && !state.models && !state.worktrees && !state.disk && !state.skills && !state.agents) renderMap({ rebuildBar: $('map-filters') ? !$('map-filters').contains(document.activeElement) : true });
     }, 'Could not refresh runs');
   }
   function loadRun(key) {
@@ -1276,6 +1324,8 @@ window.ForgeApp = (() => {
     state.settings = !!parsed.settings && !!window.ForgeSettings && !SNAP;
     state.worktrees = parsed.worktrees && window.ForgeWorktrees && !SNAP ? parsed.worktrees : null;
     state.disk = !!parsed.disk && !!window.ForgeStorage && !SNAP;
+    state.skills = parsed.skills && window.ForgeSkills && !SNAP ? parsed.skills : null;
+    state.agents = parsed.agents && window.ForgeAgents && !SNAP ? parsed.agents : null;
     state.projects = parsed.projects && window.ForgeProjects && !SNAP ? parsed.projects : null;
     if (parsed.key) state.lastKey = parsed.key;
     state.findingsPage = !!parsed.findings && !!window.ForgeFindings;
@@ -1287,7 +1337,7 @@ window.ForgeApp = (() => {
     document.body.classList.toggle('cloud-mode', !!state.cloud);
     if (!state.key) document.body.classList.remove('no-tasks');
     for (const a of document.querySelectorAll('.topbar .top-link')) {
-      const here = a.getAttribute('href') === (state.cloud ? '#/cloud' : state.models ? '#/models' : state.settings ? '#/settings' : state.worktrees ? '#/worktrees' : state.disk ? '#/disk' : state.projects ? '#/projects' : !state.key ? '#/' : null);
+      const here = a.getAttribute('href') === (state.cloud ? '#/cloud' : state.models ? '#/models' : state.settings ? '#/settings' : state.worktrees ? '#/worktrees' : state.disk ? '#/disk' : state.skills ? '#/skills' : state.agents ? '#/agents' : state.projects ? '#/projects' : !state.key ? '#/' : null);
       if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     renderErrors();
@@ -1297,6 +1347,8 @@ window.ForgeApp = (() => {
     if (state.settings) { renderSettings(); return; }
     if (state.worktrees) { renderWorktrees(); return; }
     if (state.disk) { renderDisk(); return; }
+    if (state.skills) { renderSkills(); return; }
+    if (state.agents) { renderAgents(); return; }
     if (state.projects) { renderProjects(); return; }
     if (state.key && state.findingsPage) { renderFindings(); return; }
     if (state.key && state.groupId) { renderGroup(); loadRun(state.key); return; }
@@ -1349,6 +1401,8 @@ window.ForgeApp = (() => {
       ...(window.ForgeProjects ? [{ id: 'cmd:projects', label: 'Open the projects', sub: 'each repository\'s runs, findings and memories', ids: ['projects', 'repos', 'memory', 'findings'], href: '#/projects' }] : []),
       ...(window.ForgeWorktrees ? [{ id: 'cmd:worktrees', label: 'Open the worktrees', sub: 'every worktree forge created, its state and the command that removes it', ids: ['worktrees', 'cleanup'], href: '#/worktrees' }] : []),
       ...(window.ForgeStorage ? [{ id: 'cmd:disk', label: 'Open the disk report', sub: 'what forge takes on disk and the command that takes each part back', ids: ['disk', 'space', 'du', 'compact', 'cleanup'], href: '#/disk' }] : []),
+      ...(window.ForgeSkills ? [{ id: 'cmd:skills', label: 'Open the skills', sub: 'which agent harness loads each skill, updates, and the marketplace', ids: ['skills', 'marketplace', 'install'], href: '#/skills' }] : []),
+      ...(window.ForgeAgents ? [{ id: 'cmd:agents', label: 'Open the agents', sub: 'the named sets of skills a task can run with', ids: ['agents', 'agent'], href: '#/agents' }] : []),
       ...(window.ForgeSettings ? [{ id: 'cmd:settings', label: 'Open the settings', sub: 'model registry, Jev, and the .forge files of a repository', ids: ['settings', 'config', 'verify', 'jev'], href: '#/settings' }] : []),
       { id: 'cmd:notify', label: 'Notifications', sub: 'what finished or failed, and browser notifications', ids: ['alerts', 'bell'], action: () => window.ForgeNotify && window.ForgeNotify.open() },
       { id: 'cmd:dim', label: state.dim === '3d' ? 'Switch to 2D' : 'Switch to 3D', sub: state.dim === '3d' ? 'graphs and charts, no WebGL' : 'loads three.js from cdn.jsdelivr.net', ids: ['2d', '3d'],

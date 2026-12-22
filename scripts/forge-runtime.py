@@ -47,7 +47,7 @@ def _dataset(hook: str, *args) -> None:
 
 
 def capability_help(cache: str, registry: str, recipe: str, command: list[str]) -> str:
-    binary = Path(command[0]).resolve()
+    binary, exec_command = forge_proc.resolve_win_command(command)
     stat = binary.stat()
     identity = [
         str(binary), stat.st_dev, stat.st_ino, stat.st_size,
@@ -61,7 +61,7 @@ def capability_help(cache: str, registry: str, recipe: str, command: list[str]) 
     path = root / key
     if path.exists():
         return path.read_text()
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    result = subprocess.run(exec_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError(result.stdout.decode(errors='replace'))
     temporary = root / (key + '.' + uuid.uuid4().hex)
@@ -186,6 +186,27 @@ def _opencode_final(events: list) -> str:
     return final
 
 
+def output_cutoff(events: list, harness: str) -> str | None:
+    """Why the model stopped mid-answer when it hit its output limit (#277), else None: opencode's
+    last `step_finish` has reason `length`; claude's (and its kin's) last result has stop_reason
+    `max_tokens`. The model was working, so this is its attempt running out of room, not
+    infrastructure."""
+    if harness == 'opencode':
+        steps = [e for e in events if e.get('type') == 'step_finish']
+        part = steps[-1].get('part') if steps else None
+        if not isinstance(part, dict) or part.get('reason') != 'length':
+            return None
+        tokens = part.get('tokens') if isinstance(part.get('tokens'), dict) else {}
+        out = token_count(tokens.get('output'))
+        return ('opencode stopped its last step at the output limit%s before it replied'
+                % (' (%d output tokens)' % out if out is not None else ''))
+    if harness in ('claude', 'openclaude', 'grok'):
+        results = [e for e in events if e.get('type') == 'result']
+        if results and results[-1].get('stop_reason') == 'max_tokens':
+            return '%s stopped at the output limit (stop_reason max_tokens) before it replied' % harness
+    return None
+
+
 def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
     usage = dict(input_tokens=None, cached_input_tokens=None, output_tokens=None)
     final = None
@@ -238,6 +259,31 @@ def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
             usage['cached_input_tokens'] = token_count(native.get('cache_read_input_tokens'))
             usage['output_tokens'] = token_count(native.get('output_tokens'))
     return final, usage
+
+
+# --- the role's reply when a later turn answered a background task (#270) --------------
+# Since #110 forge waits for a dispatch's background tasks, so the model can take another turn after
+# it returned its reply ("the background find finished; the plan I gave stands"). That turn's result
+# is the last one and lacks what the role returns: the planner's plan was refused and nothing was
+# built. The reply is then the latest result that carries it.
+REPLY_MARKERS = {
+    'planner': ('forge-plan block', re.compile(r'^```forge-plan[ \t]*\r?$', re.M)),
+    'qa': ('FORGE_VERDICT line', re.compile(r'^FORGE_VERDICT: (PASS|FAIL)\b', re.M)),
+}
+
+
+def role_reply(text: str, harness: str, role: str, final: str | None) -> tuple[str | None, str | None]:
+    """(reply, note): `final` unless the role must return a marked reply, `final` lacks the marker and
+    an earlier result of the session has it; the note says so."""
+    what, marker = REPLY_MARKERS.get(role, (None, None))
+    if marker is None or harness not in ('claude', 'openclaude', 'grok') or final is None or marker.search(final):
+        return final, None
+    results = [e['result'] for e in _events(text)[0] if e.get('type') == 'result' and isinstance(e.get('result'), str)]
+    for body in reversed(results[:-1]):
+        if marker.search(body):
+            return body, ('forge: %s: its last reply has no %s, so its earlier reply that has one is used '
+                          '(a later turn answered a background task)' % (role, what))
+    return final, None
 
 
 def session_id(log: str, harness: str) -> str | None:
@@ -369,6 +415,9 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     structured = harness in STRUCTURED
     text = log.read_text(errors='replace') if structured and log.exists() else ''
     final, usage = extract(text, harness)
+    final, note = role_reply(text, harness, role, final)
+    if note:
+        print(note, file=sys.stderr)
     found = session_id(text, harness)
     speed, speed_reason = read_speed(text, harness)
     if not last.exists() or not last.stat().st_size:
@@ -401,8 +450,9 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
     session_path.unlink(missing_ok=True)
     if found is not None:
         session_path.write_text(found + '\n')
-    for suffix in ('prompt', 'last', 'log', 'clock', 'resolved', 'cmd', 'timedout', 'settled', 'infra', 'orphans',
-                   'session', 'continue'):
+    observe_skills(root / (role + '.skills'), text, harness)
+    for suffix in ('prompt', 'last', 'log', 'clock', 'resolved', 'cmd', 'timedout', 'settled', 'infra', 'cutoff',
+                   'orphans', 'session', 'continue', 'skills'):
         if suffix == 'prompt' and not prompt_ready:
             continue
         source = root / (role + '.' + suffix)
@@ -736,6 +786,9 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
             if final.strip():
                 return None
             hit = classify_text('\n'.join(errors), now=now) if errors else None
+            # An implementer that ran out of output room was working: its attempt failed (#277).
+            if not hit and role == 'dwarf' and output_cutoff(events, harness):
+                return None
             return hit or ('empty', None, 'opencode finished with exit 0 but produced no final message')
         return classify_text('\n'.join(errors + [_tail(stray)]), now=now)
 
@@ -760,6 +813,8 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
                 return 'cancelled', None, 'grok cancelled the session after a tool call needed approval: ' + asked[-1]
             return 'cancelled', None, 'grok cancelled the session before it finished'
         if rc == 0 and not body.strip():
+            if role == 'dwarf' and output_cutoff(events, harness):
+                return None    # out of output room, not infrastructure (#277)
             return 'empty', None, '%s finished with exit 0 but its final result is empty' % harness
         return None
 
@@ -779,8 +834,9 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
 # watchdog killed it as TIMEOUT. A result is not always the end, though: a background task that
 # completes wakes the session for another turn, sometimes after a long wait (an hour and more on a
 # slow suite). A new turn always opens with system/init, and until one does the only events after
-# a result are the background tasks' own.
-BACKGROUND_EVENTS = ('task_updated', 'task_notification', 'background_tasks_changed', 'hook_started', 'hook_response')
+# a result are the background tasks' own, and the summaries newer CLIs write after a turn (#278).
+BACKGROUND_EVENTS = ('task_updated', 'task_notification', 'background_tasks_changed', 'hook_started', 'hook_response',
+                     'post_turn_summary', 'task_summary')
 SETTLE_POLL_S = 5.0
 
 
@@ -796,14 +852,32 @@ def settled_result(text: str) -> dict | None:
     return found
 
 
-def settle(log: str, grace: str, pid: str) -> None:
+def open_background(text: str) -> bool:
+    """Whether the session's last list of background tasks (system/background_tasks_changed) names any. A log
+    that never lists them has none open."""
+    tasks = []
+    for event in _events(text)[0]:
+        if event.get('type') == 'system' and event.get('subtype') == 'background_tasks_changed':
+            tasks = event.get('tasks') if isinstance(event.get('tasks'), list) else []
+    return bool(tasks)
+
+
+def settle(log: str, grace: str, pid: str, quick: str = '') -> None:
     """Returns once the harness log ends in a settled result (settled_result) and has not grown for `grace`
     seconds of the machine's awake time; exits 1 once process `pid`, the harness, is gone. dispatch then ends
     the harness: its answer is in, and only a background task keeps it open. An idle log whose last turn is
-    still under way (a long command) is never ended here; that is the watchdog's."""
+    still under way (a long command) is never ended here; that is the watchdog's.
+
+    `quick` (live steering, #252): a CLI whose input forge holds open never exits after its result, so with no
+    background task open the wait is `quick` seconds instead. A grace of 0 then means only the quick path.
+    Prints which wait ended it: quick or grace."""
     grace_s, target = float(grace), int(pid)
-    poll = min(SETTLE_POLL_S, max(grace_s / 4, 0.05))
-    size, since, judged = None, time.monotonic(), None
+    quick_s = float(quick) if quick else None
+    waits = [w for w in (grace_s if grace_s > 0 else None, quick_s) if w is not None]
+    if not waits:
+        raise ValueError('settle needs a grace or a quick grace')
+    poll = min(SETTLE_POLL_S, max(min(waits) / 4, 0.05))
+    size, since, verdict = None, time.monotonic(), None   # verdict: (settled, background open) of this size
     while True:
         if forge_proc.IS_WINDOWS:
             if not forge_proc.pid_alive(target):
@@ -820,14 +894,21 @@ def settle(log: str, grace: str, pid: str) -> None:
         except OSError:
             now = None
         if now != size:
-            size, since = now, time.monotonic()
-        elif judged != size and time.monotonic() - since >= grace_s:
-            judged = size              # read once per size: an idle log mid-turn is not read again and again
-            try:
-                text = Path(log).read_text(errors='replace')
-            except OSError:
-                text = ''
-            if settled_result(text) is not None:
+            size, since, verdict = now, time.monotonic(), None
+        elif time.monotonic() - since >= min(waits):
+            if verdict is None:        # read once per size: an idle log mid-turn is not read again and again
+                try:
+                    text = Path(log).read_text(errors='replace')
+                except OSError:
+                    text = ''
+                settled = settled_result(text) is not None
+                verdict = (settled, settled and open_background(text))
+            idle = time.monotonic() - since
+            if verdict[0] and quick_s is not None and idle >= quick_s and not verdict[1]:
+                print('quick')
+                return
+            if verdict[0] and grace_s > 0 and idle >= grace_s:
+                print('grace')
                 return
         time.sleep(poll)
 
@@ -853,11 +934,68 @@ def classify_command(log: str, harness: str, rc: str, last: str = '', role: str 
         print('%s\t%s\t%s' % (name, '' if after is None else after, detail.replace('\t', ' ')))
 
 
+def observe_skills(record_path: Path, text: str, harness: str) -> None:
+    """Add to an attempt's skills record (#238) what the harness says it loaded: claude and openclaude
+    list their skills in the stream-json init event. `unexpected` names what an isolated agent had
+    beyond its own skills (a built-in the harness keeps on, say). Advisory: any error leaves the
+    record as it was."""
+    if harness not in ('claude', 'openclaude') or not record_path.exists() or not text:
+        return
+    try:
+        record = json.loads(record_path.read_text())
+        loaded = None
+        for line in text.splitlines():
+            if '"init"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get('type') == 'system' and event.get('subtype') == 'init':
+                skills = event.get('skills')
+                if isinstance(skills, list):
+                    loaded = [str(s) for s in skills]
+                break
+        if loaded is None:
+            return
+        record['loaded'] = loaded
+        if record.get('mode') == 'isolated':
+            expected = {s.get('as') for s in record.get('skills') or []}
+            expected |= {s.get('name') for s in record.get('skills') if s.get('how') == 'inline'}
+            record['unexpected'] = [name for name in loaded if name not in expected]
+        tmp = record_path.with_name(record_path.name + '.tmp')
+        tmp.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
+        os.replace(tmp, record_path)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return
+
+
+def cutoff_command(log: str, harness: str) -> None:
+    """Prints why an implementer's run ended at its output limit (#277), or nothing. forge-dispatch.sh
+    writes it to $ROLE.cutoff, which forge reads only when the attempt left no new diff: whatever the
+    model said before its last step (opencode keeps text from before a tool call as its answer), the
+    run was cut off before it wrote anything. Advisory: any error prints nothing."""
+    try:
+        text = Path(log).read_text(errors='replace')
+        events, _ = _events(text) if harness in STRUCTURED else ([], [])
+        detail = output_cutoff(events, harness)
+    except Exception:
+        detail = None
+    if detail:
+        print(detail.replace('\t', ' '))
+
+
 def report(root: str) -> None:
     records = []
     for path in sorted(Path(root).rglob('attempts/*/metrics.json')):
         record = json.loads(path.read_text())
         record['artifact'] = str(path)
+        # The attempt's agent and skills (#238), when it had any.
+        for skills in sorted(path.parent.glob('*.skills')):
+            try:
+                record['skills'] = json.loads(skills.read_text())
+            except (OSError, ValueError):
+                pass
         records.append(record)
     print(json.dumps({'attempts': records}, indent=2))
 
@@ -877,6 +1015,10 @@ def main() -> None:
             report(*args)
         elif command == 'classify':
             classify_command(*args)
+        elif command == 'cutoff':
+            if len(args) != 2:
+                raise ValueError('usage: forge-runtime.py cutoff LOG HARNESS')
+            cutoff_command(*args)
         elif command == 'clock':
             clock(*args)
         elif command == 'settle':

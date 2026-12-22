@@ -1,0 +1,44 @@
+{
+  "forge_dash_extension": 1,
+  "id": "tagger",
+  "name": "Tagger",
+  "about": "Tags a recent commit of the picked project with a version, after the person confirms the command.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "main", "title": "Tagger", "summary": "The project's tags, and a version tag for a recent commit.", "page": "index.html", "icon": "list", "role": "detail" }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open Tagger", "open": "main" }
+  ],
+  "actions": {
+    "tags": {
+      "title": "Read the project's tags",
+      "run": ["git", "tag", "--list", "--sort=-creatordate"],
+      "cwd": "project"
+    },
+    "commits": {
+      "title": "Read the project's recent commits",
+      "run": ["git", "log", "--oneline", "--no-color", "--max-count=20"],
+      "cwd": "project"
+    },
+    "tag": {
+      "title": "Tag a commit with a version",
+      "run": ["git", "tag", "{name}", "{commit}"],
+      "fields": {
+        "name": { "pattern": "^v[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$", "title": "The version, like v1.2.0" },
+        "commit": { "pattern": "^[0-9a-f]{7,40}$", "title": "The commit" }
+      },
+      "changes": true,
+      "cwd": "project"
+    }
+  },
+  "tools": {
+    "tags": { "action": "tags", "description": "List the project's tags, newest first." },
+    "tag": {
+      "action": "tag",
+      "description": "Tag a commit of the project with a version. The person confirms the exact git line in the app first.",
+      "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash, 7 to 40 hex digits" }
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["git"] }
+}

@@ -1,0 +1,255 @@
+// The page: the live connection and the settings around the desk (area bar, sidebar, page header,
+// workbench, status bar),
+// or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
+// page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
+// the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { CommandDialogProvider } from '@/components/command-dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/toast'
+import { working as isWorking, waitingOnYou, waitsForApproval } from '@/lib/forge'
+import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
+import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { newestFirst, useProjects } from '@/lib/projects'
+import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
+import type { Socket } from '@/lib/socket'
+import { runState } from '@/lib/status'
+import { useNow } from '@/lib/time'
+import { api } from '@/lib/api'
+import { useAsk } from '@/lib/ask'
+import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
+import { useSocket } from '@/lib/live'
+import { usePalettes } from '@/theme/palettes'
+import { useAppearance, useTheme } from '@/theme/theme'
+import { AppGone } from '@/workbench/AppGone'
+import { QuitDialog } from '@/workbench/Quit'
+import { blockerOf } from '@/workbench/blockers'
+import { WorkbenchProvider } from '@/workbench/context'
+import { BackgroundFrames, ProbeFrames } from '@/workbench/BackgroundFrames'
+import { ExtensionMenu } from '@/components/extension-menu'
+import { ExtensionPrompts } from '@/components/extension-prompts'
+import { ChatsAtWork } from '@/workbench/ChatsAtWork'
+import { LiveTools } from '@/workbench/LiveTools'
+import { ToolAsks } from '@/workbench/ToolAsks'
+import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
+import { AreaBar } from '@/workbench/AreaBar'
+import { AppMenu } from '@/workbench/AppMenu'
+import { Bell } from '@/workbench/Bell'
+import { PageHeader } from '@/workbench/PageHeader'
+import { narrowWindow, useNarrow } from '@/workbench/narrow'
+import { Sidebar } from '@/workbench/Sidebar'
+import { Tour } from '@/workbench/TourCard'
+import { WindowControls } from '@/workbench/WindowControls'
+import { Plate } from '@/components/forge/plate'
+import { heldByDialog, match } from '@/workbench/keys'
+import { KeysSheet } from '@/workbench/KeysSheet'
+import { WhatMoved } from '@/workbench/WhatMoved'
+import { Palette } from '@/workbench/Palette'
+import { SetupPage } from '@/workbench/Setup'
+import { StatusBar } from '@/workbench/StatusBar'
+import { WorkbenchStore } from '@/workbench/store'
+import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
+import { Workbench } from '@/workbench/Workbench'
+
+const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
+
+function subscribeHash(changed: () => void) {
+  window.addEventListener('hashchange', changed)
+  return () => window.removeEventListener('hashchange', changed)
+}
+
+export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
+  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
+  return (
+    <LiveProvider socket={socket}>
+      <PrefsProvider store={prefs}>
+        <TooltipProvider>
+          <Toaster>
+            <CommandDialogProvider>
+              {Gallery && hash === '#/gallery' ? (
+                <Suspense fallback={null}>
+                  <Gallery />
+                </Suspense>
+              ) : (
+                <Desk />
+              )}
+            </CommandDialogProvider>
+          </Toaster>
+        </TooltipProvider>
+      </PrefsProvider>
+    </LiveProvider>
+  )
+}
+
+function Desk() {
+  const loaded = usePrefsLoaded()
+  useTheme() // applies light or dark
+  usePalettes({ apply: true }) // applies the chosen theme's palette
+  useAppearance() // and the text size and motion
+  const connection = useSocketState()
+  if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
+  return (
+    <>
+      <LoadedDesk />
+      <QuitDialog />
+      <AppGone connection={connection} />
+    </>
+  )
+}
+
+function LoadedDesk() {
+  const prefs = usePrefsStore()
+  const [store] = useState(() => new WorkbenchStore(prefs))
+  const status = useAppStatus()
+  const connection = useSocketState()
+  const runs = useRuns()
+  useExtensionPanels() // the panels of the extensions that are on, in the panel registry
+  // Where an extension's key runs its command: the confirm dialog, and the picked project.
+  const ask = useAsk()
+  const root = usePickedRoot()
+  const place = useRef<CommandPlace>({ ask, project: root })
+  useEffect(() => {
+    place.current = { ask, project: root }
+  }, [ask, root])
+  const blocker = blockerOf(status)
+  const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
+  // Counted from the live run list while the data server is up; unknown otherwise.
+  const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
+  const now = useNow(3_600_000) / 1000
+  const working = list?.filter(isWorking).length
+  const waiting = list?.reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now) ? 1 : 0), 0)
+
+  useEffect(() => {
+    // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
+    // and the active panel's border turns route: it is where the next key goes (dock.css). Tab goes from
+    // control to control: with it, the panel that holds the control has that border.
+    const root = document.documentElement
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
+      const command = match(event)
+      if (!command) {
+        // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
+        const own = extensionCommandFor(event)
+        if (!own || heldByDialog(event.target)) return
+        event.preventDefault()
+        runExtensionCommand(store, own, place.current)
+        return
+      }
+      // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
+      // the palette).
+      if (heldByDialog(event.target) && command.kind !== 'palette') return
+      event.preventDefault()
+      root.dataset.keyboard = 'on'
+      store.run(command)
+    }
+    const onPointer = () => delete root.dataset.keyboard
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer, true)
+      delete root.dataset.keyboard
+    }
+  }, [store])
+
+  useEffect(() => () => store.detach(), [store])
+
+  const layoutsLoaded = useFeedLayouts(store)
+  // A narrow window lays the sidebar and the detail pane over the page (Z28): the app's width decides.
+  const narrow = useNarrow()
+  const stopMeasure = useRef<(() => void) | null>(null)
+  const measured = useCallback((el: HTMLDivElement | null) => {
+    stopMeasure.current?.()
+    stopMeasure.current = el ? narrowWindow.measure(el) : null
+  }, [])
+  useEffect(() => {
+    if (list) store.setRuns(list.map((run) => ({ key: run.key, repo: run.repo, repo_root: run.repo_root, state: runState(run) })))
+  }, [store, list])
+  const projects = useProjects()[0].value?.projects
+  useEffect(() => {
+    if (projects) store.setProjects(newestFirst(projects).map((project) => project.id))
+  }, [store, projects])
+
+  // Not when the settings could not be read: the setup would come back on every load.
+  if (!setupDone && !blocker && !prefs.failed) {
+    return (
+      <WorkbenchProvider store={store}>
+        <SetupPage />
+      </WorkbenchProvider>
+    )
+  }
+
+  return (
+    <WorkbenchProvider store={store}>
+      {blocker && status ? (
+        <div className="flex h-full min-w-[1024px] flex-col">
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
+            <Plate size="brand">Forge</Plate>
+            <span className="flex-1" />
+            <Bell />
+            <AppMenu />
+            <WindowControls />
+          </header>
+          <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
+            <BlockedPage status={status} blocker={blocker} />
+          </main>
+          <StatusBar connection={connection} status={status} working={working} waiting={waiting} address={false} />
+        </div>
+      ) : (
+        <div
+          ref={measured}
+          className="relative flex h-full min-w-[720px] overflow-hidden"
+          data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
+        >
+          <AreaBar waiting={waiting} />
+          {layoutsLoaded && <Sidebar />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {layoutsLoaded && <PageHeader />}
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
+              <DataBanner status={status} />
+              <ReadOnlyBanner status={status} />
+              {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
+                  than Normal, and a section brought into view must not move the docks. */}
+              <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
+            </main>
+            <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
+          </div>
+        </div>
+      )}
+      <Palette />
+      <KeysSheet />
+      <WhatMoved />
+      {blocker ? null : <Tour />}
+      {blocker ? null : <BackgroundFrames />}
+      {blocker ? null : <ProbeFrames />}
+      <ExtensionPrompts />
+      <ExtensionMenu />
+      {blocker ? null : <ToolAsks />}
+      {blocker ? null : <LiveTools />}
+      {blocker ? null : <ChatsAtWork />}
+    </WorkbenchProvider>
+  )
+}
+
+// useFeedLayouts keeps the user's own layouts in step with the app's (/app/layouts and the "layouts"
+// topic); the workbench waits for them, so a layout of the user's that was on opens again.
+function useFeedLayouts(store: WorkbenchStore): boolean {
+  const socket = useSocket()
+  const saved = store.saved
+  useEffect(() => {
+    let live = true
+    api.get<unknown>('/app/layouts').then(
+      (body) => live && saved.replace(body),
+      (error: unknown) => {
+        console.warn('Your layouts did not load:', error)
+        if (live) saved.giveUp()
+      },
+    )
+    const stop = socket.subscribe('layouts', (body) => saved.replace(body))
+    return () => {
+      live = false
+      stop()
+    }
+  }, [socket, saved])
+  return useSyncExternalStore(saved.subscribe, () => saved.loaded)
+}

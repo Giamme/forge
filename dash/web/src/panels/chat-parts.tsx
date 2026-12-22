@@ -1,0 +1,482 @@
+// A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
+// a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
+// the message), and the chips in it that pick the repository, the profile and the model to talk with.
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Spec } from '@/components/forge/spec'
+import { FolderPicker } from '@/components/folder-picker'
+import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { fieldVariants, Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { MAX_MESSAGE, validSpec } from '@/lib/chats'
+import { repoName } from '@/lib/forge'
+import { messageBox } from '@/lib/message-boxes'
+import { specWords, useProfiles, useRepos } from '@/lib/plans'
+import { cn } from '@/lib/utils'
+
+const MAX_HEIGHT = 240 // px: past this the box scrolls
+const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
+const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
+
+const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
+const textIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
+
+// fit gives the box the height of its text. A box in a tab behind another has no width to measure at: it
+// keeps the height of its rows until it is shown.
+function fit(element: HTMLTextAreaElement) {
+  element.style.height = 'auto'
+  if (element.clientWidth > 0) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+}
+
+export function Composer({
+  value,
+  onChange,
+  onSend,
+  onAlt,
+  onStop,
+  busy = false,
+  disabled = false,
+  placeholder,
+  label,
+  chips,
+  extra,
+  keys,
+  autoFocus = false,
+  minRows = 2,
+  above,
+  attach,
+  onPictures,
+  onText,
+  focus = 0,
+}: {
+  value: string
+  onChange: (text: string) => void
+  onSend: () => void
+  onAlt?: () => void // Ctrl Enter, where the text has a second way to go
+  onStop?: () => void
+  busy?: boolean // the model is answering: the send key stops it
+  disabled?: boolean
+  placeholder: string
+  label: string
+  chips?: ReactNode // left of the send key: the repository and the model
+  extra?: ReactNode // another action beside the send key
+  keys?: ReactNode // in place of the send key: keys with names, where the text can go more than one way
+  autoFocus?: boolean
+  minRows?: number
+  above?: ReactNode // over the text: what the message is about, its pictures
+  attach?: ReactNode // beside the picture key: the extensions' keys that attach something
+  onPictures?: (files: File[]) => void // the chat takes pictures
+  onText?: (file: File) => void // a text file's words are the message: a spec written elsewhere
+  focus?: number // the box takes the keys each time this counts up
+}) {
+  const box = useRef<HTMLTextAreaElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const words = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (focus > 0) box.current?.focus()
+  }, [focus])
+  useLayoutEffect(() => {
+    if (box.current) fit(box.current)
+  }, [value])
+  // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
+  useEffect(() => {
+    const element = box.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return
+      width = element.clientWidth
+      fit(element)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (!ready) return
+    if (onAlt && (event.ctrlKey || event.metaKey)) onAlt()
+    else onSend()
+  }
+  const takes = !!(onPictures || onText) && !disabled
+  const paste = (event: ClipboardEvent) => {
+    const files = takes && onPictures ? picturesIn(event.clipboardData.files) : []
+    if (!files.length) return
+    event.preventDefault()
+    onPictures?.(files)
+  }
+  const drop = (event: DragEvent) => {
+    setOver(false)
+    if (!takes || !event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    const files = onPictures ? picturesIn(event.dataTransfer.files) : []
+    const text = files.length ? undefined : textIn(event.dataTransfer.files)
+    if (files.length) onPictures?.(files)
+    else if (text) onText?.(text)
+  }
+  return (
+    <div
+      ref={messageBox}
+      data-slot="composer"
+      data-focus-ring="within"
+      onDragOver={(event) => {
+        if (!takes || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={drop}
+      className={cn(
+        'flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
+        over && 'border-route bg-key-hover',
+      )}
+    >
+      {above}
+      <textarea
+        ref={box}
+        aria-label={label}
+        rows={minRows}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={keyDown}
+        onPaste={paste}
+        className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
+      />
+      {/* Keys of its own go below the chips where one line has no room for both. */}
+      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
+        {onPictures && (
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+              <Icon name="kit:image-plus" size={15} />
+            </Button>
+            <input
+              ref={file}
+              type="file"
+              accept={PICTURES}
+              multiple
+              hidden
+              aria-label="Pictures"
+              onChange={(event) => {
+                const files = picturesIn(event.target.files)
+                event.target.value = ''
+                if (files.length) onPictures(files)
+              }}
+            />
+          </>
+        )}
+        {onText && (
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
+              <Icon name="kit:file-text" size={15} />
+            </Button>
+            <input
+              ref={words}
+              type="file"
+              accept={TEXTS}
+              hidden
+              aria-label="The goal from a file"
+              onChange={(event) => {
+                const chosen = event.target.files?.[0]
+                event.target.value = ''
+                if (chosen) onText(chosen)
+              }}
+            />
+          </>
+        )}
+        {attach}
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>{chips}</div>
+        {value.length > MAX_MESSAGE && <span className="self-center mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
+        {extra}
+        {keys ?? (busy && onStop ? (
+          <Button size="icon-lg" variant="outline" aria-label="Stop the answer" title="Stop the answer" onClick={onStop} className="rounded-full">
+            <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-ink" />
+          </Button>
+        ) : (
+          <Button size="icon-lg" aria-label="Send" title="Send (Enter)" disabled={!ready} onClick={onSend} className="rounded-full">
+            <Icon name="arrow" size={14} className="-rotate-90" />
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const chip =
+  'inline-flex h-key-small max-w-[260px] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
+
+// ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
+// and picks another. With no default one and no routing in forge's own settings, forge would stop before
+// the plan's table: the chip asks for one.
+export function ProfileChip({ profile, onPick, disabled }: { profile: string; onPick: (name: string) => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const profiles = useProfiles()
+  const rows = profiles.value ?? []
+  const standard = rows.find((p) => p.default)
+  const missing = profiles.value !== undefined && !profile && !standard && !profiles.routed
+  const label = profile || standard?.name || (missing ? 'Pick a profile' : profiles.routed ? 'forge config' : 'Default')
+  const pick = (name: string) => {
+    onPick(name)
+    setOpen(false)
+  }
+  const row = 'flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover'
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={cn(chip, missing && 'border-warn-ink text-warn-ink')} disabled={disabled} title="The profile: which model plans, writes and reviews">
+        <Icon name="sliders" size={12} />
+        {!missing && <span className="sr-only">Profile </span>}
+        <span className="truncate">{label}</span>
+        <Icon name="chev-d" size={11} />
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
+        <PopoverTitle className="px-1 pb-1">Plan with the profile</PopoverTitle>
+        {rows.length === 0 && (
+          <p className="m-0 px-1 pb-1 text-[12px] text-muted-foreground">
+            {profiles.error ? "forge's profiles could not be read." : 'forge has no profile yet: one says which model plans, writes and reviews.'}
+          </p>
+        )}
+        {profiles.routed && !standard && (
+          <button type="button" aria-pressed={profile === ''} onClick={() => pick('')} className={row}>
+            <span className="truncate">None: forge config routes the models</span>
+            <span className="flex-1" />
+            {profile === '' && <Icon name="check" size={12} />}
+          </button>
+        )}
+        {rows.map((p) => {
+          const picked = p.name === (profile || standard?.name)
+          return (
+            <button key={p.name} type="button" aria-pressed={picked} onClick={() => pick(p.default ? '' : p.name)} className={row}>
+              <span className="min-w-0 truncate">{p.name}</span>
+              {p.default && <span className="mono-meta text-muted-foreground">default</span>}
+              <span className="flex-1" />
+              {p.routing?.planner && <Spec spec={p.routing.planner} />}
+              <span className="inline-flex w-3 flex-none">{picked && <Icon name="check" size={12} />}</span>
+            </button>
+          )
+        })}
+        <a href="#/library/models/profiles" onClick={() => setOpen(false)} className="mt-1 border-t border-rule px-1.5 pt-2 text-[12px] text-ink-2 no-underline hover:text-ink-strong hover:underline">
+          {rows.length ? 'See and change the profiles' : 'Make a profile'}
+        </a>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// SpecChoices are the models a popup offers: those forge's profiles route, and any other spec, typed.
+function SpecChoices({ picked, models, none, onPick }: { picked: string; models: string[]; none?: ReactNode; onPick: (spec: string) => void }) {
+  const [typed, setTyped] = useState('')
+  const id = useId()
+  const row = 'flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover aria-pressed:bg-key-hover'
+  return (
+    <>
+      {none && (
+        <button type="button" aria-pressed={picked === ''} onClick={() => onPick('')} className={row}>
+          {none}
+          <span className="flex-1" />
+          {picked === '' && <Icon name="check" size={12} />}
+        </button>
+      )}
+      {models.length === 0 && !none && <p className="m-0 px-1 text-[12px] text-muted-foreground">forge&apos;s profiles name no model: type one below.</p>}
+      {models.map((spec) => (
+        <button key={spec} type="button" aria-pressed={spec === picked} onClick={() => onPick(spec)} className={row}>
+          <Spec spec={spec} />
+          <span className="flex-1" />
+          {spec === picked && <Icon name="check" size={12} />}
+        </button>
+      ))}
+      <form
+        className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!validSpec(typed)) return
+          onPick(typed.trim())
+          setTyped('')
+        }}
+      >
+        <label htmlFor={`${id}-spec`} className="sr-only">
+          Another model
+        </label>
+        <Input id={`${id}-spec`} className="h-key-small flex-1 font-mono text-[12px]" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <Button type="submit" size="sm" variant="outline" disabled={!validSpec(typed)}>
+          Use
+        </Button>
+      </form>
+    </>
+  )
+}
+
+// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec.
+export function ModelChip({ model, models, onPick, disabled }: { model: string; models: string[]; onPick: (spec: string) => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={chip} disabled={disabled} title={model ? `The model you talk with: ${model}` : undefined}>
+        <Icon name="sparkle" size={12} />
+        {model ? (
+          <>
+            <span className="sr-only">Model </span>
+            <Spec spec={model} />
+          </>
+        ) : (
+          <span>Pick a model</span>
+        )}
+        <Icon name="chev-d" size={11} />
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-64 gap-1 p-2">
+        <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>
+        <SpecChoices
+          picked={model}
+          models={models}
+          onPick={(spec) => {
+            onPick(spec)
+            setOpen(false)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// SpecField is a setting that names a model: the one that stands in until another is picked (''), a
+// profile's, whose says which. With required, nothing stands in when that one is not known: pick one.
+export function SpecField({
+  id,
+  label,
+  value,
+  standard,
+  whose = "the profile's",
+  required = false,
+  models,
+  onPick,
+}: {
+  id?: string
+  label: string
+  value: string
+  standard: string
+  whose?: string
+  required?: boolean
+  models: string[]
+  onPick: (spec: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const Whose = whose.charAt(0).toUpperCase() + whose.slice(1)
+  const nothing = required ? 'Pick a model' : whose
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        id={id}
+        aria-label={`${label}: ${value ? specWords(value) : standard ? `${specWords(standard)}, ${whose}` : nothing}`}
+        title={value || !standard ? undefined : Whose}
+        className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left')}
+      >
+        {value || standard ? <Spec spec={value || standard} /> : <span className="text-muted-foreground">{nothing}</span>}
+        <span className="flex-1" />
+        <Icon name="chev-d" size={12} className="flex-none text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 gap-1 p-2">
+        <PopoverTitle className="px-1 pb-1">{label}</PopoverTitle>
+        <SpecChoices
+          picked={value}
+          models={models}
+          none={
+            required && !standard ? undefined : (
+              <>
+                <span className="text-[13px] text-ink">{Whose}</span>
+                {standard && <Spec spec={standard} />}
+              </>
+            )
+          }
+          onPick={(spec) => {
+            onPick(spec)
+            setOpen(false)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// RepoChip shows the repository the chat is about, and picks another: one a run worked in, or any folder.
+export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [browsing, setBrowsing] = useState(false)
+  const repos = useRepos(repo)
+  const id = useId()
+  const label = repo ? repoName(repo) : 'Pick a repository'
+  if (fixed || !onPick) {
+    return (
+      <span className={cn(chip, 'hover:bg-transparent hover:text-ink-2')} title={repo}>
+        <Icon name="folder" size={12} />
+        <span className="truncate">{label}</span>
+      </span>
+    )
+  }
+  const pick = (path: string) => {
+    onPick(path)
+    setOpen(false)
+    setTyped('')
+  }
+  return (
+    <>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={chip} title={repo || undefined}>
+        <Icon name="folder" size={12} />
+        {repo && <span className="sr-only">Repository </span>}
+        <span className={cn('truncate', !repo && 'text-muted-foreground')}>{label}</span>
+        <Icon name="chev-d" size={11} />
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
+        <PopoverTitle className="px-1 pb-1">In the repository</PopoverTitle>
+        {repos.map((r) => (
+          <button
+            key={r.path}
+            type="button"
+            aria-pressed={r.path === repo}
+            onClick={() => pick(r.path)}
+            title={r.path}
+            className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
+          >
+            <span className="truncate">{r.label}</span>
+            <span className="flex-1" />
+            {r.path === repo && <Icon name="check" size={12} />}
+          </button>
+        ))}
+        <form
+          className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (typed.trim()) pick(typed.trim())
+          }}
+        >
+          <label htmlFor={`${id}-folder`} className="sr-only">
+            Another folder
+          </label>
+          <Input id={`${id}-folder`} className="h-key-small flex-1 font-mono text-[12px]" placeholder="/home/you/src/shop" value={typed} onChange={(event) => setTyped(event.target.value)} />
+          <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
+            Use
+          </Button>
+        </form>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="justify-start"
+          onClick={() => {
+            setOpen(false)
+            setBrowsing(true)
+          }}
+        >
+          <Icon name="folder" size={12} />
+          Browse folders…
+        </Button>
+      </PopoverContent>
+    </Popover>
+    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={pick} />
+    </>
+  )
+}

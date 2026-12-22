@@ -1,0 +1,247 @@
+// The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
+// runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
+// read-only, the address shown (a click copies it), forge's version (its folder on hover; Settings has both).
+// Between them, what the extensions have under way: the one long job of a frame (jobs.*), with its Stop, the
+// models on their way, and the items extensions set (ui.status), each named by its extension on hover.
+import { useEffect, useRef } from 'react'
+import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Progress } from '@/components/ui/progress'
+import type { AppStatus, DataServerState } from '@/lib/api'
+import { MODELS_TOPIC, sizeText, timeLeft, useComing, type ModelList, type ModelPhase } from '@/lib/extension-models'
+import { useStatusItems } from '@/lib/extension-status'
+import { listedAddress } from '@/lib/extensions'
+import { stopJob, useJob } from '@/lib/jobs'
+import { useForgeData, useMismatches, useTopic } from '@/lib/live'
+import type { SocketState } from '@/lib/socket'
+import { ago, useNow } from '@/lib/time'
+import { toast } from '@/components/ui/toast'
+import { copyText } from '@/lib/clipboard'
+import { format } from './address'
+import { useAddress, useWorkbench } from './context'
+
+const DATA: Record<DataServerState, [LampState, string]> = {
+  up: ['green', 'forge data'],
+  starting: ['amber', 'forge data starting'],
+  down: ['red', 'forge data down'],
+  stopped: ['off', 'forge data stopped'],
+  'no-python': ['hollow-red', 'no Python'],
+  'no-forge': ['hollow-red', 'forge not found'],
+}
+
+export interface StatusBarProps {
+  connection: SocketState
+  status?: AppStatus
+  working?: number // runs at work; undefined while unknown
+  waiting?: number // tasks that wait for you; undefined while unknown
+  address?: boolean // the address shown, to copy: not over the page that says forge is missing
+}
+
+export function StatusBar({ connection, status, working, waiting, address = true }: StatusBarProps) {
+  const store = useWorkbench()
+  const forge = status?.forge
+  // Without a usable forge there is no data server to speak of: the forge item on the right says why.
+  const data = status && forge?.state === 'found' ? DATA[status.data_server.state] : undefined
+  return (
+    <footer
+      data-slot="status-bar"
+      className="flex min-h-status flex-wrap items-center gap-x-4 gap-y-0.5 border-t border-rule bg-desk px-2.5 font-mono text-[12px] text-muted-foreground box-border"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        {connection === 'open' ? (
+          <>
+            <Lamp state="green" decorative />
+            live
+          </>
+        ) : (
+          <>
+            <Lamp state="hollow-amber" decorative />
+            {connection === 'connecting' ? 'connecting' : 'reconnecting'}
+          </>
+        )}
+      </span>
+      {data && (
+        <span className="inline-flex items-center gap-1.5" title={status?.data_server.error}>
+          <Lamp state={data[0]} decorative />
+          {data[1]}
+          {status?.data_server.state === 'down' && status.data_server.retry_in ? `, retry in ${status.data_server.retry_in}s` : ''}
+        </span>
+      )}
+      {working !== undefined && <span>{working === 1 ? '1 run working' : `${working} runs working`}</span>}
+      {!!waiting && (
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline"
+          onClick={() => store.go('#/home')}
+        >
+          <Lamp state="hollow-red" decorative />
+          {waiting === 1 ? '1 needs you' : `${waiting} need you`}
+        </button>
+      )}
+      {data && <Freshness />}
+      <Mismatches />
+      <span className="flex-1" />
+      <JobItem />
+      <ComingItems />
+      <ExtensionItems />
+      {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
+      {address && <AddressItem />}
+      {forge && (
+        <span title={forge.root}>
+          {forge.state === 'found'
+            ? `forge ${forge.version}`
+            : forge.state === 'too-old'
+              ? `forge ${forge.version} (too old)`
+              : 'forge not found'}
+        </span>
+      )}
+    </footer>
+  )
+}
+
+// AddressItem is the address shown: every view has one, and a click copies it. It is cut before the bar takes a
+// second line.
+function AddressItem() {
+  const here = format(useAddress())
+  return (
+    <span className="flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end">
+      <button
+        type="button"
+        data-slot="status-address"
+        title={`Copy this address: ${here}`}
+        onClick={() =>
+          void copyText(here).then(
+            () => toast.add({ title: 'Address copied', description: here }),
+            () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+          )
+        }
+        className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
+      >
+        {here}
+      </button>
+    </span>
+  )
+}
+
+// JobItem is the long job an extension's frame runs in this window, how far it is, and its Stop.
+function JobItem() {
+  const job = useJob()
+  if (!job) return null
+  return (
+    <span data-slot="job" className="inline-flex max-w-[48ch] items-center gap-1.5" title={`${job.name}: ${job.title}${job.text ? `, ${job.text}` : ''}`}>
+      <Lamp state="amber" decorative />
+      <span className="truncate text-ink-2">{job.title}</span>
+      <Progress value={job.done ?? null} aria-label={job.title} className="w-16 flex-none" />
+      <span className="flex-none">{job.done === undefined ? job.text : `${Math.floor(job.done * 100)}%`}</span>
+      <button
+        type="button"
+        disabled={job.stopping}
+        aria-label={`Stop: ${job.title}`}
+        onClick={() => stopJob(job.id)}
+        className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
+      >
+        {job.stopping ? 'stopping' : 'Stop'}
+      </button>
+    </span>
+  )
+}
+
+// ComingItems are the models the app is fetching; a click opens the extension that brings one. When one is
+// here, or did not come, a notice says so: the user is somewhere else by then.
+function ComingItems() {
+  const store = useWorkbench()
+  const coming = useComing()
+  useModelNotices((key) => {
+    const address = listedAddress(key)
+    if (address) store.go(address)
+  })
+  return coming.map((m) => (
+    <button
+      key={`${m.extension} ${m.id}`}
+      type="button"
+      data-slot="model-coming"
+      title={`${m.title}: ${sizeText(m.have)} of ${sizeText(m.size)}${timeLeft(m) ? `, ${timeLeft(m)}` : ''}`}
+      onClick={() => {
+        const address = listedAddress(m.extension)
+        if (address) store.go(address)
+      }}
+      className="inline-flex max-w-[44ch] cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-muted-foreground hover:text-ink"
+    >
+      <Lamp state={m.state === 'getting' ? 'amber' : 'hollow-amber'} decorative />
+      <span className="truncate text-ink-2">{m.title}</span>
+      <Progress value={m.size ? Math.min(1, m.have / m.size) : null} aria-label={`${m.title}, fetched`} className="w-16 flex-none" />
+      <span className="flex-none">{m.state === 'waiting' ? 'waits' : `${m.size ? Math.floor((m.have / m.size) * 100) : 0}%`}</span>
+    </button>
+  ))
+}
+
+function useModelNotices(open: (key: string) => void) {
+  const models = useTopic<ModelList>(MODELS_TOPIC)?.models
+  const were = useRef(new Map<string, ModelPhase>())
+  const show = useRef(open)
+  useEffect(() => {
+    show.current = open
+  }, [open])
+  useEffect(() => {
+    for (const m of models ?? []) {
+      const id = `${m.extension} ${m.id}`
+      const was = were.current.get(id)
+      were.current.set(id, m.state)
+      if (was !== 'getting' || (m.state !== 'ready' && m.state !== 'failed')) continue
+      toast.add({
+        title: m.state === 'ready' ? `${m.title} is here` : `${m.title} was not fetched`,
+        description: m.state === 'ready' ? `${sizeText(m.size)}, checked. It runs on this computer.` : m.problem,
+        data: { lamp: m.state === 'ready' ? 'green' : 'red' },
+        actionProps: { children: 'Show', onClick: () => show.current(m.extension) },
+      })
+    }
+  }, [models])
+}
+
+// ExtensionItems are the extensions' status items: text an extension sets, so never more than a line.
+function ExtensionItems() {
+  const items = useStatusItems()
+  return items.map((item) => (
+    <span key={item.extension} data-slot="extension-status" title={item.name} className="inline-flex max-w-64 items-center gap-1.5 truncate">
+      {item.lamp && <Lamp state={item.lamp} decorative />}
+      <span className="truncate">{item.text}</span>
+    </span>
+  ))
+}
+
+// Freshness is when the app last read forge's run list, counted every second.
+function Freshness() {
+  const data = useForgeData()
+  const now = useNow()
+  const at = data.updatedAt('runs')
+  if (at === undefined) return null
+  return <span data-slot="freshness">updated {ago(now - at)}</span>
+}
+
+// Mismatches names the answers from forge that do not have the shape this app expects: a forge newer
+// or older than the app. The panels show what they can; this says why something may be missing.
+function Mismatches() {
+  const found = useMismatches()
+  if (!found.length) return null
+  const lines = found.flatMap((m) => m.problems.map((problem) => `${m.source}: ${problem}`))
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        data-slot="api-mismatch"
+        className="inline-flex items-center gap-1.5 rounded-small text-warn-ink"
+      >
+        <Lamp state="hollow-red" decorative />
+        forge API mismatch
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="block max-w-md font-mono">
+        <p className="mb-1 font-sans text-ink">forge answered in a shape this app does not expect:</p>
+        <ul>
+          {lines.slice(0, 6).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {lines.length > 6 && <li>and {lines.length - 6} more</li>}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
+  )
+}

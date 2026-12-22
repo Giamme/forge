@@ -1,7 +1,6 @@
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import os
 import json
-import time
 import threading
 import fcntl
 from pathlib import Path
@@ -11,6 +10,9 @@ import shutil
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+# procps' ps, for the tests that read process state: MSYS2 installs it as /usr/bin/procps, beside
+# Cygwin's own ps.
+PS = '/usr/bin/procps' if os.path.exists('/usr/bin/procps') else '/bin/ps'
 CLAUDE_SESSION = '5f0c2a8e-1d2b-4c3d-9e4f-0123456789ab'
 CODEX_THREAD = '6a1b3c4d-5e6f-7081-92a3-b4c5d6e7f809'
 # Interpolated below. A literal percent sign in the script has to be written %%.
@@ -99,6 +101,9 @@ if qa and (sc.get('findings') is not None or sc.get('verdict') is not None):
  v = sc.get('verdict', verdict); result = (sc['findings']+'\\n' if sc.get('findings') else '') + ('' if v == 'none' else 'FORGE_VERDICT: '+v)
 elif not qa and sc.get('message') is not None: result = sc['message']
 if sc.get('empty'): result = ''
+# 'cutoff': the model stopped at its output limit before it replied (#277): no final message, and
+# the stream says why (claude: stop_reason max_tokens; opencode: the last step finishes on length).
+if sc.get('cutoff'): result = ''
 if sc.get('stderr'): sys.stderr.write(sc['stderr']+'\\n')
 if sc.get('stdout') is not None: print(sc['stdout']); sys.exit(sc.get('rc', 0))
 if '-o' in a:
@@ -113,18 +118,41 @@ elif '--output-format' in a:
  if a[a.index('--output-format')+1] == 'stream-json':
   print(json.dumps({'type':'system','subtype':'init','session_id':'%s','model':'fake'}))
   print(json.dumps({'type':'assistant','message':{'id':'msg_1','role':'assistant','content':[{'type':'text','text':result}],'usage':{'input_tokens':1,'output_tokens':1}}}))
- print(json.dumps({'type':'result', 'is_error':bool(sc.get('is_error')), 'result':result, 'usage':{'input_tokens':10,'cache_read_input_tokens':2,'cache_creation_input_tokens':3,'output_tokens':4}}))
+ print(json.dumps(dict({'type':'result', 'is_error':bool(sc.get('is_error')), 'result':result, 'usage':{'input_tokens':10,'cache_read_input_tokens':2,'cache_creation_input_tokens':3,'output_tokens':4}}, **({'stop_reason':'max_tokens'} if sc.get('cutoff') else {}))))
 elif '--format' in a and a[a.index('--format')+1] == 'json':
  import json   # opencode: one event per line, each step closed with its tokens
  for e in [{'type':'step_start','part':{}}, {'type':'text','part':{'text':'Looking around first.'}},
            {'type':'tool_use','part':{'tool':'bash','callID':'c1','state':{'status':'completed','input':{'command':'ls'},'output':'x'}}},
            {'type':'step_finish','part':{'tokens':{'input':6,'output':2,'reasoning':1,'cache':{'read':3,'write':1}}}},
-           {'type':'step_start','part':{}}, {'type':'text','part':{'text':result}},
-           {'type':'step_finish','part':{'tokens':{'input':4,'output':3,'reasoning':0,'cache':{'read':5,'write':0}}}}]:
+           {'type':'step_start','part':{}}] + ([{'type':'step_finish','part':{'reason':'length','tokens':{'input':4,'output':32000,'reasoning':0,'cache':{'read':5,'write':0}}}}] if sc.get('cutoff') else [
+           {'type':'text','part':{'text':result}},
+           {'type':'step_finish','part':{'tokens':{'input':4,'output':3,'reasoning':0,'cache':{'read':5,'write':0}}}}]):
   print(json.dumps(dict(e, sessionID='ses_fake')))
 else: print(result)
 sys.exit(sc.get('rc', 0))
 ''' % (CODEX_THREAD, CLAUDE_SESSION)
+
+def link_tools(bin_dir, names):
+ """Symlink each allowlisted tool into bin_dir and return the PATH that reaches them.
+ A tool that is a script may be a wrapper that runs the next copy of itself on PATH: Claude Code's
+ cloud sessions put such an rm guard first on PATH. With bin_dir alone on PATH it finds no next rm,
+ fails with "rm: command not found" and removes nothing. So for a script, the next copy on PATH goes
+ in bin_dir/next, which follows bin_dir on the returned PATH."""
+ entries=os.environ.get('PATH','').split(os.pathsep)
+ later_dir=bin_dir/'next'
+ for name in names:
+  binary=shutil.which(name)
+  if not binary: continue
+  (bin_dir/name).symlink_to(binary)
+  try:
+   with open(binary,'rb') as f: script=f.read(2)==b'#!'
+  except OSError: script=False
+  here=os.path.dirname(binary)
+  if not script or here not in entries: continue
+  later=shutil.which(name, path=os.pathsep.join(entries[entries.index(here)+1:]))
+  if later:
+   later_dir.mkdir(exist_ok=True); (later_dir/name).symlink_to(later)
+ return str(bin_dir)+(':'+str(later_dir) if later_dir.exists() else '')
 
 class ForgeTests(unittest.TestCase):
  def setUp(self):
@@ -133,9 +161,7 @@ class ForgeTests(unittest.TestCase):
   self.bin=self.root/'bin'; self.bin.mkdir()
   for cli in ['codex','claude']:
    p=self.bin/cli; p.write_text(FAKE); p.chmod(0o755)
-  for name in 'bash python3 git tar awk sed grep tr sort wc head tail cat mkdir rm mv cp ln find touch date basename dirname mktemp xargs tee sleep pkill cmp'.split():
-   binary=shutil.which(name)
-   if binary: (self.bin/name).symlink_to(binary)
+  tools=link_tools(self.bin, 'bash python3 git tar awk sed grep tr sort wc head tail cat mkdir rm mv cp ln find touch date basename dirname mktemp xargs tee sleep pkill cmp'.split())
   # forge-ripwire.py falls back to ~/.local/bin/ripwire when the binary isn't on PATH
   # (that's where forge-install-ripwire.sh puts it). This env only sandboxes PATH, not
   # HOME, so on any machine that has actually run the installer, dispatch quietly shells
@@ -146,7 +172,8 @@ class ForgeTests(unittest.TestCase):
   # Jev is the same story: a developer's ~/.config/forge/jev.json with a key turns it on, and
   # it then picks a verify command on its own (UNVERIFIED becomes FAIL) and calls the network.
   # Its coverage lives in the test_jev*.py files, which point XDG_CONFIG_HOME at a temp dir.
-  self.env=dict(os.environ, PATH=str(self.bin), FORGE_MEMORY='off', FORGE_TIMEOUT='0', FORGE_RIPWIRE='off', FORGE_JEV='off', CALLS=str(self.root/'calls'), GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test', GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test')
+  self.env=dict(os.environ, PATH=tools+(':/usr/bin' if os.environ.get('OSTYPE','') in ('cygwin','msys') or os.path.exists('/usr/bin/cygpath') else ''),  # cygwin: tools reached by symlink need their DLLs
+    FORGE_MEMORY='off', FORGE_TIMEOUT='0', FORGE_RIPWIRE='off', FORGE_JEV='off', CALLS=str(self.root/'calls'), GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test', GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test')
   self.git('init','-q'); (self.repo/'base.txt').write_text('base\n'); self.git('add','.'); self.git('commit','-qm','initial')
  def git(self,*args):
   return subprocess.check_output(['git',*args],cwd=self.repo,env=self.env)
@@ -313,7 +340,7 @@ class ForgeTests(unittest.TestCase):
  def test_routing_and_clamping(self):
   for name in ['openclaude','opencode','agy']:
    cli=self.bin/name; cli.write_text(FAKE); cli.chmod(0o755)
-  for spec,model,effort in [('sol','gpt-6.1-sol','medium'),('sol:ultra:openclaude','gpt-6.1-sol','max'),('gemini-pro:medium','gemini-3.1-pro','low'),('opus::antigravity','claude-opus-4-6-thinking','<harness default>'),('grok::opencode','github-copilot/grok-4.6','<harness default>')]:
+  for spec,model,effort in [('sol','gpt-6.2-sol','medium'),('sol:ultra:openclaude','gpt-6.2-sol','max'),('gemini-pro:medium','gemini-3.1-pro','low'),('opus-4.6::antigravity','claude-opus-4-6-thinking','<harness default>'),('grok-4.6::opencode','github-copilot/grok-4.6','<harness default>')]:
    with self.subTest(spec=spec):
     r=self.run_script('forge-dispatch.sh','doctor','--spec',spec)
     self.assertEqual(r.returncode,0,r.stdout)
@@ -466,7 +493,7 @@ class ForgeTests(unittest.TestCase):
                  ('suite','Implement change.'+accept%'bash tests/check.sh'),('ci','Implement change.'+accept%'./ci.sh  --all')):
    (p/'tasks'/i).mkdir(parents=True); (p/'tasks'/i/'prompt.md').write_text(text)
   r=self.run_script('forge-parallel.sh','plan',p,'--repo',self.repo,'--no-memory'); self.assertEqual(r.returncode,0,r.stdout)
-  notes=[l.split() for l in r.stdout.split('task size and acceptance criteria')[1].splitlines()[1:] if l.strip()]
+  notes=[l.split() for l in r.stdout.split('task size and acceptance criteria')[1].split('decomposition limits:')[0].splitlines()[1:] if l.strip()]
   self.assertEqual([(n[0],' '.join(n[1:3])) for n in notes],[('big','large prompt'),('big','touches 9'),('big','no acceptance'),
                    ('suite','acceptance criteria'),('ci','acceptance criteria')])
   self.assertIn('whole suite (`bash tests/check.sh`)',r.stdout); self.assertIn('whole suite (`./ci.sh --all`)',r.stdout)

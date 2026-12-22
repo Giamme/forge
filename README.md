@@ -42,20 +42,37 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **Only reviewed work merges.** Every task is reviewed on its own diff. A failed task keeps its
   branch for a retry with the reviewer's findings, and only passing tasks merge.
   → [Reviews](docs/reviews.md)
+- **UI work is checked by eye too.** With a `.forge/screenshots` hook, forge captures a UI task as it
+  merges, and its reviewer sees before/after screenshots next to the mockups the brief names.
+  → [Screenshots](docs/decomposed-runs.md#screenshots-after-merge)
+- **Unattended runs still ship.** When nobody is there to decide, `run --on-decision` splits a stuck
+  task or accepts its reviewed work with the findings as known issues, and a plan can hold the steps
+  only a person can do (a sign-off, a deploy) so the tasks after them wait.
+  → [Decomposed runs](docs/decomposed-runs.md)
 - **You decide what gets spent and what lands.** A decomposed run shows you the task table and
   stops before any dispatch. Solo changes stay uncommitted, decomposed work lands on your branch
   only through `integrate --approved`, and forge never pushes. → [Safety](docs/safety.md)
 - **It learns your repo.** What a run discovers goes into a small `.forge/memory.md`, and every
   later run is given it. → [Project memory](docs/memory.md)
-- **You can watch it live.** forge-ui draws every run in 3D, with diffs, findings and a model
-  leaderboard. → [forge-ui](docs/forge-ui.md)
+- **Each role gets the skills you choose.** `forge skills` shows which agent skills every CLI loads,
+  installs more from the [forge-skills](https://github.com/Giamme/forge-skills) marketplace, and named
+  agents (`forge agents`) hand a plan's implementers or reviewers exactly their skill set, on every
+  harness. → [Skills and agents](docs/skills-and-agents.md)
+- **You can watch it live, and steer it.** forge-ui draws every run in 3D, with diffs, findings and
+  a model leaderboard. `forge control steer` (or a box in forge-ui) sends a task a message for its
+  next attempt, or to a running claude or openclaude implementer right away.
+  → [forge-ui](docs/forge-ui.md), [live controls](docs/decomposed-runs.md#changing-a-run-while-it-works)
 
 ## Install
 
 ```bash
 npm install -g @giamme/forge
-forge install                  # links forge into every agent CLI it finds
+forge install                  # links forge into every agent CLI it finds, then runs forge setup
 ```
+
+`forge setup` asks once what a first run needs (which models build and review, review preferences,
+forge-ui, project memory, add-ons) and saves the answers as defaults; `forge setup show` lists them
+and `forge setup --defaults` takes the recommended ones. → [Setup](references/setup.md)
 
 Update with `npm install -g @giamme/forge@latest && forge install`. Or install from a git
 checkout:
@@ -65,9 +82,12 @@ git clone https://github.com/Giamme/forge.git ~/.claude/skills/forge
 bash ~/.claude/skills/forge/scripts/forge-install.sh
 ```
 
-forge runs on macOS and Linux. It needs bash, git, Python 3.9 or later, and the agent CLIs
-you route models through; [the doctor](docs/install.md#check-what-forge-can-reach) shows which
-ones it can reach. Foundry's `forge` shares the name: see
+forge runs on macOS, Linux, and Windows (Git Bash + native Python 3.9 or later). It needs bash,
+git, Python 3.9 or later, and the agent CLIs you route models through;
+[the doctor](docs/install.md#check-what-forge-can-reach) shows which ones it can reach. On
+Windows, install Git for Windows alongside Python 3.9+; see [Windows notes](docs/install.md#windows)
+for `FORGE_BASH`, junctions, and platform differences, or run it inside MSYS2 instead, an
+opt-in mode ([MSYS2 mode](docs/install.md#windows-msys2-mode)). Foundry's `forge` shares the name: see
 [the Foundry note](docs/install.md#from-npm).
 
 → [Install and update](docs/install.md)
@@ -100,8 +120,12 @@ That's the whole minimum. `sol` builds it at `high` effort on Codex, `opus` revi
 ```
 
 A decomposed run plans the tasks, rates and routes each one, then **shows you the table and
-stops** before spending anything. Before an interactive run, forge also asks whether to use
-[Fractal](docs/fractal.md) and whether to open [forge-ui](docs/forge-ui.md).
+stops** before spending anything. Before an interactive run, forge also asks whether to open
+[forge-ui](docs/forge-ui.md).
+
+No agent session at hand? `forge run plan --repo . --goal-file goal.md --planner opus` plans from a plain
+terminal and stops at the same table, printed as JSON; `forge run start <plan-dir>` runs it.
+→ [forge run](docs/commands.md#forge-run)
 
 → [Every flag, with more examples](docs/commands.md)
 
@@ -115,8 +139,9 @@ flowchart LR
 ```
 
 Without `--decompose-level`, the whole goal is one task: one dwarf, and one review of its diff.
-With optional [Fractal execution](docs/fractal.md), an implementer can delegate bounded child
-tasks inside the paths it owns. forge still reviews the combined diff.
+A task that proves too large can itself be [split into subtasks](docs/decomposed-runs.md#splitting-a-task-into-subtasks),
+at any depth inside limits you approve. They merge into the task's branch, and forge reviews the
+combined diff.
 
 Every model is named by one spec, `alias:effort:harness`. Each field after the alias is optional:
 
@@ -136,10 +161,11 @@ Either role can run through any of six agent CLIs:
 
 ## forge-ui
 
-forge-ui is an opt-in, read-only local page that watches any run live, drawn as a 3D map. It
+forge-ui is an opt-in local page that watches any run live, drawn as a 3D map. It
 shows every run on one plate, tasks in their waves and as they really ran, and the prompt, model,
-timings and P0–P3 findings behind every step. forge offers it at the start of every new run and
-never opens it without a yes.
+timings and P0–P3 findings behind every step. It can also act: live controls, findings, brief
+answers and deleting runs, unless you start it with `--read-only` (or `FORGE_UI_READONLY=1`).
+forge offers it at the start of every new run and never opens it without a yes.
 
 <p align="center">
   <img src="ui/docs/media/cloud.webp" width="880" alt="The run cloud: about seventy runs as blocks in five project spirals, orbited, then laid out as galaxies and as a timeline with one lane per project.">
@@ -170,6 +196,24 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 
 → [forge-ui](docs/forge-ui.md)
 
+## The dashboard app
+
+The dashboard app is an optional workbench in a window of its own: your runs as forge-ui draws them,
+a terminal for each harness session, runs started without an agent session, and your harnesses kept
+up to date, in areas you reach from a bar, each page at an address of its own, and workspaces you
+arrange as you like. Every change it makes is a `forge` command, shown before it runs; read-only mode
+changes nothing. It is one program that forge fetches for you:
+
+```sh
+forge dash install && forge dash open
+```
+
+<p align="center">
+  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stage strip and its tasks, the inspector beside them, and the picked task's session below.">
+</p>
+
+→ [The dashboard app](docs/dashboard.md)
+
 ## Documentation
 
 | Page | What's in it |
@@ -177,11 +221,12 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 | [Install and update](docs/install.md) | npm or a git checkout, the doctor, what the installer does per CLI, updating |
 | [Command reference](docs/commands.md) | every `/forge` flag with examples, the `forge` command, the runner scripts and their exit codes |
 | [Models, efforts and harnesses](docs/models.md) | the `alias:effort:harness` spec, effort ladders and clamping, yolo mode, the model registry |
-| [Decomposed runs](docs/decomposed-runs.md) | decompose levels and difficulty, routing, waves, capsules, planning, resuming, split and combine, `tasks.tsv` |
+| [Decomposed runs](docs/decomposed-runs.md) | decompose levels and difficulty, routing, waves, capsules, planning, splitting a task into subtasks, resuming, split and combine, `tasks.tsv` |
 | [Reviews, retries and recovery](docs/reviews.md) | verdicts, retries, infrastructure stops, severity thresholds, accepting, whole-run and shadow reviews, guards, verification, fail-first |
-| [Fractal execution](docs/fractal.md) | the optional nested-execution backend: install, run, inspect, bounds and recovery |
 | [Project memory](docs/memory.md) | `.forge/memory.md` and the ledger, what each role is told, whether to commit it, spend |
+| [Skills and agents](docs/skills-and-agents.md) | the skill catalogue, the marketplace, named agents, an agent's skills in a run, a task's own skills |
 | [forge-ui](docs/forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
+| [The dashboard app](docs/dashboard.md) | the optional workbench: install, open, layouts, runs, terminals, harness updates, read-only mode, privacy, what it has of forge-ui |
 | [Run dataset](docs/dataset.md) | every run's inputs and outcomes, kept for training decision models |
 | [Run artifacts](docs/artifacts.md) | the run directory, a plan's files, worktrees and branches |
 | [Safety](docs/safety.md) | what forge never does to your branch, preconditions, execution integrity |

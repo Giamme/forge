@@ -30,13 +30,16 @@
     'infra-backoff': { label: 'Infra backoff', run: 'at the next infrastructure wait', planOnly: true },
     'escalate-effort': { label: 'Effort step', run: 'at the next retry decision', planOnly: true },
     'summaries': { label: 'Summaries', run: "at each task's next change", task: 'at its next change' },
+    'summaries-model': { label: 'Summaries model', run: "at each task's next change", planOnly: true },
+    'brief-model': { label: 'Brief model', run: 'at the next brief change proposal', planOnly: true },
   };
   const BACKOFF_FORMS = 'exp:<base>[,<cap>], linear:<start>,<step>[,<cap>] or list:<a>,<b>,… (seconds)';
   // A task status after which "Retry now" applies (or the policy stopped it).
   const RETRYABLE = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED'];   // scripts/forge-schedule.py RETRYABLE
   // A task waiting for the user is not retried from forge-ui. NEEDS_INPUT needs an answer (retry --answer);
   // NEEDS_DECISION is resumed with the CLI commands the decision text lists.
-  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION']);
+  // EXTERNAL (#227) is marked done by its owner (forge control done), never retried.
+  const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']);
 
   const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -63,6 +66,118 @@
     if (spec.length > MAX_FIELD) return bad(`the spec is longer than ${MAX_FIELD} characters`);
     return { ok: true, spec };
   }
+
+  // What a spec runs (#169, #187): {model, harness, known} from the registry `forge control show` carries
+  // ({alias: [[harness, model], ...]}, the first row the default), resolved as forge-dispatch.sh does; an unknown
+  // alias with a harness is a literal model id; null when it cannot be resolved (or is a pool).
+  function resolveSpec(registry, spec) {
+    const text = String(spec === undefined || spec === null ? '' : spec).trim();
+    if (!text || text.includes(',') || text === 'script' || text === 'external' || text === '-') return null;
+    const parts = text.split(':'), alias = parts[0], harness = parts.slice(2).join(':');
+    const rows = Array.isArray(obj(registry)[alias]) ? registry[alias] : [];
+    const row = rows.find(r => Array.isArray(r) && (!harness || r[0] === harness));
+    if (row) return { model: String(row[1]), harness: String(row[0]), known: true };
+    return harness ? { model: alias, harness, known: false } : null;
+  }
+  // "gpt-6.2-sol on codex" for a spec: the label the CLI gave (controls.models), else resolved from the registry.
+  function modelLabel(controls, spec) {
+    const c = obj(controls), given = obj(c.models)[spec];
+    if (typeof given === 'string' && given) return given;
+    const r = resolveSpec(c.registry, spec);
+    if (!r) return 'not a known model';
+    return `${r.model} on ${r.harness}${r.known ? '' : ' (literal id, not in the registry)'}`;
+  }
+  // One spec or a comma-separated pool, as `forge control models` takes it: {ok, specs, text} or {ok: false, error}.
+  function poolOf(input) {
+    const text = String(input === undefined || input === null ? '' : input).trim();
+    if (!text) return { ok: true, specs: [], text: '' };
+    const specs = text.split(',').map(x => x.trim());
+    if (specs.some(x => !x)) return bad('a pool is specs separated by commas, such as haiku:xhigh,sonnet');
+    for (const x of specs) {
+      if (/[\s\u0000-\u001f\u007f]/.test(x)) return bad('a spec cannot hold spaces');
+      if (x.startsWith('-')) return bad('a spec cannot start with "-"');
+    }
+    const joined = specs.join(',');
+    return joined.length > MAX_FIELD ? bad(`the specs are longer than ${MAX_FIELD} characters`) : { ok: true, specs, text: joined };
+  }
+  const TIERS = ['low', 'medium', 'high'];
+  // The tiers block of `forge control show` for one tier: {tasks, pending, dwarf: [specs], qa: [specs]}.
+  function tierValues(controls, tier) {
+    const t = obj(obj(obj(controls).tiers)[tier]);
+    const list = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : [];
+    return { tier, tasks: num(t.tasks) || 0, pending: num(t.pending) || 0, dwarf: list(t.dwarf), qa: list(t.qa) };
+  }
+
+  /* ---------- pure: agents and skills (#239) ---------- */
+  // A task's agent per role and its forced and blocked skills come from `forge control show`'s `agents`
+  // (scripts/forge_skillset.py plan_view; null for a plan that names none); a tier's from `tiers[t].agents`.
+  const ROLES = ['dwarf', 'qa'];
+  const ROLE_LABEL = { dwarf: 'implementer', qa: 'reviewer' };
+  const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;                        // scripts/forge-control.py AGENT_NAME
+  const SKILL_REF = /^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$/;  // control.py _SKILL_REF
+  const MAX_SKILL_ITEMS = 32;
+  const strings = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : [];
+  // A line of a task's skills file: `+pdf`, `-docx`, `qa:+lint` → {role, sign, name, text}; null for anything else.
+  function skillLine(text) {
+    const t = String(text === undefined || text === null ? '' : text).trim();
+    const m = t.match(/^(?:(dwarf|qa):)?([+-])(.+)$/);
+    return m && m[3].trim() ? { role: m[1] || null, sign: m[2], name: m[3].trim(), text: t } : null;
+  }
+  // The agent a role takes from the plan, without the task's own: the tier's, else the role's (`-` is none).
+  function planAgent(controls, id, role) {
+    const c = obj(controls), roles = obj(obj(obj(c.agents).roles)[role]), tier = obj(obj(c.tasks)[id]).difficulty;
+    const name = TIERS.includes(tier) && typeof roles[tier] === 'string' && roles[tier] ? roles[tier] : roles.any;
+    return typeof name === 'string' && name && name !== '-' ? name : null;
+  }
+  // {known, dwarf: {agent, from, forced, blocked, plan}, qa: {...}, lines: [skillLine], agents: {name: frozen}}.
+  // from: task (its own), low | medium | high (the plan's for that tier), role (the plan's for every task) or null.
+  function agentState(controls, id) {
+    const c = obj(controls), view = obj(c.agents), t = obj(obj(view.tasks)[id]);
+    const role = r => {
+      const x = obj(t[r]);
+      return { agent: typeof x.agent === 'string' && x.agent ? x.agent : null, from: typeof x.from === 'string' ? x.from : null,
+        forced: strings(x.forced), blocked: strings(x.blocked), plan: planAgent(c, id, r) };
+    };
+    return { known: !!c.agents && typeof c.agents === 'object', dwarf: role('dwarf'), qa: role('qa'),
+      lines: strings(t.skills).map(skillLine).filter(Boolean), agents: obj(view.agents) };
+  }
+  // Where a role's agent comes from, in words.
+  function fromText(from) {
+    if (from === 'task') return 'set for this task';
+    if (TIERS.includes(from)) return `the plan's agent for ${from} tasks`;
+    if (from === 'role') return "the plan's agent for every task";
+    return 'the plan names none';
+  }
+  // The select's value for a role as it stands: the task's own (an agent or none), else inherit.
+  const agentChoice = st => st.from === 'task' ? st.agent || 'none' : 'inherit';
+  // The agents GET /api/agents lists that a role can take: {name, label, ok, why}. An agent with errors is listed, not
+  // offered (freezing it would fail); one meant for the other role only is left out.
+  function agentOptions(listing, role) {
+    const out = [];
+    for (const a of Array.isArray(obj(listing).agents) ? listing.agents : []) {
+      if (!a || typeof a.name !== 'string' || !AGENT_NAME.test(a.name)) continue;
+      const roles = strings(a.roles);
+      if (roles.length && !roles.includes(role)) continue;
+      const errors = a.error ? [String(a.error)] : strings(obj(a.check).errors);
+      const where = a.level === 'repo' ? 'this repository' : 'yours';
+      out.push({ name: a.name, ok: !errors.length, why: errors.length ? errors[0] : null,
+        label: `${a.name} (${a.mode === 'additive' ? 'additive' : 'isolated'}, ${where})${errors.length ? ' · has errors' : ''}` });
+    }
+    return out;
+  }
+  // A tier's agents: what its not-started tasks run with, per role (`none` for a task without one).
+  function tierAgents(controls, tier) {
+    const a = obj(obj(obj(obj(controls).tiers)[tier]).agents);
+    return { dwarf: strings(a.dwarf), qa: strings(a.qa) };
+  }
+  // The skill names the catalogue (GET /api/skills) holds, for a picker's suggestions.
+  function skillNamesOf(catalogue) {
+    const out = new Set();
+    for (const e of Array.isArray(obj(catalogue).skills) ? catalogue.skills : []) if (e && typeof e.name === 'string' && e.name) out.add(e.name);
+    return Array.from(out).sort();
+  }
+  const agentWords = v => v === 'inherit' ? "the plan's agent" : v === 'none' ? 'no agent' : `agent \`${v}\``;
+  const skillWords = items => items.map(x => `\`${x}\``).join(', ');
 
   // A count the CLI takes: 1 to 9 digits (control.py `_int`).
   function countOf(text) {
@@ -99,6 +214,11 @@
       return text === 'on' || text === 'off' || (task && text === 'inherit') ? { ok: true, value: text }
         : bad(task ? 'on, off or inherit' : 'on or off');
     }
+    if (key === 'summaries-model' || key === 'brief-model') {
+      // One spec as forge-control.py `_summaries_model` takes it (the doctor checks the rest), or default.
+      return text && !/[\s,\u0000-\u001f\u007f]/.test(text) && !text.startsWith('-') && text.length <= MAX_FIELD
+        ? { ok: true, value: text } : bad('one model spec such as haiku:low, or default');
+    }
     if (key === 'escalate-effort') return text === 'on' || text === 'off' ? { ok: true, value: text } : bad('on or off');
     if (key === 'infra-backoff') {
       // The shape itself is the CLI's to check; here only what can never be one. "default" drops the setting.
@@ -118,16 +238,37 @@
     }
     if (action === 'pin') return { action: 'pin', task: a.task, spec: a.spec };
     if (action === 'unpin') return { action: 'unpin', task: a.task };
+    if (action === 'models') {
+      const body = { action: 'models', tier: a.tier };
+      if (a.dwarf) body.dwarf = a.dwarf;
+      if (a.qa) body.qa = a.qa;
+      return body;
+    }
     if (action === 'drain' || action === 'resume') return { action };
     if (action === 'stop') return a && a.now ? { action: 'stop', now: true } : { action: 'stop' };
     if (action === 'retry') return a.dwarf ? { action: 'retry', task: a.task, dwarf: a.dwarf } : { action: 'retry', task: a.task };
+    if (action === 'agent') return a.role ? { action: 'agent', task: a.task, agent: a.agent, role: a.role } : { action: 'agent', task: a.task, agent: a.agent };
+    if (action === 'agents') {
+      const body = { action: 'agents', tier: a.tier };
+      if (a.dwarf) body.dwarf = a.dwarf;
+      if (a.qa) body.qa = a.qa;
+      return body;
+    }
+    if (action === 'skills') {
+      const body = { action: 'skills', task: a.task };
+      for (const k of ['force', 'block', 'drop']) if (Array.isArray(a[k]) && a[k].length) body[k] = a[k].slice();
+      if (a.role) body.role = a.role;
+      if (a.clear) body.clear = true;
+      return body;
+    }
     throw new Error('unknown action ' + action);
   }
 
   const shown = (key, value, task) => key === 'timeout' ? `${minutesOf(Number(value))} min`
     : key === 'qa-threshold' && value === 'none' ? (task ? 'P3 for this task' : 'P3 (nothing tolerated)')
     : key === 'qa-threshold' && value === 'default' ? 'the default (P2)'
-    : key === 'infra-backoff' && value === 'none' ? 'the default (exp:60)' : value;
+    : key === 'infra-backoff' && value === 'none' ? 'the default (exp:60)'
+    : (key === 'summaries-model' || key === 'brief-model') && value === 'default' ? 'the default (the plan drops its own)' : value;
   const inTask = task => task ? ` for task \`${task}\`` : '';
 
   // A draft change → {ok, body, confirm} or {ok: false, error}. change: {kind: 'set', key, input, task?} |
@@ -145,11 +286,23 @@
       if (!c.task) return bad('no task');
       const s = specOf(c);
       return s.ok ? { ok: true, body: bodyFor('pin', { task: c.task, spec: s.spec }),
-        confirm: `Pin task \`${c.task}\`'s next retry to \`${s.spec}\`? Takes effect ${PIN_APPLIES}` } : s;
+        confirm: `Pin task \`${c.task}\`'s next retry to \`${s.spec}\`${c.controls ? ` (${modelLabel(c.controls, s.spec)})` : ''}? Takes effect ${PIN_APPLIES}` } : s;
     }
     if (c.kind === 'unpin') {
       return c.task ? { ok: true, body: bodyFor('unpin', { task: c.task }),
         confirm: `Remove the pin on task \`${c.task}\`? Its next retry goes back to the escalation policy` } : bad('no task');
+    }
+    if (c.kind === 'models') {
+      if (!TIERS.includes(c.tier)) return bad('the tier is low, medium or high');
+      const d = poolOf(c.dwarf), q = poolOf(c.qa);
+      if (!d.ok) return bad('implementer: ' + d.error);
+      if (!q.ok) return bad('reviewer: ' + q.error);
+      if (!d.text && !q.text) return bad('name an implementer, a reviewer or both');
+      const said = p => p.specs.map(x => `\`${x}\` (${modelLabel(c.controls, x)})`).join(', ');
+      const n = num(c.pending), tasks = n === null ? `the ${c.tier} tasks` : `the ${n} ${c.tier} task${n === 1 ? '' : 's'}`;
+      const roles = [d.text ? `implementer ${said(d)}` : null, q.text ? `reviewer ${said(q)}` : null].filter(Boolean).join(' and ');
+      return { ok: true, body: bodyFor('models', { tier: c.tier, dwarf: d.text, qa: q.text }),
+        confirm: `Use ${roles} for ${tasks} that ${n === 1 ? 'has' : 'have'} not started? ${d.specs.length > 1 || q.specs.length > 1 ? 'A pool is handed out in task order. ' : ''}Takes effect when each task starts; started tasks keep their model` };
     }
     if (c.kind === 'drain') return { ok: true, body: bodyFor('drain'), confirm: 'Drain the run? Running tasks finish; nothing new starts until you resume' };
     if (c.kind === 'resume') return { ok: true, body: bodyFor('resume'), confirm: 'Resume the run? The scheduler starts tasks again' };
@@ -166,6 +319,47 @@
       return { ok: true, body: bodyFor('retry', { task: c.task, dwarf: s.spec }),
         confirm: `Retry task \`${c.task}\` now${s.spec ? ` on \`${s.spec}\`` : ''}? It is queued into the live run` };
     }
+    if (c.kind === 'agent') {
+      if (!c.task) return bad('no task');
+      if (!ROLES.includes(c.role)) return bad('the role is the implementer (dwarf) or the reviewer (qa)');
+      const name = String(c.agent === undefined || c.agent === null ? '' : c.agent).trim();
+      if (name !== 'inherit' && name !== 'none' && !AGENT_NAME.test(name)) return bad('an agent name is 1-64 lowercase letters, digits, - or _');
+      const who = `task \`${c.task}\`'s ${ROLE_LABEL[c.role]}`;
+      const said = name === 'inherit' ? `Drop ${who}'s own agent? It takes ${c.plan ? `the plan's (\`${c.plan}\`)` : "the plan's (none)"}.`
+        : name === 'none' ? `Run ${who} without an agent?` : `Run ${who} with agent \`${name}\`?`;
+      return { ok: true, body: bodyFor('agent', { task: c.task, role: c.role, agent: name }), confirm: `${said} Takes effect at its next attempt` };
+    }
+    if (c.kind === 'agents') {
+      if (!TIERS.includes(c.tier)) return bad('the tier is low, medium or high');
+      const pick = v => String(v === undefined || v === null ? '' : v).trim();
+      const d = pick(c.dwarf), q = pick(c.qa);
+      for (const [label, v] of [['implementer', d], ['reviewer', q]]) {
+        if (v && v !== 'inherit' && v !== 'none' && !AGENT_NAME.test(v)) return bad(`${label}: an agent name is 1-64 lowercase letters, digits, - or _`);
+      }
+      if (!d && !q) return bad('choose an agent for the implementer, the reviewer or both');
+      const n = num(c.pending), tasks = n === null ? `the ${c.tier} tasks` : `the ${n} ${c.tier} task${n === 1 ? '' : 's'}`;
+      const roles = [d ? `${agentWords(d)} for the implementer` : null, q ? `${agentWords(q)} for the reviewer` : null].filter(Boolean).join(' and ');
+      return { ok: true, body: bodyFor('agents', { tier: c.tier, dwarf: d, qa: q }),
+        confirm: `Use ${roles} in ${tasks} that ${n === 1 ? 'has' : 'have'} not started? Each gets it as its own; takes effect when each task starts, and started tasks keep theirs` };
+    }
+    if (c.kind === 'skills') {
+      if (!c.task) return bad('no task');
+      if (c.role && !ROLES.includes(c.role)) return bad('the role is the implementer (dwarf) or the reviewer (qa)');
+      const lists = {};
+      for (const k of ['force', 'block', 'drop']) {
+        const items = Array.from(new Set((Array.isArray(c[k]) ? c[k] : []).map(x => String(x === undefined || x === null ? '' : x).trim()).filter(Boolean)));
+        if (items.length > MAX_SKILL_ITEMS) return bad(`at most ${MAX_SKILL_ITEMS} skills at once`);
+        const wrong = items.find(x => !SKILL_REF.test(x));
+        if (wrong !== undefined) return bad(`${wrong.length > 40 ? wrong.slice(0, 40) + '…' : wrong} is not a skill name (a name, plugin:name, or name#id)`);
+        if (items.length) lists[k] = items;
+      }
+      if (!lists.force && !lists.block && !lists.drop && !c.clear) return bad('name a skill to force or block');
+      const who = c.role ? `task \`${c.task}\`'s ${ROLE_LABEL[c.role]}` : `task \`${c.task}\``;
+      const parts = [c.clear ? `clear its ${c.role ? ROLE_LABEL[c.role] + ' ' : ''}lines` : null, lists.force ? `force ${skillWords(lists.force)}` : null,
+        lists.block ? `block ${skillWords(lists.block)}` : null, lists.drop ? `drop the line for ${skillWords(lists.drop)}` : null].filter(Boolean);
+      return { ok: true, body: bodyFor('skills', { task: c.task, role: c.role || null, force: lists.force, block: lists.block, drop: lists.drop, clear: !!c.clear }),
+        confirm: `For ${who}: ${parts.join(', ')}? Takes effect at its next attempt${lists.force ? '; a block beats a force' : ''}` };
+    }
     return bad('unknown change');
   }
 
@@ -176,13 +370,14 @@
       return 'Nothing changed: it was already so.';
     }
     if (d.queued === true) return 'Queued: the scheduler applies or refuses it at its next turn.';
+    if (rec.action === 'agents' && Array.isArray(d.tasks) && !d.tasks.length) return 'Nothing changed: every task of the tier that has not started already had it.';
     return typeof d.applies === 'string' && d.applies ? `Saved. Applies ${d.applies}.` : 'Saved.';
   }
 
   // The run's controls as they stand (`forge control show`'s `run`): what each shows.
   function runValues(controls) {
     const c = obj(controls), run = obj(c.run);
-    return { live: c.live === true, fractal: c.fractal === true,
+    return { live: c.live === true,
       qa: LEVELS.includes(run.qa_threshold) ? run.qa_threshold : run.qa_threshold === 'none' ? 'P3' : DEFAULT_LEVEL,
       qaSource: run.qa_threshold_source === 'set' ? 'set' : 'default',
       qaText: `${LEVELS.includes(run.qa_threshold) ? run.qa_threshold : run.qa_threshold === 'none' ? 'P3' : DEFAULT_LEVEL} (${run.qa_threshold_source === 'set' ? 'set' : 'default'})`,
@@ -245,11 +440,10 @@
   const effective = (controls, id) => id === undefined ? runValues(controls) : taskValues(controls, id);
 
   // Whether a control can be changed now: {enabled, why, hidden}. Retry and infra budgets only while a scheduler is
-  // live; a merged task has nothing left to change; Fractal plans never apply pins (the control is hidden).
+  // live; a merged task has nothing left to change.
   function canEdit(controls, key, id) {
     const c = obj(controls), info = KEYS[key];
     if (key === 'pin') {
-      if (c.fractal === true) return { enabled: false, hidden: true, why: 'Fractal plans never apply pins' };
       if (id !== undefined && taskValues(c, id).status === 'MERGED') return { enabled: false, hidden: false, why: 'merged: nothing left to change' };
       return { enabled: true, hidden: false, why: null };
     }
@@ -262,9 +456,13 @@
   // One line of the change log (`control.log`): who, what, previous → new, when.
   function logLine(entry) {
     const e = obj(entry), key = typeof e.key === 'string' ? e.key : '';
-    const label = e.action === 'pin' || e.action === 'unpin' || key === 'pin' ? 'Pin' : KEYS[key] ? KEYS[key].label : key || String(e.action || '?');
-    const empty = key === 'pin' ? 'no pin' : 'unset';
-    const show = v => v === null || v === undefined || v === '' ? empty : key === 'timeout' && minutesOf(Number(v)) !== null ? `${minutesOf(Number(v))} min` : String(v);
+    const agent = e.action === 'agent' || key.startsWith('agent.');
+    const label = e.action === 'pin' || e.action === 'unpin' || key === 'pin' ? 'Pin' : e.action === 'models' ? `Models · ${key}`
+      : e.action === 'agents' ? `Agents · ${key}` : agent ? `Agent · ${ROLE_LABEL[key.slice(6)] || key.slice(6) || '?'}`
+      : e.action === 'skills' || key === 'skills' ? 'Skills' : KEYS[key] ? KEYS[key].label : key || String(e.action || '?');
+    const empty = key === 'pin' ? 'no pin' : agent ? "plan's" : key === 'skills' ? 'none' : 'unset';
+    const show = v => v === null || v === undefined || v === '' ? empty : agent && v === '-' ? 'none'
+      : key === 'timeout' && minutesOf(Number(v)) !== null ? `${minutesOf(Number(v))} min` : String(v);
     return { who: String(e.actor || '?'), what: e.task ? `${label} · ${e.task}` : label, from: show(e.previous), to: show(e.value), at: num(e.at) };
   }
   function agoText(at, now) {
@@ -300,7 +498,11 @@
   /* ---------- the page: drawing ---------- */
 
   // requests: `<run key>|<task>` → the id of the retry this page queued, until the scheduler's line answers it
-  const store = { enabled: null, runs: new Map(), models: null, modelsAsked: false, lists: new Set(), recent: new Map(), requests: new Map() };
+  // agents: `<run key>` → {data, error, pending, at}, what GET /api/agents?run= lists for the agent pickers;
+  // skillNames: the catalogue's skill names for the force/block field (asked again a minute after a failure)
+  const store = { enabled: null, runs: new Map(), models: null, modelsAsked: false, lists: new Set(), recent: new Map(), requests: new Map(),
+    agents: new Map(), skillNames: null, skillsAskedAt: 0, skillLists: new Set() };
+  const LISTS_STALE_MS = 60000;
   const RECENT_MS = 9000;                                    // how long a result line stays after the section is rebuilt
   const STALE_MS = 20000;
   let seq = 0;
@@ -530,6 +732,259 @@
     return r.box;
   }
 
+  // A spec with what it runs: its plate and, muted, the model id and harness.
+  function specWithModel(c, spec) {
+    const u = ui(), box = u.el('span', undefined, 'ctl-spec');
+    box.append(plateOf(spec), u.el('span', modelLabel(c, spec), 'muted ctl-model'));
+    return box;
+  }
+  // What a typed spec (or pool) runs, redrawn as it is typed.
+  function resolvedLine(c, text) {
+    const p = poolOf(text);
+    if (!p.ok) return p.error;
+    return p.specs.map(x => `${x} → ${modelLabel(c, x)}`).join('; ');
+  }
+
+  // Models per difficulty (#169): the implementer and reviewer of the tier's tasks that have not started yet.
+  function tierRow(view, c, tier) {
+    const u = ui(), t = tierValues(c, tier), r = shell(view, 'tier-' + tier, tier, false);
+    const line = u.el('div', undefined, 'ctl-tier-now');
+    line.append(u.el('span', `${t.pending} of ${t.tasks} not started`, t.pending ? 'tag' : 'muted'));
+    for (const [role, specs] of [['dwarf', t.dwarf], ['qa', t.qa]]) {
+      if (!specs.length) continue;
+      line.append(u.el('span', role, 'ctl-role'));
+      for (const x of specs) line.append(specWithModel(c, x));
+    }
+    r.status.append(line);
+    if (!t.pending) { help(r, t.tasks ? 'Every task of this tier has started: a pin or a retry changes its model.' : 'No task of this tier.'); return r.box; }
+    const form = u.el('form', undefined, 'ctl-pin ctl-tier');
+    form.noValidate = true;
+    const input = (name, caption, placeholder) => {
+      const i = u.el('input'); i.type = 'text'; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = placeholder;
+      const key = `tier.${tier}.${name}`;
+      i.value = field(view, key, '');
+      i.addEventListener('input', () => { touch(view, key, i.value); paint(); clearOutcome(view, r); });
+      const l = u.el('label', undefined, 'filter ctl-alias'); l.append(u.el('span', caption), i);
+      return { i, l, key };
+    };
+    const d = input('dwarf', 'Implementer', t.dwarf.join(',') || 'e.g. haiku:xhigh'), q = input('qa', 'Reviewer', t.qa.join(',') || 'e.g. opus');
+    const hint = u.el('p', undefined, 'ctl-help ctl-resolved');
+    const paint = () => {
+      const lines = [d.i.value.trim() ? 'implementer: ' + resolvedLine(c, d.i.value) : null, q.i.value.trim() ? 'reviewer: ' + resolvedLine(c, q.i.value) : null].filter(Boolean);
+      hint.textContent = lines.length ? lines.join(' · ') : 'One spec, or a pool separated by commas.';
+    };
+    paint();
+    const go = u.el('button', 'Apply', 'primary'); go.type = 'submit';
+    form.append(d.l, q.l, go);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      commit(view, r, { kind: 'models', tier, dwarf: d.i.value, qa: q.i.value, pending: t.pending, controls: c }, [d.key, q.key], go);
+    });
+    r.control.append(form, hint);
+    return r.box;
+  }
+  function tierBox(view, c) {
+    const u = ui(), box = u.el('div', undefined, 'ctl-tiers');
+    box.append(u.el('span', 'Models per difficulty', 'ctl-label'));
+    box.append(u.el('p', 'The implementer and reviewer of the tasks that have not started yet, by difficulty.', 'ctl-help'));
+    for (const tier of TIERS) box.append(tierRow(view, c, tier));
+    return box;
+  }
+
+  /* ---------- agents and skills (#239) ---------- */
+  // The agents a run's pickers offer: asked once a minute at most. The answer redraws the run's sections that are not
+  // being edited (one being edited takes it at its next draw).
+  function loadAgents(key) {
+    let e = store.agents.get(key);
+    if (e && (e.pending || Date.now() - e.at < LISTS_STALE_MS)) return e;
+    if (!e) store.agents.set(key, e = { data: null, error: null, pending: false, at: 0 });
+    e.pending = true;
+    ui().get('/api/agents?run=' + encodeURIComponent(key)).then(res => {
+      e.pending = false; e.at = Date.now();
+      if (res.ok) { e.data = res.data; e.error = null; } else e.error = res.detail || res.error;
+      const run = store.runs.get(key);
+      if (run && run.data) arrive(run);
+    });
+    return e;
+  }
+  function fillNames(list) {
+    list.replaceChildren();
+    for (const n of store.skillNames || []) { const o = ui().el('option'); o.value = n; list.append(o); }
+  }
+  function trackNames(list) {
+    for (const l of Array.from(store.skillLists)) if (!l.isConnected) store.skillLists.delete(l);
+    store.skillLists.add(list);
+  }
+  function loadSkillNames() {
+    if (store.skillNames || Date.now() - store.skillsAskedAt < LISTS_STALE_MS) return;
+    store.skillsAskedAt = Date.now();
+    ui().get('/api/skills').then(res => {
+      if (!res.ok) return;
+      store.skillNames = skillNamesOf(res.data);
+      for (const l of store.skillLists) if (l.isConnected) fillNames(l);
+      store.skillLists.clear();
+    });
+  }
+  const agentPlate = name => ui().el('span', name, 'plate agent-plate');
+  // A select of agents for one role: the fixed choices first, then each agent (one with errors is shown, not offered).
+  function agentSelect(listing, role, fixed) {
+    const u = ui(), sel = u.el('select');
+    const add = (value, label, disabled, title) => {
+      const o = u.el('option', label); o.value = value; o.disabled = !!disabled;
+      if (title) o.title = title;
+      sel.append(o);
+    };
+    for (const [value, label] of fixed) add(value, label);
+    const options = agentOptions(listing && listing.data, role);
+    for (const o of options) add(o.name, o.label, !o.ok, o.why);
+    return { sel, add, options };
+  }
+
+  // The agent of one role of a task: what it runs with and where that comes from; the picker sets the task's own.
+  function agentRow(view, c, id, role) {
+    const u = ui(), st = agentState(c, id), cur = st[role], key = 'agent-' + role;
+    const r = shell(view, key, role === 'dwarf' ? 'Implementer agent' : 'Reviewer agent', true);
+    const now = u.el('div', undefined, 'ctl-agent-now');
+    now.append(cur.agent ? agentPlate(cur.agent) : u.el('span', 'no agent', 'muted'), u.el('span', fromText(cur.from), 'muted'));
+    const frozen = cur.agent ? obj(st.agents[cur.agent]) : null;
+    if (frozen && frozen.mode) {
+      const skills = strings(frozen.skills);
+      now.append(u.el('span', `${frozen.mode} · ${skills.length ? skills.join(', ') : 'no skills'}`, 'muted ctl-model'));
+    }
+    r.status.append(now);
+    const listing = loadAgents(view.run.key);
+    const form = u.el('form', undefined, 'ctl-set ctl-agent');
+    form.noValidate = true;
+    const pick = agentSelect(listing, role, [['inherit', `inherit: the plan's (${cur.plan || 'none'})`], ['none', 'none: no agent']]);
+    const sel = pick.sel;
+    sel.id = r.id + '-in';
+    const base = agentChoice(cur);
+    if (base !== 'inherit' && base !== 'none' && !pick.options.some(o => o.name === base)) pick.add(base, `${base} (kept in the plan; not on this machine now)`);
+    const name = `${key}@${id}`;
+    sel.value = field(view, name, base);
+    const set = u.el('button', 'Apply'); set.type = 'submit';
+    const settle = () => { set.disabled = sel.value === view.base[name]; };
+    settle();
+    sel.addEventListener('change', () => { touch(view, name, sel.value); settle(); clearOutcome(view, r); });
+    form.append(sel, set);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!set.disabled) commit(view, r, { kind: 'agent', task: id, role, agent: sel.value, plan: cur.plan }, [name], set);
+    });
+    r.control.append(form);
+    if (listing.error) why(r, `The agents could not be listed: ${listing.error}`);
+    else if (listing.data && !pick.options.length) help(r, 'No agent for this role yet: make one on the Agents screen.');
+    return r.box;
+  }
+
+  // A task's own forced and blocked skills: a chip per line (its × drops it), and a field to force or block one more.
+  function skillsRow(view, c, id) {
+    const u = ui(), st = agentState(c, id), r = shell(view, 'skills', 'Skills for this task', true);
+    const chips = u.el('div', undefined, 'ctl-chips');
+    for (const line of st.lines) {
+      const chip = u.el('span', undefined, 'skill-chip ' + (line.sign === '+' ? 'is-forced' : 'is-blocked'));
+      chip.append(u.el('span', line.sign === '+' ? 'force' : 'block', 'skill-chip-sign'), u.el('span', line.name, 'mono'));
+      if (line.role) chip.append(u.el('span', ROLE_LABEL[line.role], 'skill-chip-role'));
+      const drop = u.el('button', '×', 'skill-chip-drop'); drop.type = 'button';
+      drop.title = 'Drop this line: ' + line.text;
+      drop.setAttribute('aria-label', 'Drop ' + line.text);
+      drop.dataset.value = line.text;
+      drop.addEventListener('click', () => commit(view, r, { kind: 'skills', task: id, role: line.role, drop: [line.name] }, [], drop));
+      chip.append(drop);
+      chips.append(chip);
+    }
+    if (!st.lines.length) chips.append(u.el('span', "none: each role loads its agent's skills as they are", 'muted'));
+    r.status.append(chips);
+    for (const role of ROLES) {
+      const x = st[role];
+      if (!x.forced.length && !x.blocked.length) continue;
+      const parts = [x.forced.length ? 'forced ' + x.forced.join(', ') : null, x.blocked.length ? 'blocked ' + x.blocked.join(', ') : null];
+      r.status.append(u.el('p', `${ROLE_LABEL[role]}: ${parts.filter(Boolean).join(' · ')}`, 'ctl-help ctl-effective'));
+    }
+    const form = u.el('form', undefined, 'ctl-pin ctl-skills');
+    form.noValidate = true;
+    const input = u.el('input');
+    input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false; input.id = r.id + '-in'; input.placeholder = 'e.g. pdf';
+    const list = u.el('datalist'); list.id = r.id + '-skills'; input.setAttribute('list', list.id);
+    fillNames(list);
+    if (!store.skillNames) trackNames(list);
+    const nameKey = `skills.name@${id}`, roleKey = `skills.role@${id}`;
+    input.value = field(view, nameKey, '');
+    input.addEventListener('input', () => { touch(view, nameKey, input.value); clearOutcome(view, r); });
+    const roleSel = u.el('select');
+    for (const [v, t] of [['', 'both roles'], ['dwarf', 'the implementer'], ['qa', 'the reviewer']]) { const o = u.el('option', t); o.value = v; roleSel.append(o); }
+    roleSel.value = field(view, roleKey, '');
+    roleSel.addEventListener('change', () => touch(view, roleKey, roleSel.value));
+    const force = u.el('button', 'Force', 'primary'); force.type = 'submit';
+    force.title = "Load this skill in the task's next attempt, with its agent's";
+    const block = u.el('button', 'Block'); block.type = 'button';
+    block.title = 'Keep this skill away from the task, even where its harness loads it on its own';
+    const send = (what, button) => commit(view, r, { kind: 'skills', task: id, role: roleSel.value || null, [what]: [input.value] }, [nameKey, roleKey], button);
+    form.addEventListener('submit', e => { e.preventDefault(); send('force', force); });
+    block.addEventListener('click', () => send('block', block));
+    const named = u.el('label', undefined, 'filter ctl-alias'); named.append(u.el('span', 'Skill'), input);
+    const forRole = u.el('label', undefined, 'filter ctl-for'); forRole.append(u.el('span', 'For'), roleSel);
+    form.append(named, list, forRole, force, block);
+    r.control.append(form);
+    loadSkillNames();
+    help(r, 'A block beats a force, and hides the skill even where the harness loads it on its own. Applies at its next attempt.');
+    return r.box;
+  }
+  function agentBox(view, c, id) {
+    const u = ui(), box = u.el('div', undefined, 'ctl-agents');
+    box.append(u.el('span', 'Agents and skills', 'ctl-label'));
+    box.append(agentRow(view, c, id, 'dwarf'), agentRow(view, c, id, 'qa'), skillsRow(view, c, id));
+    return box;
+  }
+
+  // Agents per difficulty: the agent of a tier's tasks that have not started yet, written into each as its own.
+  function agentTierRow(view, c, tier) {
+    const u = ui(), t = tierValues(c, tier), names = tierAgents(c, tier), r = shell(view, 'agents-' + tier, tier, false);
+    const line = u.el('div', undefined, 'ctl-tier-now');
+    line.append(u.el('span', `${t.pending} of ${t.tasks} not started`, t.pending ? 'tag' : 'muted'));
+    if (t.pending) {
+      for (const role of ROLES) {
+        if (!names[role].length) continue;
+        line.append(u.el('span', ROLE_LABEL[role], 'ctl-role'));
+        for (const n of names[role]) line.append(n === 'none' ? u.el('span', 'no agent', 'muted') : agentPlate(n));
+      }
+    }
+    r.status.append(line);
+    if (!t.pending) { help(r, t.tasks ? 'Every task of this tier has started: choose an agent per task instead.' : 'No task of this tier.'); return r.box; }
+    const listing = loadAgents(view.run.key);
+    const form = u.el('form', undefined, 'ctl-pin ctl-tier');
+    form.noValidate = true;
+    const picker = (role, caption) => {
+      const key = `agents.${tier}.${role}`;
+      const sel = agentSelect(listing, role, [['', 'leave as it is'], ['inherit', "inherit: the plan's"], ['none', 'none: no agent']]).sel;
+      sel.value = field(view, key, '');
+      sel.addEventListener('change', () => { touch(view, key, sel.value); clearOutcome(view, r); });
+      const l = u.el('label', undefined, 'filter ctl-alias'); l.append(u.el('span', caption), sel);
+      return { sel, l, key };
+    };
+    const d = picker('dwarf', 'Implementer'), q = picker('qa', 'Reviewer');
+    const go = u.el('button', 'Apply', 'primary'); go.type = 'submit';
+    form.append(d.l, q.l, go);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      commit(view, r, { kind: 'agents', tier, dwarf: d.sel.value, qa: q.sel.value, pending: t.pending }, [d.key, q.key], go);
+    });
+    r.control.append(form);
+    return r.box;
+  }
+  function agentTierBox(view, c) {
+    const u = ui(), box = u.el('div', undefined, 'ctl-tiers ctl-agent-tiers');
+    box.append(u.el('span', 'Agents per difficulty', 'ctl-label'));
+    const p = u.el('p', 'The agent of the tasks that have not started yet, by difficulty: each such task gets it as its own. Make agents on the ', 'ctl-help');
+    const a = u.el('a', 'Agents screen'); a.href = '#/agents';
+    p.append(a, textNode('.'));
+    box.append(p);
+    const listing = loadAgents(view.run.key);
+    if (listing.error) box.append(u.el('p', `The agents could not be listed: ${listing.error}`, 'ctl-why'));
+    for (const tier of TIERS) box.append(agentTierRow(view, c, tier));
+    return box;
+  }
+
   function changeLog(c) {
     const u = ui(), log = Array.isArray(c.log) ? c.log : [];
     const box = u.el('div', undefined, 'ctl-log');
@@ -575,6 +1030,8 @@
     body.append(switchRow(view, c, { key: 'escalate-effort', label: 'Effort step', current: v.escalateEffort, perm: perm('escalate-effort'),
       help: v.escalateEffort === 'on' ? 'On: at the top tier, a task is retried once more at the next effort its model accepts before it stops.'
         : 'Off: at the top tier, a task that used up its escalation stops with a split suggestion.' }));
+    body.append(tierBox(view, c));
+    body.append(agentTierBox(view, c));
     body.append(changeLog(c));
     return body;
   }
@@ -595,6 +1052,7 @@
       help: `${rb.mode === 'inherit' ? (rb.effective === null ? 'Inherits the run\'s budget.' : `Inherits ${rb.effective} from the run.`) : `${rb.own} for this task.`} ${used}.` }));
     if (!canEdit(c, 'pin', id).hidden) body.append(pinRow(view, c, v));
     if (canRetry(c, id) || store.requests.has(view.run.key + '|' + id)) body.append(retryRow(view, c, v));
+    body.append(agentBox(view, c, id));
     return body;
   }
 
@@ -661,12 +1119,12 @@
       const un = u.el('button', 'Unpin'); un.type = 'button';
       un.title = 'Drop the pin: the next retry goes back to the escalation policy';
       un.addEventListener('click', () => commit(view, r, { kind: 'unpin', task: id }, ['pin.alias', 'pin.effort', 'pin.harness'], un));
-      now.append(u.el('span', 'pinned', 'tag'), plateOf(v.pin), un);
+      now.append(u.el('span', 'pinned', 'tag'), specWithModel(c, v.pin), un);
     } else now.append(u.el('span', 'no pin', 'muted'));
     r.status.append(now);
     if (v.next) {
       const next = u.el('p', undefined, 'ctl-help');
-      next.append(textNode('the policy picked '), plateOf(v.next), textNode(' for the next retry'));
+      next.append(textNode('the policy picked '), specWithModel(c, v.next), textNode(' for the next retry'));
       r.status.append(next);
     }
     if (v.stop) {
@@ -682,9 +1140,18 @@
     form.append(...picker.nodes, go);
     form.addEventListener('submit', e => {
       e.preventDefault();
-      commit(view, r, Object.assign({ kind: 'pin', task: id }, picker.read()), picker.fields, go);
+      commit(view, r, Object.assign({ kind: 'pin', task: id, controls: c }, picker.read()), picker.fields, go);
     });
-    r.control.append(form);
+    // What the typed spec runs, before it is applied: a pin never changes the model generation silently (#180).
+    const hint = u.el('p', undefined, 'ctl-help ctl-resolved');
+    const paint = () => {
+      const s = specOf(picker.read());
+      hint.textContent = s.ok ? `${s.spec} runs ${modelLabel(c, s.spec)}` : '';
+    };
+    form.addEventListener('input', paint);
+    form.addEventListener('click', () => setTimeout(paint, 0));
+    paint();
+    r.control.append(form, hint);
     help(r, 'Applies at the next full retry, not a QA-only resume.');
     return r.box;
   }
@@ -812,7 +1279,7 @@
     } };
   }
 
-  return { LEVELS, EFFORTS, KEYS, specOf, countOf, secondsOf, minutesOf, valueFor, bodyFor, prepare, savedText, effective, canEdit, logLine, agoText,
+  return { LEVELS, EFFORTS, KEYS, TIERS, ROLES, skillLine, planAgent, agentState, fromText, agentChoice, agentOptions, tierAgents, skillNamesOf, resolveSpec, modelLabel, poolOf, tierValues, specOf, countOf, secondsOf, minutesOf, valueFor, bodyFor, prepare, savedText, effective, canEdit, logLine, agoText,
     aliasesOf, scopeOf, typing, isEditing, keepEditing, redrawDue, countdown, pauseLines, requestState, requestText, canRetry,
     mountRun, mountTask, hold };
 });

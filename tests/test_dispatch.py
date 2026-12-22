@@ -10,12 +10,14 @@ import shlex
 import shutil
 import signal
 import subprocess
-import sys
 import time
 import unittest
 from pathlib import Path
 
 import test_forge as fixtures
+
+# MSYS2's procps-ng installs its ps as procps; /bin/ps there is Cygwin's, which has no -o.
+from test_forge import PS  # noqa: E402
 
 ROOT = fixtures.ROOT
 DISPATCH = ROOT / 'scripts' / 'forge-dispatch.sh'
@@ -216,7 +218,7 @@ class ContinueSessionTests(DispatchBase):
         self.assertEqual(result.returncode, 0, result.stdout)
         argv, _tmp = read_only_codex(self.run_dir, self.argv(), 'qa')
         self.assertEqual(argv[:4], ['codex', 'exec', 'resume', self.SESSION])
-        self.assertEqual(argv[4:], ['--json', '-m', 'gpt-6.1-sol', '--skip-git-repo-check', '-o', str(self.run_dir / 'qa.last'),
+        self.assertEqual(argv[4:], ['--json', '-m', 'gpt-6.2-sol', '--skip-git-repo-check', '-o', str(self.run_dir / 'qa.last'),
                                     '-c', 'model_reasoning_effort=high', *read_only_tail(self.run_dir, 'qa'), '-'])
         for flag in ('-C', '-s', '--cd'):
             self.assertNotIn(flag, argv)
@@ -320,6 +322,36 @@ class ContinueSessionTests(DispatchBase):
         self.assertEqual(result.returncode, 8, result.stdout)
         self.assertEqual(self.kv('qa.continue')['mode'], 'failed')
 
+    def test_a_side_dispatch_continues_with_its_prompt_as_it_is(self):
+        # forge run chat: the conversation goes on, and the chat writes the whole prompt itself.
+        for spec, flag in (('opus', '--resume'), ('sol', 'resume')):
+            with self.subTest(spec=spec):
+                result = self.dispatch('side', spec, '--continue-session', self.SESSION)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                argv = self.argv('side')
+                self.assertEqual(argv[argv.index(flag) + 1], self.SESSION)
+                self.assertEqual(self.read('side.prompt'), 'Implement change. REQUIREMENT_SENTINEL\n')
+                self.assertEqual(self.kv('side.continue')['mode'], 'continued')
+
+    def test_stream_asks_claude_for_the_text_as_it_comes_when_it_can(self):
+        result = self.dispatch('side', 'opus', '--stream')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+        self.assertIn('does not advertise --include-partial-messages', result.stdout)
+        cli = self.bin / 'claude'
+        cli.write_text(cli.read_text().replace("print('--resume -p", "print('--include-partial-messages --resume -p"))
+        result = self.dispatch('side', 'opus', '--stream')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        argv = self.argv('side')
+        self.assertIn('--include-partial-messages', argv)
+        self.assertLess(argv.index('--verbose'), argv.index('--include-partial-messages'))
+        self.assertEqual(self.read('side.last').strip(), 'FORGE_VERDICT: PASS')
+        # Without --stream nothing changes; codex takes no such flag.
+        self.assertEqual(self.dispatch('side', 'opus').returncode, 0)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+        self.assertEqual(self.dispatch('side', 'sol', '--stream').returncode, 0)
+        self.assertNotIn('--include-partial-messages', self.argv('side'))
+
     def test_an_id_starting_with_a_dash_is_accepted_and_not_read_as_a_flag(self):
         sid = '-abcd1234'
         result = self.dispatch('qa', 'opus', '--continue-session', sid)
@@ -340,7 +372,7 @@ class ContinueSessionTests(DispatchBase):
             'dwarf with native review': ('dwarf', 'opus', '--continue-session', sid, '--native-review'),
             'native review': ('qa', 'sol', '--continue-session', sid, '--native-review'),
             'opencode': ('qa', 'gemini-pro::opencode', '--continue-session', sid),
-            'antigravity': ('qa', 'opus::antigravity', '--continue-session', sid),
+            'antigravity': ('qa', 'opus-4.6::antigravity', '--continue-session', sid),
             'grok': ('qa', 'grok:high', '--continue-session', sid),
             'too short': ('qa', 'opus', '--continue-session', 'abc1234'),
             'too long': ('qa', 'opus', '--continue-session', 'a' * 129),
@@ -375,6 +407,23 @@ class ContinueSessionTests(DispatchBase):
         self.assertEqual(code, 0, out)
         code, out = doctor('sol', '--role', 'dwarf', '--continue-session', self.SESSION)
         self.assertEqual(code, 2, out)
+
+
+class VersionedAliasNoteTests(DispatchBase):
+    """An alias is one model on every harness (#187): naming a harness the alias has no row for
+    passes it through as a literal id, and the note names the versioned alias that harness serves."""
+
+    def test_the_note_names_the_versioned_alias_the_harness_serves(self):
+        result = self.dispatch('qa', 'opus::antigravity', '--dry-run')
+        self.assertIn("alias 'opus' has no row for harness 'antigravity'", result.stdout)
+        self.assertIn('(antigravity serves opus-4.6)', result.stdout)
+        self.assertIn('model=opus', self.read('qa.resolved'))
+
+    def test_a_versioned_alias_resolves_to_its_own_model(self):
+        self.assertEqual(self.dispatch('qa', 'opus-4.6::antigravity', '--dry-run').returncode, 0)
+        self.assertIn('model=claude-opus-4-6-thinking', self.read('qa.resolved'))
+        self.assertEqual(self.dispatch('dwarf', 'sol-6.1', '--dry-run').returncode, 0)
+        self.assertIn('model=gpt-6.1-sol', self.read('dwarf.resolved'))
 
 
 class GrokHarnessTests(DispatchBase):
@@ -817,7 +866,7 @@ class TimeoutResolutionTests(DispatchBase):
         # gemini tops out at high on antigravity: asking for ultra costs nothing extra.
         self.assertEqual(self.resolve('gemini:ultra'), ('2700', 'default'))
         # A model with no effort dial has no effort to scale by.
-        self.assertEqual(self.resolve('opus:max:antigravity'), ('2700', 'default'))
+        self.assertEqual(self.resolve('opus-4.6:max:antigravity'), ('2700', 'default'))
 
     def test_passthrough_model_uses_default(self):
         self.assertEqual(self.resolve('some-new-model:xhigh:opencode'), ('3600', 'default+effort-scaled'))
@@ -856,7 +905,7 @@ class OrphanGuardTests(DispatchBase):
         pid = self.background()
         self.assertTrue(wait_until(lambda: not alive(pid), 5), 'orphan still running after dispatch returned')
         orphans = self.read('dwarf.orphans').splitlines()
-        if os.access('/bin/ps', os.X_OK):
+        if os.access(PS, os.X_OK):
             self.assertIn(str(pid), [line.split('\t')[0] for line in orphans], orphans)
             self.assertTrue(any('sleep' in line for line in orphans), orphans)
         self.assertEqual((self.attempt('dwarf') / 'dwarf.orphans').read_text(), self.read('dwarf.orphans'))
@@ -876,7 +925,7 @@ class OrphanGuardTests(DispatchBase):
     def assert_reaped_and_listed(self, pids):
         for pid in pids:
             self.assertTrue(wait_until(lambda: not alive(pid), 3), 'pid %d still running after dispatch returned' % pid)
-        if os.access('/bin/ps', os.X_OK):
+        if os.access(PS, os.X_OK):
             listed = {line.split('\t')[0] for line in self.read('dwarf.orphans').splitlines()}
             self.assertTrue({str(pid) for pid in pids} <= listed, listed)
 
@@ -895,8 +944,8 @@ class OrphanGuardTests(DispatchBase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assert_reaped_and_listed(self.detached())
 
-    def test_kill_switch_and_fractal_leave_it_running(self):
-        for name, extra in (('switch', {'FORGE_ORPHAN_GUARD': 'off'}), ('fractal', {'FORGE_FRACTAL_RUN': str(self.root / 'fractal')})):
+    def test_the_kill_switch_leaves_it_running(self):
+        for name, extra in (('switch', {'FORGE_ORPHAN_GUARD': 'off'}),):
             with self.subTest(name):
                 self.scenario({'*.dwarf.*': {'background': True}})
                 Path(str(self.root / 'scenario.json') + '.bgpid').unlink(missing_ok=True)
@@ -997,7 +1046,7 @@ class FastTierTests(DispatchBase):
     REFUSED = (
         ('openclaude', 'sol:high:openclaude'),
         ('opencode', 'sol:high:opencode'),
-        ('antigravity', 'opus::antigravity'),
+        ('antigravity', 'opus-4.6::antigravity'),
         ('grok', 'grok:high'),
     )
 
@@ -1032,11 +1081,11 @@ class FastTierTests(DispatchBase):
     def test_without_the_option_the_command_resolved_and_exit_stay(self):
         # Pinned to the argv a dispatch builds today. A fast dispatch may add only its own flag.
         codex = [
-            'codex', 'exec', '--json', '-m', 'gpt-6.1-sol', '-C', str(self.repo), '--skip-git-repo-check',
+            'codex', 'exec', '--json', '-m', 'gpt-6.2-sol', '-C', str(self.repo), '--skip-git-repo-check',
             '-o', str(self.run_dir / 'dwarf.last'), '-c', 'model_reasoning_effort=medium', '--approve-for-me', '-',
         ]
         claude = [
-            'claude', '-p', '--model', 'opus', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
+            'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
             '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
         ]
         cases = (
@@ -1187,12 +1236,12 @@ class SideRoleTests(DispatchBase):
 
     def test_codex_and_claude_are_read_only_at_effort_low(self):
         codex = [
-            'codex', 'exec', '--json', '-m', 'gpt-6.1-sol', '-C', str(self.repo), '--skip-git-repo-check',
+            'codex', 'exec', '--json', '-m', 'gpt-6.2-sol', '-C', str(self.repo), '--skip-git-repo-check',
             '-o', str(self.run_dir / 'side.last'), '-c', 'model_reasoning_effort=low',
             *read_only_tail(self.run_dir, 'side'), '-',
         ]
         claude = [
-            'claude', '-p', '--model', 'opus', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
+            'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
             '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
             '--disallowed-tools', 'Edit,Write,NotebookEdit',
         ]
@@ -1246,7 +1295,7 @@ class SideRoleTests(DispatchBase):
         cases = (
             ('sol::openclaude', '--disallowed-tools', 'Edit,Write,NotebookEdit', 'low'),
             ('sol::opencode', '--agent', 'plan', '<harness default>'),
-            ('opus::antigravity', '--mode', 'plan', '<harness default>'),
+            ('opus-4.6::antigravity', '--mode', 'plan', '<harness default>'),
             ('grok', '--reasoning-effort', 'low', 'low'),
         )
         for spec, flag, value, effort in cases:
@@ -1276,6 +1325,43 @@ class SideRoleTests(DispatchBase):
         self.assertFalse((self.run_dir / 'attempts').exists())
         self.assertEqual(self.calls(), [])
 
+
+
+class ImageTests(DispatchBase):
+    """--image (#272): a UI task's captures go to a codex reviewer that advertises the flag; nothing else changes."""
+
+    def setUp(self):
+        super().setUp()
+        self.image = self.root / 'after.png'
+        self.image.write_bytes(b'\x89PNG\r\n\x1a\nimage')
+
+    def codex_with_image_flag(self):
+        cli = self.bin / 'codex'
+        cli.write_text(fixtures.FAKE.replace('--approve-for-me --base', '--approve-for-me --image --base'))
+        cli.chmod(0o755)
+
+    def test_a_codex_reviewer_gets_each_image_before_its_other_options(self):
+        self.codex_with_image_flag()
+        result = self.dispatch('qa', 'sol', '--image', self.image, '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        cmd = self.read('qa.cmd')
+        self.assertIn(f'codex exec --image {self.image} --image {self.image} --json', cmd)
+        self.assertEqual(self.kv('qa.resolved')['images'], '2')
+
+    def test_a_codex_without_the_flag_reads_the_files_instead(self):
+        result = self.dispatch('qa', 'sol', '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('does not advertise --image', result.stdout)
+        self.assertNotIn('--image', self.read('qa.cmd'))
+        self.assertNotIn('images', self.kv('qa.resolved'))
+
+    def test_other_harnesses_and_missing_files(self):
+        result = self.dispatch('qa', 'opus', '--image', self.image)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('--image', self.read('qa.cmd'))
+        missing = self.dispatch('qa', 'sol', '--image', self.root / 'nope.png')
+        self.assertEqual(missing.returncode, 2, missing.stdout)
+        self.assertIn('--image needs an image file', missing.stdout)
 
 if __name__ == '__main__':
     unittest.main()

@@ -4,8 +4,12 @@
   forge-plan-check.py size --plan P
       Names the tasks that are large by the measure that predicts a failed first attempt, the
       tasks whose prompt.md has no acceptance criteria, and the tasks whose acceptance criteria
-      ask for the whole suite (each attempt would run it; the run's verification already does,
-      after each merge). Prints nothing when every task is fine. Exit status is always 0.
+      ask for the whole suite (each attempt would run it; the run's verification already does
+      once at the end of the run on the combined result — not after each merge, so a failure is
+      not attributed to a task unless `forge-parallel.sh attribute` is run), and the tasks with
+      no `## Out of scope` section whose prompt names timeouts, parsing or an input format
+      (#264: reviews of those tend to invent a new edge case each round). Prints nothing when
+      every task is fine. Exit status is always 0.
 
   forge-plan-check.py gates PLAN
       Prints the decision-model gate block (what drift, forward, prompt and coverage did to this
@@ -27,7 +31,10 @@ sendback and gates print nothing and exit 0 if forge_jev.plan_gates cannot be im
 
   forge-plan-check.py collapse PLAN
       Collapses a chain into one task named combined. The original table is kept as
-      tasks.precollapse.tsv and each tasks/<id>/ moves to tasks.precollapse/<id>/. A one or
+      tasks.precollapse.tsv and each tasks/<id>/ moves to tasks.precollapse/<id>/. A
+      groups.tsv is kept as groups.precollapse.tsv and rewritten: the parts become combined,
+      and a group made only of parts is dropped (the file goes when none is left);
+      collapsed.json lists the dropped groups under "groups". A one or
       branches plan is not changed. A plan that already has tasks.precollapse.tsv or
       collapsed.json exits 2.
 
@@ -40,6 +47,8 @@ intervention the numbers point at, rather than a model's guess at difficulty.
 from __future__ import annotations
 
 import argparse
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -66,6 +75,42 @@ WHOLE_SUITE = re.compile(
     r'|python3?\s+-m\s+(?:unittest(?:\s+discover(?:\s+-s\s+\S+)?)?|pytest)|pytest|tox'
     r'|(?:npm|pnpm|yarn)(?:\s+run)?\s+test|make\s+(?:test|check)|cargo\s+test|go\s+test\s+\./\.\.\.')
 COMMAND_SPAN = re.compile(r'`([^`\n]+)`')
+# #264: what the tasks whose reviews never converged were about (an HTTP call's timeouts, Markdown
+# corner cases). A prompt that names one of these and has no `## Out of scope` section is named.
+EDGE_PRONE = re.compile(
+    r'\b(time[- ]?outs?|timed out|deadlines?|abort(?:s|ed|ing)?|cancell?(?:ation|ed|ing)|'
+    r'pars(?:e|es|ed|er|ers|ing)|markdown|input formats?|file formats?|wire formats?|encodings?|escap(?:e|es|ing))\b',
+    re.IGNORECASE)
+
+
+@functools.lru_cache(maxsize=None)
+def _contract():
+    """forge-contract.py, loaded by path: its file name is not importable."""
+    spec = importlib.util.spec_from_file_location('forge_contract', Path(__file__).resolve().parent / 'forge-contract.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _prose(text: str) -> str:
+    """The text outside fenced blocks and inline code spans: a command such as `cargo test parser`
+    names what is run, not what the task is about."""
+    lines, fenced = [], False
+    for line in (text or '').splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            lines.append(COMMAND_SPAN.sub(' ', line))
+    return '\n'.join(lines)
+
+
+def edge_prone_without_scope(prompt: str):
+    """The first edge-prone word of a prompt's prose (code left out) when it has no `Out of scope`
+    entries, else None."""
+    match = EDGE_PRONE.search(_prose(prompt))
+    if match is None or _contract().out_of_scope_entries(prompt):
+        return None
+    return match.group(1).lower()
 
 
 def has_acceptance_criteria(text: str) -> bool:
@@ -181,6 +226,11 @@ def size_notes(plan: Path) -> list:
         if not has_acceptance_criteria(prompt):
             notes.append((row['id'], 'no acceptance criteria: end prompt.md with an "## Acceptance criteria" '
                           'section of checks the reviewer can verify'))
+        word = edge_prone_without_scope(prompt)
+        if word:
+            notes.append((row['id'], 'no "## Out of scope" section, and the prompt is about %s: reviews of such tasks '
+                          'tend to find a new edge case each round; list the cases it need not handle under "## Out of '
+                          'scope" (a reviewer records a case an entry covers as a note, not a finding)' % word))
         command = whole_suite_asked(prompt, configured)
         if command:
             notes.append((row['id'], 'acceptance criteria ask for the whole suite (`%s`): every attempt would run '
@@ -205,6 +255,8 @@ NO_CRITERIA = '- (no criteria were written for this part)'
 PRECOLLAPSE_TSV = 'tasks.precollapse.tsv'
 PRECOLLAPSE_DIR = 'tasks.precollapse'
 COLLAPSED_JSON = 'collapsed.json'
+GROUPS_TSV = 'groups.tsv'
+PRECOLLAPSE_GROUPS = 'groups.precollapse.tsv'
 
 
 class PlanShapeError(Exception):
@@ -621,17 +673,60 @@ def render_tasks(original: bytes, row: dict) -> bytes:
     return (body + cells + '\n').encode('utf-8', 'surrogateescape')
 
 
-def _collapsed_text(ids: list, info: dict) -> str:
+def _collapsed_text(ids: list, info: dict, dropped_groups=None) -> str:
     payload = {
         'from': ids,
         'into': 'combined',
         'shape': {key: info[key] for key in SHAPE_KEYS},
     }
+    if dropped_groups is not None:
+        payload['groups'] = {'kept_as': PRECOLLAPSE_GROUPS, 'dropped': dropped_groups}
     return json.dumps(payload, indent=2) + '\n'
 
 
-def _rollback(plan: Path, original: bytes, moved: list, made_pre: bool, replaced: bool, made_combined: bool) -> None:
+def collapse_groups(text: str, parts) -> tuple:
+    """groups.tsv after a collapse (#257): (new text or None to remove the file, dropped group ids).
+
+    Every collapsed part becomes `combined`, once per group. A group made only of parts is
+    dropped: the plan is one task now, and a group of one task is that task's own review. A
+    member that was not a part is kept as written, so `forge_groups.validate` still reports it.
+    Comment and blank lines are kept. A row that is not six columns is kept for validate too."""
+    parts = set(parts)
+    out, dropped, kept = [], [], 0
+    for line in text.splitlines():
+        if not line.strip() or line.startswith('#'):
+            out.append(line)
+            continue
+        row = line.split('\t')
+        if len(row) != 6:
+            out.append(line)
+            kept += 1
+            continue
+        members = [m.strip() for m in row[3].split(',')]
+        if members and all(m in parts for m in members):
+            dropped.append(row[0])
+            continue
+        merged = []
+        for member in members:
+            name = 'combined' if member in parts else member
+            if name not in merged:
+                merged.append(name)
+        row[3] = ','.join(merged)
+        out.append('\t'.join(row))
+        kept += 1
+    if not kept:
+        return None, dropped
+    return '\n'.join(out) + '\n', dropped
+
+
+def _rollback(plan: Path, original: bytes, moved: list, made_pre: bool, replaced: bool, made_combined: bool,
+              groups=None) -> None:
     """Put back what collapse had changed. Leftover part dirs are not deleted."""
+    if groups is not None:
+        _atomic_write(plan / GROUPS_TSV, groups)
+        kept = plan / PRECOLLAPSE_GROUPS
+        if kept.exists():
+            kept.unlink()
     if made_combined:
         combined = plan / 'tasks' / 'combined'
         if combined.exists():
@@ -677,7 +772,7 @@ def combined_risk(risks: list):
 def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: str, approach, info: dict,
                     risk=None) -> None:
     """Move the chain aside and write the combined task. A failure restores the plan."""
-    moved, made_pre, replaced, made_combined = [], False, False, False
+    moved, made_pre, replaced, made_combined, groups = [], False, False, False, None
     try:
         _atomic_write(plan / PRECOLLAPSE_TSV, original)
         pre = plan / PRECOLLAPSE_DIR
@@ -699,10 +794,23 @@ def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: 
         if risk is not None:
             _atomic_write(combined / 'risk', risk + '\n')
         ids = [task['id'] for task in _parts_in_wave_order(rows)]
-        _atomic_write(plan / COLLAPSED_JSON, _collapsed_text(ids, info))
+        dropped = None
+        groups_path = plan / GROUPS_TSV
+        if groups_path.is_file():
+            # The planner's review groups name the parts; left as they were, validate refuses
+            # the collapsed plan (#257). The original is kept beside tasks.precollapse.tsv.
+            data = groups_path.read_bytes()
+            text, dropped = collapse_groups(data.decode('utf-8', 'surrogateescape'), ids)
+            _atomic_write(plan / PRECOLLAPSE_GROUPS, data)
+            groups = data
+            if text is None:
+                groups_path.unlink()
+            else:
+                _atomic_write(groups_path, text)
+        _atomic_write(plan / COLLAPSED_JSON, _collapsed_text(ids, info, dropped))
     except Exception as err:
         try:
-            _rollback(plan, original, moved, made_pre, replaced, made_combined)
+            _rollback(plan, original, moved, made_pre, replaced, made_combined, groups)
         except Exception as restore_err:
             raise PlanShapeError('collapse failed (%s) and the plan could not be restored (%s)'
                                  % (err, restore_err)) from err
@@ -740,6 +848,10 @@ def command_collapse(plan: Path) -> int:
         return 2
     if info['shape'] != 'chain':
         print('not collapsed: %s' % info['shape'])
+        return 0
+    # A step done outside forge (#227) cannot become part of a task forge runs.
+    if any(row.get('dwarf', '').strip() == 'external' for row in rows):
+        print('not collapsed: external step')
         return 0
     try:
         prompts, approaches = {}, {}

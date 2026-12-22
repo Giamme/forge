@@ -64,7 +64,7 @@ class EffortsTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, 'low\nhigh\n'), result.stderr)
 
     def test_none_and_a_missing_ladder_print_nothing(self):
-        for spec in ('opus:medium:antigravity', 'kimi'):   # none, and opencode's `-` with no ladder
+        for spec in ('opus-4.6:medium:antigravity', 'kimi'):   # none, and opencode's `-` with no ladder
             with self.subTest(spec=spec):
                 result = self.efforts(spec)
                 self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
@@ -98,7 +98,7 @@ class RouteTests(unittest.TestCase):
 
     def task(self, dwarf, pools, attempts, effort=False):
         (self.plan / 'tasks.tsv').write_text('a\t-\thigh\ta.txt\t%s\topus\tA\n' % dwarf)
-        (self.plan / 'fractal-routing.json').write_text(json.dumps(pools))
+        (self.plan / 'dwarf-routing.json').write_text(json.dumps(pools))
         (self.tdir / 'attempts.tsv').write_text(attempts)
         path = self.plan / 'escalate_effort'
         if effort:

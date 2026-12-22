@@ -1,0 +1,324 @@
+// The design tool's document: a board's folder read, changed, written, followed and taken back.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Board, boardsOf, slug } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { setAttr, setInner, texts } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { drop, notesOf, pin, reply, update } from '../../../internal/extensions/builtin/design/doc/notes.js'
+import { dropToken, renameToken, resolve, setToken, tokensOf, usesOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
+import { fakeBridge } from './fake-bridge.js'
+
+const HOME = `<!doctype html>
+<html>
+  <head>
+    <link rel="stylesheet" href="../tokens.css" />
+    <style>
+      h1 { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <h1>Home</h1>
+    <p class="lead">Hello</p>
+  </body>
+</html>
+`
+const TOKENS = `/* The tokens. */
+:root {
+  --accent: #2f5fd0;
+  --accent-text: white;
+  --space-2: 8px;
+  --gap: var(--space-2);
+  --text-lg: 20px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #88aaff;
+  }
+}
+`
+const BOARD = `{
+  "forge_design_board": 1,
+  "name": "The shop",
+  "tokens": "tokens.css",
+  "start": "home",
+  "frames": [
+    { "id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 1280, "height": 800 },
+    { "id": "phone", "title": "Home, phone", "file": "frames/home.html", "x": 1400, "y": 0, "width": 390, "height": 844 }
+  ]
+}
+`
+
+let project
+let board
+const h1 = (from) => [...from.page('frames/home.html').keys.values()].find((n) => n.tag === 'h1')
+const say = (words) => (draft) => draft.edit('frames/home.html', setInner(draft.text('frames/home.html'), h1(draft), words))
+const title = () => texts(board.text('frames/home.html'), h1(board))
+
+beforeEach(async () => {
+  vi.useRealTimers()
+  project = fakeBridge({ 'shop/board.json': BOARD, 'shop/tokens.css': TOKENS, 'shop/frames/home.html': HOME, 'shop/assets/logo.png': new Uint8Array(3), 'old/notes.txt': 'x' })
+  board = await Board.open(project.bridge, 'shop')
+})
+
+describe('a board', () => {
+  it('is a folder with a board.json', async () => {
+    expect(await boardsOf(project.bridge)).toEqual([{ name: 'shop', title: 'The shop', about: '', frames: 2, modified: expect.any(Number) }])
+    expect(board.title).toBe('The shop')
+    expect(board.start.id).toBe('home')
+    expect(board.assets.map((a) => a.path)).toEqual(['assets/logo.png'])
+    expect(board.address('assets/logo.png')).toMatch(/^~project\/design\/boards\/shop\/assets\/logo\.png\?v=\d+$/)
+    await expect(Board.open(project.bridge, 'old')).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
+  it('says what it cannot draw and draws the rest', async () => {
+    project.put('shop/board.json', BOARD.replace('frames/home.html", "x": 0', '../../etc/x.html", "x": 0'))
+    expect(await board.follow()).toEqual(new Set(['board.json']))
+    expect(board.frames.map((f) => f.id)).toEqual(['phone'])
+    expect(board.problem).toContain('"home"')
+    project.put('shop/board.json', '{')
+    await board.follow()
+    expect(board.problem).toContain('does not read')
+  })
+
+  it('writes a change where it belongs and nowhere else', async () => {
+    const key = h1(board).key
+    await board.change('Rename', 'person', say('Welcome'))
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Welcome<'))
+    expect(h1(board).key).toBe(key)
+    await board.change('Move', 'person', (d) => d.set('phone', { x: 1500 }))
+    expect(project.text('shop/board.json')).toBe(BOARD.replace('1400', '1500'))
+    expect(project.log.filter((l) => l.startsWith('write'))).toEqual(['write shop/frames/home.html', 'write shop/board.json'])
+    expect(await board.change('Nothing', 'person', (d) => d.set('phone', { x: 1500 }))).toBeNull()
+  })
+
+  it('shows a draft without writing it', () => {
+    const draft = board.draft()
+    say('Draft')(draft)
+    board.show(draft)
+    expect(title()).toBe('Draft')
+    board.show(null)
+    expect(title()).toBe('Home')
+    expect(project.log.some((l) => l.startsWith('write'))).toBe(false)
+  })
+
+  it('takes a frame out with its file, unless another frame shows it too', async () => {
+    await board.change('Delete', 'person', (d) => d.dropFrame('home'))
+    expect(JSON.parse(project.text('shop/board.json'))).not.toHaveProperty('start')
+    expect(project.has('shop/frames/home.html')).toBe(true)
+    await board.change('Delete', 'person', (d) => d.dropFrame('phone'))
+    expect(project.has('shop/frames/home.html')).toBe(false)
+    await board.undo()
+    expect(project.text('shop/frames/home.html')).toBe(HOME)
+    await board.undo()
+    expect(project.text('shop/board.json')).toBe(BOARD)
+  })
+})
+
+describe('following the folder', () => {
+  it('reads what somebody else wrote, once', async () => {
+    const key = h1(board).key
+    project.put('shop/frames/home.html', HOME.replace('Hello', 'Hello there'))
+    expect(await board.follow()).toEqual(new Set(['frames/home.html']))
+    expect(h1(board).key).toBe(key)
+    project.log.length = 0
+    expect(await board.follow()).toEqual(new Set())
+    expect(project.log).toEqual([])
+  })
+
+  it('keeps what both changed when they wrote in different places', async () => {
+    project.put('shop/frames/home.html', HOME.replace('Hello', 'Hello there'))
+    await board.change('Rename', 'person', say('Welcome'))
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('Hello', 'Hello there').replace('>Home<', '>Welcome<'))
+    await board.undo()
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('Hello', 'Hello there'))
+  })
+
+  it('leaves theirs when it is the same place, and says so', async () => {
+    project.put('shop/frames/home.html', HOME.replace('<h1>Home</h1>', '<h2>Our home</h2>'))
+    await expect(board.change('Rename', 'person', say('Welcome'))).rejects.toThrow('Somebody else')
+    expect(project.text('shop/frames/home.html')).toContain('<h2>Our home</h2>')
+    expect(board.text('frames/home.html')).toContain('<h2>Our home</h2>')
+  })
+
+  it('takes changes made while others are still being written', async () => {
+    const all = ['One', 'Two', 'Three'].map((words) => {
+      const draft = board.draft()
+      say(words)(draft)
+      const { saved } = board.commit(draft, { title: words, by: 'person' })
+      expect(title()).toBe(words)
+      return saved
+    })
+    await Promise.all([...all, board.follow()])
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Three<'))
+    expect(board.steps.list.map((s) => s.title)).toEqual(['One', 'Two', 'Three'])
+  })
+})
+
+describe('a hand on the board', () => {
+  const lead = HOME.replace('Hello', 'Hello there')
+  const both = lead.replace('>Home<', '>Welcome<')
+  const pause = (ms = 120) => new Promise((done) => setTimeout(done, ms))
+
+  it('finishes first: what it moves began with the board as it was', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    board.show(draft)
+    project.put('shop/frames/home.html', lead)
+    const followed = board.follow()
+    await pause()
+    expect(board.texts.get('frames/home.html')).toBe(HOME)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    expect(await followed).toEqual(new Set(['frames/home.html']))
+    await saved
+    expect([board.text('frames/home.html'), project.text('shop/frames/home.html')]).toEqual([both, both])
+  })
+
+  it('finishes first when the change before it is still being written as well', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    project.put('shop/frames/home.html', lead)
+    board.hand = true
+    const { turns } = board
+    await pause()
+    expect([board.turns, title()]).toEqual([turns, 'Welcome'])
+    board.hand = false
+    await saved
+    expect([board.text('frames/home.html'), project.text('shop/frames/home.html')]).toEqual([both, both])
+  })
+
+  it('does not keep its own change waiting when nobody else wrote', async () => {
+    const draft = board.draft()
+    say('Welcome')(draft)
+    const { saved } = board.commit(draft, { title: 'Rename', by: 'person' })
+    board.hand = true
+    await saved
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Welcome<'))
+  })
+})
+
+describe('steps', () => {
+  it('go back and forth, and outlive the page', async () => {
+    for (let i = 1; i <= 50; i++) await board.change(`Say ${i}`, i % 2 ? 'person' : 'claude', say(`Home ${i}`))
+    const again = await Board.open(project.bridge, 'shop')
+    expect(again.steps.at).toBe(50)
+    for (let i = 50; i >= 1; i--) expect((await again.undo()).title).toBe(`Say ${i}`)
+    expect(await again.undo()).toBeNull()
+    expect(project.text('shop/frames/home.html')).toBe(HOME)
+    for (let i = 0; i < 50; i++) await again.redo()
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Home 50<'))
+    expect(await again.redo()).toBeNull()
+    // The size of what is kept is that of the changes, not of the files.
+    expect(JSON.stringify(again.steps).length).toBeLessThan(50 * 400)
+  })
+
+  it('are one for a thing changed again and again', async () => {
+    for (const x of [1410, 1420, 1430]) await board.change('Move', 'person', (d) => d.set('phone', { x }), { join: 'move phone' })
+    expect(board.steps.list).toHaveLength(1)
+    await board.undo()
+    expect(project.text('shop/board.json')).toBe(BOARD)
+    // Back where it started, there is nothing to take back.
+    await board.change('Move', 'person', (d) => d.set('phone', { x: 1410 }), { join: 'move phone' })
+    await board.change('Move', 'person', (d) => d.set('phone', { x: 1400 }), { join: 'move phone' })
+    expect(board.undoes).toBeNull()
+  })
+
+  it('forget what was undone once something else is done', async () => {
+    await board.change('One', 'person', say('One'))
+    await board.change('Two', 'person', say('Two'))
+    await board.undo()
+    await board.change('Three', 'person', say('Three'))
+    expect(board.steps.list.map((s) => s.title)).toEqual(['One', 'Three'])
+    expect(board.redoes).toBeNull()
+  })
+
+  it('leave when they cannot be taken back, and let those before them', async () => {
+    await board.change('Move', 'person', (d) => d.set('phone', { x: 1500 }))
+    await board.change('Rename', 'person', say('Welcome'))
+    project.put('shop/frames/home.html', '<p>Another page altogether</p>')
+    await board.follow()
+    await expect(board.undo()).rejects.toThrow('"Rename" cannot be undone')
+    expect((await board.undo()).title).toBe('Move')
+  })
+
+  it('bring a picture back with the page it was put on', async () => {
+    await project.bridge.files.put({ path: 'shop/assets/cat.png', data: new Uint8Array(9) })
+    await board.change('Paste a picture', 'person', (d) => {
+      d.assets.push('assets/cat.png')
+      d.edit('frames/home.html', setInner(d.text('frames/home.html'), h1(d), '<img src="../assets/cat.png" />'))
+    })
+    await board.undo()
+    expect(project.has('shop/assets/cat.png')).toBe(false)
+    await board.redo()
+    expect(project.has('shop/assets/cat.png')).toBe(true)
+    await board.undo()
+    expect(project.has('shop/assets/cat.png')).toBe(false)
+  })
+})
+
+describe('notes', () => {
+  it('are pinned, answered, replied to and taken away', async () => {
+    let id
+    await board.change('Pin a note', 'person', (d) => (id = pin(d, { frame: 'home', x: 12.4, y: -3, text: 'Bigger' })))
+    expect(notesOf(board)).toMatchObject([{ id, frame: 'home', x: 12, y: 0, text: 'Bigger', by: 'person' }])
+    await board.change('Answer', 'claude', (d) => update(d, id, { done: true, answer: 'It is 32 px now' }))
+    await board.change('Reply', 'person', (d) => reply(d, id, { by: 'person', text: 'Thanks' }))
+    await board.change('Reply', 'person', (d) => reply(d, id, { by: 'claude', text: 'Sure' }))
+    expect(notesOf(board)[0]).toMatchObject({ done: true, answer: 'It is 32 px now', replies: [{ text: 'Thanks' }, { text: 'Sure' }] })
+    await board.change('Open again', 'person', (d) => update(d, id, { done: undefined }))
+    expect(notesOf(board)[0]).not.toHaveProperty('done')
+    await board.change('Delete', 'person', (d) => drop(d, id))
+    expect(notesOf(board)).toEqual([])
+    project.put('shop/comments.json', 'not json')
+    await board.follow()
+    expect(notesOf(board)).toEqual([])
+    await board.change('Pin', 'person', (d) => pin(d, { frame: 'home', x: 0, y: 0, text: 'x' }))
+    expect(notesOf(board)).toHaveLength(1)
+  })
+})
+
+describe('tokens', () => {
+  const token = (name) => tokensOf(board).list.find((t) => t.name === name)
+  it('are read with their kind and their value in the dark', () => {
+    expect(tokensOf(board)).toMatchObject({ path: 'tokens.css', dark: 'media' })
+    expect(tokensOf(board).list.map((t) => [t.name, t.kind, t.dark])).toEqual([
+      ['--accent', 'color', '#88aaff'],
+      ['--accent-text', 'color', null],
+      ['--space-2', 'space', null],
+      ['--gap', 'space', null],
+      ['--text-lg', 'size', null],
+    ])
+    expect(token('--gap').shows).toBe('8px')
+    expect(resolve(tokensOf(board), 'calc(var(--gap) + var(--none, 2px))')).toBe('calc(8px + 2px)')
+    expect(resolve(tokensOf(board), 'var(--accent)', 'dark')).toBe('#88aaff')
+  })
+
+  it('are set, added, renamed and dropped', async () => {
+    await board.change('Set', 'person', (d) => setToken(d, 'tokens.css', '--accent', 'red'))
+    expect(project.text('shop/tokens.css')).toBe(TOKENS.replace('#2f5fd0', 'red'))
+    await board.change('Set', 'person', (d) => setToken(d, 'tokens.css', '--accent-text', 'black', 'dark'))
+    expect(token('--accent-text')).toMatchObject({ value: 'white', dark: 'black' })
+    await board.change('Add', 'person', (d) => setToken(d, 'tokens.css', '--radius', '4px'))
+    expect(token('--radius')).toMatchObject({ value: '4px', kind: 'radius' })
+    expect(usesOf(board).get('--accent')).toBe(1)
+    await board.change('Rename', 'person', (d) => renameToken(d, 'tokens.css', '--accent', '--brand'))
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('--accent', '--brand'))
+    expect(token('--accent-text').value).toBe('white')
+    expect(token('--brand')).toMatchObject({ value: 'red', dark: '#88aaff' })
+    await board.change('Drop', 'person', (d) => dropToken(d, 'tokens.css', '--brand'))
+    expect(token('--brand')).toBeUndefined()
+    await expect(board.change('Bad', 'person', (d) => setToken(d, 'tokens.css', 'x;y', '1'))).rejects.toThrow('not a token')
+  })
+
+  it('get a dark of their own where the file has none', async () => {
+    project.put('shop/tokens.css', ':root {\n  --ink: #111;\n}\n')
+    await board.follow()
+    expect(tokensOf(board).dark).toBeNull()
+    await board.change('Dark', 'person', (d) => setToken(d, 'tokens.css', '--ink', '#eee', 'dark'))
+    expect(tokensOf(board)).toMatchObject({ dark: 'media', list: [{ name: '--ink', value: '#111', dark: '#eee' }] })
+  })
+})
+
+it('names a file for what a person says', () => {
+  expect(slug('  Città & Co: "Home" ')).toBe('citta-co-home')
+  expect(slug('???')).toBe('')
+})

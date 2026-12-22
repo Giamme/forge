@@ -45,6 +45,8 @@ _EXEC_DIFF_PATH = re.compile(_EXEC_PATH.pattern + '/diff')
 _TRANSCRIPT_PATH = re.compile(_EXEC_PATH.pattern + '/transcript')
 _EXEC_CHECKS_PATH = re.compile(_EXEC_PATH.pattern + '/checks')
 _TASK_CHECKS_PATH = re.compile(_TASK_PATH.pattern + '/checks')
+_SCREENSHOT_PATH = re.compile(_TASK_PATH.pattern + '/screenshots/([^/]+)')
+_CAPTURE_PATH = re.compile(_TASK_PATH.pattern + '/(qa-screens/(?:after|before|reference)|capture-request)/([^/]+)')
 _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
@@ -52,7 +54,6 @@ _ADOPTION_DIFF_PATH = re.compile(_ADOPTION_PATH.pattern + '/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
-_FRACTAL_PATH = re.compile(_TASK_PATH.pattern + r'/fractal(?:/nodes/([A-Za-z0-9][A-Za-z0-9_-]{0,100})(/diff)?)?')
 _VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/verification(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log'
                               r'(?:/lines/([^/]+))?')
 _STATIC_PATH = re.compile(r'/([A-Za-z0-9_.-]+\.(?:html|js|css|svg|woff2))')
@@ -183,15 +184,6 @@ def api_get(catalog, path):
         if k is False or first is False:
             return None
         return catalog.verification_log(key, lane, k, first, retry=bool(retry))
-    match = _FRACTAL_PATH.fullmatch(path)
-    if match:
-        key, task_id, node, diff = match.group(1), _task_id(match.group(2)), match.group(3), match.group(4)
-        if task_id is None:
-            return None
-        if node is None:
-            return catalog.fractal(key, task_id)
-        read = catalog.fractal_node_diff if diff else catalog.fractal_node
-        return read(key, task_id, node)
     return NO_ROUTE
 
 
@@ -254,6 +246,15 @@ class Handler(BaseHTTPRequestHandler):
         name = host.rsplit(':', 1)[0] if ':' in host else host
         return name in ('127.0.0.1', 'localhost')
 
+    def _read_allowed(self, path):
+        # A server started with a token (FORGE_UI_TOKEN, as the dashboard app starts it) answers a read only
+        # with the token too: another user of the machine can reach a loopback port. /api/health stays open,
+        # to say whose server answers.
+        if not self.server.reads_need_token or path == '/api/health':
+            return True
+        sent = (self.headers.get(TOKEN_HEADER) or '').encode('utf-8', 'surrogateescape')
+        return hmac.compare_digest(sent, self.server.token.encode('ascii'))
+
     def _method_not_allowed(self):
         with self._active():
             self._refuse_method()
@@ -289,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _respond(self, head):
         path, _, self.query = self.path.partition('?')
-        if not self._host_allowed():
+        if not self._host_allowed() or not self._read_allowed(path):
             response = self._json(403, {'error': 'forbidden'})
         else:
             try:
@@ -313,6 +314,19 @@ class Handler(BaseHTTPRequestHandler):
         match = _EXPORT_PATH.fullmatch(path)
         if match:
             return self._export(catalog, match.group(1))
+        match = _SCREENSHOT_PATH.fullmatch(path)
+        if match:
+            # A PNG .forge/screenshots captured after the task merged (#267): bytes, not JSON. The page asks for it
+            # with ?v=<when the capture ended>, so a cached copy is never one of an earlier capture.
+            task_id = _task_id(match.group(2))
+            body = None if task_id is None else catalog.screenshot(match.group(1), task_id, match.group(3))
+            return self._json(404, {'error': 'not found'}) if body is None else (200, 'image/png', body, {'Cache-Control': 'private, max-age=3600'})
+        match = _CAPTURE_PATH.fullmatch(path)
+        if match:
+            # A UI task's review captures, its brief's reference images, or its implementer's capture (#272).
+            task_id = _task_id(match.group(2))
+            found = None if task_id is None else catalog.capture(match.group(1), task_id, match.group(3), match.group(4))
+            return self._json(404, {'error': 'not found'}) if found is None else (200, found[1], found[0], {'Cache-Control': 'private, max-age=3600'})
         value = api_get(catalog, path)
         if value is not NO_ROUTE:
             return self._found(value)
@@ -448,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(int(status))
             self.send_header('Content-Type', ctype)
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', extra.pop('Cache-Control', 'no-store'))
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Security-Policy', extra.pop('Content-Security-Policy', _CSP))
             self.send_header('Referrer-Policy', 'no-referrer')
@@ -469,11 +483,15 @@ class _Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False):
+def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False, token=None):
+    """token: given by the program that starts the server, every request but /api/health must carry it,
+    reads too. A browser cannot send it with a page load, so such a server serves its API, not its page."""
     server = _Server((host, port), Handler)
     server.catalog = catalog
     server.read_only = read_only
-    server.token = secrets.token_urlsafe(32)  # per process; only the page this process serves carries it
+    # Per process; only the page this process serves carries it, or the program that gave it.
+    server.token = token or secrets.token_urlsafe(32)
+    server.reads_need_token = bool(token)
     server.run_locks = control.RunLocks()
     server.static_dir = STATIC_DIR if static_dir is None else static_dir
     server.quiet = quiet

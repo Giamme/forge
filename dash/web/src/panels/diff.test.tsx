@@ -1,0 +1,333 @@
+// The diff (E8): each finding under the line it names, the keys that move between files and findings,
+// the sources, a long diff drawn only where it shows, and a finding in the inspector opening the diff
+// at its line.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncPanels, type Extension } from '@/lib/extensions'
+import type { FinalReviewSummary, RunDetail } from '@/lib/forge'
+import { diffDetail, diffFile, diffFinding } from '@/test/diffs'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import { execution, finding, runDetail, taskChecks, taskDetail } from '@/test/runs'
+import { contextOf } from '@/workbench/extension-frames'
+import DiffPanel from './diff'
+import InspectorPanel from './inspector'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const TASK_DIFF = '/api/runs/k1/tasks/token-model/diff'
+
+function review(over: Partial<FinalReviewSummary>): FinalReviewSummary {
+  return {
+    name: 'final-review-1765902000-4242',
+    source: 'review',
+    at: 1_765_902_000,
+    published: true,
+    verdict: 'FAIL',
+    state: 'done',
+    spec: 'opus',
+    threshold: 'P2',
+    outdated: false,
+    merged_since: [],
+    findings: null,
+    execution: 'qa-f',
+    started: null,
+    ended: null,
+    duration_s: null,
+    ...over,
+  }
+}
+
+async function open(routes: Record<string, unknown>, { run = runDetail(), url = TASK_DIFF as string | null } = {}) {
+  const values: Record<string, unknown> = { selection: { run: 'k1', task: null } }
+  if (url) values.diff = { run: 'k1', url }
+  const h = await renderPanel(<DiffPanel />, { values, routes })
+  h.send('run:k1', run)
+  return h
+}
+
+const region = () => screen.getByRole('region', { name: /^Diff of/ })
+const files = () => within(screen.getByRole('navigation', { name: 'Changed files' })).getAllByRole('button')
+const currentFile = () => files().find((b) => b.getAttribute('aria-current') === 'true')?.textContent
+const currentFinding = () => document.querySelector('[role="note"][aria-current="true"]')?.getAttribute('data-finding')
+
+describe('Diff', () => {
+  it('shows each finding under the line it names, and the ones on no changed line apart', async () => {
+    await open({ [TASK_DIFF]: diffDetail() })
+    await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })
+    // Pinned to new line 40: right after that line.
+    const pinned = screen.getByRole('note', { name: 'Finding P1: a missing status file raises instead of reading as PENDING.' })
+    const before = pinned.parentElement!.previousElementSibling!.firstElementChild as HTMLElement
+    expect(before).toHaveAttribute('data-line', '40')
+    expect(before).toHaveAttribute('data-sign', '+')
+    expect(before).toHaveTextContent('40+added: # A task without a status file has not started.')
+    expect(within(pinned).getByText('review, attempt 2 · opus:xhigh · confirmed')).toBeInTheDocument()
+    expect(within(pinned).getByText(/The read is not wrapped/)).toBeInTheDocument() // its details
+    // On a file of the diff, outside its changed lines: under the file's header, with why.
+    const outside = screen.getByRole('note', { name: /a huge wave number/ })
+    expect(outside).toHaveTextContent('ui/reader.py:88 · line outside the changed hunks')
+    expect(outside.parentElement!.previousElementSibling).toHaveTextContent('ui/reader.py')
+    // On no file of this diff: first of all.
+    const loose = screen.getByRole('note', { name: /encoded slash/ })
+    expect(loose).toHaveTextContent('ui/server.py:55 · file not in this diff')
+    expect(loose.parentElement!.previousElementSibling).toBeNull()
+    // The files, each with its findings and its lines added and removed.
+    expect(files().map((b) => b.textContent)).toEqual(['ui/reader.py2+4−1', 'tests/test_reader.py1+3−0'])
+    expect(within(files()[0]).getByLabelText('2 findings')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'tests/test_reader.py' }).parentElement).toHaveTextContent('new file')
+  })
+
+  it('goes to the next and previous file with n and p, and finding with j and k', async () => {
+    await open({ [TASK_DIFF]: diffDetail() })
+    await screen.findByRole('region', { name: /^Diff of/ })
+    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    fireEvent.keyDown(region(), { key: 'n' })
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    fireEvent.keyDown(region(), { key: 'n' }) // the last file stays
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    fireEvent.keyDown(region(), { key: 'p' })
+    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    // j: the first finding from the file in view, then on in the order they show.
+    fireEvent.keyDown(region(), { key: 'j' })
+    expect(currentFinding()).toBe('qa-2:1')
+    fireEvent.keyDown(region(), { key: 'j' })
+    expect(currentFinding()).toBe('qa-2:0')
+    fireEvent.keyDown(region(), { key: 'j' })
+    expect(currentFinding()).toBe('qa-2:3')
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/) // the finding's file
+    fireEvent.keyDown(region(), { key: 'k' })
+    expect(currentFinding()).toBe('qa-2:0')
+    // A key with a modifier, or typed in a field, is not the diff's.
+    fireEvent.keyDown(region(), { key: 'n', ctrlKey: true })
+    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Task' }), { key: 'n' })
+    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    // A click in the list goes to that file.
+    await userEvent.click(files()[1])
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+  })
+
+  it('says which file and finding of how many is in view, and steps through them by hand', async () => {
+    await open({ [TASK_DIFF]: diffDetail() })
+    const inFiles = within(await screen.findByRole('group', { name: 'The files of this diff' }))
+    const inFindings = within(screen.getByRole('group', { name: 'The findings of this diff' }))
+    expect(inFiles.getByText('file 1 of 2')).toBeInTheDocument()
+    expect(inFiles.getByRole('button', { name: 'Previous file' })).toBeDisabled()
+    expect(inFindings.getByText('4 findings')).toBeInTheDocument() // none is picked yet
+    await userEvent.click(inFiles.getByRole('button', { name: 'Next file' }))
+    expect(inFiles.getByText('file 2 of 2')).toBeInTheDocument()
+    expect(inFiles.getByRole('button', { name: 'Next file' })).toBeDisabled()
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    await userEvent.click(inFindings.getByRole('button', { name: 'Next finding' }))
+    expect(inFindings.getByText(/^finding \d of 4$/)).toBeInTheDocument()
+    expect(currentFinding()).toBe('qa-2:3') // the first one from the file in view
+  })
+
+  it('opens on the final result, and switches to the integration branch and to a task and its diffs', async () => {
+    const base = runDetail()
+    // The task's steps, its reviewer's among them: an execution's diff is its task's.
+    base.tasks[0] = { ...base.tasks[0], executions: [...base.tasks[0].executions, execution({ id: 'qa-1', role: 'qa' })] }
+    const run: RunDetail = runDetail({
+      tasks: base.tasks,
+      final_reviews: [
+        review({ outdated: true, merged_since: ['tests'] }),
+        review({ name: 'integrate-1765901800-4300', source: 'integrate', published: false, at: 1_765_901_800 }),
+      ],
+    })
+    const finalDiff = diffDetail({ source: { kind: 'final_review', id: 'final-review-1765902000-4242', which: 'reviewed', execution: 'qa-f', attempt: null, file: null } })
+    const h = await open(
+      {
+        '/api/runs/k1/final-reviews/final-review-1765902000-4242/diff': finalDiff,
+        '/api/runs/k1/final-reviews/integrate-1765901800-4300/diff': diffDetail({ files: [diffFile()], findings: [] }),
+        [TASK_DIFF]: diffDetail(),
+        '/api/runs/k1/executions/qa-1/diff': diffDetail({
+          source: { kind: 'execution', id: 'qa-1', which: 'reviewed', execution: 'qa-1', attempt: 1, file: null },
+          files: [diffFile()],
+          findings: [],
+        }),
+      },
+      { run, url: null },
+    )
+    await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })
+    const source = screen.getByRole('group', { name: 'Diff source' })
+    expect(within(source).getByRole('button', { name: 'Final result' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Merged after this review read it: tests.')).toBeInTheDocument()
+    await userEvent.click(within(source).getByRole('button', { name: 'Integration branch' }))
+    expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/final-reviews/integrate-1765901800-4300/diff' })
+    await userEvent.click(within(source).getByRole('button', { name: 'By task' }))
+    expect(await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model')
+    const which = screen.getByRole('combobox', { name: 'Which diff' })
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Latest attempt · changes.diff',
+      'The attempt before · changes.prev.diff',
+      'Reviewed diff, attempt 1 · FAIL',
+    ])
+    await userEvent.selectOptions(which, 'qa-1')
+    expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model') // the review's task
+  })
+
+  it('offers the extension that is for the kind of its file', async () => {
+    const h = await open({ [TASK_DIFF]: diffDetail() })
+    await screen.findByRole('region', { name: /^Diff of/ })
+    const app = { title: 'Reader', icon: 'eye', open: 'main', opens: ['py'] }
+    const panels = [{ id: 'main', title: 'Reader', page: 'index.html', role: 'main' as const }]
+    const reads: Extension = { key: 'user:reader', id: 'reader', name: 'Reader', source: 'user', trust: 'folder', state: 'on', hash: 'x', problems: [], frame: '/ext/reader/KEY/', manifest: { forge_dash_extension: 1, id: 'reader', name: 'Reader', panels, app } }
+    await waitFor(() => expect(JSON.stringify(h.ws.sent)).toContain('"extensions"'))
+    expect(screen.queryByRole('button', { name: 'Open in Reader' })).toBeNull()
+    syncPanels([reads])
+    h.event('extensions', { dir: '/x', extensions: [reads] })
+    const opened = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await userEvent.click(await screen.findByRole('button', { name: 'Open in Reader' }))
+    await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.reader.main'))
+    expect(contextOf('user:reader', 'main')?.context).toMatchObject({ file: 'ui/reader.py', run: 'k1', task: 'token-model' })
+    syncPanels([])
+  })
+
+  it('stays at a file one goes to where the diff ends before that is at its top', async () => {
+    // jsdom has no layout: each row is 20 px high, and the scroller 100 px.
+    const row = (el: HTMLElement) => el.hasAttribute('data-index')
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        return row(this) ? Number(this.dataset.index) * 20 : 0
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return row(this) ? 20 : 100
+      }),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.querySelectorAll(':scope > [data-index]').length * 20
+      }),
+    ]
+    try {
+      const short = (name: string) => diffFile({ old: null, new: name, status: 'added', hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 1, section: null, lines: ['+a'] }] })
+      await open({ [TASK_DIFF]: diffDetail({ files: ['a.svg', 'b.svg', 'c.svg'].map(short), findings: [] }) })
+      await screen.findByRole('region', { name: 'Diff of 3 files' })
+      // Nor does it scroll: it goes no further than its end, and tells of it, as a browser does.
+      const box = region()
+      let top = 0
+      Object.defineProperty(box, 'scrollTop', {
+        get: () => top,
+        set: (to: number) => {
+          top = Math.min(to, box.scrollHeight - box.clientHeight)
+          fireEvent.scroll(box)
+        },
+      })
+      const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      expect(box.scrollHeight).toBeGreaterThan(100)
+      for (const [at, name] of [[2, 'c.svg'], [1, 'b.svg']] as const) {
+        await userEvent.click(files()[at])
+        await frames()
+        expect(currentFile()).toMatch(name)
+      }
+      // From there on it follows the scroll again.
+      box.scrollTop = 0
+      await waitFor(() => expect(currentFile()).toMatch('a.svg'))
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
+  it('says why there is no diff, and offers the changes that merged last', async () => {
+    const mine = '/api/runs/k1/tasks/tests/diff'
+    const source = { kind: 'task', id: 'tests', which: 'current', execution: null, attempt: 2, file: 'tasks/tests/changes.diff' }
+    const h = await open(
+      { [mine]: diffDetail({ available: false, reason: 'no changes.diff', source, files: [], findings: [], bytes: null, warnings: ['tasks/tests: 1 file skipped'] }), [TASK_DIFF]: diffDetail() },
+      { url: mine },
+    )
+    expect(await screen.findByText('No changes yet')).toBeInTheDocument()
+    expect(screen.getByText('tests is at work. Its changes show here once they go to review.')).toBeInTheDocument()
+    expect(screen.getByText('tasks/tests: 1 file skipped')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
+    expect(await screen.findByRole('region', { name: /^Diff of/ })).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: TASK_DIFF })
+  })
+
+  it('draws only the lines in view of a long diff', async () => {
+    // jsdom has no layout: the scroller says it is 400 px high, and each drawn row 20.
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200_000)
+    const box = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-index') ? 20 : 400
+    })
+    // Nor does jsdom scroll: the scroller keeps what it is told.
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions | number) {
+      if (typeof options === 'object') this.scrollTop = options.top ?? 0
+    } as typeof HTMLElement.prototype.scrollTo
+    try {
+      const lines = Array.from({ length: 5000 }, (_, i) => `+line ${i + 1}`)
+      const long = diffDetail({
+        files: [diffFile({ old: null, new: 'big.txt', status: 'added', additions: 5000, deletions: 0, hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 5000, section: null, lines }] })],
+        findings: [diffFinding({ id: 'qa-2:9', location: 'big.txt:4000', pin: { file: 0, path: 'big.txt', line: 4000, side: 'new', hunk: 0, index: 3999 } })],
+      })
+      await open({ [TASK_DIFF]: long })
+      await screen.findByRole('region', { name: 'Diff of 1 file, 1 finding' })
+      const drawn = () => document.querySelectorAll('[data-sign]').length
+      expect(drawn()).toBeGreaterThan(5)
+      expect(drawn()).toBeLessThan(120)
+      // j goes to the finding far down: it is the spot even before it is drawn.
+      fireEvent.keyDown(region(), { key: 'j' })
+      await waitFor(() => expect(region().scrollTop).toBeGreaterThan(70_000)) // some 4,000 rows of 20 px down
+      fireEvent.scroll(region())
+      await waitFor(() => expect(currentFinding()).toBe('qa-2:9')) // drawn now that it is in view
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, 'scrollTo', own)
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo
+      tall.mockRestore()
+      height.mockRestore()
+      width.mockRestore()
+      box.mockRestore()
+    }
+  })
+
+  it('opens at a finding the inspector names', async () => {
+    const executionDiff = diffDetail({ source: { kind: 'execution', id: 'qa-2', which: 'reviewed', execution: 'qa-2', attempt: 2, file: null } })
+    const h = await renderPanel(
+      <>
+        <InspectorPanel />
+        <DiffPanel />
+      </>,
+      {
+        values: { selection: { run: 'k1', task: 'token-model' } },
+        routes: {
+          '/api/runs/k1/tasks/token-model': taskDetail({
+            reviews: [
+              {
+                kind: 'primary',
+                execution: 'qa-2',
+                attempt: 2,
+                spec: 'opus:xhigh',
+                verdict: 'FAIL',
+                state: 'done',
+                findings: [finding({ location: 'ui/reader.py:40', summary: '- [P1][CONFIRMED] ui/reader.py:40 — a missing status file raises.' })],
+                tests: null,
+              },
+            ],
+          }),
+          '/api/runs/k1/tasks/token-model/checks': taskChecks(),
+          [TASK_DIFF]: diffDetail(),
+          '/api/runs/k1/executions/qa-2/diff': executionDiff,
+        },
+      },
+    )
+    const openPanel = vi.spyOn(h.store, 'openPanel')
+    h.send('run:k1', runDetail())
+    await screen.findByRole('region', { name: /^Diff of/ })
+    expect(screen.getByText('a missing status file raises.')).toBeInTheDocument() // the inspector words it without its head
+    await userEvent.click(await screen.findByRole('button', { name: 'Open ui/reader.py:40 in the diff' }))
+    expect(openPanel).toHaveBeenCalledWith('diff')
+    await waitFor(() => expect(currentFinding()).toBe('qa-2:0'))
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-2/diff' })
+    // The place was gone to once: the selection forgets it.
+    expect(h.store.selection.getDiff()).toMatchObject({ finding: null, file: null })
+  })
+})

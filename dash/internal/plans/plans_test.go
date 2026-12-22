@@ -1,0 +1,399 @@
+package plans
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/command"
+)
+
+// fakeForge answers `forge run show` from what a test wrote in states, by folder.
+type fakeForge struct {
+	mu     sync.Mutex
+	states map[string]string // dir → its JSON; missing: forge refuses
+	asked  []string
+}
+
+func (f *fakeForge) show(_ context.Context, dir string, logLines, events int) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, fmt.Sprintf("%s %d %d", filepath.Base(dir), logLines, events))
+	body, ok := f.states[dir]
+	if !ok {
+		return nil, errors.New("forge run show: " + dir + " is not a plan dir")
+	}
+	return json.RawMessage(body), nil
+}
+
+type topics struct {
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+func (t *topics) publish(topic string, _ any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.counts[topic]++
+}
+
+func (t *topics) count(topic string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.counts[topic]
+}
+
+func newManager(t *testing.T, file string, forge *fakeForge, runs map[string]command.Run) (*Manager, *topics) {
+	t.Helper()
+	seen := &topics{counts: map[string]int{}}
+	var mu sync.Mutex
+	clock := time.Unix(1_800_000_000, 0)
+	m := New(Options{
+		File: file, Show: forge.show, Publish: seen.publish,
+		// Each look at the clock is a second later, so no answer of forge serves twice.
+		Now: func() time.Time { mu.Lock(); defer mu.Unlock(); clock = clock.Add(time.Second); return clock },
+		Locate: func(_ context.Context, key string) (command.Run, error) {
+			if run, ok := runs[key]; ok {
+				return run, nil
+			}
+			return command.Run{}, command.ErrNoRun
+		},
+	})
+	return m, seen
+}
+
+func mkdir(t *testing.T, parts ...string) string {
+	t.Helper()
+	dir := filepath.Join(parts...)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestAPlansKeyIsForgeUIsKeyOfItsRealFolder(t *testing.T) {
+	base := t.TempDir()
+	real := mkdir(t, base, "plans", "shop-20261217-101500")
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha1.Sum([]byte(resolved))
+	if got, want := Key(real), hex.EncodeToString(sum[:])[:12]; got != want {
+		t.Errorf("Key = %s, want %s (sha1 of the real path)", got, want)
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(filepath.Join(base, "plans"), link); err == nil {
+		if Key(filepath.Join(link, "shop-20261217-101500")) != Key(real) {
+			t.Errorf("a folder reached through a link has another key")
+		}
+	}
+	if runtime.GOOS != "windows" {
+		// As forge-ui computes it: hashlib.sha1(os.fsencode(os.path.realpath(p))).hexdigest()[:12]
+		if got := Key("/nonexistent/forge/plan"); got != "c2aaa4ca14b0" {
+			t.Errorf("Key of a path that does not exist = %s", got)
+		}
+	}
+}
+
+func TestTheListKeepsThePlansTheAppStartedNewestFirst(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "state", "plans.json")
+	base := t.TempDir()
+	m, seen := newManager(t, file, &fakeForge{}, nil)
+	one, two := mkdir(t, base, "one"), mkdir(t, base, "two")
+	k1 := m.Remember(one)
+	k2 := m.Remember(two)
+	if k1 == k2 || k1 != Key(one) {
+		t.Fatalf("keys %s %s", k1, k2)
+	}
+	m.Remember(one) // again: it moves to the top, once
+	entries := m.Entries()
+	if len(entries) != 2 || entries[0].Key != k1 || entries[1].Key != k2 || entries[0].Made <= entries[1].Made {
+		t.Errorf("entries %+v, want one then two", entries)
+	}
+	if seen.count(Topic) != 3 {
+		t.Errorf("published %d times, want once a change", seen.count(Topic))
+	}
+	// The list is in the file: a new app reads it back.
+	again, _ := newManager(t, file, &fakeForge{}, nil)
+	if got := again.Entries(); len(got) != 2 || got[0] != entries[0] || got[1] != entries[1] {
+		t.Errorf("read back %+v, want %+v", got, entries)
+	}
+	m.Forget(k1)
+	m.Forget("nothing")
+	if got := m.Entries(); len(got) != 1 || got[0].Key != k2 || seen.count(Topic) != 4 {
+		t.Errorf("after forget: %+v (%d publishes)", got, seen.count(Topic))
+	}
+	for i := 0; i < Kept+5; i++ {
+		m.Remember(mkdir(t, base, fmt.Sprintf("p%02d", i)))
+	}
+	if got := m.Entries(); len(got) != Kept || got[0].Dir != filepath.Join(base, fmt.Sprintf("p%02d", Kept+4)) {
+		t.Errorf("kept %d, newest %s", len(got), got[0].Dir)
+	}
+}
+
+func TestAPlanIsFoundInTheListElseInForgesRunList(t *testing.T) {
+	base := t.TempDir()
+	mine, theirs := mkdir(t, base, "mine"), mkdir(t, base, "theirs")
+	forge := &fakeForge{states: map[string]string{
+		mine:   `{"plan_dir":"` + filepath.ToSlash(mine) + `","state":"planning","made":1800000000}`,
+		theirs: `{"plan_dir":"theirs","state":"waiting","made":null,"tasks":[]}`,
+	}}
+	runs := map[string]command.Run{
+		"aaaaaaaaaaaa": {Key: "aaaaaaaaaaaa", Dir: theirs, Kind: "plan"},
+		"bbbbbbbbbbbb": {Key: "bbbbbbbbbbbb", Dir: base, Kind: "solo"},
+	}
+	m, _ := newManager(t, "", forge, runs)
+	key := m.Remember(mine)
+	for _, c := range []struct {
+		key, dir string
+		app      bool
+	}{{key, mine, true}, {"aaaaaaaaaaaa", theirs, false}} {
+		dir, err := m.Dir(context.Background(), c.key)
+		if err != nil || dir != c.dir {
+			t.Errorf("Dir(%s) = %q, %v", c.key, dir, err)
+		}
+		body, err := m.Show(context.Background(), c.key, 40, 30)
+		if err != nil {
+			t.Fatalf("Show(%s): %v", c.key, err)
+		}
+		var shown struct {
+			Key   string `json:"key"`
+			App   bool   `json:"app"`
+			State string `json:"state"`
+		}
+		if json.Unmarshal(body, &shown) != nil || shown.Key != c.key || shown.App != c.app || shown.State == "" {
+			t.Errorf("Show(%s) = %s", c.key, body)
+		}
+	}
+	for _, unknown := range []string{"bbbbbbbbbbbb", "cccccccccccc"} {
+		if _, err := m.Dir(context.Background(), unknown); !errors.Is(err, ErrUnknown) || !errors.Is(err, command.ErrNoRun) {
+			t.Errorf("Dir(%s): %v, want ErrUnknown (a solo run is no plan)", unknown, err)
+		}
+	}
+	if got := strings.Join(forge.asked, ","); got != "mine 40 30,theirs 40 30" {
+		t.Errorf("forge was asked %s", got)
+	}
+	// A plan whose folder is gone is not known any more, and leaves the list.
+	if err := os.RemoveAll(mine); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Show(context.Background(), key, 0, 0); !errors.Is(err, ErrUnknown) || len(m.Entries()) != 0 {
+		t.Errorf("a gone plan: %v, entries %+v", err, m.Entries())
+	}
+}
+
+func TestTheListShowsEachPlanAndSaysWhyForgeCouldNotReadOne(t *testing.T) {
+	base := t.TempDir()
+	good, bad, gone := mkdir(t, base, "good"), mkdir(t, base, "bad"), mkdir(t, base, "gone")
+	forge := &fakeForge{states: map[string]string{good: `{"plan_dir":"good","state":"waiting","made":1}`}}
+	m, _ := newManager(t, "", forge, nil)
+	m.Remember(gone)
+	m.Remember(bad)
+	m.Remember(good)
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	list := m.List(context.Background())
+	if len(list) != 2 {
+		t.Fatalf("listed %d plans: %s", len(list), list)
+	}
+	var first, second map[string]any
+	_ = json.Unmarshal(list[0], &first)
+	_ = json.Unmarshal(list[1], &second)
+	if first["state"] != "waiting" || first["key"] != Key(good) || first["app"] != true {
+		t.Errorf("first %v", first)
+	}
+	if second["state"] != "unknown" || !strings.Contains(fmt.Sprint(second["error"]), "is not a plan dir") || second["key"] != Key(bad) {
+		t.Errorf("second %v", second)
+	}
+	if len(m.Entries()) != 2 {
+		t.Errorf("the gone plan stayed: %+v", m.Entries())
+	}
+	if got := strings.Join(forge.asked, ","); !strings.Contains(got, "good 0 0") {
+		t.Errorf("the list asked %s, want no log and no events", got)
+	}
+}
+
+func TestTheListAsksForgeNoMoreAboutAPlanThatStarted(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "state", "plans.json")
+	ran, waits := mkdir(t, base, "ran"), mkdir(t, base, "waits")
+	forge := &fakeForge{states: map[string]string{
+		ran:   `{"plan_dir":"ran", "state": "waiting", "goal":"Paginate the search"}`,
+		waits: `{"plan_dir":"waits","state":"waiting"}`,
+	}}
+	m, _ := newManager(t, file, forge, nil)
+	m.Remember(ran)
+	m.Remember(waits)
+	states := func(m *Manager) string {
+		var out []string
+		for _, body := range m.List(context.Background()) {
+			var plan struct{ Key, State string }
+			_ = json.Unmarshal(body, &plan)
+			out = append(out, plan.Key+" "+plan.State)
+		}
+		return strings.Join(out, ", ")
+	}
+	want := Key(waits) + " waiting, " + Key(ran) + " waiting"
+	if got := states(m); got != want {
+		t.Fatalf("listed %s, want %s", got, want)
+	}
+	forge.states[ran] = `{"plan_dir":"ran", "state": "started", "goal":"Paginate the search"}`
+	want = Key(waits) + " waiting, " + Key(ran) + " started"
+	if got := states(m); got != want {
+		t.Fatalf("listed %s, want %s", got, want)
+	}
+
+	// Known now, over a restart of the app too: only the plan that waits costs a forge call.
+	for name, m := range map[string]*Manager{"the same app": m, "the next one": New(Options{File: file, Show: forge.show})} {
+		forge.asked = nil
+		if got := states(m); got != want {
+			t.Errorf("%s listed %s, want %s", name, got, want)
+		}
+		if got := strings.Join(forge.asked, ", "); got != "waits 0 0" {
+			t.Errorf("%s asked forge about %s, want the plan that waits alone", name, got)
+		}
+	}
+
+	// Its own view still asks: it says what became of the run.
+	body, err := m.Show(context.Background(), Key(ran), 40, 60)
+	if err != nil || !strings.Contains(string(body), "Paginate the search") {
+		t.Errorf("Show: %s, %v", body, err)
+	}
+}
+
+func TestTheEndOfACommandUpdatesTheList(t *testing.T) {
+	base := t.TempDir()
+	made := mkdir(t, base, "shop-20261217-101500")
+	m, seen := newManager(t, "", &fakeForge{}, nil)
+	printed := func(text string) command.State {
+		return command.State{State: command.Done, Output: []command.Segment{
+			{Stream: "err", Text: "forge: planning\n"}, {Stream: "out", Text: text}}}
+	}
+	body, _ := json.Marshal(map[string]string{"plan_dir": made, "state": "planning"})
+	key := m.Ended("run.plan", "", printed(string(body)))
+	if key != Key(made) || len(m.Entries()) != 1 || m.Entries()[0].Dir != made {
+		t.Fatalf("run.plan made %q, entries %+v", key, m.Entries())
+	}
+	failed := printed(string(body))
+	failed.State = command.Failed
+	if got := m.Ended("run.plan", "", failed); got != "" {
+		t.Errorf("a failed plan command made %q", got)
+	}
+	if got := m.Ended("run.plan", "", printed("not json")); got != "" || len(m.Entries()) != 1 {
+		t.Errorf("an answer with no plan dir made %q", got)
+	}
+	before := seen.count(Topic)
+	if got := m.Ended("run.start", key, printed("{}")); got != key || seen.count(Topic) != before+1 {
+		t.Errorf("run.start: %q, %d publishes", got, seen.count(Topic)-before)
+	}
+	if got := m.Ended("run.discard", key, printed("{}")); got != key || len(m.Entries()) != 0 {
+		t.Errorf("run.discard kept %+v", m.Entries())
+	}
+}
+
+func TestPagesThatAskForOnePlanShareOneForgeCallForASecond(t *testing.T) {
+	dir := mkdir(t, t.TempDir(), "plan")
+	var mu sync.Mutex
+	clock := time.Unix(1_800_000_000, 0)
+	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	later := func(d time.Duration) { mu.Lock(); defer mu.Unlock(); clock = clock.Add(d) }
+	calls := make(chan string, 16)
+	gate := make(chan struct{}, 16) // one token lets one forge call answer
+	fail := false
+	m := New(Options{
+		Now: now,
+		Show: func(_ context.Context, d string, logLines, events int) (json.RawMessage, error) {
+			calls <- fmt.Sprintf("%d %d", logLines, events)
+			<-gate
+			mu.Lock()
+			failing := fail
+			mu.Unlock()
+			if failing {
+				return nil, errors.New("forge run show: no")
+			}
+			body, _ := json.Marshal(map[string]string{"plan_dir": d, "state": "planning"})
+			return body, nil
+		},
+	})
+	key := m.Remember(dir)
+	count := func() int { return len(calls) }
+	show := func(ctx context.Context, logLines int) error {
+		_, err := m.Show(ctx, key, logLines, 60)
+		return err
+	}
+
+	// One page waits for forge and gives up; another asks meanwhile: both wait for the one call, which
+	// goes on for the one still waiting.
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() { first <- show(ctx, 40) }()
+	for count() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	second := make(chan error, 1)
+	go func() { second <- show(context.Background(), 40) }()
+	cancel()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the page that gave up: %v", err)
+	}
+	gate <- struct{}{}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if count() != 1 {
+		t.Fatalf("forge was called %d times, want 1", count())
+	}
+
+	// The answer serves the same question for a second; another size is another question. (A token is
+	// in the gate in case forge is called after all, so the test fails instead of hanging.)
+	gate <- struct{}{}
+	if err := show(context.Background(), 40); err != nil || count() != 1 {
+		t.Fatalf("within the second: err %v, %d calls", err, count())
+	}
+	<-gate
+	gate <- struct{}{}
+	if err := show(context.Background(), 0); err != nil || count() != 2 {
+		t.Fatalf("another size: err %v, %d calls", err, count())
+	}
+	later(Fresh)
+	gate <- struct{}{}
+	if err := show(context.Background(), 40); err != nil || count() != 3 {
+		t.Fatalf("a second later: err %v, %d calls", err, count())
+	}
+
+	// A change the app makes drops what it kept.
+	m.Ended("run.start", key, command.State{State: command.Done})
+	gate <- struct{}{}
+	if err := show(context.Background(), 40); err != nil || count() != 4 {
+		t.Fatalf("after a change: err %v, %d calls", err, count())
+	}
+
+	// A failure is not kept.
+	later(Fresh)
+	mu.Lock()
+	fail = true
+	mu.Unlock()
+	gate <- struct{}{}
+	if err := show(context.Background(), 40); err == nil {
+		t.Fatal("forge's failure was not told")
+	}
+	mu.Lock()
+	fail = false
+	mu.Unlock()
+	gate <- struct{}{}
+	if err := show(context.Background(), 40); err != nil || count() != 6 {
+		t.Fatalf("after a failure: err %v, %d calls", err, count())
+	}
+}

@@ -17,7 +17,6 @@ import base64
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import time
 import urllib.parse
@@ -29,7 +28,7 @@ STATIC = server.STATIC_DIR
 # groupsview.js is the group page. It is named here before that file exists; _page skips a
 # SCRIPTS entry whose file is absent, so the export still builds.
 SCRIPTS = ('theme.js', 'icons.js', 'datatable.js', 'shell.js', 'runmodel.js', 'cloudmodel.js', 'graph.js', 'gantt.js', 'verifyview.js', 'checksview.js',
-           'briefview.js', 'groupsview.js', 'findingsactions.js', 'triageview.js', 'panel.js', 'diffview.js', 'convo.js', 'files.js', 'map3d.js', 'search.js', 'app.js')
+           'briefview.js', 'groupsview.js', 'findingsactions.js', 'triageview.js', 'skillsinfo.js', 'panel.js', 'diffview.js', 'convo.js', 'files.js', 'map3d.js', 'search.js', 'app.js')
 LEFT_OUT = {
     'uikit.js': 'write helpers and the guards that keep a poll from redrawing what a person holds; a snapshot neither writes nor polls',
     'controls.js': 'changes a live run',
@@ -42,6 +41,8 @@ LEFT_OUT = {
     'findingsview.js': 'the open-findings page dismisses findings or files them as issues',
     'worktreesview.js': 'the Worktrees screen needs /api/worktrees',
     'storageview.js': 'the Disk screen needs /api/storage',
+    'skillsview.js': 'the Skills screen needs /api/skills and the marketplace',
+    'agentsview.js': 'the Agents screen needs /api/agents',
     'projectsview.js': 'the Projects screen needs every run of the repository',
 }
 MODULES = ('iso.js', 'cloud3d.js', 'findings3d.js', 'stagectl.js', 'scene3d.js')   # bundled in dependency order
@@ -225,15 +226,6 @@ def build(catalog, key, texts=False, paths=False, now=None):
         snap.add(f'{base}/adoptions/{_enc(name)}')
     snap.add(f'{base}/files')
     snap.add(f'{base}/findings')
-    fractal = run.get('fractal') or {}
-    if fractal.get('enabled') and fractal.get('available'):
-        for task in tasks:
-            tree = snap.add(f"{base}/tasks/{_enc(task['id'])}/fractal")
-            for node in (tree or {}).get('nodes') or []:
-                if isinstance(node, dict) and node.get('id') and not node.get('reserved'):
-                    snap.add(f"{base}/tasks/{_enc(task['id'])}/fractal/nodes/{_enc(node['id'])}")
-                    if texts and node.get('has_diff'):
-                        snap.add(f"{base}/tasks/{_enc(task['id'])}/fractal/nodes/{_enc(node['id'])}/diff", cap=DIFF_CAP)
     if texts:
         # every diff a page of this run can open: each task's files and each review's, the final reviews'
         for task in tasks:
