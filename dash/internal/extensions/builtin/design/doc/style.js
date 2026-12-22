@@ -184,30 +184,69 @@ function styleOf(draft, file) {
 
 // addRule puts a rule in a page's own <style>, or in a stylesheet of the board (path); wraps are the
 // at-rules it stands in, outermost first.
-export function addRule(draft, file, selector, decls, path = null, wraps = []) {
-  if (path) {
-    if (draft.text(path) === null) draft.write(path, '')
-    const sheet = draft.sheet(path)
-    sheet.edit(css.addRule(sheet.text, selector, decls))
-    return
+export const addRule = (draft, file, selector, decls, path = null, wraps = []) => addBlock(draft, file, (step) => css.ruleText(selector, decls, step), path, wraps)
+
+const wrapOf = (item) => `@${item.name} ${item.prelude}`.trim()
+const plain = (text) => text.replace(/\s+/g, ' ').trim()
+
+// addBlock puts a rule at the end of a stylesheet: block writes it from the left margin, with step for a level
+// of indentation. The last at-rule there takes it when it says the same condition; one further up does not, as
+// the rules behind that one would then win.
+function addBlock(draft, file, block, path, wraps) {
+  if (path && draft.text(path) === null) draft.write(path, '')
+  const node = path ? null : styleOf(draft, file)
+  const sheet = draft.sheet(path ?? file, node)
+  const step = node ? unit(draft.page(file).text) : css.step(sheet.text)
+  const left = [...wraps]
+  let within = css.parse(sheet.text)
+  for (let last = within.items.at(-1); left.length && last?.kind === 'at' && last.items && plain(wrapOf(last)) === plain(left[0]); last = within.items.at(-1)) {
+    within = last
+    left.shift()
   }
-  const node = styleOf(draft, file)
-  const { text } = draft.page(file)
-  const inner = text.slice(node.open, node.close)
-  const step = unit(text)
-  const said = (indent) => {
-    const lines = Object.entries(decls).map(([name, to]) => `${indent}${step}${name}: ${to};\n`)
-    return `${indent}${selector} {\n${lines.join('')}${indent}}`
+  const text = left.reduceRight((inner, wrap) => `${wrap} {\n${inner.replace(/^(?=.)/gm, step)}\n}`, block(step))
+  if (!node || within.items.length || within.kind === 'at') return sheet.edit(css.addBlock(sheet.text, text, { within: within.kind === 'at' ? within : null }))
+  // The first of a page's own <style>: as deep as the tag is, and one more.
+  const outer = css.indentAt(draft.page(file).text, node.start)
+  return sheet.edit([{ start: 0, end: sheet.text.length, text: `\n${text.replace(/^(?=.)/gm, outer + step)}\n${outer}` }])
+}
+
+// addCss brings the text of a stylesheet into a page's own <style>, or into a stylesheet of the board (path): a
+// rule that is there under the same conditions takes the new values, and what is new goes to the end.
+export function addCss(draft, file, text, path = null) {
+  const sheets = () => {
+    if (path) return [draft.sheet(path)]
+    return [...walk(draft.page(file).root)].filter((n) => n.type === 'element' && n.tag === 'style' && !n.svg).map((node) => draft.sheet(file, node))
   }
-  const wrapped = (indent, left) => (left.length ? `${indent}${left[0]} {\n${wrapped(indent + step, left.slice(1))}\n${indent}}` : said(indent))
-  if (css.parse(inner).items.length) {
-    if (!wraps.length) return draft.sheet(file, node).edit(css.addRule(inner, selector, decls))
-    const last = css.parse(inner).items.at(-1)
-    const indent = /[ \t]*$/.exec(inner.slice(0, last.start))[0]
-    return draft.sheet(file, node).edit([{ start: last.end, end: last.end, text: `\n${wrapped(indent, wraps)}` }])
+  // there is what says the same place already: the last one, which wins.
+  const there = (place) =>
+    sheets()
+      .map((sheet) => ({ sheet, item: [...css.walk(css.parse(sheet.text).items)].findLast((item) => item.kind !== 'decl' && placeOf(item) === place) }))
+      .findLast((found) => found.item)
+  const bring = (items, wraps) => {
+    for (const item of items) {
+      if (item.kind === 'decl') continue
+      if (item.kind === 'at' && item.items && /^(media|supports|container|layer)$/.test(item.name)) {
+        bring(item.items, [...wraps, wrapOf(item)])
+        continue
+      }
+      const has = there(placeOf(item))
+      if (!has) addBlock(draft, file, () => css.moved(text, item), path, wraps)
+      else if (item.kind === 'rule' && item.items.every((one) => one.kind === 'decl')) {
+        for (const { name, value: to, important } of item.items) {
+          const now = there(placeOf(item))
+          now.sheet.edit(css.setDecl(now.sheet.text, now.item, name, to, { important }))
+        }
+      } else has.sheet.edit([{ start: has.item.start, end: has.item.end, text: css.moved(text, item, css.indentAt(has.sheet.text, has.item.start)) }])
+    }
   }
-  const outer = /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', node.start - 1) + 1))[0]
-  draft.edit(file, [{ start: node.open, end: node.close, text: `\n${wrapped(outer + step, wraps)}\n${outer}` }])
+  bring(css.parse(text).items, [])
+}
+
+// placeOf says where in a stylesheet something stands: its selector or condition, and those around it.
+function placeOf(item) {
+  const names = []
+  for (let up = item; up; up = up.parent) names.unshift(up.kind === 'at' ? wrapOf(up) : up.selector)
+  return plain(names.join(' { '))
 }
 
 // classNames are the class names a board's files use.

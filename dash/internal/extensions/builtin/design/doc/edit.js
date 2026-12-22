@@ -38,20 +38,45 @@ export function nameOf(page, node) {
   return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || kindOf(node)
 }
 
+const NAME = /^[a-zA-Z_][\w-]*$/
+const like = (node) => elements(node.parent).filter((n) => n.tag === node.tag)
+
+// tally counts how often the simplest selectors of a page's elements find one.
+const tallies = new WeakMap() // Page -> Map(selector -> how often)
+function tally(page) {
+  let counts = tallies.get(page)
+  if (counts) return counts
+  counts = new Map()
+  const add = (selector) => counts.set(selector, (counts.get(selector) ?? 0) + 1)
+  for (const node of walk(page.body)) {
+    if (node.type !== 'element') continue
+    add(node.tag)
+    if (value(node, 'id')) add(`#${value(node, 'id')}`)
+    const names = new Set(classes(node))
+    const at = names.size && node.parent ? like(node).indexOf(node) + 1 : 1
+    for (const name of names) {
+      add(`.${name}`)
+      add(`.${name}:nth-of-type(${at})`)
+    }
+  }
+  tallies.set(page, counts)
+  return counts
+}
+
 // refOf is a short selector that finds an element in its page and nothing else: what an AI calls it by.
 export function refOf(page, node) {
-  const all = [...walk(page.body)].filter((n) => n.type === 'element')
-  const alone = (test) => all.filter(test).length === 1
-  const id = value(node, 'id')
   if (node === page.body) return 'body'
-  if (id && /^[a-zA-Z_][\w-]*$/.test(id) && alone((n) => value(n, 'id') === id)) return `#${id}`
-  for (const name of classes(node)) if (/^[a-zA-Z_][\w-]*$/.test(name) && alone((n) => classes(n).includes(name))) return `.${name}`
-  if (alone((n) => n.tag === node.tag)) return node.tag
-  const parent = node.parent === page.root || !node.parent ? null : node.parent
-  const same = elements(node.parent).filter((n) => n.tag === node.tag)
-  const last = classes(node).find((name) => /^[a-zA-Z_][\w-]*$/.test(name) && same.filter((n) => classes(n).includes(name)).length === 1)
-  const own = last ? `.${last}` : same.length > 1 ? `${node.tag}:nth-of-type(${same.indexOf(node) + 1})` : node.tag
-  return parent ? `${refOf(page, parent)} > ${own}` : own
+  const counts = tally(page)
+  const names = classes(node).filter((name) => NAME.test(name))
+  const id = value(node, 'id')
+  const same = like(node)
+  const at = `:nth-of-type(${same.indexOf(node) + 1})`
+  const alone = [...(NAME.test(id ?? '') ? [`#${id}`] : []), ...names.map((name) => `.${name}`), node.tag, ...names.map((name) => `.${name}${at}`)].find((selector) => counts.get(selector) === 1)
+  if (alone) return alone
+  const name = names.find((one) => same.filter((n) => classes(n).includes(one)).length === 1)
+  const own = name ? `.${name}` : same.length > 1 ? `${node.tag}${at}` : node.tag
+  // A browser puts the rows of a table into a tbody, whether the file says one or not.
+  return !node.parent || node.parent === page.root ? own : `${refOf(page, node.parent)}${node.tag === 'tr' && node.parent.tag === 'table' ? ' ' : ' > '}${own}`
 }
 
 // ---- the elements of a page
@@ -184,14 +209,15 @@ export function ungroup(draft, file, key) {
 // frameFile is a free file for a frame of that name.
 export const frameFile = (draft, title) => `frames/${unique(slug(title) || 'frame', (name) => draft.has(`frames/${name}.html`))}.html`
 const frameId = (draft, title) => unique(slug(title) || 'frame', (id) => draft.data.frames.some((f) => f.id === id))
-const GAP = 120
+export const GAP = 120 // px between two frames
+export const ROW = 160 // px between two rows of them
 
-// spotFor is a free place for a frame of a size: right of a frame, or of them all.
-export function spotFor(draft, size, beside = null) {
+// spotFor is a free place for a frame of a size: right of a frame, or of them all; under says under the frame.
+export function spotFor(draft, size, beside = null, { under = false } = {}) {
   const { frames } = draft.data
   if (!frames.length) return { x: 0, y: 0 }
   const row = beside ?? frames.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x > a.x) ? b : a))
-  const spot = { x: row.x + row.width + GAP, y: row.y }
+  const spot = under ? { x: row.x, y: row.y + row.height + ROW } : { x: row.x + row.width + GAP, y: row.y }
   for (;;) {
     const hit = frames.find((f) => f.x < spot.x + size.width + GAP / 2 && f.x + f.width + GAP / 2 > spot.x && f.y < spot.y + size.height && f.y + f.height > spot.y)
     if (!hit) return spot
@@ -233,6 +259,18 @@ export function copyFrame(draft, id, { same = false, ...more } = {}) {
   return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, index, ...(same ? { file: frame.file } : { html: draft.text(frame.file) ?? undefined }) })
 }
 
+// setHeight gives a frame another height. What stands under it makes room, a row at a time, so that a row stays one.
+export function setHeight(draft, id, height) {
+  const { frames } = draft.data
+  const frame = frames.find((f) => f.id === id)
+  const [was, now] = [frame.y + frame.height, frame.y + height]
+  draft.set(id, { height })
+  const under = frames.filter((f) => f !== frame && f.y >= was)
+  const near = Math.min(...under.filter((f) => f.x < frame.x + frame.width && f.x + f.width > frame.x).map((f) => f.y))
+  if (now + ROW / 2 <= near || near === Infinity) return
+  for (const f of under) draft.set(f.id, { y: f.y + now - was })
+}
+
 // ---- the element itself
 
 // rename calls a layer something; its own name goes with an empty one.
@@ -259,6 +297,17 @@ export function replaceWith(draft, file, key, html) {
 export function changeTag(draft, file, key, tag) {
   const page = draft.page(file)
   draft.edit(file, setTag(page.text, page.node(key), tag))
+}
+
+// addressOf is how one page of a board says where another one is.
+export function addressOf(from, to) {
+  const a = from.split('/').slice(0, -1)
+  const b = to.split('/')
+  while (a.length && b.length > 1 && a[0] === b[0]) {
+    a.shift()
+    b.shift()
+  }
+  return [...a.map(() => '..'), ...b.map(encodeURIComponent)].join('/')
 }
 
 // linkTo has an element lead to a page: a link gets its address, a button becomes one, and anything else is

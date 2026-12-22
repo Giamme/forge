@@ -4,13 +4,12 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { holderOf, setSizing, shift, sizing } from '../doc/box.js'
 import * as css from '../doc/css.js'
-import { kindOf, linkOf, nameOf, outerOf, rename, replaceWith, setAttribute } from '../doc/edit.js'
+import { addressOf, kindOf, linkOf, nameOf, outerOf, rename, replaceWith, setAttribute } from '../doc/edit.js'
 import { isText, takes, value } from '../doc/markup.js'
 import { said, setStyle } from '../doc/style.js'
 import { atSize, command, fitHeight, free, linkTargets, PRESETS, setLink, tidy } from './commands.js'
 import { Fields } from './fields.js'
 import { within } from './frame.js'
-import { addressOf } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
 
 const MODES = [

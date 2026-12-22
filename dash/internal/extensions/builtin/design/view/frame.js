@@ -3,6 +3,7 @@
 // without a window each. Nothing of a page runs here: Play shows it in a window of its own (play.js).
 import * as css from '../doc/css.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
+import { tokensOf } from '../doc/tokens.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HTML = 'http://www.w3.org/1999/xhtml'
@@ -11,7 +12,7 @@ const EMPTY = new Set(['script', 'style', 'link', 'meta', 'base', 'template', 'n
 // These show only their box.
 const BOXES = new Set(['iframe', 'object', 'embed', 'portal', 'fencedframe'])
 const BOX_ATTRS = /^(class|id|style|width|height|title|hidden|data-.*)$/
-const LEFT_OUT = /^(on.*|autofocus|autoplay|contenteditable|srcdoc|nonce|ping|is|slot|tabindex|controls)$/
+const LEFT_OUT = /^(on.*|autofocus|autoplay|contenteditable|srcdoc|nonce|ping|is|slot|tabindex|controls|loading)$/
 const FOCUS = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary', 'area', 'audio', 'video'])
 const NONE = { attrs: [] }
 const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^video$/, href: /^(image|use|feimage)$/, 'xlink:href': /^(image|use|feimage)$/ }
@@ -89,6 +90,15 @@ export function within(from, address) {
   } catch {
     return null
   }
+}
+
+// leadsTo is the frame that an address on a frame leads to: of those that show that page, the one as wide as
+// this one, or the first. Null for an address that leads off the board, or to the page it is on.
+export function leadsTo(board, { file, width }, address) {
+  const path = within(file, address)
+  if (path === null || path === file) return null
+  const there = board.frames.filter((frame) => frame.file === path)
+  return there.find((frame) => frame.width === width) ?? there[0] ?? null
 }
 
 // addressIn makes an address in a file one that loads from the canvas.
@@ -196,8 +206,9 @@ export class FrameView {
     const now = this.root.adoptedStyleSheets
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets) this.build(board, page, file, env2)
-    Object.assign(this, { board, file, page, stamp: board.assets, drawn: { size, uses: this.uses } })
+    const dark = scheme === 'dark' ? tokensOf(board).dark : null
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark) this.build(board, page, file, env2, dark)
+    Object.assign(this, { board, file, page, dark, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
   }
 
@@ -226,9 +237,10 @@ export class FrameView {
 
   // ---- the elements
 
-  build(board, page, file, env) {
+  build(board, page, file, env, dark) {
     const tools = { page, env, url: addressIn(board, file), seen: new Set() }
     const html = whole(page)
+    html.attrs = worn(html.attrs, dark)
     const [head, body] = html.children
     this.html = this.element(html, tools)
     this.html.classList.add('design-root')
@@ -437,6 +449,15 @@ export class FrameView {
 }
 
 const scopedTexts = new Map() // text -> Map(key -> {css, fonts})
+
+// worn are the attributes of a page's root in the dark, where the tokens have it by an attribute or a class
+// there: a script of the product sets it, and none runs here.
+function worn(attrs, dark) {
+  const [, name, to] = /^\[([\w-]+)=["']?(\w+)["']?\]$/.exec(dark ?? '') ?? (dark?.startsWith('.') ? [null, 'class', dark.slice(1)] : [])
+  if (!name) return attrs
+  const said = name === 'class' ? attrs.find((a) => a.name === 'class')?.value : null
+  return [...attrs.filter((a) => a.name !== name), { name, source: name, value: said ? `${said} ${to}` : to }]
+}
 
 // whole is a page as a browser has it: html with a head and a body, written in the file or not.
 function whole(page) {

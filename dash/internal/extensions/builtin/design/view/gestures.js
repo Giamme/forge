@@ -2,7 +2,7 @@
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { flowOf, isFree, lift, resize as sizeTo, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
-import { addFrame, copyFrame, copyOf, insertHtml, linkTo, moveTo, removeAll } from '../doc/edit.js'
+import { addFrame, addressOf, copyFrame, copyOf, insertHtml, linkTo, moveTo, removeAll } from '../doc/edit.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
 import { inside as holds, snap, spotIn, spread, touch, union } from './snap.js'
@@ -466,17 +466,6 @@ export const addAt = (studio, { frame, file, parent, index }, thing, title) =>
   studio.act(title, (draft) => write(draft, file, parent, index, thing), { pick: (made) => made.map((key) => ({ frame: frame.id, key })) })
 
 // ---- links and notes
-
-// addressOf is how one page of a board says where another one is.
-export function addressOf(from, to) {
-  const a = from.split('/').slice(0, -1)
-  const b = to.split('/')
-  while (a.length && b.length > 1 && a[0] === b[0]) {
-    a.shift()
-    b.shift()
-  }
-  return [...a.map(() => '..'), ...b.map(encodeURIComponent)].join('/')
-}
 
 export function link(canvas, event, item) {
   if (event.button !== 0) return

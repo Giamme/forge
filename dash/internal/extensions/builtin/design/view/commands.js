@@ -1,9 +1,9 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
-import { drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
+import { contentHeight, drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, beside, copyFrame, copyOf, group, linkTo, moveTo, removeAll, setAttribute, ungroup } from '../doc/edit.js'
-import { elements, outer, takes, value, walk } from '../doc/markup.js'
+import { elements, outer, takes, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
 import { edit, make } from './copies.js'
 import { addAt, FRAME, letGo, placeAt, put, stand, write } from './gestures.js'
@@ -226,16 +226,6 @@ export function hug(studio, side) {
   const held = studio.hold(one)
   const axes = [/[ew]/.test(side) && 'x', /[ns]/.test(side) && 'y'].filter(Boolean)
   return studio.act(`Fit ${studio.called(one)} to what is in it`, (draft) => axes.forEach((axis) => setSizing(draft, held, axis, 'hug', null, studio.entry(held.rules))))
-}
-
-// contentHeight is how far down a page goes, whatever its frame shows of it.
-export function contentHeight(view) {
-  const { body } = view.page
-  const bottom = [...walk(body)].reduce((most, node) => {
-    const box = node.type === 'element' && !node.svg && view.box(node.key)
-    return box && box.height ? Math.max(most, box.y + box.height) : most
-  }, 0)
-  return Math.max(40, Math.ceil(bottom + (parseFloat(view.style(body.key)?.paddingBottom) || 0)))
 }
 
 // ---- the clipboard

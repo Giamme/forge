@@ -7,7 +7,7 @@ import { linksOf, nameOf } from '../doc/edit.js'
 import { elements, inside, isText } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { hug } from './commands.js'
-import { FrameView, within } from './frame.js'
+import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
 import { distances, inside as holds, touch, union } from './snap.js'
 import { editable, sameItem } from './studio.js'
@@ -524,8 +524,7 @@ export class Canvas {
       const page = board.page(frame.file)
       if (!page) continue
       for (const { key, address } of linksOf(page)) {
-        const path = within(frame.file, address)
-        const to = path && path !== frame.file && board.frames.find((f) => f.file === path && f.width === frame.width) || (path !== frame.file && board.frames.find((f) => f.file === path))
+        const to = leadsTo(board, frame, address)
         const box = to && this.boxOf({ frame: frame.id, key })
         if (!box) continue
         const right = to.x + to.width / 2 > box.x + box.width / 2

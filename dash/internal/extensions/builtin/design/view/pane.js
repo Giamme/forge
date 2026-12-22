@@ -5,7 +5,8 @@ import { goalOf } from '../doc/goal.js'
 import { componentsOf } from '../doc/components.js'
 import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
-import { checkBoard, checkFrame } from './check.js'
+import { checkBoard, checkFrame, checkOther, hasDark } from './check.js'
+import { FrameView } from './frame.js'
 
 const MOST = 40 // problems and steps shown
 
@@ -19,6 +20,18 @@ export class Pane {
     this.studio = studio
     this.checked = new Map() // frame id -> {said, found}
     this.shown = false // every problem, not only the first
+  }
+
+  // other is a frame as it is in the scheme that the canvas does not show, drawn where nobody sees it.
+  other(frame) {
+    const { board, scheme } = this.studio
+    if (!this.spare) {
+      const host = document.body.appendChild(document.createElement('div'))
+      host.className = 'spare'
+      this.spare = new FrameView(host.appendChild(document.createElement('div')))
+    }
+    this.spare.draw(board, frame.file, { width: frame.width, height: frame.height, scheme: scheme === 'dark' ? 'light' : 'dark' })
+    return this.spare
   }
 
   // check goes through the frames when there is nothing else to do, one at a time, and again through those
@@ -38,7 +51,7 @@ export class Pane {
       this.idle = requestIdleCallback(() => {
         if (studio.board !== board || studio.gesture) return
         const view = studio.canvas.viewOf(next.id)
-        if (view) checked.set(next.id, { said: says(next), found: checkFrame(board, next, view) })
+        if (view) checked.set(next.id, { said: says(next), found: [...checkFrame(board, next, view), ...(hasDark(board) ? checkOther(board, next, this.other(next)) : [])] })
         if (!studio.picked.length) studio.draw()
       })
     }
@@ -73,7 +86,7 @@ export class Pane {
         </section>
         <section class="fd-section">
           <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'amber' : 'green'}></fd-lamp>`}</h3>
-          ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">Nothing sticks out, is hard to read or leads nowhere, ${studio.scheme === 'dark' ? 'in the dark' : 'in the light'}.</p>`}
+          ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.</p>`}
           ${found.length > 6 ? html`<button type="button" class="more" @click=${() => ((this.shown = !this.shown), studio.draw())}>${this.shown ? 'Fewer' : `${found.length - 6} more`}</button>` : nothing}
           ${found.length && !readOnly ? html`<div class="ways"><button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
@@ -97,6 +110,7 @@ export class Pane {
     const frame = one.frame && studio.board.frame(one.frame)
     const go = () => {
       if (one.tab) studio.tab = one.tab
+      if (one.scheme) studio.scheme = one.scheme
       if (frame) studio.pick(one.keys.length ? one.keys.map((key) => ({ frame: frame.id, key })) : [{ frame: frame.id }], { show: true })
       else studio.draw()
     }

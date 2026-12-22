@@ -55,7 +55,10 @@ describe('elements', () => {
     expect(['b', 'card', 'h2', 'em', 'ul', 'body'].map((id) => edit.refOf(page, node(id)))).toEqual(['#b', '#card', 'h2', 'em', 'ul', 'body'])
     const twice = board.page(FILE).edit([{ start: node('card').start, end: node('card').start, text: '<div class="card"><h2>One</h2></div>' }])
     const h2 = [...walk(twice.root)].filter((n) => n.tag === 'h2').map((n) => edit.refOf(twice, n))
-    expect(h2).toEqual(['body > div:nth-of-type(1) > h2', '#card > h2'])
+    expect(h2).toEqual(['.card:nth-of-type(1) > h2', '#card > h2'])
+    // The rows of a table stand in a tbody once a browser has read them.
+    const table = board.page(FILE).edit([{ start: node('p').start, end: node('p').start, text: '<table><tr><td>1</td></tr><tr><td>2</td></tr></table>' }])
+    expect([...walk(table.root)].filter((n) => n.tag === 'tr').map((n) => edit.refOf(table, n))).toEqual(['table tr:nth-of-type(1)', 'table tr:nth-of-type(2)'])
   })
 
   it('move in the order they stood, wherever they came from', async () => {
@@ -122,5 +125,17 @@ describe('frames', () => {
     const phone = await change((d) => edit.copyFrame(d, 'home', { same: true, width: 390, height: 844, title: 'Home, phone' }))
     expect(board.frame(phone)).toMatchObject({ file: FILE, x: 2800, width: 390 })
     expect(board.frames.map((f) => f.id)).toEqual(['home', phone, copy])
+  })
+  it('that grow have the rows under them make room, and no more than that', async () => {
+    const add = (title, x, y) => change((d) => edit.addFrame(d, { title, width: 1280, height: 800, x, y }))
+    const under = await add('Under', 0, 960)
+    const beside = await add('Beside it', 1400, 960)
+    const right = await add('Right', 1400, 0)
+    const at = (id) => [board.frame(id).x, board.frame(id).y]
+    await change((d) => edit.setHeight(d, 'home', 860))
+    expect(at(under)).toEqual([0, 960])
+    await change((d) => edit.setHeight(d, 'home', 1000))
+    expect([at(under), at(beside), at(right)]).toEqual([[0, 1100], [1400, 1100], [1400, 0]])
+    expect(edit.spotFor(board.draft(), { width: 390, height: 844 }, board.frame(right), { under: true })).toEqual({ x: 2800, y: 960 })
   })
 })

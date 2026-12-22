@@ -154,6 +154,7 @@ export class Board {
     this.pages = new Map() // path -> Page
     this.sheets = new Map() // path -> {text, items}
     this.assets = [] // {path, size, modified}
+    this.base = `~project/${FOLDER}/` // where its files load from: an AI may work in another project than the page
     this.over = null // the draft being shown, such as during a drag
     this.steps = { list: [], at: 0 }
     this.last = null // the last step made here, with the texts before it, for the next to join
@@ -244,7 +245,7 @@ export class Board {
   // address is where a file of the board loads from, another one each time the file changes.
   address(path) {
     const asset = this.assets.find((a) => a.path === path)
-    return `~project/${FOLDER}/${[this.name, ...path.split('/')].map(encodeURIComponent).join('/')}${asset ? `?v=${asset.modified}` : ''}`
+    return `${this.base}${[this.name, ...path.split('/')].map(encodeURIComponent).join('/')}${asset ? `?v=${asset.modified}` : ''}`
   }
 
   // ---- the folder
@@ -265,6 +266,8 @@ export class Board {
   async load(wanted = () => true) {
     const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
+    const known = entries.find((entry) => entry.href?.endsWith(`/${entry.path}`))
+    if (known) this.base = known.href.slice(0, -known.path.length)
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
     const stamp = (file) => `${file.size} ${file.modified}`

@@ -3,7 +3,8 @@
 // AI's tools are in background.js.
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
-import { FOLDER } from './doc/board.js'
+import { pictureOf, toBlob } from './~kit/picture.js'
+import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
 import { Assets, placePictures, swapPicture } from './view/assets.js'
 import { Boards } from './view/boards.js'
@@ -52,9 +53,19 @@ Object.assign(canvas, {
   },
   oncopy: (text) => forge.ui.copy({ text }).then(() => forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => studio.fail(error)),
   onplay: (frame) => play.open(frame),
+  onexport: (one) => studio.attempt(() => save(one)),
   onrun: (frames) => pane.run(frames),
   onhelp: openHelp,
 })
+
+// save gives the person a frame, or an element of one, as a picture of twice its size.
+async function save(one) {
+  const frame = one.frame ?? one
+  const view = canvas.viewOf(frame.id)
+  const shot = await pictureOf(view.view, { box: one.key ? view.box(one.key) : null, scale: 2 })
+  const name = slug(one.key ? nameOf(one.page, one.node) : frame.title || frame.id) || 'frame'
+  await forge.ui.save({ name: `${name}.png`, data: await (await toBlob(shot)).arrayBuffer() })
+}
 
 function draw(part) {
   const { board } = studio
@@ -205,8 +216,8 @@ const theirs = {
     studio.marks = []
     studio.draw()
   },
-  async take({ board: name, by, title, marks = [] }) {
-    if (name !== studio.board?.name) return
+  async take({ project, board: name, by, title, marks = [] }) {
+    if (project !== studio.project?.id || name !== studio.board?.name) return
     await studio.follow()
     const { board } = studio
     const items = marks.filter(({ frame }) => board.frame(frame)).flatMap(({ frame, refs = [] }) => {

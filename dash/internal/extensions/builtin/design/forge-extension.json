@@ -28,6 +28,7 @@
       "open": "design"
     }
   ],
+  "background": "background.html",
   "permissions": {
     "runs": "read",
     "folders": [
@@ -47,6 +48,1000 @@
       "title": "Designer",
       "about": "Draws and changes the project's design boards with you",
       "file": "agents/designer.md"
+    }
+  },
+  "tools": {
+    "boards": {
+      "title": "List the design boards",
+      "description": "The project's design boards, each with its frames counted, and which one the user has open. A board is a folder in design/boards with a page of HTML and CSS for each frame.",
+      "handler": "page"
+    },
+    "new_board": {
+      "title": "Make a design board",
+      "description": "Makes an empty board that begins with a set of tokens: colours, type, spacing, corners. Then give the tokens the look you want with set_tokens, and draw with add_frame.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What it is called, such as \"Checkout\"",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "about": {
+            "type": "string",
+            "description": "What it is for, in a sentence or two",
+            "maxLength": 600
+          },
+          "tokens_from": {
+            "type": "string",
+            "description": "A board of the project whose tokens this one begins with",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "changes": "document"
+    },
+    "read": {
+      "title": "Read a board, a frame or an element",
+      "description": "Without a frame: what is on the board, its frames, components, tokens and open notes, and how to work on it. Read that first. With a frame: a line for each element, with the selector to call it by, its words, its size and place, and how it lays out what it holds.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "Only what this CSS selector finds",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "as": {
+            "description": "outline, a line for each element (what you get when you leave this out); html, the source; styles, the rules that dress the element and what they come to",
+            "enum": [
+              "outline",
+              "html",
+              "styles"
+            ]
+          },
+          "depth": {
+            "type": "integer",
+            "description": "How many levels down the outline goes",
+            "minimum": 0,
+            "maximum": 40
+          }
+        }
+      }
+    },
+    "selection": {
+      "title": "Read what the user picked",
+      "description": "What the user has picked on the canvas right now, with its HTML. Read it when they say \"this\", \"here\" or \"it\".",
+      "handler": "page"
+    },
+    "find": {
+      "title": "Find elements",
+      "description": "The elements that say some words, or that a selector finds, on all frames of a board or on one.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "words": {
+            "type": "string",
+            "description": "What they say, or a part of a class, a name or an address",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "selector": {
+            "type": "string",
+            "description": "A CSS selector, such as .total or #pay",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "add_frame": {
+      "title": "Add a frame",
+      "description": "Puts a new screen on the board, at a free place. It is as high as what it holds unless you give a height. For another size or a take on a frame that is there, copy it.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "title": {
+            "type": "string",
+            "description": "What the screen is called, such as \"Sign in\"",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "html": {
+            "type": "string",
+            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is an <svg>, from the tool icons",
+            "maxLength": 400000
+          },
+          "css": {
+            "type": "string",
+            "description": "What dresses it, with the values from the tokens: var(--name)",
+            "maxLength": 200000
+          },
+          "size": {
+            "description": "390×844, 834×1194, 1280×800 (when left out) or 1440×1024",
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "description": "Its width in px, instead of size",
+            "minimum": 16,
+            "maximum": 20000
+          },
+          "height": {
+            "type": "integer",
+            "description": "Its height in px. Left out: as high as what it holds",
+            "minimum": 16,
+            "maximum": 20000
+          },
+          "below": {
+            "type": "string",
+            "description": "Put it under this frame",
+            "maxLength": 200
+          },
+          "beside": {
+            "type": "string",
+            "description": "Put it right of this frame",
+            "maxLength": 200
+          },
+          "note": {
+            "type": "string",
+            "description": "What the frame shows or leaves open, for who builds it",
+            "maxLength": 600
+          },
+          "start": {
+            "type": "boolean",
+            "description": "The prototype starts here"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "changes": "document"
+    },
+    "write": {
+      "title": "Write HTML into a frame",
+      "description": "Puts HTML into a frame, or a copy of a component: in an element, before or after one, or in its place. To change how something looks or what it says, use change.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "The element it goes to, by a CSS selector that finds only that one. Left out: the page",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "where": {
+            "description": "inside: at the end of the element (when left out); first: at its start; before or after it; replace: in its place. With replace, no element and a whole page, the page is written anew",
+            "enum": [
+              "inside",
+              "first",
+              "before",
+              "after",
+              "replace"
+            ]
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML without scripts, dressed by class. An icon is an <svg>, from the tool icons",
+            "maxLength": 400000
+          },
+          "component": {
+            "type": "string",
+            "description": "The name of a component to put a copy of, instead of html",
+            "maxLength": 80
+          },
+          "css": {
+            "type": "string",
+            "description": "CSS for the page. A rule whose selector is there already takes what you say and keeps the rest; a new one is added",
+            "maxLength": 200000
+          },
+          "title": {
+            "type": "string",
+            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      },
+      "changes": "document"
+    },
+    "change": {
+      "title": "Change elements",
+      "description": "Changes how elements look, what they say, their attributes, their name and where they lead. Several changes in one call are one step. The rule that dresses an element is changed where it stands, so give a style of its own to one of many by its own selector, such as .card:nth-of-type(2).",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "changes": {
+            "type": "array",
+            "description": "What to change, in this order",
+            "items": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "type": "string",
+                  "description": "What to change: a CSS selector. All that it finds are changed",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "style": {
+                  "type": "object",
+                  "description": "CSS by property, such as {\"gap\": \"var(--space-3)\", \"border-radius\": null}: null takes one away",
+                  "maxProperties": 60,
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "state": {
+                  "description": "The style holds only in this state",
+                  "enum": [
+                    "hover",
+                    "focus",
+                    "active"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What it says, as plain text",
+                  "maxLength": 20000
+                },
+                "attributes": {
+                  "type": "object",
+                  "description": "HTML attributes, such as {\"alt\": \"A cup of tea\", \"disabled\": true}: null or false takes one away",
+                  "maxProperties": 30,
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "description": "What the layer is called",
+                  "maxLength": 80
+                },
+                "leads_to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The frame a press on it opens in the prototype; null for none",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "element"
+              ]
+            },
+            "maxItems": 60
+          },
+          "css": {
+            "type": "string",
+            "description": "CSS for the page. A rule whose selector is there already takes what you say and keeps the rest; a new one is added",
+            "maxLength": 200000
+          },
+          "title": {
+            "type": "string",
+            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      },
+      "changes": "document"
+    },
+    "move": {
+      "title": "Move elements",
+      "description": "Puts elements at another place, in the same frame or in another one, with what dresses them.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "elements": {
+            "type": "array",
+            "description": "What to move, by CSS selectors",
+            "items": {
+              "type": "string",
+              "description": "A CSS selector, such as .total or #pay",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "to": {
+            "type": "string",
+            "description": "The element they go to, by a CSS selector that finds only that one. Left out: the page",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "where": {
+            "description": "inside: at the end of it (when left out); first: at its start; before or after it",
+            "enum": [
+              "inside",
+              "first",
+              "before",
+              "after"
+            ]
+          },
+          "to_frame": {
+            "type": "string",
+            "description": "Another frame they go to",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "frame",
+          "elements"
+        ]
+      },
+      "changes": "document"
+    },
+    "copy": {
+      "title": "Copy a frame or an element",
+      "description": "Copies a frame, for a take on it, another state of it or another size; or an element, for more of the same. Then change the copy.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "The element to copy, by a CSS selector that finds only that one. Left out: the frame",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "times": {
+            "type": "integer",
+            "description": "How many copies of the element",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "title": {
+            "type": "string",
+            "description": "What the new frame is called",
+            "maxLength": 80
+          },
+          "size": {
+            "description": "The size of the new frame",
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "description": "Its width in px",
+            "minimum": 16,
+            "maximum": 20000
+          },
+          "height": {
+            "type": "integer",
+            "description": "Its height in px",
+            "minimum": 16,
+            "maximum": 20000
+          },
+          "same_page": {
+            "type": "boolean",
+            "description": "The new frame shows the same page at its own size: a change of one is a change of both. For a page that answers to its width"
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      },
+      "changes": "document"
+    },
+    "remove": {
+      "title": "Delete elements or a frame",
+      "description": "Takes elements out of a frame, or, without elements, the frame off the board.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "elements": {
+            "type": "array",
+            "description": "What to delete, by CSS selectors. Left out: the frame itself",
+            "items": {
+              "type": "string",
+              "description": "A CSS selector, such as .total or #pay",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "maxItems": 40
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      },
+      "changes": "document"
+    },
+    "set_frame": {
+      "title": "Set a frame",
+      "description": "Changes the title, note, size or place of a frame, or has the prototype start there.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is called",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "description": "What it shows or leaves open, for who builds it; empty for none",
+            "maxLength": 600
+          },
+          "x": {
+            "type": "integer",
+            "description": "Its place on the canvas, in px",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "y": {
+            "type": "integer",
+            "description": "Its place on the canvas, in px",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "width": {
+            "type": "integer",
+            "description": "Its width in px",
+            "minimum": 16,
+            "maximum": 20000
+          },
+          "height": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Its height in px, or \"fit\" for as high as what it holds",
+            "minimum": 16,
+            "maximum": 20000,
+            "pattern": "^fit$"
+          },
+          "start": {
+            "type": "boolean",
+            "description": "The prototype starts here"
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      },
+      "changes": "document"
+    },
+    "arrange": {
+      "title": "Arrange the frames",
+      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames you leave out go to a last row.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "rows": {
+            "type": "array",
+            "description": "The frames of each row, from the left",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "maxItems": 100
+            },
+            "minItems": 1,
+            "maxItems": 60
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "changes": "document"
+    },
+    "tokens": {
+      "title": "Read the tokens",
+      "description": "The board's tokens with their values in the light and in the dark and how often each is used, and the colours that are written out where a token should be.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "set_tokens": {
+      "title": "Set tokens",
+      "description": "Makes, changes, renames and deletes tokens. A change shows on every frame at once. It can also give the colours that are written out in the frames a name, which then stands in their place.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "set": {
+            "type": "object",
+            "description": "Tokens by name: {\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\"}}",
+            "maxProperties": 120,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "description": "Its value"
+                },
+                "dark": {
+                  "type": "string",
+                  "description": "Its value in the dark"
+                }
+              }
+            }
+          },
+          "rename": {
+            "type": "object",
+            "description": "Old names to new ones, everywhere they are used",
+            "maxProperties": 60,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "remove": {
+            "type": "array",
+            "description": "Tokens to delete: their value stays where they are used",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "maxItems": 60
+          },
+          "name_colors": {
+            "type": "object",
+            "description": "Colours as they are written out, to the token that takes their place: {\"#0f766e\": \"--accent\"}",
+            "maxProperties": 60,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
+            "maxLength": 80
+          }
+        }
+      },
+      "changes": "document"
+    },
+    "make_component": {
+      "title": "Make a component",
+      "description": "Makes an element a component and itself the first copy. Put more copies with write. When the component changes, its copies follow, and keep the words, pictures and links that are their own.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "The element, by a CSS selector that finds only that one",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "name": {
+            "type": "string",
+            "description": "What the component is called, such as \"product-card\"",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "frame",
+          "element",
+          "name"
+        ]
+      },
+      "changes": "document"
+    },
+    "icons": {
+      "title": "Find icons",
+      "description": "Line icons for a frame, as <svg> that takes the colour of the words around it.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "find": {
+            "type": "array",
+            "description": "What each should show, such as \"search\" or \"shopping cart\"",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "each": {
+            "type": "integer",
+            "description": "How many to give for each word, 3 when left out",
+            "minimum": 1,
+            "maximum": 12
+          }
+        },
+        "required": [
+          "find"
+        ]
+      }
+    },
+    "look": {
+      "title": "Look at a frame",
+      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Look after you drew or changed something, and mend what you see.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "Only this element, by a CSS selector that finds only that one",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "scheme": {
+            "description": "As somebody sees it who likes the light (when left out) or the dark",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "state": {
+            "description": "The element as it is in this state",
+            "enum": [
+              "hover",
+              "focus",
+              "active"
+            ]
+          },
+          "scale": {
+            "type": "number",
+            "description": "How large the picture is; 2 when left out, or less for a large frame",
+            "minimum": 0.1,
+            "maximum": 6
+          }
+        }
+      }
+    },
+    "check": {
+      "title": "Check a design",
+      "description": "What a reviewer would say: words that are hard to read on their ground, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "notes": {
+      "title": "Read the notes",
+      "description": "The notes pinned on the board that are still open: where each stands, what it says and what was answered.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "done": {
+            "type": "boolean",
+            "description": "The ones that are done, too"
+          }
+        }
+      }
+    },
+    "answer_note": {
+      "title": "Answer a note",
+      "description": "Answers a note under it, once you did what it asks. It is marked done unless you say otherwise.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "description": "The note, by its id",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "description": "What you did, or what you need to know, in a sentence or two",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "done": {
+            "type": "boolean",
+            "description": "false leaves it open, for a question"
+          }
+        },
+        "required": [
+          "note",
+          "text"
+        ]
+      },
+      "changes": "document"
+    },
+    "pin_note": {
+      "title": "Pin a note",
+      "description": "Pins a note on a frame, for something the user must decide or should know.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "Where it goes, by a CSS selector that finds only that one",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "text": {
+            "type": "string",
+            "description": "What it says, in a sentence or two",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "frame",
+          "text"
+        ]
+      },
+      "changes": "document"
+    },
+    "undo": {
+      "title": "Undo your last steps",
+      "description": "Takes back your own last changes of the board. It leaves what the user did.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "steps": {
+            "type": "integer",
+            "description": "How many",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "changes": "document"
+    },
+    "show": {
+      "title": "Show it to the user",
+      "description": "Offers the user a key in the app that opens the board in Design, at a frame or an element.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "element": {
+            "type": "string",
+            "description": "A CSS selector, such as .total or #pay",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      }
     }
   }
 }

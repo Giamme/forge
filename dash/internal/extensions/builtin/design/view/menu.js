@@ -1,12 +1,12 @@
 // menu.js: the menus of the canvas and the layers: what the right button and More offer for what is picked.
 // The app draws them. What has a key there is a command (commands.js).
 import { componentsOf } from '../doc/components.js'
-import { linkOf, nameOf, outerOf } from '../doc/edit.js'
+import { addressOf, linkOf, nameOf, outerOf } from '../doc/edit.js'
 import { value } from '../doc/markup.js'
 import { atSize, command, linkTargets, paste, PRESETS, setLink } from './commands.js'
 import { follow, leave, pickCopies } from './copies.js'
 import { within } from './frame.js'
-import { addressOf, newFrame } from './gestures.js'
+import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
 
 // menuOf lists the entries for what is picked; event is the pointer's, when it asked.

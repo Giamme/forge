@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
-import { ownRule, rulesOf, said, setStyle } from '../../../internal/extensions/builtin/design/doc/style.js'
+import { addCss, ownRule, rulesOf, said, setStyle } from '../../../internal/extensions/builtin/design/doc/style.js'
 import { sheetsOf } from '../../../internal/extensions/builtin/design/view/frame.js'
 import { fakeBridge } from './fake-bridge.js'
 
@@ -138,5 +138,41 @@ describe('a change of style', () => {
     await board.follow()
     await board.change('Own', 'person', (d) => ownRule(d, drawn(), key('p'), { color: 'red' }, { name: 'lead' }))
     expect(now()).toBe('<style>\n  .lead {\n    color: red;\n  }\n</style>\n<p id="p" class="lead">Hi</p>\n')
+  })
+})
+
+describe('a stylesheet brought into a page', () => {
+  const bring = (css, path) => board.change('Style', 'an AI', (d) => addCss(d, FILE, css, path))
+  const style = () => /<style>([\s\S]*?)<\/style>/.exec(now())[1]
+
+  it('gives the rules that are there the new values, in their place', async () => {
+    await bring('.card { padding: 24px; gap: 4px }\n.go:hover{color:green}')
+    expect(style()).toContain('      .card { padding: 24px; border: 1px solid red; color: blue; gap: 4px }\n')
+    expect(style()).toContain('.go:hover { color: green; }')
+    expect(style().match(/\.card \{/g)).toHaveLength(1)
+  })
+
+  it('puts new ones at the end, as deep as the others', async () => {
+    await bring('  .note {\n    color: red;\n  }\n  @keyframes turn {\n    to { rotate: 1turn }\n  }')
+    expect(style()).toMatch(/\n {6}\.note \{\n {8}color: red;\n {6}\}\n {6}@keyframes turn \{\n {8}to \{ rotate: 1turn \}\n {6}\}\n {4}$/)
+  })
+
+  it('keeps apart what holds under a condition', async () => {
+    await bring('@media (max-width: 500px) { main { gap: 0; padding: 0 } }')
+    expect(style()).toContain('@media (max-width: 500px) { main { gap: 0; padding: 0; } }')
+    expect(style()).toContain('main { display: flex; gap: 8px;')
+    // The media rule stands before .go:hover: a rule that is new goes behind that one, not into it.
+    await bring('@media (max-width: 500px) { .list { gap: 1px } }\n@media (max-width: 500px) { .go { gap: 2px } }')
+    expect(style().match(/@media/g)).toHaveLength(2)
+    expect(style()).toMatch(/\.go:hover[^}]*\}\n {6}@media \(max-width: 500px\) \{\n {8}\.list \{ gap: 1px \}\n {8}\.go \{ gap: 2px \}\n {6}\}/)
+  })
+
+  it('makes the style of a page that has none, and a stylesheet of the board', async () => {
+    project.put(`shop/${FILE}`, '<!doctype html>\n<html>\n  <head>\n    <title>Home</title>\n  </head>\n  <body></body>\n</html>\n')
+    await board.follow()
+    await bring('.a { color: red; }')
+    expect(now()).toContain('    <title>Home</title>\n    <style>\n      .a { color: red; }\n    </style>\n  </head>')
+    await bring('.b { color: red; }\n.b { gap: 0; }', 'components.css')
+    expect(project.text('shop/components.css')).toBe('.b { color: red; gap: 0; }\n')
   })
 })

@@ -71,8 +71,8 @@ export class Studio {
     const board = await Board.open(this.bridge, name)
     this.clear()
     this.board = board
-    this.told = null
     this.draw()
+    this.tellPicked()
     return board
   }
 
@@ -81,6 +81,7 @@ export class Studio {
     this.board?.show(null)
     this.clear()
     this.draw()
+    this.tellPicked()
   }
 
   // follow takes in what somebody else wrote in the board's folder.
@@ -180,17 +181,19 @@ export class Studio {
     if (this.over && !this.isThere(this.over)) this.over = null
   }
 
-  // tellPicked writes down what is picked, for the AI's tools to work on.
+  // tellPicked writes down which board is open and what is picked on it, for the AI's tools to work on.
   tellPicked() {
     clearTimeout(this.telling)
     this.telling = setTimeout(() => {
-      const { board, bridge } = this
-      if (!board) return
-      const value = { board: board.name, items: this.words() }
-      const said = JSON.stringify(value)
+      const { board, bridge, project } = this
+      if (!project) return
+      const value = board && { board: board.name, items: this.words() }
+      const said = `${project.id} ${JSON.stringify(value)}`
       if (said === this.told) return
       this.told = said
-      bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {})
+      const at = { key: 'picked', scope: 'project' }
+      const saved = value ? bridge.store.set({ ...at, value }) : bridge.store.remove(at)
+      saved.catch(() => {}) // the panel is closing
     }, 200)
   }
 

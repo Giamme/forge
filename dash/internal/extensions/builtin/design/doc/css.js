@@ -148,7 +148,7 @@ export function split(text, at = ',') {
 
 // ---- changes
 
-const indentAt = (text, at) => /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', at - 1) + 1))[0]
+export const indentAt = (text, at) => /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', at - 1) + 1))[0]
 
 export const declOf = (rule, name) => rule.items.findLast((item) => item.kind === 'decl' && item.name === name)
 
@@ -195,16 +195,32 @@ export function step(text) {
   return found[1].startsWith(outer) && found[1].length > outer.length ? found[1].slice(outer.length) : '  '
 }
 
-// addRule puts a new rule at the end of a sheet, or after one of its rules.
-export function addRule(text, selector, decls, { after = null, within = null } = {}) {
+// moved is an item as it is written, brought to the left margin, or to an indent; its first line starts there
+// already.
+export function moved(text, item, indent = '') {
+  const own = indentAt(text, item.start)
+  return text
+    .slice(item.start, item.end)
+    .split('\n')
+    .map((line, i) => (i && line.trim() ? indent + (line.startsWith(own) ? line.slice(own.length) : line.trimStart()) : line))
+    .join('\n')
+}
+
+// addBlock puts a rule, written from the left margin, at the end of a sheet, after one of its rules, or at the
+// end of an at-rule (within).
+export function addBlock(text, block, { after = null, within = null } = {}) {
   const near = after ?? (within ?? parse(text)).items.at(-1)
   const indent = near ? indentAt(text, near.start) : within ? indentAt(text, within.start) + step(text) : ''
-  const lines = Object.entries(decls).map(([name, value]) => `${indent}${step(text)}${name}: ${value};\n`)
-  const rule = `${selector} {\n${lines.join('')}${indent}}`
-  if (near) return [{ start: near.end, end: near.end, text: `\n${indent}${rule}` }]
+  const lines = indent ? block.replace(/^(?=.)/gm, indent) : block
+  if (near) return [{ start: near.end, end: near.end, text: `\n${lines}` }]
   const at = within ? within.open : text.trimEnd().length
-  return [{ start: at, end: at, text: `${text.slice(0, at).trim() ? '\n' : ''}${indent}${rule}\n` }]
+  return [{ start: at, end: at, text: `${text.slice(0, at).trim() ? '\n' : ''}${lines}\n` }]
 }
+
+// ruleText writes a rule from the left margin; unit is one level of indentation.
+export const ruleText = (selector, decls, unit = '  ') => `${selector} {\n${Object.entries(decls).map(([name, value]) => `${unit}${name}: ${value};\n`).join('')}}`
+
+export const addRule = (text, selector, decls, where) => addBlock(text, ruleText(selector, decls, step(text)), where)
 
 // inline reads a style attribute as a rule, so that the same changes work on it.
 export const inline = (text) => ({ kind: 'style', open: 0, close: text.length, items: block(text, 0, text.length, null) })

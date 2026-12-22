@@ -171,15 +171,15 @@ function isCut(view, node) {
 }
 
 // checkFrame checks a frame as it is drawn: [{frame, key, keys, kind, title, text, grave, name}], name what the
-// element is called.
-export function checkFrame(board, frame, view) {
+// element is called. kinds are the checks to make.
+export function checkFrame(board, frame, view, kinds = Object.keys(CHECKS)) {
   const { page } = view
   if (!page) return [{ frame: frame.id, key: null, keys: [], kind: 'files', title: 'Its page is not there', text: `${frame.file} is not in the board’s folder.`, grave: true, name: '' }]
   const nodes = [...walk(page.body)].filter((node) => node.type === 'element')
   const at = { board, frame, file: frame.file, view, page, nodes }
   const found = []
-  for (const [kind, run] of Object.entries(CHECKS)) {
-    for (const { same = null, key, grave = false, title, text } of run(at)) {
+  for (const kind of kinds) {
+    for (const { same = null, key, grave = false, title, text } of CHECKS[kind](at)) {
       const other = same && found.find((one) => one.same === `${kind} ${same}`)
       if (other) other.keys.push(key)
       else found.push({ frame: frame.id, key, keys: key ? [key] : [], kind, title, text, grave, name: key ? nameOf(page, page.node(key)) : '', same: same && `${kind} ${same}` })
@@ -187,6 +187,18 @@ export function checkFrame(board, frame, view) {
   }
   return found.map(({ same: _, ...one }) => one)
 }
+
+// hasDark says that a board has colours of its own for the dark.
+export const hasDark = (board) => !!tokensOf(board).dark || [...board.texts].some(([path, text]) => /\.(css|html)$/.test(path) && /prefers-color-scheme:\s*dark/.test(text))
+
+// checkOther is what shows only in the scheme that a frame was not checked in, where view has it: words that
+// are hard to read there.
+export const checkOther = (board, frame, view) =>
+  view.page
+    ? checkFrame(board, frame, view, ['words'])
+        .filter((one) => one.title === 'Hard to read')
+        .map((one) => ({ ...one, title: `Hard to read in the ${view.scheme}`, scheme: view.scheme }))
+    : []
 
 // checkBoard is what there is to say of the board as a whole.
 export function checkBoard(board) {
@@ -196,7 +208,7 @@ export function checkBoard(board) {
   const { path } = tokensOf(board)
   const raw = rawColors(board)
   const times = raw.reduce((sum, one) => sum + one.n, 0)
-  if (path && times) say('Colours without a name', `${times === 1 ? 'One colour is' : `${times} colours are`} written out although the board has tokens.`, { tab: 'tokens' })
+  if (path && times) say('Colours without a name', `Written out although the board has tokens: ${raw.slice(0, 4).map(({ color, n }) => `${color}${n > 1 ? ` (${n} times)` : ''}`).join(', ')}${raw.length > 4 ? ` and ${raw.length - 4} more` : ''}.`, { tab: 'tokens' })
   if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
   const { frames } = board
   const over = frames.find((a, i) => frames.some((b, j) => j > i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))

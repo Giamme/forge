@@ -1542,3 +1542,13 @@ dialog h2 {
 #play .fd-middle > fd-select {
   width: 190px;
 }
+
+/* A frame drawn for the check alone, in the other scheme. */
+.spare {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  contain: strict;
+}

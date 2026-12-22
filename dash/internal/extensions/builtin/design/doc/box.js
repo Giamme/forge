@@ -1,7 +1,7 @@
 // box.js: where an element stands and how large it is: what its page says of that in the words of a canvas
 // (free or in the flow; fixed, filling or hugging), and the changes of it. hold reads an element from a drawn
 // frame (view/frame.js) once: a drag changes the page many times, each time from what was held at its start.
-import { elements, value } from './markup.js'
+import { elements, value, walk } from './markup.js'
 import { rulesOf, said, setStyle } from './style.js'
 
 const AXES = {
@@ -15,6 +15,16 @@ const HELD = `position display float direction boxSizing width height minWidth m
 
 const px = (n) => `${Math.round(n * 100) / 100}px`
 const num = (text) => parseFloat(text) || 0
+
+// contentHeight is how far down a page goes, whatever its frame shows of it.
+export function contentHeight(view) {
+  const { body } = view.page
+  const bottom = [...walk(body)].reduce((most, node) => {
+    const box = node.type === 'element' && !node.svg && view.box(node.key)
+    return box && box.height ? Math.max(most, box.y + box.height) : most
+  }, 0)
+  return Math.max(40, Math.ceil(bottom + (parseFloat(view.style(body.key)?.paddingBottom) || 0)))
+}
 
 // holderOf is what lays an element out: the element it stands in, past those with no box of their own.
 export function holderOf(view, key) {
