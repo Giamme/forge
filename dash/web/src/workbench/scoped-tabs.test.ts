@@ -116,6 +116,15 @@ describe('an extension that goes takes its tabs along', () => {
     expect(m.store.isChanged()).toBe(false)
   })
 
+  it('and leaves a page gone to in the same moment as it was', async () => {
+    const { m } = await start()
+    registry.setExtension('ci', [RUNS])
+    m.store.go('#/library/skills')
+    await settled()
+    expect(m.store.resolved?.page.id).toBe('library/skills')
+    expect(m.store.isChanged()).toBe(false)
+  })
+
   it('from every page about a project, those not shown then too, once the list says it is not there', async () => {
     const { m } = await start()
     m.store.go('#/home')

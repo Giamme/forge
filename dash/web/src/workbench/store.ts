@@ -238,7 +238,7 @@ export class WorkbenchStore {
   private saveTimer: ReturnType<typeof setTimeout> | undefined
   private wanted: string | null = null // a panel asked for before the dock was ready
   private loading = false
-  private settling = false
+  private settling: object | null = null
   private quiet = false
   // silent: a panel taken out by the app itself (a tile whose terminal ended): no Undo, no place kept.
   private silent = false
@@ -1066,9 +1066,13 @@ export class WorkbenchStore {
     }
   }
 
+  // settle says that what the dock tells of its shape in a moment is the app's doing. One that comes while
+  // another is on, such as a page gone to just after its tabs changed, keeps it on for its own.
   private settle() {
-    this.settling = true
-    queueMicrotask(() => (this.settling = false))
+    const mine = (this.settling = {})
+    queueMicrotask(() => {
+      if (this.settling === mine) this.settling = null
+    })
   }
 
   // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are
