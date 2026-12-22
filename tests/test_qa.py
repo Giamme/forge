@@ -835,7 +835,7 @@ class DwarfRulesTests(unittest.TestCase):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
         # docs/bench-loop.md, iterations 8, 10 and 15: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
-        self.assertLessEqual(len(text.split()), 430)
+        self.assertLessEqual(len(text.split()), 450)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -864,7 +864,7 @@ class DwarfRulesTests(unittest.TestCase):
         # `__init__`, an attribute but not the same name as a key.
         places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object')
         for phrase in ('A value from outside the program', 'may be hostile, even when the task does not say so',
-                       'the feature needs, on every way in, and refuse the rest with an error') + places:
+                       'the feature needs, on every way in, and refuse the rest with the error this program gives') + places:
             self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
         for kind in ('task', 'script', 'group', 'solo', 'final'):
             flat = ' '.join(contract.qa_text('head', kind).split())

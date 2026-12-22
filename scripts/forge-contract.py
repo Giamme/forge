@@ -515,17 +515,19 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # asked for (an extra button, a helper class on a named element, a placeholder option, a wrapper around a
 # named text) and to one-sided checks of its own work than to requirements it missed. The user-interface
 # sentences are the readings most setups got wrong there: a score kept in a second field beside its buttons,
-# edited text known from events alone, a submit button that works before the form's fields are there, menu
-# items and links that do not apply, a submitted form still in the page. See docs/bench-loop.md.
+# a checkbox for a number because the task calls the control so, edited text known from events alone, a
+# submit button that works before the form's fields are there, menu items and links that do not apply, a
+# submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
     '- Build what the task says and nothing it does not ask for. A name, place, size or count it states',
     '  holds as written, and you fit the rest to it. Where the task leaves something open, take the',
     '  plainest reading and name it in your report.',
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
-    '  field (one choice of several, a score or a rating is a radio group), and read text edited in',
-    '  place from the page when you save it. Show a button, menu item or link only once it works (a',
-    "  form's submit button: once its script has added the fields), and only when and to whom it",
-    '  applies. Leave nothing in the page of a form that was closed or submitted.',
+    '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
+    '  whatever the task calls the control), and read text edited in place from the page when you save',
+    "  it. Show a button, menu item or link only once it works (a form's submit button: once its script",
+    '  has added the fields), and only when and to whom it applies. Leave nothing in the page of a form',
+    '  that was closed or submitted.',
 )
 
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
@@ -536,7 +538,7 @@ _HOSTILE_INPUT = (
     '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
     '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
     '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
-    '  in, and refuse the rest with an error.',
+    '  in, and refuse the rest with the error this program gives for any other bad value.',
     '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
     '  and depth it sets, take a repeated part once or refuse it, and build no pattern from it that can',
     '  backtrack. No answer, error or log may tell more than its reader may know: a key, a token or an ID',
