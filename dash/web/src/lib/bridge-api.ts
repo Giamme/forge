@@ -70,7 +70,7 @@ export const METHODS: MethodDef[] = [
     about:
       "Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled",
   },
-  { name: 'ui.open', permission: '', answers: 'page', about: 'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context' },
+  { name: 'ui.open', permission: '', answers: 'page', about: 'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it' },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
   { name: 'ui.notify', permission: 'notify', answers: 'broker', about: 'A notification in the bell, told once per key: {key, title, meta}' },

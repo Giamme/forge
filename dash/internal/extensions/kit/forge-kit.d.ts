@@ -98,7 +98,7 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   ui: {
-    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. */
+    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it. */
     open(params?: Params, options?: CallOptions): Promise<any>
     /** A toast: {title, description, lamp}. */
     toast(params?: Params, options?: CallOptions): Promise<any>

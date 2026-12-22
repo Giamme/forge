@@ -3,15 +3,18 @@ package extensions
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 )
 
 // ReferenceStart and ReferenceEnd fence the part of docs/extensions.md that Reference writes: the
-// manifest's fields from schema.json and the bridge's methods and events from api.json. A test holds
-// the guide to them (UPDATE_DOCS=1 writes it), so the reference cannot drift from the code.
+// manifest's fields from schema.json, the bridge's methods and events from api.json and the kit's parts
+// from kit/components.json. A test holds the guide to them (UPDATE_DOCS=1 writes it), so the reference
+// cannot drift from the code.
 const (
-	ReferenceStart = "<!-- reference: written from dash/internal/extensions/schema.json and api.json; UPDATE_DOCS=1 go test ./internal/extensions rewrites it -->"
+	ReferenceStart = "<!-- reference: written from dash/internal/extensions/schema.json, api.json and kit/components.json; UPDATE_DOCS=1 go test ./internal/extensions rewrites it -->"
 	ReferenceEnd   = "<!-- end of the written reference -->"
 )
 
@@ -50,7 +53,7 @@ func Reference() string {
 	b.WriteString("\n### The slots\n\n")
 	b.WriteString("Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. \n\n")
 	b.WriteString("- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.\n")
-	b.WriteString("- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.\n")
+	b.WriteString("- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.\n")
 	b.WriteString("- `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.\n")
 	b.WriteString("- `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.\n\n")
 	b.WriteString("| Slot | Where it is | Takes | Gives |\n|---|---|---|---|\n")
@@ -105,6 +108,7 @@ func Reference() string {
 	for _, r := range api.Requests {
 		fmt.Fprintf(&b, "| `%s` | %s |\n", r.Name, cell(r.About))
 	}
+	writeKit(&b)
 	b.WriteString("\n### Errors and limits\n\n")
 	kinds := make([]string, 0, len(api.Errors))
 	for k := range api.Errors {
@@ -130,6 +134,64 @@ func Reference() string {
 	}
 	b.WriteString("\n" + ReferenceEnd)
 	return b.String()
+}
+
+// writeKit writes the kit's elements, layout classes and modules.
+func writeKit(b *strings.Builder) {
+	var kit struct {
+		Components []struct {
+			Tag        string            `json:"tag"`
+			About      string            `json:"about"`
+			Attributes map[string]string `json:"attributes"`
+			Properties map[string]string `json:"properties"`
+			Events     map[string]string `json:"events"`
+			Methods    map[string]string `json:"methods"`
+		} `json:"components"`
+		Classes []struct {
+			Class string `json:"class"`
+			About string `json:"about"`
+		} `json:"classes"`
+		Modules []struct {
+			File  string `json:"file"`
+			About string `json:"about"`
+		} `json:"modules"`
+		Attributes map[string]string `json:"attributes"`
+	}
+	if err := json.Unmarshal(componentsJSON, &kit); err != nil {
+		panic(err)
+	}
+	b.WriteString("\n### The kit's elements\n\n")
+	b.WriteString("What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in the HTML; a property (`el.items = […]`) and a method are for a script. An event's value is in `event.detail`.\n\n")
+	b.WriteString("| Element | What it is | Attributes | From a script | Events |\n|---|---|---|---|---|\n")
+	for _, c := range kit.Components {
+		script := strings.Trim(listed(c.Properties)+"; "+listed(c.Methods), "; ")
+		fmt.Fprintf(b, "| `%s` | %s | %s | %s | %s |\n", c.Tag, cell(c.About), cell(listed(c.Attributes)), cell(script), cell(listed(c.Events)))
+	}
+	b.WriteString("\n| On any element | What it does |\n|---|---|\n")
+	for _, name := range sortedNames(kit.Attributes) {
+		fmt.Fprintf(b, "| `%s` | %s |\n", name, cell(kit.Attributes[name]))
+	}
+	b.WriteString("\n### The kit's classes and modules\n\n| Class | What it lays out |\n|---|---|\n")
+	for _, c := range kit.Classes {
+		fmt.Fprintf(b, "| `.%s` | %s |\n", c.Class, cell(c.About))
+	}
+	b.WriteString("\n| Module | What it has |\n|---|---|\n")
+	for _, m := range kit.Modules {
+		fmt.Fprintf(b, "| `~kit/%s` | %s |\n", m.File, cell(m.About))
+	}
+}
+
+// listed writes a table of names and what each is as one line: `name`: about; `name`: about.
+func listed(parts map[string]string) string {
+	out := make([]string, 0, len(parts))
+	for _, name := range sortedNames(parts) {
+		out = append(out, "`"+name+"`: "+parts[name])
+	}
+	return strings.Join(out, "; ")
+}
+
+func sortedNames(parts map[string]string) []string {
+	return slices.Sorted(maps.Keys(parts))
 }
 
 func walkSchema(b *strings.Builder, path string, n *schemaNode, needed bool) {
