@@ -145,16 +145,17 @@ into one review each (`review` becomes `group`, one QA pass for the members). Wi
 every group stays `review` `task` and `qa` `-`, and each member is reviewed on its own. Editing
 `groups.tsv` is the other way to opt in.
 
-**`gate`** decides before any planner is paid for: `one-task` when the request has at most 1500
-characters and at most 6 requirements (counted by `split_requirements` of
-`forge_jev/coverage.py`), else `plan`. It prints the decision and records the signals, the
-thresholds and the rule in `$PLAN/plan-gate.json`. It is this conservative because size did not
-predict the plan's shape on the 16 plans of benchmark #86 (element-web, 3262 characters and 15
-requirements, planned one task; flipt, 3276 and 22, planned two parallel tasks): it only skips
-the planner for small goals.
+**`gate`** decides before any planner is paid for: `one-task` when the request has at most 12,000
+characters, else `plan`. It prints the decision and records the signals (`requirements` is counted
+by `split_requirements` of `forge_jev/coverage.py`), the threshold and the rule in
+`$PLAN/plan-gate.json`. The limit is where the measurements end: on every benchmark that ran the same
+requests both ways, one task on the high tier did at least as well as a plan
+([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
 
 **`one-task`** writes a one-row plan with no planner: id `task`, files `.`, the request as the
-prompt followed by one acceptance criterion, and the request's first line as the title.
+prompt followed by one acceptance criterion, and the request's first line as the title. Without
+`--difficulty` the task is `medium` when the request has at most 1500 characters and 6 requirements,
+and `high` when it is larger.
 
 **`node-prompt`** asks about one task of a plan that already exists: split it into subtasks
 inside its own files, or keep it whole and say why. It writes `tasks/<id>/split.prompt` and

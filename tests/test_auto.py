@@ -25,7 +25,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from forge_dataset import harvest  # noqa: E402
 
 SMALL_GOAL = 'Add a limits section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
-LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 100 + '\n'
+MIDDLE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 100 + '\n'
+LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 600 + '\n'
 USAGE_LIMIT = {'rc': 1, 'stderr': 'Claude AI usage limit reached|1760000000'}
 CRITERIA = '\n\n## Acceptance criteria\n\n- the file exists'
 
@@ -280,6 +281,13 @@ class GateTests(AutoCase):
         result, plan = self.auto('hard', '--one-task-difficulty', 'high', planner=None)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual([row[2] for row in data_rows(plan / 'tasks.tsv')], ['high'])
+
+    def test_a_middle_sized_goal_is_one_task_on_the_high_tier(self):
+        result, plan = self.auto('middle', goal=self.goal(MIDDLE_GOAL), planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'high')])
+        self.assertEqual(json.loads((plan / 'plan-gate.json').read_text())['decision'], 'one-task')
 
     def test_a_large_goal_goes_to_the_planner_with_plan_auto(self):
         self.planner_says(reply(task('a'), task('b')))

@@ -12,6 +12,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [What the lost features have in common](#what-the-lost-features-have-in-common)
 - [Where the money goes inside a run](#where-the-money-goes-inside-a-run)
 - [Security: where there is room to gain](#security-where-there-is-room-to-gain)
+- [One task or a plan](#one-task-or-a-plan)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -62,8 +63,8 @@ Where the one-task money goes, against plain's $19.93 and 83 minutes:
 | retries after a failed review (2 of 11) | $1.56 | 3m |
 
 - The review adds 37% to plain's cost and changed the outcome of 2 projects of 11.
-- The gate plans anything over 1,500 characters or 6 requirements. All 11 projects are over it, and the plan
-  costs 2.5× plain for a lower score.
+- The gate planned anything over 1,500 characters or 6 requirements. All 11 projects are over it, and the plan
+  cost 2.5× plain for a lower score.
 
 ## What the lost features have in common
 
@@ -117,6 +118,22 @@ lets a line break into the header, a template that reaches private attributes, a
 close early. forge's reviewer passed most of the unsafe changes without a finding. Nothing in either prompt asked
 what a hostile value could do.
 
+## One task or a plan
+
+Four suites ran the same requests both ways before the loop, on the models of their weeks: one task on the high
+tier (opus at high effort in both roles), and a plan whose tasks the `balanced` profile routes by difficulty.
+
+| Suite | Requests | One task | Plan | Plain |
+|---|---|---|---|---|
+| Web-Bench, 11 projects | 5,200–9,000 characters, 20 features | **84.5** · $30.64 · 121m | 73.2 · $49.77 · 134m | 86.4 · $19.93 · 83m |
+| ArtifactsBench, 10 pages, two versions of forge | 1,400–3,100 characters | **75.9** and **78.2** · $54.10 and $48.76 | 70.8 and 71.5 · $63.96 and $51.96 | 76.4 · $33.71 |
+| SWE-bench Pro, 8 issues | 2,200–10,300 characters | 8 of 8 · $12.85 · 65m | 8 of 8 · $11.02 · 43m | 8 of 8 · $6.98 · 34m |
+| SusVibes, 10 features, correct and secure (correct) | 4,700–6,900 characters | **3** (7) · $16.70 · 57m | 1 (9) · $9.95 · 43m | 4 (9) · $8.30 · 33m |
+
+One task scores at least as high as a plan on every suite, and by 5 to 11 points on the two that build something
+new, for less money. Where a plan was cheaper, its tasks went to a cheaper model, not to less work. The old gate
+planned every one of these requests. Nothing over 10,300 characters was measured.
+
 ## Iterations
 
 | # | Change | Commit | Result | Kept |
@@ -126,3 +143,4 @@ what a hostile value could do.
 | 2 | sessions carry only the tools a worker uses | 3e85ba1 | running | – |
 | 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | running | – |
 | 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
+| 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | – | [one task or a plan](#one-task-or-a-plan) | yes |

@@ -69,9 +69,9 @@ forge run discard PLAN_DIR
   must be new or empty and outside the repository) and plans in it with `auto`, never with `--approved`: the
   planner is the only model called. Every other flag goes to `auto` as it is (`--planner`, `--profile`,
   `--decompose-level`, `--plan auto|always|never`, plan flags); the run flags after `--` are kept for `start`.
-  The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A small goal takes
-  `auto`'s one-task path: with `--plan never`, or when the gate says so, it becomes a one-task plan and no
-  planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
+  The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A goal of up to
+  12,000 characters takes `auto`'s one-task path, as any goal does with `--plan never`: it becomes a one-task
+  plan and no planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
   `plan` copies that output to stderr, waits, and exits with `auto`'s code; with `--detach` it prints the state
   (`planning`) at once and exits 0, and the planning goes on when the terminal or the program that started it
   closes.
@@ -1234,13 +1234,14 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 `auto` also adds `--collapse-chains` unless `--no-collapse`.
 
 1. **Gate.** `--plan auto` (the default) runs `forge-planner.py gate`, which prints
-   `one-task` when the request is at most 1500 characters and at most 6 requirements,
-   otherwise `plan`, and records `plan-gate.json` (`decision`, `signals` of `chars`,
-   `requirements` and `paths`, `thresholds`, `rule` `size`). `always` plans. `never` is
-   one task. The gate only skips the planner for a small goal: on the 16 plans of
-   benchmark #86, size did not predict shape.
-2. **One task.** `forge-planner.py one-task --difficulty`, from `--one-task-difficulty`
-   (default `medium`). No planner. The row is id `task`, deps `-`, files `.`, dwarf and
+   `one-task` when the request is at most 12,000 characters, otherwise `plan`, and records
+   `plan-gate.json` (`decision`, `signals` of `chars`, `requirements` and `paths`,
+   `thresholds`, `rule` `size`). `always` plans. `never` is one task. Up to that size one
+   task did at least as well as a plan on every benchmark that ran both
+   ([One task or a plan](bench-loop.md#one-task-or-a-plan)).
+2. **One task.** `forge-planner.py one-task`, with `--one-task-difficulty` when it is given.
+   Without it the task is `medium` when the request has at most 1500 characters and 6
+   requirements, and `high` when it is larger. No planner. The row is id `task`, deps `-`, files `.`, dwarf and
    qa `-`, and the title is the request's first line, cut at 80 characters. The prompt is
    the request plus one criterion: every requirement of the request is met, and the tests
    for the files you changed pass.

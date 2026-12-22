@@ -323,27 +323,25 @@ class GateTests(PlannerCase):
         return r.stdout.strip(), json.loads((self.plan / 'plan-gate.json').read_text())
 
     def test_chars_edge(self):
-        text = 'Fix the bug in src/app.py now. ' * 100
-        self.assertGreater(len(text), 1500)
-        decision, record = self.gate(text[:1500])
-        self.assertEqual((decision, record['signals']['chars']), ('one-task', 1500))
-        decision, record = self.gate(text[:1501])
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 1501))
+        text = 'Fix the bug in src/app.py now. ' * 400
+        self.assertGreater(len(text), 12000)
+        decision, record = self.gate(text[:12000])
+        self.assertEqual((decision, record['signals']['chars']), ('one-task', 12000))
+        decision, record = self.gate(text[:12001])
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 12001))
 
     def test_trailing_newline_counts(self):
-        decision, record = self.gate('x' * 1500 + '\n')
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 1501))
+        decision, record = self.gate('x' * 12000 + '\n')
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 12001))
 
-    def test_requirements_edge(self):
-        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(6)))
-        self.assertEqual((decision, record['signals']['requirements']), ('one-task', 6))
-        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(7)))
-        self.assertEqual((decision, record['signals']['requirements']), ('plan', 7))
+    def test_the_number_of_requirements_is_recorded_and_does_not_decide(self):
+        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(25)))
+        self.assertEqual((decision, record['signals']['requirements']), ('one-task', 25))
 
     def test_record(self):
         _, record = self.gate('Change src/app.py and tests/test_app.py so the cache expires. Done.\n')
         self.assertEqual(record['decision'], 'one-task')
-        self.assertEqual(record['thresholds'], {'chars': 1500, 'requirements': 6})
+        self.assertEqual(record['thresholds'], {'chars': 12000})
         self.assertEqual(record['rule'], 'size')
         self.assertEqual(sorted(record['signals']), ['chars', 'paths', 'requirements'])
         self.assertEqual(record['signals']['paths'], 2)
@@ -385,6 +383,17 @@ class OneTaskTests(PlannerCase):
         self.assertEqual(row[2], 'high')
         self.assertEqual(len(row[6]), 80)
         self.assertNotIn('#', row[6])
+
+    def test_without_a_difficulty_the_size_of_the_request_picks_it(self):
+        lines = [f'- Requirement number {i} holds\n' for i in range(7)]
+        for request, difficulty in ((''.join(lines[:6]), 'medium'), (''.join(lines), 'high'),
+                                    ('x' * 1499 + '\n', 'medium'), ('x' * 1500 + '\n', 'high')):
+            with self.subTest(chars=len(request), difficulty=difficulty):
+                self.goal.write_text(request)
+                r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+                (self.plan / 'tasks.tsv').unlink()
 
     def test_refuses_an_existing_plan(self):
         (self.plan / 'tasks.tsv').write_text('mine\n')

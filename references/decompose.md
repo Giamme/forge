@@ -578,14 +578,14 @@ job is mechanical, so a small model can drive it. `auto` copies the goal verbati
 `request.md` and writes `auto` to `orchestrator`, then:
 
 1. **The gate** (`--plan`, default `auto`). `forge-planner.py gate` prints `one-task` when
-   the request is at most 1500 characters and at most 6 requirements, otherwise `plan`, and
-   records `plan-gate.json` (`decision`, `signals`, `thresholds`, `rule` `size`). `always`
-   plans; `never` is one task. The gate is conservative: on the 16 plans of benchmark #86,
-   size did not predict shape.
+   the request is at most 12,000 characters, otherwise `plan`, and records `plan-gate.json`
+   (`decision`, `signals`, `thresholds`, `rule` `size`). `always` plans; `never` is one task.
+   Up to that size one task did at least as well as a plan on every benchmark
+   ([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
 2. **One task** writes a single row, id `task`, files `.`, difficulty from
-   `--one-task-difficulty` (default `medium`), and does not dispatch a planner. Its
-   criterion is that every requirement of the request is met and the tests for the files
-   changed pass.
+   `--one-task-difficulty` (default: `medium` for a request of at most 1500 characters and 6
+   requirements, `high` for a larger one), and does not dispatch a planner. Its criterion is
+   that every requirement of the request is met and the tests for the files changed pass.
 3. **Planning** uses `--planner`, or else `routing.planner` of the profile the plan flags
    select. With neither, exit 2. A doctor preflight runs before any model call. The planner
    is dispatched into the plan dir, with the fast tier when `planner` is a fast role, and

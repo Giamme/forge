@@ -17,11 +17,13 @@ gate and the one-task plan. Standard library only; no shell wiring.
       it is attached to every task prompt so no requirement is lost.
 
   forge-planner.py gate     --plan P --goal-file F
-      Prints `one-task` when the request is small (at most MAX_CHARS characters and
-      MAX_REQUIREMENTS requirements), else `plan`, and records the signals in P/plan-gate.json.
+      Prints `one-task` when the request has at most MAX_CHARS characters, else `plan`, and records
+      the signals in P/plan-gate.json.
 
   forge-planner.py one-task --plan P --goal-file F [--difficulty low|medium|high]
       Writes a one-row plan without a planner: id `task`, files `.`, the request as its prompt.
+      Without --difficulty, `medium` for a small request (at most SMALL_CHARS characters and
+      SMALL_REQUIREMENTS requirements) and `high` for a larger one.
 
   forge-planner.py node-prompt --plan P --task ID [--start keep|fresh]
       Writes P/tasks/ID/split.prompt, the question a planner gets about ONE task of an existing
@@ -57,11 +59,14 @@ import forge_decompose  # noqa: E402
 import forge_groups  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 
-# The gate: a request at or under both limits skips the planner. On #86's 16 benchmark plans
-# size did not predict the plan's shape (element-web: 3262 characters, 15 requirements, one
-# task; flipt: 3276, 22, two parallel tasks), so the limits only let small goals through.
-MAX_CHARS = 1500
-MAX_REQUIREMENTS = 6
+# The gate: a request up to this size skips the planner. On every benchmark that ran the same requests
+# both ways (2,200 to 10,300 characters, up to 30 features each), one task on the high tier scored at
+# least as well as a plan, for less money on the larger ones: docs/bench-loop.md, "One task or a plan".
+# Nothing larger was measured, so larger requests are planned.
+MAX_CHARS = 12000
+# One task is `medium` up to here and `high` above it.
+SMALL_CHARS = 1500
+SMALL_REQUIREMENTS = 6
 
 MAX_TASKS = 20
 TASK_KEYS = ('id', 'deps', 'difficulty', 'files', 'title', 'approach', 'prompt')
@@ -727,10 +732,10 @@ def cmd_gate(args) -> int:
     chars = len(request)
     requirements = len(split_requirements(request))
     paths = len(set(PATH_RE.findall(request)))
-    decision = 'one-task' if chars <= MAX_CHARS and requirements <= MAX_REQUIREMENTS else 'plan'
+    decision = 'one-task' if chars <= MAX_CHARS else 'plan'
     record = {'decision': decision,
               'signals': {'chars': chars, 'requirements': requirements, 'paths': paths},
-              'thresholds': {'chars': MAX_CHARS, 'requirements': MAX_REQUIREMENTS},
+              'thresholds': {'chars': MAX_CHARS},
               'rule': 'size'}
     write_atomic(plan / 'plan-gate.json', json.dumps(record, indent=2) + '\n')
     print(decision)
@@ -748,6 +753,11 @@ def request_title(request: str) -> str:
     return ''
 
 
+def request_difficulty(request: str) -> str:
+    small = len(request) <= SMALL_CHARS and len(split_requirements(request)) <= SMALL_REQUIREMENTS
+    return 'medium' if small else 'high'
+
+
 def cmd_one_task(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
@@ -758,7 +768,7 @@ def cmd_one_task(args) -> int:
     prompt = (request + ('' if request.endswith('\n') else '\n')
               + f'\n## Acceptance criteria\n\n{ONE_TASK_CRITERION}\n')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', prompt)
-    row = '\t'.join(['task', '-', args.difficulty, '.', '-', '-', title])
+    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request), '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
 
@@ -925,7 +935,7 @@ def main(argv=None) -> int:
     p = sub.add_parser('one-task', help='write a one-task plan without a planner')
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
-    p.add_argument('--difficulty', choices=DIFFICULTIES, default='medium')
+    p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')
     p.add_argument('--plan', required=True)
