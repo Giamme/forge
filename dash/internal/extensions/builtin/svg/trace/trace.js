@@ -171,6 +171,9 @@ function layered(picture, colors, cut, said, on) {
   if (ground >= 0 && !clear(ground) && drop === 'keep') shapes.push({ color: ground, kind: 'rect', x: 0, y: 0, width, height, rx: 0 })
   const atEdge = (one) => one.x0 === 0 || one.y0 === 0 || one.x1 === width - 1 || one.y1 === height - 1
   const shown = (id) => parts[id].label === beneath[id] || clear(parts[id].label) || (drop === 'around' && parts[id].label === ground && atEdge(parts[id]))
+  // What lies on a part and ends at a hole in it leaves a thin line of the part between the two. It shows, unless that
+  // colour is between theirs, as a soft edge's is.
+  const seam = (id, t) => [...parts[t].near.keys()].some((u) => shown(u) && aside(...[id, t, u].map((r) => colors[parts[r].label].look)) > 0.15)
   // Paper that shows through one colour is a hole in it, such as in an o. Between several it is white, as an eye is.
   if (drop === 'paper') {
     for (const [id, one] of parts.entries()) if (one.label === ground && !atEdge(one) && new Set([...one.near.keys()].map((t) => parts[t].label)).size > 1) beneath[id] = -1
@@ -196,7 +199,7 @@ function layered(picture, colors, cut, said, on) {
       const seen = new Set(todo)
       while (todo.length) {
         for (const t of parts[todo.pop()].near.keys()) {
-          if (seen.has(t) || !held.has(t) || shown(t) || !covers[parts[t].label]) continue
+          if (seen.has(t) || !held.has(t) || shown(t) || !covers[parts[t].label] || seam(id, t)) continue
           seen.add(t)
           todo.push(t)
           own.push(t)
@@ -219,6 +222,13 @@ function layered(picture, colors, cut, said, on) {
     if (drawn) shapes.push({ color: one.label, ...drawn })
   }
   return { shapes, gone: ground >= 0 && !clear(ground) && drop !== 'keep' ? colors[ground] : null }
+}
+
+// aside is how far a colour is from all that a and b can be mixed to.
+function aside(color, a, b) {
+  const long = a.reduce((sum, v, k) => sum + (b[k] - v) ** 2, 0)
+  const at = long ? Math.min(1, Math.max(0, a.reduce((sum, v, k) => sum + (color[k] - v) * (b[k] - v), 0) / long)) : 0
+  return Math.hypot(...a.map((v, k) => color[k] - v - (b[k] - v) * at))
 }
 
 // shapeOf makes one shape of a part's edges: the ones around it, and the ones of its holes.
@@ -350,6 +360,7 @@ function gradient({ line, point, round, stops }, id, say) {
   const own = stops.map(({ at, rgba }) => `  <stop${at > 0.004 ? ` offset="${number(at, 3)}"` : ''} stop-color="${colorText([...rgba.slice(0, 3).map((v) => v / 255), 1])}"${rgba[3] < 250 ? ` stop-opacity="${number(rgba[3] / 255, 2)}"` : ''}/>`)
   if (line) return [`<linearGradient id="${id}" x1="${say(line[0])}" y1="${say(line[1])}" x2="${say(line[2])}" y2="${say(line[3])}" gradientUnits="userSpaceOnUse">`, ...own, '</linearGradient>']
   const [cx, cy, r] = point.map(say)
-  const at = round ? `r="1" gradientTransform="translate(${cx} ${cy}) rotate(${number(round.turn, 1)}) scale(${r} ${say(point[2] * round.flat)})"` : `cx="${cx}" cy="${cy}" r="${r}"`
+  // Its middle is said even at 0 0: with none it is that of the page.
+  const at = round ? `cx="0" cy="0" r="1" gradientTransform="translate(${cx} ${cy}) rotate(${number(round.turn, 1)}) scale(${r} ${say(point[2] * round.flat)})"` : `cx="${cx}" cy="${cy}" r="${r}"`
   return [`<radialGradient id="${id}" ${at} gradientUnits="userSpaceOnUse">`, ...own, '</radialGradient>']
 }
