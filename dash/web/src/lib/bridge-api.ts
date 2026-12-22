@@ -130,7 +130,7 @@ export const METHODS: MethodDef[] = [
     events: ['command.run'],
     about: 'What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run',
   },
-  { name: 'bus.send', permission: '', answers: 'page', events: ['bus.message'], about: "Tells the extension's other open frames something at once: {topic, data}; they hear bus.message" },
+  { name: 'bus.send', permission: '', answers: 'page', events: ['bus.message'], about: "Tells the extension's other open frames something at once, in every window of the app: {topic, data}, 300,000 characters of JSON at most; they hear bus.message" },
   { name: 'state.get', permission: '', answers: 'page', about: "This panel's own small state, kept with the layout" },
   { name: 'state.set', permission: '', answers: 'page', about: "Keeps this panel's state: {state}, 64 KB at most" },
   { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project' },

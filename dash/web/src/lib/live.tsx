@@ -6,6 +6,7 @@ import { RunDetail, RunList } from './forge'
 import { ForgeData, NOTHING, type Live, type Mismatch } from './forgedata'
 import type { Shape } from './shape'
 import { Socket, type SocketState } from './socket'
+import { talkOver } from './windows'
 
 const SocketContext = createContext<Socket | null>(null)
 const DataContext = createContext<ForgeData | null>(null)
@@ -14,7 +15,11 @@ export function LiveProvider({ socket, data, children }: { socket: Socket; data?
   const store = useMemo(() => data ?? new ForgeData(socket), [socket, data])
   useEffect(() => {
     socket.start()
-    return () => socket.stop()
+    const quiet = talkOver(socket)
+    return () => {
+      quiet()
+      socket.stop()
+    }
   }, [socket])
   // The app reads forge's data less often while every page's tab is hidden.
   useEffect(() => {

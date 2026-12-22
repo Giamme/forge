@@ -2,6 +2,7 @@
 // header of the extension's page names it while it works and a moment after, in every window of the app:
 // only one window runs the background pages, and it tells the others.
 import { useSyncExternalStore } from 'react'
+import { hearWindows, tellWindows } from './windows'
 
 export interface Activity {
   extension: string // the extension's key
@@ -15,13 +16,13 @@ export interface Activity {
 // How long an activity that ended still shows: long enough to read between one call and the next.
 export const LINGERS = 4000
 
-const CHANNEL = 'forge-extension-activity'
+const NAME = 'activity'
 
 let now: ReadonlyMap<string, Activity> = new Map()
 const listeners = new Set<() => void>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const running = new Map<string, number>() // the calls under way here, per extension
-let channel: BroadcastChannel | null = null
+let stop: (() => void) | null = null
 
 function put(activity: Activity) {
   now = new Map(now).set(activity.extension, activity)
@@ -47,12 +48,11 @@ function changed() {
 
 function tell(activity: Activity) {
   put(activity)
-  channel?.postMessage(activity)
+  tellWindows(NAME, activity)
 }
 
 // atWork says that a call began; the function it answers says that it ended.
 export function atWork(call: Pick<Activity, 'extension' | 'by' | 'title' | 'changes'>): () => void {
-  open()
   running.set(call.extension, (running.get(call.extension) ?? 0) + 1)
   tell({ ...call, running: true, at: Date.now() })
   return () => {
@@ -65,24 +65,19 @@ export function atWork(call: Pick<Activity, 'extension' | 'by' | 'title' | 'chan
   }
 }
 
-function open() {
-  if (channel || typeof BroadcastChannel !== 'function') return
-  channel = new BroadcastChannel(CHANNEL)
-  channel.onmessage = (event: MessageEvent) => {
-    const a = event.data as Partial<Activity> | null
-    if (typeof a?.extension === 'string' && typeof a.by === 'string' && typeof a.title === 'string') put({ changes: false, running: false, at: Date.now(), ...a } as Activity)
-  }
+function heard(data: unknown) {
+  const a = data as Partial<Activity> | null
+  if (typeof a?.extension === 'string' && typeof a.by === 'string' && typeof a.title === 'string') put({ changes: false, running: false, at: Date.now(), ...a } as Activity)
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
-  open()
+  stop ??= hearWindows(NAME, heard)
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && running.size === 0) {
-      channel?.close()
-      channel = null
-    }
+    if (listeners.size > 0) return
+    stop?.()
+    stop = null
   }
 }
 
