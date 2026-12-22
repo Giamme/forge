@@ -10,7 +10,7 @@ import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
-import { OwnEntries } from './Pieces'
+import { OwnEntries } from './PieceMenu'
 import { usePieces } from './registry'
 import { useSeen } from './use-pieces'
 

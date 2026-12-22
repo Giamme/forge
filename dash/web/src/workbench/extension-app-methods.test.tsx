@@ -13,6 +13,7 @@ import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
+import { appHears } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { LiveTools } from './LiveTools'
 import { registry } from './registry'
@@ -268,6 +269,26 @@ describe('the chats of an extension, from its page', () => {
     }
     expect((await p.call('chat.context', { chat: 'artist', items: [1, 2].map((id) => ({ id: `${id}`, title: 'A', text: 'x'.repeat(5000) })) })).error?.data.kind).toBe('too_large')
     expect(carried(aboutAt('draw', 'artist'))).toHaveLength(1)
+    p.close()
+  })
+})
+
+describe('the pieces of an extension in the app’s own panels, from its pages', () => {
+  it('are said to have changed, by any of its pages, for the app to ask again', async () => {
+    const heard = vi.fn()
+    onTestFinished(appHears(heard))
+    const p = page(canvas(), 'e1')
+    expect((await p.call('pieces.changed', { piece: 'out' })).result).toEqual({})
+    await p.call('pieces.changed')
+    const mine = heard.mock.calls.filter(([key, event]) => key === 'user:draw' && event === 'pieces.changed').map(([, , params]) => params as unknown)
+    expect(mine).toEqual([{ piece: 'out' }, { piece: undefined }])
+    p.close()
+  })
+
+  it('are picked and sized only by a page that shows as one', async () => {
+    const p = page(canvas(), 'e2')
+    expect((await p.call('pieces.pick', { items: [] })).error?.data.kind).toBe('unavailable')
+    expect((await p.call('pieces.resize', { height: 100 })).error?.data.kind).toBe('unavailable')
     p.close()
   })
 })

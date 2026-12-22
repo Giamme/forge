@@ -1,7 +1,7 @@
 // Tab through an extension's frame where it shows (X28): the frame comes right after its group's tab and
 // buttons, though dockview draws it from the end of the page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_ENTER, leaveFrame, listenForTab, tabbables, tabInto, type DockLike } from './frame-tab'
+import { FOCUS_ENTER, leaveFrame, leaveInline, listenForTab, tabbables, tabInto, type DockLike } from './frame-tab'
 
 // jsdom lays nothing out: every element counts as shown unless it is display: none.
 beforeEach(() => {
@@ -147,5 +147,25 @@ describe('listenForTab', () => {
     const after = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     maximise.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
+  })
+})
+
+describe('leaveInline', () => {
+  it('goes on from a frame that is in the page where it shows: to the stop after it, or back to the one before', () => {
+    document.body.innerHTML = `
+      <button id="fold">Deploys</button>
+      <iframe id="section" data-slot="piece-frame" title="Deploys, Harbor"></iframe>
+      <button disabled>Off</button><button id="next">Open</button>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('#section') as HTMLIFrameElement
+    expect(leaveInline(frame, false)).toBe(true)
+    expect(document.activeElement).toBe(q('#next'))
+    expect(leaveInline(frame, true)).toBe(true)
+    expect(document.activeElement).toBe(q('#fold'))
+    // Nothing follows it: the browser's own Tab goes on.
+    q('#next').remove()
+    expect(leaveInline(frame, false)).toBe(false)
+    frame.hidden = true
+    expect(leaveInline(frame, true)).toBe(false)
   })
 })

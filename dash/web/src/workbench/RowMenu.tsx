@@ -3,7 +3,7 @@
 import { Icon, type IconName } from '@/components/icons'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import type { SlotContext, SlotName } from '@/lib/extension-pieces'
-import { PieceEntries, PointMenu } from './Pieces'
+import { PieceEntries, PointMenu } from './PieceMenu'
 import { pressable, usePlaced, usePress, type Point } from './use-pieces'
 
 // RowEntry is something the app itself does with a row.

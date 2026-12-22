@@ -1,92 +1,20 @@
-// What the extensions add to the app's own panels, drawn by the app (Contract 10): marks, keys and the
-// entries of menus. A title or a mark's words are text, and each names its extension; a slot shows two keys
-// of an extension at most and keeps the rest in its More menu; every piece can be hidden from its own menu.
-// In a list the keys stand over the right end of the row the pointer is on, and the keyboard reaches the same
-// through the row's menu (RowMenu.tsx).
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
+// What the extensions add to the app's own panels, drawn by the app (Contract 10): marks and keys. A title or
+// a mark's words are text, and each names its extension; a slot shows two keys of an extension at most and
+// keeps the rest in its More menu; every piece can be hidden from its own menu (use-own-menu.tsx). In a list
+// the keys stand over the right end of the row the pointer is on, and the keyboard reaches the same through
+// the row's menu (RowMenu.tsx).
+import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { Piece } from '@/lib/extension-pieces'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { useCommands } from './context'
-import { addressOf, hidePiece, kindOf, pointOf, pressable, titleOf, usePress, type Placed, type Point, type Shown } from './use-pieces'
-
-// ---- menus
-
-// PointMenu is a menu open at a point.
-export function PointMenu({ point, onClose, children }: { point: Point; onClose: () => void; children: ReactNode }) {
-  const anchor = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) }), [point])
-  return (
-    <DropdownMenu open onOpenChange={(open) => !open && onClose()}>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={2} anchor={anchor} container={point.at.ownerDocument.body} className="max-w-80 min-w-52">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-// OwnEntries is a piece's own menu: whose it is, hiding it, and all that its extension adds.
-export function OwnEntries({ piece }: { piece: Piece }) {
-  const store = useCommands()
-  return (
-    <DropdownMenuGroup>
-      <DropdownMenuLabel>From {piece.extensionName}</DropdownMenuLabel>
-      <DropdownMenuItem onClick={() => hidePiece(store, piece)}>Hide this {kindOf(piece)}</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => store.go(addressOf(piece.extension))}>What {piece.extensionName} adds…</DropdownMenuItem>
-    </DropdownMenuGroup>
-  )
-}
-
-// byExtension groups what a menu lists by the extension it is of, as they come.
-function byExtension(shown: readonly Shown[]): Shown[][] {
-  const groups = new Map<string, Shown[]>()
-  for (const one of shown) groups.set(one.piece.extension, [...(groups.get(one.piece.extension) ?? []), one])
-  return [...groups.values()]
-}
-
-// PieceEntries are pieces as entries of a menu, under their extensions' names.
-export function PieceEntries({ shown, press }: { shown: readonly Shown[]; press: (piece: Piece) => void }) {
-  const store = useCommands()
-  return (
-    <>
-      {byExtension(shown).map((group) => (
-        <DropdownMenuGroup key={group[0].piece.extension}>
-          <DropdownMenuLabel>{group[0].piece.extensionName}</DropdownMenuLabel>
-          {group.map((one) => (
-            <DropdownMenuItem key={one.piece.id} disabled={one.state.disabled} onClick={() => press(one.piece)}>
-              <Icon name={one.piece.icon ?? 'puzzle'} size={14} className="text-ink-2" />
-              <span className="min-w-0 truncate">{titleOf(one)}</span>
-              {one.state.lamp && <Lamp state={one.state.lamp} className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      ))}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => store.go(addressOf())}>What extensions add…</DropdownMenuItem>
-    </>
-  )
-}
+import { PieceEntries } from './PieceMenu'
+import { useOwnMenu } from './use-own-menu'
+import { pressable, titleOf, usePress, type Placed, type Shown } from './use-pieces'
 
 const stop = (event: SyntheticEvent) => event.stopPropagation()
-
-// useOwnMenu opens a piece's own menu at a right click on it.
-function useOwnMenu(): [(piece: Piece) => (event: MouseEvent) => void, ReactNode, boolean] {
-  const [open, setOpen] = useState<{ piece: Piece; point: Point } | null>(null)
-  const ask = (piece: Piece) => (event: MouseEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setOpen({ piece, point: pointOf(event) })
-  }
-  const menu = open && (
-    <PointMenu point={open.point} onClose={() => setOpen(null)}>
-      <OwnEntries piece={open.piece} />
-    </PointMenu>
-  )
-  return [ask, menu, !!open]
-}
 
 // ---- marks
 

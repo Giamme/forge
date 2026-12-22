@@ -11,12 +11,15 @@ import type { ContextItem } from '@/lib/chat-desk'
 import type { Piece } from '@/lib/extension-pieces'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
-import { PieceEntries, PieceKey } from './Pieces'
+import { PieceEntries } from './PieceMenu'
+import { PieceKey } from './Pieces'
+import { useOwnMenu } from './use-own-menu'
 import { usePlaced } from './use-pieces'
 
 export function AttachFrom({ project, disabled = false, onPick }: { project: string; disabled?: boolean; onPick: (items: ContextItem[]) => void }) {
   const placed = usePlaced('composer', { project })
   const [open, setOpen] = useState<Piece | null>(null)
+  const [own, menu] = useOwnMenu()
   const keys = useRef<HTMLSpanElement>(null)
   const face = `attach:${useId()}`
   if (!placed.keys.length && !placed.more.length) return null
@@ -34,8 +37,10 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
           aria-haspopup="dialog"
           aria-expanded={open?.id === shown.piece.id}
           onPress={() => setOpen(open?.id === shown.piece.id ? null : shown.piece)}
+          onMenu={own(shown.piece)}
         />
       ))}
+      {menu}
       {placed.more.length > 0 && (
         <DropdownMenu>
           <Tip label="Attach from more extensions">

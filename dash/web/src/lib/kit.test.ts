@@ -92,6 +92,43 @@ describe("the kit's client", () => {
     off()
   })
 
+  it('starts a section’s page again when what it is about changed, unless the page follows it', async () => {
+    const reload = vi.fn()
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'location')!
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { reload } })
+    const changed = (status: string) => app.postMessage({ jsonrpc: '2.0', method: 'context.changed', params: { context: { run: 'k1', status } } })
+    const heard = vi.fn()
+    const off = kit.forge.on('context.changed', heard)
+    changed('running')
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ context: { run: 'k1', status: 'running' } }))
+    expect(reload).not.toHaveBeenCalled()
+    off()
+    changed('done')
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    Object.defineProperty(globalThis, 'location', own)
+  })
+
+  it('answers what the app asks of a piece with its handler, in the rows’ own project', async () => {
+    const answers: { id: number; result?: unknown; error?: { message: string } }[] = []
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const data = event.data as (typeof answers)[number] & { method?: string }
+      if (data.method) was?.call(app, event)
+      else answers.push(data)
+    }
+    kit.forge.pieces.handle('out', async (rows: { run: string }[]) => rows.map(({ run }) => (run === 'k1' ? { lamp: 'green', text: 'live' } : null)))
+    app.postMessage({ jsonrpc: '2.0', id: 901, method: 'piece.state', params: { piece: 'out', rows: [{ run: 'k1' }, { run: 'k2' }] } })
+    await vi.waitFor(() => expect(answers.find((a) => a.id === 901)?.result).toEqual({ states: [{ lamp: 'green', text: 'live' }, null] }))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    kit.forge.pieces.handle('down', async () => {
+      throw new Error('no network')
+    })
+    app.postMessage({ jsonrpc: '2.0', id: 902, method: 'piece.state', params: { piece: 'down', rows: [{}] } })
+    await vi.waitFor(() => expect(answers.find((a) => a.id === 902)?.error?.message).toBe('no network'))
+    said.mockRestore()
+    app.onmessage = was
+  })
+
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
