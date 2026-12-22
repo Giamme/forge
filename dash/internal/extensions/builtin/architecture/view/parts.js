@@ -2,8 +2,8 @@
 // place to look for something.
 import { html, nothing, render } from '../~kit/html.js'
 import { labelOf } from '../map/names.js'
-import { iconOf } from '../map/sorts.js'
 import { search } from '../map/find.js'
+import { pictureOf } from './pictures.js'
 import { number, plural } from './words.js'
 
 export class Parts {
@@ -67,7 +67,7 @@ export class Parts {
     const add = (id, depth) => {
       const part = atlas.get(id)
       const open = part.parts.length ? this.opened.has(id) : undefined
-      out.push({ id, depth, title: labelOf(atlas, id), icon: iconOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
+      out.push({ id, depth, title: labelOf(atlas, id), icon: pictureOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
       if (open) part.parts.forEach((child) => add(child, depth + 1))
     }
     atlas.root.parts.forEach((id) => add(id, 0))
@@ -118,7 +118,7 @@ export class Parts {
       ${parts.length ? html`<h3>Parts</h3>` : nothing}
       ${parts.map(
         (one) => html`<button type="button" class="hit" ?data-on=${studio.picked.includes(one.id)} title=${one.id} @click=${() => studio.pick([one.id], { show: true })} @pointerenter=${() => studio.point(one.id)} @pointerleave=${() => studio.point(null)}>
-          <fd-icon name=${iconOf(atlas, one.id)} size="14"></fd-icon><span>${one.title}</span><small>${one.note}</small>
+          <fd-icon name=${pictureOf(atlas, one.id)} size="14"></fd-icon><span>${one.title}</span><small>${one.note}</small>
         </button>`,
       )}
       ${names.length ? html`<h3>In the files</h3>` : nothing}

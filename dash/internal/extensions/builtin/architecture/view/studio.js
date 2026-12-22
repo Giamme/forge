@@ -4,6 +4,7 @@ import { changesOf, headline, placeOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { Desk } from '../desk.js'
+import { learn } from './pictures.js'
 import { Scene } from './scene.js'
 import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spot.js'
 
@@ -77,6 +78,7 @@ export class Studio {
     this.problem = null
     try {
       await desk.open()
+      await learn(desk.book.data)
       return await this.compareWith(home)
     } catch (error) {
       if (desk !== this.desk || error?.name === 'AbortError') return undefined
@@ -114,6 +116,7 @@ export class Studio {
     try {
       await this.during('Reading the project', async (how) => {
         await desk.open()
+        await learn(desk.book.data)
         const { commit, now } = await desk.resolve(ref)
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
         const state = await desk.state(commit, { now, ...how })
@@ -195,6 +198,8 @@ export class Studio {
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !this.atlas.road(this.road.from, this.road.to)) this.road = null
     this.arrange({ smooth })
+    // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
+    learn(desk.book.data).then((news) => news && desk === this.desk && this.draw())
   }
   // arrange lays the same parts out again.
   arrange({ smooth = true } = {}) {

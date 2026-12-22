@@ -5,14 +5,13 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
 import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
-import { iconOf, languagesOf } from '../map/sorts.js'
+import { languagesOf } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { pictureOf } from './pictures.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
 const FEW = 8
-// The pictures a part may have; the kit has more, these say something about a part of a program.
-const ICONS = 'package boxes server monitor database terminal globe lock cloud zap message palette flask-conical book-open settings search tag archive route rocket bot brain cpu key users bell calendar chart-bar git-branch file-code layers plug puzzle radar shield workflow wrench image video map hammer inbox folder component code'.split(' ')
 
 export class Inspector {
   constructor(studio, el) {
@@ -65,7 +64,7 @@ export class Inspector {
     const turns = history && (file ? (history.turns.get(id) ?? 0) : 0)
     return html`
       <header class="who">
-        <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id, icons: ICONS })}><fd-icon name=${iconOf(atlas, id)} size="18"></fd-icon></button>
+        <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
         <input class="plain name" aria-label="Its name" .value=${live(titleOf(atlas, id))} title=${titleOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', key, 'title'], event.target.value.trim() === plainTitle(atlas, id) ? undefined : event.target.value.trim() || undefined)} />
         <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${part.path}</button>
       </header>
@@ -274,7 +273,7 @@ export class Inspector {
     const users = atlas.neighbours(id, 'to')
     const only = book.rules.find((rule) => rule.only !== undefined && atlas.at(rule.to) === id)
     return html`
-      <header class="who"><span class="picture"><fd-icon name=${iconOf(atlas, id)} size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where">outside the project</small></header>
+      <header class="who"><span class="picture"><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where">outside the project</small></header>
       <div class="pad"><p class="facts"><span>used in ${plural(new Set(one.at.map(({ path }) => path)).size, 'file')}</span></p>
         ${only ? html`<p class="ruled"><fd-icon name="shield-check" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, only))}</span></p>` : nothing}
         ${!only && users.length && !readOnly ? html`<div class="keys"><button type="button" class="fd-key" data-size="small" @click=${() => studio.only(users[0].part, id)}><fd-icon name="shield-check" size="13"></fd-icon>Only ${titleOf(atlas, users[0].part)} may use it</button></div>` : nothing}

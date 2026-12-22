@@ -40,10 +40,8 @@ export function sortOf(atlas, id) {
   })
 }
 
-// iconOf is what the map draws on a part: the icon somebody chose, or that of its sort.
+// iconOf is what the map draws on a part nobody chose a picture for (view/pictures.js): that of its sort.
 export function iconOf(atlas, id) {
-  const said = atlas.said(id).icon
-  if (said) return said
   if (id === '') return 'boxes'
   const part = atlas.get(id)
   if (part?.outside) return SYSTEM_ICONS[part.sort] ?? 'cloud'

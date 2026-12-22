@@ -1,5 +1,6 @@
 // forms.js: the small panels that ask for something: which two versions to compare, or which picture a part has.
 import { html, nothing, render } from '../~kit/html.js'
+import { look } from './pictures.js'
 
 export class Forms {
   constructor(studio, el) {
@@ -8,13 +9,12 @@ export class Forms {
   }
 
   open(what, anchor, more) {
-    this.what = what
-    this.more = more
+    Object.assign(this, { what, more, looked: '', pictures: [] })
     this.el.setAttribute('aria-label', what === 'two' ? 'Compare two versions' : 'Choose a picture')
     render(what === 'two' ? this.two() : this.icon(), this.el)
     this.el.open(anchor ?? { x: this.studio.map.el.getBoundingClientRect().left + this.studio.map.size.width / 2 - 150, y: 60 }, { side: 'bottom', align: 'start', gap: 6 })
     this.el.querySelector('input, button')?.focus()
-    if (what === 'two') this.names()
+    return what === 'two' ? this.names() : this.look('')
   }
   close() {
     this.el.close()
@@ -65,15 +65,45 @@ export class Forms {
 
   // ---- a picture for a part
 
+  look(words) {
+    this.looked = words
+    return this.studio.attempt(async () => {
+      const found = await look(words)
+      if (this.what !== 'icon' || this.looked !== words) return
+      const own = this.studio.atlas.said(this.more.id).icon
+      this.pictures = words.trim() || !own ? found : [own, ...found.filter((name) => name !== own)]
+      render(this.icon(), this.el)
+    })
+  }
+
   icon() {
-    const { id, icons } = this.more
-    const { studio } = this
+    const { studio, pictures, looked } = this
+    const { id } = this.more
     const own = studio.atlas.said(id).icon
-    const set = (icon) => () => {
+    const set = (icon) => {
       this.close()
       studio.attempt(() => studio.say('Choose a picture', [[['parts', studio.atlas.keyOf(id), 'icon'], icon]]))
     }
-    return html`<div class="pictures" role="group" aria-label="Pictures">${icons.map((icon) => html`<button type="button" class="fd-tool" aria-label=${icon.replaceAll('-', ' ')} aria-pressed=${icon === own} @click=${set(icon)}><fd-icon name=${icon} size="16"></fd-icon></button>`)}</div>
-      ${own ? html`<button type="button" class="more" @click=${set(undefined)}>Use the picture of its kind</button>` : nothing}`
+    const words = (name) => name.replaceAll('-', ' ')
+    return html`<div class="find"><fd-search placeholder="Find a picture" .value=${looked} @input=${({ detail }) => this.look(detail.value)} @change=${() => pictures.length && set(pictures[0])}></fd-search></div>
+      <div class="pictures" role="group" aria-label="Pictures" @keydown=${stepIn}>
+        ${pictures.map((name, i) => html`<button type="button" class="fd-tool" tabindex=${i ? -1 : 0} aria-label=${words(name)} data-tip=${words(name)} aria-pressed=${name === own} @click=${() => set(name)}><fd-icon name=${name} size="16"></fd-icon></button>`)}
+        ${pictures.length || !looked.trim() ? nothing : html`<p class="fd-caption">No picture is called that.</p>`}
+      </div>
+      ${own ? html`<button type="button" class="more" @click=${() => set(undefined)}>Use the picture of its kind</button>` : nothing}`
   }
+}
+
+// stepIn moves among the pictures with the arrows, by columns and rows.
+function stepIn(event) {
+  const all = [...event.currentTarget.querySelectorAll('button')]
+  const at = all.indexOf(event.target)
+  const wide = all.filter((one) => one.offsetTop === all[0]?.offsetTop).length
+  const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: wide, ArrowUp: -wide, Home: -at, End: all.length - 1 - at }[event.key]
+  if (at < 0 || by === undefined) return
+  event.preventDefault()
+  const next = all[at + by]
+  if (!next) return
+  ;[all[at].tabIndex, next.tabIndex] = [-1, 0] // Tab comes back to it
+  next.focus()
 }

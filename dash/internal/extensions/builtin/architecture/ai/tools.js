@@ -1,7 +1,6 @@
 // tools.js: what an AI can do with a project's architecture. Each tool is in forge-extension.json under its name, with
 // what it takes; here is what it does. It reads the same model as the map, and what it writes goes to the same file, one
 // step at a time, in the AI's name: the person sees each at once and can take it back.
-import { ICONS } from '../~kit/icons.js'
 import { idFor } from '../map/book.js'
 import { placeOf, wordsOf } from '../map/compare.js'
 import { search } from '../map/find.js'
@@ -11,6 +10,7 @@ import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { noteKey, placesOf } from '../map/told.js'
 import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { around, still } from '../view/picture.js'
+import { known, learn } from '../view/pictures.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, openOf, pairOf, partOf } from './ask.js'
 
 const MOST = 60_000 // characters of one answer
@@ -168,6 +168,7 @@ export function toolsOf(desks, { picture, shown }) {
         const files = parts.length > 0 && parts.every((id) => atlas.get(id).kind === 'file')
         const place = files ? around(atlas, parts) : parts.length ? parts : steps.length ? around(atlas, steps) : [compare ? placeOf(atlas) : '']
         const history = lens || health ? await desk.history() : null
+        await learn(desk.book.data)
         const canvas = still(document.createElement('canvas'), atlas, { size: PICTURE, scale: SHARP, of: place, only: only ? some(only) : null, changes: compare ? show : '', layers, lens, health, history, flow, step: at, parts: files ? parts : [], ground: 'desk' })
         const where = place.length === 1 && place[0] === '' ? 'the whole project' : list(place.map((id) => nameOf(atlas, id)), 4)
         const said = at === null ? '' : `, step ${at + 1} of ${flow.steps.length}, ${quoted(flow.steps[at].says ?? '')}`
@@ -208,9 +209,11 @@ export function toolsOf(desks, { picture, shown }) {
           }
           const place = layer === undefined || layer === '' ? null : layers.find((one) => one.id === layer || one.title.toLowerCase() === layer.toLowerCase())
           if (layer && !place) wrong.push(`There is no layer ${layer}${layers.length ? `: they are ${layers.map((one) => one.title).join(', ')}` : ' yet: set_layers makes them'}.`)
-          if (icon && !ICONS[icon]) wrong.push(`No picture is called ${icon}: try database, server, globe, lock, mail, package, terminal, layers, cpu or wrench.`)
-          if (part.kind === 'file' && icon) wrong.push(`${id} is a file, and only folders have a picture.`)
-          const next = { title, about: text, icon: icon && (!ICONS[icon] || part.kind === 'file') ? undefined : icon, layer: layer === '' ? '' : place?.id }
+          const file = part.kind === 'file' && icon
+          if (file) wrong.push(`${id} is a file, and only folders have a picture.`)
+          const picture = icon && !file ? await known(icon) : null
+          if (picture && !picture.there) wrong.push(`No icon is called ${icon}: try ${list(picture.near.length ? picture.near : ['database', 'server', 'globe', 'lock', 'mail', 'package'], 6)}.`)
+          const next = { title, about: text, icon: icon === '' || picture?.there ? icon : undefined, layer: layer === '' ? '' : place?.id }
           const given = Object.entries(next).filter(([, value]) => value !== undefined)
           if (!given.length) continue
           // A name that is the folder's own says nothing, and would hide a later one.

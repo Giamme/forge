@@ -1,5 +1,6 @@
 // How the map is laid out and what of it is lit; what is taken along of it; and the words and keys of the page. What
 // is drawn on the canvas is tried in a browser (e2e/extensions.mjs).
+import { readFileSync } from 'node:fs'
 import { render } from '../../../internal/extensions/kit/html.js'
 import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +18,7 @@ import { place } from '../../../internal/extensions/builtin/architecture/view/la
 import { Painter } from '../../../internal/extensions/builtin/architecture/view/paint.js'
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
+import { known, learn, look, pictureOf, plainPictureOf } from '../../../internal/extensions/builtin/architecture/view/pictures.js'
 import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
 import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
@@ -225,6 +227,33 @@ describe('words', () => {
   })
 })
 
+describe('the picture of a part', () => {
+  const read = vi.fn(async () => new Response(readFileSync('../internal/extensions/kit/lucide.json')))
+  beforeAll(() => vi.stubGlobal('fetch', read))
+  it('is the one of its sort, until one is chosen, and any that Lucide has', async () => {
+    const atlas = atlasOf(FILES, { parts: { web: { icon: 'truck' }, core: { icon: 'lock' }, docs: { icon: 'no-such' } } })
+    const drawn = () => ['web', 'core', 'store', 'docs'].map((id) => pictureOf(atlas, id))
+    expect(drawn()).toEqual(['monitor', 'lock', 'database', 'book-open'])
+    expect(await learn(tidy({ parts: { core: { icon: 'lock' } } }))).toBe(false)
+    expect(read).not.toHaveBeenCalled()
+    expect(await learn(atlas.book)).toBe(true)
+    expect(drawn()).toEqual(['truck', 'lock', 'database', 'book-open'])
+    expect(ICONS.truck).toMatch(/^<path/)
+    expect(await learn(atlas.book)).toBe(false)
+    // The app's own page has only the kit's.
+    expect(['web', 'core'].map((id) => plainPictureOf(atlas, id))).toEqual(['monitor', 'lock'])
+  })
+  it('is found by what it shows', async () => {
+    const usual = await look()
+    expect(usual).toEqual(expect.arrayContaining(['database', 'shopping-cart', 'mail']))
+    expect(usual.every((name) => ICONS[name])).toBe(true)
+    expect((await look('money'))[0]).toBeTruthy()
+    expect(await look('no such thing anywhere')).toEqual([])
+    expect(await known('truck')).toEqual({ there: true, near: [] })
+    expect(await known('email')).toMatchObject({ there: false, near: expect.arrayContaining(['mail']) })
+  })
+})
+
 describe('keys', () => {
   const key = (name, more = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more })
   it('are written one way, and each belongs to one thing', () => {
@@ -331,6 +360,18 @@ describe('what an AI does on the open map', () => {
     expect(theirs.go).not.toHaveBeenCalled()
     line().querySelector('.fd-key').click()
     expect(theirs.go).toHaveBeenCalledWith({ parts: ['web'] })
+    expect(line().querySelector('.fd-key')).toBeNull()
+    expect(line().textContent).toContain('described web')
+  })
+  it('leaves what waits for the person there, until it is taken up or closed', () => {
+    theirs.offer('Ship it goes against the architecture', { run: 'k1' }, 'rocket')
+    vi.advanceTimersByTime(60_000)
+    line().querySelector('.fd-key').click()
+    expect(theirs.go).toHaveBeenCalledWith({ run: 'k1' })
+    expect(theirs.told).toBeNull()
+    theirs.offer('Ship it goes against the architecture', { run: 'k1' }, 'rocket')
+    line().querySelector('[aria-label="Close"]').click()
+    expect(theirs.told).toBeNull()
   })
   it('is answered when it asks, by a page it fits', async () => {
     await done({ ask: 'a1', title: '' })

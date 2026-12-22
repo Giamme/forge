@@ -153,8 +153,8 @@ describe('names', () => {
     ])
   })
   it('come with an icon', () => {
-    const atlas = atlasOf(SHOP, { book: { parts: { 'store/db': { icon: 'zap' } } } })
-    expect(['', 'web', 'store', 'store/db', 'web/src/app.tsx', 'system:postgres'].map((id) => iconOf(atlas, id))).toEqual(['boxes', 'monitor', 'database', 'zap', 'file-code', 'database'])
+    const atlas = atlasOf(SHOP)
+    expect(['', 'web', 'store', 'store/db', 'web/src/app.tsx', 'system:postgres'].map((id) => iconOf(atlas, id))).toEqual(['boxes', 'monitor', 'database', 'database', 'file-code', 'database'])
     expect(sortOf(atlasOf({ 'x/a.sql': '\n\n', 'x/b.sql': '', 'y.js': '' }), 'x')).toBe('data')
     expect(languagesOf({ languages: { ts: 30, css: 10 } })).toEqual([{ id: 'ts', title: 'TypeScript', share: 0.75 }, { id: 'css', title: 'CSS', share: 0.25 }])
   })

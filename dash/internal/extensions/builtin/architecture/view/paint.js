@@ -1,10 +1,11 @@
 // paint.js: draws the scene as one sees it from where the view stands. A folder far away is a card with its name; when
 // it has come near enough it opens: what is in it takes its place, and its name goes to the edge. Everything is drawn
 // in the pixels of the screen, so lines and words stay sharp at any zoom.
-import { iconOf, SYSTEM_ICONS } from '../map/sorts.js'
+import { SYSTEM_ICONS } from '../map/sorts.js'
 import { aboutOf, labelOf } from '../map/names.js'
 import { cut, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
+import { pictureOf } from './pictures.js'
 
 const smooth = (from, to, value) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
@@ -384,7 +385,7 @@ export class Painter {
       const size = Math.min(14, Math.max(10, at.width * 0.088))
       const pic = at.width > 100 ? size + 3 : 0
       const top = flat ? (at.height - (pic || size)) / 2 : pad
-      if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + top, pic, colours.muted)
+      if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, at.y + top, pic, colours.muted)
       ctx.fillStyle = colours.strong
       const left = at.x + pad + (pic ? pic + 7 : 0)
       const line = at.y + top + size * 0.98 + (pic ? 0.5 : 0)
@@ -417,7 +418,7 @@ export class Painter {
       const facts = factsOf(part, this.look.mode)
       ctx.font = font(colours, 11)
       const right = at.width > 330 ? widthOf(ctx, facts) + 14 : 0
-      glyph(ctx, iconOf(atlas, id), x, y - size * 0.92, size + 1, colours.muted)
+      glyph(ctx, pictureOf(atlas, id), x, y - size * 0.92, size + 1, colours.muted)
       ctx.font = font(colours, size, { weight: 600 })
       ctx.fillStyle = colours.strong
       const left = x + size + 8

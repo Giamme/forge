@@ -545,6 +545,13 @@ kbd {
   flex: none;
   padding: 0 8px 8px;
 }
+/* The ring is around the whole field, not around the words in it. */
+fd-search:has(> input:focus-visible) {
+  outline: 2px solid var(--fd-route);
+}
+fd-search > input:focus-visible {
+  outline: 0;
+}
 .tab > fd-tree {
   flex: 1;
   min-height: 0;
@@ -1325,13 +1332,10 @@ button.where:hover {
   width: 300px;
   padding: 0;
 }
-#form form,
-#form .pictures {
-  padding: 12px;
-}
 #form form {
   display: grid;
   gap: 10px;
+  padding: 12px;
 }
 #form h2 {
   margin: 0;
@@ -1348,11 +1352,22 @@ button.where:hover {
   color: var(--fd-alert-ink);
   font: 12px / 1.45 var(--fd-font-sans);
 }
+#form > .find {
+  padding: 12px 12px 0;
+}
 .pictures {
   display: grid;
+  height: 252px;
+  padding: 8px 10px 10px;
+  overflow: auto;
   grid-template-columns: repeat(auto-fill, 30px);
   gap: 2px;
+  align-content: start;
   justify-content: center;
+}
+.pictures > .fd-caption {
+  grid-column: 1 / -1;
+  margin: 6px 2px;
 }
 #form > .more {
   margin: 0 12px 10px;

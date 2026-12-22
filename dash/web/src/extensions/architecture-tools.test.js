@@ -1,6 +1,7 @@
 // The tools an AI has in Architecture: what they read out of a real repository, what they write on its map, and what
 // they answer when they are asked for something that is not there. What a picture shows is tried in a browser
 // (e2e/extensions.mjs): jsdom has no canvas.
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Desks } from '../../../internal/extensions/builtin/architecture/ai/desks.js'
 import { toolsOf } from '../../../internal/extensions/builtin/architecture/ai/tools.js'
@@ -24,6 +25,9 @@ const MAP = {
   parts: { web: { layer: 'pages', title: 'Website' }, core: { layer: 'rules' }, store: { layer: 'data' } },
   flows: [{ id: 'buy', title: 'Buying', steps: [{ to: 'web/pages', says: 'Someone opens the cart' }, { from: 'web/pages', to: 'core/price.js', says: 'It asks for the price' }] }],
 }
+
+// Every icon of Lucide, which a page reads when it needs one the kit has not.
+vi.stubGlobal('fetch', async () => new Response(readFileSync('../internal/extensions/kit/lucide.json')))
 
 let repo
 let commits
@@ -148,11 +152,16 @@ describe('writing', () => {
     const said = await use('describe', { about: 'Sells things', parts: [{ path: 'core', about: 'What a thing costs', icon: 'tag' }, { path: 'store', title: 'Keeper', layer: 'Rules' }, { path: 'nope', about: 'x' }, { path: 'web', icon: 'no-such' }] })
     expect(said).toContain('Described 2 parts, and the project.')
     expect(said).toContain('The map has no part nope.')
-    expect(said).toContain('No picture is called no-such')
+    expect(said).toContain('No icon is called no-such: try database')
     expect(map()).toMatchObject({ about: 'Sells things', parts: { core: { about: 'What a thing costs', icon: 'tag', layer: 'rules' }, store: { title: 'Keeper', layer: 'rules' }, web: { title: 'Website' } } })
     expect(await steps()).toEqual(['Architect: Describe 2 parts'])
     expect(sent).toEqual([{ topic: 'done', data: { project: 'p1', by: 'Architect', title: 'described 2 parts', where: null } }])
     expect(await use('describe', { parts: [{ path: 'core', icon: 'tag' }] })).toBe('Nothing changed: the map said this already.')
+    // Any icon of Lucide will do, and an empty one takes it away again.
+    expect(await use('describe', { parts: [{ path: 'core', icon: 'truck' }] })).toBe('Described core. 2 parts left without a word.')
+    expect(map().parts.core.icon).toBe('truck')
+    await use('describe', { parts: [{ path: 'core', icon: '' }] })
+    expect(map().parts.core).toEqual({ about: 'What a thing costs', layer: 'rules' })
   })
   it('sets the layers anew, and tells every line against them', async () => {
     const said = await use('set_layers', { layers: [{ title: 'Data', parts: ['store'] }, { title: 'Pages', parts: ['web', 'core'] }] })

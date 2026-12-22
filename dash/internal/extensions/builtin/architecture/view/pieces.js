@@ -13,9 +13,9 @@ import { changesOf, headline } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { labelOf, many, titleOf } from '../map/names.js'
 import { aroundOf, glanceOf, partsOf } from '../map/sketch.js'
-import { iconOf } from '../map/sorts.js'
 import { iconOfChange } from './icons.js'
 import { still } from './picture.js'
+import { learn, pictureOf, plainPictureOf } from './pictures.js'
 import { soon } from './soon.js'
 
 const HIGH = 320 // px a section may have
@@ -167,7 +167,7 @@ function toPick(atlas, { id, title, note, deep, inner }) {
   return html`<div class="pick" ?data-on=${on} style=${`--deep: ${deep}`}>
     ${inner ? html`<button type="button" class="twist" tabindex="-1" aria-hidden="true" @click=${() => (opened.delete(id) || opened.add(id), draw())}><fd-icon name=${opened.has(id) ? 'chevron-down' : 'chevron-right'} size="12"></fd-icon></button>` : nothing}
     <button type="button" class="take" data-id=${id} title=${id} aria-label=${picks ? `Attach ${title}` : `Open ${title} on the map`} aria-expanded=${inner ? opened.has(id) : nothing} @click=${(event) => (picks && (chosen.size || event.ctrlKey || event.metaKey || event.shiftKey) ? toggle(id) : take(id))}>
-      <fd-icon name=${iconOf(atlas, id)} size="14"></fd-icon><span>${title}</span><small>${note}</small>
+      <fd-icon name=${pictureOf(atlas, id)} size="14"></fd-icon><span>${title}</span><small>${note}</small>
     </button>
     ${picks ? html`<button type="button" class="check" role="checkbox" aria-checked=${on} aria-label=${`Attach ${title} with others`} @click=${() => toggle(id)}><fd-icon name="check" size="12"></fd-icon></button>` : nothing}
   </div>`
@@ -206,7 +206,7 @@ function attach(ids) {
         items.push({
           id: id.slice(0, 120),
           title: titleOf(atlas, id).slice(0, 80),
-          icon: iconOf(atlas, id),
+          icon: plainPictureOf(atlas, id),
           text: partWords(atlas, id, { most: 8, lines: 2 }).slice(0, Math.floor(7600 / ids.length)),
           ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, scale: 1.5, ground: 'desk' })) }),
         })
@@ -241,6 +241,7 @@ async function look() {
     project = now
     if (!project || project.missing) throw new Error(project ? 'The project’s folder is not there.' : 'No project is picked.')
     await desk.open()
+    await learn(desk.book.data)
     const said = await read()
     if (mine !== turn) return
     ;[shown, wrong] = [said, '']

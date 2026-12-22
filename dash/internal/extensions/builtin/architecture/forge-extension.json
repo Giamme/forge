@@ -219,7 +219,7 @@
                 "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 },
                 "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 },
                 "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 },
-                "icon": { "type": "string", "description": "A line icon for a folder, by its name, such as database, server, globe, lock, mail, package, terminal, layers, cpu, wrench", "minLength": 1, "maxLength": 40 },
+                "icon": { "type": "string", "description": "A line icon for a folder, by its name at lucide.dev, such as database, server, globe, lock, mail, shopping-cart, truck, terminal, cpu, wrench. Empty takes it away", "maxLength": 40 },
                 "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 }
               },
               "required": ["path"]

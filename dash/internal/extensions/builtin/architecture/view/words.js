@@ -1,9 +1,9 @@
 // words.js: the small pieces the panes are written with: a sentence with its parts, the lines that prove it, numbers
 // and times.
 import { html, nothing } from '../~kit/html.js'
-import { iconOf } from '../map/sorts.js'
 import { labelOf, titleOf } from '../map/names.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { pictureOf } from './pictures.js'
 
 export const number = (n) => n.toLocaleString('en')
 export { many as plural } from '../map/names.js'
@@ -95,7 +95,7 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
     @pointerenter=${() => studio.point(id)}
     @pointerleave=${() => studio.point(null)}
   >
-    <fd-icon name=${iconOf(atlas, id)} size="14"></fd-icon>
+    <fd-icon name=${pictureOf(atlas, id)} size="14"></fd-icon>
     <span>${deep ? labelOf(atlas, id) : titleOf(atlas, id)}</span>
     ${note ? html`<small>${note}</small>` : nothing}
     ${weight / most > 0.2 ? html`<i class="weight" style=${`--w: ${Math.min(1, weight / most)}`}></i>` : nothing}

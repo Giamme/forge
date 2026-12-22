@@ -5,8 +5,8 @@ import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
 import { layerOf } from './map/rules.js'
-import { iconOf } from './map/sorts.js'
 import { nameOfEnd, noteKey } from './map/told.js'
+import { baseOf, dirOf } from './read/resolve.js'
 import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
 import { chord, command, COMMANDS, press } from './view/commands.js'
@@ -21,6 +21,7 @@ import { meet } from './view/meet.js'
 import { menuOf, saves } from './view/menu.js'
 import { legend, strip, tip, tools, wayOf } from './view/over.js'
 import { Parts } from './view/parts.js'
+import { plainPictureOf } from './view/pictures.js'
 import { save } from './view/save.js'
 import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
@@ -414,7 +415,7 @@ function about() {
   ]
   for (const id of picked.filter((one) => one !== '').slice(0, 5)) {
     const part = atlas.get(id)
-    items.push({ id, title: studio.nameOf(id), icon: iconOf(atlas, id), text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
+    items.push({ id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
   }
   const road = studio.openRoad
   if (road) items.push({ id: 'road', title: `${studio.nameOf(road.from)} → ${studio.nameOf(road.to)}`.slice(0, 80), icon: 'arrow-right', text: `Picked: what \`${road.from}\` uses of \`${road.to}\`:\n${road.links.slice(0, 20).flatMap((link) => (link.after.length ? link.after : link.before).slice(0, 2).map((use) => `${use.from}:${use.line}${use.names ? ` ${use.names.join(', ')}` : ''}`)).join('\n')}` })
@@ -512,19 +513,36 @@ async function show(context) {
   if (file) await showFile(file)
 }
 
+// ended tells of the last run that went against the architecture, once, with a key that goes there (background.js).
+const ended = () => studio.attempt(async () => {
+  if (scoped || !visible || !studio.atlas) return
+  const { value } = await forge.store.get({ key: 'ended', scope: 'project' })
+  if (!value?.run) return
+  await forge.store.remove({ key: 'ended', scope: 'project' })
+  if (studio.compare?.run !== value.run) theirs.offer(value.title, { run: value.run }, 'rocket')
+})
+
 // fits says whether this page can show what a context names: a run's page keeps to its run.
 function fits({ run, compare, branch, commit, found, flow }) {
   return !scoped || (!compare && !found && !flow && (run ? run === studio.home?.run : !branch && !commit))
 }
 
-// showFile goes to a file, or to one of its lines: 'path' or 'path:12'.
+// showFile goes to a file, or to one of its lines: 'path' or 'path:12'. For one the map does not show, such as a
+// picture, it goes to the folder it is in.
 async function showFile(file) {
   const [, path, line] = /^(.+?)(?::(\d+))?(?:[:-]\d+)*$/.exec(file) ?? []
-  const states = () => (studio.compare ? [studio.compare.after, studio.compare.before] : [studio.state])
-  if (studio.atlas.at(path) === null && states().some((state) => state?.files.get(path)?.test)) studio.set({ tests: true })
-  if (studio.atlas.at(path) === null) return forge.ui.toast({ title: `${path} is not on the map`, description: 'The map holds code: programs, pages and what they store.' })
-  studio.pick([studio.atlas.at(path)], { show: true })
-  return line ? studio.peek({ path, line: Number(line) }) : undefined
+  const states = (studio.compare ? [studio.compare.after, studio.compare.before] : [studio.state]).filter(Boolean)
+  if (studio.atlas.at(path) === null && states.some((state) => state.files.get(path)?.test)) studio.set({ tests: true })
+  const at = studio.atlas.at(path)
+  if (at !== null) {
+    studio.pick([at], { show: true })
+    return line ? studio.peek({ path, line: Number(line) }) : undefined
+  }
+  if (!states.some((state) => state.paths.has(path))) return theirs.say(`There is no ${path} in this version of ${studio.project.name}`, 'info', { stays: true })
+  let folder = dirOf(path)
+  while (folder && studio.atlas.at(folder) === null) folder = dirOf(folder)
+  if (folder) studio.pick([studio.atlas.at(folder)], { show: true })
+  return theirs.say(`${baseOf(path)} has no place of its own on the map${folder ? `: this is ${studio.nameOf(studio.atlas.at(folder))}, where it is` : ''}`, 'info', { stays: true })
 }
 
 async function begin(project, context = null) {
@@ -541,6 +559,7 @@ async function begin(project, context = null) {
     }
   }
   await show(context)
+  ended()
 }
 
 // next has things done one after the other: what one asks for while a project is read waits until it is there. Another
@@ -584,7 +603,7 @@ const reread = () => studio.attempt(async () => {
   else studio.draw()
 })
 forge.on('files.changed', reread)
-forge.on('store.changed', ({ key }) => key === 'steps' && reread())
+forge.on('store.changed', ({ key }) => (key === 'steps' ? reread() : key === 'ended' && ended()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('theme.changed', () => {
   map.theme()
@@ -598,6 +617,7 @@ forge.on('visible.changed', (now) => {
   ;({ visible } = now)
   if (!visible) return
   others()
+  ended()
   pickedSoon()
   if (studio.atlas || studio.problem) again()
 })

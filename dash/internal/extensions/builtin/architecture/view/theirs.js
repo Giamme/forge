@@ -29,32 +29,45 @@ export class Theirs {
     if (!title) return
     if (await studio.desk.book.read()) studio.use()
     const goes = where && fits && performance.now() - this.touched > HANDS
-    this.told = { by, title, where: goes || !fits ? null : where }
+    this.tell({ by, title, where: goes || !fits ? null : where }, STAYS)
     if (goes) await this.go(where)
-    studio.draw()
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.done(), STAYS)
   }
 
-  // say tells in the same place what the person's own undo and redo did.
-  say(title, icon) {
-    this.told = { title, icon, where: null }
+  // tell writes the line, for some time or until it is closed.
+  tell(told, ms) {
+    this.told = told
     this.studio.draw()
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.done(), SHORT)
+    if (ms) this.timer = setTimeout(() => this.done(), ms)
+  }
+
+  // say tells something else in the same place: what the person's own undo did, for a moment, or what they came for and
+  // did not find, which stays longer.
+  say(title, icon, { stays = false } = {}) {
+    this.tell({ title, icon, where: null }, stays ? STAYS : SHORT)
+  }
+  // offer tells something with a key that goes there, until the person takes it up or closes it.
+  offer(title, where, icon) {
+    this.tell({ title, icon, where })
   }
   done() {
-    clearTimeout(this.timer)
-    this.told = null
-    this.studio.draw()
+    this.tell(null)
+  }
+
+  // follow goes there, now that the person says so. What an AI says of it is still worth reading then.
+  follow() {
+    const { by, title, where } = this.told
+    if (by) this.tell({ by, title, where: null }, STAYS)
+    else this.done()
+    return this.studio.attempt(() => this.go(where))
   }
 
   line() {
-    const { told, studio } = this
+    const { told } = this
     if (!told) return nothing
     return html`<div class="strip" role="status">
       <fd-icon name=${told.icon ?? 'sparkles'} size="14"></fd-icon><span>${told.by ? html`<b>${told.by}</b> ` : nothing}${told.title}</span>
-      ${told.where ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.go(told.where))}>Show it</button>` : nothing}
+      ${told.where ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.follow()}>Show it</button>` : nothing}
       <button type="button" class="fd-tool" aria-label="Close" @click=${() => this.done()}><fd-icon name="x" size="14"></fd-icon></button>
     </div>`
   }

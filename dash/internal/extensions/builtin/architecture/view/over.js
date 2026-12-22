@@ -3,10 +3,10 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { LANGUAGES } from '../read/languages.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
-import { iconOf } from '../map/sorts.js'
 import { command } from './commands.js'
 import { entryOf } from './menu.js'
 import { factsOf } from './paint.js'
+import { pictureOf } from './pictures.js'
 import { LENSES } from './spot.js'
 import { plural } from './words.js'
 
@@ -19,7 +19,7 @@ export function wayOf(studio) {
   const shown = chain.length > 4 ? [chain[0], null, ...chain.slice(-2)] : chain
   return html`<ol>${shown.map(
     (id, i) => html`<li>${id === null
-      ? html`<button type="button" aria-label="The folders between" @click=${(event) => studio.forge.menu(event.currentTarget, chain.slice(1, -2).map((one) => ({ title: labelOf(atlas, one), icon: iconOf(atlas, one), run: () => studio.map.fit(one) })))}>…</button>`
+      ? html`<button type="button" aria-label="The folders between" @click=${(event) => studio.forge.menu(event.currentTarget, chain.slice(1, -2).map((one) => ({ title: labelOf(atlas, one), icon: pictureOf(atlas, one), run: () => studio.map.fit(one) })))}>…</button>`
       : html`<button type="button" title=${id || studio.project.root} aria-current=${i === shown.length - 1 ? 'location' : nothing} @click=${() => studio.map.fit(id)}>${labelOf(atlas, id)}</button>`}</li>`,
   )}</ol>`
 }

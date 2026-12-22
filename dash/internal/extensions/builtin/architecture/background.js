@@ -32,8 +32,9 @@ const follow = () => forge.files.watch({ folder: FOLDER }).catch(() => {}) // no
 forge.on('project.changed', follow)
 follow()
 
-// What a run does to the architecture is told when it ends, if somebody ought to look: once for each run.
-forge.on('run.ended', async ({ data: { run, project } }) => {
+// What a run does to the architecture is told when it ends, if somebody ought to look: once for each run. A press on
+// that note opens the map, but does not say of which run, so the map finds it in the store (main.js).
+forge.on('run.ended', async ({ data: { run, project, goal } }) => {
   try {
     const [here, { settings }] = await Promise.all([forge.project.get(), forge.settings.get()])
     if (!settings.tell || !run || here?.root !== project) return
@@ -41,7 +42,10 @@ forge.on('run.ended', async ({ data: { run, project } }) => {
       const pair = (await desk.mapped()) && (await desk.runPair(await desk.run(run)))
       return pair && pair.from !== pair.to ? desk.told(pair) : null
     })
-    if (said?.bad) await forge.ui.notify({ key: `run ${run}`, title: `The run goes against the architecture: ${said.words}`.slice(0, 200), meta: (said.first ?? '').slice(0, 200) })
+    if (!said?.bad) return
+    const title = `${(goal ?? 'The run').split('\n')[0].slice(0, 120)} goes against the architecture`
+    await forge.store.set({ key: 'ended', scope: 'project', value: { run, title } })
+    await forge.ui.notify({ key: `run ${run}`, title, meta: `${said.words}${said.first ? `: ${said.first}` : ''}`.slice(0, 200) })
   } catch (error) {
     console.error(error) // the run's own page still says it
   }
