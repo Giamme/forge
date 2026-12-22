@@ -346,6 +346,8 @@ tasks stand beside them:
 | `lite`, iteration 27 | 58.3 | 0.3M / 13k | $0.31 | 2.3m | +0.0 ± 12.3 · 0.35× · 0.72× |
 | `lite`, iteration 28 | 66.7 | 0.4M / 13k | $0.32 | 2.1m | +8.3 ± 19.3 · 0.36× · 0.65× |
 
+- The times lean on one run of plain. In `aiohttp` it ran the project's whole test suite, and waited ten minutes for it.
+  Without that task `balanced` takes 1.19× plain's time (iteration 27: 1.36×) and `lite` 0.89× (1.00×).
 - `balanced` wins `sqlparse` now. It lost `markdown-it-py`, which comes out differently from run to run: iteration 27 won
   it in two runs of three.
 - `lite` wins `aiohttp` and `plone-namedfile`. In `sqlparse` it saw the crash and left it to the user.
