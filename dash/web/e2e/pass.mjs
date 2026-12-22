@@ -552,7 +552,8 @@ try {
   const naming = page.getByRole('alertdialog', { name: 'Rename' })
   await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')
   // The page's menu fades out behind the dialog: axe would read its text half faded.
-  await page.waitForFunction(() => !document.querySelector('[role=menu]'), null, { timeout: 3000 }).catch(() => {})
+  const menuGone = () => page.waitForFunction(() => !document.querySelector('[role=menu]'), null, { timeout: 3000 }).catch(() => {})
+  await menuGone()
   await axeCheck('the dialog that names a workspace')
   await naming.getByRole('button', { name: 'Rename' }).click()
   await naming.waitFor({ state: 'hidden' })
@@ -560,6 +561,7 @@ try {
   await page.getByRole('menuitem', { name: 'Pin to the bar…' }).click()
   const adding = page.getByRole('dialog', { name: 'Add a view to the bar' })
   await adding.waitFor()
+  await menuGone()
   await axeCheck('the Add a view to the bar dialog')
   await adding.getByRole('button', { name: 'Add to the bar' }).click()
   await go('#/home')

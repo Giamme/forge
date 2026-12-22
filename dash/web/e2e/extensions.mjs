@@ -933,7 +933,8 @@ try {
   }
 
   // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
-  // and the app's Alt+Shift+arrow moves the focus to the next panel from inside it.
+  // and the app's Alt+Shift+arrow goes out of it: to the sidebar, past the last panel on the left, and from
+  // there back to its panel's tab.
   const untitled = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')]
       .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
@@ -987,12 +988,15 @@ try {
     }
   }
   await galleryFrame.click('h1')
-  await page.keyboard.press('Alt+Shift+ArrowLeft')
-  const moved = await page
-    .waitForFunction((t) => document.activeElement?.getAttribute('title') !== t && !!document.activeElement?.closest('.dv-tab, [data-slot=page-tabs] [role=tab]'), galleryTitle, { timeout: 3_000, polling: 100 })
-    .then(() => true, () => false)
-  if (!moved) fail(`Alt+Shift+Left in a frame did not move the focus to a panel's tab (focus on ${await outside()})`)
-  else step(`Alt+Shift+Left in a frame moves the focus out, to the next panel's tab (${await outside()})`)
+  for (const [key, place, name] of [
+    ['ArrowLeft', '[data-slot=sidebar]', 'the sidebar'],
+    ['ArrowRight', '.dv-tab, [data-slot=page-tabs] [role=tab]', "its panel's tab"],
+  ]) {
+    await page.keyboard.press(`Alt+Shift+${key}`)
+    const there = await page.waitForFunction((at) => !!document.activeElement?.closest(at), place, { timeout: 3_000, polling: 100 }).then(() => true, () => false)
+    if (!there) fail(`Alt+Shift+${key} from a frame did not go to ${name} (focus on ${await outside()})`)
+    else step(`Alt+Shift+${key} from a frame goes to ${name} (${await outside()})`)
+  }
 
   // The same in the detail pane and in the drawer (Z17): Starter runs is a detail panel; its menu moves
   // it to the drawer, and back.
@@ -1183,7 +1187,7 @@ try {
     await page.getByRole('button', { name: /^Notifications/ }).click()
     await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /Review the command/ }).first().click()
     const offerAsk = page.getByRole('alertdialog')
-    await offerAsk.getByText(/GitHub offers to run this after run\.ended #\d+ in its project/).waitFor({ timeout: 10_000 })
+    await offerAsk.getByText(/GitHub offers to run this after a run ended in its project/).waitFor({ timeout: 10_000 })
     await offerAsk.getByText('gh pr create --head docs/online', { exact: false }).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'trigger-offer-confirm.png') })
     await runIn(offerAsk, 'offerAsk')
