@@ -44,6 +44,17 @@ describe('a repository', () => {
     expect(texts.get('src/main.js')).toBe(FIRST['src/main.js'])
     expect(await git.blob(files.find(({ path }) => path === 'src/cart.js').blob)).toBe(FIRST['src/cart.js'])
   })
+  it('reads what was written on Windows as the rest, committed or not', async () => {
+    const compose = 'services:\n  api:\n    build: ./api\n    depends_on: [db]\n  db:\n    image: postgres:17\n'
+    const windows = compose.replaceAll('\n', '\r\n')
+    const commit = repo.commit({ ...FIRST, 'compose.yaml': windows })
+    const waitsFor = async (now) => (await scan({ git, keep: new Keep(fakeBridge().bridge.store), commit, now })).manifests.get('compose.yaml').services.api.after
+    expect(await git.blob((await git.tree(commit)).find(({ path }) => path === 'compose.yaml').blob)).toBe(compose)
+    expect(await waitsFor()).toEqual(['db'])
+    repo.write({ 'compose.yaml': `${windows}  # more\r\n` })
+    expect((await git.now(['compose.yaml'])).get('compose.yaml')).toBe(`${compose}  # more\n`)
+    expect(await waitsFor(await git.status())).toEqual(['db'])
+  })
   it('asks for less when an answer would be too long', async () => {
     const line = `export const word = '${'x'.repeat(60)}'\n`
     const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/big/${i}.js`, line.repeat(1800) + i]))

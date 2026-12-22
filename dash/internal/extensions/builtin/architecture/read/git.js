@@ -16,6 +16,8 @@ export class GitError extends Error {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const fields0 = (text) => text.split('\0')
+// evenly has the lines of a text all end one way, whatever system it was written on.
+const evenly = (text) => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text)
 
 export class Git {
   constructor(forge) {
@@ -137,7 +139,7 @@ export class Git {
       ids.forEach((id, i) => {
         const part = parts[i] ?? ''
         const head = part.indexOf('\n')
-        if (/ blob \d+$/.test(part.slice(0, head < 0 ? undefined : head))) work(id, head < 0 ? '' : part.slice(head + 1))
+        if (/ blob \d+$/.test(part.slice(0, head < 0 ? undefined : head))) work(id, head < 0 ? '' : evenly(part.slice(head + 1)))
       })
     }
     await Promise.all(batches.map(({ ids }) => read(ids)))
@@ -201,7 +203,7 @@ export class Git {
         if (cut > 0) into?.push(line.slice(cut + 1))
         else if (line) into = lines.get(line)
       }
-      for (const [path, all] of lines) out.set(path, all.length ? `${all.join('\n')}\n` : '')
+      for (const [path, all] of lines) out.set(path, all.length ? evenly(`${all.join('\n')}\n`) : '')
     }
     const batches = []
     for (let i = 0; i < paths.length; i += 12) batches.push(paths.slice(i, i + 12))
