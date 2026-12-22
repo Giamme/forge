@@ -86,6 +86,11 @@ export const PATHS = {
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
 } as const
 
-export type IconName = keyof typeof PATHS
+// OwnIcon is one of the app's drawings.
+export type OwnIcon = keyof typeof PATHS
 
-export const ICON_NAMES = Object.keys(PATHS) as IconName[]
+// An extension's icon is one of the app's, else one of the kit's (kit:<name>) or a drawing of its own
+// (url:/ext/<id>/<key>/<file>.svg): lib/extension-icons.ts tells which.
+export type IconName = OwnIcon | `kit:${string}` | `url:/ext/${string}`
+
+export const ICON_NAMES = Object.keys(PATHS) as OwnIcon[]

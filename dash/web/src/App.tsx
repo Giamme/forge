@@ -24,7 +24,9 @@ import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
 import { BackgroundFrames, ProbeFrames } from '@/workbench/ExtensionFrame'
+import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
 import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { AreaBar } from '@/workbench/AreaBar'
@@ -212,7 +214,9 @@ function LoadedDesk() {
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
       <ExtensionPrompts />
+      <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
+      {blocker ? null : <LiveTools />}
     </WorkbenchProvider>
   )
 }

@@ -2,13 +2,13 @@
 // frame's BridgeHost runs them: what the frame may read of the app (runs, the picked project and run)
 // and do in it (open a panel, a toast, a status item, Start a run with a goal, a link, a copy, a key),
 // and its panel's own state. The broker has allowed each call that needs a permission before it gets
-// here (lib/bridge-host.ts).
+// here (lib/bridge-host.ts). What makes a page an app of its own is extension-app-methods.ts.
 import type { DockviewPanelApi } from 'dockview-react'
 import { toast } from '@/components/ui/toast'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
-import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
-import { BridgeError, flag, sizeOf, text, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { LIMITS } from '@/lib/bridge-api'
+import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { setStatus } from '@/lib/extension-status'
@@ -25,6 +25,9 @@ import { askFetch, askSecret } from '@/lib/extension-prompts'
 import { writeGoal } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
+import type { Socket } from '@/lib/socket'
+import { appMethods, resultOf, rootOf } from './extension-app-methods'
+import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
 import { extensionPanelId, registry } from './registry'
 import { leaveFrame } from './frame-tab'
@@ -52,8 +55,13 @@ export interface FrameEnv {
   project: () => FrameProject | null
   // projectRoot is the root the broker is told: the picked project's, when its folder is there.
   projectRoot?: () => string
+  // projectAt is the project with that root folder, for a call that works in another than the picked one.
+  projectAt?: (root: string) => FrameProject | null
   // ask opens the confirm dialog (an action that changes something); none, the frame cannot ask.
   ask?: AskFunction
+  host?: () => BridgeHost | null // the frame's own end of the bridge, once it is there
+  socket?: Socket
+  readOnly?: () => boolean
   // onProject calls listener when the picked project changes; it answers the unsubscribe.
   onProject: (listener: () => void) => () => void
 }
@@ -66,14 +74,17 @@ export interface HelloParams {
   theme: FrameTheme
   permissions: Record<string, unknown>
   settings: Record<string, unknown>
+  capabilities: readonly string[]
+  read_only: boolean
+  context?: unknown
   project?: FrameProject | null
   selection?: Picked
 }
 
 const MAX_FOLLOWS = 8
 
-// BACKGROUND is the panel name a background page's hello carries.
-export const BACKGROUND = 'background'
+// The panel name a background page's hello carries.
+export { BACKGROUND } from './extension-frames'
 
 // panelOf is the frame's panel: a background page has none, so no panel state either.
 function panelOf(env: FrameEnv): DockviewPanelApi {
@@ -92,8 +103,15 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     theme: frameTheme(),
     permissions,
     settings: e?.settings ?? {},
+    capabilities: e?.manifest?.capabilities ?? [],
+    read_only: env.readOnly?.() ?? false,
   }
-  if (nonce) hello.nonce = nonce
+  if (nonce) {
+    hello.nonce = nonce
+    // What ui.open or a piece opened the panel with, while it was closed.
+    const context = contextOf(env.key, env.panel)
+    if (context !== undefined) hello.context = context
+  }
   if (permissions.runs) {
     hello.project = env.project()
     hello.selection = env.store.selection.get()
@@ -144,6 +162,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
   const name = () => env.extension()?.name ?? env.id
 
   return {
+    ...appMethods(env),
+
     hello: () => helloParams(env),
 
     'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
@@ -174,6 +194,10 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'project.get': (_params, call) => {
+      if (call.scope) {
+        const root = call.scope.project
+        return env.projectAt?.(root) ?? (root ? { id: '', name: root.split(/[\\/]/).filter(Boolean).pop() ?? root, root } : null)
+      }
       let last = JSON.stringify(env.project())
       call.keep(
         'project',
@@ -236,15 +260,28 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return env.store.selection.get()
     },
 
-    'ui.open': (params) => {
+    'ui.open': (params, call) => {
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
-      const id = registry.get(own) ? own : isPanelId(panel) ? panel : null
-      if (!id) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
+      const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)
+      if (!def) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
+      if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
+      const tell = () => def.id === own && params.context !== undefined && openedWith(env.key, panel, params.context, env.panel)
+      // A background page has no place on the user's page, and an AI at work must not take them off it:
+      // the user gets a notice with a key that opens the panel.
+      if (!env.api || call.scope) {
+        const show = () => {
+          tell()
+          env.store.openPanel(def.id)
+        }
+        toast.add({ title: `${def.title} has something to show`, description: name(), actionProps: { children: 'Show', onClick: show } })
+        return { offered: def.id }
+      }
       // Its own panel opens beside the one that asked, on the same page; an app panel where it belongs.
-      if (id === own) env.store.openHere(id)
-      else env.store.openPanel(id)
-      return { opened: id }
+      tell()
+      if (def.id === own) env.store.openHere(def.id)
+      else env.store.openPanel(def.id)
+      return { opened: def.id }
     },
 
     'ui.toast': (params) => {
@@ -262,7 +299,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     // act reaches the page only for an action that changes something (the broker ran a read itself):
     // the user is asked in the confirm dialog, which shows the exact line, and the call ends with it.
-    act: (params) => {
+    act: (params, call) => {
       const name = text(params, 'name', 64)
       const e = env.extension()
       const action = e?.manifest?.actions?.[name]
@@ -270,7 +307,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       if (!e || !action) throw new BridgeError('invalid', `there is no action ${JSON.stringify(name)}`)
       if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
       const fields = params.fields && typeof params.fields === 'object' && !Array.isArray(params.fields) ? (params.fields as Record<string, unknown>) : {}
-      const project = env.projectRoot?.() ?? ''
+      const project = rootOf(env, call)
       return new Promise((resolve, reject) => {
         askAction(ask, {
           key: env.key,
@@ -325,9 +362,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const secret = secretName ? (e.manifest?.secrets?.[secretName]?.title ?? secretName) : undefined
       const sent = await askFetch({ extension: e.name, method, url, body, secret }, call.signal)
       if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
-      const answer = await brokerCall(env.key, env.projectRoot?.() ?? '', 'net.fetch', params, call.signal, true)
-      if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? (answer.error.kind as ErrorKind) : 'unavailable', answer.error.message)
-      return answer.result
+      return resultOf(await brokerCall(env.key, rootOf(env, call), 'net.fetch', params, { signal: call.signal, confirmed: true }))
     },
 
     // secrets.ask opens the app's box for one of its secrets; the frame learns only whether one is kept.

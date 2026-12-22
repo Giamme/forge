@@ -283,7 +283,8 @@ export const ERRORS = {
 } as const
 export type ErrorKind = keyof typeof ERRORS
 
-// The limits, per extension.
+// The limits: the calls not answered yet and the size of a message, per frame; the storage, per
+// extension; the kept state, per panel.
 export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
 
 const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))

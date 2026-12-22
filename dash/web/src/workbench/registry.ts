@@ -20,6 +20,7 @@ export interface ExtensionPanelDef extends PanelDef {
   extensionName?: string // the extension's name, for the frame's title
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
+  capabilities?: readonly string[] // what its frame may use beyond drawing (lib/bridge.ts)
 }
 
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element

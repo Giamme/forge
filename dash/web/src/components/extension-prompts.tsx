@@ -1,6 +1,7 @@
 // The app's own dialogs for its extensions (lib/extension-prompts.ts): a request that changes something,
-// shown as it would be sent, and the box a secret is typed into. One host, mounted once in the app.
-import { useId, useState } from 'react'
+// shown as it would be sent, the box a secret is typed into, a question and a line of text of the page's
+// own, and what a model is before the app fetches it. One host, mounted once in the app.
+import { useId, useState, type ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -13,8 +14,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { sizeText } from '@/lib/extension-models'
 import { endPrompt, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
 import { refreshExtensions } from '@/lib/extensions'
+import { followOutside } from '@/lib/outside'
 
 const BODY_SHOWN = 4000
 
@@ -28,8 +31,131 @@ export function ExtensionPrompts() {
 function PromptDialog({ prompt }: { prompt: Prompt }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && endPrompt(prompt.id, false)}>
-      <AlertDialogContent className="w-[min(560px,calc(100vw-32px))]">{prompt.kind === 'fetch' ? <FetchBody prompt={prompt} /> : <SecretBody prompt={prompt} />}</AlertDialogContent>
+      <AlertDialogContent className="w-[min(560px,calc(100vw-32px))]">{bodyOf(prompt)}</AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+function bodyOf(prompt: Prompt): ReactNode {
+  switch (prompt.kind) {
+    case 'fetch':
+      return <FetchBody prompt={prompt} />
+    case 'secret':
+      return <SecretBody prompt={prompt} />
+    case 'confirm':
+      return <ConfirmBody prompt={prompt} />
+    case 'line':
+      return <LineBody prompt={prompt} />
+    case 'model':
+      return <ModelBody prompt={prompt} />
+  }
+}
+
+// Asker says whose question it is: the words are the extension's, the dialog the app's.
+function Asker({ name }: { name: string }) {
+  return <p className="m-0 label-small text-muted-foreground">{name}</p>
+}
+
+function ConfirmBody({ prompt }: { prompt: Prompt & { kind: 'confirm' } }) {
+  return (
+    <>
+      <AlertDialogBody>
+        <Asker name={prompt.extension} />
+        <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
+        {prompt.text && <AlertDialogDescription className="whitespace-pre-line">{prompt.text}</AlertDialogDescription>}
+      </AlertDialogBody>
+      <AlertDialogFooter>
+        <Button variant={prompt.danger ? 'destructive' : 'default'} onClick={() => endPrompt(prompt.id, true)}>
+          {prompt.confirm}
+        </Button>
+        <AlertDialogCancel>{prompt.cancel}</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
+  )
+}
+
+function LineBody({ prompt }: { prompt: Prompt & { kind: 'line' } }) {
+  const [value, setValue] = useState(prompt.value)
+  const id = useId()
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (value.trim()) endPrompt(prompt.id, value.trim())
+      }}
+    >
+      <AlertDialogBody>
+        <Asker name={prompt.extension} />
+        <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
+        {prompt.text && <AlertDialogDescription className="whitespace-pre-line">{prompt.text}</AlertDialogDescription>}
+        <Field>
+          <FieldLabel htmlFor={id}>{prompt.label}</FieldLabel>
+          <Input
+            id={id}
+            autoFocus
+            spellCheck={false}
+            maxLength={500}
+            value={value}
+            placeholder={prompt.placeholder}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </Field>
+      </AlertDialogBody>
+      <AlertDialogFooter>
+        <Button type="submit" disabled={!value.trim()}>
+          {prompt.confirm}
+        </Button>
+        <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+      </AlertDialogFooter>
+    </form>
+  )
+}
+
+// ModelBody says what the user takes on before a download of gigabytes: what it is, how large, from
+// where, under which licence, what it needs, and where it stays.
+function ModelBody({ prompt }: { prompt: Prompt & { kind: 'model' } }) {
+  const { model, extension } = prompt
+  const facts: [string, ReactNode][] = [
+    ['Size', model.have > 0 ? `${sizeText(model.size)}, ${sizeText(model.have)} of it here already` : sizeText(model.size)],
+    ['From', model.hosts?.join(', ') || 'the extension’s own folder'],
+    ['Licence', model.license],
+  ]
+  const needs = [model.needs?.includes('gpu') ? 'a graphics card the browser can use (WebGPU)' : '', model.memory ? `about ${sizeText(model.memory * 1e6)} of memory while it works` : ''].filter(Boolean)
+  if (needs.length) facts.push(['Needs', needs.join(', and ')])
+  return (
+    <>
+      <AlertDialogBody>
+        <Asker name={extension} />
+        <AlertDialogTitle>Get the model {model.title}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {model.about ? `${model.about.replace(/[.\s]+$/, '')}. ` : ''}It runs on this computer, in the extension’s own page: what you give it goes nowhere else.
+        </AlertDialogDescription>
+        <dl data-slot="model-facts" className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+          {facts.map(([name, value]) => (
+            <div key={name} className="contents">
+              <dt className="text-muted-foreground">{name}</dt>
+              <dd className="m-0 text-ink">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="m-0 text-[12px] text-muted-foreground">
+          The app keeps it with its own data and checks every file. Extensions › Manage shows it, and deletes it.
+          {model.home && (
+            <>
+              {' '}
+              <a href={model.home} target="_blank" rel="noreferrer noopener" onClick={followOutside} onAuxClick={followOutside}>
+                Read about the model
+              </a>
+            </>
+          )}
+        </p>
+      </AlertDialogBody>
+      <AlertDialogFooter>
+        <Button onClick={() => endPrompt(prompt.id, true)}>Get it, {sizeText(Math.max(0, model.size - model.have))}</Button>
+        <AlertDialogCancel>Not now</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
   )
 }
 

@@ -3,10 +3,10 @@
 // the address its pages are served under. The "extensions" topic carries the list; its panels go into
 // the panel registry (workbench/registry.ts) while the extension is on, and out when it is not.
 import { useEffect, useSyncExternalStore } from 'react'
-import { ICON_NAMES, type IconName } from '@/components/icon-paths'
 import { api } from './api'
 import { syncContributions } from './extension-contributions'
 import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
+import { iconOf } from './extension-icons'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
@@ -81,6 +81,62 @@ export interface ManifestTrigger {
   title: string
 }
 
+// ManifestApp makes the extension an app of its own: a tile on the area bar, and a page laid out as it
+// says (round 2, contracts 7 and 8).
+export interface ManifestApp {
+  title?: string
+  icon: string
+  open: string // the main panel its page opens on
+  detail?: string[] // panels and chats of the detail pane, in order
+  drawer?: string[]
+  detail_open?: boolean
+}
+
+// ManifestAgent is who answers in one of its chats, and ManifestChat the chat: a panel the app draws.
+export interface ManifestAgent {
+  title: string
+  about?: string
+  file: string
+  skills?: string[]
+}
+
+export interface ManifestChat {
+  id: string
+  title: string
+  icon?: string
+  agent: string
+  tools?: string[]
+  hello?: string
+  starters?: string[]
+}
+
+// ManifestPiece is something it adds to one of the app's own panels (Contract 10).
+export interface ManifestPiece {
+  id: string
+  slot: string
+  kind: 'key' | 'menu' | 'mark' | 'section' | 'provider'
+  title: string
+  icon?: string
+  when?: Record<string, string>
+  act?: string
+  fields?: Record<string, string>
+  open?: string
+  page?: string
+  height?: number
+}
+
+// ManifestModel is a model its pages run (Contract 11), fetched by the app once the user says so.
+export interface ManifestModel {
+  id: string
+  title: string
+  about?: string
+  license: string
+  home?: string
+  needs?: string[]
+  memory?: number // MB
+  files: { path: string; url?: string; sha256?: string; size?: number }[]
+}
+
 export interface Permissions {
   runs?: 'read' | 'control' | boolean | ''
   controls?: string[]
@@ -100,6 +156,12 @@ export interface Asks {
   tools?: Record<string, ManifestTool> | null
   paths?: Record<string, string> | null // each program's full path on PATH when the card was made ("" for none)
   places?: Record<string, { role?: string; scope?: string }> | null // where its panels show, when one says (Z18)
+  capabilities?: string[] | null
+  app?: ManifestApp | null
+  agents?: Record<string, ManifestAgent> | null
+  chats?: ManifestChat[] | null
+  pieces?: ManifestPiece[] | null
+  models?: ManifestModel[] | null
 }
 
 export interface Manifest {
@@ -118,14 +180,25 @@ export interface Manifest {
   settings?: Record<string, ManifestSetting>
   on?: ManifestTrigger[]
   tools?: Record<string, ManifestTool>
+  capabilities?: string[]
+  app?: ManifestApp
+  agents?: Record<string, ManifestAgent>
+  chats?: ManifestChat[]
+  pieces?: ManifestPiece[]
+  models?: ManifestModel[]
 }
 
-// ManifestTool is an action the extension offers an AI in a harness session (X26).
+// ManifestTool is what the extension offers an AI in a harness session: one of its actions (X26), or a
+// live tool its background page answers (handler page, Contract 9).
 export interface ManifestTool {
-  action: string
+  action?: string
   title?: string
   description: string
   fields?: Record<string, string>
+  handler?: 'page'
+  input?: unknown
+  changes?: 'document'
+  timeout?: number
 }
 
 export interface Extension {
@@ -255,8 +328,6 @@ export interface ExtensionList {
   extensions: Extension[]
 }
 
-const ICONS = new Set<string>(ICON_NAMES)
-
 // roleOf is what a panel of an extension is: its role, else the one its home is read as.
 export function roleOf(p: ManifestPanel): Role {
   return p.role ?? ROLE_OF_HOME[p.home ?? 'center']
@@ -270,7 +341,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     panel: p.id,
     title: p.title,
     summary: p.summary ?? '',
-    icon: (p.icon && ICONS.has(p.icon) ? p.icon : 'blocks') as IconName,
+    icon: iconOf(p.icon, e.frame) ?? 'blocks',
     role: roleOf(p),
     // A scope is a tab of a project or run page: only a main panel has one (ext check says so).
     scope: roleOf(p) === 'main' ? p.scope : undefined,
@@ -281,6 +352,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     src: e.frame + p.page,
     extensionName: e.name,
     extensionKey: e.key,
+    capabilities: e.manifest?.capabilities,
   }))
 }
 

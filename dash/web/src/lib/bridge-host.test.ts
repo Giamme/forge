@@ -74,7 +74,7 @@ describe('the bridge host', () => {
     expect((await t.answer(2)).error?.data.kind).toBe('unavailable')
   })
 
-  it('keeps 8 calls at once per extension, and reports the ninth', async () => {
+  it('keeps 8 calls at once per frame, and reports the ninth', async () => {
     const waiting: (() => void)[] = []
     const t = setup({}, { 'ui.toast': () => new Promise((resolve) => waiting.push(() => resolve({}))) })
     for (let id = 1; id <= 9; id++) t.call(id, 'ui.toast', { title: 'x' })
@@ -85,6 +85,18 @@ describe('the bridge host', () => {
     await t.answer(1)
     t.call(10, 'ui.toast', { title: 'x' })
     await vi.waitFor(() => expect(waiting.length).toBe(9))
+  })
+
+  it('takes a file’s bytes past the size of a message, and tells the broker nothing of them', async () => {
+    const put = vi.fn(() => ({ size: 3 }))
+    const t = setup({}, { 'files.put': put })
+    t.call(1, 'files.put', { folder: 'design', path: 'a.png', data: new Uint8Array(3 << 20) })
+    expect((await t.answer(1)).result).toEqual({ size: 3 })
+    expect(t.broker).toHaveBeenCalledWith('files.put', { folder: 'design', path: 'a.png', data: undefined }, expect.anything(), undefined)
+    expect((put.mock.calls as unknown as [{ data: Uint8Array }][])[0][0].data.byteLength).toBe(3 << 20)
+    // Any other method takes no more than a message, bytes or not.
+    t.call(2, 'ui.toast', { title: 'x', data: 'x'.repeat(1 << 20) })
+    expect((await t.answer(2)).error?.data.kind).toBe('too_large')
   })
 
   it('refuses a message over 1 MB, and an answer over it', async () => {
@@ -142,6 +154,44 @@ describe('the bridge host', () => {
     expect((await t.answer('a')).error?.data.kind).toBe('cancelled')
     t.call('b', 'ui.toast', { title: 'x' })
     expect((await t.answer('b')).error?.data.kind).toBe('timeout')
+  })
+
+  it('asks the frame something, and lets what it calls to answer work in that request’s project', async () => {
+    const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: { text: 'body {}' } }))
+    const t = setup({ broker })
+    t.port.onmessage = (event) => {
+      const m = event.data as Reply
+      t.replies.push(m)
+      if (m.method === 'tool.call') {
+        t.send({ jsonrpc: '2.0', id: 7, method: 'files.read', params: { folder: 'design', path: 'a.css' }, for: m.id })
+      }
+      if (m.id === 7 && m.result) {
+        const asked = t.replies.find((r) => r.method === 'tool.call')!
+        t.send({ jsonrpc: '2.0', id: asked.id, result: { content: [{ type: 'text', text: 'read it' }] } })
+      }
+    }
+    const answer = await t.host.ask('tool.call', { tool: 'read' }, { scope: { project: '/src/other' } })
+    expect(answer).toEqual({ content: [{ type: 'text', text: 'read it' }] })
+    expect(broker).toHaveBeenCalledWith('files.read', { folder: 'design', path: 'a.css' }, expect.anything(), { project: '/src/other' })
+    // Once the request is over, a call for it is refused: its project is not the frame's to work in.
+    t.send({ jsonrpc: '2.0', id: 8, method: 'files.read', params: {}, for: t.replies.find((r) => r.method === 'tool.call')!.id })
+    expect((await t.answer(8)).error?.data.kind).toBe('cancelled')
+    t.send({ jsonrpc: '2.0', id: 9, method: 'files.read', params: {}, for: 'app-99' })
+    expect((await t.answer(9)).error?.data.kind).toBe('cancelled')
+    expect(broker).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up on a request the frame does not answer, and says why it failed', async () => {
+    const t = setup()
+    await expect(t.host.ask('tool.call', {}, { timeout: 30 })).rejects.toMatchObject({ kind: 'timeout' })
+    await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'cancel')).toBe(true))
+    const failing = t.host.ask('tool.call', {})
+    await vi.waitFor(() => expect(t.replies.filter((r) => r.method === 'tool.call')).toHaveLength(2))
+    t.send({ jsonrpc: '2.0', id: t.replies.filter((r) => r.method === 'tool.call')[1].id, error: { code: -32000, message: 'there is no frame Login', data: { kind: 'invalid' } } })
+    await expect(failing).rejects.toMatchObject({ kind: 'invalid', message: 'there is no frame Login' })
+    const left = t.host.ask('tool.call', {})
+    t.host.close()
+    await expect(left).rejects.toMatchObject({ kind: 'unavailable' })
   })
 
   it('sends events, and undoes what a method kept when it closes', async () => {

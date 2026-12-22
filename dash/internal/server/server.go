@@ -145,6 +145,7 @@ func New(opts Options) *Server {
 	}
 	if opts.Downloads != nil {
 		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
+		s.mux.HandleFunc("POST /app/save-bytes", s.saveBytes)
 	}
 	if opts.Clipboard != nil {
 		s.mux.HandleFunc("POST /app/clipboard", s.copyText)
@@ -311,7 +312,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //  4. Origin, when sent, must be this server's own; Sec-Fetch-Site, when sent, must be same-origin
 //     (or none), except for a plain navigation to a page.
 //  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send;
-//     the one route that takes a file's bytes takes application/octet-stream, which none can send either.
+//     the routes that take a file's bytes take application/octet-stream, which none can send either.
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	if !hostAllowed(r.Host) {
 		refuse(w, r, http.StatusForbidden, "This address is not the dashboard app's.")
@@ -333,7 +334,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 		want := "application/json"
-		if r.URL.Path == "/app/extensions/file" {
+		if r.URL.Path == "/app/extensions/file" || r.URL.Path == "/app/save-bytes" {
 			want = "application/octet-stream"
 		}
 		if !strings.EqualFold(strings.TrimSpace(kind), want) {
