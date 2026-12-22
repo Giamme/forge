@@ -127,7 +127,8 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 | `forge.jobs.start({ title })` | something long in the status bar, with how far it is and a Stop key |
 
 Its pages, and the background page that runs while none is open, tell one another things with
-`forge.bus.send({ topic, data })`.
+`forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
+and may hold a Blob: so a page hands the background page a picture to work on.
 
 Its document is best kept as plain files in the project, in a folder the manifest declares: git keeps
 them, any AI reads them, and the page hears `files.changed` when one changes elsewhere. `history.js` of
@@ -750,7 +751,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
-| `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data}, 300,000 characters of JSON at most; they hear bus.message |
+| `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message |
 | `state.get` | none | the page | This panel's own small state, kept with the layout |
 | `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
 | `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |

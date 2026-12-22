@@ -13,6 +13,8 @@ import { aboutAt, carried, chatPlace, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
+import type { Socket } from '@/lib/socket'
+import { talkOver } from '@/lib/windows'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
@@ -156,6 +158,16 @@ describe('an extension’s frames', () => {
     expect((await a.call('bus.send', { topic: 'picked', data: { layer: 3 } })).result).toEqual({})
     await waitFor(() => expect(b.events('bus.message')).toEqual([{ topic: 'picked', data: { layer: 3 }, from: 'canvas' }]))
     expect(a.events('bus.message')).toEqual([])
+    // What is for this window alone may hold a file's bytes, and no other window hears it.
+    const others = { say: vi.fn(() => true), subscribe: () => () => {} }
+    const quiet = talkOver(others as unknown as Socket)
+    await a.call('bus.send', { topic: 'draw', data: { picture: new ArrayBuffer(8) }, here: true })
+    await waitFor(() => expect(b.events('bus.message')).toHaveLength(2))
+    expect((b.events('bus.message')[1] as { data: { picture: ArrayBuffer } }).data.picture.byteLength).toBe(8)
+    expect(others.say).not.toHaveBeenCalled()
+    await a.call('bus.send', { topic: 'picked', data: null })
+    expect(others.say).toHaveBeenCalledTimes(1)
+    quiet()
     await b.call('store.set', { key: 'zoom', value: 2 })
     await waitFor(() => expect(a.events('store.changed')).toEqual([{ key: 'zoom', scope: 'global' }]))
     a.close()

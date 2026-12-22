@@ -17,7 +17,7 @@ import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
 import { MOST_SAID } from '@/lib/socket'
-import { tellApp, tellFrames } from './extension-frames'
+import { tellApp, tellFrames, tellHere } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
 import { extensionPanelId, registry } from './registry'
 
@@ -246,8 +246,11 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'bus.send': (params) => {
       const data = params.data ?? null
-      if (JSON.stringify(data).length > MOST_SAID) throw new BridgeError('too_large', `data is more than ${MOST_SAID} characters of JSON: keep it in a file or the store, and say where`)
-      tellFrames(env.key, 'bus.message', { topic: text(params, 'topic', 64), data, from: env.panel }, env.host?.() ?? undefined)
+      const said = { topic: text(params, 'topic', 64), data, from: env.panel }
+      const from = env.host?.() ?? undefined
+      if (params.here === true) tellHere(env.key, 'bus.message', said, from)
+      else if (JSON.stringify(data).length > MOST_SAID) throw new BridgeError('too_large', `data is more than ${MOST_SAID} characters of JSON: keep it in a file or the store, and say where`)
+      else tellFrames(env.key, 'bus.message', said, from)
       return {}
     },
 

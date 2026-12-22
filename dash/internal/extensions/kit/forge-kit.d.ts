@@ -142,7 +142,7 @@ export interface Forge {
     set(params?: Params, options?: CallOptions): Promise<any>
   }
   bus: {
-    /** Tells the extension's other open frames something at once, in every window of the app: {topic, data}, 300,000 characters of JSON at most; they hear bus.message. */
+    /** Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message. */
     send(params?: Params, options?: CallOptions): Promise<any>
   }
   state: {
