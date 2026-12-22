@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { execution, task } from '@/test/runs'
 import type { Transcript, TranscriptEvent } from './forge'
-import { currentStep, eventLines, sessionSteps, SHOWN_EVENTS, steerOf, stepName, stepOption, transcriptLines } from './transcript'
+import { currentStep, eventLines, sessionSteps, SHOWN_EVENTS, steerOf, stepName, stepOption, taskToRead, transcriptLines } from './transcript'
 
 const lines = (event: TranscriptEvent, role = 'dwarf') => eventLines(event, 0, role).map(({ label, text, tone, labelTone }) => ({ label, text, tone, labelTone }))
 
@@ -79,6 +79,23 @@ describe('the steps of a task', () => {
     expect(at({ executions: [dwarf1, qa1, dwarf2], now: null })).toBe('tests-dwarf-2')
     expect(at({ executions: [dwarf1, qa1], now: null })).toBe('tests-qa-1')
     expect(at({ executions: [], now: null })).toBeUndefined()
+  })
+})
+
+describe('the task whose agent is read while none is picked', () => {
+  const done = (id: string, ended: number) => task({ id, status: 'MERGED', executions: [execution({ id: `${id}-dwarf-1`, started: ended - 60, ended })] })
+  const running = (id: string) => task({ id, status: 'RUNNING', executions: [execution({ id: `${id}-dwarf-1`, state: 'running', ended: null, duration_s: null })] })
+
+  it('is the first at work in the order of the plan', () => {
+    expect(taskToRead({ tasks: [done('one', 900), running('two'), running('three')] })?.id).toBe('two')
+  })
+
+  it('is the one whose agent ended last when nothing is at work', () => {
+    expect(taskToRead({ tasks: [done('one', 900), done('two', 400), task({ id: 'three', status: 'PENDING', executions: [] })] })?.id).toBe('one')
+  })
+
+  it('is none before any agent ran', () => {
+    expect(taskToRead({ tasks: [task({ id: 'one', status: 'PENDING', executions: [] })] })).toBeNull()
   })
 })
 

@@ -397,7 +397,7 @@ export const PANELS = [
     title: 'Every run',
     icon: 'map',
     role: 'main',
-    summary: 'Every run forge knows, one block per run, grouped by repository.',
+    summary: 'Every run forge knows, as one table: what needs you first, with totals, groups and columns you choose.',
     load: () => import('@/panels/every-run'),
   }),
   panel({
@@ -431,7 +431,7 @@ export const PANELS = [
     icon: 'map',
     role: 'main',
     needsRun: true,
-    summary: "The selected run's plan, execution and files, as forge-ui draws them.",
+    summary: "The selected run drawn, in 3D or flat: its plan wave by wave, and what ran when.",
     load: () => import('@/panels/run-map'),
   }),
   panel({
@@ -440,7 +440,7 @@ export const PANELS = [
     icon: 'list',
     role: 'main',
     needsRun: true,
-    summary: "The selected run's tasks: where each is, why it waits, and its subtasks.",
+    summary: "The selected run's tasks: the state of each, why it waits, its models, findings and time.",
     load: () => import('@/panels/tasks'),
   }),
   panel({

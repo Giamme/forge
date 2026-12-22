@@ -1,7 +1,7 @@
 // A dwarf's or a reviewer's transcript as the Session panel prints it: one line per thing it said or
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // of a task's steps the panel shows, and what its steer line can do.
-import type { Execution, Task, Transcript, TranscriptEvent } from './forge'
+import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
 
@@ -93,6 +93,25 @@ export function sessionSteps(task: Task): Execution[] {
 // atWork says whether a task is at work now: running, or a step of it running.
 export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
   return task.status === 'RUNNING' || task.executions.some((step) => step.state === 'running')
+}
+
+// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the
+// plan's order so that it does not jump about, else the one whose agent ended last.
+export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
+  const busy = run.tasks.find(atWork)
+  if (busy) return busy
+  let last: Task | null = null
+  let latest = 0
+  for (const task of run.tasks) {
+    for (const step of sessionSteps(task)) {
+      const at = step.ended ?? step.started ?? 0
+      if (at > latest) {
+        latest = at
+        last = task
+      }
+    }
+  }
+  return last
 }
 
 // currentStep is the step shown until the user picks another: the one at work now, else the newest.

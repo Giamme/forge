@@ -53,7 +53,7 @@ export interface PaletteData {
 const TASK_NOTES: Record<string, string> = {
   NEEDS_INPUT: 'Needs input',
   NEEDS_DECISION: 'Needs decision',
-  EXTERNAL: 'Waiting on a person',
+  EXTERNAL: 'Needs a person',
   IMPLEMENTED: 'Needs group review',
 }
 

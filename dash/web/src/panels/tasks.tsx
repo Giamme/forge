@@ -1,8 +1,9 @@
 // The Tasks panel (board 10, top): the selected run's tasks in the data grid. Each row has the task's
-// lamp, id and title (or its summary, when the run has them), its status, where it is now and why it
-// waits, its wave, its models, its tries, its findings and its time. A split task opens into its
-// subtasks, through every level. Picking a row drives the inspector; Enter opens it. Session opens what
-// the picked task's dwarf says, with its steer line.
+// lamp, id and title (or its summary, when the run has them), its state (what its agent does now and for
+// how long, why it waits, or how it ended), its wave, its models, its tries, its findings and its time.
+// The bank above it keeps the tasks of one state. A split task opens into its subtasks, through every
+// level. Picking a row drives the inspector; Enter opens it. Session opens what the picked task's dwarf
+// says, with its steer line.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
@@ -10,6 +11,7 @@ import { Severity } from '@/components/forge/severity'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -18,7 +20,7 @@ import { repoOf, type DecompositionNode, type RunDetail, type Task } from '@/lib
 import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { look, taskLook } from '@/lib/status'
-import { nowRank, nowText, taskTime } from '@/lib/tasknow'
+import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
@@ -83,20 +85,28 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
   )
 }
 
-function NowCell({ task }: { task: Task }) {
+// Words is a state's first line: it starts with a capital, whatever forge's word for it does.
+const WORDS = 'block text-[13px] leading-[1.35] first-letter:uppercase'
+
+function StateCell({ task }: { task: Task }) {
   // Only a running task counts up.
   const now = useNow(task.now ? 1000 : 3_600_000) / 1000
   const words = nowText(task, now)
-  if (words.tone === 'done') return <span className="mono-meta text-muted-foreground">—</span>
+  const failed = taskLook(task).lamp === 'red'
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
-      <span className={cn('text-[13px]', words.tone === 'live' ? 'text-ink-strong' : words.tone === 'stop' ? 'text-warn-ink' : 'text-ink')}>
+      <span
+        className={cn(
+          WORDS,
+          words.tone === 'live' ? 'text-ink-strong' : words.tone === 'stop' ? 'text-warn-ink' : words.tone === 'wait' ? 'text-ink' : failed ? 'text-alert-ink' : 'text-ink-2',
+        )}
+      >
         {words.text}
         {words.tasks && (
           <>
             {' '}
             {words.tasks.map((t, i) => (
-              <span key={t.id} className={cn('font-mono', t.stopped && 'text-alert-ink')}>
+              <span key={t.id} className={cn('font-mono text-[12.5px]', t.stopped && 'text-alert-ink')}>
                 {i > 0 && ', '}
                 {t.id}
                 {t.stopped && ' (stopped)'}
@@ -105,7 +115,11 @@ function NowCell({ task }: { task: Task }) {
           </>
         )}
       </span>
-      {words.detail && <span className="truncate mono-meta text-muted-foreground">{words.detail}</span>}
+      {words.detail && (
+        <span className="truncate mono-meta text-muted-foreground" title={words.detail}>
+          {words.detail}
+        </span>
+      )}
       {words.quiet && <span className="label-small text-warn-ink">{words.quiet}</span>}
     </span>
   )
@@ -117,6 +131,11 @@ function TimeCell({ task }: { task: Task }) {
   return <span className="mono-meta text-muted-foreground">{time === null ? '' : duration(time)}</span>
 }
 
+const stateWord = (row: TaskRow) => (row.task ? taskLook(row.task).word : look(row.node?.status).word)
+const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
+
+// The widths leave the task's own column 180 px in the main area beside the sidebar and the detail pane.
+// With less room the columns go in the order of their drop, the wave first.
 function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
   return [
     {
@@ -125,53 +144,49 @@ function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
       accessorFn: (row) => row.task?.id ?? row.node?.task ?? row.id,
       cell: ({ row }) => <TaskCell row={row.original} summaries={summaries} where={where} />,
       size: 300,
-      minSize: 160,
+      minSize: 180,
       enableHiding: false,
       meta: { filter: 'text', grow: true },
     },
     {
-      id: 'status',
-      header: 'Status',
-      accessorFn: (row) => (row.task ? taskLook(row.task).word : look(row.node?.status).word),
-      cell: ({ getValue }) => <span className="text-[13px] text-ink">{getValue() as string}</span>,
-      size: 120,
-      meta: { filter: 'select' },
-    },
-    {
-      id: 'now',
-      header: 'Now',
-      accessorFn: (row) => (row.task ? nowRank(row.task) : 9),
-      cell: ({ row }) => (row.original.task ? <NowCell task={row.original.task} /> : null),
-      size: 240,
-      sortFn: 'basic',
-      sortDescFirst: false, // a rank: running first
+      id: 'state',
+      header: 'State',
+      accessorFn: stateWord,
+      cell: ({ row, getValue }) =>
+        row.original.task ? <StateCell task={row.original.task} /> : <span className={cn(WORDS, 'text-ink-2')}>{getValue() as string}</span>,
+      size: 212,
+      minSize: 120,
+      // Where a task is, not its word: running first, then what starts soonest.
+      sortFn: (a, b) => stateRank(a.original) - stateRank(b.original),
+      sortDescFirst: false,
+      meta: { title: 'State, and what it does now', filter: 'select' },
     },
     {
       id: 'wave',
       header: 'Wave',
       accessorFn: (row) => row.task?.wave ?? null,
       cell: ({ getValue }) => <span className="mono-value text-ink">{(getValue() as number | null) ?? ''}</span>,
-      size: 64,
+      size: 58,
       sortFn: 'basic',
       sortDescFirst: false,
       sortUndefined: 'last',
-      meta: { align: 'end', filter: 'select' },
+      meta: { align: 'end', filter: 'select', drop: 6 },
     },
     {
       id: 'dwarf',
       header: 'Dwarf',
       accessorFn: (row) => row.task?.dwarf ?? row.node?.model ?? '',
       cell: ({ getValue }) => modelSpec(getValue() as string),
-      size: 130,
-      meta: { filter: 'select' },
+      size: 122,
+      meta: { title: 'Dwarf, who does the work', filter: 'select', drop: 3 },
     },
     {
       id: 'qa',
       header: 'QA',
       accessorFn: (row) => row.task?.qa ?? '',
       cell: ({ getValue }) => modelSpec(getValue() as string),
-      size: 130,
-      meta: { title: 'QA, the reviewer', filter: 'select' },
+      size: 116,
+      meta: { title: 'QA, the reviewer', filter: 'select', drop: 5 },
     },
     {
       id: 'tries',
@@ -183,13 +198,13 @@ function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
         return (
           <span className="mono-value text-ink">
             {tries}
-            {task?.attempt_cap ? `/${task.attempt_cap}` : ''}
+            {task?.attempt_cap ? <span className="text-muted-foreground">/{task.attempt_cap}</span> : ''}
           </span>
         )
       },
-      size: 64,
+      size: 58,
       sortFn: 'basic',
-      meta: { align: 'end' },
+      meta: { align: 'end', drop: 4 },
     },
     {
       id: 'findings',
@@ -214,15 +229,16 @@ function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
           </span>
         )
       },
-      size: 120,
+      size: 96,
       sortFn: 'basic',
+      meta: { drop: 2 },
     },
     {
       id: 'time',
       header: 'Time',
       accessorFn: (row) => (row.task ? (taskTime(row.task, Date.now() / 1000) ?? -1) : -1),
       cell: ({ row }) => (row.original.task ? <TimeCell task={row.original.task} /> : null),
-      size: 80,
+      size: 76,
       sortFn: 'basic',
       meta: { align: 'end' },
     },
@@ -233,6 +249,33 @@ const getRowId = (row: TaskRow) => row.id
 const getSubRows = (row: TaskRow) => row.subRows
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
+type Which = TaskGroup | 'all'
+
+// TaskBank keeps the tasks of one state, or all of them, with how many each has. A run whose tasks are all
+// in one state has nothing to choose: it says how many there are.
+function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onChange: (which: Which) => void }) {
+  const counts = new Map<TaskGroup, number>()
+  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
+  if (counts.size < 2 && which === 'all') {
+    return <span className="mono-meta text-muted-foreground">{`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}</span>
+  }
+  return (
+    <ToggleGroup size="sm" aria-label="Which tasks" value={[which]} onValueChange={(v) => onChange((v[0] as Which | undefined) ?? 'all')}>
+      <ToggleGroupItem value="all">
+        All <Count n={tasks.length} />
+      </ToggleGroupItem>
+      {TASK_GROUPS.filter(({ id }) => counts.has(id) || which === id).map(({ id, word, lamp }) => (
+        <ToggleGroupItem key={id} value={id}>
+          <Lamp state={lamp} decorative pulse={false} />
+          {word} <Count n={counts.get(id) ?? 0} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+const Count = ({ n }: { n: number }) => <span className="font-mono text-[11px] text-muted-foreground">{n}</span>
+
 export default function TasksPanel() {
   const [picked, selection] = useSelection()
   const live = useRun(picked.run)
@@ -240,8 +283,9 @@ export default function TasksPanel() {
   const run: RunDetail | undefined = live.value
   const [summaries, setSummaries] = usePref('tasks.summaries', true, isBool)
   const [filters, setFilters] = useState(false)
+  const [which, setWhich] = useState<Which>('all')
   const tasks = run?.tasks
-  const rows = useMemo(() => taskRows(tasks ?? []), [tasks])
+  const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which)), [tasks, which])
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }), [summaries, key, project])
@@ -261,18 +305,12 @@ export default function TasksPanel() {
   return (
     <div data-slot="tasks-panel" className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        <span className="mono-meta text-muted-foreground">
-          {run ? `${run.tasks.length} ${run.tasks.length === 1 ? 'task' : 'tasks'}` : ''}
-        </span>
+        {tasks && tasks.length > 0 && <TaskBank tasks={tasks} which={which} onChange={setWhich} />}
         <span className="flex-1" />
         {hasSummaries && (
-          <>
-            <span className="label-small text-muted-foreground">Summaries</span>
-            <ToggleGroup size="sm" aria-label="Summaries" value={[summaries ? 'on' : 'off']} onValueChange={(v) => v[0] && setSummaries(v[0] === 'on')}>
-              <ToggleGroupItem value="on">On</ToggleGroupItem>
-              <ToggleGroupItem value="off">Off</ToggleGroupItem>
-            </ToggleGroup>
-          </>
+          <Toggle size="sm" variant="outline" pressed={summaries} onPressedChange={setSummaries} title="What each task did, in a sentence, in place of its title">
+            Summaries
+          </Toggle>
         )}
         <SessionKey task={tasks?.some((t) => t.id === picked.task) ? picked.task : null} />
         <Toggle size="sm" pressed={filters} onPressedChange={setFilters} aria-label="Filter row">
@@ -297,11 +335,21 @@ export default function TasksPanel() {
             filters={filters}
             rowHeight={52}
             empty={
-              <Empty>
-                <EmptyIcon name="list" />
-                <EmptyTitle>No tasks yet</EmptyTitle>
-                <EmptyDescription>forge has not planned this run's tasks.</EmptyDescription>
-              </Empty>
+              which === 'all' ? (
+                <Empty>
+                  <EmptyIcon name="list" />
+                  <EmptyTitle>No tasks yet</EmptyTitle>
+                  <EmptyDescription>forge has not planned this run's tasks.</EmptyDescription>
+                </Empty>
+              ) : (
+                <Empty>
+                  <EmptyIcon name="list" />
+                  <EmptyTitle>No task is in this state now</EmptyTitle>
+                  <Button variant="outline" size="sm" onClick={() => setWhich('all')}>
+                    Show all of them
+                  </Button>
+                </Empty>
+              )
             }
           />
         )}

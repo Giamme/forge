@@ -6,7 +6,9 @@
 // step runs and the panel can be seen, its log is read again a few seconds after each answer and the
 // view follows its end, until the user scrolls up; Follow takes it back to the end. Another panel can
 // open it at one event (a check, an environment problem): that event is brought into view, its folds
-// open. Nothing is typed into the agent here: the Session panel's steer line does that.
+// open. With no task picked it reads the one at work, else the last one that was; the Task field goes to
+// another, or to a final review. Nothing is typed into the agent here: the Session panel's steer line does
+// that.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { ScrollPre } from '@/components/scroll-pre'
@@ -38,9 +40,9 @@ import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
-import { look } from '@/lib/status'
+import { look, taskLook } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
-import { currentStep, sessionSteps, stepOption } from '@/lib/transcript'
+import { currentStep, sessionSteps, stepOption, taskToRead } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, useConvoPick, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
@@ -61,7 +63,8 @@ interface Target {
 }
 
 // targetOf is the step the panel shows: the one picked while its task stays picked, else the picked
-// task's step at work now (else its newest). A string says why there is none.
+// task's step at work now (else its newest); with no task picked, that of the task at work. A string says
+// why there is none.
 function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Target | string {
   if (pick && pick.run === run.key && pick.task === picked.task) {
     const task = pick.task ? (run.tasks.find((t) => t.id === pick.task) ?? null) : null
@@ -73,9 +76,8 @@ function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Targe
       steps: task ? sessionSteps(task) : [],
     }
   }
-  if (!picked.task) return 'Pick a task in Tasks or on the Run map, and what its dwarf and its reviewer said and did shows here.'
-  const task = run.tasks.find((t) => t.id === picked.task)
-  if (!task) return `${picked.task} is not a task of this run: a subtask's conversations are in its own plan.`
+  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToRead(run)
+  if (!task) return picked.task ? `${picked.task} is not a task of this run: a subtask's conversations are in its own plan.` : 'No agent has worked on this run yet.'
   const steps = sessionSteps(task)
   const step = currentStep(task, steps) ?? null
   return { execution: step?.id ?? null, task, step, review: null, steps }
@@ -92,10 +94,14 @@ export default function ConversationPanel() {
   const target = targetOf(run, picked, pick)
   if (!picked.task && typeof target === 'string') return <PickTask run={run} what="Conversation" />
   if (typeof target === 'string') return <Say>{target}</Say>
-  const choose = (execution: string) => selection.pickConvo({ run: run.key, task: target.task?.id ?? null, execution })
+  // A step belongs to its task: picking one picks the task too.
+  const choose = (execution: string, task = target.task?.id ?? null) => {
+    if (picked.task !== task) selection.pickTask(task, run.key)
+    selection.pickConvo({ run: run.key, task, execution })
+  }
   return (
     <div data-slot="conversation" className="flex h-full min-h-0 flex-col @container">
-      <Head run={run} target={target} onChoose={choose} />
+      <Head run={run} target={target} onChoose={choose} onTask={(task) => selection.pickTask(task, run.key)} />
       {target.execution ? (
         <Conversation
           key={target.execution}
@@ -121,7 +127,19 @@ function stepLamp(state: string | null | undefined, step: Execution | null, verd
   return { state: state ? 'green' : 'off', word: state ? 'done' : 'not started' }
 }
 
-function Head({ run, target, onChoose }: { run: RunDetail; target: Target; onChoose: (execution: string) => void }) {
+const REVIEW = 'review ' // before a final review's name in the Task field: no task id holds a space
+
+function Head({
+  run,
+  target,
+  onChoose,
+  onTask,
+}: {
+  run: RunDetail
+  target: Target
+  onChoose: (execution: string, task?: string | null) => void
+  onTask: (task: string) => void
+}) {
   const { step, review, task } = target
   const state = step?.state ?? review?.state ?? null
   const running = state === 'running'
@@ -147,6 +165,7 @@ function Head({ run, target, onChoose }: { run: RunDetail; target: Target; onCho
         )}
       </span>
       <span className="flex-1" />
+      <TaskField run={run} target={target} onTask={onTask} onReview={(execution) => onChoose(execution, null)} />
       {target.steps.length > 1 && target.execution && (
         <NativeSelect aria-label="Step" size="sm" value={target.execution} onChange={(event) => onChoose(event.target.value)}>
           {!target.steps.some((s) => s.id === target.execution) && <NativeSelectOption value={target.execution}>{target.execution}</NativeSelectOption>}
@@ -159,6 +178,37 @@ function Head({ run, target, onChoose }: { run: RunDetail; target: Target; onCho
       )}
       <span className="sr-only">{run.key}</span>
     </Bar>
+  )
+}
+
+// TaskField goes to another task's conversation, or to a final reviewer's.
+function TaskField({ run, target, onTask, onReview }: { run: RunDetail; target: Target; onTask: (task: string) => void; onReview: (execution: string) => void }) {
+  const reviews = run.final_reviews.filter((review) => review.execution)
+  if (run.tasks.length + reviews.length < 2) return null
+  const pick = (value: string) => {
+    if (!value.startsWith(REVIEW)) return onTask(value)
+    const execution = reviews.find((review) => REVIEW + review.name === value)?.execution
+    if (execution) onReview(execution)
+  }
+  return (
+    <NativeSelect
+      aria-label="Task"
+      size="sm"
+      className="max-w-[220px]"
+      value={target.task?.id ?? (target.review ? REVIEW + target.review.name : '')}
+      onChange={(event) => pick(event.target.value)}
+    >
+      {run.tasks.map((task) => (
+        <NativeSelectOption key={task.id} value={task.id}>
+          {task.id} · {taskLook(task).word}
+        </NativeSelectOption>
+      ))}
+      {reviews.map((review) => (
+        <NativeSelectOption key={review.name} value={REVIEW + review.name}>
+          {review.name} · final review
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
   )
 }
 

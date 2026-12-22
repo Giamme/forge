@@ -1,8 +1,9 @@
-// Finish line (E14, boards 11 and 21): what a user does with a run once it is over. Its title and how it
-// ended; three readings (integration, verification, final review); and the keys: Retro (its report and
-// notes), Handoff (who drives it, the notes left for the next session, and a new note), Details (its
-// folder, repository, settings and forge's version), Export (one HTML file, as forge-ui exports it) and
-// Delete (`forge runs rm`: its dry run first, then the delete, each shown before it runs).
+// Finish line (E14, boards 11 and 21): what a user does with a run once it is over. How it ended; three
+// readings (integration, verification, final review); and the keys: Retro (its report and notes), Handoff
+// (who drives it, the notes left for the next session, and a new note), Details (its folder, repository,
+// settings and forge's version), Export (one HTML file, as forge-ui exports it) and Delete (`forge runs
+// rm`: its dry run first, then the delete, each shown before it runs). One of the first three is open from
+// the start: the retro of a run that has one, else the notes left for the next session, else the details.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
@@ -32,11 +33,14 @@ import { Note } from './controls-parts'
 
 type Part = 'retro' | 'handoff' | 'details'
 
+const partOf = (run: RunDetail): Part => (run.retro ? 'retro' : run.handoff?.notes.length ? 'handoff' : 'details')
+
 export default function FinishLinePanel() {
   const [picked] = useSelection()
   const commands = useCommands()
   const live = useRun(picked.run)
-  const [part, setPart] = useKept<Part | null>(`finish:${picked.run}`, null)
+  // null until the user opens or closes one
+  const [chosen, setChosen] = useKept<Part | 'none' | null>(`finish:${picked.run}`, null)
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const now = useNow(60_000)
@@ -44,20 +48,24 @@ export default function FinishLinePanel() {
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
   const busy = working(run) || !!run.scheduler?.live
   const merged = run.tasks.filter((t) => t.status === 'MERGED').length
+  const total = run.tasks.length
   const start = run.timeline.started ?? run.created
-  const end = run.timeline.ended ?? run.updated
-  const toggle = (next: Part) => setPart(part === next ? null : next)
+  const end = busy ? now / 1000 : (run.timeline.ended ?? run.updated)
+  const part = chosen === null ? partOf(run) : chosen === 'none' ? null : chosen
+  const toggle = (next: Part) => setChosen(part === next ? 'none' : next)
   return (
     <div data-slot="finish-line" className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 pt-3 pb-2.5">
         <div className="min-w-0 flex-[1_1_300px]">
-          <h2 className="m-0 text-[18px] leading-tight font-semibold text-ink-strong">{runTitle(run)}</h2>
+          <h2 className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">
+            {busy ? 'Still at work' : total > 0 && merged === total ? 'Finished' : merged ? 'Ended part done' : 'Ended before a task merged'}
+          </h2>
           <div className="mt-0.5 mono-meta text-muted-foreground">
             {[
               repoName(repoOf(run)),
-              `${merged} of ${run.tasks.length} merged`,
+              `${merged} of ${total} merged`,
               start && end ? span(end - start) : null,
-              busy ? 'still at work' : end ? `finished ${clock(end, now)}` : null,
+              !busy && end ? `ended ${clock(end, now)}` : null,
             ]
               .filter(Boolean)
               .join(' · ')}

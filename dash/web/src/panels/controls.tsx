@@ -355,7 +355,7 @@ function NotStarted({ controls, run, change }: { controls: Controls; run: RunDet
                 return (
                   <Fragment key={name}>
                     <TableRow aria-selected={editing || undefined}>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <span className="font-semibold text-ink-strong">{TIER_NAME[name]}</span>{' '}
                         <span className="mono-meta text-muted-foreground">
                           {tier.pending} {tier.pending === 1 ? 'task' : 'tasks'}

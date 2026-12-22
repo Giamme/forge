@@ -7,11 +7,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
+import { Strip } from '@/components/forge/strip'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useFollowEnd } from '@/lib/follow-end'
 import type { RunDetail, VerificationLane } from '@/lib/forge'
 import { useFollow, useRead, useRun } from '@/lib/live'
+import { taskLook } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import {
@@ -61,7 +64,7 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
     return (
       <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
         <EnvironmentBanner run={run} />
-        <Say>{run.kind === 'solo' ? 'A solo run is verified by its reviews, not by a verification of its own.' : 'This run has not been verified yet: forge verifies a run once its tasks have merged.'}</Say>
+        <NotVerified run={run} />
       </div>
     )
   }
@@ -142,6 +145,43 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
         </>
       )}
     </div>
+  )
+}
+
+// NotVerified says why there is nothing here yet, and how far the run is from it.
+function NotVerified({ run }: { run: RunDetail }) {
+  const merged = run.tasks.filter((task) => task.status === 'MERGED').length
+  const total = run.tasks.length
+  const left = total - merged
+  if (run.kind === 'solo') {
+    return (
+      <Empty>
+        <EmptyIcon name="check" />
+        <EmptyTitle>No verification of its own</EmptyTitle>
+        <EmptyDescription>A solo run is verified by its reviews.</EmptyDescription>
+      </Empty>
+    )
+  }
+  if (total > 0 && left === 0) {
+    return (
+      <Empty>
+        <EmptyIcon name="check" />
+        <EmptyTitle>This run was not verified</EmptyTitle>
+        <EmptyDescription>
+          forge runs a plan's checks once every task has merged, when the plan or the repository names some. The Inspector has what each task's own agents ran.
+        </EmptyDescription>
+      </Empty>
+    )
+  }
+  return (
+    <Empty>
+      <EmptyIcon name="check" />
+      <EmptyTitle>Not verified yet</EmptyTitle>
+      <EmptyDescription>
+        forge checks the whole run once every task has merged. {total > 0 && `${merged} of ${total} have, ${left} to go.`}
+      </EmptyDescription>
+      {total > 0 && <Strip tasks={run.tasks.map((task) => taskLook(task).lamp)} room={220} />}
+    </Empty>
   )
 }
 

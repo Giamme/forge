@@ -1,13 +1,17 @@
 // The diff (E8, board 11 centre): a run's changes as forge-ui serves them, each review finding under the
 // line it names, so a reviewer's claim can be checked against the code. Sources: the final result (the
 // combined diff a final review read), the integration branch (what an integration's review read), and
-// a task (each attempt's diff, and the diff each of its reviews read). Changed files on the left, one
-// unified view on the right. Keys: n and p for the next and previous file, j and k for the next and
-// previous finding. A long diff draws only the lines in view.
+// a task (each attempt's diff, and the diff each of its reviews read). Changed files on the left where there
+// is room for them, one unified view on the right. The steppers in the bar, and the keys n and p, go to the
+// next and previous file; the others, and j and k, to the next and previous finding. A long diff draws only
+// the lines in view.
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { PathName } from '@/components/forge/path-name'
 import { Severity } from '@/components/forge/severity'
-import { Kbd } from '@/components/ui/kbd'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
+import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   bestReview,
@@ -63,11 +67,12 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const where = whereOf(url, run)
   const detail = live.value
   const show = (next: string) => selection.pickDiff({ run: run.key, url: next })
-  const [file, setFile] = useState('') // the file in view
+  const [at, setAt] = useState<At>(NOWHERE)
+  const steps = useRef<Steps | null>(null)
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
-      <Sources run={run} url={url} where={where} detail={detail} picked={picked} file={file} onShow={show} />
+      <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={detail?.available ? at : NOWHERE} steps={steps} onShow={show} />
       {review?.outdated && (
         <p className="m-0 border-b border-rule px-3 py-1.5 mono-meta text-warn-ink">
           {review.merged_since.length
@@ -82,10 +87,25 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       ) : !detail.available ? (
         <Say>No diff to show: {detail.reason ?? 'forge-ui found none'}.</Say>
       ) : (
-        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onFile={setFile} />
+        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
       )}
     </div>
   )
+}
+
+// Where the reader is in a diff: the file in view of how many, and the finding gone to last (-1 for none).
+interface At {
+  path: string
+  file: number
+  files: number
+  finding: number
+  findings: number
+}
+const NOWHERE: At = { path: '', file: 0, files: 0, finding: -1, findings: 0 }
+
+interface Steps {
+  file(step: 1 | -1): void
+  finding(step: 1 | -1): void
 }
 
 // ---- the source bar
@@ -112,7 +132,8 @@ function Sources({
   where,
   detail,
   picked,
-  file,
+  at,
+  steps,
   onShow,
 }: {
   run: RunDetail
@@ -120,7 +141,8 @@ function Sources({
   where: DiffWhere | null
   detail: DiffDetail | undefined
   picked: string | null
-  file: string
+  at: At
+  steps: { readonly current: Steps | null }
   onShow: (url: string) => void
 }) {
   const finals = reviewsOf(run, 'final')
@@ -145,14 +167,10 @@ function Sources({
   const current = detail ? (detail.source.kind === 'task' ? (detail.source.which ?? 'current') : detail.source.id) : null
   const others = detail?.sources.filter((s) => s.url) ?? []
   const now = useNow(60_000)
-  const placed = usePlaced('diff.toolbar', { project: repoOf(run) ?? '', run: run.key, task: where?.task ?? '', file })
+  const placed = usePlaced('diff.toolbar', { project: repoOf(run) ?? '', run: run.key, task: where?.task ?? '', file: at.path })
   return (
     <Bar>
-      {options.length > 1 ? (
-        <Choices label="Diff source" value={kind} options={options} onChange={choose} />
-      ) : (
-        <span className="text-[13px] text-ink">{options[0]?.label}</span>
-      )}
+      {options.length > 1 && <Choices label="Diff source" value={kind} options={options} onChange={choose} />}
       {reviews.length > 1 && (
         <NativeSelect
           size="sm"
@@ -180,6 +198,7 @@ function Sources({
       {kind === 'task' && current && others.length > 1 && others.some((s) => s.id === current) && (
         <NativeSelect
           size="sm"
+          className="max-w-[210px]"
           aria-label="Which diff"
           value={current}
           onChange={(event) => {
@@ -196,15 +215,29 @@ function Sources({
       )}
       <span className="flex-1" />
       <PieceKeys placed={placed} />
-      <span className="hidden items-center gap-1 mono-meta text-muted-foreground [@container(min-width:560px)]:inline-flex">
-        <Kbd>n</Kbd>
-        <Kbd>p</Kbd>
-        <span className="mr-1.5">files</span>
-        <Kbd>j</Kbd>
-        <Kbd>k</Kbd>
-        <span>findings</span>
-      </span>
+      {at.files > 1 && <Stepper what="file" at={at.file} of={at.files} keys={['p', 'n']} onStep={(step) => steps.current?.file(step)} />}
+      {at.findings > 0 && <Stepper what="finding" at={at.finding} of={at.findings} keys={['k', 'j']} onStep={(step) => steps.current?.finding(step)} />}
     </Bar>
+  )
+}
+
+// Stepper goes through a diff's files or its findings, one at a time, and says which of how many is in view.
+function Stepper({ what, at, of, keys, onStep }: { what: string; at: number; of: number; keys: [string, string]; onStep: (step: 1 | -1) => void }) {
+  const many = of === 1 ? what : `${what}s`
+  return (
+    <span role="group" aria-label={`The ${what}s of this diff`} className="inline-flex flex-none items-center">
+      <span className="mr-1 mono-meta text-muted-foreground">{at < 0 ? `${of} ${many}` : `${what} ${at + 1} of ${of}`}</span>
+      <Tip label={`Previous ${what}`} shortcut={keys[0]}>
+        <Button variant="ghost" size="icon-sm" disabled={at === 0} aria-label={`Previous ${what}`} onClick={() => onStep(-1)}>
+          <Icon name="chev-l" size={13} />
+        </Button>
+      </Tip>
+      <Tip label={`Next ${what}`} shortcut={keys[1]}>
+        <Button variant="ghost" size="icon-sm" disabled={at === of - 1} aria-label={`Next ${what}`} onClick={() => onStep(1)}>
+          <Icon name="chev-r" size={13} />
+        </Button>
+      </Tip>
+    </span>
   )
 }
 
@@ -231,7 +264,16 @@ function estimate(row: DiffRow): number {
   }
 }
 
-function DiffView({ url, detail, pick, onReached, onFile }: { url: string; detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void; onFile: (path: string) => void }) {
+interface DiffViewProps {
+  url: string
+  detail: DiffDetail
+  pick: DiffPick | null
+  onReached: (seq: number) => void
+  onAt: (at: At) => void
+  ref: Ref<Steps>
+}
+
+function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
   const model = useMemo(() => diffModel(detail), [detail])
   const scroller = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState<Spot>({ file: 0, finding: null, jump: 0 })
@@ -329,13 +371,18 @@ function DiffView({ url, detail, pick, onReached, onFile }: { url: string; detai
 
   const files = detail.files
   const shown = files[spot.file] ? pathOf(files[spot.file]) : ''
-  useEffect(() => onFile(shown), [onFile, shown])
   const counted = model.findings.length
+  const findingAt = spot.finding === null ? -1 : model.findings.findIndex((finding) => finding.id === spot.finding)
+  useEffect(
+    () => onAt({ path: shown, file: spot.file, files: files.length, finding: findingAt, findings: counted }),
+    [onAt, shown, spot.file, files.length, findingAt, counted],
+  )
+  useImperativeHandle(ref, () => ({ file: (step) => goFile(spot.file + step), finding: goFinding }))
   const label = `Diff of ${files.length} ${files.length === 1 ? 'file' : 'files'}${counted ? `, ${counted} ${counted === 1 ? 'finding' : 'findings'}` : ''}`
   const draw = (row: DiffRow) => <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} spot={spot} />
   return (
     <div className="flex min-h-0 flex-1" onKeyDown={onKeyDown}>
-      <nav aria-label="Changed files" className="w-[clamp(150px,30%,250px)] flex-none overflow-auto border-r border-rule [@container(max-width:520px)]:hidden">
+      <nav aria-label="Changed files" className="w-[clamp(170px,26%,260px)] flex-none overflow-auto border-r border-rule [@container(max-width:760px)]:hidden">
         <ul className="m-0 list-none p-0">
           {files.map((file, i) => (
             <li key={i}>
@@ -348,7 +395,7 @@ function DiffView({ url, detail, pick, onReached, onFile }: { url: string; detai
                   i === spot.file && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
                 )}
               >
-                <span className={cn('min-w-0 flex-1 font-mono text-[12px] [overflow-wrap:anywhere]', i === spot.file ? 'text-ink-strong' : 'text-ink-2')}>{pathOf(file)}</span>
+                <PathName path={pathOf(file)} stacked className={cn('flex-1', i === spot.file ? 'text-ink-strong' : 'text-ink-2')} />
                 {model.count[i] > 0 && (
                   <span
                     className={cn('rounded-small border border-rule-2 px-1 font-mono text-[11px]', TONE[model.worst[i] ?? 'P3'])}

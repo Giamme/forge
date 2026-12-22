@@ -72,7 +72,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
       </div>
       <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1 p-0">
         {STAGES.map((stage, i) => {
-          const done = i < now_
+          // Shipped is the end of the way, not a step at work.
+          const done = i < now_ || at.stage === 'shipped'
           const current = i === now_
           return (
             <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -80,7 +81,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
                 aria-hidden="true"
                 className={cn('h-1 rounded-full', done ? 'bg-lamp-green' : current ? (at.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2')}
               />
-              <span className={cn('flex items-center gap-1.5 overflow-hidden text-[12px] whitespace-nowrap', done ? 'text-ink-2' : current ? 'text-ink-strong' : 'text-muted-foreground')}>
+              <span className={cn('flex items-center gap-1.5 overflow-hidden text-[12px] whitespace-nowrap', current ? 'text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
                 {STAGE_TITLES[stage]}
                 {done && <Icon name="check" size={12} className="text-lamp-green" />}
                 {current && at.note && <span className={cn('font-mono', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}

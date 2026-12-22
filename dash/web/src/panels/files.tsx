@@ -4,7 +4,9 @@
 // the diff at that file: the final result's when the run has one that holds it, else the diff of the
 // last task that touched it.
 import { useState } from 'react'
+import { PathName } from '@/components/forge/path-name'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { bestReview, diffURL, pathOf, reviewsOf, type DiffDetail } from '@/lib/diff'
 import { FilesAnswer, heatOf, level, RunFindings, sortHeat, useFilesView, type FileHeat, type FileSort } from '@/lib/files'
 import type { RunDetail } from '@/lib/forge'
@@ -12,7 +14,7 @@ import { useForgeData, useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { useCommands, useSelection } from '@/workbench/context'
-import { Bar, Choices, Foot, Say } from './library-parts'
+import { Bar, Foot, Say } from './library-parts'
 
 const SORTS: { value: FileSort; label: string }[] = [
   { value: 'tasks', label: 'By tasks' },
@@ -74,17 +76,23 @@ function RunFiles({ run }: { run: RunDetail }) {
   }
 
   return (
-    <div data-slot="files" className="flex h-full min-h-0 flex-col">
-      <Bar>
-        <Choices label="Heat by" value={sort} options={SORTS} onChange={setSort} />
+    <div data-slot="files" className="flex h-full min-h-0 flex-col @container/files">
+      <Bar className="gap-x-2">
+        <NativeSelect aria-label="Heat by" size="sm" value={sort} onChange={(event) => isSort(event.target.value) && setSort(event.target.value)}>
+          {SORTS.map(({ value, label }) => (
+            <NativeSelectOption key={value} value={value}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
         <Input
           size="sm"
           type="search"
-          aria-label="Filter files"
-          placeholder="Filter by path"
+          aria-label="Filter files by path"
+          placeholder="Filter"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          className="w-[180px] max-w-full"
+          className="min-w-0 max-w-[280px] flex-1"
         />
       </Bar>
       {!all.length ? (
@@ -103,25 +111,27 @@ function RunFiles({ run }: { run: RunDetail }) {
                   type="button"
                   onClick={() => open(row.path)}
                   title={`Open the diff at ${row.path}`}
-                  className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 border-0 border-b border-rule bg-transparent px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
+                  className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 border-0 border-b border-rule bg-transparent px-3 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset @[560px]/files:grid-cols-[minmax(0,1fr)_auto_132px_84px]"
                 >
-                  <span className="min-w-0 flex-[1_1_160px] font-mono text-[12.5px] [overflow-wrap:anywhere] text-ink">{row.path}</span>
-                  {!even && (
-                    <span role="img" aria-label={`${unit}: ${step} of 4`} className="inline-flex flex-none gap-0.5">
-                      {[1, 2, 3, 4].map((i) => (
-                        <span key={i} className={cn('h-1.5 w-3 rounded-[1.5px]', i <= step ? 'bg-ink-2' : 'bg-rule-2')} />
-                      ))}
-                    </span>
-                  )}
-                  <span className="w-[132px] flex-none mono-meta whitespace-nowrap text-muted-foreground">
+                  <PathName path={row.path} className="text-ink" />
+                  <span className="flex items-center gap-2.5 justify-self-end">
+                    {(row.drift || row.conflict) && (
+                      <span className="mono-meta text-[11.5px] text-warn-ink">{[row.drift && 'drift', row.conflict && 'conflict'].filter(Boolean).join(' · ')}</span>
+                    )}
+                    {!even && (
+                      <span role="img" aria-label={`${unit}: ${step} of 4`} className="inline-flex flex-none gap-0.5">
+                        {[1, 2, 3, 4].map((i) => (
+                          <span key={i} className={cn('h-1.5 w-2.5 rounded-[1.5px]', i <= step ? 'bg-ink-2' : 'bg-rule-2')} />
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mono-meta whitespace-nowrap text-muted-foreground">
                     {plural(row.tasks, 'task')} · {plural(row.tries, 'try', 'tries')}
                   </span>
-                  <span className={cn('w-[84px] flex-none mono-meta whitespace-nowrap', row.findings ? TONE[row.worst ?? ''] ?? 'text-ink-2' : 'text-muted-foreground')}>
+                  <span className={cn('justify-self-end mono-meta whitespace-nowrap', row.findings ? (TONE[row.worst ?? ''] ?? 'text-ink-2') : 'text-muted-foreground')}>
                     {row.findings ? plural(row.findings, 'finding') : '—'}
                   </span>
-                  {(row.drift || row.conflict) && (
-                    <span className="flex-none mono-meta text-warn-ink">{[row.drift && 'drift', row.conflict && 'conflict'].filter(Boolean).join(' · ')}</span>
-                  )}
                 </button>
               </li>
             )
