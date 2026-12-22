@@ -1,6 +1,8 @@
 // shop.mjs: the invented repository that the stand-in gh knows: lantern/shop, the shop of a small maker of
 // lamps. Four people and a bot work on it; mira is the one who is signed in. All of it is made up.
 
+import { runsOf, trunk, WORKFLOWS } from './jobs.mjs'
+
 const MINUTE = 60_000
 const UNITS = { m: MINUTE, h: 60 * MINUTE, d: 24 * 60 * MINUTE }
 
@@ -38,62 +40,7 @@ index f94340a..5cc9d01 100644
  }
 `
 
-// ---- what the jobs of its workflows do: [name, seconds, lines of its log, what else is known of it]
-
-const SETUP = ['Set up job', 3, ['Current runner version: 2.321.0', '##[group]Operating System', 'Ubuntu', '24.04.1', 'LTS', '##[endgroup]', '##[group]Runner Image', 'Image: ubuntu-24.04', 'Version: 20261208.1.0', '##[endgroup]', 'Prepare workflow directory', 'Prepare all required actions', "Getting action download info", "Download action repository 'actions/checkout@v4'", "Download action repository 'actions/setup-node@v4'", 'Complete job name: {job}']]
-const CHECKOUT = ['Run actions/checkout@v4', 2, ['##[group]Run actions/checkout@v4', 'with:', '  repository: lantern/shop', '  fetch-depth: 1', '##[endgroup]', 'Syncing repository: lantern/shop', '##[group]Fetching the repository', "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --depth=1 origin", 'From https://github.com/lantern/shop', '##[endgroup]', '##[group]Checking out the ref', "HEAD is now at {sha} {title}", '##[endgroup]']]
-const NODE = ['Run actions/setup-node@v4', 4, ['##[group]Run actions/setup-node@v4', 'with:', '  node-version: 22', '  cache: npm', '##[endgroup]', 'Found in cache @ /opt/hostedtoolcache/node/22.12.0/x64', 'Cache hit for: node-cache-Linux-x64-npm-5ca8faf']]
-const INSTALL = ['Run npm ci', 14, ['##[group]Run npm ci', 'npm ci', 'shell: /usr/bin/bash -e {0}', '##[endgroup]', '', 'added 214 packages, and audited 215 packages in 13s', '', '61 packages are looking for funding', '  run `npm fund` for details', '', 'found 0 vulnerabilities']]
-const TIDY = ['Post Run actions/checkout@v4', 1, ['Post job cleanup.', '[command]/usr/bin/git version', 'git version 2.47.1'], { always: true }]
-const DONE = ['Complete job', 0, ['Cleaning up orphan processes'], { always: true }]
-const START = [SETUP, CHECKOUT, NODE, INSTALL]
-const run = (line, seconds, log, more = {}) => [`Run ${line}`, seconds, [`##[group]Run ${line}`, line, 'shell: /usr/bin/bash -e {0}', '##[endgroup]', '', ...log], more]
-
-const LINT = run('npm run lint', 11, ['> shop@1.3.2 lint', '> eslint .', ''])
-const BUILD = run('npm run build', 19, ['> shop@1.3.2 build', '> vite build', '', '\u001b[36mvite v6.0.0 \u001b[32mbuilding for production...\u001b[39m', 'transforming...', '\u001b[32m✓\u001b[39m 214 modules transformed.', 'rendering chunks...', 'computing gzip size...', '\u001b[2mdist/\u001b[22m\u001b[32mindex.html                 \u001b[39m\u001b[1m\u001b[2m  0.71 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:  0.41 kB\u001b[22m', '\u001b[2mdist/\u001b[22m\u001b[36massets/index-BYz1Kd3w.js   \u001b[39m\u001b[1m\u001b[2m 84.12 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip: 29.80 kB\u001b[22m', '\u001b[32m✓ built in 1.84s\u001b[39m'])
-const SIZE = run('node tools/size.mjs --most 90', 2, ['dist/assets/index-BYz1Kd3w.js  84.1 kB of 90 kB', 'The bundle is within its size.'])
-const suites = (all) => all.map(([name, n, ms]) => ` \u001b[32m✓\u001b[39m ${name} \u001b[2m(\u001b[22m\u001b[2m${n} tests\u001b[22m\u001b[2m)\u001b[22m\u001b[90m ${ms}\u001b[2mms\u001b[22m\u001b[39m`)
-const SUITES = [['src/checkout/pay.test.ts', 9, 41], ['src/checkout/cart.test.ts', 7, 12], ['src/router.test.ts', 14, 23], ['src/price.test.ts', 6, 8], ['src/account/orders.test.ts', 18, 96]]
-const TEST = run('npm test', 27, ['> shop@1.3.2 test', '> vitest run', '', ' \u001b[1m\u001b[46m RUN \u001b[49m\u001b[22m \u001b[36mv2.1.0\u001b[39m \u001b[90m/home/runner/work/shop/shop\u001b[39m', '', ...suites(SUITES), '', '\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m5 passed\u001b[39m\u001b[22m\u001b[90m (5)\u001b[39m', '\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m54 passed\u001b[39m\u001b[22m\u001b[90m (54)\u001b[39m', '\u001b[2m   Duration \u001b[22m 2.31s'])
-const BROKEN = run('npm test', 25, [
-  '> shop@1.3.2 test',
-  '> vitest run',
-  '',
-  ' \u001b[1m\u001b[46m RUN \u001b[49m\u001b[22m \u001b[36mv2.1.0\u001b[39m \u001b[90m/home/runner/work/shop/shop\u001b[39m',
-  '',
-  ...suites(SUITES),
-  ' \u001b[31m❯\u001b[39m src/search/box.test.ts \u001b[2m(\u001b[22m\u001b[2m6 tests\u001b[22m\u001b[2m | \u001b[22m\u001b[31m1 failed\u001b[39m\u001b[2m)\u001b[22m\u001b[90m 188\u001b[2mms\u001b[22m\u001b[39m',
-  '   \u001b[31m×\u001b[39m the arrow keys move over what was found\u001b[90m 31\u001b[2mms\u001b[22m\u001b[39m',
-  "     \u001b[31m→ Cannot read properties of undefined (reading 'length')\u001b[39m",
-  '',
-  '\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m\u001b[1m\u001b[41m Failed Tests 1 \u001b[49m\u001b[22m\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m',
-  '',
-  '\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/search/box.test.ts\u001b[2m > \u001b[22mthe arrow keys move over what was found',
-  "\u001b[31m\u001b[1mTypeError\u001b[22m: Cannot read properties of undefined (reading 'length')\u001b[39m",
-  '\u001b[36m \u001b[2m❯\u001b[22m SearchBox.moved src/search/box.ts:\u001b[2m24:86\u001b[22m\u001b[39m',
-  "    \u001b[90m 22| \u001b[39m",
-  "    \u001b[90m 23| \u001b[39m  moved(event: KeyboardEvent) {",
-  "    \u001b[90m 24| \u001b[39m    if (event.key === 'ArrowDown') this.at = Math.min((this.at ?? -1) + 1, this.found.length - 1)",
-  '    \u001b[90m   | \u001b[39m                                                                                      \u001b[31m^\u001b[39m',
-  '\u001b[36m \u001b[2m❯\u001b[22m src/search/box.test.ts:\u001b[2m41:7\u001b[22m\u001b[39m',
-  '',
-  '\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m5 passed\u001b[39m\u001b[22m\u001b[90m (6)\u001b[39m',
-  '\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m59 passed\u001b[39m\u001b[22m\u001b[90m (60)\u001b[39m',
-  '##[error]Process completed with exit code 1.',
-], { out: 'failure' })
-const BEHIND = run('node tools/prices.mjs --against live', 48, ['Reading the prices of 412 products', 'lamp-3      89.00  89.00', 'lamp-7     129.00  129.00', 'shade-12    24.00  22.00  differs', '##[error]1 price differs from the shop that is live', '##[error]Process completed with exit code 1.'], { out: 'failure' })
-const REPORT = run('node tools/report.mjs', 2, ['Wrote report.html'], { always: true })
-const PUBLISH = run('npm run release -- "$VERSION"', 41, ['Building 1.3.2', 'Uploading 214 files', 'The shop is live: 1.3.2'])
-
-// tests are the jobs of the workflow Tests: [name, seconds before it starts, steps]. unit is its middle step.
-const tests = ({ unit = TEST, slow = 1 } = {}) => [
-  ['lint', 4, [...START, LINT, TIDY, DONE]],
-  ['unit (ubuntu)', 5, [...START, unit, REPORT, TIDY, DONE]],
-  ['unit (macos)', 9, [...START, [unit[0], unit[1] * 3 * slow, unit[2], unit[3]], REPORT, TIDY, DONE]],
-  ['build', 6, [...START, BUILD, SIZE, TIDY, DONE]],
-]
-
-export function shop(now, diffs = {}, pictures = {}) {
+export function shop(now, { diffs = {}, pictures = {}, flows = {} } = {}) {
   // ago('2d 3h') is that long before now, as GitHub writes a time; ago('-12d') is after it.
   const ago = (text) => new Date(now - text.split(' ').reduce((sum, part) => sum + parseFloat(part) * UNITS[part.at(-1)], 0)).toISOString().replace(/\.\d+Z$/, 'Z')
   const says = (by, at, body, more = {}) => ({ by, at: ago(at), body, ...more })
@@ -374,24 +321,10 @@ POST /orders 402
       { name: 'fix/login', sha: '1ef6bba71016c2523a16193484b9d7e0dba5fa60', at: ago('2d 3h'), upstream: 'origin/fix/login', title: 'Keep the page asked for after a login' },
       { name: 'feat/search', sha: '89e6b28a840e6067bc444b4b6ec160d4f24592c8', at: ago('7h'), upstream: 'origin/feat/search', title: 'Search as the person types' },
     ],
-    workflows: [
-      { id: 101, name: 'Tests', path: '.github/workflows/tests.yml', state: 'active' },
-      { id: 102, name: 'Release', path: '.github/workflows/release.yml', state: 'active' },
-      { id: 103, name: 'Prices', path: '.github/workflows/prices.yml', state: 'active' },
-      { id: 104, name: 'Old checkout', path: '.github/workflows/old.yml', state: 'disabled_manually' },
-    ],
-    runs: [
-      { id: 9012, flow: 'Tests', title: 'Bump the build tools', branch: 'chore/deps', sha: '1e08ff70f8710325d7f49e68e4441df3ab3e7415', event: 'pull_request', by: 'deps-bot', at: ago('4m'), jobs: tests({ slow: 6 }) },
-      { id: 9011, flow: 'Tests', title: 'Keep the cart when a payment fails', branch: 'feat/checkout', sha: '8481b3e85799274a227dea0a58f34d5fec6f1f42', event: 'pull_request', by: 'tobias', at: ago('50m'), jobs: tests() },
-      { id: 9010, flow: 'Tests', title: 'Search as the person types', branch: 'feat/search', sha: '89e6b28a840e6067bc444b4b6ec160d4f24592c8', event: 'pull_request', by: 'mira', at: ago('6h 50m'), jobs: tests({ unit: BROKEN }), next: tests() },
-      { id: 9009, flow: 'Prices', title: 'Prices', branch: 'main', sha: MAIN, event: 'schedule', by: 'mira', at: ago('9h'), jobs: [['compare', 3, [...START, BEHIND, TIDY, DONE]]] },
-      { id: 9008, flow: 'Tests', title: 'Show prices with the tax of the country', branch: 'feat/eu-tax', sha: '9b0bf9e2b28e50e802b7f95cafe44ff7421b108c', event: 'pull_request', by: 'june', at: ago('1d 3h'), jobs: tests() },
-      { id: 9007, flow: 'Prices', title: 'Prices', branch: 'main', sha: MAIN, event: 'schedule', by: 'mira', at: ago('1d 9h'), jobs: [['compare', 3, [...START, run('node tools/prices.mjs --against live', 46, ['Reading the prices of 412 products', 'All prices are the same.']), TIDY, DONE]]] },
-      { id: 9006, flow: 'Tests', title: 'Keep the page asked for after a login', branch: 'fix/login', sha: '1ef6bba71016c2523a16193484b9d7e0dba5fa60', event: 'pull_request', by: 'mira', at: ago('2d 3h'), jobs: tests() },
-      { id: 9005, flow: 'Tests', title: 'Both schemes in one set of tokens', branch: 'feat/dark', sha: '1c0d4656ed078afa0caee0f764574b26a25aed81', event: 'pull_request', by: 'june', at: ago('6d'), jobs: tests(), cancelled: ago('5d 23h 59m') },
-      { id: 9004, flow: 'Release', title: 'Release 1.3.2', branch: 'main', sha: MAIN, event: 'workflow_dispatch', by: 'mira', at: ago('7d 22h'), jobs: [['release', 4, [...START, BUILD, PUBLISH, TIDY, DONE]]] },
-      { id: 9003, flow: 'Tests', title: 'Order mails say when the lamp arrives', branch: 'main', sha: MAIN, event: 'push', by: 'mira', at: ago('8d'), jobs: tests() },
-    ],
+    workflows: WORKFLOWS.map((one) => ({ ...one })),
+    flows,
+    trunk: trunk(MAIN).map(({ days, ...one }) => ({ ...one, at: ago(`${days}d`) })),
+    runs: runsOf(ago, MAIN),
     next: 32,
     ids: 5000,
   }

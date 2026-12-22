@@ -2,86 +2,13 @@
 // does on it, and the commands it asks the app to run.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
-import { NOW, ownFile, shopBridge } from './github-world.js'
+import { NOW, shopBridge } from './github-world.js'
+import { $, $$, app, button, drawn, emit, item, key, last, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-
-// ---- the app around it
+vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
 
 let shop
-const heard = {} // an event of the bridge -> what the page does on it
-const app = { menu: null, title: null, actions: [], chat: [], state: null }
-const emit = async (event, detail) => Promise.all((heard[event] ?? []).map((does) => does(detail)))
-vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
-  const pass = (area) => new Proxy({}, { get: (_all, name) => (...args) => shop.bridge[area][name](...args) })
-  return {
-    forge: {
-      hello: Promise.resolve({ read_only: false, panel: 'github', context: null, settings: { pictures: false, every: 'only when I refresh' } }),
-      on: (event, does) => (heard[event] ??= []).push(does),
-      act: (...args) => shop.bridge.act(...args),
-      store: pass('store'),
-      project: pass('project'),
-      runs: pass('runs'),
-      bus: pass('bus'),
-      pieces: pass('pieces'),
-      ui: new Proxy({}, { get: (_all, name) => (name === 'openers' ? async () => ({ openers: [{ extension: 'ci' }] }) : (...args) => shop.bridge.ui[name](...args)) }),
-      state: { get: async () => ({ state: null }), set: async ({ state }) => (app.state = state) },
-      panel: { set: async ({ title }) => (app.title = title), actions: async ({ actions }) => (app.actions = actions) },
-      commands: { set: async () => {} },
-      chat: { context: async ({ items }) => (app.chat = items), open: vi.fn(async () => {}) },
-      terminal: { open: vi.fn(async () => {}) },
-      selection: { pick: vi.fn(async () => {}) },
-      net: { fetch: async () => ({}) },
-      menu: (_at, items) => (app.menu = items),
-    },
-  }
-})
-
-const $ = (selector, from = document) => from.querySelector(selector)
-const $$ = (selector, from = document) => [...from.querySelectorAll(selector)]
-const words = (el) => el?.textContent.replace(/\s+/g, ' ').trim()
-const button = (name, from = document) => $$('button', from).find((el) => (el.getAttribute('aria-label') ?? words(el)).startsWith(name))
-const press = (name, from) => {
-  const el = typeof name === 'string' ? button(name, from) : name
-  if (!el) throw new Error(`no button ${name}`)
-  el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
-}
-const drawn = () => new Promise((done) => setTimeout(done))
-const type = (el, text) => {
-  el.value = text
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  return drawn()
-}
-const key = (el, name, more = {}) => {
-  el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }))
-  return drawn()
-}
-const until = (does) => vi.waitFor(does, { timeout: 3000, interval: 5 })
-const item = (title) => app.menu.flatMap((one) => (one?.items ? [one, ...one.items] : [one])).find((one) => one && one.title.startsWith(title))
-const quiet = () => until(() => {
-  if (!window.desk || window.desk.busy || $('[data-wait]') || $('.wait')) throw new Error('still reading')
-})
-const last = () => shop.asked.at(-1)
-
-// slowly has the next answer to an action come late: only once the function it gives is called.
-function slowly(action) {
-  const act = shop.bridge.act.getMockImplementation()
-  let go
-  const later = new Promise((done) => (go = done))
-  shop.bridge.act.mockImplementation(async (...args) => {
-    if (args[0] !== action) return act(...args)
-    shop.bridge.act.mockImplementation(act)
-    const answer = await act(...args)
-    await later
-    return answer
-  })
-  return async () => {
-    go()
-    await drawn()
-    await drawn()
-  }
-}
-
 let n = 0
 // open is the page of another project, with the context it was opened with.
 async function open(options = {}, context = null) {
@@ -89,7 +16,7 @@ async function open(options = {}, context = null) {
   // The page keeps its place from project to project: each test begins at the pull requests, in their usual order.
   if (window.desk) window.desk.section = 'pr'
   for (const [kind, list] of Object.entries(window.desk?.lists ?? {})) Object.assign(list, { sort: 'updated', group: kind === 'pr' ? 'next' : 'none' })
-  shop = shopBridge('github', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' }, ...options })
+  app.shop = shop = shopBridge('github', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' }, ...options })
   await options.before?.(shop)
   if (context) await emit('opened', { context, from: null })
   else await emit('project.changed', shop.project)
@@ -101,20 +28,9 @@ const pull = async (number, tab = 'talk') => {
 }
 
 beforeAll(async () => {
-  document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(ownFile('github', 'index.html'))[1]
-  // What jsdom has not: a layout, popovers, dialogs, the old way to type into a field.
-  Element.prototype.scrollIntoView = () => {}
-  document.execCommand = () => false
-  const shows = (el, on) => {
-    el.dataset.opened = on
-    el.dispatchEvent(Object.assign(new Event('toggle'), { newState: on ? 'open' : 'closed' }))
-  }
-  HTMLElement.prototype.showPopover = function () { shows(this, true) }
-  HTMLElement.prototype.hidePopover = function () { shows(this, false) }
-  Object.defineProperty(customElements.get('fd-popover').prototype, 'opened', { get() { return this.dataset.opened === 'true' } })
-  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
-  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }
-  shop = shopBridge('github', { project: null })
+  stage('github')
+  Object.assign(app, { hello: { panel: 'github', settings: { pictures: false, every: 'only when I refresh' } }, openers: [{ extension: 'ci' }] })
+  app.shop = shop = shopBridge('github', { project: null })
   await import('../../../internal/extensions/builtin/github/main.js')
 })
 beforeEach(() => {
