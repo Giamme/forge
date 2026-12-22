@@ -408,14 +408,15 @@ forge.models.device = async () => {
 // ---- keys
 
 // A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys);
-// typing and the editing chords in a field stay with the page.
+// typing and the editing chords in a field stay with the page, and so do those of the clipboard anywhere.
 const EDITING = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
+const CLIPBOARD = new Set(['c', 'v', 'x'])
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
   if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key)) return
   const target = event.target
   const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-  if (editing && !event.altKey && EDITING.has(event.key.toLowerCase())) return
+  if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
   event.preventDefault()
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
 })
