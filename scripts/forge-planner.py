@@ -2,9 +2,10 @@
 """The planner contract: the prompt a planner gets, the strict parse of its reply, the pre-plan
 gate and the one-task plan. Standard library only; no shell wiring.
 
-  forge-planner.py prompt   --plan P --goal-file F [--level low|medium|high]
+  forge-planner.py prompt   --plan P --goal-file F [--level low|medium|high] [--refused-reply FILE]
       Writes P/planner.prompt (the role, the request verbatim, the decomposition rules, the
-      reply format) and prints its path.
+      reply format) and prints its path. With --refused-reply, the second prompt after a refusal:
+      the same, then the reason in P/planner.refused and the refused reply, to send back corrected.
 
   forge-planner.py parse    --plan P --reply FILE
       Turns the planner's reply into P/tasks.tsv, P/tasks/<id>/prompt.md and, when it is not
@@ -207,7 +208,9 @@ def build_prompt(request: str, level: str | None) -> str:
         'sees only that prompt can do it, and ends with a `## Acceptance criteria` section of checks '
         'a reviewer can verify (a behaviour, a command that passes, a file that exists), not restated '
         'goals. Its tests are the ones for the files it touches. Never ask for the whole test suite '
-        '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run.',
+        '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run. '
+        'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
+        'left open hides the acceptance criteria.',
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -288,11 +291,34 @@ breaks these rules makes the whole reply refused; nothing is repaired. A valid r
 """
 
 
+def refused_section(plan: Path, reply_path) -> str:
+    """What the planner is told when its reply was refused (#452): the reason, and the reply itself, so
+    that correcting one task's formatting does not cost a new plan."""
+    reason = read_text(plan / 'planner.refused', 'refusal').split('\nreply: ')[0].strip()
+    reply = read_text(reply_path, 'refused reply')
+    return f"""
+# Your reply was refused
+
+forge could not use your reply to the prompt above:
+
+  {reason}
+
+Send the whole plan again in the same format, corrected. Change what the reason names, check every
+other task for the same mistake, and keep the rest of the plan as it was. Your reply was:
+
+<<<REPLY
+{reply}{'' if reply.endswith(chr(10)) else chr(10)}REPLY>>>
+"""
+
+
 def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    write_atomic(out, build_prompt(request, args.level))
+    text = build_prompt(request, args.level)
+    if args.refused_reply:
+        text += refused_section(plan, args.refused_reply)
+    write_atomic(out, text)
     print(out)
     return 0
 
@@ -336,21 +362,29 @@ def check_keys(obj, expected, where: str, optional=()):
         raise Refusal(f'{where} must have exactly the keys {", ".join(expected)} ({"; ".join(parts)})')
 
 
-def has_acceptance_heading(prompt: str) -> bool:
-    """True when a `## Acceptance criteria` heading line stands outside any fenced code block."""
-    fence = None
-    for line in prompt.split('\n'):
+def find_acceptance_heading(prompt: str):
+    """(found, opened): whether a `## Acceptance criteria` heading line stands outside any fenced code
+    block, and, when the only one is inside a block, the 1-based line that opens that block."""
+    fence, opened, inside = None, 0, 0
+    for number, line in enumerate(prompt.split('\n'), 1):
         line = line.rstrip('\r')
         found = FENCE_RE.match(line)
         if fence is None:
             if found and not (found.group(1)[0] == '`' and '`' in found.group(2)):
-                fence = (found.group(1)[0], len(found.group(1)))
+                fence, opened = (found.group(1)[0], len(found.group(1))), number
             elif ACCEPTANCE_RE.fullmatch(line):
-                return True
+                return True, 0
         elif (found and found.group(1)[0] == fence[0] and len(found.group(1)) >= fence[1]
               and not found.group(2).strip()):
             fence = None
-    return False
+        elif ACCEPTANCE_RE.fullmatch(line):
+            inside = opened
+    return False, inside
+
+
+def has_acceptance_heading(prompt: str) -> bool:
+    """True when a `## Acceptance criteria` heading line stands outside any fenced code block."""
+    return find_acceptance_heading(prompt)[0]
 
 
 def check_text(value, where: str):
@@ -409,7 +443,13 @@ def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '') ->
     if not isinstance(prompt, str) or not prompt.strip():
         raise Refusal(f'{where}: prompt is empty')
     check_text(prompt, where)
-    if not has_acceptance_heading(prompt):
+    found, opened = find_acceptance_heading(prompt)
+    if not found and opened:
+        # #452: an example holding a ```block inside a ``` fence leaves one open to the end of the prompt.
+        raise Refusal(f'{where}: the "## Acceptance criteria" heading is inside a code block, opened on line '
+                      f'{opened} of the prompt; put an example that itself holds a fenced block inside a longer '
+                      'fence (four backticks), so that no fence stays open')
+    if not found:
         raise Refusal(f'{where}: prompt has no "## Acceptance criteria" heading')
     risk = task.get('risk')
     checked = dict(task, risk=risk if isinstance(risk, str) and risk in RISKS else None)
@@ -871,6 +911,8 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
     p.add_argument('--level', choices=LEVELS)
+    p.add_argument('--refused-reply', metavar='FILE',
+                   help='add why the reply in FILE was refused (P/planner.refused) and the reply, to be corrected')
     p.set_defaults(fn=cmd_prompt)
     p = sub.add_parser('parse', help='strictly parse a planner reply into a plan')
     p.add_argument('--plan', required=True)

@@ -104,7 +104,7 @@ added. forge-ui's run summary marks a plan in the `waiting` state with `approval
 Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that is not a plan dir | 3 refused:
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
 already; `discard`: it ran) | `plan` without `--detach` otherwise exits with `auto`'s code (4 the planner
-failed or its reply was refused, 8 the planner stopped on an infrastructure failure).
+failed or its reply was refused twice, 8 the planner stopped on an infrastructure failure).
 
 ### `forge run chat`
 
@@ -1079,7 +1079,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--summaries-model SPEC` | plan | `summaries_model` | the model that writes the summaries. Required with summaries on; forge never picks one |
 
 **Exit codes:** `0` ok · `2` usage or validation · `3` precondition (not a git repo, …), and `run` on a strict brief plan with open questions (nothing starts) ·
-`4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused, or the gates sent items back a second time ·
+`4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused twice, or the gates sent items back a second time ·
 `5` some task failed QA (including one `--on-decision accept` merged with its findings open), the
 combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict ·
 `8` **paused on an infrastructure failure** (`capacity`, `rate_limit`, `usage_limit`, `budget`,
@@ -1245,7 +1245,9 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 3. **Planning.** The spec is `--planner`, else `routing.planner` of the profile the plan
    flags select. With neither, exit 2. `doctor` preflights that spec before any model
    call. The planner is dispatched into the plan dir, with the fast tier when `planner`
-   is a fast role, and `forge-planner.py parse` reads the reply strictly.
+   is a fast role, and `forge-planner.py parse` reads the reply strictly. A reply it refuses
+   goes back to the planner once, with the reason and the reply to correct
+   (`planner.first.last` keeps the first one); a second refusal stops.
 4. **`plan`**, with the forwarded flags and `--collapse-chains` unless `--no-collapse`.
    When `plan` exits 4 and `plan.sendback.md` is non-empty, the planner is re-dispatched
    once with that file appended, and `plan` runs again. A second send-back stops.
@@ -1257,7 +1259,7 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 planner, a plan dir that already has `tasks.tsv`, a bad flag, an unknown or invalid
 profile, a gate or one-task input error) · `3` precondition (`die`: not a git repository,
 the plan dir could not be created) · `4` the planner failed (its dispatch exited neither
-0 nor 8), its reply was refused, or the plan gates sent items back a second time · `8`
+0 nor 8), its reply was refused twice, or the plan gates sent items back a second time · `8`
 the planner stopped on an infrastructure failure, and nothing was dispatched after it ·
 otherwise the exit of the preflight, of `plan`, or of `run`.
 

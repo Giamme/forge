@@ -117,7 +117,7 @@ class ParseTests(PlannerCase):
 
     def test_fenced_heading_is_not_a_heading(self):
         fenced = 'Update this example:\n```md\n## Acceptance criteria\n```\n'
-        self.assert_refused(self.broken(prompt=fenced), 'no "## Acceptance criteria"')
+        self.assert_refused(self.broken(prompt=fenced), '"## Acceptance criteria" heading is inside a code block')
         both = fenced + CRITERIA
         r, _ = self.parse(self.broken(prompt=both))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

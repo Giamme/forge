@@ -179,10 +179,30 @@ class RefusalTests(AutoCase):
         result, plan = self.auto('malformed', '--plan', 'always', '--approved')
         self.assertEqual(result.returncode, 4, result.stdout)
         self.assertIn('planner reply refused', result.stdout)
+        self.assertIn("the planner's reply was refused twice", result.stdout)
         self.assertIn(str(plan / 'planner.last'), result.stdout)
         self.assertTrue((plan / 'planner.refused').exists())
         self.assertFalse((plan / 'tasks.tsv').exists())
-        self.assertEqual(self.calls(), ['qa'])
+        self.assertEqual(self.calls(), ['qa', 'qa'])          # asked once more, then stopped
+
+    def test_a_refused_reply_goes_back_once_with_the_reason_and_the_corrected_plan_runs(self):
+        # #452: an example holding a ```game block inside a ``` fence left a block open over the criteria, and
+        # 5 of 7 planned Web-Bench runs ended there with nothing built.
+        nested = 'Implement change. TASK_a\n```\n# Title\n```game\nx\n```\n```\n' + CRITERIA
+        # The second prompt carries the first reply, whose TASK_a makes the fake file it under a.
+        self.scenario({'change.qa.1': {'findings': reply(task('a', prompt=nested)), 'verdict': 'none'},
+                       'a.qa.1': {'findings': reply(task('a')), 'verdict': 'none'}})
+        result, plan = self.auto('again', '--plan', 'always', '--approved')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(sorted(self.calls()), ['dwarf', 'qa', 'qa', 'qa'])     # planner twice, a's dwarf and review
+        self.assertIn('asking the planner once more with the reason', result.stdout)
+        second = (plan / 'planner.prompt').read_text()
+        self.assertIn('# Your reply was refused', second)
+        self.assertIn('is inside a code block, opened on line 7 of the prompt', second)
+        self.assertIn('```game', second)                                      # its own reply, to correct
+        self.assertIn('```game', (plan / 'planner.first.last').read_text())
+        self.assertNotIn('Your reply was refused', (plan / 'planner.first.prompt').read_text())
+        self.assertFalse((plan / 'planner.refused').exists())                 # a used reply leaves no refusal behind
 
     def test_a_planner_infrastructure_stop_exits_8(self):
         self.scenario({'change.qa.1': USAGE_LIMIT})

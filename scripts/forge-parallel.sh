@@ -4676,10 +4676,26 @@ AUTO_PROFILE
       exit "$AUTO_RC"
     fi
     python3 "$PLANNER_PY" parse --plan "$PLAN" --reply "$PLAN/planner.last" || rc=$?
+    if [ "$rc" -eq 4 ]; then
+      # A reply forge cannot use goes back once, with the reason and the reply itself (#452): most are one
+      # slip of format in a good plan, and stopping there would build nothing.
+      note "auto: the planner's reply was refused; asking the planner once more with the reason"
+      cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
+      cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} \
+        --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
+      forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+      if [ "$AUTO_RC" -ne 0 ]; then
+        forge_auto_record_planner "$PLAN"
+        exit "$AUTO_RC"
+      fi
+      rc=0
+      python3 "$PLANNER_PY" parse --plan "$PLAN" --reply "$PLAN/planner.last" || rc=$?
+    fi
     case "$rc" in
       0) ;;
       4) forge_auto_record_planner "$PLAN"
-         note "auto: the planner's reply was refused (see $PLAN/planner.refused). Nothing was dispatched after the planner"
+         note "auto: the planner's reply was refused twice (see $PLAN/planner.refused). Nothing was dispatched after the planner"
          exit 4 ;;
       *) forge_auto_record_planner "$PLAN"
          exit "$rc" ;;
