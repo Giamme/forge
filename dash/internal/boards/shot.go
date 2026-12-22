@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/Giamme/forge/dash/internal/browser"
@@ -22,6 +23,17 @@ type Picture struct {
 	Height  int     `json:"height"` // in CSS pixels
 	Scale   float64 `json:"scale"`
 	Browser string  `json:"browser"`
+}
+
+// keepOut has git leave the pictures of a board out, whoever made the board.
+func keepOut(shots string) {
+	ignore := filepath.Join(shots, ".gitignore")
+	if _, err := os.Stat(shots); err != nil {
+		return // the picture went elsewhere
+	}
+	if _, err := os.Stat(ignore); errors.Is(err, os.ErrNotExist) {
+		_ = os.WriteFile(ignore, []byte("*\n"), 0o644) // a convenience: the picture is there without it
+	}
 }
 
 // Shot draws the frame of the board in dir to a PNG, at the frame's size, with no network, and
@@ -63,5 +75,6 @@ func Shot(ctx context.Context, m browser.Machine, dir, frameID, out string, scal
 	if err := m.Screenshot(ctx, c, shot); err != nil {
 		return Picture{}, err
 	}
+	keepOut(filepath.Join(dir, ShotsDir))
 	return Picture{Frame: f.ID, File: out, Width: f.Width, Height: f.Height, Scale: scale, Browser: c.Name}, nil
 }

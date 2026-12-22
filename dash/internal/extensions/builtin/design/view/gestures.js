@@ -1,6 +1,7 @@
 // gestures.js: what a drag on the canvas does: it moves, resizes, draws, links and picks. While one goes on,
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { flowOf, isFree, lift, resize as sizeTo, settle, shift } from '../doc/box.js'
+import { SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, addressOf, copyFrame, copyOf, insertHtml, linkTo, moveTo, removeAll } from '../doc/edit.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
@@ -65,13 +66,14 @@ export function moveFrames(canvas, event, { click }) {
   })
 }
 
-// sized is the box a drag of one of its sides makes: from its middle with Alt, in its proportions with Shift.
-function sized(from, side, by, { shift: even, alt }) {
+// sized is the box a drag of one of its sides makes: from its middle with Alt, in its proportions with Shift,
+// and no smaller than least.
+function sized(from, side, by, { shift: even, alt, least = 1 }) {
   const e = side.includes('e') ? 1 : side.includes('w') ? -1 : 0
   const s = side.includes('s') ? 1 : side.includes('n') ? -1 : 0
   const twice = alt ? 2 : 1
-  let width = Math.max(1, from.width + by.x * e * twice)
-  let height = Math.max(1, from.height + by.y * s * twice)
+  let width = Math.max(least, from.width + by.x * e * twice)
+  let height = Math.max(least, from.height + by.y * s * twice)
   if (even && from.width && from.height) {
     const ratio = from.width / from.height
     if (!s || (e && width / height > ratio)) height = width / ratio
@@ -99,7 +101,7 @@ export function resizeFrame(canvas, event, frame, side) {
   canvas.drag(event, {
     cursor: `${side}-resize`,
     move: (by) => {
-      const { box, lines } = snapped(canvas, frame, side, by, by, near)
+      const { box, lines } = snapped(canvas, frame, side, by, { ...by, least: SIDE.least }, near)
       last = studio.board.draft()
       last.set(frame.id, box)
       studio.show(last)

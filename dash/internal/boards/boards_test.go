@@ -35,7 +35,7 @@ func TestANewBoardIsOneTheCheckTakes(t *testing.T) {
 	if filepath.Base(dir) != "checkout-flow-v2" {
 		t.Errorf("folder %s", dir)
 	}
-	if got := strings.Join(files, ","); got != ".gitignore,board.json,comments.json,frames/home.html,tokens.css" {
+	if got := strings.Join(files, ","); got != "board.json,comments.json,components.css,frames/home.html,tokens.css" {
 		t.Errorf("files %s", got)
 	}
 	r := Check(dir)
@@ -45,15 +45,18 @@ func TestANewBoardIsOneTheCheckTakes(t *testing.T) {
 	if r.Board.Name != "Checkout flow, v2!" || r.Board.Start != "home" || len(r.Board.Frames) != 1 {
 		t.Errorf("board %+v", r.Board)
 	}
-	if data, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); !strings.Contains(string(data), ShotsDir) {
-		t.Errorf(".gitignore %q", data)
-	}
 	// Not over a board that is there, nor with a name of no letter.
 	if _, _, err := New(in, "checkout flow v2"); err == nil || !strings.Contains(err.Error(), "not empty") {
 		t.Errorf("over a board: %v", err)
 	}
-	if _, _, err := New(in, "!!!"); err == nil {
-		t.Error("a name with no letter")
+	for _, name := range []string{"!!!", strings.Repeat("ä", maxName) + "a"} {
+		if _, _, err := New(in, name); err == nil {
+			t.Errorf("a board called %q", name)
+		}
+	}
+	// Eighty characters are a name, however many bytes they take.
+	if _, _, err := New(in, strings.Repeat("ä", maxName-1)+"a"); err != nil {
+		t.Error(err)
 	}
 	// Both schemas read and come out as one JSON text.
 	var both map[string]any
@@ -73,7 +76,7 @@ const brokenBoard = `{
     {"id": "cart", "title": "Cart", "file": "frames/cart.html", "x": 600, "y": 0, "width": 1280, "height": 800},
     {"id": "home", "title": "Again", "file": "frames/again.html", "x": 3000, "y": 0, "width": 400, "height": 400},
     {"id": "gone", "title": "Gone", "file": "frames/gone.html", "x": 5000, "y": 0, "width": 400, "height": 400},
-    {"id": "tiny", "title": "Tiny", "file": "frames/tiny.html", "x": 7000, "y": 0, "width": 100, "height": 400}
+    {"id": "tiny", "title": "Tiny", "file": "frames/tiny.html", "x": 7000, "y": 0, "width": 10, "height": 400}
   ]
 }`
 
@@ -123,7 +126,7 @@ func TestTheCheckFindsWhatTheBoardWouldNotShow(t *testing.T) {
 		`problem board.json /colour 0 it is not a field of board.json`,
 		`problem board.json /frames/2/id 0 frame 0 has the id "home" too`,
 		`problem board.json /frames/3/file 0 frames/gone.html is not in the board's folder`,
-		`problem board.json /frames/4/width 0 it is below 200`,
+		`problem board.json /frames/4/width 0 it is below 16`,
 		`problem board.json /frames/4/file 0 frames/tiny.html is not in the board's folder`,
 		`problem board.json /start 0 no frame has the id "nowhere"`,
 		`problem tokens.css  2 it loads https://fonts.example.com/font.css from the network`,
@@ -166,6 +169,74 @@ func TestTheCheckFindsWhatTheBoardWouldNotShow(t *testing.T) {
 	}
 	if r.OK() {
 		t.Error("a broken board passed")
+	}
+}
+
+// A page stands on the board at the sizes it is looked at in, and what several pages share is a component:
+// a page of its own, whose copies say which one they are.
+func TestABoardOfSizesAndComponentsIsChecked(t *testing.T) {
+	dir := t.TempDir()
+	page := func(body string) string {
+		return `<!doctype html><html lang="en"><head><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../components.css"></head><body>` +
+			"\n" + body + "\n</body></html>\n"
+	}
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 1280, "height": 800},
+	  {"id": "home-phone", "title": "Home, phone", "file": "frames/home.html", "x": 1400, "y": 0, "width": 390, "height": 2400},
+	  {"id": "home-again", "title": "Home again", "file": "frames/home.html", "x": 1900, "y": 0, "width": 1280, "height": 800},
+	  {"id": "card", "title": "The card", "file": "components/card.html", "x": 0, "y": 2600, "width": 320, "height": 120}]}`)
+	write(t, dir, "tokens.css", ":root { --accent: #36c; }\n")
+	write(t, dir, "components.css", ".card { background: url(paper.png); }\n")
+	write(t, dir, "frames/home.html", page(`<div class="card" data-component="card">Tea</div><p data-component="gone">Old</p>`))
+	write(t, dir, "components/card.html", page(`<div class="card">A card</div>`))
+	write(t, dir, "components/bar.html", page(`<nav><img src="https://example.com/logo.svg" alt=""></nav>`))
+	write(t, dir, "components/notes.txt", "not a component")
+	write(t, dir, CommentsName, `{"forge_design_comments": 1, "comments": [
+	  {"id": "n1", "frame": "home-phone", "x": 10, "y": 2300, "text": "Bigger", "by": "person", "done": true, "answer": "Made it 20 px.",
+	   "replies": [{"by": "person", "text": "Still small", "at": "2026-12-22T09:00:00Z"}, {"by": "ai", "text": "24 px now."}]}]}`)
+	r := Check(dir)
+	var got []string
+	for _, p := range r.Problems {
+		got = append(got, "problem "+p.String())
+	}
+	for _, w := range r.Warnings {
+		got = append(got, "warning "+w.String())
+	}
+	want := []string{
+		"problem components.css:1: it loads paper.png, which is not in the board's folder",
+		"problem components/bar.html:2: it loads https://example.com/logo.svg from the network",
+		`warning board.json /frames/2/file: the frame "home" shows frames/home.html at 1280 x 800 too`,
+		`warning frames/home.html:2: it has a copy of the component "gone", which is not in components`,
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d findings, want %d", len(got), len(want))
+	}
+	for i := range min(len(got), len(want)) {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("got  %s\nwant %s", got[i], want[i])
+		}
+	}
+	notes, err := ReadComments(dir)
+	if err != nil || len(notes.Comments) != 1 || len(notes.Comments[0].Replies) != 2 || notes.Comments[0].Replies[1].By != "ai" {
+		t.Errorf("notes %+v %v", notes, err)
+	}
+}
+
+// A board starts with the same tokens and the same sheet of its components, whether the command line
+// or the app makes it.
+func TestTheAppsBoardsStartWithTheSameSheets(t *testing.T) {
+	for _, name := range []string{"tokens.css", "components.css"} {
+		ours, err := starter.ReadFile("template/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := os.ReadFile(filepath.Join("..", "extensions", "builtin", "design", "starter", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(ours) != string(theirs) {
+			t.Errorf("template/%s is not Design's starter/%s: copy one over the other", name, name)
+		}
 	}
 }
 
@@ -274,6 +345,10 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	if data, _ := os.ReadFile(picture.File); !strings.HasPrefix(string(data), "\x89PNG") {
 		t.Errorf("wrote %q", data)
 	}
+	// Git leaves the board's pictures out.
+	if data, _ := os.ReadFile(filepath.Join(dir, ShotsDir, ".gitignore")); string(data) != "*\n" {
+		t.Errorf(".gitignore %q", data)
+	}
 	args, _ := os.ReadFile(argsFile)
 	real, _ := filepath.EvalSymlinks(dir) // macOS's temp folder is behind a link
 	for _, want := range []string{"--headless=new", "--window-size=390,844", "--force-device-scale-factor=2", "--host-resolver-rules=MAP * ~NOTFOUND",
@@ -289,6 +364,9 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "shots", "phone.png")
 	if picture, err := Shot(context.Background(), machine(program), dir, "home", out, 1); err != nil || picture.File != out {
 		t.Errorf("--out: %+v %v", picture, err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(out), ".gitignore")); err == nil {
+		t.Error("a .gitignore in a folder that is not the board's")
 	}
 	if _, err := Shot(context.Background(), machine(program), dir, "cart", "", 1); err == nil || !strings.Contains(err.Error(), "[home]") {
 		t.Errorf("an unknown frame: %v", err)

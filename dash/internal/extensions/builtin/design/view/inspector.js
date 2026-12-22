@@ -2,6 +2,7 @@
 // what it holds, its text, fill and border, what it leads to; and its HTML and rules as they are written.
 // With nothing picked, the board itself.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { SIDE } from '../doc/board.js'
 import { holderOf, setSizing, shift, sizing } from '../doc/box.js'
 import * as css from '../doc/css.js'
 import { addressOf, kindOf, linkOf, nameOf, outerOf, rename, replaceWith, setAttribute } from '../doc/edit.js'
@@ -498,14 +499,14 @@ export class Inspector {
     const one = frames.length === 1 ? frames[0] : null
     const same = (name) => (frames.every((f) => f[name] === frames[0][name]) ? frames[0][name] : null)
     const set = (name, to, live = false) => studio.adjust(`Set the ${/x|y/.test(name) ? 'place' : name}`, (draft) => frames.forEach((f) => draft.set(f.id, { [name]: Math.round(to) })), { live, join: `frame ${name} ${frames.map((f) => f.id)}` })
-    const field = (name, label, tip, min) => html`<fd-number label=${label} tip=${tip} unit="px" min=${min ?? nothing} max=${min ? 4000 : nothing} placeholder=${same(name) === null ? 'Mixed' : nothing} ?disabled=${readOnly} .value=${live(same(name))} @input=${({ detail }) => set(name, detail.value, true)} @change=${({ detail }) => set(name, detail.value)}></fd-number>`
+    const field = (name, label, tip, side = false) => html`<fd-number label=${label} tip=${tip} unit="px" min=${side ? SIDE.least : nothing} max=${side ? SIDE.most : nothing} placeholder=${same(name) === null ? 'Mixed' : nothing} ?disabled=${readOnly} .value=${live(same(name))} @input=${({ detail }) => set(name, detail.value, true)} @change=${({ detail }) => set(name, detail.value)}></fd-number>`
     const preset = PRESETS.findIndex((p) => p.width === same('width') && p.height === same('height'))
     const styled = one && studio.styled
     if (styled?.length) this.fields.start(styled)
     return html`
       <div class="fd-pane-head">
         <fd-icon name=${one ? frameIcon(one) : 'frame'} size="15"></fd-icon>
-        <h2>${one ? html`<input class="title" aria-label="The frame's name" ?readonly=${readOnly} .value=${live(one.title || one.id)} @focus=${(event) => event.target.select()} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${(event) => event.target.value.trim() && studio.attempt(() => studio.act('Rename the frame', (draft) => draft.set(one.id, { title: event.target.value.trim() })))} />` : `${frames.length} frames`}</h2>
+        <h2>${one ? html`<input class="title" aria-label="The frame's name" maxlength="80" ?readonly=${readOnly} .value=${live(one.title || one.id)} @focus=${(event) => event.target.select()} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${(event) => event.target.value.trim() && studio.attempt(() => studio.act('Rename the frame', (draft) => draft.set(one.id, { title: event.target.value.trim() })))} />` : `${frames.length} frames`}</h2>
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" @click=${(event) => studio.canvas.onmenu(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -513,7 +514,7 @@ export class Inspector {
           ${frames.length > 1 ? html`<div class="fd-tools spread">${['left', 'center', 'right', 'top', 'middle', 'low'].map((id) => this.does(id))}</div>` : nothing}
           <div class="fd-props">
             <fd-select class="fd-wide" label="Size" placeholder="Its own size" ?disabled=${readOnly} .options=${PRESETS.map((p, i) => ({ value: String(i), title: `${p.title}, ${p.width} × ${p.height}` }))} .value=${live(preset < 0 ? '' : String(preset))} @change=${({ detail }) => { const { width, height } = PRESETS[Number(detail.value)]; studio.attempt(() => studio.act('Size the frame', (draft) => frames.forEach((f) => draft.set(f.id, { width, height })))) }}></fd-select>
-            ${field('x', 'X', 'From the left')}${field('y', 'Y', 'From the top')}${field('width', 'W', 'Width', 200)}${field('height', 'H', 'Height', 200)}
+            ${field('x', 'X', 'From the left')}${field('y', 'Y', 'From the top')}${field('width', 'W', 'Width', true)}${field('height', 'H', 'Height', true)}
           </div>
         `, { keys: html`${frames.length > 2 ? this.key('Space evenly', 'align-horizontal-space-between', () => tidy(studio)) : nothing}${this.key('Fit the height to what is in it', 'move-vertical', () => fitHeight(studio))}` })}
         ${styled?.length ? html`${this.layout(styled, { holds: true })}${this.part('Text in it', () => this.text(false), { shut: 'text' })}${this.fill({})}` : nothing}
@@ -533,7 +534,7 @@ export class Inspector {
         ${sizes.map((f) => html`<button type="button" class="chip" @click=${() => studio.pick([{ frame: f.id }], { show: true })}><fd-icon name=${frameIcon(f)} size="13"></fd-icon>${f.width} × ${f.height}</button>`)}
         ${PRESETS.filter((p) => p.width !== one.width && !sizes.some((f) => f.width === p.width)).slice(0, 4).map((p) => html`<button type="button" class="chip" data-new ?disabled=${readOnly} @click=${() => studio.attempt(() => atSize(studio, one, p))}><fd-icon name="plus" size="12"></fd-icon>${p.title}</button>`)}
       </div>`)}
-      ${this.part('What it is for', () => html`<textarea class="note" rows="3" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="400" .value=${live(one.note ?? '')} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
+      ${this.part('What it is for', () => html`<textarea class="note" rows="3" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="600" .value=${live(one.note ?? '')} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
         <p class="fd-caption file"><fd-icon name="file-code" size="12"></fd-icon>${one.file}</p>`)}
     `
   }

@@ -2,19 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Giamme/forge/dash/boards/board.schema.json",
   "title": "board.json",
-  "description": "A design board of the Forge dashboard app: a folder in the repository with this file, its frames as HTML files, comments.json and tokens.css. Every field not named here is a problem.",
+  "description": "A design board of the Forge dashboard app: a folder in the repository with this file, its pages and components as HTML files, comments.json, tokens.css and components.css. Every field not named here is a problem.",
   "type": "object",
   "additionalProperties": false,
   "required": ["forge_design_board", "name", "frames"],
   "properties": {
     "$schema": { "type": "string", "maxLength": 256 },
     "forge_design_board": { "description": "The format's version.", "const": 1 },
-    "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 60 },
-    "about": { "description": "What the board designs, in one paragraph. Start a run from this board hands it to the run.", "type": "string", "maxLength": 1000 },
+    "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 80 },
+    "about": { "description": "What the board designs, and for whom. A run started from the board is told it.", "type": "string", "maxLength": 2000 },
     "tokens": { "description": "The board's design tokens: a CSS file of the board that its frames link to.", "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.css$", "maxLength": 200 },
     "start": { "description": "The frame a prototype starts at; the first frame when not given.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
     "frames": {
-      "description": "The screens, each a whole HTML page of the board, placed on the canvas.",
+      "description": "The screens, each a whole HTML page of the board, placed on the canvas. Later ones lie over those before them.",
       "type": "array",
       "maxItems": 200,
       "items": {
@@ -24,12 +24,12 @@
         "properties": {
           "id": { "description": "Unique on the board; shot and comments name the frame by it.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 80 },
-          "file": { "description": "An HTML file in the board's frames folder.", "type": "string", "pattern": "^frames/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.html$", "maxLength": 200 },
-          "x": { "description": "Its place on the canvas, in CSS pixels.", "type": "number", "minimum": -100000, "maximum": 100000 },
-          "y": { "type": "number", "minimum": -100000, "maximum": 100000 },
-          "width": { "description": "Its viewport, in CSS pixels: 1280 x 800 for a laptop, 390 x 844 for a phone.", "type": "integer", "minimum": 200, "maximum": 4000 },
-          "height": { "type": "integer", "minimum": 200, "maximum": 4000 },
-          "note": { "description": "What the frame is for, shown under its title.", "type": "string", "maxLength": 400 }
+          "file": { "description": "An HTML file of the board: a page in frames/, or a component in components/. Several frames may show one page, each at a size of its own.", "type": "string", "pattern": "^(frames|components)/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.html$", "maxLength": 200 },
+          "x": { "description": "Its place on the canvas, in CSS pixels.", "type": "number", "minimum": -200000, "maximum": 200000 },
+          "y": { "type": "number", "minimum": -200000, "maximum": 200000 },
+          "width": { "description": "Its viewport, in CSS pixels: 1280 x 800 for a laptop, 390 x 844 for a phone.", "type": "integer", "minimum": 16, "maximum": 20000 },
+          "height": { "type": "integer", "minimum": 16, "maximum": 20000 },
+          "note": { "description": "What the frame is for, in a line or two.", "type": "string", "maxLength": 600 }
         }
       }
     }

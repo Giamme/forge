@@ -134,7 +134,7 @@ export class Boards {
         try {
           const { width, height } = SIZES.find((size) => size.id === said.size)
           const title = said.title.trim()
-          const name = await newBoard(studio.bridge, { title, about: said.about.trim(), tokens: await (await fetch('./starter/tokens.css')).text(), frame: { title: 'Home', width, height } })
+          const name = await newBoard(studio.bridge, { title, about: said.about.trim(), frame: { title: 'Home', width, height } })
           dialog.close()
           await this.go(name)
           if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\nIts first frame, home, is ${width} × ${height}. Start with the screens that tell the story, and say what you left out.` })

@@ -1,13 +1,17 @@
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copyBoard, dropBoard, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Board, boardsOf } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 let project
-beforeEach(() => (project = fakeBridge({})))
+beforeEach(() => {
+  project = fakeBridge({})
+  serveFiles()
+})
+afterEach(() => vi.unstubAllGlobals())
 
-const begin = (title, about = '') => newBoard(project.bridge, { title, about, tokens: ':root {\n  --accent: #123456;\n}\n', frame: { title: 'Home', width: 390, height: 844 } })
+const begin = (title, about = '') => newBoard(project.bridge, { title, about, frame: { title: 'Home', width: 390, height: 844 } })
 
 it('makes a board of a name, one frame and the tokens it links', async () => {
   const name = await begin('Tea & biscuits', 'For who drinks tea.')
@@ -17,6 +21,9 @@ it('makes a board of a name, one frame and the tokens it links', async () => {
   expect(board.data.about).toBe('For who drinks tea.')
   expect(board.frames).toEqual([expect.objectContaining({ id: 'home', title: 'Home', width: 390, height: 844 })])
   expect(board.text(board.frames[0].file)).toContain('href="../tokens.css"')
+  expect(board.text(board.frames[0].file)).toContain('href="../components.css"')
+  expect(project.text('tea-biscuits/tokens.css')).toContain('--accent:')
+  expect(project.text('tea-biscuits/components.css')).toContain('What dresses the board')
   expect(await begin('Tea & biscuits')).toBe('tea-biscuits-2')
 })
 

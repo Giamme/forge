@@ -3,9 +3,9 @@
 import { at, Draft, FOLDER, slug, unique } from './board.js'
 import { addFrame } from './edit.js'
 
-const SHEET = `/* What dresses the board's components, the pages in components/. Every page that has a copy of one links
-   this file. */
-`
+// starter is a sheet that a board starts with, also one that `forge dash board new` makes.
+const here = import.meta.url
+const starter = async (name) => (await fetch(new URL(`../starter/${name}`, here))).text()
 
 // freeName is a folder for a board of that name that no other has.
 async function freeName(bridge, title) {
@@ -19,14 +19,14 @@ async function freeName(bridge, title) {
 }
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
-// tokens is the text of the tokens it starts with.
+// tokens is the text of the tokens it starts with, when they are not the starter's.
 export async function newBoard(bridge, { title, about = '', tokens, frame = { title: 'Home', width: 1280, height: 800 } }) {
   const name = await freeName(bridge, title)
   const draft = new Draft({ texts: new Map(), assets: [], pageOf: () => null })
   const data = { forge_design_board: 1, name: title, about: about || undefined, tokens: 'tokens.css', frames: [] }
   draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
-  draft.write('tokens.css', tokens)
-  draft.write('components.css', SHEET)
+  draft.write('tokens.css', tokens ?? (await starter('tokens.css')))
+  draft.write('components.css', await starter('components.css'))
   if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
   // board.json is what makes the folder a board: it comes last.
   for (const [path, text] of [...draft.texts].sort((a) => (a[0] === 'board.json' ? 1 : -1))) await bridge.files.write({ ...at(name, path), text })

@@ -73,7 +73,7 @@ export class Pane {
     return html`
       <div class="fd-pane-head">
         <fd-icon name="pen-tool" size="15"></fd-icon>
-        <h2><input class="title" aria-label="The board's name" ?readonly=${readOnly} .value=${live(board.title)} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${set('name', 'Rename the board')} /></h2>
+        <h2><input class="title" aria-label="The board's name" maxlength="80" ?readonly=${readOnly} .value=${live(board.title)} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${set('name', 'Rename the board')} /></h2>
       </div>
       <div class="fd-scroll">
         <section class="fd-section">

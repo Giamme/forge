@@ -66,8 +66,7 @@ export function toolsOf(desk, { picture }) {
     },
 
     async new_board({ title, about, tokens_from: from }, call) {
-      const starter = () => fetch(new URL('../starter/tokens.css', import.meta.url)).then((answer) => answer.text())
-      const tokens = from ? await desk.on(call, from, (sheet) => sheet.board.text(sheet.board.tokensPath ?? '') ?? starter()) : await starter()
+      const tokens = from ? await desk.on(call, from, ({ board }) => board.text(board.tokensPath ?? '')) : null
       const name = await newBoard(call, { title, about, tokens, frame: null })
       return desk.on(call, name, (sheet) => `The board ${name} is made, with no frame yet. Set its tokens to the look you want, then add_frame.\n\n${overview(sheet.board)}`)
     },

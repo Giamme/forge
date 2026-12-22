@@ -3,8 +3,8 @@
 The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, keys and
 marks inside its own panels, and whole apps, each with a page, a document in your project and an AI
 beside it. They read forge's runs, run the commands they declare, and tell the bell when something
-happens. Three come built in (GitHub, CI and a design board); you can make your own in a few minutes,
-or have your AI make one.
+happens. Three come built in (GitHub, CI and Design); you can make your own in a few minutes, or have
+your AI make one.
 
 An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
 no package to install and no server to run.
@@ -22,7 +22,7 @@ no package to install and no server to run.
 - [Run events, controls and triggers](#run-events-controls-and-triggers)
 - [Tools for your AI](#tools-for-your-ai)
 - [The kit](#the-kit)
-- [Design boards](#design-boards)
+- [Design and its boards](#design-and-its-boards)
 - [Commands](#commands)
 - [Reference](#reference)
 
@@ -59,13 +59,14 @@ These hold for every extension, built in or not:
 |---|---|---|
 | **GitHub** | The picked project's pull requests, issues and milestones, a detail panel with checks, the conversation and the changes; the picked forge run's pull request, the runs on a milestone's branches; Start a run from an issue | `gh`, which you are already signed in to. Merge, comment, close and open a pull request ask first. It offers a pull request when a run on a branch finishes (in the bell) |
 | **CI** | Workflow runs with their lamps, a run's jobs, steps and logs, the workflows with their state; a failed job becomes the goal of a new run | `gh`. Re-run, cancel, start with inputs, turn a workflow on or off ask first. A watched run tells the bell when it ends |
-| **Design board** | The project's design boards (`design/boards/`): frames on a canvas you pan and zoom, a prototype mode that follows their links, notes you pin for an AI | Nothing: it reads and writes the board's files |
+| **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
 
 The app holds no GitHub token anywhere: both GitHub extensions go through `gh`.
 
-GitHub's pull requests and issues, CI's workflows and the design boards are tabs of each project's
-page, after the app's own tabs; CI's runs are a tab of each run's page. Each one is also a page of its
-own under Extensions.
+GitHub's pull requests and issues and CI's workflows are tabs of each project's page, after the app's
+own tabs; CI's runs are a tab of each run's page. Each one is also a page of its own under Extensions.
+Design is an app, with a page that fills the window; a project's page shows its boards, and a run's page
+the frames it builds.
 
 ## Make one
 
@@ -314,6 +315,12 @@ listed in `permissions.folders`, in the picked project, never in a dot folder an
 out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own, and as
 `~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them.
 
+A page shown in a colour scheme also tells the page around it where it is, with a window message:
+`{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
+which is not followed, `{forge: 'press'}` for a press on nothing, and `{forge: 'escape'}`. Send it
+`{forge: 'links'}` and it shows for a moment where its links are. Take a message only from your frame
+(`event.source === frame.contentWindow`), and trust what it says as little as the page itself.
+
 **Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
 only you can read, filled into the header the manifest names on requests to its hosts, and never
 handed to the extension's pages.
@@ -423,26 +430,61 @@ Keys you do not handle go back to the app, so Ctrl K works with the focus in a p
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app.
 
-## Design boards
+## Design and its boards
 
-A design board is a folder of plain HTML frames with a `board.json`, in the project
-(`design/boards/<board>/`), that an AI draws and you comment on:
+**Design** is where you draw screens, by hand and with an AI on the same canvas. Its document is a board:
+a folder of the project, `design/boards/<board>/`, that git keeps like any other. A frame on the canvas is a
+page of plain HTML and CSS, so what you draw is what a run can build from, and nothing is exported.
+
+| File | What it holds |
+|---|---|
+| `board.json` | the board's name, what it designs, and where each frame stands |
+| `frames/*.html` | a page for each screen, or for each state of one |
+| `components/*.html`, `components.css` | what comes back on several pages, and what dresses it |
+| `tokens.css` | the colours, type, spacing and corners that every page shares |
+| `assets/` | pictures and fonts |
+| `comments.json` | the notes pinned on the frames |
+
+**On the canvas** you pick, move, resize, draw, group and link things, and edit words where they stand. Things
+in a row or a column move within it, with a line that shows where; what stands free lines up with what is
+near. A hand edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it
+was. Every step can be taken back, also after a restart of the app. `?` lists the keys: they are the ones
+design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
+
+- **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
+  border and shadow. Any value can take a token.
+- **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
+  follow it, and keep the words, pictures and links that are their own.
+- **Assets**: the board's pictures, and 2,199 icons to drag in.
+- **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
+  in one you pick, in the light and the dark. A press beside a link shows where the links are.
+- **Notes**: pinned on a spot, answered by you or your AI, and marked done.
+- **Check**: words that are hard to read, what sticks out, small targets, fields with no label, dead links.
+- **Pictures**: any frame or element as a PNG, to save or to attach to a message.
+
+**With an AI.** The Designer, in the chat beside the canvas, has 24 tools: it reads the board and what you have
+picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
+changes shows on your canvas as it happens, with its name, as one step you can take back. Any AI you run in a
+terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board`
+skill tells it how to work with them, or on the files when the app is closed.
+
+**In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
+tokens and its open notes. The page of a run whose goal names a board shows the frames it builds, and **Open in
+Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
+
+**From a terminal**, with no app open:
 
 ```bash
-forge dash board new checkout        # board.json, one frame, tokens.css, comments.json
-forge dash board check design/boards/checkout
+forge dash board new checkout                       # a starter board: board.json, one frame, the stylesheets
+forge dash board check design/boards/checkout       # problems (exit 5) and warnings, with a fix for each
 forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
 ```
 
-The Design board extension shows the frames on a canvas, follows their links in prototype mode, and
-keeps the notes you pin in `comments.json` for the AI. **Start a run from this board…** fills Start a
-run with the board's frames, tokens and open notes. The `forge-design-board` skill tells an AI the
-whole loop: draw, check, take a picture, read the notes, mark them done.
-
-A board's frames load nothing from the network and reach neither the board, the app nor each other.
-One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host of a
-link to an outside page that a frame's user clicks, before the app blocks the navigation itself;
-nothing is sent over it.
+**What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. Play shows it
+in a sandboxed window, where its own scripts run: they load only files of the board's folder and reach neither
+Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
+where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
+of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
 
 ## Commands
 

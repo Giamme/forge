@@ -6,7 +6,7 @@ import { leftOut, partsOf, valuesOf } from '../../../internal/extensions/builtin
 import { toolsOf } from '../../../internal/extensions/builtin/design/ai/tools.js'
 import manifest from '../../../internal/extensions/builtin/design/forge-extension.json'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 const HOME = `<!doctype html>
 <html lang="en">
@@ -79,10 +79,10 @@ describe('a board', () => {
     await expect(use('read', { board: 'nope' })).rejects.toThrow('There is no board nope. The boards are other, shop.')
   })
   it('is made with tokens, those of another when that is said, and has no frame yet', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(':root {\n  --accent: #00f;\n}\n')))
+    serveFiles()
     expect(await use('new_board', { title: 'Check out', about: 'Paying' })).toContain('The board check-out is made')
     expect(JSON.parse(project.text('check-out/board.json'))).toMatchObject({ name: 'Check out', about: 'Paying', frames: [] })
-    expect(project.text('check-out/tokens.css')).toContain('--accent: #00f')
+    expect(project.text('check-out/tokens.css')).toMatch(/--accent: #\w+;/)
     await use('new_board', { title: 'Like it', tokens_from: 'shop' })
     expect(project.text('like-it/tokens.css')).toBe(text('tokens.css'))
   })

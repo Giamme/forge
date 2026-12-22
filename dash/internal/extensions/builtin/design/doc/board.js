@@ -65,6 +65,12 @@ export async function boardsOf({ files }) {
   return found.filter(Boolean).sort((a, b) => b.modified - a.modified)
 }
 
+// What a frame's numbers may be in board.json, in px: its place on the board, and a side of its page.
+const PLACE = { least: -200000, most: 200000 }
+export const SIDE = { least: 16, most: 20000 }
+const RANGES = { x: PLACE, y: PLACE, width: SIDE, height: SIDE }
+const taken = (key, value) => (RANGES[key] ? Math.min(RANGES[key].most, Math.max(RANGES[key].least, Math.round(value))) : value)
+
 // Draft is a change being made: what files will say, on top of the board as it is.
 export class Draft {
   constructor(board) {
@@ -121,12 +127,13 @@ export class Draft {
   set(frame, fields) {
     for (const [key, value] of Object.entries(fields)) {
       const path = frame === null ? [] : ['frames', this.data.frames.findIndex((f) => f.id === frame)]
-      this.edit('board.json', json.set(this.text('board.json'), [...path, key], value))
+      this.edit('board.json', json.set(this.text('board.json'), [...path, key], frame === null ? value : taken(key, value)))
     }
   }
 
   addFrame(frame, index = Infinity) {
-    this.edit('board.json', json.insert(this.text('board.json'), ['frames'], index, frame))
+    const said = Object.fromEntries(Object.entries(frame).map(([key, value]) => [key, taken(key, value)]))
+    this.edit('board.json', json.insert(this.text('board.json'), ['frames'], index, said))
   }
 
   // order puts the frames in another order: a later one lies over those before it.
