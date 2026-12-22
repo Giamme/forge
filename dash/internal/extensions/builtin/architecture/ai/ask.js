@@ -103,7 +103,10 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
     if (!trunk) throw new Error('No branch here is called dev, main or master, so say from which version to compare.')
     return trunk.name
   }
-  if (branch) return { from: await trunkFor(branch), to: branch, title: branch }
+  if (branch) {
+    const base = await trunkFor(branch)
+    return { from: base, to: branch, title: branch, branch, base }
+  }
   if (from || to) {
     const pair = { from: from ?? (await trunkFor(to)), to: to ?? 'now', ...(direct && { direct }) }
     return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : pair.to} against ${pair.from}` }
@@ -113,7 +116,7 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
   const status = await desk.status()
   if (status.files.length) return { from: status.commit, to: 'now', direct: true, title: 'Not committed yet' }
   const trunk = await desk.trunk(status.branch)
-  if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch }
+  if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch, branch: status.branch, base: trunk.name }
   throw new Error('There is nothing to compare by itself: all is committed, on the branch the others start from. Name a run, a branch, or from and to.')
 }
 

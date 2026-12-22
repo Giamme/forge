@@ -40,6 +40,17 @@ What holds it together:
 - **The app gives an extension four reads at a time and 1 MB an answer.** `git.js` waits in line and asks in parts:
   no other file may call `forge.act`.
 
+**From elsewhere.** The page takes what a slot of the app knows of a run, a task or a finding, and what another
+extension sends with `ui.open {extension: 'architecture', panel: 'map', context}`. `view/wish.js` takes it as a
+stranger's words, and these are what others may count on:
+
+| Context | What shows |
+|---|---|
+| `{branch, base, commit, pull, title}` | What a branch brings to another, as a pull request does. `commit` is its newest; when the clone has it not, the page offers to fetch it, and the app asks first. All but `branch` or `commit` may be left out |
+| `{run, task}` | What a run of forge did, or one task of it |
+| `{compare: {from, to, title}}` | Two versions of any kind |
+| `{file: 'src/app.ts:12'}`, `{part: 'src/shop'}` | A file and one of its lines, or a folder, on the map |
+
 **One more language** is an entry in `LANGUAGES` with a reader (`read/languages.js`), the way its imports lead to
 files (`read/resolve.js`), what comes with the language itself (`read/outside.js`), and a project of a few files in
 `architecture-languages.test.js` and `architecture-resolve.test.js`.

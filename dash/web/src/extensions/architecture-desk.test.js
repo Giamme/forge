@@ -79,6 +79,73 @@ describe('what a run changed', () => {
   })
 })
 
+// Somebody else's clone: what was pushed since it was last fetched is only on the remote.
+describe('a pull request', () => {
+  let far
+  let near
+  let ours
+  let was
+  beforeAll(() => {
+    far = tinyRepo()
+    far.commit(FIRST, 'First')
+    far.git('switch', '-q', '-c', 'feat/words')
+    was = far.commit({ 'web/text.go': 'package web\n\nconst Text = "Hi"\n' }, 'A word')
+    near = tinyRepo()
+    near.git('remote', 'add', 'origin', far.folder)
+    near.git('fetch', '-q', 'origin')
+    near.git('reset', '-q', '--hard', 'origin/main')
+  })
+  afterAll(() => [far, near].forEach((one) => one.end()))
+  beforeEach(async () => {
+    ours = new Desk({ ...project.bridge, ...gitBridge(near.folder, manifest) })
+    await ours.open()
+  })
+
+  it('is what its branch brings to another, by the names people know', async () => {
+    expect(await ours.pullPair({ branch: 'feat/words', base: 'main', pull: 7, title: 'Say hi' })).toEqual({
+      id: 'pull origin/feat/words origin/main',
+      title: 'Say hi',
+      icon: 'git-pull-request',
+      from: 'origin/main',
+      to: 'origin/feat/words',
+      called: ['main', 'feat/words'],
+      branch: 'feat/words',
+      base: 'main',
+      pull: 7,
+    })
+    // Without a base it is the branch the others start from, and its commit is as good as its name.
+    expect(await ours.pullPair({ commit: was, branch: 'feat/words' })).toMatchObject({ from: 'origin/main', to: 'origin/feat/words', title: 'feat/words', icon: 'git-branch' })
+    expect(await ours.pullPair({ commit: was })).toMatchObject({ from: 'origin/main', to: was, called: ['main', was.slice(0, 7)] })
+    // A branch only the remote has goes by its own name everywhere.
+    expect(await ours.resolve('feat/words')).toEqual({ commit: was, now: false })
+    await expect(ours.resolve('feat/other')).rejects.toThrow('This project has no branch, tag or commit feat/other. One that only a remote has must be fetched first.')
+  })
+  it('that this clone has not, or not all of, says what would bring it', async () => {
+    const now = far.commit({ 'web/more.go': 'package web\n' }, 'More')
+    far.git('update-ref', 'refs/pull/7/head', now)
+    // An older state of the branch is here, which one can look at meanwhile.
+    expect(await ours.pullPair({ branch: 'feat/words', base: 'main', commit: now, pull: 7 })).toMatchObject({ to: 'origin/feat/words', away: { remote: 'origin', ref: 'pull/7/head' } })
+    const other = await ours.pullPair({ branch: 'patch-1', commit: now })
+    expect(other).toEqual({ title: 'patch-1', away: { remote: 'origin', ref: 'patch-1' } })
+    expect(await ours.pullPair({ commit: now, pull: 7 })).toEqual({ title: 'Pull request #7', away: { remote: 'origin', ref: 'pull/7/head' } })
+    // Fetched, it is found by the commit.
+    expect(await ours.git.fetch('origin', 'pull/7/head')).toBe(now)
+    expect(await ours.pullPair({ branch: 'patch-1', commit: now, pull: 7 })).toMatchObject({ to: now, called: ['main', 'patch-1'] })
+  })
+  it('is not fetched when the person says no, and git says why when it can’t', async () => {
+    await expect(ours.git.fetch('origin', 'nope')).rejects.toThrow(/couldn't find remote ref nope/)
+    ours.git.forge = { act: async () => Promise.reject(Object.assign(new Error('no'), { kind: 'cancelled' })) }
+    expect(await ours.git.fetch('origin', 'feat/words')).toBeNull()
+  })
+  it('of a repository without a remote or a branch to start from says so', async () => {
+    await expect(desk.pullPair({ branch: 'nope' })).rejects.toThrow('nope is not in this clone, and it knows no remote to fetch it from.')
+    expect(await desk.pairFor({ run: 'k1' })).not.toHaveProperty('branch')
+    RUNS.k1.repo_branch = 'main'
+    expect(await desk.pairFor({ run: 'k1' })).toMatchObject({ branch: 'forge/r1-integration', base: 'main', called: ['main', 'the run'] })
+    delete RUNS.k1.repo_branch
+  })
+})
+
 describe('what is read', () => {
   it('is the same state for the same commit, and only so many are held', async () => {
     const one = await desk.state(at.first)

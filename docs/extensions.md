@@ -61,7 +61,7 @@ These hold for every extension, built in or not:
 | **GitHub** | The picked project's pull requests, issues and milestones, a detail panel with checks, the conversation and the changes; the picked forge run's pull request, the runs on a milestone's branches; Start a run from an issue | `gh`, which you are already signed in to. Merge, comment, close and open a pull request ask first. It offers a pull request when a run on a branch finishes (in the bell) |
 | **CI** | Workflow runs with their lamps, a run's jobs, steps and logs, the workflows with their state; a failed job becomes the goal of a new run | `gh`. Re-run, cancel, start with inputs, turn a workflow on or off ask first. A watched run tells the bell when it ends |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
-| **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, only to read. What you and your AI write on the map is one file, `docs/architecture/map.json` |
+| **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
 The app holds no GitHub token anywhere: both GitHub extensions go through `gh`.
 
@@ -560,7 +560,8 @@ step can be taken back, also after a restart of the app.
 as they are now. The list says it in words, "web now uses Storage, against a rule", first what goes against a rule or
 closes a circle. The map shows what is new in green and what is gone in red, before, after or both at once; `O`
 leaves only what changed. **Explain it** has the Architect write a note over the change, which stays with it, and
-**Copy as text** takes all of it to a pull request.
+**Copy as text** takes all of it along. With GitHub on, the menu of a comparison leads to the branch's pull request, or
+starts one with this text.
 
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the

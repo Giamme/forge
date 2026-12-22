@@ -573,6 +573,17 @@
         "old": { "title": "Where it was", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
       },
       "cwd": "project"
+    },
+    "fetch": {
+      "title": "Fetch a branch or a pull request",
+      "run": ["git", "fetch", "--no-tags", "{remote}", "{ref}"],
+      "fields": {
+        "remote": { "title": "From", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+        "ref": { "title": "What", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/#@+-]{0,250}$" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     }
   }
 }

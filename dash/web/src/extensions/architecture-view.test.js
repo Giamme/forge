@@ -10,6 +10,7 @@ import { findingsOf } from '../../../internal/extensions/builtin/architecture/ma
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { goalOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
+import { meet, pullOf, toNewPull, toPull } from '../../../internal/extensions/builtin/architecture/view/meet.js'
 import { iconOfChange } from '../../../internal/extensions/builtin/architecture/view/icons.js'
 import { inkOf } from '../../../internal/extensions/builtin/architecture/view/ink.js'
 import { place } from '../../../internal/extensions/builtin/architecture/view/layout.js'
@@ -20,6 +21,7 @@ import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/b
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
 import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
+import { wishOf } from '../../../internal/extensions/builtin/architecture/view/wish.js'
 import { address, ago, evidence } from '../../../internal/extensions/builtin/architecture/view/words.js'
 import { readProject } from './read-project.js'
 
@@ -239,6 +241,47 @@ describe('keys', () => {
     expect(studio.pick).toHaveBeenCalledWith(['core'], { show: true })
     expect(press(studio, key('x'))).toBe(false)
     expect(command('undo').when({ ...studio, readOnly: true })).toBe(false)
+  })
+})
+
+describe('what the page is opened for', () => {
+  it('is what another page says of it, and nothing that is not of its kind', () => {
+    const plain = (wish) => Object.fromEntries(Object.entries(wish).filter(([, value]) => value !== undefined))
+    expect(plain(wishOf(null))).toEqual({ step: 0, parts: [] })
+    expect(plain(wishOf({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', goal: 'Log in', status: 'done' }))).toEqual({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', step: 0, parts: [] })
+    expect(plain(wishOf({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi' }))).toEqual({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi', step: 0, parts: [] })
+    expect(plain(wishOf({ run: ['k1'], branch: {}, pull: '7', step: -1, title: 'x'.repeat(3000), parts: ['web', 3, {}], road: ['web'], file: 'web/a.js:12' }))).toEqual({ step: 0, parts: ['web'], file: 'web/a.js:12' })
+    expect(plain(wishOf({ part: 'web', road: ['web', 'core'] }))).toEqual({ step: 0, parts: ['web'], road: ['web', 'core'] })
+  })
+  it('or two versions, called after what they are', () => {
+    expect(wishOf({ compare: { from: 'v1', to: 'v2' } }).compare).toEqual({ id: 'two v1 v2', title: 'v2 against v1', icon: 'git-compare', from: 'v1', to: 'v2' })
+    expect(wishOf({ compare: { from: 'v1', to: 'v2', direct: true, run: 'k1', title: 'Log in', called: ['main', 'the run'], show: 'after', step: true } }).compare).toEqual({ id: 'two v1 v2', title: 'Log in', icon: 'git-compare', from: 'v1', to: 'v2', direct: true, run: 'k1', called: ['main', 'the run'] })
+    expect(wishOf({ compare: { from: 'v1' } }).compare).toBeUndefined()
+  })
+})
+
+describe('the app’s GitHub', () => {
+  const forge = (openers) => ({ ui: { openers: vi.fn(async () => openers), open: vi.fn(async () => ({})) } })
+  it('is met where it is on', async () => {
+    const on = forge({ openers: [{ id: 'github', title: 'GitHub', icon: 'git-pull-request' }] })
+    expect(await meet(on)).toEqual({ github: { id: 'github', title: 'GitHub', icon: 'git-pull-request' } })
+    expect(on.ui.openers).toHaveBeenCalledWith({ extension: 'github', panel: 'github' })
+    expect([await meet(forge({ openers: [] })), await meet({ ui: { openers: async () => Promise.reject(new Error('no such method')) } })]).toEqual([{}, {}])
+  })
+  it('goes on with a branch: to its pull request, or to a new one with what the comparison says', async () => {
+    const branch = { from: 'main', to: 'feat/x', branch: 'feat/x', base: 'main' }
+    expect([pullOf(branch), pullOf({ ...branch, pull: 7 })]).toEqual([{ branch: 'feat/x', base: 'main' }, { branch: 'feat/x', base: 'main', pull: 7 }])
+    // One commit of it, files that are not committed, and two versions of no branch have none.
+    expect([pullOf({ ...branch, step: true }), pullOf({ ...branch, now: true }), pullOf({ from: 'v1', to: 'v2' }), pullOf(undefined)]).toEqual([null, null, null, null])
+    const app = forge({ openers: [] })
+    await toPull(app, pullOf({ ...branch, pull: 7 }), {})
+    await toPull(app, pullOf(branch), { run: 'k1', title: 'Log in' })
+    await toNewPull(app, pullOf(branch), { title: 'Log in\nwith a key', body: 'New part **auth**' })
+    expect(app.ui.open.mock.calls.map(([asked]) => asked)).toEqual([
+      { extension: 'github', panel: 'github', context: { pr: 7 } },
+      { extension: 'github', panel: 'github', context: { run: 'k1', branch: 'feat/x', base: 'main', goal: 'Log in' } },
+      { extension: 'github', panel: 'github', context: { newPull: { title: 'Log in', body: 'New part **auth**', branch: 'feat/x', base: 'main' } } },
+    ])
   })
 })
 

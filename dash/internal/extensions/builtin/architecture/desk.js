@@ -66,7 +66,7 @@ export class Desk {
     const refs = await this.refs()
     for (const kind of ['branch', 'remote']) {
       for (const name of TRUNKS) {
-        const found = refs.find((ref) => ref.kind === kind && (kind === 'branch' ? ref.name : ref.name.slice(ref.name.indexOf('/') + 1)) === name)
+        const found = refs.find((ref) => ref.kind === kind && plain(ref) === name)
         if (found && found.name !== except && !(kind === 'remote' && name === except)) return found
       }
     }
@@ -102,11 +102,12 @@ export class Desk {
     return state
   }
 
-  // resolve leads what one asks for to a commit: a branch, a tag, a commit, or 'now' for the disk.
+  // resolve leads what one asks for to a commit: a branch, a tag, a commit, or 'now' for the disk. A branch that only a
+  // remote has goes by its own name too.
   async resolve(ref) {
     if (ref === 'now') return { commit: (await this.status()).commit, now: true }
-    const commit = await this.git.commit(ref)
-    if (!commit) throw new Error(`This project has no branch, tag or commit ${ref}.`)
+    const commit = (await this.git.commit(ref)) ?? (await this.refs()).find((one) => one.kind === 'remote' && plain(one) === ref)?.commit
+    if (!commit) throw new Error(`This project has no branch, tag or commit ${ref}. One that only a remote has must be fetched first.`)
     return { commit, now: false }
   }
 
@@ -234,7 +235,13 @@ export class Desk {
     const pair = task ? await this.taskPair(one, task) : await this.runPair(one)
     if (!pair) throw Object.assign(new Error(task ? `The task ${task} has no commits here` : 'This run’s branch and commits are no longer in the repository'), { kind: 'gone' })
     if (pair.from === pair.to) throw Object.assign(new Error('Nothing is committed for this run yet'), { kind: 'early' })
-    return { ...pair, title: task || one.goal || one.run_id, called: task ? ['before it', task] : [one.repo_branch || 'its start', 'the run'] }
+    const branch = !task && `forge/${one.run_id}-integration`
+    return {
+      ...pair,
+      title: task || one.goal || one.run_id,
+      called: task ? ['before it', task] : [one.repo_branch || 'its start', 'the run'],
+      ...(branch && one.repo_branch && (await this.refs()).some((ref) => ref.name === branch) && { branch, base: one.repo_branch }),
+    }
   }
   // runPair is what a run changed: where it began, and where it stands. The branch it gathers its work on goes away
   // once that is merged; then the commit its review looked at says it. null when the repository knows none of them.
@@ -254,6 +261,28 @@ export class Desk {
     const branch = await this.first([`forge/${run.run_id}/${task}`])
     return branch && branch !== pair.to ? { from: pair.to, to: branch } : null
   }
+  // pullPair is what a branch brings to another one, as a pull request does: {branch, base, commit, pull, title}. The
+  // commit says which state of it is meant. Where this clone has none of it, or only an older state, the answer has
+  // away: the remote and the ref that would bring it.
+  async pullPair({ branch = '', base = '', commit = '', pull = 0, title = '' }) {
+    const refs = await this.refs({ fresh: true })
+    // What a remote has of a branch is what others see of it.
+    const named = (name) => ['remote', 'branch'].map((kind) => refs.find((ref) => ref.kind === kind && plain(ref) === name)).find(Boolean)
+    const trunk = await this.trunk(branch)
+    const over = named(base) ?? (trunk && named(plain(trunk)))
+    if (!over) throw new Error('No branch here is called dev, main or master, so there is nothing to compare it with.')
+    const known = commit && (await this.git.commit(commit))
+    const to = known ? (refs.find((ref) => ref.commit === known && plain(ref) === branch)?.name ?? known) : named(branch)?.name
+    const pair = {
+      title: title || branch || (pull ? `Pull request #${pull}` : commit.slice(0, 7)),
+      ...(to && { id: `pull ${to} ${over.name}`, icon: pull ? 'git-pull-request' : 'git-branch', from: over.name, to, called: [plain(over), branch || to.slice(0, 7)], branch, base: plain(over), ...(pull && { pull }) }),
+    }
+    if (known || (to && !commit)) return pair
+    const remotes = [...new Set(refs.filter((ref) => ref.kind === 'remote').map((ref) => ref.name.split('/')[0]))]
+    const remote = remotes.includes('origin') ? 'origin' : remotes[0]
+    if (!remote && !to) throw new Error(`${pair.title} is not in this clone, and it knows no remote to fetch it from.`)
+    return remote ? { ...pair, away: { remote, ref: pull ? `pull/${pull}/head` : branch } } : pair
+  }
   // first is the commit of the first of some names that leads to one.
   async first(names) {
     const refs = await this.refs()
@@ -264,6 +293,9 @@ export class Desk {
     return null
   }
 }
+
+// plain is a branch's own name, without that of the remote that has it.
+export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
 
 // taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
 export function taskOf(about) {

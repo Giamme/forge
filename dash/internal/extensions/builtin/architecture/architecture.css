@@ -900,6 +900,16 @@ button.line:hover {
 .about > .keys {
   margin-top: 4px;
 }
+.away {
+  margin: 0 14px 12px;
+}
+.away > p {
+  margin: 0;
+}
+.away b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
 
 /* ---- flows */
 .steps {

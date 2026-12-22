@@ -1,12 +1,13 @@
 // changes.js: what changed in the architecture. First the list of what can be compared: what is not committed yet, the
 // branch, forge's runs, the latest commits, each with what it does in a few words. Then one of them, said from the top.
 import { html, nothing, ref, render } from '../~kit/html.js'
-import { taskOf } from '../desk.js'
+import { plain, taskOf } from '../desk.js'
 import { wordsOf } from '../map/compare.js'
 import { grouped, markdownOf, noteKey } from '../map/told.js'
 import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
 import { iconOfChange } from './icons.js'
+import { pullOf, toNewPull, toPull } from './meet.js'
 import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
@@ -36,10 +37,27 @@ export class Changes {
   draw() {
     const { studio } = this
     if (!studio.desk) return render(nothing, this.el)
-    if (studio.compare) return render(this.open(), this.el)
+    if (studio.compare) return render([this.away(), this.open()], this.el)
     if (!this.list && !this.asked) this.read()
-    render(this.choice(), this.el)
+    render([this.away(), this.choice()], this.el)
     return undefined
+  }
+
+  // away is a branch that was asked for and that this clone has not, or not all of: what is missing, and the key that
+  // brings it.
+  away() {
+    const { studio } = this
+    const { away, readOnly } = studio
+    if (!away) return nothing
+    const { older, title } = away
+    return html`<div class="note away" role="status">
+      <p><b>${title}</b> ${older ? 'has newer commits than this clone.' : 'is not in this clone yet.'} ${readOnly ? 'The app is open to look only, so it can’t be fetched here.' : `Fetch ${older ? 'them' : 'it'} to see what ${older ? 'they do' : 'it does'}.`}</p>
+      <div class="keys">
+        ${readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant="primary" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.fetchAway())}><fd-icon name="git-branch" size="14"></fd-icon>Fetch ${older ? 'them' : 'it'}</button>`}
+        ${older ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.letAway({ older })}>See what is here</button>` : nothing}
+        <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.letAway()}>Not now</button>
+      </div>
+    </div>`
   }
 
   // ---- what can be compared
@@ -50,18 +68,21 @@ export class Changes {
     const { desk } = studio
     this.asked = (async () => {
       const [status, refs, runs] = await Promise.all([desk.status(), desk.refs({ fresh: true }), runsOf(studio)])
-      const trunk = await desk.trunk(status.branch)
+      // One's own branch is held against the one it began from; when that is where one works, the others still are.
+      const [over, trunk] = [await desk.trunk(status.branch), await desk.trunk()]
       const history = status.commit ? await desk.git.history(status.commit, 0, MOST.commits) : []
       if (desk !== studio.desk) return
       const groups = []
       const now = []
       if (status.files.length) now.push({ id: `now ${Date.now()}`, title: 'Not committed yet', note: plural(status.files.length, 'file'), icon: 'pencil', spec: { from: status.commit, to: 'now', direct: true } })
-      if (trunk && status.branch && status.commit !== trunk.commit) now.push({ id: `branch ${status.commit} ${trunk.commit}`, title: status.branch, note: `against ${trunk.name}`, icon: 'git-branch', spec: { from: trunk.name, to: status.branch } })
+      if (over && status.branch && status.commit !== over.commit) now.push({ id: `branch ${status.commit} ${over.commit}`, title: status.branch, note: `against ${over.name}`, icon: 'git-branch', spec: { from: over.name, to: status.branch, branch: status.branch, base: plain(over) } })
       groups.push({ title: 'Your work', rows: now })
       groups.push({ title: 'Runs', rows: runs.slice(0, MOST.runs).map((run) => ({ id: `run ${run.key} ${run.updated}`, title: run.goal || run.run_id, note: ago(run.updated ?? run.created), icon: 'rocket', lamp: lampOf(run), run })) })
       if (trunk) {
-        const others = refs.filter((one) => one.kind === 'branch' && one.name !== status.branch && one.name !== trunk.name && one.commit !== trunk.commit && !one.name.startsWith('forge/')).slice(0, MOST.branches)
-        groups.push({ title: 'Branches', rows: others.map((one) => ({ id: `branch ${one.commit} ${trunk.commit}`, title: one.name, note: ago(one.time), icon: 'git-branch', spec: { from: trunk.name, to: one.name } })) })
+        // A branch that only a remote has is one of somebody else's.
+        const own = new Set(refs.filter((one) => one.kind === 'branch').map((one) => one.name))
+        const others = refs.filter((one) => (one.kind === 'branch' || (one.kind === 'remote' && !own.has(plain(one)))) && plain(one) !== status.branch && plain(one) !== plain(trunk) && one.commit !== trunk.commit && !one.name.startsWith('forge/')).slice(0, MOST.branches)
+        groups.push({ title: 'Branches', rows: others.map((one) => ({ id: `branch ${one.commit} ${trunk.commit}`, title: plain(one), note: ago(one.time), icon: 'git-branch', spec: { from: trunk.name, to: one.name, called: [plain(trunk), plain(one)], branch: plain(one), base: plain(trunk) } })) })
       }
       groups.push({ title: 'Latest commits', rows: history.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: one.about, note: ago(one.time), who: one.who, icon: 'git-commit-horizontal', spec: { from: one.parent, to: one.commit, direct: true } })) })
       this.list = groups.filter((group) => group.rows.length)
@@ -112,7 +133,7 @@ export class Changes {
   async specOf(row) {
     if (row.spec !== undefined) return row.spec
     const run = row.run.key
-    row.spec = await this.studio.desk.pairFor({ run }).then(({ from, to, called }) => ({ from, to, called, run }), () => null)
+    row.spec = await this.studio.desk.pairFor({ run }).then(({ from, to, called, branch, base }) => ({ from, to, called, branch, base, run }), () => null)
     return row.spec
   }
 
@@ -267,23 +288,30 @@ export class Changes {
 
   more(at) {
     const { studio } = this
-    const { compare } = studio
+    const { compare, forge, meets } = studio
+    const pull = meets.github && !studio.readOnly && pullOf(compare)
+    const newPull = () => toNewPull(forge, pull, { title: compare.title, body: this.text() })
     studio.forge.menu(at, [
-      { title: 'Compare the other way round', icon: 'arrow-right-left', disabled: compare.now, run: () => studio.attempt(() => studio.compareWith({ ...specOnly(compare), from: compare.two, to: compare.one, direct: true, run: undefined, called: compare.called?.toReversed() })) },
+      { title: 'Compare the other way round', icon: 'arrow-right-left', disabled: compare.now, run: () => studio.attempt(() => studio.compareWith({ ...specOnly(compare), from: compare.two, to: compare.one, direct: true, run: undefined, branch: undefined, called: compare.called?.toReversed() })) },
       { title: 'Compare with another version …', icon: 'git-compare', run: () => studio.ask('two', at) },
       null,
       { title: 'Copy as text', icon: 'copy', run: () => this.copy() },
       { title: 'Save as Markdown', icon: 'download', run: () => studio.attempt(() => studio.save('changes')) },
+      ...(pull ? [null, { title: pull.pull ? `Go to pull request #${pull.pull}` : 'Go to its pull request', icon: 'git-pull-request', run: () => studio.attempt(() => toPull(forge, pull, compare)) }] : []),
+      ...(pull && !pull.pull ? [{ title: 'Start a pull request with this text …', icon: 'git-pull-request-create', run: () => studio.attempt(newPull) }] : []),
       ...(compare.run ? [null, { title: 'Go to the run', icon: 'rocket', run: () => studio.attempt(() => studio.forge.selection.pick({ run: compare.run, task: null })) }] : []),
     ])
   }
+  text() {
+    const { compare, atlas, book } = this.studio
+    return markdownOf({ compare, atlas, book })
+  }
   copy() {
-    const { studio } = this
-    return studio.copy(markdownOf({ compare: studio.compare, atlas: studio.atlas, book: studio.book }))
+    return this.studio.copy(this.text())
   }
 }
 
-const specOnly = ({ id, title, icon, note, from, to, direct, run, task, called }) => ({ id, title, icon, note, from, to, direct, run, task, called })
+const specOnly = ({ id, title, icon, note, from, to, direct, run, task, called, branch, base, pull }) => ({ id, title, icon, note, from, to, direct, run, task, called, branch, base, pull })
 const stepsKey = ({ one, two, now }) => `${one} ${now ? 'now' : two}`
 // A merge says which branch it took in: that is what the step is about.
 const titleOfCommit = (about) => taskOf(about) || about

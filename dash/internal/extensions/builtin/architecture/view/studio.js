@@ -23,7 +23,7 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined })
+    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined })
     this.letGo()
   }
   // letGo picks nothing.
@@ -257,11 +257,34 @@ export class Studio {
       const both = await desk.between({ ...spec, ...how })
       if (desk !== this.desk) return
       this.letGo()
+      this.away = null
       this.compare = { show: 'both', only: false, ...spec, ...both }
       this.view = { ...this.view, tab: 'changes' }
       this.use()
     })
     if (show && this.compare && desk === this.desk) this.map?.fit(placeOf(this.atlas))
+  }
+  // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits
+  // beside the map until somebody has it fetched.
+  async bring(asked) {
+    const { desk } = this
+    const { away, ...pair } = await desk.pullPair(asked)
+    if (desk !== this.desk) return
+    this.away = away ? { ...away, asked, title: pair.title, older: pair.to ? pair : null } : null
+    if (!away) return this.compareWith(pair)
+    this.view = { ...this.view, tab: 'changes' }
+    this.draw()
+  }
+  async fetchAway() {
+    const { desk, away } = this
+    const commit = await this.during('Fetching', () => desk.git.fetch(away.remote, away.ref))
+    if (commit && desk === this.desk) await this.bring({ ...away.asked, commit })
+  }
+  // letAway forgets it, or shows the older state of it that is here.
+  letAway({ older } = {}) {
+    this.away = null
+    if (older) return this.attempt(() => this.compareWith(older))
+    return this.draw()
   }
   get canLeave() {
     return this.home ? this.compare?.id !== this.home.id : !!this.compare

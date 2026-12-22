@@ -17,6 +17,7 @@ import { goalOf } from './view/goal.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { MapView } from './view/map.js'
+import { meet } from './view/meet.js'
 import { menuOf, saves } from './view/menu.js'
 import { legend, strip, tip, tools, wayOf } from './view/over.js'
 import { Parts } from './view/parts.js'
@@ -25,6 +26,7 @@ import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
+import { wishOf } from './view/wish.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -67,6 +69,7 @@ const sides = [...document.querySelectorAll('fd-pane-key')]
 Object.assign(studio, {
   pointed: null, // the part a list points at
   over: null, // the part the pointer is on, on the map
+  meets: {}, // the app's other extensions that can go on from here
   record: null, // a flow that is being recorded
   // point marks a part on the map while the pointer is on its name in a list.
   point(id) {
@@ -476,17 +479,18 @@ for (const key of sides) {
 
 // ---- which project, and what in it
 
-// show goes to what the page was opened for: a comparison, a run or one of its tasks, and in it a part, a road, a
-// change, a finding, a flow, a file with its line, or a tab. key is a comparison's, when it need not be opened again.
+// show goes to what the page was opened for (view/wish.js): a comparison, a run or one of its tasks, a pull request, and
+// in it a part, a road, a change, a finding, a flow, a file with its line, or a tab.
 async function show(context) {
   if (!context) return
-  const { key: same, part, parts = part ? [part] : [], road, compare, run: key, task, change, tab, find, found, file, flow, step = 0 } = context
+  const wish = wishOf(context)
+  const { key: same, parts, road, compare, run: key, task, change, tab, find, found, file, flow, step } = wish
   if (same && studio.compare && noteKey(studio.compare) === same) studio.tab('changes')
-  else if (compare) await studio.compareWith({ title: compare.title ?? `${compare.to} against ${compare.from}`, icon: 'git-compare', id: `two ${compare.from} ${compare.to}`, ...compare })
+  else if (compare) await studio.compareWith(compare)
   else if (key) {
     const id = `run ${key}${task ? ` ${task}` : ''}`
     if (studio.compare?.id !== id) await studio.compareWith({ id, run: key, task })
-  }
+  } else if (!scoped && (wish.branch || wish.commit)) await studio.bring(wish)
   if (!studio.atlas) return
   if (tab in TABS) studio.tab(tab)
   if (find) {
@@ -509,8 +513,8 @@ async function show(context) {
 }
 
 // fits says whether this page can show what a context names: a run's page keeps to its run.
-function fits({ run, compare, found, flow }) {
-  return !scoped || (!compare && !found && !flow && (!run || run === studio.home?.run))
+function fits({ run, compare, branch, commit, found, flow }) {
+  return !scoped || (!compare && !found && !flow && (run ? run === studio.home?.run : !branch && !commit))
 }
 
 // showFile goes to a file, or to one of its lines: 'path' or 'path:12'.
@@ -588,9 +592,12 @@ forge.on('theme.changed', () => {
 })
 // The project goes on while the page is out of sight: it is looked at again when one comes back.
 const again = soon(() => studio.attempt(async () => (await studio.refresh()) && lists.changes.again()), 400)
+const others = async () => (studio.meets = await meet(forge))
+others()
 forge.on('visible.changed', (now) => {
   ;({ visible } = now)
   if (!visible) return
+  others()
   pickedSoon()
   if (studio.atlas || studio.problem) again()
 })

@@ -1,6 +1,7 @@
 // git.js: what the extension asks git, by the actions its manifest declares. All of them read, at any commit and
-// without a checkout. The app runs four reads of an extension at once, over all its pages, and answers 1 MB at most:
-// so the calls wait in line here, and what would be too much is asked for in parts.
+// without a checkout, but for fetch, which the app asks the person about first. The app runs four reads of an extension
+// at once, over all its pages, and answers 1 MB at most: so the calls wait in line here, and what would be too much is
+// asked for in parts.
 const AT_ONCE = 3
 // The contents one call may ask for: written as JSON for the bridge they grow by a tenth, or by a third at worst.
 const MOST_BYTES = 660_000
@@ -72,6 +73,17 @@ export class Git {
         return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about }
       })
       .filter((ref) => ref.name && !ref.name.endsWith('/HEAD'))
+  }
+
+  // fetch brings a branch or a pull request of a remote into this clone, once the person said yes to the command. It
+  // answers the newest commit of it; null when they said no.
+  async fetch(remote, ref) {
+    const { code, stderr } = await this.forge.act('fetch', { remote, ref }).catch((error) => {
+      if (error.kind === 'cancelled') return { code: null }
+      throw error
+    })
+    if (code) throw new GitError(String(stderr).trim().split('\n').pop().replace(/^(fatal|error): /, '') || `git ended with ${code}`)
+    return code === 0 ? this.commit('FETCH_HEAD') : null
   }
 
   // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for folder by folder.
