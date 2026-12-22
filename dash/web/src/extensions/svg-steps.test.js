@@ -1,0 +1,146 @@
+// The SVG studio's steps: every change of a project's drawings, taken back by whoever made it, with others writing in
+// the same files meanwhile.
+import { describe, expect, it, vi } from 'vitest'
+import { Doc } from '../../../internal/extensions/builtin/svg/doc/doc.js'
+import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
+import { Steps, touches } from '../../../internal/extensions/builtin/svg/doc/steps.js'
+import { fakeBridge } from './fake-bridge.js'
+
+const A = '<svg viewBox="0 0 24 24">\n  <rect id="a" width="4" height="4"/>\n  <circle id="b" r="3"/>\n</svg>\n'
+const start = async (files = { 'icons/a.svg': A, 'icons/b.svg': '<svg/>' }) => {
+  const lab = fakeBridge(files)
+  return { ...lab, steps: await Steps.open(lab.bridge) }
+}
+const key = (doc, id) => doc.drawing.byId(id).key
+const nudge = (doc, id, dx, how = {}) => doc.change('Move', 'you', (draft) => edit.move(draft, [key(doc, id)], dx, 0), how)
+
+describe('steps', () => {
+  it('take back and do again what was written, made, taken away and renamed', async () => {
+    const { steps, text, paths } = await start()
+    const step = await steps.run({ title: 'Many at once', by: 'you' }, async (work) => {
+      await work.write('icons/a.svg', A.replace('4', '5'))
+      await work.create('icons/c.svg', '<svg id="c"/>')
+      await work.remove('icons/b.svg')
+      await work.move('icons/a.svg', 'icons/z.svg')
+    })
+    expect(step.files.map((file) => Object.keys(file).join())).toEqual(['path,hunks', 'path,made,trash', 'path,made,trash', 'path,from'])
+    expect(paths()).toEqual(['icons/c.svg', 'icons/z.svg'])
+    await steps.undo()
+    expect(paths()).toEqual(['icons/a.svg', 'icons/b.svg'])
+    expect(text('icons/a.svg')).toBe(A)
+    expect(steps.undoes()).toBeNull()
+    await steps.redo()
+    expect(paths()).toEqual(['icons/c.svg', 'icons/z.svg'])
+    expect(text('icons/z.svg')).toBe(A.replace('4', '5'))
+    expect(text('icons/c.svg')).toBe('<svg id="c"/>')
+  })
+
+  it('are one list for every page of the extension', async () => {
+    const { bridge, steps, text } = await start()
+    const other = await Steps.open(bridge)
+    await steps.run({ title: 'Mine', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    await other.run({ title: 'Theirs', by: 'Claude' }, (work) => work.write('icons/b.svg', '<svg id="x"/>'))
+    await steps.load()
+    expect(steps.list.map((step) => step.title)).toEqual(['Mine', 'Theirs'])
+    // Each takes back its own, whatever came after it.
+    await steps.undo((step) => step.by === 'you')
+    expect([text('icons/a.svg'), text('icons/b.svg')]).toEqual([A, '<svg id="x"/>'])
+    await other.load()
+    expect(other.redoes((step) => step.by === 'Claude')).toBeNull()
+    expect(other.undoes(touches('icons/b.svg')).title).toBe('Theirs')
+  })
+
+  it('know a file by the name it has now', async () => {
+    const { steps, text } = await start()
+    await steps.run({ title: 'Edit', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    await steps.run({ title: 'Rename', by: 'you' }, (work) => work.move('icons/a.svg', 'icons/box.svg'))
+    await steps.undo((step) => step.title === 'Edit')
+    expect(text('icons/box.svg')).toBe(A)
+    await steps.undo()
+    await steps.redo((step) => step.title === 'Edit')
+    expect(text('icons/a.svg')).toBe(A.replace('4', '5'))
+  })
+
+  it('that no longer fit go, and say why', async () => {
+    const { steps, put } = await start()
+    await steps.run({ title: 'Edit', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    put('icons/a.svg', A.replace('width="4"', 'width="77"'))
+    await expect(steps.undo()).rejects.toThrow('“Edit” cannot be undone: icons/a.svg was changed since at the same place')
+    expect(await steps.undo()).toBeNull()
+    await expect(steps.run({ title: 'Make', by: 'you' }, (work) => work.create('icons/b.svg', ''))).rejects.toThrow('is there already')
+  })
+
+  it('that failed half way keep what they did', async () => {
+    const { steps, paths } = await start()
+    await expect(
+      steps.run({ title: 'Two', by: 'you' }, async (work) => {
+        await work.remove('icons/a.svg')
+        await work.remove('icons/none.svg')
+      }),
+    ).rejects.toThrow('there is no')
+    expect(paths()).toEqual(['icons/b.svg'])
+    await steps.undo()
+    expect(paths()).toEqual(['icons/a.svg', 'icons/b.svg'])
+  })
+})
+
+describe('an open drawing', () => {
+  it('says a change at once and writes it', async () => {
+    const { steps, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const b = key(doc, 'b')
+    const done = nudge(doc, 'b', 3)
+    await done
+    expect(text('icons/a.svg')).toBe(A.replace('<circle id="b" r="3"/>', '<circle id="b" r="3" cx="3"/>'))
+    expect(doc.undoes.title).toBe('Move')
+    await doc.undo()
+    expect(doc.text).toBe(A)
+    expect(key(doc, 'b')).toBe(b)
+    await doc.redo()
+    expect(doc.text).toContain('cx="3"')
+    await expect(Doc.open(steps, 'icons/none.svg')).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
+  it('has quick changes of one thing as one step', async () => {
+    const { steps, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const all = [1, 1, 1].map((by) => {
+      const draft = doc.draft()
+      edit.move(draft, [key(doc, 'b')], by, 0)
+      return doc.commit(draft, { title: 'Move', by: 'you', join: 'nudge b' })
+    })
+    await Promise.all(all)
+    expect(text('icons/a.svg')).toContain('cx="3"')
+    expect(steps.list.length).toBe(1)
+    await nudge(doc, 'a', 1, { join: 'nudge a' })
+    expect(steps.list.length).toBe(2)
+    await doc.undo()
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A)
+  })
+
+  it('takes in what somebody else writes, and keeps its own', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    put('icons/a.svg', A.replace('<rect id="a"', '<rect id="a" fill="red"'))
+    await nudge(doc, 'b', 3)
+    expect(text('icons/a.svg')).toContain('<rect id="a" fill="red"')
+    expect(text('icons/a.svg')).toContain('cx="3"')
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A.replace('<rect id="a"', '<rect id="a" fill="red"'))
+    // At the same place theirs stays.
+    put('icons/a.svg', text('icons/a.svg').replace('r="3"', 'r="9"'))
+    await expect(doc.change('Size', 'you', (draft) => draft.do((change, drawing) => change.set(drawing.byId('b'), 'r', '5')))).rejects.toThrow('what they wrote stays')
+    expect(doc.text).toContain('r="9"')
+  })
+
+  it('is followed from its file', async () => {
+    const { steps, put, bridge } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    expect([await doc.follow(), doc.changed]).toEqual([true, false])
+    put('icons/a.svg', '<svg id="new"/>')
+    expect([await doc.follow(), doc.changed, doc.text]).toEqual([true, true, '<svg id="new"/>'])
+    vi.spyOn(bridge.files, 'read').mockRejectedValue(Object.assign(new Error('gone'), { kind: 'unavailable' }))
+    expect(await doc.follow()).toBe(false)
+  })
+})

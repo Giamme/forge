@@ -1,0 +1,139 @@
+// doc.js: a drawing that is open: what it says now, what its file says, and what others write in it meanwhile. The
+// editor and the AI's tools both change a drawing through here, so that it is written and taken back the same way.
+import { diff, patch } from '../~kit/patch.js'
+import { Draft, Drawing } from './drawing.js'
+import { touches } from './steps.js'
+
+const JOIN = 1200 // ms: changes of the same thing within it are one step
+const PAST = 40 // drawings kept as they were
+
+const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable' })
+
+export class Doc {
+  constructor(steps, path) {
+    this.steps = steps
+    this.path = path
+    this.drawing = null
+    this.disk = null // what the file was last seen to say
+    this.over = null // the drawing as it is shown while a hand is on it
+    this.past = []
+    this.last = null // the last step made here, for the next to go on with
+    this.saved = Promise.resolve()
+  }
+
+  static async open(steps, path) {
+    const doc = new Doc(steps, path)
+    if (!(await doc.follow())) throw missing(path)
+    return doc
+  }
+
+  get shown() {
+    return this.over ?? this.drawing
+  }
+
+  get text() {
+    return this.drawing?.text ?? null
+  }
+
+  // say has the drawing say another text. One that comes back, as by an undo, is the drawing it was: its elements keep
+  // their keys.
+  say(text, drawing = null) {
+    const had = this.drawing
+    this.drawing = drawing ?? (had?.text === text ? had : (this.past.find((one) => one.text === text) ?? (had ? had.follow(text) : new Drawing(text))))
+    if (had && had !== this.drawing) this.past = [...this.past.filter((one) => one !== had && one !== this.drawing), had].slice(-PAST)
+  }
+
+  // meet brings in what somebody else wrote in the file. What was changed here meanwhile stays, unless it is the same
+  // place: then theirs does, and clash says so.
+  meet(there) {
+    const [was, mine] = [this.disk, this.text]
+    this.disk = there
+    if (there === was || there === mine) return { changed: false, clash: false }
+    const both = mine === was || mine === null ? there : patch(mine, diff(was, there))
+    this.say(both ?? there)
+    return { changed: true, clash: both === null }
+  }
+
+  // follow reads the file. It answers whether it is there; changed says whether the drawing is another now.
+  async follow() {
+    const before = this.drawing
+    const there = await this.steps.queue(() => read(this.steps, this.path))
+    if (there === null) return false
+    this.meet(there)
+    this.changed = this.drawing !== before
+    return true
+  }
+
+  // show has the drawing look like another one, without writing it; null goes back.
+  show(drawing) {
+    this.over = drawing
+  }
+
+  draft = () => new Draft(this.drawing)
+
+  // commit makes a drawing what this one says, at once, and has it written: a promise of the step, or null when nothing
+  // changed. A change of the same thing (join) soon after another is one step with it.
+  commit(next, { title, by, join = null }) {
+    this.over = null
+    const drawing = next instanceof Draft ? next.drawing : next
+    const before = this.text
+    if (drawing.text === before) return null
+    const { last } = this
+    const joined = join && last && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
+    this.say(drawing.text, drawing)
+    const mine = { join, by, when: Date.now(), before: joined?.before ?? before, id: null, title: joined?.title ?? title }
+    this.last = mine
+    const now = this.text
+    // By the time this one is written, the one before it is, and has its id.
+    this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
+      const there = await work.read(this.path)
+      if (there === null) throw missing(this.path)
+      const { clash } = this.meet(there)
+      if (this.text !== there) {
+        await work.put(this.path, this.text)
+        this.disk = this.text
+      }
+      if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')
+      work.notes.push({ path: this.path, hunks: diff(mine.before, now) })
+    })
+    return this.saved.then((step) => {
+      mine.id = step?.id ?? null
+      return step
+    })
+  }
+
+  // change makes a change as one step: work gets a Draft.
+  async change(title, by, work, how = {}) {
+    const draft = this.draft()
+    await work(draft)
+    return (await this.commit(draft, { title, by, ...how })) ?? null
+  }
+
+  get undoes() {
+    return this.steps.undoes(touches(this.path))
+  }
+
+  get redoes() {
+    return this.steps.redoes(touches(this.path))
+  }
+
+  undo = () => this.go('undo')
+  redo = () => this.go('redo')
+
+  async go(way) {
+    await this.saved.catch(() => {})
+    this.last = null
+    const done = await this.steps[way](touches(this.path))
+    if (done) await this.follow()
+    return done?.step ?? null
+  }
+}
+
+async function read(steps, path) {
+  try {
+    return (await steps.bridge.files.read({ folder: '.', path })).text ?? ''
+  } catch (error) {
+    if (error.kind === 'unavailable') return null
+    throw error
+  }
+}

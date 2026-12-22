@@ -19,11 +19,16 @@ export function fakeBridge(files = {}) {
   const size = (file) => (file.text ?? file.data).length
   const bridge = {
     files: {
-      list: async ({ path = '', deep = false }) => {
+      list: async ({ folder, path = '', deep = false, kinds }) => {
         const under = path ? `${path}/` : ''
         const entries = new Map()
         for (const [name, file] of disk) {
           if (!name.startsWith(under)) continue
+          // Across the project a listing has files only, wherever they are.
+          if (folder === '.') {
+            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
+            continue
+          }
           const parts = name.slice(under.length).split('/')
           for (let i = 1; i < parts.length; i++) {
             const dir = under + parts.slice(0, i).join('/')
@@ -47,6 +52,14 @@ export function fakeBridge(files = {}) {
         log.push(`put ${path}`)
         put(path, data)
         return { path }
+      },
+      move: async ({ path, to }) => {
+        log.push(`move ${path} ${to}`)
+        if (!disk.has(path)) throw gone(path)
+        if (disk.has(to)) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        disk.set(to, disk.get(path))
+        disk.delete(path)
+        return { path: to }
       },
       // A folder goes and comes back with all that is in it.
       remove: async ({ path }) => {
