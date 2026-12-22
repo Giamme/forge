@@ -14,7 +14,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { backgroundPage, harbor } from '@/test/pieces'
 import { AttachFrom } from './AttachFrom'
-import { PieceKeys, PieceMarks, RowKeys } from './Pieces'
+import { PieceKeys, PieceMarks, RowKeys, RowPieces } from './Pieces'
 import { PieceSections } from './PieceSections'
 import { registry } from './registry'
 import { usePlaced, useRowSlot } from './use-pieces'
@@ -26,6 +26,8 @@ afterEach(() => {
   cleanup()
   registry.clear()
   clearDesk('here')
+  localStorage.clear()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeWebSocket.all = []
@@ -230,6 +232,32 @@ describe('the rows of a list', () => {
     expect(document.querySelector('[data-slot="row-keys"]')).toBeNull()
   })
 
+  // The end of a row in a table, which has a title of its own to leave room for.
+  function End() {
+    const cell = useRef<HTMLDivElement>(null)
+    const placed = useRowSlot('runs.row', RUN, cell)
+    return (
+      <div ref={cell} data-row="k1">
+        <RowPieces placed={placed} beside={185} />
+      </div>
+    )
+  }
+
+  it('show their keys before their marks in a table, where a mark says its words only beside a whole title', async () => {
+    await draw(<End />, PIECES, says)
+    const words = await screen.findByText('live')
+    fireEvent.pointerEnter(words.closest('[data-row]')!)
+    const keys = document.querySelector<HTMLElement>('[data-slot="row-keys"]')!
+    expect(keys.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // How wide the row must be for them; a reader has them at any width.
+    expect(words.closest<HTMLElement>('[data-piece]')!.style.getPropertyValue('--room')).toBe('237px')
+  })
+
+  it('add nothing to a row nobody has anything for', async () => {
+    await draw(<End />, [])
+    expect(document.querySelector('[data-slot="row-pieces"]')).toBeNull()
+  })
+
   it('keep their keys while a menu of theirs is open', async () => {
     await draw(<List />, PIECES, says)
     fireEvent.pointerEnter(row('k1'))
@@ -308,6 +336,47 @@ describe('sections', () => {
     expect(within(section).getByTitle('Deploys, Harbor')).toBe(frame)
   })
 
+  it('show their page once it has drawn, and take less room only when it stays lower', async () => {
+    await draw(<Sections />, [CHECKS])
+    const frame = screen.getByTitle('Deploys, Harbor') as HTMLIFrameElement
+    const box = frame.parentElement!
+    expect(box).toHaveStyle({ height: '72px' })
+    expect(frame).toHaveClass('opacity-0')
+    expect(within(box).getByText('Loading.')).toHaveAttribute('aria-busy', 'true')
+    const { call } = joins(frame)
+    call(1, 'pieces.resize', { height: 200 })
+    await waitFor(() => expect(box).toHaveStyle({ height: '200px' }))
+    expect(frame).not.toHaveClass('opacity-0')
+    expect(within(box).queryByText('Loading.')).toBeNull()
+    // A page that turns to another run is almost empty for a moment, then as high as that run's part is.
+    call(2, 'pieces.resize', { height: 40 })
+    await new Promise((done) => setTimeout(done, 60))
+    expect(box).toHaveStyle({ height: '200px' })
+    call(3, 'pieces.resize', { height: 260 })
+    await waitFor(() => expect(box).toHaveStyle({ height: '260px' }))
+    call(4, 'pieces.resize', { height: 120 })
+    await waitFor(() => expect(box).toHaveStyle({ height: '120px' }))
+  })
+
+  it('show a page that never says how high it is a moment after it loaded', async () => {
+    await draw(<Sections />, [CHECKS])
+    const frame = screen.getByTitle('Deploys, Harbor')
+    vi.useFakeTimers()
+    fireEvent.load(frame)
+    act(() => void vi.advanceTimersByTime(100))
+    expect(frame).toHaveClass('opacity-0')
+    act(() => void vi.advanceTimersByTime(600))
+    expect(frame).not.toHaveClass('opacity-0')
+  })
+
+  it('come back as high as they were', async () => {
+    const h = await draw(<Sections />, [CHECKS])
+    joins(screen.getByTitle('Deploys, Harbor')).call(1, 'pieces.resize', { height: 222 })
+    await waitFor(() => expect(screen.getByTitle('Deploys, Harbor').parentElement).toHaveStyle({ height: '222px' }))
+    h.comeBack()
+    expect(screen.getByTitle('Deploys, Harbor').parentElement).toHaveStyle({ height: '222px' })
+  })
+
   it('fold, stay folded, and are as high as their manifest says', async () => {
     const { saved } = await draw(<Sections />, [{ ...CHECKS, id: 'fixed', height: 90 }])
     const head = screen.getByRole('button', { name: 'Deploys' })
@@ -347,6 +416,47 @@ describe('sections', () => {
     page.says('checks', () => ({ hidden: true }))
     page.changed('checks')
     await waitFor(() => expect(document.querySelector('[data-slot="piece-sections"]')).toBeNull())
+  })
+})
+
+describe('sections with a state', () => {
+  const STATED: ManifestPiece = { id: 'checks', slot: 'run.sections', kind: 'section', title: 'Deploys', page: 'section.html', state: true }
+
+  function Runs() {
+    const [run, setRun] = useState('k1')
+    return (
+      <>
+        {['k1', 'k2', 'k3', 'k4'].map((key) => (
+          <button key={key} onClick={() => setRun(key)}>
+            {key}
+          </button>
+        ))}
+        <PieceSections slot="run.sections" context={{ ...RUN, run }} />
+      </>
+    )
+  }
+
+  it('stay as they are, without the words, until the extension answered for another run', async () => {
+    const says: Record<string, unknown> = { k1: { lamp: 'red', text: '2 failed' }, k2: { lamp: 'green', text: 'all live' }, k3: null, k4: { text: 'one' } }
+    const { page } = await draw(<Runs />, [STATED], { checks: (row) => says[row.run ?? ''] })
+    const head = await screen.findByRole('button', { name: /^Deploys/ })
+    expect(head).toHaveTextContent('Deploys2 failed')
+    const frame = screen.getByTitle('Deploys, Harbor')
+    let answer = page.hold()
+    fireEvent.click(screen.getByRole('button', { name: 'k2' }))
+    expect(head).toHaveTextContent(/^Deploys$/)
+    await act(async () => answer())
+    await waitFor(() => expect(head).toHaveTextContent('Deploysall live'))
+    // The same page all along: it is told of the other run, not loaded again.
+    expect(screen.getByTitle('Deploys, Harbor')).toBe(frame)
+    // A run with nothing to show takes the section away, and the next one waits for the answer again.
+    fireEvent.click(screen.getByRole('button', { name: 'k3' }))
+    await waitFor(() => expect(document.querySelector('[data-slot="piece-sections"]')).toBeNull())
+    answer = page.hold()
+    fireEvent.click(screen.getByRole('button', { name: 'k4' }))
+    expect(document.querySelector('[data-slot="piece-sections"]')).toBeNull()
+    await act(async () => answer())
+    expect(await screen.findByRole('button', { name: /^Deploys/ })).toHaveTextContent('Deploysone')
   })
 })
 

@@ -133,8 +133,14 @@ describe('App', () => {
     fireEvent.keyDown(window, { code: 'Digit5', ctrlKey: true })
     await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
     expect(document.documentElement.dataset.keyboard).toBe('on')
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.documentElement.dataset.keyboard).toBe('on')
     fireEvent.pointerDown(window)
     expect(document.documentElement.dataset.keyboard).toBeUndefined()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.documentElement.dataset.keyboard).toBe('tab')
+    fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true })
+    expect(document.documentElement.dataset.keyboard).toBe('on')
   })
 
   it('puts a page that says what to do in place of the workbench when forge is missing', async () => {
@@ -175,12 +181,7 @@ describe('App', () => {
       ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, forge: { ...STATUS.forge, root: '/opt/forge', source: 'path' } } }),
     )
     fireEvent.click(areaOn('Settings'))
-    const about = await waitFor(() => {
-      const found = document.querySelector('[data-slot=forge-about]')
-      expect(found).not.toBeNull()
-      return found!
-    })
-    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+    expect(await screen.findByRole('region', { name: 'About' })).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
   })
 
   it('shows a banner over the workbench while the data server is down', async () => {

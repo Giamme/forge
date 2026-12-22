@@ -121,9 +121,11 @@ function LoadedDesk() {
 
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
-    // and the active panel's border turns route: it is where the next key goes (dock.css).
+    // and the active panel's border turns route: it is where the next key goes (dock.css). Tab goes from
+    // control to control: with it, the panel that holds the control has that border.
     const root = document.documentElement
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
         // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.

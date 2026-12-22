@@ -16,13 +16,16 @@ import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { working } from '@/lib/forge'
 import { openHarness } from '@/lib/harnesses'
-import { useAppStatus, useTopic } from '@/lib/live'
+import { SHELL, type Launch } from '@/lib/launch'
+import { useAppStatus, useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme'
 import { useNarrow } from '@/lib/size'
+import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import {
   closeTerminal,
   DEFAULT_FONT_SIZE,
@@ -46,7 +49,7 @@ import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
 import type { PanelProps } from '@/workbench/panels'
 import { Launcher, SessionList } from './terminal-launcher'
-import { loadView, SHELL, VIEW_KEY, type Launch, type View } from './terminal-parts'
+import { loadView, VIEW_KEY, type View } from './terminal-parts'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
 const lampOf = terminalLamp
@@ -62,7 +65,9 @@ function isBool(value: unknown): value is boolean {
 export default function TerminalsPanel(_props: PanelProps) {
   const commands = useCommands()
   const list = useTopic<TerminalList>('terminals')
+  const titles = useSaidTitles()
   const status = useAppStatus()
+  const runs = useRuns()
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const [fontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
   const [scrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
@@ -184,7 +189,8 @@ export default function TerminalsPanel(_props: PanelProps) {
   if (!list) return <div data-slot="terminals" className="h-full" aria-busy="true" />
 
   const findKeys = platform() === 'mac' ? '⌘F' : 'Ctrl Shift F'
-  const listShown = listOn && !narrow
+  // The list of the sessions, and of forge's agents at work: with neither there is nothing to list.
+  const listShown = listOn && !narrow && (sessions.length > 0 || !!runs.value?.runs.some(working))
   return (
     <div ref={measure} data-slot="terminals" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-1 border-b border-rule px-1.5">
@@ -195,6 +201,7 @@ export default function TerminalsPanel(_props: PanelProps) {
             const lamp = lampOf(session)
             const selected = session.id === current
             const shown = panes.includes(session.id)
+            const { name, about } = namesOf(session, titles.get(session.id))
             return (
               <li
                 key={session.id}
@@ -208,12 +215,13 @@ export default function TerminalsPanel(_props: PanelProps) {
                 <button
                   type="button"
                   aria-current={selected ? 'true' : undefined}
-                  title={`${session.title} · ${session.dir}`}
+                  title={`${name}\n${about}\n${session.dir}`}
                   className="flex h-full cursor-pointer items-center gap-1.5 rounded-small pr-1 pl-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
                   onClick={() => show(session.id)}
                 >
                   <Lamp state={lamp.state} label={lamp.word} />
-                  <span className="max-w-40 truncate">{session.title}</span>
+                  <span className="max-w-40 truncate">{name}</span>{' '}
+                  <span className="max-w-48 truncate text-[12px] text-muted-foreground">{about}</span>
                   {!session.running && <span className="mono-meta text-muted-foreground">exit {session.exit_code ?? '?'}</span>}
                 </button>
                 <button
@@ -292,7 +300,8 @@ export default function TerminalsPanel(_props: PanelProps) {
         )}
         {sessions.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-auto">
-            <Empty>
+            <Empty className="min-h-full">
+              <EmptyIcon name="term" />
               <EmptyTitle>No terminal open</EmptyTitle>
               <EmptyDescription>
                 {readOnly

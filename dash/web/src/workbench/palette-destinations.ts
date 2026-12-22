@@ -1,17 +1,21 @@
 // The palette's places and items (Z27, "palette by destination"): every result here goes to one
-// address and shows it. Go to holds the areas, the items of their sidebars, the user's own views on the
-// bar and the addresses visited last; Runs, Tasks, Projects, Skills and Models hold the items. One name
-// leads to one address (distinct in palette-search.ts tells same-named results apart). The commands
-// are Palette.tsx's: they do something rather than go somewhere.
+// address and shows it. Go to holds the areas, the tabs of the run and the project picked, the items of the
+// sidebars, the user's own views on the bar and the addresses visited last; Runs, Tasks, Projects, Skills,
+// Agents, Models and Harnesses hold the items. One name leads to one address (distinct in palette-search.ts
+// tells same-named results apart). The commands are Palette.tsx's: they do something rather than go somewhere.
+import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
-import type { RunSummary } from '@/lib/forge'
+import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS } from '@/lib/settings'
+import { shortPath } from '@/lib/short-path'
 import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
+import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
-import { AREAS, BAR_AREAS, PAGE_BY_ID, pageAddress, resolve, type AreaId } from './pages'
+import { AREAS, BAR_AREAS, PAGE_BY_ID, pageAddress, resolve, tabsOf, type AreaId } from './pages'
 import { distinct, type PaletteItem } from './palette-search'
+import { registry } from './registry'
 
 // What the palette does with a result: go to its address, or, on Ctrl Enter, what "beside" means for it.
 export interface PaletteNav {
@@ -32,7 +36,9 @@ export interface OwnView {
 export interface PaletteData {
   runs: readonly RunSummary[] // newest first
   taskRuns: readonly RunSummary[] // the runs whose tasks are searched, the picked one first
-  projects: readonly { id: string; name: string; root: string; live: number }[]
+  run?: RunSummary // the run picked, and the project: the tabs of their pages are places too
+  project?: { id: string; name: string }
+  projects: readonly { id: string; name: string; root: string; lamp: LampState }[]
   workspaces: readonly { id: string; name: string; extension?: string }[]
   terminalViews: readonly { id: string; name: string }[]
   extensions: readonly {
@@ -45,7 +51,9 @@ export interface PaletteData {
   ownViews: readonly OwnView[]
   recent: readonly string[] // addresses, the last first
   skills: readonly { id: string; name: string; about?: string | null }[]
+  agents: readonly { id: string; name: string; about?: string | null }[]
   models: readonly string[] // aliases
+  harnesses: readonly { id: string; lamp: LampState; about: string }[]
   areaPanels: ReadonlyMap<AreaId, string> // an area whose panel of its name opens beside on Ctrl Enter
   current?: string // the address shown: not offered as a recent one
 }
@@ -53,7 +61,7 @@ export interface PaletteData {
 const TASK_NOTES: Record<string, string> = {
   NEEDS_INPUT: 'Needs input',
   NEEDS_DECISION: 'Needs decision',
-  EXTERNAL: 'Waiting on a person',
+  EXTERNAL: 'Needs a person',
   IMPLEMENTED: 'Needs group review',
 }
 
@@ -62,7 +70,7 @@ const RECENT = 6 // recent addresses offered
 function runMeta(run: RunSummary): string {
   const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
   const state = RUN_STATES[runState(run)].word.toLowerCase()
-  return [run.repo ?? 'no repository', merged ? `${merged} merged` : state].join(' · ')
+  return [repoName(repoOf(run)), merged ? `${merged} merged` : state].join(' · ')
 }
 
 // runAddress is where a run's result goes: its page (in the tab in front there), or, for a run being
@@ -118,6 +126,26 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       }),
     ),
   )
+
+  // The tabs of the run picked and of the project picked, the extensions' too: "Verification", "Findings".
+  const tabs = (page: string, params: Record<string, string>, name: string, which: string) => {
+    for (const tab of tabsOf(PAGE_BY_ID[page], params)) {
+      items.push(
+        place({
+          id: `tab:${page}:${tab.id}`,
+          title: tab.title,
+          meta: name,
+          icon: registry.get(tab.panel)?.icon ?? 'arrow',
+          address: format(pageAddress(PAGE_BY_ID[page], params, tab.id)),
+          qualifier: which,
+          byName: true,
+          beside: () => nav.openPanelBeside(tab.panel),
+        }),
+      )
+    }
+  }
+  if (data.run && runState(data.run) !== 'planned') tabs('runs/run', { run: data.run.key }, runTitle(data.run), 'this run')
+  if (data.project) tabs('projects/project', { project: data.project.id }, data.project.name, 'this project')
 
   // The sidebars' items: New run's ways in, All runs, the Library's lists, the Terminals views, the
   // extensions and their panels, the workspaces, the settings sections.
@@ -187,7 +215,11 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     items.push(place({ id: `settings:${t.id}`, title: t.title, icon: 'sliders', address: `#/settings/${t.id}`, qualifier: 'Settings', meta: 'settings', words: 'settings' }))
   }
 
-  // Runs, newest first.
+  // Runs, newest first. Two of one goal are told apart by when they started, and so are their tasks.
+  const titles = new Map<string, number>()
+  for (const run of data.runs) titles.set(runTitle(run), (titles.get(runTitle(run)) ?? 0) + 1)
+  const startOf = (run: RunSummary) => (run.created ? clock(run.created) : run.key)
+  const runName = (run: RunSummary) => ((titles.get(runTitle(run)) ?? 0) > 1 ? `${runTitle(run)} · ${startOf(run)}` : runTitle(run))
   for (const run of data.runs) {
     const waiting = runWaitingWord(run)
     items.push({
@@ -199,7 +231,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       note: waiting ? { text: waiting, alert: true } : undefined,
       words: `${run.run_id ?? ''} ${run.key} ${run.repo_branch ?? ''}`,
       address: runAddress(run),
-      qualifier: run.repo ?? run.key,
+      qualifier: startOf(run),
       act: (beside) => (beside ? nav.pickRun(run.key) : nav.go(runAddress(run))),
     })
   }
@@ -218,7 +250,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         note: note ? { text: note, alert: true } : undefined,
         words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
         address,
-        qualifier: runTitle(run),
+        qualifier: runName(run),
         act: (beside) => (beside ? nav.pickTask(task.id, run.key) : nav.go(address)),
       })
     }
@@ -230,8 +262,8 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       id: `project:${project.id}`,
       group: 'Projects',
       title: project.name,
-      meta: project.root,
-      lamp: project.live > 0 ? 'amber' : 'off',
+      meta: shortPath(project.root),
+      lamp: project.lamp,
       address,
       qualifier: project.root,
       act: () => nav.go(address),
@@ -243,6 +275,11 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     items.push({ id: `skill:${skill.id}`, group: 'Skills', title: skill.name, meta: skill.about ?? undefined, icon: 'layers', address, qualifier: skill.id, words: 'skill', act: () => nav.go(address) })
   }
 
+  for (const agent of data.agents) {
+    const address = format(pageAddress(PAGE_BY_ID['library/agents'], {}, 'list', { agent: agent.id }))
+    items.push({ id: `agent:${agent.id}`, group: 'Agents', title: agent.name, meta: agent.about ?? undefined, icon: 'person', address, qualifier: agent.id.split(':')[0], words: 'agent', act: () => nav.go(address) })
+  }
+
   for (const alias of data.models) {
     const address = format(pageAddress(PAGE_BY_ID['library/models'], {}, 'registry', { model: alias }))
     items.push({
@@ -251,9 +288,15 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       title: alias,
       icon: 'layers',
       address,
+      qualifier: 'model',
       words: 'model',
       act: () => nav.go(address),
     })
+  }
+
+  for (const harness of data.harnesses) {
+    const address = format(pageAddress(PAGE_BY_ID['library/harnesses'], {}, 'installed', { harness: harness.id }))
+    items.push({ id: `harness:${harness.id}`, group: 'Harnesses', title: harness.id, meta: harness.about, lamp: harness.lamp, address, qualifier: 'harness', words: 'harness cli', act: () => nav.go(address) })
   }
 
   return distinct(withRecent(items, data, nav))
@@ -303,6 +346,9 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
     case 'terminals':
       parts.push(data.terminalViews.find((x) => x.id === p.view)?.name ?? 'Terminals')
       break
+    case 'extensions/extension':
+      parts.push(data.extensions.find((x) => x.manage === `#/extensions/manage/${encodeURIComponent(p.extension)}`)?.name ?? p.extension)
+      break
     case 'extensions/panel': {
       const e = data.extensions.find((x) => x.id === p.extension)
       const title = e?.panels.find((x) => x.panel === p.panel)?.title ?? p.panel
@@ -324,6 +370,7 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
       parts.push(r.page.title)
   }
   if (r.tab && r.tabs.length > 1 && r.page.id !== 'extensions/panel') parts.push(r.tab.title)
-  for (const key of ['task', 'model', 'skill', 'finding', 'file']) if (a.query[key]) parts.push(a.query[key])
+  for (const key of ['task', 'model', 'skill', 'finding', 'file', 'harness']) if (a.query[key]) parts.push(a.query[key])
+  if (a.query.agent) parts.push(a.query.agent.replace(/^(user|repo):/, ''))
   return parts.join(' · ')
 }

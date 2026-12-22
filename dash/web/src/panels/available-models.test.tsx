@@ -33,4 +33,34 @@ describe('available models', () => {
     await waitFor(() => expect(m.fetch.mock.calls.some(([p, init]) => p === '/app/models/scan' && init?.body === '{"refresh":true}')).toBe(true))
     expect(await screen.findByText('The scan failed: the app is read-only')).toBeInTheDocument()
   })
+
+  it('waits for the scan of another window, and shows what that one found', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let asked = 0
+      const theirs = { ...SCAN, scanned_at: new Date().toISOString(), catalog: SCAN.catalog!.map((row) => (row.harness === 'claude' ? { ...row, model: 'claude-opus-6' } : row)) }
+      await renderPanel(<MachineModelsPanel />, {
+        routes: {
+          'GET /app/models': () => (asked++ < 2 ? SCAN : theirs),
+          'POST /app/models/scan': () => new Response(JSON.stringify({ error: 'busy', detail: 'a scan is running' }), { status: 409 }),
+        },
+      })
+      fireEvent.click(await screen.findByRole('button', { name: 'Scan again' }))
+      expect(await screen.findByText('Asking the harnesses…')).toBeInTheDocument()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await screen.findByText('claude-opus-6')).toBeInTheDocument()
+      expect(screen.queryByText(/The scan failed/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('picks a model for the Model pane, by the name forge counts it by', async () => {
+    const m = await renderPanel(<MachineModelsPanel />, { routes: { '/app/models': SCAN } })
+    const table = await screen.findByRole('table', { name: 'Available models' })
+    const opus = SCAN.catalog!.find((row) => row.harness === 'claude')!
+    fireEvent.click(within(table).getByRole('button', { name: opus.model }))
+    await waitFor(() => expect(m.saved.get('models.picked')).toBe(opus.alias))
+    expect(within(table).getByRole('button', { name: opus.model })).toHaveAttribute('aria-pressed', 'true')
+  })
 })

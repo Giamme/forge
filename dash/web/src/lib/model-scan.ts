@@ -3,7 +3,7 @@
 // own model lists (POST /app/models/scan, `forge models --scan`; {refresh: true} has opencode update its
 // list from models.dev too). The newest answer is shared, so a scan in one panel shows in the others.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { api } from './api'
+import { api, RequestError } from './api'
 import { compareRows, type CatalogRow, type ModelScan } from './profile-draft'
 import { ago } from './time'
 
@@ -58,6 +58,9 @@ export function sourceOf(row: CatalogRow): string {
   return parts.join(' · ')
 }
 
+// countedAs is the name forge counts a model's work by: its alias, or its id when forge has none for it.
+export const countedAs = (row: CatalogRow): string => row.alias ?? row.model
+
 // noteOf is why a row is dimmed, or null.
 export function noteOf(row: CatalogRow): string | null {
   if (!row.here) return `${row.harness} is not on this machine`
@@ -96,6 +99,20 @@ export function useSharedScan(fallback: ModelScan | null | undefined): ModelScan
 
 export type ScanWay = 'scan' | 'refresh'
 
+// One scan runs at a time, whichever window asked. A window that asks while one runs waits for that one: it
+// looks every THEIRS_EVERY ms whether the answer is there, for THEIRS_FOR ms at most.
+const THEIRS_EVERY = 1500
+const THEIRS_FOR = 90_000
+
+async function theirScan(before: string | null | undefined): Promise<ModelScan> {
+  for (const end = Date.now() + THEIRS_FOR; Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, THEIRS_EVERY))
+    const now = await api.get<ModelScan>('/app/models')
+    if (now.scanned_at && now.scanned_at !== before) return now
+  }
+  throw new Error('another scan is running, and it takes long: try again later')
+}
+
 export interface ModelsState {
   scan?: ModelScan | null
   error?: string // GET /app/models failed
@@ -131,8 +148,14 @@ export function useModels({ read = true }: { read?: boolean } = {}): ModelsState
   const scanNow = useCallback(async (way: ScanWay = 'scan') => {
     setBusy(way)
     setFailed(undefined)
+    const before = shared?.scanned_at
     try {
-      publish(await api.post<ModelScan>('/app/models/scan', way === 'refresh' ? { refresh: true } : {}))
+      publish(
+        await api.post<ModelScan>('/app/models/scan', way === 'refresh' ? { refresh: true } : {}).catch((e: unknown) => {
+          if (e instanceof RequestError && e.code === 'busy') return theirScan(before)
+          throw e
+        }),
+      )
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e))
     } finally {

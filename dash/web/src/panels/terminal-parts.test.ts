@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
-import { binaryBytes, holdAnswers, keyAction, loadView, openLink, readTheme, searchDecorations, VIEW_KEY } from './terminal-parts'
+import { binaryBytes, folderNames, holdAnswers, keyAction, loadView, openLink, readTheme, searchDecorations, VIEW_KEY } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -153,5 +153,17 @@ describe("the program's questions", () => {
 describe('binary input', () => {
   it('keeps one byte per character, as xterm reports a mouse event', () => {
     expect([...binaryBytes('\x1b[M \xff!')]).toEqual([0x1b, 0x5b, 0x4d, 0x20, 0xff, 0x21])
+  })
+})
+
+describe('the names of folders', () => {
+  it('are their last part, and the part above it where two end the same', () => {
+    expect(folderNames(['/src/forge', '/old/forge/', '/src/shop', '/'])).toEqual([
+      { path: '/src/forge', name: 'src/forge' },
+      { path: '/old/forge/', name: 'old/forge' },
+      { path: '/src/shop', name: 'shop' },
+      { path: '/', name: '/' },
+    ])
+    expect(folderNames(['C:\\src\\forge', 'D:\\forge']).map((folder) => folder.name)).toEqual(['src\\forge', 'D:\\forge'])
   })
 })

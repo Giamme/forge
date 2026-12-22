@@ -330,37 +330,48 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'not-opened.png') })
     throw new Error(`${command} did not open (at ${await page.evaluate(() => location.hash)})`)
   }
-  // The starter is allowed from the Extensions panel, on its card, as a person would.
+  // The starter is allowed on its page under Manage, on its card, as a person would.
   await page.bringToFront()
-  const extensionsPanel = page.locator('[data-slot=extensions]')
-  // manageExtension shows an extension's page under Manage: from the list of them all, by its row.
-  const manageExtension = async (name) => {
+  const extensionList = page.locator('[data-slot=extensions]')
+  const extensionPage = page.locator('[data-slot=extension-page]')
+  // manageList shows the list of extensions; manageExtension the page of one, by its row there.
+  const manageList = async () => {
     await page.evaluate(() => {
       location.hash = '#/extensions/manage'
     })
-    const row = extensionsPanel.getByRole('button', { name: new RegExp(`^${name}`) })
-    await row.waitFor({ timeout: 10_000 })
-    await row.click()
+    await extensionList.getByRole('region', { name: 'Get more' }).waitFor({ timeout: 10_000 })
   }
-  await openFromPalette('Go to Extensions', extensionsPanel)
-  await extensionsPanel.getByRole('button', { name: /^Starter/ }).click()
-  const card = extensionsPanel.getByRole('region', { name: 'Starter asks to' })
+  const manageExtension = async (name) => {
+    await manageList()
+    await extensionList.getByRole('navigation', { name: 'Extensions' }).getByRole('link', { name, exact: true }).click()
+    await extensionPage.getByRole('heading', { name, exact: true }).waitFor({ timeout: 10_000 })
+  }
+  await openFromPalette('Go to Extensions', extensionList)
+  await extensionList.getByRole('button', { name: 'Read what it asks: Starter' }).click()
+  const card = extensionPage.getByRole('region', { name: 'Starter asks to' })
   await card.waitFor({ timeout: 10_000 })
   if (!(await card.textContent()).includes('See forge’s runs') || !(await card.textContent()).includes('Ask to answer a task’s question')) fail(`the starter's card: ${await card.textContent()}`)
   for (const mode of ['dark', 'light']) {
     await app('PUT', '/app/prefs/theme', mode)
     await page.waitForFunction((m) => document.documentElement.dataset.theme === m, mode)
     await page.waitForTimeout(400)
-    const violations = await axeIn('[data-slot=extensions]')
-    if (violations.length) fail(`the Extensions panel and its card, ${mode}: axe ${violations.join('; ')}`)
-    else step(`the Extensions panel and its card, ${mode}: axe finds nothing serious`)
+    const violations = [...(await axeIn('[data-slot=extension-page]')), ...(await axeIn('[data-slot=extension-permissions]'))]
+    if (violations.length) fail(`the page of an extension and its card, ${mode}: axe ${violations.join('; ')}`)
+    else step(`the page of an extension and its card, ${mode}: axe finds nothing serious`)
     if (shots) await page.screenshot({ path: join(shots, `extensions-card-${mode}.png`) })
+    await manageList()
+    const listed = await axeIn('[data-slot=extensions]')
+    if (listed.length) fail(`the list of extensions, ${mode}: axe ${listed.join('; ')}`)
+    else step(`the list of extensions, ${mode}: axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `extensions-list-${mode}.png`) })
+    await manageExtension('Starter')
   }
   // The index (#383): what each extension asks for, before an install.
   writeFileSync(env.FORGE_DASH_EXTENSIONS_INDEX, JSON.stringify({ version: 1, extensions: [
     { id: 'tagger', name: 'Tagger', about: 'Tags a recent commit.', repo: 'Giamme/forge', path: 'dash/skills/forge-extension/examples/tagger', commit: 'a'.repeat(40), license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
   ] }))
-  await extensionsPanel.getByRole('button', { name: 'From the index…' }).click()
+  await manageList()
+  await extensionList.getByRole('link', { name: /^From the index/ }).click()
   const indexed = page.getByRole('list', { name: 'What Tagger asks for' })
   await indexed.waitFor({ timeout: 10_000 })
   const indexViolations = await axeIn('[data-slot=extension-index]')
@@ -369,11 +380,12 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'extension-index.png') })
   await page.locator('[data-slot=extension-index]').getByRole('button', { name: 'Close' }).click()
   await app('PUT', '/app/prefs/theme', 'dark')
+  await manageExtension('Starter')
   await card.getByRole('button', { name: 'Allow and turn on' }).click()
-  await extensionsPanel.getByText('It is on: its panels are in the palette and the Extensions sidebar.').waitFor({ timeout: 10_000 })
+  await extensionPage.getByText('It is on: its panels are in the palette and the Extensions sidebar.').waitFor({ timeout: 10_000 })
   step('the starter allowed on its card')
   // Its secret is typed into the app's own box (#369), kept with mode 0600, and never listed.
-  const secrets = extensionsPanel.getByRole('region', { name: 'Secrets' })
+  const secrets = extensionPage.getByRole('region', { name: 'Secrets' })
   await secrets.getByRole('button', { name: 'Type in…' }).click()
   await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
   if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
@@ -655,11 +667,9 @@ try {
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
   // with the skill, a harness (the stand-in) opened there with the description typed in, unsent; its card
   // accepted, its panel shows; a problem of its page is typed into the same session, unsent.
-  await page.evaluate(() => {
-    location.hash = '#/extensions/manage'
-  })
-  await extensionsPanel.getByRole('button', { name: 'New extension…' }).click()
-  const form = extensionsPanel.getByRole('form', { name: 'New extension' })
+  await manageList()
+  await extensionList.getByRole('link', { name: /^New extension/ }).click()
+  const form = extensionList.getByRole('form', { name: 'New extension' })
   await form.getByLabel('Name').fill('Build board')
   await form.getByLabel('What it does').fill('A panel with the runs of the picked project, and a button that reads its last commits.')
   await form.getByLabel('Built by').selectOption('claude')
@@ -675,10 +685,10 @@ try {
   else if (existsSync(join(ghDir, 'harness-input.log'))) fail(`the prompt was sent: ${readFileSync(join(ghDir, 'harness-input.log'), 'utf8')}`)
   else step('New extension starts a folder with the skill and opens a harness there with the description typed in, unsent')
   if (shots) await page.screenshot({ path: join(shots, 'new-extension-building.png') })
-  await manageExtension('Build board')
-  await extensionsPanel.getByText(/Being built in/).waitFor({ timeout: 10_000 })
-  await extensionsPanel.getByRole('button', { name: 'Allow and turn on' }).click()
-  await extensionsPanel.getByRole('button', { name: 'Open Build board' }).click()
+  // Started, the app is on the page of the draft, with the terminal beside it.
+  await extensionPage.getByText(/Being built in/).waitFor({ timeout: 10_000 })
+  await extensionPage.getByRole('button', { name: 'Allow and turn on' }).click()
+  await extensionPage.getByRole('button', { name: 'Open Build board' }).click()
   const boardElement = page.locator('iframe[title="Build board"]')
   await boardElement.waitFor({ timeout: 10_000 })
   const boardFrame = await (await boardElement.elementHandle()).contentFrame()
@@ -690,7 +700,8 @@ try {
   const draftMain = join(draftDir, 'main.js')
   writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
   await manageExtension('Build board')
-  await extensionsPanel.getByRole('button', { name: 'Send to the AI' }).click()
+  await page.locator('[data-tab=extension-problems]').filter({ hasText: /Problems 1$/ }).waitFor({ timeout: 10_000 }).catch(() => fail('its Problems tab does not say how many there are'))
+  await extensionPage.getByRole('button', { name: 'Send to the AI' }).click()
   const sentIn = await page
     .waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')].map((r) => r.textContent).join('').includes('send this to the AI'), null, { timeout: 15_000, polling: 200 })
     .then(() => true, () => false)
@@ -699,7 +710,7 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'send-to-the-ai.png') })
   await app('DELETE', `/app/terminals/${building?.id}`)
   await manageExtension('Build board')
-  await extensionsPanel.getByRole('button', { name: 'Remove…' }).click()
+  await extensionPage.getByRole('button', { name: 'Remove…' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
   for (let i = 0; i < 50 && existsSync(draftDir); i++) await page.waitForTimeout(100)
   if (existsSync(draftDir)) fail('Remove left the draft\'s folder')
@@ -730,6 +741,12 @@ try {
   const everyRun = page.locator('[data-slot=every-run]')
   const runRows = everyRun.locator('[data-row]')
   const rowKeyOf = (row) => row.locator('[data-slot=row-keys] button[data-piece="starter/init"]')
+  // The keys of a row are whole inside it, and end where its marks begin.
+  const wholeKeys = (row) =>
+    row.evaluate((line) => {
+      const [all, keys, marks] = [line, ...['row-keys', 'piece-marks'].map((slot) => line.querySelector(`[data-slot=${slot}]`))].map((el) => el.getBoundingClientRect())
+      return keys.top >= all.top - 1 && keys.bottom <= all.bottom + 1 && keys.right <= marks.left + 1
+    })
   const marksOf = () => runRows.locator('[data-piece="starter/seen"]').evaluateAll((marks) => marks.map((mark) => mark.querySelector('.font-mono')?.textContent))
   const markIs = (text, timeout = 10_000) =>
     page.waitForFunction((t) => [...document.querySelectorAll('[data-slot=every-run] [data-row]')].every((row) => row.querySelector('[data-piece="starter/seen"] .font-mono')?.textContent === t), text, { timeout, polling: 50 }).then(() => true, () => false)
@@ -738,14 +755,17 @@ try {
   await markIs('seen')
   await eachTheme(async (theme, mode) => {
     const without = []
+    const cut = []
     for (const row of await runRows.all()) {
       await row.hover()
       if (!(await rowKeyOf(row).waitFor({ timeout: 5_000 }).then(() => true, () => false))) without.push(await row.getAttribute('data-row'))
+      else if (!(await wholeKeys(row))) cut.push(await row.getAttribute('data-row'))
     }
     const marks = await marksOf()
     await page.waitForTimeout(150) // the keys' colours ease over 100 ms
     const violations = await axeIn('[data-slot=every-run]')
-    if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
+    if (cut.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: the keys of ${cut} are cut, or lie on a mark`)
+    else if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
     else if (violations.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: axe ${violations.join('; ')}`)
     else step(`the starter's key and mark are on each of the ${marks.length} runs' rows in ${theme}, ${mode}; axe finds nothing serious`)
     if (shots) await page.screenshot({ path: join(shots, `pieces-${theme}-${mode}.png`) })
@@ -918,7 +938,8 @@ try {
   }
 
   // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
-  // and the app's Alt+Shift+arrow moves the focus to the next panel from inside it.
+  // and the app's Alt+Shift+arrow goes out of it: to the sidebar, past the last panel on the left, and from
+  // there back to its panel's tab.
   const untitled = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')]
       .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
@@ -972,12 +993,15 @@ try {
     }
   }
   await galleryFrame.click('h1')
-  await page.keyboard.press('Alt+Shift+ArrowLeft')
-  const moved = await page
-    .waitForFunction((t) => document.activeElement?.getAttribute('title') !== t && !!document.activeElement?.closest('.dv-tab, [data-slot=page-tabs] [role=tab]'), galleryTitle, { timeout: 3_000, polling: 100 })
-    .then(() => true, () => false)
-  if (!moved) fail(`Alt+Shift+Left in a frame did not move the focus to a panel's tab (focus on ${await outside()})`)
-  else step(`Alt+Shift+Left in a frame moves the focus out, to the next panel's tab (${await outside()})`)
+  for (const [key, place, name] of [
+    ['ArrowLeft', '[data-slot=sidebar]', 'the sidebar'],
+    ['ArrowRight', '.dv-tab, [data-slot=page-tabs] [role=tab]', "its panel's tab"],
+  ]) {
+    await page.keyboard.press(`Alt+Shift+${key}`)
+    const there = await page.waitForFunction((at) => !!document.activeElement?.closest(at), place, { timeout: 3_000, polling: 100 }).then(() => true, () => false)
+    if (!there) fail(`Alt+Shift+${key} from a frame did not go to ${name} (focus on ${await outside()})`)
+    else step(`Alt+Shift+${key} from a frame goes to ${name} (${await outside()})`)
+  }
 
   // The same in the detail pane and in the drawer (Z17): Starter runs is a detail panel; its menu moves
   // it to the drawer, and back.
@@ -1180,7 +1204,7 @@ try {
     await page.getByRole('button', { name: /^Notifications/ }).click()
     await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /Review the command/ }).first().click()
     const offerAsk = page.getByRole('alertdialog')
-    await offerAsk.getByText(/Keeper offers to run this after run\.ended #\d+ in its project/).waitFor({ timeout: 10_000 })
+    await offerAsk.getByText(/Keeper offers to run this after a run ended in its project/).waitFor({ timeout: 10_000 })
     await offerAsk.getByText(offered[0].offer.line, { exact: false }).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'trigger-offer-confirm.png') })
     await runIn(offerAsk, 'offerAsk')
@@ -1204,7 +1228,7 @@ try {
   }
 
   await manageExtension('Keeper')
-  const triggersSection = extensionsPanel.getByRole('region', { name: 'Triggers' })
+  const triggersSection = extensionPage.getByRole('region', { name: 'Triggers' })
   await triggersSection.waitFor({ timeout: 10_000 })
   await triggersSection.getByRole('checkbox', { name: 'Run without asking in this project' }).click()
   await page.waitForFunction(() => document.querySelector('[data-slot=extension-triggers] input[type=checkbox]')?.checked, null, { timeout: 10_000 }).catch(() => {})
@@ -1219,6 +1243,14 @@ try {
   if (!autoOn || kept().length !== 2 || autoLogged.length !== 1 || !autoLogged[0].trigger || (await offers()).length !== offersBefore || lately[0]?.outcome !== 'ran') {
     fail(`without asking: switch ${autoOn}, kept ${kept()}, logged ${JSON.stringify(autoLogged)}, fired ${JSON.stringify(lately.slice(0, 2))}`)
   } else step("with its switch on in the Extensions panel, the next finished run's work was kept without asking, logged with its event")
+  // Its Activity tells it once: what the trigger did, with the command it ran.
+  await page.locator('[data-tab=extension-activity]').click()
+  const didRow = page.locator('[data-slot=extension-activity] li').filter({ hasText: workOf(moreDirs[1]) })
+  await didRow.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  const activity = await didRow.allTextContents()
+  if (activity.length !== 1 || !activity[0].includes('after a run ended')) fail(`Activity tells what the trigger did: ${JSON.stringify(activity)}`)
+  else step('its Activity tells what the trigger did, once, with the command it ran')
+  if (shots) await page.screenshot({ path: join(shots, 'extension-activity.png') })
   await app('POST', '/app/extensions/disable', { key: 'user:keeper' })
   await app('POST', '/app/extensions/disable', { key: 'built-in:github' })
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
@@ -1230,18 +1262,20 @@ try {
   if ((await fetch(frameAddress)).status !== 200) fail('its page is not served while it is on')
   await page.bringToFront()
   await manageExtension('Hostile')
-  await extensionsPanel.getByRole('button', { name: 'Turn off' }).click()
-  await extensionsPanel.getByText('It is off: nothing of it runs.').waitFor({ timeout: 10_000 })
+  await extensionPage.getByRole('button', { name: 'Turn off' }).click()
+  await extensionPage.getByText('It is off: nothing of it runs.').waitFor({ timeout: 10_000 })
   if ((await fetch(frameAddress)).status !== 404) fail('its page is still served after it was turned off')
   listed = await app('GET', '/app/extensions')
   if (listed.body?.extensions?.find((e) => e.id === 'hostile')?.frame) fail('the list still gives an address after it was turned off')
   else step('turned off in the Extensions panel: its address answers nothing')
-  await extensionsPanel.getByRole('button', { name: 'Remove…' }).click()
+  await extensionPage.getByRole('button', { name: 'Remove…' }).click()
   const removeDialog = page.getByRole('alertdialog')
   await removeDialog.waitFor()
   if (shots) await page.screenshot({ path: join(shots, 'extensions-remove.png') })
   await removeDialog.getByRole('button', { name: 'Remove', exact: true }).click()
-  await page.waitForFunction(() => !document.querySelector('[data-slot=extensions] nav button[aria-current]')?.textContent?.startsWith('Hostile'), null, { timeout: 10_000 }).catch(() => {})
+  // Removed, it has no page: the list of the others takes its place.
+  await extensionList.getByRole('link', { name: 'Hostile', exact: true }).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
+  await extensionList.waitFor({ timeout: 10_000 }).catch(() => fail('the list did not take the place of the page of the removed one'))
   listed = await app('GET', '/app/extensions')
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')

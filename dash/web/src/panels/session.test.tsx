@@ -88,11 +88,24 @@ const steerField = () => screen.getByRole('textbox', { name: 'Steer' })
 const key = (name: string) => within(screen.getByRole('form', { name: 'Steer tests' })).getByRole('button', { name })
 
 describe('Session', () => {
-  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
-    await panel(null)
-    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
-    await userEvent.click(within(list).getByText('tests'))
+  it('reads the task at work while none is picked, each other one at work one press away', async () => {
+    const docs = testsTask({ id: 'docs', executions: [execution({ id: 'docs-dwarf-1', state: 'running', started: T0 + 490, ended: null, duration_s: null })] })
+    const { h } = await panel(null, runDetail({ tasks: [task(), testsTask(), docs] }))
     expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBeNull() // reading it picks nothing
+    const busy = screen.getByRole('group', { name: 'Tasks at work' })
+    expect(within(busy).getAllByRole('button').map((b) => b.textContent)).toEqual(['tests', 'docs'])
+    await userEvent.click(within(busy).getByRole('button', { name: 'docs' }))
+    expect(await screen.findByRole('heading', { name: 'docs · dwarf' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('docs')
+  })
+
+  it('reads the last agent that worked once nothing runs, and offers the tasks when none ever did', async () => {
+    const early = task({ id: 'early', executions: [execution({ id: 'early-dwarf-1', started: T0, ended: T0 + 50 })] })
+    const { h } = await panel(null, runDetail({ tasks: [task(), early] }))
+    expect(await screen.findByRole('heading', { name: 'token-model · dwarf' })).toBeInTheDocument()
+    h.send('run:k1', runDetail({ tasks: [task({ status: 'PENDING', executions: [] })] }))
+    expect(await screen.findByRole('list', { name: 'Tasks to pick' })).toBeInTheDocument()
   })
 
   it('shows what the running dwarf says and does, and the steps before it', async () => {

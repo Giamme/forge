@@ -10,6 +10,7 @@ export const LEVELS = ['P0', 'P1', 'P2', 'P3'] as const
 export type Level = (typeof LEVELS)[number]
 export const DEFAULT_LEVEL: Level = 'P2' // scripts/forge-contract.py DEFAULT_THRESHOLD
 export const TIERS = ['low', 'medium', 'high'] as const
+export const TIER_NAME: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High' }
 export const ROLES = ['dwarf', 'qa'] as const
 export type Role = (typeof ROLES)[number]
 export const ROLE_LABEL: Record<Role, string> = { dwarf: 'implementer', qa: 'reviewer' }

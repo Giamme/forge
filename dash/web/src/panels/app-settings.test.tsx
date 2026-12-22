@@ -1,6 +1,6 @@
-// The Settings screen (board 20): the app's own settings, each with the key it is kept under; read only
-// turned on and off, never past the launch flag; the shells found; a switch per kind of notification;
-// and the nav, which brings a section into view and opens forge's settings.
+// The Settings screen (board 20): the app's own settings, each with the key it is kept under and a way back to how
+// the app comes; read only turned on and off, never past the launch flag; the shells found; a switch per kind of
+// notification; and the nav, which brings a section into view and opens forge's settings.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { onShowSection } from '@/lib/settings'
@@ -73,13 +73,12 @@ describe('the app settings', () => {
   it('says where each setting is kept', async () => {
     await renderSettings()
     expect(screen.getByText('~/.config/forge/dash/prefs.json')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the settings file’s path' })).toBeInTheDocument()
     for (const key of [
       'theme',
       'app.ui-scale',
       'app.motion',
       'app.read-only',
-      'harnesses.checks',
-      'harnesses.updates',
       'terminal.shell',
       'terminal.fontSize',
       'terminal.scrollback',
@@ -92,7 +91,7 @@ describe('the app settings', () => {
     ]) {
       expect(screen.getByText(key)).toBeInTheDocument()
     }
-    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Pages', 'Keyboard', 'About']) {
+    for (const title of ['Appearance', 'Themes', 'Permissions', 'Terminals', 'Notifications', 'Pages', 'Keyboard', 'About']) {
       expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
     }
   })
@@ -106,6 +105,17 @@ describe('the app settings', () => {
     await waitFor(() => expect(h.saved.get('app.ui-scale')).toBe(75))
     fireEvent.click(size.getByRole('button', { name: 'Less' }))
     await waitFor(() => expect(h.saved.get('app.motion')).toBe('less'))
+  })
+
+  it('goes back to how the app comes, from a setting that was changed', async () => {
+    const h = await renderSettings({ 'app.ui-scale': 110 })
+    const appearance = within(screen.getByRole('region', { name: 'Appearance' }))
+    expect(appearance.queryByRole('button', { name: 'Reset Motion' })).toBeNull() // as it comes already
+    const set = vi.spyOn(h.prefs, 'set')
+    fireEvent.click(appearance.getByRole('button', { name: 'Reset Interface size' }))
+    await waitFor(() => expect(appearance.getByRole('button', { name: '90%' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(set.mock.calls).toEqual([['app.ui-scale', undefined]]) // forgotten, not written: a later default counts
+    expect(appearance.queryByRole('button', { name: 'Reset Interface size' })).toBeNull()
   })
 
   it('turns read only on and off', async () => {
@@ -126,8 +136,6 @@ describe('the app settings', () => {
     expect(permissions.getByRole('button', { name: 'Read only' })).toHaveAttribute('aria-pressed', 'true')
     expect(permissions.getByRole('button', { name: 'Ask first' })).toBeDisabled()
     expect(permissions.getByText(/started with --read-only/)).toBeInTheDocument()
-    // Read only, an update cannot be set to install by itself.
-    expect(within(screen.getByRole('region', { name: 'Harness updates' })).getByRole('button', { name: 'When no session uses the harness' })).toBeDisabled()
   })
 
   it('says which forge it found, and offers the first-launch setup again and Quit', async () => {
@@ -151,10 +159,11 @@ describe('the app settings', () => {
 
   it('lets a screen reader read the terminals', async () => {
     const h = await renderSettings()
-    const box = screen.getByRole('checkbox', { name: 'Read what a terminal prints to a screen reader' })
+    const box = screen.getByRole('switch', { name: 'Read terminals to a screen reader' })
     expect(box).not.toBeChecked()
-    fireEvent.click(box)
+    fireEvent.click(screen.getByText('Read terminals to a screen reader')) // its name works it too
     await waitFor(() => expect(h.saved.get('terminal.screenReader')).toBe(true))
+    expect(box).toBeChecked()
   })
 
   it('says when the shell it names is gone', async () => {
@@ -165,9 +174,9 @@ describe('the app settings', () => {
 
   it('has a switch for each kind of notification, as the app says it is', async () => {
     const h = await renderSettings()
-    const failed = screen.getByRole('checkbox', { name: 'A task fails (forge often retries it by itself)' })
+    const failed = screen.getByRole('switch', { name: 'A task fails (forge often retries it by itself)' })
     expect(failed).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'A task asks a question, needs a decision or waits on a person' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'A task asks a question, needs a decision or waits on a person' })).toBeChecked()
     fireEvent.click(failed)
     await waitFor(() => expect(h.saved.get('notifications.task-failed')).toBe(true))
   })
@@ -175,7 +184,7 @@ describe('the app settings', () => {
   it('keeps one arrangement per project, and lists the locked pages with Unlock', async () => {
     const h = await renderSettings({ 'layouts.locked': { 'runs/run': true, 'workspace:u-gone12345': false } })
     const perProject = vi.spyOn(h.store, 'setPerProject')
-    fireEvent.click(screen.getByRole('checkbox', { name: /One arrangement per project/ }))
+    fireEvent.click(screen.getByRole('switch', { name: 'One arrangement per project' }))
     expect(perProject).toHaveBeenCalledWith(true)
     const unlock = screen.getByRole('button', { name: 'Unlock Run' })
     fireEvent.click(unlock)
@@ -279,12 +288,11 @@ describe('themes', () => {
   it('picks a theme, and makes one of your own from it', async () => {
     const h = await renderSettings()
     const themes = screen.getByRole('radiogroup', { name: 'Theme' })
-    expect(within(themes).getAllByRole('radio').map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/^Forge/),
-      expect.stringMatching(/^Slate/),
-      expect.stringMatching(/^Ember/),
-      expect.stringMatching(/^Quiet/),
-    ])
+    for (const [i, name] of ['Forge', 'Slate', 'Ember', 'Quiet'].entries()) expect(within(themes).getAllByRole('radio')[i]).toHaveAccessibleName(expect.stringMatching(`^${name}`))
+    // each is drawn in its own colours, whichever is picked
+    const drawn = [...themes.querySelectorAll<HTMLElement>('[data-slot=theme-preview]')].map((picture) => picture.style.getPropertyValue('--fd-desk'))
+    expect(new Set(drawn).size).toBe(4)
+    expect(drawn).not.toContain('')
     fireEvent.click(within(themes).getByRole('radio', { name: /^Slate/ }))
     await waitFor(() => expect(h.saved.get('theme.palette')).toBe('slate'))
     expect(document.documentElement.dataset.palette).toBe('slate')

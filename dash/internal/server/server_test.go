@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -570,6 +571,50 @@ func TestShutdownIsCalledAfterTheAnswer(t *testing.T) {
 	case <-called:
 	case <-time.After(2 * time.Second):
 		t.Fatal("shutdown was not called")
+	}
+}
+
+// A window goes by the last event it got, so of settings saved together the last event has them all.
+func TestPrefsSavedTogetherGoOutInOrder(t *testing.T) {
+	f := newFixture(t, nil)
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(1 << 20)
+	read(t, conn) // hello
+	send(t, conn, envelope{Type: "subscribe", Topics: []string{"prefs"}})
+
+	const many = 40
+	var saves sync.WaitGroup
+	for i := range many {
+		saves.Go(func() {
+			req, _ := http.NewRequest("PUT", f.url("/app/prefs/one.of-"+strconv.Itoa(i)), strings.NewReader(`"`+strings.Repeat("x", 4000)+`"`))
+			req.Header.Set(TokenHeader, token)
+			req.Header.Set("Content-Type", "application/json")
+			response, err := noRedirect.Do(req)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			response.Body.Close()
+		})
+	}
+	saves.Wait()
+	before := 0
+	for i := range many {
+		var all map[string]json.RawMessage
+		if err := json.Unmarshal(read(t, conn).Data, &all); err != nil {
+			t.Fatal(err)
+		}
+		if len(all) < before {
+			t.Fatalf("event %d has %d settings, the one before it %d", i, len(all), before)
+		}
+		before = len(all)
+	}
+	if before != many {
+		t.Fatalf("the last event has %d of %d settings", before, many)
 	}
 }
 

@@ -112,11 +112,21 @@ const rows = () => within(events()).getAllByRole('listitem', { hidden: true })
 const visible = () => rows().filter((row) => !row.hidden)
 
 describe('Conversation', () => {
-  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
-    await panel(null)
-    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
-    await userEvent.click(within(list).getByText('tests'))
+  it('reads the task at work while none is picked, and goes to another by its Task field', async () => {
+    const h = await panel(null)
     expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    const field = screen.getByRole('combobox', { name: 'Task' })
+    expect(field).toHaveValue('tests')
+    await userEvent.selectOptions(field, 'token-model')
+    expect(await screen.findByRole('heading', { name: 'token-model · dwarf' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('token-model')
+  })
+
+  it("picks the task with a step of it chosen, so the step stays", async () => {
+    const h = await panel(null)
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
+    expect(await screen.findByRole('heading', { name: 'tests · reviewer' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('tests')
   })
 
   it("shows each thing the step at work said and did, its thinking folded, its edits' files", async () => {

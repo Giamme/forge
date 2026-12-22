@@ -1,12 +1,12 @@
 // @vitest-environment node
-// The Tasks panel's Now column (E5): what a running task's agent does, and why a task that does not run
+// The Tasks panel's State column (E5): what a running task's agent does, and why a task that does not run
 // waits, in forge-ui's words.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { execution, task } from '@/test/runs'
-import type { TaskWaiting } from './forge'
-import { nowRank, nowText, taskTime } from './tasknow'
+import type { Task, TaskWaiting } from './forge'
+import { nowRank, nowText, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
 
@@ -124,5 +124,21 @@ describe('the Now column order and the time column', () => {
     expect(taskTime(task({ executions: steps }), NOW)).toBe(800)
     expect(taskTime(task({ status: 'RUNNING', executions: [execution({ started: NOW - 30, ended: null })] }), NOW)).toBe(30)
     expect(taskTime(task({ executions: [] }), NOW)).toBeNull()
+  })
+})
+
+describe('taskGroup', () => {
+  const of = (over: Partial<Task>) => taskGroup(task({ now: null, waiting: null, ...over }))
+
+  it('puts a task under one word: at work, needs you, stopped, waiting or done', () => {
+    expect(of({ status: 'RUNNING' })).toBe('work')
+    expect(of({ status: 'NEEDS_INPUT' })).toBe('you')
+    expect(of({ status: 'FAIL' })).toBe('stopped')
+    expect(of({ status: 'INFRA' })).toBe('stopped')
+    expect(of({ status: 'PENDING', waiting: { kind: 'escalation' } })).toBe('stopped')
+    expect(of({ status: 'PENDING', waiting: { kind: 'deps', on: ['a'] } })).toBe('waiting')
+    expect(of({ status: 'PENDING', waiting: { kind: 'drained' } })).toBe('waiting')
+    expect(of({ status: 'MERGED' })).toBe('done')
+    expect(of({ status: 'NOCHANGES' })).toBe('done')
   })
 })

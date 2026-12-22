@@ -1,13 +1,14 @@
-// A project's Runs tab and strip (Z14): the runs in the project's folder, and New run here.
-import { render, screen, within } from '@testing-library/react'
+// A project's Runs tab and strip (Z14): the runs in the project's folder with the project's numbers over them,
+// and what starts there: a terminal and New run here.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftNow } from '@/lib/plans'
-import { runsIn, sameFolder } from '@/lib/projects'
+import { projectNow, runsIn, sameFolder } from '@/lib/projects'
 import { fakeSocket, Providers } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
-import { WorkbenchProvider } from '@/workbench/context'
+import { useWorkbench, WorkbenchProvider } from '@/workbench/context'
 import { ProjectStrip } from '@/workbench/ProjectStrip'
 import ProjectRunsPanel from './project-runs'
 
@@ -15,9 +16,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const PAY = '1a2b3c4d' // an id as forge-ui makes them
 const PROJECTS = {
   projects: [
-    { id: 'pay', name: 'payments-api', root: '/src/payments-api', exists: true, runs: 2, live: 1, last: 1_765_800_000, open_findings: 3 },
+    { id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, runs: 2, live: 1, last: 1_765_800_000, open_findings: 3 },
     { id: 'shop', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1_765_700_000 },
   ],
 }
@@ -27,6 +29,25 @@ const runs = [
   runSummary({ key: 'k2', goal: 'Paginate the search', repo: '/src/shop', repo_root: '/src/shop', updated: 300 }),
   runSummary({ key: 'k3', goal: 'Fix payout rounding', repo: '/src/payments-api', repo_root: null, updated: 200 }),
 ]
+
+// asks is a run in payments-api with a task that waits for your answer.
+const asks = (over = {}) =>
+  runSummary({ key: 'k4', updated: 400, task_statuses: [{ id: 'limits', status: 'NEEDS_INPUT', difficulty: 'low', title: 'Limits', accepted: false }], ...over })
+
+describe('what a project does now', () => {
+  const at = { root: '/src/payments-api', exists: true, live: 1 }
+
+  it('is what asks for you first, then its runs at work', () => {
+    expect(projectNow(at, runs, 500)).toMatchObject({ lamp: 'amber', word: '1 run at work', alert: false })
+    expect(projectNow(at, [...runs, asks()], 500)).toMatchObject({ lamp: 'hollow-red', word: '1 needs you', waits: 1, alert: true })
+    expect(projectNow({ ...at, live: 0 }, runs, 500)).toMatchObject({ lamp: 'off', word: 'Idle' })
+    expect(projectNow({ ...at, exists: false }, [...runs, asks()], 500)).toMatchObject({ lamp: 'hollow-red', word: 'Folder gone' })
+  })
+
+  it('leaves out what waits in another project', () => {
+    expect(projectNow({ ...at, live: 0 }, [asks({ repo: '/src/shop', repo_root: '/src/shop' })], 500).waits).toBe(0)
+  })
+})
 
 describe('runs in a project', () => {
   it('compares folders as forge writes them', () => {
@@ -41,22 +62,68 @@ describe('runs in a project', () => {
   })
 })
 
+const rowsOf = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .flatMap((row) => row.getAttribute('data-row') ?? [])
+
+// Three runs that ended: two on one day of the last week, one the day before.
+const DAY = 86_400
+const noon = Math.floor(new Date().setHours(12, 0, 0, 0) / 1000) - 3 * DAY
+const done = (key: string, updated: number, minutes: number) =>
+  runSummary({
+    key,
+    goal: key,
+    updated,
+    created: updated - minutes * 60,
+    task_count: 1,
+    counts: { MERGED: 1 },
+    task_statuses: [{ id: 't', status: 'MERGED', difficulty: 'easy', title: 'T', accepted: false }],
+  })
+const ended = [done('e1', noon, 10), done('e2', noon - 60, 20), done('e3', noon - DAY, 60)]
+
 describe('the Runs tab', () => {
   it('lists the picked project’s runs', async () => {
-    const h = await renderPanel(<ProjectRunsPanel />, { values: { 'projects.picked': 'pay' }, routes: { '/api/projects': PROJECTS } })
+    const h = await renderPanel(<ProjectRunsPanel />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
     h.send('runs', { runs })
-    const list = await screen.findByRole('listbox', { name: 'Runs in payments-api' })
-    expect(within(list).getAllByRole('option').map((o) => o.getAttribute('data-run'))).toEqual(['k3', 'k1'])
+    const table = await screen.findByLabelText('Runs in payments-api', { selector: 'table' })
+    // The newest first. Which repository each is in goes without saying here.
+    expect(rowsOf(table)).toEqual(['k3', 'k1'])
+    expect(within(table).queryByRole('columnheader', { name: /Repository/ })).toBeNull()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a run' }), { target: { value: 'payout' } })
+    expect(rowsOf(table)).toEqual(['k3'])
+    expect(screen.getByText('1 of 2 runs')).toBeInTheDocument()
+  })
+
+  it('puts the project’s numbers over them, each a way to its tab', async () => {
+    const h = await renderPanel(<ProjectRunsPanel />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
+    h.send('runs', { runs: ended })
+    expect(await screen.findByRole('link', { name: '3' })).toHaveAttribute('href', `#/projects/${PAY}/findings`)
+    expect(screen.getByRole('link', { name: 'Empty' })).toHaveAttribute('href', `#/projects/${PAY}/memory`)
+    // Half of them took less than this: 10, 20 and 60 minutes.
+    expect(screen.getByTitle(/^Half of the runs/)).toHaveTextContent('A run takes20m')
+    expect(screen.getByTitle('sonnet worked in 3 runs: show them')).toBeInTheDocument()
+  })
+
+  it('keeps the runs that ended on the day you press', async () => {
+    const h = await renderPanel(<ProjectRunsPanel />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
+    h.send('runs', { runs: ended })
+    const table = await screen.findByLabelText('Runs in payments-api', { selector: 'table' })
+    expect(rowsOf(table)).toHaveLength(3)
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Runs that ended, by day' })).getByRole('option', { name: /: 2 finished$/ }))
+    expect(rowsOf(table)).toEqual(['e1', 'e2'])
+    fireEvent.click(screen.getByRole('button', { name: /show every day/ }))
+    expect(rowsOf(table)).toHaveLength(3)
   })
 })
 
 describe('the project strip', () => {
   it('names the folder and starts New run in the project', async () => {
-    const h = await renderPanel(<div />, { routes: { '/api/projects': PROJECTS, '/api/projects/pay': { id: 'pay', name: 'payments-api', root: '/src/payments-api', exists: true, live: 1, checkouts: [{ path: '/src/payments-api', exists: true, branch: 'main', runs: 2, root: true }], runs: [] } } })
+    const h = await renderPanel(<div />, { routes: { '/api/projects': PROJECTS, [`/api/projects/${PAY}`]: { id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, live: 1, checkouts: [{ path: '/src/payments-api', exists: true, branch: 'main', runs: 2, root: true }], runs: [] } } })
     render(
       <Providers socket={fakeSocket()} prefs={h.prefs}>
         <WorkbenchProvider store={h.store}>
-          <ProjectStrip store={h.store} id="pay" />
+          <ProjectStrip store={h.store} id={PAY} />
         </WorkbenchProvider>
       </Providers>,
     )
@@ -67,5 +134,35 @@ describe('the project strip', () => {
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
+  })
+
+  it('says when something there waits for you', async () => {
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    const h = await renderPanel(<Strip />, { routes: { '/api/projects': PROJECTS } })
+    const strip = await screen.findByRole('region', { name: 'This project' })
+    h.send('runs', { runs })
+    expect(await within(strip).findByLabelText('1 run at work')).toBeInTheDocument()
+    expect(strip).not.toHaveTextContent('needs you')
+    h.send('runs', { runs: [...runs, asks()] })
+    expect(within(strip).getByLabelText('1 needs you')).toBeInTheDocument()
+    expect(strip).toHaveTextContent('2 runs, 1 at work, 1 needs you')
+  })
+
+  it('opens a terminal in the folder, a shell or a harness of yours', async () => {
+    const h = await renderPanel(<div />, { routes: { '/api/projects': PROJECTS, 'POST /app/terminals': { id: 't1', title: 'zsh', dir: '/src/payments-api', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, running: true, started: '', attached: 0 } } })
+    const socket = fakeSocket()
+    render(
+      <Providers socket={socket} prefs={h.prefs}>
+        <WorkbenchProvider store={h.store}>
+          <ProjectStrip store={h.store} id={PAY} />
+        </WorkbenchProvider>
+      </Providers>,
+    )
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await userEvent.click(await screen.findByRole('button', { name: 'Terminal' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'A plain shell' }))
+    await waitFor(() => expect(open).toHaveBeenCalledWith('terminals'))
+    const [, init] = h.fetch.mock.calls.find(([path, i]) => path === '/app/terminals' && i?.method === 'POST')!
+    expect(JSON.parse(String(init!.body))).toEqual({ dir: '/src/payments-api' })
   })
 })

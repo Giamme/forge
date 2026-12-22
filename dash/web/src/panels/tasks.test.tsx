@@ -1,5 +1,6 @@
-// The Tasks panel (E5): the picked run's tasks in the grid, the Now column, summaries, the decomposition
-// tree, the selection it drives, and a live update that changes a row without losing the user's place.
+// The Tasks panel (E5): the picked run's tasks in the grid, the State column, the bank of states, summaries,
+// the decomposition tree, the selection it drives, and a live update that changes a row without losing the
+// user's place.
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -45,7 +46,8 @@ describe('Tasks', () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     expect(screen.getByText('Reading the run.')).toBeInTheDocument()
     m.send('run:k1', threeTasks())
-    expect(screen.getByText('3 tasks')).toBeInTheDocument()
+    const bank = screen.getByRole('group', { name: 'Which tasks' })
+    expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'At work 1', 'Waiting 1', 'Done 1'])
     expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
     expect(row('tests')).toHaveTextContent('Dwarf · workfor')
     expect(row('tests')).toHaveTextContent('2/8')
@@ -54,10 +56,28 @@ describe('Tasks', () => {
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
   })
 
+  it('keeps the tasks of one state, and says when none is in it any more', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', threeTasks())
+    await userEvent.click(screen.getByRole('button', { name: 'At work 1' }))
+    expect(rowIds()).toEqual(['tests'])
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/status', value: 'MERGED' }, { op: 'replace', path: '/tasks/1/now', value: null }] })
+    expect(screen.getByText('No task is in this state now')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all of them' }))
+    expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
+  })
+
+  it('counts the tasks of a run that has them all in one state, with nothing to choose', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task(), task({ id: 'docs' })] }))
+    expect(screen.getByText('2 tasks')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Which tasks' })).toBeNull()
+  })
+
   it('sorts by where tasks are now: running, then waiting, then the rest', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', threeTasks())
-    await userEvent.click(screen.getByRole('button', { name: 'Now' }))
+    await userEvent.click(screen.getByRole('button', { name: 'State' }))
     expect(rowIds()).toEqual(['tests', 'docs', 'token-model'])
   })
 
@@ -67,7 +87,7 @@ describe('Tasks', () => {
     detail.tasks[0] = task({ summary: { text: 'Adds a token table.', sentence: 'Tokens are stored hashed, with an expiry.', model: null, generated_at: 1, stale: false, error: null } })
     m.send('run:k1', detail)
     expect(row('token-model')).toHaveTextContent('Tokens are stored hashed, with an expiry.')
-    await userEvent.click(within(screen.getByRole('group', { name: 'Summaries' })).getByRole('button', { name: 'Off' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Summaries', pressed: true }))
     expect(row('token-model')).toHaveTextContent('Token table, hashing and expiry')
     expect(m.saved.get('tasks.summaries')).toBe(false)
   })

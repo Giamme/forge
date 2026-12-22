@@ -57,6 +57,14 @@ export function usesText(uses: Use[]): string {
   return parts.join(' and ')
 }
 
+// whatUses says what one use is, in the words the runs' pages use: a forge agent by its task and its role, a
+// session by its name.
+export function whatUses(use: Use): { name: string; role: string } {
+  if (use.kind === 'session') return { name: use.title, role: 'Your session' }
+  const role = use.title.split(' · ').pop()
+  return { name: use.task ?? use.title, role: role === 'qa' ? 'Reviewer' : 'Implementer' }
+}
+
 // updateAsk is the question the Update key asks: an update waits while anything uses the harness.
 export function updateAsk(found: Found, newest: Newest | undefined, uses: Use[]): Ask {
   const target = newest?.state === 'ready' && newest.version ? ` to ${newest.version}` : ''
@@ -95,9 +103,9 @@ export function linkAsk(): Ask {
 
 // checkedText says when the channels were last asked.
 export function checkedText(report: Report, now: number): string {
-  if (report.checking) return 'checking…'
-  if (!report.last_check) return report.checks === 'off' ? 'checks are off' : 'not checked yet'
-  return `checked ${ago(now - report.last_check)}`
+  if (report.checking) return 'Checking for new versions'
+  if (!report.last_check) return report.checks === 'off' ? 'New versions are looked for only on Check now' : 'Not checked for new versions yet'
+  return `Checked for new versions ${ago(now - report.last_check)}`
 }
 
 // whatText is one line on a record: "2.1.312 → 2.1.315, forge doctor finds it".

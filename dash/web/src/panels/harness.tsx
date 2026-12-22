@@ -9,12 +9,11 @@ import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { KeyValue } from '@/components/key-value'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import {
   newestOf,
-  shortPath,
   skillNeedsLink,
   SKILL_WORDS,
   skipKey,
@@ -27,14 +26,17 @@ import {
   type Found,
   type Newest,
   type Report,
+  type SkillState,
   type Use,
 } from '@/lib/harnesses'
 import { usePrefsStore } from '@/lib/prefs'
+import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
 import { ManualNote, Source, Steps, WillRun } from './harness-parts'
+import { OpenSession } from './open-session'
 
 export default function HarnessPanel(_props: PanelProps) {
   const report = useHarnesses()
@@ -47,7 +49,8 @@ export default function HarnessPanel(_props: PanelProps) {
   return (
     <div ref={box} data-slot="harness" className="flex h-full min-h-0 flex-col overflow-auto" aria-busy={!report || undefined}>
       {!report ? null : !found ? (
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="term" />
           <EmptyTitle>No harness picked</EmptyTitle>
           <EmptyDescription>Pick one in Harnesses or the Marketplace to see its versions and updates here.</EmptyDescription>
         </Empty>
@@ -91,11 +94,18 @@ function newestText(newest: Newest | undefined, now: number): string {
   return newest.detail || 'the channel says nothing the app can read'
 }
 
+// skillMore is what to say after the word for forge's skill in a harness: what was found, or where the link is.
+function skillMore(skill: SkillState): string {
+  if (skill.text && (!skill.state || skill.text !== SKILL_WORDS[skill.state])) return skill.text
+  return skill.state === 'linked' ? shortPath(skill.path) : ''
+}
+
 function InstalledView({ found, report, entry, uses }: { found: Found; report: Report; entry?: CatalogueEntry; uses: Use[] }) {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const skipped = useSkipped()
   const now = useNow(30_000)
+  const more = skillMore(found.skill)
   const newest = newestOf(report, found.id, skipped[found.id])
   const update: Action | null | undefined = report.update[found.id]
   const ready = newest?.state === 'ready'
@@ -169,7 +179,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           <KeyValue name="forge skill">
             <span className="text-body" title={found.skill.path}>
               {found.skill.state ? SKILL_WORDS[found.skill.state] : 'unknown'}
-              {found.skill.text ? <span className="text-ink-2">: {found.skill.text}</span> : null}
+              {more ? <span className="text-ink-2">: {more}</span> : null}
             </span>
           </KeyValue>
           <KeyValue name="Models">
@@ -199,6 +209,11 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           <Button variant={canUpdate ? 'outline' : 'default'} disabled={readOnly} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
+        )}
+        {found.state !== 'off-path' && (
+          <OpenSession harness={found.id} variant="outline" disabled={readOnly}>
+            Open a session
+          </OpenSession>
         )}
       </Keys>
     </>

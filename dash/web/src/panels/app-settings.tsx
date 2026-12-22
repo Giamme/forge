@@ -1,16 +1,20 @@
-// The app (board 20, centre): the app's own settings, a section each, every one saying where it is kept:
-// the key it has in the settings file, which the panel's first line names. The Settings nav brings a
-// section into view (showSection). forge's own configuration is the forge configuration panel's.
+// The app (board 20, centre): the app's own settings, a group each, every one with what it does, a way back to how
+// the app comes, and the key it has in the settings file, which the page's first line names. The Settings nav brings
+// a group into view (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
+// other tabs.
 import { useEffect, useState, type ReactNode } from 'react'
+import { CopyKey } from '@/components/copy-key'
+import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { CHECKS_KEY, isChecks, isUpdates, UPDATES_KEY, useHarnesses } from '@/lib/harnesses'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
-import { usePref } from '@/lib/prefs'
+import { usePref, usePrefState } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
 import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, wantedSection, type SectionId } from '@/lib/settings'
+import { shortPath } from '@/lib/short-path'
+import { useSystemNotes } from '@/lib/system-notes'
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
@@ -26,15 +30,13 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
-import { ago, useNow } from '@/lib/time'
-import { ThemeSettings } from './theme-settings'
 import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
-import { ForgeAbout } from '@/workbench/AppMenu'
-import { SystemNotifications } from '@/workbench/Bell'
+import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
-import { useHarnessSettings } from './harness-logic'
+import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
+import { ThemeSettings } from './theme-settings'
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 const isText = (value: unknown): value is string => typeof value === 'string'
@@ -54,81 +56,61 @@ export default function AppSettingsPanel() {
     return onShowSection(show)
   }, [])
   return (
-    <div data-slot="app-settings" className="h-full min-h-0 overflow-auto">
-      <p className="m-0 border-b border-rule px-3.5 py-2 text-[12px] text-muted-foreground">
-        Kept in <span className="mono-meta text-ink-2">{status?.settings ?? 'the settings file'}</span>, with your layouts in layouts.json
-        beside it. Point at a setting to see its key.
+    <SettingsColumn slot="app-settings">
+      <p className="m-0 text-[12.5px] leading-6 text-muted-foreground">
+        Point at a setting to see its key. Your layouts are in layouts.json, all the rest in{' '}
+        <span className="mono-meta text-ink-2" title={status?.settings}>{status?.settings ? shortPath(status.settings) : 'the settings file beside it.'}</span>
+        {status?.settings && <CopyKey text={status.settings} what="the settings file’s path" />}
       </p>
       <Appearance />
-      <Themes />
+      <Group id="themes" about="The colours, faces and shapes of the whole app. Copy one to make it yours." bare>
+        <ThemeSettings />
+      </Group>
       <Permissions readOnlyFlag={status?.read_only_flag ?? false} />
-      <HarnessUpdates readOnly={status?.read_only ?? false} />
       <Terminals />
       <Notifications />
       <Layouts />
-      <Keyboard />
+      <Group id="keyboard" about="The keys are the same on every page; ? shows them anywhere.">
+        <div className="px-4 py-3">
+          <KeyboardMap />
+        </div>
+      </Group>
       <About />
-    </div>
+    </SettingsColumn>
   )
 }
 
-function Section({ id, children }: { id: SectionId; children: ReactNode }) {
-  const title = SECTIONS.find((section) => section.id === id)?.title ?? id
-  const element = sectionElementId(id)
-  return (
-    <section id={element} aria-labelledby={`${element}-title`} className="flex flex-col gap-3 border-b border-rule p-3.5 last:border-b-0">
-      <h2 id={`${element}-title`} tabIndex={-1} className="m-0 text-item font-semibold text-ink-strong outline-none">
-        {title}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
-// Row: a setting's name with its key in the settings file under it, its control, and a word on it.
-function Row({ label, id, setting, hint, children }: { label: string; id: string; setting?: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="group/row flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="flex flex-[0_0_170px] flex-col">
-        <span id={id} className="text-[13px] text-ink">
-          {label}
-        </span>
-        {setting && (
-          <code className="mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-            {setting}
-          </code>
-        )}
-      </span>
-      {children}
-      {hint && <span className="text-[12px] text-muted-foreground">{hint}</span>}
-    </div>
-  )
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="m-0 max-w-[640px] text-body text-ink-2">{children}</p>
+function Group({ id, ...props }: { id: SectionId; about?: ReactNode; bare?: boolean; children: ReactNode }) {
+  return <SettingsGroup id={sectionElementId(id)} title={SECTIONS.find((section) => section.id === id)?.title ?? id} {...props} />
 }
 
 function Appearance() {
   const [theme, setTheme] = useTheme()
-  const [scale, setScale] = usePref<UIScale>(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
-  const [motion, setMotion] = usePref<Motion>(MOTION_KEY, 'system', isMotion)
+  const scale = usePrefState<UIScale>(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
+  const motion = usePrefState<Motion>(MOTION_KEY, 'system', isMotion)
   return (
-    <Section id="appearance">
-      <Row label="Light or dark" id="set-theme" setting="theme">
+    <Group id="appearance">
+      <SettingRow id="set-theme" label="Light or dark" setting="theme" state={{ changed: theme !== 'system', reset: () => setTheme('system') }} was="System">
         <ToggleGroup aria-labelledby="set-theme" value={[theme]} onValueChange={(value) => isThemeChoice(value[0]) && setTheme(value[0])}>
           <ToggleGroupItem value="system">System</ToggleGroupItem>
           <ToggleGroupItem value="light">Light</ToggleGroupItem>
           <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
         </ToggleGroup>
-      </Row>
-      <Row label="Interface size" id="set-ui-scale" setting={UI_SCALE_KEY} hint="Ctrl + and Ctrl − step through it, Ctrl 0 resets it. Terminals keep their own text size.">
+      </SettingRow>
+      <SettingRow
+        id="set-ui-scale"
+        label="Interface size"
+        about="Ctrl + and Ctrl − step through it, Ctrl 0 resets it. Terminals keep their own text size."
+        setting={UI_SCALE_KEY}
+        state={scale}
+        was={`${DEFAULT_UI_SCALE}%`}
+      >
         <ToggleGroup
           aria-labelledby="set-ui-scale"
-          value={[String(scale)]}
+          value={[String(scale.value)]}
           onValueChange={(value) => {
             const next = Number(value[0])
-            if (isUIScale(next)) setScale(next)
+            if (isUIScale(next)) scale.set(next)
           }}
         >
           {UI_SCALES.map((size) => (
@@ -137,92 +119,50 @@ function Appearance() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-      </Row>
-      <Row label="Motion" id="set-motion" setting={MOTION_KEY}>
-        <ToggleGroup aria-labelledby="set-motion" value={[motion]} onValueChange={(value) => isMotion(value[0]) && setMotion(value[0])}>
+      </SettingRow>
+      <SettingRow id="set-motion" label="Motion" about="Less leaves out slides, fades and the blinking of a lamp." setting={MOTION_KEY} state={motion} was="As the system">
+        <ToggleGroup aria-labelledby="set-motion" value={[motion.value]} onValueChange={(value) => isMotion(value[0]) && motion.set(value[0])}>
           <ToggleGroupItem value="system">As the system</ToggleGroupItem>
           <ToggleGroupItem value="less">Less</ToggleGroupItem>
         </ToggleGroup>
-      </Row>
-    </Section>
-  )
-}
-
-// Themes: the picker and the editor (theme-settings.tsx).
-function Themes() {
-  return (
-    <Section id="themes">
-      <ThemeSettings />
-    </Section>
+      </SettingRow>
+    </Group>
   )
 }
 
 // Permissions: read only, or ask first. Every change asks first in this version, and that cannot be
 // turned off. Started with --read-only, the app stays read-only whatever the setting says.
 function Permissions({ readOnlyFlag }: { readOnlyFlag: boolean }) {
-  const [readOnly, setReadOnly] = usePref(READ_ONLY_KEY, false, isBool)
-  const mode = readOnlyFlag || readOnly ? 'read' : 'ask'
+  const readOnly = usePrefState(READ_ONLY_KEY, false, isBool)
+  const mode = readOnlyFlag || readOnly.value ? 'read' : 'ask'
   return (
-    <Section id="permissions">
-      <Row label="What the app may do" id="set-permissions" setting={READ_ONLY_KEY}>
-        <ToggleGroup
-          aria-labelledby="set-permissions"
-          disabled={readOnlyFlag}
-          value={[mode]}
-          onValueChange={(value) => value[0] && setReadOnly(value[0] === 'read')}
-        >
+    <Group id="permissions">
+      <SettingRow
+        id="set-permissions"
+        label="What the app may do"
+        about={
+          readOnlyFlag
+            ? 'The app was started with --read-only, so it stays read-only: start it without the flag to let it change anything.'
+            : mode === 'read'
+              ? 'The app shows each command to copy and runs nothing: no run starts, no terminal opens, no harness updates. The server refuses every change too.'
+              : 'Every change shows its exact forge command first, and runs only when you say so. That cannot be turned off.'
+        }
+        setting={READ_ONLY_KEY}
+      >
+        <ToggleGroup aria-labelledby="set-permissions" disabled={readOnlyFlag} value={[mode]} onValueChange={(value) => value[0] && readOnly.set(value[0] === 'read')}>
           <ToggleGroupItem value="read">Read only</ToggleGroupItem>
           <ToggleGroupItem value="ask">Ask first</ToggleGroupItem>
         </ToggleGroup>
-      </Row>
-      <Note>
-        {readOnlyFlag
-          ? 'The app was started with --read-only, so it stays read-only: start it without the flag to let it change anything.'
-          : mode === 'read'
-            ? 'The app shows each command to copy and runs nothing: no run starts, no terminal opens, no harness updates. The server refuses every change too.'
-            : 'Every change shows its exact forge command first, and runs only when you say so. That cannot be turned off.'}
-      </Note>
-    </Section>
-  )
-}
-
-function HarnessUpdates({ readOnly }: { readOnly: boolean }) {
-  const { checks, setChecks, updates, setUpdates } = useHarnessSettings()
-  const report = useHarnesses()
-  const now = useNow(60_000)
-  const last = report?.last_check
-  return (
-    <Section id="harness-updates">
-      <Row label="Look for updates" id="set-checks" setting={CHECKS_KEY} hint={last ? `last checked ${ago(now - last)}` : undefined}>
-        <ToggleGroup aria-labelledby="set-checks" value={[checks]} onValueChange={(value) => isChecks(value[0]) && setChecks(value[0])}>
-          <ToggleGroupItem value="daily">Once a day</ToggleGroupItem>
-          <ToggleGroupItem value="off">Only on Check now</ToggleGroupItem>
-        </ToggleGroup>
-      </Row>
-      <Row label="Install them" id="set-updates" setting={UPDATES_KEY}>
-        <ToggleGroup
-          aria-labelledby="set-updates"
-          disabled={readOnly}
-          value={[updates]}
-          onValueChange={(value) => isUpdates(value[0]) && setUpdates(value[0])}
-        >
-          <ToggleGroupItem value="ask">When I say so</ToggleGroupItem>
-          <ToggleGroupItem value="idle">When no session uses the harness</ToggleGroupItem>
-        </ToggleGroup>
-      </Row>
-      <Note>
-        An update goes through the channel the harness came from, waits while anything uses it, and runs forge doctor after.
-        {readOnly && ' The app is read-only: it installs nothing.'}
-      </Note>
-    </Section>
+      </SettingRow>
+    </Group>
   )
 }
 
 function Terminals() {
-  const [shell, setShell] = usePref(SHELL_KEY, '', isText)
-  const [fontSize, setFontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
-  const [scrollback, setScrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
-  const [screenReader, setScreenReader] = usePref(SCREEN_READER_KEY, false, isBool)
+  const shell = usePrefState(SHELL_KEY, '', isText)
+  const fontSize = usePrefState(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
+  const scrollback = usePrefState(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  const screenReader = usePrefState(SCREEN_READER_KEY, false, isBool)
   const [shells, setShells] = useState<Shell[] | null>(null)
   useEffect(() => {
     let live = true
@@ -236,15 +176,22 @@ function Terminals() {
   const own = shells?.find((s) => s.default)
   const others = shells?.filter((s) => !s.default) ?? []
   // A shell the setting names that is gone (or not listed) is shown as such: a new terminal runs the user's own.
-  const missing = shell !== '' && shells !== null && !shells.some((s) => s.path === shell)
+  const missing = shell.value !== '' && shells !== null && !shells.some((s) => s.path === shell.value)
   return (
-    <Section id="terminals">
-      <Row label="Shell" id="set-shell" setting={SHELL_KEY} hint={missing ? 'Not found: a new terminal runs your own shell.' : undefined}>
+    <Group id="terminals">
+      <SettingRow
+        id="set-shell"
+        label="Shell"
+        about={missing ? <span className="text-warn-ink">Not found: a new terminal runs your own shell.</span> : 'For a terminal opened with nothing to run. One already open keeps its own.'}
+        setting={SHELL_KEY}
+        state={shell}
+        was="your own shell"
+      >
         <NativeSelect
           aria-labelledby="set-shell"
-          className="mono-meta"
-          value={own && shell === own.path ? '' : shell}
-          onChange={(event) => setShell(event.target.value)}
+          className="max-w-[240px] mono-meta"
+          value={own && shell.value === own.path ? '' : shell.value}
+          onChange={(event) => shell.set(event.target.value)}
         >
           <NativeSelectOption value="">{own ? `${own.name} (your own shell)` : 'Your own shell'}</NativeSelectOption>
           {others.map((s) => (
@@ -252,16 +199,16 @@ function Terminals() {
               {s.name} · {s.path}
             </NativeSelectOption>
           ))}
-          {missing && <NativeSelectOption value={shell}>{shell}</NativeSelectOption>}
+          {missing && <NativeSelectOption value={shell.value}>{shell.value}</NativeSelectOption>}
         </NativeSelect>
-      </Row>
-      <Row label="Text size" id="set-font-size" setting={FONT_SIZE_KEY}>
+      </SettingRow>
+      <SettingRow id="set-font-size" label="Text size" about={<Sample size={fontSize.value} />} setting={FONT_SIZE_KEY} state={fontSize} was={`${DEFAULT_FONT_SIZE} px`}>
         <NativeSelect
           aria-labelledby="set-font-size"
-          value={String(fontSize)}
+          value={String(fontSize.value)}
           onChange={(event) => {
             const value = Number(event.target.value)
-            if (isFontSize(value)) setFontSize(value)
+            if (isFontSize(value)) fontSize.set(value)
           }}
         >
           {FONT_SIZES.map((size) => (
@@ -270,14 +217,21 @@ function Terminals() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      </Row>
-      <Row label="Keep" id="set-scrollback" setting={SCROLLBACK_KEY} hint="lines per terminal">
+      </SettingRow>
+      <SettingRow
+        id="set-scrollback"
+        label="Lines kept"
+        about="How far back each terminal scrolls. More lines take more memory."
+        setting={SCROLLBACK_KEY}
+        state={scrollback}
+        was={DEFAULT_SCROLLBACK.toLocaleString('en')}
+      >
         <NativeSelect
           aria-labelledby="set-scrollback"
-          value={String(scrollback)}
+          value={String(scrollback.value)}
           onChange={(event) => {
             const value = Number(event.target.value)
-            if (isScrollback(value)) setScrollback(value)
+            if (isScrollback(value)) scrollback.set(value)
           }}
         >
           {SCROLLBACKS.map((lines) => (
@@ -286,56 +240,46 @@ function Terminals() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      </Row>
-      <Row label="Screen readers" id="set-screen-reader" setting={SCREEN_READER_KEY}>
-        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-          <input
-            type="checkbox"
-            aria-describedby="set-screen-reader"
-            className="m-0 accent-route"
-            checked={screenReader}
-            onChange={(event) => setScreenReader(event.target.checked)}
-          />
-          Read what a terminal prints to a screen reader
-        </label>
-      </Row>
-      <Note>The shell is for a terminal opened with nothing to run; a terminal already open keeps its own.</Note>
-    </Section>
+      </SettingRow>
+      <SwitchRow
+        label="Read terminals to a screen reader"
+        about="A screen reader says what a terminal prints. It slows a terminal with much output."
+        setting={SCREEN_READER_KEY}
+        checked={screenReader.value}
+        onChange={screenReader.set}
+      />
+    </Group>
+  )
+}
+
+// Sample is a line of a terminal at the size picked: as large as it will be there, whatever the interface size.
+function Sample({ size }: { size: number }) {
+  return (
+    <span aria-hidden="true" data-glass="" className="mt-1 inline-block w-fit max-w-full overflow-hidden rounded-small px-2.5 py-1 font-mono whitespace-nowrap [zoom:calc(1/var(--fd-zoom,1))]">
+      <span style={{ fontSize: size, lineHeight: 1.4 }}>
+        <span className="text-glass-dim">~/code $</span> forge status
+      </span>
+    </span>
   )
 }
 
 function Notifications() {
   const list = useNotifications()
+  const system = useSystemNotes()
   return (
-    <Section id="notifications">
-      <span id="set-notes" className="text-[13px] text-ink">
-        Tell me when
-      </span>
-      <ul aria-labelledby="set-notes" className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {(list?.kinds ?? []).map((kind) => (
-          <Kind key={kind.id} id={kind.id} on={kind.on} />
-        ))}
-      </ul>
-      <div className="group/row flex flex-wrap items-start gap-x-3">
-        <SystemNotifications />
-        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{SYSTEM_KEY}</code>
-      </div>
-    </Section>
+    <Group id="notifications" about="The bell in the bar keeps them all. Tell me when:">
+      {(list?.kinds ?? []).map((kind) => (
+        <Kind key={kind.id} id={kind.id} on={kind.on} />
+      ))}
+      <SwitchRow label="Also as system notifications" about={system.says ?? 'Shown by the system while you look at something else.'} setting={SYSTEM_KEY} checked={system.on} disabled={system.off} onChange={(on) => void system.choose(on)} />
+    </Group>
   )
 }
 
 // Kind is one kind's switch: the app reads it (notifications.<kind>); its list says the default.
 function Kind({ id, on }: { id: string; on: boolean }) {
   const [value, setValue] = usePref(kindKey(id), on, isBool)
-  return (
-    <li className="group/row flex flex-wrap items-center gap-x-3">
-      <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-        <input type="checkbox" className="m-0 accent-route" checked={value} onChange={(event) => setValue(event.target.checked)} />
-        {KIND_LABELS[id] ?? id}
-      </label>
-      <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{kindKey(id)}</code>
-    </li>
-  )
+  return <SwitchRow label={KIND_LABELS[id] ?? id} setting={kindKey(id)} checked={value} onChange={setValue} />
 }
 
 function Layouts() {
@@ -344,53 +288,64 @@ function Layouts() {
   usePref<unknown>('layouts.locked', null) // read again when a page is locked or unlocked
   const locked = store.lockedKeys()
   return (
-    <Section id="layouts">
-      <div className="group/row flex flex-wrap items-center gap-x-3">
-        <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-          <input type="checkbox" className="m-0 accent-route" checked={perProject} onChange={(event) => store.setPerProject(event.target.checked)} />
-          One arrangement per project: the pages of a run or a project keep one arrangement for each repository
-        </label>
-        <code className="ml-auto mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">layouts.perProject</code>
-      </div>
-      <div className="mt-2 flex items-center gap-3">
-        <h4 className="m-0 label-small text-muted-foreground">Locked pages</h4>
-        <code className="ml-auto mono-meta text-muted-foreground">layouts.locked</code>
-      </div>
-      {locked.length === 0 ? (
-        <Note>No page is locked. Lock this page, in a page's menu, keeps its panels where they are: no dragging, no closing.</Note>
-      ) : (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {locked.map(({ key, name }) => (
-            <li key={key} className="flex min-h-7 items-center gap-3 text-[13px] text-ink">
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              <Button variant="ghost" size="sm" onClick={() => store.unlock(key)} aria-label={`Unlock ${name}`}>
-                Unlock
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
+    <Group id="layouts">
+      <SwitchRow
+        label="One arrangement per project"
+        about="The pages of a run or a project keep one arrangement for each repository."
+        setting="layouts.perProject"
+        checked={perProject}
+        onChange={(on) => store.setPerProject(on)}
+      />
+      <SettingRow
+        id="set-locked"
+        label="Locked pages"
+        about={
+          locked.length === 0
+            ? "No page is locked. Lock this page, in a page's menu, keeps its panels where they are: no dragging, no closing."
+            : 'Their panels stay where they are: no dragging, no closing.'
+        }
+        setting="layouts.locked"
+        wide={locked.length > 0}
+      >
+        {locked.length > 0 && (
+          <ul aria-labelledby="set-locked" className="m-0 flex w-full list-none flex-wrap gap-1.5 p-0">
+            {locked.map(({ key, name }) => (
+              <li key={key} className="inline-flex min-h-7 items-center gap-1.5 rounded-key border border-rule-2 bg-module-2 pr-1 pl-2.5 text-[13px] text-ink">
+                <Icon name="lock" size={12} className="text-muted-foreground" />
+                <span className="min-w-0 truncate">{name}</span>
+                <Button variant="ghost" size="sm" onClick={() => store.unlock(key)} aria-label={`Unlock ${name}`}>
+                  Unlock
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingRow>
+    </Group>
   )
 }
 
-function Keyboard() {
-  return (
-    <Section id="keyboard">
-      <Note>The keys are the same on every page; ? shows them anywhere.</Note>
-      <KeyboardMap />
-    </Section>
-  )
-}
-
-// About: forge, where it was found, the first-launch setup, the tour and what moved again, and Quit.
+// About: forge, where it was found, where the app keeps what it remembers; the first-launch setup, the tour and what
+// moved again, and Quit.
 function About() {
+  const status = useAppStatus()
   const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
   const commands = useCommands()
+  const forge = status?.forge
   return (
-    <Section id="about">
-      <ForgeAbout />
-      <span className="flex flex-wrap gap-1.5">
+    <Group id="about">
+      {forge && (
+        <Fact name="forge" path={forge.root} meta={forge.source ? FOUND_BY[forge.source] : undefined}>
+          {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}
+          {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
+        </Fact>
+      )}
+      {status && (
+        <Fact name="This app" path={status.state} meta="what it remembers: notes, commands, extensions’ data">
+          forge-dash {status.version}
+        </Fact>
+      )}
+      <SettingsNote className="flex flex-wrap gap-1.5 py-3">
         <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
           The first-launch setup
         </Button>
@@ -400,10 +355,28 @@ function About() {
         <Button variant="outline" size="sm" onClick={() => commands.setMoved(true)}>
           What moved
         </Button>
+        <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => askQuit()}>
           Quit the app…
         </Button>
-      </span>
-    </Section>
+      </SettingsNote>
+    </Group>
+  )
+}
+
+// Fact is a line of About: what it is, its version, and where it is.
+function Fact({ name, path, meta, children }: { name: string; path?: string; meta?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-0.5 border-b border-rule px-4 py-2.5 text-[13px] last:border-b-0">
+      <span className="w-20 flex-none text-muted-foreground">{name}</span>
+      <span className="text-ink-strong">{children}</span>
+      {path && (
+        <span className="flex min-w-0 items-center gap-1 text-ink-2">
+          <span className="min-w-0 mono-meta wrap-anywhere">{path}</span>
+          <CopyKey text={path} what={`the path of ${name === 'forge' ? 'forge' : 'the app’s folder'}`} />
+        </span>
+      )}
+      {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}
+    </div>
   )
 }

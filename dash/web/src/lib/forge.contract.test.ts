@@ -11,19 +11,26 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
+import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { problemsOf, type Shape } from './shape'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_ui.__main__ import main; sys.exit(main(sys.argv[1:]))'
 // forge-ui's rich plan and solo fixtures, and a plan with a task split twice, made with forge's own
-// decomposition module, as forge-ui's decomposition tests make it.
+// decomposition module, as forge-ui's decomposition tests make it. The solo run and the split plan
+// worked in repositories that are here: the first has a memory, the second has none yet.
 const FIXTURES = `
 import sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
 sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
 import run_fixture, forge_decompose
 print(run_fixture.make_plan(base))
-print(run_fixture.make_solo(base))
+solo = run_fixture.make_solo(base)
+(base / 'told' / '.forge').mkdir(parents=True)
+(base / 'told' / '.forge' / 'memory.md').write_text('## Known traps\\n- Keep the lock\\n')
+(base / 'repo').mkdir()
+(solo / 'repo').write_text(str(base / 'told') + '\\n')
+print(solo)
 plan = base / 'split-plan'
 (plan / 'tasks').mkdir(parents=True)
 (plan / 'tasks.tsv').write_text('d\\t-\\thigh\\tsrc/,docs/\\tsol\\topus\\tThe whole of D\\nc\\td\\tlow\\tc.txt\\tsol\\topus\\tC\\n')
@@ -195,5 +202,19 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     const plan = runs.find((run: RunSummary) => run.kind === 'plan')!
     await fits(`/api/agents?run=${plan.key}`, AgentList)
     await fits('/api/skills', SkillNames)
+  }, 60_000)
+
+  it("a project's findings, its memories and its triage", async () => {
+    const { projects } = await fits('/api/projects', ProjectList)
+    const seen = { findings: 0, checkouts: 0 }
+    for (const project of projects) {
+      const at = `/api/projects/${project.id}`
+      await fits(at, ProjectDetail)
+      seen.findings += (await fits(`${at}/findings`, Findings)).rows.length
+      seen.checkouts += (await fits(`${at}/memories`, Memories)).sources.length
+      if (project.exists) await fits(`${at}/triage`, Triage)
+    }
+    expect(seen.findings).toBeGreaterThan(0)
+    expect(seen.checkouts).toBe(2) // one with a memory, one without
   }, 60_000)
 })

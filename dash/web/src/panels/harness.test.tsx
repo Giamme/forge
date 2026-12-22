@@ -46,6 +46,8 @@ describe('This harness', () => {
     expect(screen.getByText('The update waits for it.')).toBeInTheDocument()
     expect(screen.getByText('~/.local/bin/codex')).toBeInTheDocument()
     expect(screen.getByText('2: sol, luna')).toBeInTheDocument()
+    // Where forge's skill is, not the same word twice.
+    expect(screen.getByTitle('~/.codex/skills/forge')).toHaveTextContent('Linked: ~/.codex/skills/forge')
     fireEvent.click(screen.getByRole('button', { name: 'Update when idle' }))
     await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.update', harness: 'codex' }]))
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))

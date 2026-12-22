@@ -92,8 +92,9 @@ export function useRunModel() {
   return useForgeUI<RunModel>('runmodel')
 }
 
-// The run as it was at time t, for the views drawn by the app: each task's status then.
+// The run as it was at time t, for the views drawn by the app: each task's status then. What an agent does
+// now, or why a task waits now, is no part of it.
 export function runAt(model: RunModel, run: RunDetail, t: number): RunDetail {
   const state = model.stateAt(run, t)
-  return { ...run, tasks: run.tasks.map((task) => ({ ...task, status: state.tasks[task.id]?.status ?? task.status })) }
+  return { ...run, tasks: run.tasks.map((task) => ({ ...task, status: state.tasks[task.id]?.status ?? task.status, now: null, waiting: null })) }
 }

@@ -72,7 +72,8 @@ async function panel(run = finishedRun()) {
 describe('Finish line', () => {
   it('says how the run ended', async () => {
     await panel()
-    expect(screen.getByText(/payments-api · 2 of 2 merged · 38m · finished/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Finished' })).toBeInTheDocument()
+    expect(screen.getByText(/payments-api · 2 of 2 merged · 38m · ended/)).toBeInTheDocument()
     expect(screen.getByText('Every task merged')).toBeInTheDocument()
     expect(screen.getByText('Passed')).toBeInTheDocument()
     expect(screen.getByText('pytest -q')).toBeInTheDocument()
@@ -80,9 +81,8 @@ describe('Finish line', () => {
     expect(screen.getByText('opus:high · 1 finding, worst P3')).toBeInTheDocument()
   })
 
-  it('shows the retro, the handoff and the details, one at a time', async () => {
+  it('shows the retro, the handoff and the details, one at a time, the retro first', async () => {
     await panel()
-    await userEvent.click(screen.getByRole('button', { name: 'Retro' }))
     const retro = screen.getByRole('region', { name: 'Retro' })
     expect(within(retro).getByText('3 notes · 1 you can fix · 2 forge can fix')).toBeInTheDocument()
     expect(within(retro).getByText(/The tests lane was slow/)).toBeInTheDocument()
@@ -95,6 +95,13 @@ describe('Finish line', () => {
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByText('/home/me/.forge/runs/k1')).toBeInTheDocument()
     expect(within(details).getByText('45 min')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.queryByRole('region')).toBeNull()
+  })
+
+  it('opens on the details of a run with no retro and no note', async () => {
+    await panel(runDetail())
+    expect(screen.getByRole('region', { name: 'Details' })).toBeInTheDocument()
   })
 
   it('leaves a handoff note through the confirm dialog', async () => {
@@ -149,6 +156,6 @@ describe('Finish line', () => {
   it('keeps Delete off while the run is at work', async () => {
     await panel(runDetail())
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
-    expect(screen.getByText(/still at work/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Still at work' })).toBeInTheDocument()
   })
 })

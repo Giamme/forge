@@ -2,6 +2,7 @@
 // shown as it would be sent, the box a secret is typed into, a question and a line of text of the page's
 // own, and what a model is before the app fetches it. One host, mounted once in the app.
 import { useId, useState, type ReactNode } from 'react'
+import { ScrollPre } from '@/components/scroll-pre'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -172,9 +173,9 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
           {prompt.method} {prompt.url}
         </code>
         {body && (
-          <pre className="m-0 max-h-48 overflow-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre-wrap text-ink-2">
+          <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre-wrap text-ink-2">
             {body.length > BODY_SHOWN ? `${body.slice(0, BODY_SHOWN)}\n… and ${body.length - BODY_SHOWN} more characters` : body}
-          </pre>
+          </ScrollPre>
         )}
       </AlertDialogBody>
       <AlertDialogFooter>

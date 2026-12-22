@@ -1,9 +1,10 @@
 // The Session panel (board 5, bottom; F3): what the picked task's dwarf or reviewer says and does, read
-// from its agent's log, and the steer line under it. While the step runs and the panel can be seen, its
-// log is read again a few seconds after each answer (as forge-ui's conversation view reads it) and the
-// view follows its end until the user scrolls up. The steer line queues a message for the task's next
-// attempt, or sends it now to a running claude or openclaude implementer; both go through the confirm
-// dialog, which shows the forge command. Nothing is typed into the dwarf itself.
+// from its agent's log, and the steer line under it. With no task picked it reads the task at work (else
+// the last one that was), and with several at work each is one press away. While the step runs and the
+// panel can be seen, its log is read again a few seconds after each answer (as forge-ui's conversation
+// view reads it) and the view follows its end until the user scrolls up. The steer line queues a message
+// for the task's next attempt, or sends it now to a running claude or openclaude implementer; both go
+// through the confirm dialog, which shows the forge command. Nothing is typed into the dwarf itself.
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
@@ -12,25 +13,30 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
+import { messageBox } from '@/lib/message-boxes'
 import { useOnScreen } from '@/lib/onscreen'
 import { look } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
 import {
+  atWork,
   currentStep,
   sessionSteps,
   steerOf,
   stepName,
   stepOption,
+  taskToRead,
   transcriptLines,
   STEER_MAX,
   STEER_QUEUE,
 } from '@/lib/transcript'
-import { useSelection } from '@/workbench/context'
+import { cn } from '@/lib/utils'
+import { usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
@@ -45,19 +51,47 @@ function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
 }
 
 export default function SessionPanel() {
-  const [picked] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
-  if (!picked.task) {
-    return <PickTask run={run} what="Session" />
+  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToRead(run)
+  if (!task) {
+    if (!picked.task) return <PickTask run={run} what="Session" />
+    return <Note>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Note>
   }
-  const task = run.tasks.find((t) => t.id === picked.task)
-  if (!task) return <Note>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Note>
-  return <TaskSession key={`${run.key}:${task.id}`} run={run} task={task} />
+  const busy = run.tasks.filter(atWork)
+  return (
+    <TaskSession
+      key={`${run.key}:${task.id}`}
+      run={run}
+      task={task}
+      others={busy.some((t) => t.id !== task.id) && <AtWork tasks={busy} shown={task.id} onPick={(id) => selection.pickTask(id, run.key)} />}
+    />
+  )
 }
 
-export function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
+const MOST_AT_WORK = 5
+
+// AtWork is the tasks at work now, one press from one session to another.
+function AtWork({ tasks, shown, onPick }: { tasks: Task[]; shown: string; onPick: (task: string) => void }) {
+  const listed = tasks.slice(0, MOST_AT_WORK)
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      <ToggleGroup size="sm" aria-label="Tasks at work" value={[shown]} onValueChange={(v) => v[0] && onPick(v[0])}>
+        {listed.map((task) => (
+          <ToggleGroupItem key={task.id} value={task.id} title={task.title} className="font-mono">
+            <Lamp state="amber" decorative />
+            {task.id}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {tasks.length > listed.length && <span className="mono-meta text-muted-foreground">and {tasks.length - listed.length} more</span>}
+    </span>
+  )
+}
+
+export function TaskSession({ run, task, others }: { run: RunDetail; task: Task; others?: ReactNode }) {
   const steps = useMemo(() => sessionSteps(task), [task])
   // The step the user picked; until then the one at work now, which moves on with the task.
   const [chosen, setChosen] = useState<string | null>(null)
@@ -65,6 +99,7 @@ export function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
   return (
     <div data-slot="session" className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-rule px-3 py-1.5">
+        {others}
         {step ? <StepHead task={task} step={step} /> : <h3 className="m-0 font-mono text-[13px] font-semibold text-ink-strong">{task.id}</h3>}
         <span className="flex-1" />
         {steps.length > 1 && step && (
@@ -160,7 +195,11 @@ function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Exe
         {lines.map((line) => (
           <LogRow key={line.key} line={line} />
         ))}
-        {empty && <p className="m-0 text-glass-dim">{empty}</p>}
+        {empty && (
+          <p className="m-0 text-glass-dim" aria-busy={(!transcript && !live.error) || undefined}>
+            {empty}
+          </p>
+        )}
         {running && transcript && <span aria-hidden="true" className="mt-0.5 inline-block h-[14px] w-[7px] bg-glass-ink align-middle" />}
       </div>
       {running && !follow && (
@@ -179,6 +218,7 @@ function SteerFoot({ children }: { children: ReactNode }) {
 function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
   const ask = useAsk()
   const field = useId()
+  const about = useId()
   const [text, setText] = useKept(`steer:${run.key}:${task.id}`, '')
   if (run.kind !== 'plan') return <SteerFoot>A solo run takes no messages: forge steers the tasks of a plan.</SteerFoot>
   if (task.status === 'MERGED') return <SteerFoot>Merged: there is nothing left to steer.</SteerFoot>
@@ -207,14 +247,15 @@ function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
     steer.sending ? `${steer.sending} on ${steer.sending === 1 ? 'its' : 'their'} way to attempt ${steer.live ?? 'the running one'}` : null,
   ].filter(Boolean)
   return (
-    <form aria-label={`Steer ${task.id}`} className="flex flex-col gap-1 border-t border-rule px-3 py-2" onSubmit={submit} noValidate>
+    <form ref={messageBox} aria-label={`Steer ${task.id}`} className="group/steer flex flex-col gap-1 border-t border-rule px-3 py-2" onSubmit={submit} noValidate>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor={field}>Steer</Label>
         <Input
           id={field}
           size="sm"
           className="flex-[1_1_300px] font-mono"
-          placeholder="Tell this dwarf something while it works"
+          placeholder={canNow ? 'Tell this dwarf something while it works' : 'Tell its next attempt something'}
+          aria-describedby={about}
           value={text}
           maxLength={STEER_MAX}
           autoComplete="off"
@@ -233,7 +274,8 @@ function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
           Send now
         </Button>
       </div>
-      <p className="m-0 text-[12px] text-muted-foreground">
+      {/* The log keeps this line's room until a message is written or waits. */}
+      <p id={about} className={cn('m-0 text-[12px] text-muted-foreground', !message && !counts.length && 'hidden group-focus-within/steer:block')}>
         {steer.queueFull ? `${STEER_QUEUE} messages already wait for the next attempt: forge keeps no more. ` : ''}
         {steer.why}
         {counts.length ? ` ${counts.join(' · ')}.` : ''}

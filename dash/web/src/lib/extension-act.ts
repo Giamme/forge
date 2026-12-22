@@ -4,6 +4,7 @@
 import type { AskFunction } from './ask'
 import type { CommandRequest, CommandState } from './commands'
 import { CONTROLS } from './extension-card'
+import { afterWords } from './extension-events'
 import type { ManifestAction } from './extensions'
 
 export interface ActAsk {
@@ -21,7 +22,7 @@ export function askAction(ask: AskFunction, a: ActAsk) {
   ask({
     title: `${a.action.title}?`,
     text: a.trigger
-      ? `${a.extension} offers to run this after ${a.trigger}${a.project ? ' in its project' : ''}. Nothing runs until you confirm.`
+      ? `${a.extension} offers to run this ${afterWords(a.trigger)}${a.project ? ' in its project' : ''}. Nothing runs until you confirm.`
       : `${a.extension} asks to run this${a.project ? ' in the picked project' : ''}. Nothing runs until you confirm.`,
     action: 'Run',
     destructive: !!a.action.destructive,

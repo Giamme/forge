@@ -1,64 +1,157 @@
-// Check (H4, #343, board 17 right): what the picked agent does on each harness (only its own skills, its
-// own and the harness's, runs with both or refuses where a harness cannot hide its own skills), and
-// forge's check of the saved agent (`forge agents list --check`): its errors and notes. Check again runs
+// Agent (H4, #343, board 17 right): the agent picked in the list, as forge keeps it: what it is for, the roles it
+// works as, its skills, its instructions, and what it does on each harness here (only its own skills, its own and
+// the harness's, runs with both or refuses where a harness cannot hide its own, and a skill a harness skips, with
+// why), then forge's check of it (`forge agents list --check`). Edit opens it in the editor; Check again runs
 // `forge agents check NAME`, which scans the skills folders again when a skill is missing.
+import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
-import { agentKey, harnessLines, useAgents, useAgentsProject, useAgentsView, usePickedAgent } from '@/lib/agents'
+import { agentKey, agentShown, harnessLines, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, worksAs, type Agent, type AgentList, type AgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import { outputJSON } from '@/lib/commands'
-import { useCatalogue, useSkillsView } from '@/lib/skills'
+import { harnessesHere } from '@/lib/skill-groups'
+import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
+import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
+import { useCommands, useWorkbench } from '@/workbench/context'
+import { AddressLink } from './home-parts'
 import { Say } from './library-parts'
 
-export default function AgentCheckPanel() {
+export default function AgentPanel() {
   const { view, failure } = useAgentsView()
   const skills = useSkillsView()
   const [project] = useAgentsProject()
-  const [listing, again] = useAgents(project, 0)
+  const [version, changed] = useAgentsVersion()
+  const [listing] = useAgents(project, version)
   const [picked] = usePickedAgent()
-  const [catalogue] = useCatalogue(0)
-  const ask = useAsk()
+  const [skillsVersion] = useSkillsVersion()
+  const [catalogue] = useCatalogue(skillsVersion)
 
   if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
-  if (!picked || picked === '+') return <Say>Pick a saved agent in Agents: its check shows here.</Say>
   if (!view || !listing.value) return <Say busy={listing.loading}>Reading the agents.</Say>
-  const agent = listing.value.agents.find((a) => agentKey(a) === picked)
-  if (!agent) return <Say>No such agent here now.</Say>
+  const agent = agentShown(picked, listing.value.agents)
+  if (agent === 'new') return <Say>Once the new agent is saved, what it does on each harness shows here.</Say>
+  if (!agent) return <Say>{`No agent ${picked.replace(/^(user|repo):/, '')} here now: it may have been removed.`}</Say>
+  const all = skills.view?.HARNESSES ?? []
+  const here = skills.view && catalogue.value ? harnessesHere(catalogue.value, skills.view) : all
+  return <Saved key={agentKey(agent)} agent={agent} view={view} listing={listing.value} project={project} catalogue={catalogue.value ?? null} here={here} absent={all.filter((h) => !here.includes(h))} onChecked={changed} />
+}
+
+function Saved({
+  agent,
+  view,
+  listing,
+  project,
+  catalogue,
+  here,
+  absent,
+  onChecked,
+}: {
+  agent: Agent
+  view: AgentsView
+  listing: AgentList
+  project: string
+  catalogue: Catalogue | null
+  here: string[]
+  absent: string[]
+  onChecked: () => void
+}) {
+  const ask = useAsk()
+  const commands = useCommands()
+  const [, setPicked] = usePickedAgent()
+  const editing = useWorkbench().frontTab()?.panel === 'agent-editor'
   const draft = view.draftOf(agent)
-  const harnesses = skills.view?.HARNESSES ?? ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok']
-  const lines = harnessLines(draft, harnesses, view, catalogue.value ?? null)
   const check = view.checkOf(agent)
-  const installed = catalogue.value?.installed ?? {}
+  const refused = harnessLines(draft, absent, view, catalogue).filter((line) => line.tone === 'bad')
 
   return (
-    <div data-slot="agent-check" className="flex h-full min-h-0 flex-col overflow-auto">
-      <section aria-label="On each harness" className="px-3 pt-2.5 pb-1.5">
-        <h3 className="m-0 mb-1 label-small text-muted-foreground">Check of the saved agent</h3>
-        {lines.map((line) => (
-          <div key={line.harness} className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
-            <Lamp state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'amber' : 'red'} decorative />
-            <span className="flex-1 font-semibold text-ink-strong">{line.harness}</span>
-            <span className="mono-meta text-muted-foreground">
-              {line.text}
-              {installed[line.harness] === false ? ' · not installed here' : ''}
+    <section aria-label={`Agent ${agent.name}`} data-slot="agent-check" className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-3 py-3" data-scroll-key="agent">
+        <header className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-[15px] font-semibold wrap-anywhere text-ink-strong">{agent.name}</h3>
+          {agent.description && <p className="m-0 text-body text-ink">{agent.description}</p>}
+          <span className="text-[12px] text-muted-foreground">
+            {worksAs(agent.roles)}, {view.whereText(agent, listing)}
+          </span>
+        </header>
+        <section aria-label="forge's check" className="flex flex-col gap-1.5 rounded-panel border border-rule bg-module-2 px-3 py-2">
+          <span className="flex items-center gap-2 text-body text-ink">
+            <Lamp state={check.tone === 'ok' ? 'green' : check.tone === 'bad' ? 'red' : check.tone === 'warn' ? 'hollow-amber' : 'off'} decorative />
+            {check.tone === 'none' ? 'Not checked yet' : check.tone === 'ok' ? 'forge finds no problem' : check.text}
+          </span>
+          {check.lines.map((text) => (
+            <span key={text} className="text-[12px] break-words text-ink-2">
+              {text}
             </span>
-          </div>
-        ))}
-      </section>
-      <section aria-label="forge's check" className="border-t border-rule px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          <Lamp state={check.tone === 'ok' ? 'green' : check.tone === 'bad' ? 'red' : check.tone === 'warn' ? 'amber' : 'off'} decorative />
-          <span className="text-body text-ink">{check.tone === 'none' ? 'Not checked yet' : check.tone === 'ok' ? 'No problem found' : check.text}</span>
-        </div>
-        {check.lines.map((text) => (
-          <p key={text} className="m-0 mt-1 mono-meta text-muted-foreground">
-            {text}
-          </p>
-        ))}
-        <p className="m-0 mt-2 mono-meta text-muted-foreground">{view.whereText(agent, listing.value)}</p>
-      </section>
-      <span className="flex-1" />
-      <div className="flex border-t border-rule px-3 py-2.5">
+          ))}
+        </section>
+        {!agent.error && (
+          <>
+            <Part title="On this machine" name="On each harness">
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {harnessLines(draft, here, view, catalogue).map((line) => (
+                  <li key={line.harness} className="grid grid-cols-[auto_72px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
+                    <Lamp className="mt-[5px]" state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
+                    <span className="font-mono text-ink">{line.harness}</span>
+                    <span className="flex min-w-0 flex-col gap-0.5 break-words">
+                      <span className={line.tone === 'bad' ? 'text-alert-ink' : 'text-ink-2'}>{line.text}</span>
+                      {line.skips.map((s) => (
+                        <span key={s.skill} className="text-warn-ink">
+                          Without {s.skill}: it {s.why}.
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {absent.length > 0 && (
+                <p className="m-0 text-[12px] text-muted-foreground">
+                  Not on PATH here: {listed(absent)}.{refused.length > 0 && ` ${listed(refused.map((l) => l.harness))} would refuse it.`}
+                </p>
+              )}
+            </Part>
+            <Part title={draft.mode === 'additive' ? "Skills, with the harness's own" : 'Skills, and no others'}>
+              {draft.skills.length ? (
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                  {draft.skills.map((ref) => {
+                    const entry = catalogue ? view.resolve(ref, catalogue) : null
+                    const about = catalogue?.skills.find((e) => e.id === entry?.id)?.description
+                    return (
+                      <li key={ref} className="flex flex-col">
+                        {entry?.id ? (
+                          <AddressLink href={`#/library/skills/installed?skill=${encodeURIComponent(entry.id)}`} className="self-start font-mono text-[12px] text-ink-strong">
+                            {ref}
+                          </AddressLink>
+                        ) : (
+                          <span className={cn('font-mono text-[12px]', catalogue ? 'text-warn-ink' : 'text-ink')}>{catalogue ? `${ref}, not in the catalogue` : ref}</span>
+                        )}
+                        {about && <span className="line-clamp-2 text-[12px] text-muted-foreground">{about}</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <span className="text-[12px] text-muted-foreground">None.</span>
+              )}
+            </Part>
+            <Part title="Instructions">
+              {draft.instructions.trim() ? <p className="m-0 text-body break-words whitespace-pre-wrap text-ink">{draft.instructions.trim()}</p> : <span className="text-[12px] text-muted-foreground">None.</span>}
+            </Part>
+          </>
+        )}
+      </div>
+      <div className="flex flex-none flex-wrap gap-2 border-t border-rule px-3 py-2.5">
+        {!editing && !agent.error && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setPicked(agentKey(agent))
+              commands.openPanel('agent-editor')
+            }}
+          >
+            Edit
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -83,13 +176,22 @@ export default function AgentCheckPanel() {
                   <span>No problem found.</span>
                 )
               },
-              onDone: again,
+              onDone: onChecked,
             })
           }
         >
           Check again
         </Button>
       </div>
-    </div>
+    </section>
+  )
+}
+
+function Part({ title, name, children }: { title: string; name?: string; children: ReactNode }) {
+  return (
+    <section aria-label={name ?? title} className="flex flex-col gap-1.5">
+      <span className="label-small text-muted-foreground">{title}</span>
+      {children}
+    </section>
   )
 }

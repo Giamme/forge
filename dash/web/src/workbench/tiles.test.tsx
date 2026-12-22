@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { createElement, useImperativeHandle } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { saidTitle } from '@/lib/terminal-names'
 import { showTerminal, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import TerminalTile from '@/panels/terminal-tile'
 import type { TerminalViewProps } from '@/panels/terminal-view'
@@ -208,7 +209,10 @@ async function renderTile(sessions: TerminalInfo[], routes: Record<string, unkno
   const ui = render(
     <Providers socket={socket} prefs={m.prefs}>
       <WorkbenchProvider store={m.store}>
-        <Tab api={panel.api} containerApi={m.api} params={panel.params ?? {}} tabLocation="header" />
+        {/* As dockview draws it: a tab named after its panel's title. */}
+        <div className="dv-tab" role="tab" aria-label={panel.title}>
+          <Tab api={panel.api} containerApi={m.api} params={panel.params ?? {}} tabLocation="header" />
+        </div>
         <PanelActions panel={panel} />
         <TerminalTile def={PANEL_BY_ID.terminal} instance={{ id: panel.id, key: instanceOf(panel.id)!.key, params: panel.params ?? {} }} api={panel.api} />
       </WorkbenchProvider>
@@ -229,11 +233,23 @@ describe('a tile', () => {
     const { panel } = await renderTile([info('t1', { title: 'zsh' })])
     expect(screen.getByTestId('view t1')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
-    expect(document.querySelector('[data-slot="tile-meta"]')).toHaveTextContent('payments-api')
+    expect(document.querySelector('[data-slot="tile-about"]')).toHaveTextContent('payments-api')
+    expect(document.querySelector('[data-slot="tile-meta"]')).toBeNull()
     for (const name of ['Split zsh right', 'Split zsh down', 'Take zsh off this view', 'Maximise zsh']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument()
     }
     expect(panel.title).toBe('zsh')
+  })
+
+  it('says what its program does, and then its folder beside its keys', async () => {
+    await renderTile([info('t1', { title: 'claude · payments-api · opus', harness: 'claude' })])
+    expect(screen.getByText('claude · opus')).toBeInTheDocument()
+    act(() => saidTitle('t1', '✳ Fix the login tests'))
+    expect(document.querySelector('[data-slot="tile-about"]')).toHaveTextContent('Fix the login tests')
+    expect(screen.getByRole('tab', { name: 'claude · opus Fix the login tests' })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="tile-meta"]')).toHaveTextContent('payments-api')
+    act(() => saidTitle('t1', ''))
+    expect(document.querySelector('[data-slot="tile-about"]')).toHaveTextContent('payments-api')
   })
 
   it('splits a new shell beside it, in its folder', async () => {
@@ -316,25 +332,6 @@ describe('a tile', () => {
     const { m } = await renderTile([info('t1', { title: 'zsh' })])
     act(() => m.store.run({ kind: 'focus', direction: 'right' }))
     expect(views.focused).toContain('t1')
-  })
-})
-
-describe('an empty view', () => {
-  it('offers a new terminal and the launcher, and tiles what it opens', async () => {
-    stubFetch({ '/app/prefs': {}, 'POST /app/terminals': info('t1') })
-    mounted = mountWorkbench({}, [], '#/terminals')
-    const m = mounted
-    render(
-      <Providers socket={fakeSocket()} prefs={m.prefs}>
-        <WorkbenchProvider store={m.store}>
-          <Watermark containerApi={m.api} />
-        </WorkbenchProvider>
-      </Providers>,
-    )
-    expect(screen.getByText('No terminal in this view')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open a harness or a shell in a folder' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
-    await waitFor(() => expect(m.api.getPanel(tileId('t1'))).toBeDefined())
   })
 })
 

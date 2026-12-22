@@ -1,6 +1,6 @@
 // The page's live connection: one Socket for the whole page, the store of forge's data on top of it
 // (lib/forgedata.ts), and the hooks panels read them with.
-import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { AppStatus } from './api'
 import { RunDetail, RunList } from './forge'
 import { ForgeData, NOTHING, type Live, type Mismatch } from './forgedata'
@@ -90,6 +90,28 @@ export function useRun(key: string | null | undefined): Live<RunDetail> {
   const topic = key && RUN_KEY.test(key) ? `run:${key}` : null
   const live = useStream(topic, RunDetail)
   return key && !topic ? NOT_A_RUN : live
+}
+
+// HOLD is how long the run before stays on screen while the next one is read, in ms.
+export const HOLD = 400
+
+// useSteady is value, which is about run, as a panel should draw it: when it turns to another run, what it was
+// stays until forge answered for that one. A run is read in a few hundredths of a second, and without this every
+// panel of the page would empty itself for that moment. An answer that takes longer than HOLD is not waited for:
+// the panel says that it reads the run.
+export function useSteady<T>(value: T, run: string | null): T {
+  const { loading } = useRun(run)
+  const [shown, setShown] = useState({ value, run })
+  const [late, setLate] = useState<string | null>(null)
+  const waits = loading && run !== null && shown.run !== null && run !== shown.run && run !== late
+  useEffect(() => {
+    if (!waits) return
+    const timer = setTimeout(() => setLate(run), HOLD)
+    return () => clearTimeout(timer)
+  }, [waits, run])
+  if (waits) return shown.value
+  if (shown.value !== value || shown.run !== run) setShown({ value, run })
+  return value
 }
 
 // useRead is an answer a panel reads on demand, from the page's cache: read again whenever version

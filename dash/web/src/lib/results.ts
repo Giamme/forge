@@ -1,0 +1,98 @@
+// How runs ended, for the panels that look back: what the final review and the verification said of one,
+// and how many ended on each day.
+import type { LampState } from '@/components/forge/states'
+import type { RunSummary } from './forge'
+import { runState, type RunState } from './status'
+
+export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
+
+// ENDINGS in the order a chart stacks them: what went well at the bottom.
+export const ENDINGS: readonly Ending[] = ['finished', 'stopped', 'failed']
+
+export const ENDING_LAMP: Record<Ending, LampState> = { finished: 'green', stopped: 'hollow-amber', failed: 'red' }
+
+export function endingOf(run: RunSummary): Ending | null {
+  const state = runState(run)
+  return state === 'finished' || state === 'stopped' || state === 'failed' ? state : null
+}
+
+export interface Verdict {
+  text: string
+  word: string // under a heading that says what of: a table's column
+  lamp: LampState
+  alert: boolean
+}
+
+// reviewOf is what the final review said of a run, in words.
+export function reviewOf(run: Pick<RunSummary, 'final_review' | 'final_review_outdated'>): Verdict | null {
+  if (!run.final_review) return null
+  if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
+  if (run.final_review.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
+  return { text: 'Review asks for changes', word: 'Asks changes', lamp: 'red', alert: true }
+}
+
+// verificationOf is what the checks after the last merge said.
+export function verificationOf(run: Pick<RunSummary, 'verification_status'>): Verdict | null {
+  switch (run.verification_status) {
+    case 'PASS':
+      return { text: 'Verified', word: 'Passed', lamp: 'green', alert: false }
+    case 'FAIL':
+      return { text: 'Verification failed', word: 'Failed', lamp: 'red', alert: true }
+    case 'RUNNING':
+      return { text: 'Verifying', word: 'Running', lamp: 'amber', alert: false }
+    default:
+      return null
+  }
+}
+
+export interface Day {
+  at: number // its first moment, ms
+  key: string // 2026-12-14
+  counts: Record<Ending, number>
+  total: number
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+
+// dayKey names the local day of a moment (ms).
+export function dayKey(at: number): string {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+// endedOn says whether a run ended on a day.
+export function endedOn(run: RunSummary, day: string): boolean {
+  return endingOf(run) !== null && !!run.updated && dayKey(run.updated * 1000) === day
+}
+
+// endedByDay counts the runs that ended on each of the last days, today last. A run's end is when it last
+// changed.
+export function endedByDay(runs: readonly RunSummary[], days: number, now: number): Day[] {
+  const today = new Date(now)
+  // By the calendar, not by 24 hours: a day the clocks change has 23 or 25.
+  const list: Day[] = Array.from({ length: days }, (_, i) => {
+    const at = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i)).getTime()
+    return { at, key: dayKey(at), counts: { finished: 0, stopped: 0, failed: 0 }, total: 0 }
+  })
+  const byKey = new Map(list.map((day) => [day.key, day]))
+  for (const run of runs) {
+    const ending = endingOf(run)
+    const day = ending && run.updated ? byKey.get(dayKey(run.updated * 1000)) : undefined
+    if (!ending || !day) continue
+    day.counts[ending]++
+    day.total++
+  }
+  return list
+}
+
+// sumOf adds up days.
+export function sumOf(days: readonly Day[]): Record<Ending, number> {
+  const sum = { finished: 0, stopped: 0, failed: 0 }
+  for (const day of days) for (const ending of ENDINGS) sum[ending] += day.counts[ending]
+  return sum
+}
+
+// countWords: "5 finished, 1 failed", or "none".
+export function countWords(counts: Record<Ending, number>): string {
+  return ENDINGS.filter((e) => counts[e] > 0).map((e) => `${counts[e]} ${e}`).join(', ') || 'none'
+}

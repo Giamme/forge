@@ -5,13 +5,15 @@ import FinishLinePanel from './finish-line'
 
 export default function RunControlsPanel() {
   return (
-    <div data-slot="run-controls" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-label="Controls" className="min-h-0 min-w-0">
-        <ControlsPanel />
-      </section>
-      <section aria-label="Finish line" className="min-h-0 min-w-0 border-l border-rule">
-        <FinishLinePanel />
-      </section>
+    <div className="@container/both h-full">
+      <div data-slot="run-controls" className="grid h-full min-h-0 grid-cols-1 overflow-auto @[640px]/both:grid-cols-2 @[640px]/both:overflow-visible">
+        <section aria-label="Controls" className="min-w-0 @[640px]/both:min-h-0">
+          <ControlsPanel />
+        </section>
+        <section aria-label="Finish line" className="min-w-0 border-t border-rule @[640px]/both:min-h-0 @[640px]/both:border-t-0 @[640px]/both:border-l">
+          <FinishLinePanel />
+        </section>
+      </div>
     </div>
   )
 }

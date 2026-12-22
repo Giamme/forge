@@ -2,7 +2,7 @@
 // and an address. Kept in the setting bar.views, in bar order. The first two take Ctrl 8 and Ctrl 9.
 // Removing a view never deletes what it opens.
 import type { IconName } from '@/components/icons'
-import { NO_FILTER, type RunFilter } from '@/lib/runfilter'
+import { isDay, NO_FILTER, type RunFilter } from '@/lib/runfilter'
 import type { RunState } from '@/lib/status'
 import { at, parse } from './address'
 import { resolve } from './pages'
@@ -63,15 +63,17 @@ export const RUN_FILTERS: { show: string; name: string; icon: IconName; states?:
 const ALL_STATES: RunState[] = ['running', 'needs-you', 'planned', 'finished', 'failed', 'stopped']
 
 // runFilterAt is the run filter an address of All runs names, by its query: one of RUN_FILTERS (?show=),
-// a model's runs (?model=); null when it names none.
-export function runFilterAt({ show, model }: Record<string, string>): RunFilter | null {
+// a model's runs (?model=), the runs that ended on a day (?ended=2026-12-14); null when it names none.
+export function runFilterAt({ show, model, ended }: Record<string, string>): RunFilter | null {
   const preset = RUN_FILTERS.find((f) => f.show === show)
-  if (!preset && !model) return null
+  const day = isDay(ended) ? ended : null
+  if (!preset && !model && !day) return null
   return {
     ...NO_FILTER,
     hiddenStates: preset?.states ? ALL_STATES.filter((s) => !preset.states!.includes(s)) : [],
     age: preset?.age ?? NO_FILTER.age,
     model: model ?? null,
+    ended: day,
   }
 }
 
@@ -82,6 +84,11 @@ export function runFilterAddress(show: string): string {
 // modelRunsAddress is All runs with the runs a model worked on: an alias (any effort) or a spec.
 export function modelRunsAddress(model: string): string {
   return at(['runs', 'all', 'table'], { model })
+}
+
+// endedRunsAddress is All runs with the runs that ended on a day.
+export function endedRunsAddress(day: string): string {
+  return at(['runs', 'all', 'table'], { ended: day })
 }
 
 function isView(value: unknown): value is BarView {

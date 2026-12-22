@@ -23,7 +23,6 @@ import InspectorPanel from './inspector'
 import NeedsYouPanel from './needs-you'
 import ProjectRunsPanel from './project-runs'
 import ProjectsPanel from './projects'
-import { RunForm } from './run-form'
 import RunsPanel from './runs'
 import SelectedRunPanel from './selected-run'
 import StartRunPanel from './start-run'
@@ -105,7 +104,6 @@ const SECTIONS: [SlotName, string, Place][] = [
 const COMPOSERS: [SlotName, string, ReactNode][] = [
   ['composer', 'Start a run', <StartRunPanel key="start" />],
   ['composer', 'a planning chat', <ChatPanel key="chat" />],
-  ['composer', 'Describe', <RunForm key="describe" />],
 ]
 
 // What an extension said is kept for the rows that come back: each test has one of its own.

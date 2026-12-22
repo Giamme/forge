@@ -5,6 +5,7 @@ import { diffURL } from '@/lib/diff'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
+import { openFinding } from './open-finding'
 import type { RowEntry } from './RowMenu'
 import type { WorkbenchStore } from './store'
 
@@ -48,7 +49,12 @@ export function taskEntries(store: WorkbenchStore, run: string, task: string): R
 export function findingEntries(store: WorkbenchStore, finding: Finding): RowEntry[] {
   const { run, task, location } = finding
   return [
-    ...(run ? [{ title: task ? 'Open its task' : 'Open its run', icon: 'arrow' as const, run: () => (task ? store.openTask(run, task) : store.openRun(run)) }] : []),
+    ...(run
+      ? [
+          { title: 'See it in the diff', icon: 'split' as const, keys: 'Enter', run: () => openFinding(store, finding) },
+          { title: task ? 'Open its task' : 'Open its run', icon: 'arrow' as const, run: () => (task ? store.openTask(run, task) : store.openRun(run)) },
+        ]
+      : []),
     { title: 'Copy it', icon: 'copy', run: () => copy([summaryOf(finding), location].filter(Boolean).join(' · '), 'The finding') },
   ]
 }

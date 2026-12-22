@@ -1,13 +1,13 @@
 // Components the Harnesses panels share: a harness's lamp, the lines a key would run, a line to copy and
 // run by hand, short numbered steps, and a claim's source. What is not a component is in harness-logic.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import type { Found, Manual } from '@/lib/harnesses'
 import { followOutside } from '@/lib/outside'
+import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 import { harnessLamp } from './harness-logic'
-import { copyText } from '@/lib/clipboard'
 
 export function HarnessLamp({ found }: { found: Found }) {
   const lamp = harnessLamp(found)
@@ -51,21 +51,9 @@ export function ManualNote({ manual }: { manual: Manual }) {
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await copyText(text)
-    } catch {
-      return // no clipboard here: the line stays selectable
-    }
-    setCopied(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setCopied(false), 1600)
-  }
+  const { copied, copy } = useCopied()
   return (
-    <Button variant="outline" size="sm" onClick={copy}>
+    <Button variant="outline" size="sm" onClick={() => copy(text)}>
       {copied ? 'Copied' : label}
     </Button>
   )
