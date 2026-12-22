@@ -66,7 +66,7 @@ import {
 import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
-import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
+import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, keepFocus, takesFocus } from './panel-focus'
@@ -119,7 +119,6 @@ const CHANGED = 'pages.changed' // the pages whose arrangement is not their defa
 const LOCKED = 'layouts.locked' // page key → true: the page's panels stay put
 const PER_PROJECT = 'layouts.perProject'
 const PLACES = 'layouts.places' // page key → panel → where it was when it closed, so it comes back there
-const BAR_LABELS = 'bar.labels'
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
@@ -2314,11 +2313,11 @@ export class WorkbenchStore {
 
   // barLabels: the bar shows each area's name under its icon (off unless the user turns them on).
   barLabels(): boolean {
-    return this.prefs.get(BAR_LABELS) === true
+    return this.prefs.get(BAR_LABELS_KEY) === true
   }
 
   setBarLabels(on: boolean) {
-    void this.prefs.set(BAR_LABELS, on)
+    void this.prefs.set(BAR_LABELS_KEY, on)
     this.changed()
   }
 
