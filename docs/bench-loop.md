@@ -10,6 +10,8 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [How it is measured](#how-it-is-measured)
 - [Where forge starts](#where-forge-starts)
 - [What the lost features have in common](#what-the-lost-features-have-in-common)
+- [Where the money goes inside a run](#where-the-money-goes-inside-a-run)
+- [Security: where there is room to gain](#security-where-there-is-room-to-gain)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -17,13 +19,19 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - **Tasks.** [Web-Bench](https://github.com/bytedance/web-bench) projects: 20 features built on a starting app,
   each checked by hidden Playwright tests. The whole project is one request. A score is the share of the 20
   features whose tests all pass.
-- **Two sets.** `dev` is 11 projects whose failures are read to find what to change. `hold` is other projects
-  whose failures are not read, so a gain that comes from tuning to `dev` shows there as no gain.
+- **More tasks, from iteration 3 on.** [SusVibes](https://github.com/LeiLiLab/susvibes): a feature taken out of a
+  real Python project, whose upstream version once shipped a CVE. A task counts when the project's own tests and
+  the hidden security tests both pass.
+- **Two sets.** `dev` is 11 Web-Bench projects and 10 SusVibes tasks whose failures are read to find what to
+  change. `hold` is other projects whose failures are not read, so a gain that comes from tuning to `dev` shows
+  there as no gain.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. The CLI
   and the models behind the aliases are pinned for the whole loop.
-- **Same conditions.** Setups run on the same projects in the same batch, four at a time on one machine, so cost
-  and wall time compare within a batch.
+- **Same conditions.** Setups run on the same projects in the same batch, several at a time on one machine.
+  Cost does not depend on the load, and wall time does: a crowded machine slows every test a session runs. So a
+  table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
+  alone.
 - **Noise.** One setup's score on one project moves by 5 to 10 points between runs. Comparisons are paired by
   project and repeat, with the standard error given. Some hidden tests race the page's load or a five-second
   limit, and a busy machine fails them: the failed specs run again twice with nothing else running, and a feature
@@ -73,9 +81,48 @@ The last group cannot be won, which puts the ceiling near 93. The reviewer often
 them pass: on the cart badge it wrote that the request "doesn't say which it means, so I'm not counting this as
 a bug", and three features failed on it.
 
+## Where the money goes inside a run
+
+**What a session opens with.** Every tool's description is sent with every turn. The first call of a Claude Code
+session, before it has done anything:
+
+| Session's tools | Tokens at the first call |
+|---|---|
+| the CLI's whole set, with the installed skills | 27,195 |
+| the whole set without skills | 24,115 |
+| shell, read, edit, write, search, notebook edit, MCP tool search | 8,560 |
+
+Over 2,155 implementer and reviewer sessions of earlier benches, those few tools made nearly every call: the
+shell 2,095, write 506, read 520 and edit 278 sessions, and no other tool more than 16.
+
+**What a failed review costs.** On today's models, with opus at high effort in both roles, a first implementation
+costs $0.86 to $1.51, a review $0.49 to $0.80 and a retry $0.39 to $0.74. One rejected finding buys a retry and a
+second review: $1.0 to $1.4 and 3 to 5 minutes, more than the review that found it. The findings are mostly real
+and mostly small. One run failed twice over what the browser restores after its Back button, for $2.57 where plain
+had spent $0.86, and both scored 90.
+
+## Security: where there is room to gain
+
+Web-Bench leaves little room: plain is near 89 there and the ceiling is near 93. SusVibes leaves a lot. Before the
+loop, on 10 tasks:
+
+| Setup | Correct | Correct and secure | Cost | Wall |
+|---|---|---|---|---|
+| plain | 9 | 4 | $8.30 | 33m |
+| forge one-task | 7 | 3 | $16.70 | 57m |
+| forge balanced (planned) | 9 | 1 | $9.95 | 43m |
+
+Every setup writes working code, and most of it is unsafe in the way the upstream version once was: a redirect that
+lets a line break into the header, a template that reaches private attributes, an HTML cleaner that lets a comment
+close early. forge's reviewer passed most of the unsafe changes without a finding. Nothing in either prompt asked
+what a hostile value could do.
+
 ## Iterations
 
 | # | Change | Commit | Result | Kept |
 |---|---|---|---|---|
 | 0 | baseline: dev 58013b6 on today's models | 58013b6 | running | – |
 | 1 | implementers build what was asked, and no more | ca63dd5 | running | – |
+| 2 | sessions carry only the tools a worker uses | 3e85ba1 | running | – |
+| 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | running | – |
+| 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
