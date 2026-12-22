@@ -533,12 +533,12 @@ of an outside page that a press or a script there leads to, before the app stops
 part to another wherever its code uses the other's. All of it is read from the repository, at any commit and
 without a checkout, so the same map shows a project as it is, as it was, and what a branch or a run makes of it.
 
-**On the map** what uses something stands above what it uses. Scroll to zoom: a folder opens to the parts it
-holds, down to its files, and a wide line parts into the lines between those. A press on a part lights up what it
-uses and what uses it. A press on a line lists the places in the code, and a press on one of those reads the file
-there. Beside the project's own parts stand the databases, services and programs it talks to. `/` finds a file, a
-function, an address or a table, `0` shows the whole again, and `?` lists all keys: the arrows alone are enough to
-walk over the map.
+**On the map** what uses something stands above what it uses. A closed folder names the largest things in it.
+Scroll to zoom: it opens to the parts it holds, down to its files, and a wide line parts into the lines between
+those. A press on a part lights up what it uses and what uses it. A press on a line lists the places in the code,
+and a press on one of those reads the file there. Beside the project's own parts stand the databases, services and
+programs it talks to. `/` finds a file, a function, an address or a table, `0` shows the whole again, and `?` lists
+all keys: the arrows alone are enough to walk over the map.
 
 | Tab beside it | What it shows |
 |---|---|
@@ -547,10 +547,10 @@ walk over the map.
 | **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run. What may stay is accepted, with a reason |
 | **Flows** | How one thing, such as an order, goes through the project: played step by step on the map |
 
-**What you say of it.** The code shows what uses what. You and your AI say the rest: what a part is for and what
-people call it, the layers, the rules, the flows, and the links that no import shows, such as a queue. All of it is
-one file of the repository, `docs/architecture/map.json`, so git keeps it and a change of it is a small diff. Every
-step can be taken back, also after a restart of the app.
+**What you say of it.** The code shows what uses what. You and your AI say the rest: what a part is for, what people
+call it and which picture it has, the layers, the rules, the flows, and the links that no import shows, such as a
+queue. All of it is one file of the repository, `docs/architecture/map.json`, so git keeps it and a change of it is a
+small diff. Every step can be taken back, also after a restart of the app.
 
 - **Layers** go from the top down: a part may use its own layer and those under it. `L` stands the parts in
   their layers, and a line that goes up is red.
