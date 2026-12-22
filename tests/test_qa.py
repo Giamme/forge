@@ -833,9 +833,9 @@ class DwarfRulesTests(unittest.TestCase):
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
                        'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        # docs/bench-loop.md, iterations 8, 10 and 15 to 21: every rule here is read by every implementer, and answered in
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 24: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
-        self.assertLessEqual(len(text.split()), 505)
+        self.assertLessEqual(len(text.split()), 520)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -857,7 +857,7 @@ class DwarfRulesTests(unittest.TestCase):
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
             for phrase in ('Build what the task says and nothing it does not ask for', 'Run what you built once',
-                           'A name, place, size or count it states holds as written, and you fit the rest to it',
+                           'Never move or change a name, place, size or count that it states, not even to make another part',
                            'take the plainest reading and name it in your report',
                            'native controls that hold the value themselves', 'read text edited in place from the page',
                            'stays hidden until it works', 'only when and to whom it applies',

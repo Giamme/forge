@@ -548,9 +548,10 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # submit button of the page that works before the script has added the form's fields, menu items and links
 # that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
-    '- Build what the task says and nothing it does not ask for. A name, place, size or count it states',
-    '  holds as written, and you fit the rest to it. Where the task leaves something open, take the',
-    '  plainest reading and name it in your report.',
+    '- Build what the task says and nothing it does not ask for. Never move or change a name, place, size',
+    '  or count that it states, not even to make another part of the task fit: work that other part out',
+    '  around it. Where the task leaves something open, take the plainest reading and name it in your',
+    '  report.',
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
     '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
     '  whatever the task calls the control), and read text edited in place from the page when you save',
