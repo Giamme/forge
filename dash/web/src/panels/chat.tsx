@@ -13,6 +13,7 @@ import { RequestError } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { chatApi, chatTitle, lastGoal, specWithEffort, useChat, useChatModels, useChats, type Chat, type ChatMessage } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useAppStatus } from '@/lib/live'
 import { planRequest, useDraft } from '@/lib/plans'
 import { duration, useNow, ago } from '@/lib/time'
@@ -137,8 +138,8 @@ function Talk({ chat }: { chat: Chat }) {
   const store = useCommands()
   const status = useAppStatus()
   const { models, choose } = useChatModels()
-  const [text, setText] = useState('')
-  const [model, setModel] = useState<string | null>(null) // picked here for the next message
+  const [text, setText] = useKept(`chat:${chat.key}`, '')
+  const [model, setModel] = useKept<string | null>(`chat:${chat.key}:model`, null) // picked here for the next message
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const busy = chat.state !== 'idle'

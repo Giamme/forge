@@ -12,6 +12,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useRun, useRuns } from '@/lib/live'
 import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
@@ -197,7 +198,7 @@ interface ItemProps {
 
 function QuestionItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
   const { title, body } = questionOf(task.needs_input)
   const send = (event: FormEvent) => {
     event.preventDefault()
@@ -244,11 +245,12 @@ const CHOICES: { id: Choice; label: string }[] = [
 
 function DecisionItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [choice, setChoice] = useState<Choice | null>(null)
-  const [more, setMore] = useState('2')
-  const [level, setLevel] = useState('P1')
-  const [spec, setSpec] = useState('')
-  const [reason, setReason] = useState('')
+  const key = `decide:${run.key}:${task.id}`
+  const [choice, setChoice] = useKept<Choice | null>(key, null)
+  const [more, setMore] = useKept(`${key}:more`, '2')
+  const [level, setLevel] = useKept(`${key}:level`, 'P1')
+  const [spec, setSpec] = useKept(`${key}:dwarf`, '')
+  const [reason, setReason] = useKept(`${key}:why`, '')
   const reasons = (task.decision?.reasons ?? []).map((r) => REASONS[r] ?? r)
   const text = (task.decision?.text ?? '')
     .split('\n')
@@ -289,6 +291,9 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
       request,
       onDone: () => {
         setChoice(null)
+        setMore('2')
+        setLevel('P1')
+        setSpec('')
         setReason('')
         onSent()
       },
@@ -367,7 +372,7 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
 
 function ExternalItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [evidence, setEvidence] = useState('')
+  const [evidence, setEvidence] = useKept(`evidence:${run.key}:${task.id}`, '')
   const done = (event: FormEvent) => {
     event.preventDefault()
     const text = evidence.trim()

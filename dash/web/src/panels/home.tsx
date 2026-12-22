@@ -2,7 +2,7 @@
 // project it is in, what waits for the user, the runs at work and the recent results, and the cards of
 // the registry (workbench/home-cards.ts). Every item is a link to its address. With no run yet, the
 // feed shows three ways to start.
-import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import type { FormEvent, MouseEvent, ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY, useHarnessUpdates } from '@/lib/harnesses'
+import { useKept } from '@/lib/kept'
 import { usePref } from '@/lib/prefs'
 import { useAppStatus, useRuns } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, useDraft, useUnlistedPlans, type Plan } from '@/lib/plans'
@@ -114,7 +115,7 @@ function Composer() {
   const store = useCommands()
   const [draft, change] = useDraft()
   const status = useAppStatus()
-  const [goal, setGoal] = useState('')
+  const [goal, setGoal] = useKept('home.goal', '')
   const readOnly = status?.read_only ?? false
   const start = (event: FormEvent) => {
     event.preventDefault()

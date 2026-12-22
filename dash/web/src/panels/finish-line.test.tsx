@@ -106,6 +106,14 @@ describe('Finish line', () => {
     expect(bodies).toEqual([{ kind: 'handoff.note', run: 'k1', text: 'Check the docs flag first.' }])
   })
 
+  it('keeps a note you are writing while another page shows', async () => {
+    const { h } = await panel()
+    await userEvent.click(screen.getByRole('button', { name: 'Handoff' }))
+    await userEvent.type(screen.getByLabelText('A note for the next session'), 'Check the docs')
+    h.comeBack()
+    expect(await screen.findByLabelText('A note for the next session')).toHaveValue('Check the docs')
+  })
+
   it('exports with texts and full paths left out unless asked for', async () => {
     await panel()
     await userEvent.click(screen.getByRole('button', { name: 'Export' }))

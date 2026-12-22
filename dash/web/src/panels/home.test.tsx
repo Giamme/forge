@@ -61,6 +61,19 @@ describe('Home', () => {
     expect(draftNow(h.prefs).goal).toBe('Add CSV export')
   })
 
+  it('keeps a goal you are writing while another page shows, until it goes out', async () => {
+    const h = await renderPanel(<HomePanel />)
+    h.send('runs', { runs: [runSummary()] })
+    const goal = () => screen.getByRole('textbox', { name: 'Goal for a new run' })
+    await userEvent.type(goal(), 'Add CSV')
+    h.comeBack()
+    expect(goal()).toHaveValue('Add CSV')
+    await userEvent.type(goal(), ' export{Enter}')
+    expect(draftNow(h.prefs).goal).toBe('Add CSV export')
+    h.comeBack()
+    expect(goal()).toHaveValue('')
+  })
+
   it('shows the cards of the registry, in their order', async () => {
     const off = [
       registerHomeCard({ id: 'b', order: 20, Card: () => <section aria-label="Card B" /> }),

@@ -137,6 +137,19 @@ describe('Controls', () => {
     expect(bodies[1]).toEqual({ kind: 'control.agents', run: 'k1', tier: 'low', dwarf: 'backend' })
   })
 
+  it('keeps a value and the models you are writing while another page shows', async () => {
+    const { h } = await panel()
+    await userEvent.clear(screen.getByLabelText('Timeout'))
+    await userEvent.type(screen.getByLabelText('Timeout'), '7')
+    await userEvent.click(screen.getByRole('button', { name: 'Change the low tasks' }))
+    const models = () => screen.getByRole('form', { name: 'Models of the low tasks' })
+    await userEvent.type(within(models()).getByLabelText('Dwarf'), 'haiku:xhigh, son')
+    h.comeBack()
+    await screen.findByRole('region', { name: 'The whole run' })
+    expect(screen.getByLabelText('Timeout')).toHaveValue('7')
+    expect(within(models()).getByLabelText('Dwarf')).toHaveValue('haiku:xhigh, son')
+  })
+
   it('has nothing to change in a finished run, and no controls for a solo run', async () => {
     const merged = { a: controlTask({ status: 'MERGED' }) }
     await panel(controlsAnswer({ live: false, tasks: merged }))

@@ -206,6 +206,17 @@ describe('App', () => {
     expect(window.location.hash).toBe('#/home')
   })
 
+  it('keeps a goal half written on Home while Runs shows', async () => {
+    await renderApp()
+    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const before = await goal()
+    fireEvent.change(before, { target: { value: 'Add CSV' } })
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(before).not.toBeInTheDocument())
+    fireEvent.click(areaOn('Home'))
+    expect(await goal()).toHaveValue('Add CSV')
+  })
+
   it('opens on the setup the first time, and again when Settings asks for it', async () => {
     const fetch = stubFetch({ '/app/prefs': {} })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)

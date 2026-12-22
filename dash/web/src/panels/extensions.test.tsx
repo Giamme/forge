@@ -320,6 +320,22 @@ describe('the Extensions panel', () => {
     expect(screen.queryByRole('form', { name: 'New extension' })).toBeNull()
   })
 
+  it('keeps a new extension half described while another page shows, until it is started or cancelled', async () => {
+    const h = await renderPanel(<ExtensionsPanel />)
+    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    const form = () => within(screen.getByRole('form', { name: 'New extension' }))
+    fireEvent.change(form().getByLabelText('Name'), { target: { value: 'CI board' } })
+    fireEvent.change(form().getByLabelText('What it does'), { target: { value: 'Shows the work' } })
+    h.comeBack()
+    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    expect(form().getByLabelText('Name')).toHaveValue('CI board')
+    expect(form().getByLabelText('What it does')).toHaveValue('Shows the work')
+    fireEvent.click(form().getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    expect(form().getByLabelText('Name')).toHaveValue('')
+  })
+
   it('makes the folder and gives the prompt for an AI elsewhere', async () => {
     const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
     const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/new': draft } })

@@ -84,6 +84,13 @@ describe('Chat', () => {
     expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('')
   })
 
+  it('keeps a reply you are writing while another page shows', async () => {
+    const { h } = await panel(<ChatPanel />)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your message' }), 'Cursor, ple')
+    h.comeBack()
+    expect(await screen.findByRole('textbox', { name: 'Your message' })).toHaveValue('Cursor, ple')
+  })
+
   it('shows what the model reads while it answers, and stops it', async () => {
     const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [{ kind: 'command', command: 'rg -n cursor api/' }, { kind: 'tool', tool: 'Read', input: 'api/search.py' }] }
     const { posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
