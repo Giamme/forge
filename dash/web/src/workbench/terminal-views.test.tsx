@@ -154,7 +154,7 @@ describe('tilings', () => {
     expect(shape(m)).toEqual(['t1 t2 t3', 't4 t5'])
     const [left, right] = gridOrder(m.api)
     expect(Math.abs(left.width - right.width)).toBeLessThan(12)
-    expect(m.store.canUndoClose()).toBe(false) // moves, not closes
+    expect(m.store.undoLabel()).toBe('Tiled: two columns')
     expect(m.store.isChanged()).toBe(true)
 
     act(() => m.store.tileAs('grid'))

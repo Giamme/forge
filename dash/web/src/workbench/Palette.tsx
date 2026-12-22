@@ -314,8 +314,6 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const undoLabel = store.canUndo() ? store.undoLabel() : null
   if (undoLabel) {
     items.push({ id: 'command:undo', group: 'Do', title: `Undo: ${undoLabel}`, words: 'undo arrangement move close reopen', icon: 'undo', act: () => store.undo() })
-  } else if (store.canUndoClose()) {
-    items.push({ id: 'command:undo-close', group: 'Do', title: 'Reopen the panel just closed', words: 'undo close', icon: 'refresh', act: () => store.undoClose() })
   }
   // The shell's tour (Z29), and the sheet of what moved from the earlier app's rail and layouts.
   items.push(

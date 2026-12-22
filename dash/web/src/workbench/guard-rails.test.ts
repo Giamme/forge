@@ -2,9 +2,11 @@
 // navigation and the app's own changes make no step; a panel the app no longer has leaves its place.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { mountWorkbench, where, type Mounted } from '@/test/workbench'
+import type { TerminalInfo } from '@/lib/terminals'
+import { fakeWindows, mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { registry } from './registry'
 import { working, type Place } from './store'
+import { tileId } from './tiles'
 import { describeChange, UNDO_DEPTH } from './undo-steps'
 
 let mounted: Mounted | undefined
@@ -79,6 +81,156 @@ describe('Undo (Z26)', () => {
     notice.actionProps.onClick()
     expect(m.store.hasPanel('worktrees')).toBe(false)
     expect(m.store.hasPanel('chats')).toBe(true)
+  })
+
+  // The notice shown last: its title, what else it says, and its Undo.
+  const notices = () => {
+    const add = vi.spyOn(toast, 'add')
+    return () => {
+      const { title, description, actionProps } = add.mock.lastCall![0] as { title: string; description?: string; actionProps: { onClick: () => void } }
+      return { title, description, undo: actionProps.onClick }
+    }
+  }
+  const runs = { command: ['/bin/zsh'], dir: '/src/shop' }
+  const shell = (id: string, title: string): TerminalInfo => ({ ...runs, id, title, opener: 'you', cols: 80, rows: 24, pid: 100, started: '2026-12-21T10:00:00Z', running: true, attached: 1 })
+  const launch = { ...runs, title: 'the server' }
+
+  it('brings a closed tile back as it was: its name, its launch record, its place, and the others left alone', async () => {
+    const notice = notices()
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    for (const n of [1, 2, 3]) m.store.openTile(shell(`t${n}`, n === 1 ? 'the server' : `shell ${n}`), { focus: false })
+    await settled()
+    const before = JSON.stringify(m.api.toJSON().grid)
+    const others = ['t2', 't3'].map((id) => m.api.getPanel(tileId(id)))
+    m.api.getPanel(tileId('t1'))!.api.close()
+    await settled()
+    expect(notice().title).toBe('Closed the server')
+    expect(m.store.undoLabel()).toBe('Closed the server')
+    notice().undo()
+    expect(m.api.getPanel(tileId('t1'))).toMatchObject({ title: 'the server', params: { launch } })
+    expect(JSON.stringify(m.api.toJSON().grid)).toBe(before)
+    expect(['t2', 't3'].map((id) => m.api.getPanel(tileId(id)))).toEqual(others)
+  })
+
+  it('brings back a closed tile alone once the page has changed since', async () => {
+    const notice = notices()
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    for (const n of [1, 2]) m.store.openTile(shell(`t${n}`, n === 1 ? 'the server' : 'shell 2'), { focus: false })
+    await settled()
+    m.api.getPanel(tileId('t1'))!.api.close()
+    await settled()
+    const { undo } = notice()
+    m.store.moveTo(m.api.getPanel(tileId('t2'))!, 'drawer')
+    await settled()
+    undo()
+    await settled()
+    expect(m.api.getPanel(tileId('t1'))).toMatchObject({ title: 'the server', params: { launch } })
+    expect(where(m.api, tileId('t2'))).toBe('bottom')
+    // It came back as a change of its own: each Undo takes one back, the newest first.
+    expect(m.store.undoLabel()).toBe('Added the server')
+    m.store.undo()
+    expect(m.store.hasPanel(tileId('t1'))).toBe(false)
+    m.store.undo()
+    expect(where(m.api, tileId('t2'))).toBe('grid')
+    m.store.undo()
+    expect(m.store.hasPanel(tileId('t1'))).toBe(true)
+  })
+
+  it('brings a panel of the left dock back to it', async () => {
+    const notice = notices()
+    const m = mount()
+    m.store.go('#/library/skills')
+    await settled()
+    m.api.addEdgeGroup('left', { id: 'dock-left', initialSize: 260 })
+    for (const id of ['chats', 'worktrees']) m.api.addPanel({ id, component: id, title: id, position: { referenceGroup: 'dock-left' } })
+    await settled()
+    const close = async () => {
+      m.api.getPanel('chats')!.api.close()
+      await settled()
+      expect(m.store.hasPanel('chats')).toBe(false)
+    }
+    await close()
+    notice().undo()
+    expect(where(m.api, 'chats')).toBe('left')
+    await settled()
+    await close()
+    const { undo } = notice()
+    m.store.moveTo(m.api.getPanel('worktrees')!, 'drawer') // the dock is empty now
+    await settled()
+    undo()
+    expect(where(m.api, 'chats')).toBe('left')
+    expect(m.api.isEdgeGroupVisible('left')).toBe(true)
+  })
+
+  it('goes back to the page it is about when its Undo is pressed on another', async () => {
+    const notice = notices()
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.api.getPanel('change-log')!.api.close()
+    await settled()
+    const closed = notice()
+    m.store.go('#/library/skills')
+    await settled()
+    closed.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('right')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    const moved = notice()
+    m.store.resetPage()
+    const reset = notice()
+    m.store.go('#/library/skills')
+    await settled()
+    reset.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('bottom')
+    m.store.go('#/library/skills')
+    await settled()
+    moved.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('right')
+    // Undone already: it goes nowhere.
+    m.store.go('#/library/skills')
+    moved.undo()
+    expect(window.location.hash).toMatch(/^#\/library\/skills/)
+  })
+
+  it('names a panel opened in its own window, and docks it again; closing that window is no change', async () => {
+    const notice = notices()
+    const windows = fakeWindows()
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const inspector = () => m.api.getPanel('inspector')!
+    await m.store.popout(inspector())
+    await settled()
+    expect(where(m.api, 'inspector')).toBe('popout')
+    expect(notice().title).toBe('Opened Inspector in its own window')
+    notice().undo()
+    expect(where(m.api, 'inspector')).toBe('right')
+    expect(windows[0].closed).toBe(true)
+    expect(m.store.canUndo()).toBe(false)
+    await m.store.popout(inspector())
+    await settled()
+    windows[1].close()
+    await settled()
+    expect(where(m.api, 'inspector')).toBe('right')
+    expect(m.store.canUndo()).toBe(false)
+    // Out of its window to another place, and closed in one.
+    await m.store.popout(inspector())
+    m.store.moveTo(inspector(), 'drawer')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Moved Inspector to the drawer')
+    await m.store.popout(inspector())
+    inspector().api.close()
+    await settled()
+    expect(m.store.undoLabel()).toBe('Closed Inspector')
+    m.store.undo()
+    expect(where(m.api, 'inspector')).toBe('bottom')
   })
 
   it(`keeps ${UNDO_DEPTH} steps`, async () => {

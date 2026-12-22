@@ -136,7 +136,6 @@ describe('a view that follows a run', () => {
     expect(tiled(m)).toEqual(['a', 'c'])
     now(m, 'a') // c while it is on
     expect(tiled(m)).toEqual(['a'])
-    expect(m.store.canUndoClose()).toBe(false)
     expect(m.store.canUndo()).toBe(false)
     // What it hid outlives the page.
     m.unmount()

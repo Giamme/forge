@@ -43,6 +43,8 @@ afterEach(() => {
   views.focused = []
 })
 
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 function info(id: string, more: Partial<TerminalInfo> = {}): TerminalInfo {
   return {
     id,
@@ -138,7 +140,7 @@ describe('tiles on the Terminals page', () => {
     expect([...m.saved.keys()]).toContain('page.terminals.scratch')
   })
 
-  it('puts a terminal started again in the place of the old one, with no Undo', () => {
+  it('puts a terminal started again in the place of the old one, with no Undo', async () => {
     mounted = mountWorkbench({}, [], '#/terminals')
     const m = mounted
     m.store.openTile(info('t1'))
@@ -147,11 +149,14 @@ describe('tiles on the Terminals page', () => {
     m.api.getPanel(tileId('t2'))!.api.setActive()
     const group = m.api.getPanel(tileId('t2'))!.group.id
     const before = m.api.groups.length
+    await settled()
+    const last = m.store.undoLabel()
     m.store.replaceTile(tileId('t2'), info('t9'))
+    await settled()
     expect(m.api.getPanel(tileId('t2'))).toBeUndefined()
     expect(m.api.getPanel(tileId('t9'))?.group.id).toBe(group)
     expect(m.api.groups.length).toBe(before)
-    expect(m.store.canUndoClose()).toBe(false)
+    expect(m.store.undoLabel()).toBe(last)
   })
 })
 
@@ -229,7 +234,9 @@ describe('a tile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Take zsh off this view' }))
     expect(m.api.getPanel(tileId('t1'))).toBeUndefined()
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
-    expect(m.store.canUndoClose()).toBe(true)
+    expect(m.store.undoLabel()).toBe('Closed zsh')
+    act(() => m.store.undo())
+    expect(m.api.getPanel(tileId('t1'))?.title).toBe('zsh')
   })
 
   it('asks before it ends a terminal that runs, then ends it and takes the tile off', async () => {
@@ -241,7 +248,7 @@ describe('a tile', () => {
     await userEvent.click(within(ask).getByRole('button', { name: 'End the terminal' }))
     await waitFor(() => expect(fetch.mock.calls.some(([path, init]) => path === '/app/terminals/t1' && init?.method === 'DELETE')).toBe(true))
     expect(m.api.getPanel(tileId('t1'))).toBeUndefined()
-    expect(m.store.canUndoClose()).toBe(false)
+    expect(m.store.undoLabel()).not.toBe('Closed zsh')
   })
 
   it('starts a terminal that ended again in its place, from its launch record', async () => {

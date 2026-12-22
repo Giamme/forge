@@ -4,7 +4,8 @@
 import type { SerializedDockview } from 'dockview-react'
 
 type Node = SerializedDockview['grid']['root']
-type Group = NonNullable<NonNullable<SerializedDockview['popoutGroups']>[number]['data']>
+type Popout = NonNullable<SerializedDockview['popoutGroups']>[number]
+type Group = NonNullable<Popout['data']>
 
 // FLOATING is the size and place a panel floats at when the app floats it.
 export const FLOATING = { width: 480, height: 360, position: { top: 80, left: 120 } }
@@ -12,6 +13,17 @@ export const FLOATING = { width: 480, height: 360, position: { top: 80, left: 12
 // groupsOf are the groups of a grid, in reading order.
 function groupsOf(node: Node): Group[] {
   return Array.isArray(node.data) ? node.data.flatMap(groupsOf) : [node.data]
+}
+
+// groupsIn are the groups of a window: more than one when it was split.
+function groupsIn({ data, grid }: Pick<Popout, 'data' | 'grid'>): Group[] {
+  return grid ? groupsOf(grid.root) : data ? [data] : []
+}
+
+// homesOf are the groups the panels of popped-out windows came from, by panel; none for one that floated
+// by itself.
+export function homesOf(json: SerializedDockview): Map<string, string | undefined> {
+  return new Map((json.popoutGroups ?? []).flatMap((from) => groupsIn(from).flatMap((group) => group.views.map((view) => [view, from.gridReferenceGroup] as const))))
 }
 
 // shown is the group of a grid with an id, made visible with the branches that hold it: a group whose
@@ -36,7 +48,7 @@ function groupIn(json: SerializedDockview, id: string | undefined): Group | unde
     if (!group.views.length) dock.visible = true
     return group
   }
-  return (json.floatingGroups ?? []).flatMap(({ data, grid }) => (grid ? groupsOf(grid.root) : data ? [data] : [])).find((group) => group.id === id)
+  return (json.floatingGroups ?? []).flatMap(groupsIn).find((group) => group.id === id)
 }
 
 // withPopoutsHome puts the panels of popped-out windows back in an arrangement, which it changes and
@@ -45,8 +57,9 @@ function groupIn(json: SerializedDockview, id: string | undefined): Group | unde
 export function withPopoutsHome(json: SerializedDockview, tabs: string | null = null): SerializedDockview {
   const windows = json.popoutGroups ?? []
   delete json.popoutGroups
-  for (const { data, grid, gridReferenceGroup } of windows) {
-    const groups = grid ? groupsOf(grid.root) : data ? [data] : []
+  for (const from of windows) {
+    const { gridReferenceGroup } = from
+    const groups = groupsIn(from)
     const views = groups.flatMap((group) => group.views)
     if (!views.length) continue
     const front = groups.find((group) => group.activeView)?.activeView ?? views[0]

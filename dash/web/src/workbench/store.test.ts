@@ -306,11 +306,11 @@ describe('the placement contract', () => {
   it('rule 6, Reopen where it was: a closed panel comes back where it was, and Undo brings it back', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
+    await settled()
     const group = m.api.getPanel('change-log')!.group.id
     m.api.getPanel('change-log')!.api.close()
     await settled()
-    expect(m.store.canUndoClose()).toBe(true)
-    m.store.undoClose()
+    m.store.undo()
     expect(m.api.getPanel('change-log')!.group.id).toBe(group)
     m.api.getPanel('change-log')!.api.close()
     await settled()

@@ -32,6 +32,7 @@ import {
   pageAddress,
   pageOfPanel,
   panelsOf,
+  putBack,
   PAGE_BY_ID,
   REGION_SIDE,
   regionOf,
@@ -46,7 +47,7 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { build as buildTemplate, LAYOUT_BY_ID } from './layouts'
+import { build as buildTemplate, ensureDock, LAYOUT_BY_ID } from './layouts'
 import { planV1 } from './migrate-v1'
 import { extensionOf, instanceId, isExtensionPanel, registry } from './registry'
 import {
@@ -61,7 +62,7 @@ import {
   skippedWords,
   uniqueName,
 } from './saved-layouts'
-import { FLOATING, withPopoutsHome } from './popouts'
+import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
@@ -144,20 +145,24 @@ const POSITION: Record<Direction, 'left' | 'right' | 'top' | 'bottom'> = { left:
 type DockSide = 'left' | 'right' | 'bottom'
 
 // Place is where a panel was on a page when it closed: a dock and its place among the dock's tabs, a
-// group of the main grid (and, should that group be gone, the panel it sat beside and its size), or
-// floating over the workbench. away: the app took the panel out, not the user (an extension's tab whose
-// extension went), so it comes back there by itself.
+// group of the main grid (and, should that group be gone, the panel it sat beside and its size),
+// floating over the workbench, or in a window of its own (home: the group it came from, or its dock).
+// away: the app took the panel out, not the user (an extension's tab whose extension went), so it comes
+// back there by itself.
 export type Place = (
   | { at: 'edge'; side: DockSide; index: number }
   | { at: 'grid'; group: string; index: number; beside?: { panel: string; direction: 'left' | 'right' | 'above' | 'below' }; width?: number; height?: number }
   | { at: 'floating' }
+  | { at: 'popout'; home?: string }
 ) & { away?: true }
 
 // Step is one change of an arrangement the user can undo: the arrangement before it.
 interface Step {
   key: string
+  address: Address // where the page showed it: an Undo pressed on another page goes back there
   label: string
   kind: ChangeKind | 'reset' | 'tile'
+  closed?: string[] // the panels a close took out
   arrangement: SerializedDockview
   tabs: string | null
   wasChanged: boolean
@@ -206,8 +211,7 @@ export class WorkbenchStore {
   private startedRuns = new Set<string>()
   private startedHere = new Set<string>()
   private before = new Map<string, Place>()
-  private closing: { id: string; title: string; place: Place | undefined }[] = []
-  private lastClosed: { key: string; ids: string[] } | null = null
+  private closing: Record<string, Place> = {} // the panels the user closes now, and where they were
   private resizing = false
   private showing = false
   private fill: string | null = null // a workspace just laid out from its template, to keep as it is
@@ -216,7 +220,7 @@ export class WorkbenchStore {
   private extensionNames = new Map<string, string>() // the extensions' workspaces seen, by id
   // One Undo history for arrangement changes, newest last, UNDO_DEPTH deep; the change under way.
   private steps: Step[] = []
-  private pending: (Omit<Step, 'label' | 'kind'> & { places: Map<string, Place>; told?: true }) | null = null
+  private pending: (Pick<Step, 'key' | 'arrangement' | 'tabs' | 'wasChanged'> & { places: Map<string, Place>; told?: true }) | null = null
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
@@ -268,19 +272,20 @@ export class WorkbenchStore {
       }),
       api.onWillMutateLayout(() => {
         if (!this.loading) this.before = this.places()
-        this.closing = []
+        this.closing = {}
         if (!this.pending && this.recording()) {
           const arrangement = this.arrangement()
           if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before }
         }
       }),
       api.onDidRemovePanel((panel) => {
-        if (!this.loading && !this.silent) this.closing.push({ id: panel.id, title: panel.title ?? panel.id, place: this.before.get(panel.id) })
+        const place = this.before.get(panel.id)
+        if (place && !this.loading && !this.silent) this.closing[panel.id] = place
         this.hideEmptyDocks()
         changed()
       }),
       api.onDidMutateLayout(() => {
-        this.closed()
+        if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
         this.queueStep()
       }),
       // A page tab dragged out of the page header: dockview offers its drop zones, and the store moves the
@@ -944,7 +949,6 @@ export class WorkbenchStore {
     if (r.tab) this.reveal(r.tab.panel, true)
     this.clearChanged(key)
     this.forgetPlaces(key)
-    this.lastClosed = null
     if (follow) this.setFollowed({}) // the run's tasks at work join anew
     this.saveNow()
     this.changed()
@@ -970,16 +974,30 @@ export class WorkbenchStore {
     })
   }
 
-  // commitStep keeps the change just made as a step, once the dock is done with it; a move and Add panel
-  // (told) say so with Undo in a notice (a close has its own notice).
+  // commitStep keeps the change just made as a step, once the dock is done with it, and says so in a
+  // notice with Undo; not of a panel the app opened by itself (Add panel says it was told to).
   private commitStep() {
     const p = this.pending
     this.pending = null
     if (!p || !this.api || p.key !== this.key || this.loading) return
-    const change = describeChange(p.places, this.places(), (id) => this.api?.getPanel(id)?.title ?? registry.get(id)?.title ?? id)
-    if (!change) return
-    const step = this.pushStep({ key: p.key, label: change.label, kind: change.kind, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
-    if (change.kind === 'move' || p.told) toast.add({ title: change.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
+    const titleOf = (id: string) => this.api?.getPanel(id)?.title ?? p.arrangement.panels[id]?.title ?? registry.get(id)?.title ?? id
+    const places = this.places()
+    const change = describeChange(p.places, places, titleOf)
+    if (!change) {
+      // With its window closed, a panel is back where Undo would have put it.
+      const last = this.lastStep()
+      if (last?.kind === 'popout' && ![...places.values()].some((place) => place.at === 'popout')) this.steps = this.steps.filter((step) => step !== last)
+      return
+    }
+    const { closed } = change
+    const step = this.pushStep({ key: p.key, ...change, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
+    if (change.kind !== 'add' || p.told) {
+      toast.add({
+        title: change.label,
+        description: closed && closed.length > 1 ? closed.map(titleOf).join(', ') : undefined,
+        actionProps: { children: 'Undo', onClick: () => (closed ? this.undoClose(step, closed) : this.undoTo(step)) },
+      })
+    }
     this.changed()
   }
 
@@ -995,8 +1013,8 @@ export class WorkbenchStore {
     }
   }
 
-  private pushStep(made: Step): Step {
-    const step = 'follow' in made ? made : { ...made, follow: this.followed() }
+  private pushStep(made: Omit<Step, 'address'>): Step {
+    const step = { follow: this.followed(), ...made, address: this.address() }
     this.steps = [...this.steps, step].slice(-UNDO_DEPTH)
     return step
   }
@@ -1020,12 +1038,19 @@ export class WorkbenchStore {
     if (step) this.undoTo(step)
   }
 
+  // returnTo goes back to the page a step is about, when its Undo is pressed on another; false when the
+  // step was undone already, or its page is gone.
+  private returnTo(step: Step): boolean {
+    if (!this.api || !this.steps.includes(step)) return false
+    if (step.key !== this.key) this.go(step.address)
+    return step.key === this.key
+  }
+
   // undoTo puts the page back as it was before step: that change and the page's later ones are undone.
   undoTo(step: Step) {
+    if (!this.returnTo(step)) return
     const at = this.steps.indexOf(step)
-    if (at < 0 || step.key !== this.key || !this.api) return
     this.steps = this.steps.filter((s, i) => i < at || s.key !== step.key)
-    this.lastClosed = null
     this.undoReset(step.key, step.arrangement, step.tabs, step.wasChanged)
     if (step.follow) {
       // The tasks that joined the view since have no tile in it now: they come back as hidden ones do.
@@ -1035,14 +1060,28 @@ export class WorkbenchStore {
     }
   }
 
+  // undoClose brings back what a close took out: the page as it was before it or, once the page has
+  // changed since, the panels alone, each where it was and as it was.
+  private undoClose(step: Step, closed: string[]) {
+    if (!this.returnTo(step)) return
+    if (step === this.lastStep()) return this.undoTo(step)
+    for (const id of closed) {
+      if (this.hasPanel(id)) continue
+      this.addHere(id)
+      const { title, params } = step.arrangement.panels[id] ?? {}
+      const back = this.api?.getPanel(id)
+      if (title) back?.api.setTitle(title)
+      if (params) back?.api.updateParameters(params)
+    }
+    this.changed()
+  }
+
   private undoReset(key: string, arrangement: SerializedDockview, tabs: string | null, wasChanged: boolean) {
     const api = this.api
     if (!api || this.key !== key) return
     this.loading = true
     try {
-      clearAll(api)
-      api.fromJSON(arrangement)
-      topHeaders(api)
+      putBack(api, arrangement)
       this.tabsGroup = this.resolved && this.tabsGroupOf(this.resolved, tabs)
     } catch (error) {
       console.warn('The page did not come back as it was.', error)
@@ -2007,9 +2046,9 @@ export class WorkbenchStore {
   private reopen(id: string, place: Place | undefined): boolean {
     const api = this.api
     if (!api || !place) return false
+    if (place.at === 'popout') return false
     if (place.at === 'edge') {
-      if (place.side === 'left') return false
-      const dock = ensureRegion(api, place.side === 'right' ? 'detail' : 'drawer')
+      const dock = place.side === 'left' ? ensureDock(api, 'left') : ensureRegion(api, place.side === 'right' ? 'detail' : 'drawer')
       this.showDock(place.side)
       this.add(api, id, { referenceGroup: dock.id, index: Math.min(place.index, api.getGroup(dock.id)?.panels.length ?? 0) })
       return true
@@ -2040,7 +2079,9 @@ export class WorkbenchStore {
     const out = new Map<string, Place>()
     const api = this.api
     if (!api) return out
-    const besides = this.besides()
+    const json = api.toJSON()
+    const besides = this.besides(json.grid)
+    const homes = homesOf(json)
     for (const group of api.groups) {
       const location = group.api.location
       let place: (index: number) => Place
@@ -2055,7 +2096,9 @@ export class WorkbenchStore {
         const height = Math.round(group.height) || undefined
         place = (index) => ({ at: 'grid', group: group.id, index, ...(beside && { beside }), ...(width && { width }), ...(height && { height }) })
       } else {
-        continue
+        const from = api.getGroup(homes.get(group.panels[0]?.id) ?? '')
+        const dock = from?.api.location.type === 'edge' ? from.api.location.position : undefined
+        place = () => ({ at: 'popout', ...(from && { home: dock ?? from.id }) })
       }
       group.panels.forEach((panel, index) => out.set(panel.id, place(index)))
     }
@@ -2064,10 +2107,8 @@ export class WorkbenchStore {
 
   // besides is, for each group of the main grid, a panel of a group next to it and on which side: read
   // from the grid's tree, so it holds without the page's geometry.
-  private besides(): Map<string, NonNullable<Extract<Place, { at: 'grid' }>['beside']>> {
+  private besides(grid: SerializedDockview['grid']): Map<string, NonNullable<Extract<Place, { at: 'grid' }>['beside']>> {
     const out = new Map<string, NonNullable<Extract<Place, { at: 'grid' }>['beside']>>()
-    const grid = this.api?.toJSON().grid
-    if (!grid) return out
     type Node = { type: 'leaf'; data: { id: string; views: string[]; activeView?: string } } | { type: 'branch'; data: Node[] }
     const panelOf = (node: Node): string | undefined =>
       node.type === 'leaf' ? (node.data.activeView ?? node.data.views[0]) : node.data.map(panelOf).find(Boolean)
@@ -2087,43 +2128,6 @@ export class WorkbenchStore {
     }
     walk(grid.root as unknown as Node, grid.orientation === 'HORIZONTAL')
     return out
-  }
-
-  private closed() {
-    const closing = this.closing
-    this.closing = []
-    if (!closing.length || this.loading || !this.api || !this.key) return
-    this.keepPlaces(Object.fromEntries(closing.flatMap(({ id, place }) => (place ? [[id, place]] : []))))
-    const ids = closing.map((c) => c.id)
-    this.lastClosed = { key: this.key, ids }
-    const title = closing.length === 1 ? `Closed ${closing[0].title}` : `Closed ${closing.length} panels`
-    toast.add({
-      title,
-      description: closing.length > 1 ? closing.map((c) => c.title).join(', ') : undefined,
-      actionProps: { children: 'Undo', onClick: () => this.undoClose() },
-    })
-    this.changed()
-  }
-
-  canUndoClose(): boolean {
-    const last = this.lastClosed
-    return !!last && last.key === this.key && last.ids.some((id) => !this.hasPanel(id))
-  }
-
-  undoClose() {
-    const last = this.lastClosed
-    if (!last || last.key !== this.key) return
-    this.lastClosed = null
-    // The close's own step goes: the panels come back where they were, which is no new change.
-    const step = this.lastStep()
-    if (step?.kind === 'close') this.steps = this.steps.filter((s) => s !== step)
-    this.restoring = true
-    try {
-      for (const id of last.ids) if (!this.hasPanel(id)) this.addHere(id)
-    } finally {
-      this.restoring = false
-    }
-    this.changed()
   }
 
   private allPlaces(): Record<string, Record<string, Place>> {

@@ -4,7 +4,7 @@
 // stream panels in the drawer at the bottom (the bottom edge group). There is no left edge group: the
 // sidebar does that job. The user rearranges any page; the app keeps one arrangement per page, not per
 // item (every run page shares the run page's), and builds it from here the first time or after Reset.
-import type { DockviewApi } from 'dockview-react'
+import type { DockviewApi, SerializedDockview } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
@@ -410,6 +410,16 @@ export function clearAll(api: DockviewApi) {
   for (const side of ['left', 'right', 'bottom', 'top'] as const) {
     if (api.getEdgeGroup(side)) api.removeEdgeGroup(side)
   }
+}
+
+// putBack puts an arrangement in the place of the one on now. The panels in both stay as they are: their
+// terminals connected, their frames loaded, what the user wrote in them.
+export function putBack(api: DockviewApi, arrangement: SerializedDockview) {
+  api.fromJSON(arrangement, { reuseExistingPanels: true })
+  for (const side of ['left', 'right', 'bottom', 'top'] as const) {
+    if (api.getEdgeGroup(side) && !arrangement.edgeGroups?.[side]) api.removeEdgeGroup(side)
+  }
+  topHeaders(api)
 }
 
 // buildPage lays out a page's default arrangement and answers the id of its tabs group: the group whose

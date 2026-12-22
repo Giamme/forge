@@ -13,7 +13,7 @@ export interface ToastData {
 const toast = ToastPrimitive.createToastManager<ToastData>()
 
 function ToastList() {
-  const { toasts } = ToastPrimitive.useToastManager<ToastData>()
+  const { toasts, close } = ToastPrimitive.useToastManager<ToastData>()
   return toasts.map((item) => (
     <ToastPrimitive.Root
       key={item.id}
@@ -26,7 +26,8 @@ function ToastList() {
         <ToastPrimitive.Title data-slot="toast-title" className="m-0 text-[13px] font-normal text-ink-strong" />
         <ToastPrimitive.Description data-slot="toast-description" className="m-0 text-[12px] text-ink-2" />
       </ToastPrimitive.Content>
-      <ToastPrimitive.Action data-slot="toast-action" className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
+      {/* Once its key is pressed, a notice has nothing left to offer. */}
+      <ToastPrimitive.Action data-slot="toast-action" onClick={() => close(item.id)} className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
       <ToastPrimitive.Close
         data-slot="toast-close"
         aria-label="Dismiss"
