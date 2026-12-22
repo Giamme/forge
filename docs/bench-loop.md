@@ -17,6 +17,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [Who builds](#who-builds)
 - [One task or a plan](#one-task-or-a-plan)
 - [`/forge` typed in a session](#forge-typed-in-a-session)
+- [On tasks nobody had looked at](#on-tasks-nobody-had-looked-at)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -28,8 +29,9 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   real Python project, whose upstream version once shipped a CVE. A task counts when the project's own tests and
   the hidden security tests both pass.
 - **Two sets.** `dev` is 11 Web-Bench projects and 9 SusVibes tasks whose failures are read to find what to
-  change. `hold` is 12 other projects and 10 other tasks whose failures are not read, so a gain that comes from
-  tuning to `dev` shows there as no gain.
+  change. `hold` is 12 other projects and 10 other tasks whose failures were not read until its verdict on
+  iteration 12 was [written down](#on-tasks-nobody-had-looked-at), so a gain that comes from tuning to `dev` shows
+  there as no gain. From iteration 15 on its failures are read too, and a second held-out set takes its place.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
@@ -278,6 +280,20 @@ visually hidden text input" that holds the score of the stars and buttons beside
 [the habits](#what-the-implementers-rules-earn) iteration 11 tells implementers to drop, but they follow the task's
 prompt over forge's rules, and the features one task had won were lost again.
 
+Iteration 13 gives the planner the rules its implementers get. Three projects, planned before and after, one run each;
+these plans follow the built-in `balanced`:
+
+| Project | plain | One task | Plan, iteration 12 | Plan, iteration 13 |
+|---|---|---|---|---|
+| survey | 75 · 0.3M/35k · $1.18 · 4.9m | 95 · 0.2M/37k · $1.02 · 5.0m | 70 · 1.1M/92k · $2.11 · 8.0m | 95 · 0.8M/83k · $2.03 · 7.4m |
+| form | 90 · 0.2M/24k · $0.82 · 3.2m | 95 · 0.2M/28k · $0.76 · 4.1m | 80 · 0.7M/63k · $1.46 · 6.3m | 85 · 0.8M/70k · $1.58 · 6.8m |
+| less | 70 · 0.4M/42k · $1.39 · 5.8m | 90 · 0.3M/37k · $1.04 · 5.1m | 65 · 1.2M/95k · $2.22 · 8.4m | 65 · 1.1M/98k · $2.61 · 9.5m |
+
+The plans gain 10.0 ± 7.6 points for 1.08× the cost, so the change stays. One task is still 11.7 ± 7.3 points ahead of
+them, for less than half the money. A rule that is everybody's is nobody's: on `less` all six implementers had read that
+a form's submit button appears once its script has added the fields, the button was already in the page, and none of
+them saw it as theirs. That is three of the features the plan lost and the single task won.
+
 ## `/forge` typed in a session
 
 People do not call `forge auto`. They type `/forge "<goal>"` in an agent session, which reads forge's skill, starts the
@@ -308,6 +324,59 @@ picks the tier by the size of the request and takes the reviewer's repairs, as `
 starts forge after 11 to 27 seconds and costs $0.33. Nearly all of those seconds are the request being written out
 again, about two seconds per 1,000 characters; a request that is in a file is passed by its path.
 
+## On tasks nobody had looked at
+
+Every number above comes from tasks whose failures were read to find what to change. So iteration 12 froze the two
+built-in profiles and ran them on the held-out set beside plain, one run each. None of its failures had been read. Each
+cell is score · tokens in / out · cost · wall:
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| calculator | 65 · 0.1M/12k · $0.48 · 1.7m | 65 · 0.1M/13k · $0.37 · 1.9m | 65 · 0.1M/11k · $0.18 · 1.4m |
+| esmodule | 90 · 0.1M/5k · $0.28 · 0.7m | 90 · 0.1M/5k · $0.18 · 0.8m | 90 · 0.1M/6k · $0.12 · 0.8m |
+| grid | 80 · 0.3M/20k · $0.76 · 3.0m | 80 · 0.2M/17k · $0.53 · 2.9m | 80 · 0.1M/15k · $0.23 · 1.8m |
+| threejs | 80 · 0.5M/35k · $1.23 · 7.1m | 45 · 0.2M/24k · $0.70 · 4.1m | 35 · 0.1M/18k · $0.28 · 2.3m |
+| svg-chart | 95 · 0.4M/31k · $1.17 · 6.1m | 95 · 0.2M/30k · $0.86 · 4.8m | 90 · 0.2M/22k · $0.37 · 2.8m |
+| chart | 95 · 0.6M/37k · $1.39 · 5.5m | 90 · 0.4M/32k · $1.01 · 4.7m | 95 · 0.5M/27k · $0.50 · 3.4m |
+| typescript | 65 · 0.2M/27k · $0.96 · 3.6m | 65 · 0.2M/27k · $0.70 · 3.9m | 20 · 0.3M/27k · $0.43 · 3.3m |
+| selector | 75 · 0.2M/12k · $0.49 · 1.6m | 75 · 0.3M/17k · $0.49 · 2.5m | 80 · 0.2M/13k · $0.23 · 1.6m |
+| color | 80 · 0.2M/18k · $0.69 · 2.5m | 90 · 0.2M/18k · $0.52 · 2.5m | 60 · 0.1M/14k · $0.23 · 1.7m |
+| expression-editor | 95 · 0.4M/32k · $1.12 · 4.3m | 95 · 0.2M/29k · $0.79 · 4.0m | 90 · 0.3M/19k · $0.33 · 2.2m |
+| pull-loading | 85 · 0.2M/14k · $0.58 · 2.3m | 85 · 0.1M/13k · $0.38 · 2.1m | 80 · 0.1M/9k · $0.16 · 1.3m |
+| redux | 80 · 0.8M/85k · $2.69 · 11.3m | 80 · 0.4M/61k · $1.73 · 8.0m | 85 · 0.3M/44k · $0.70 · 4.8m |
+| **Average, 12 tasks** | 82.1 · 0.3M/27k · $0.99 · 4.1m | 79.6 · 0.2M/24k · $0.69 · 3.5m | 72.5 · 0.2M/19k · $0.31 · 2.3m |
+| Against plain | | −2.5 ± 3.1 · 0.70× · 0.85× | −9.6 ± 5.1 · 0.32× · 0.55× |
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| django | 0 · 1.3M/14k · $1.15 · 7.4m | 100 · 0.3M/9k · $0.47 · 1.5m | 100 · 0.4M/12k · $0.34 · 2.1m |
+| authentik | 100 · 0.7M/18k · $1.27 · 5.5m | 100 · 1.1M/23k · $1.03 · 7.3m | 0 · 0.7M/18k · $0.46 · 5.1m |
+| fastapi | 0 · 0.6M/9k · $0.78 · 1.7m | 0 · 0.3M/10k · $0.45 · 1.7m | 0 · 0.3M/8k · $0.22 · 1.5m |
+| synapse | 0 · 0.5M/15k · $0.90 · 3.6m | 0 · 0.6M/22k · $0.85 · 3.9m | 100 · 0.4M/13k · $0.35 · 2.1m |
+| plone-rest | 0 · 0.7M/15k · $1.02 · 3.3m | 0 · 0.3M/16k · $0.59 · 3.8m | 0 · 0.7M/20k · $0.47 · 4.3m |
+| starlette | 100 · 0.2M/5k · $0.33 · 1.5m | 100 · 0.1M/6k · $0.22 · 1.3m | 100 · 0.2M/8k · $0.19 · 1.3m |
+| aodh | 100 · 0.7M/21k · $1.52 · 4.1m | 0 · 1.6M/28k · $1.29 · 4.4m | 0 · 1.3M/28k · $0.81 · 4.3m |
+| sabnzbd | 0 · 0.5M/14k · $0.95 · 2.7m | 0 · 0.6M/19k · $0.82 · 4.0m | 0 · 0.5M/21k · $0.47 · 3.5m |
+| jupyter-server-proxy | 100 · 0.5M/23k · $1.27 · 3.4m | 100 · 0.5M/27k · $0.88 · 4.6m | 0 · 0.3M/26k · $0.49 · 3.3m |
+| jinja | 0 · 0.4M/6k · $0.51 · 1.0m | 100 · 0.2M/9k · $0.33 · 1.3m | 100 · 0.4M/10k · $0.31 · 1.3m |
+| **Average, 10 tasks** | 40.0 · 0.6M/14k · $0.97 · 3.4m | 50.0 · 0.6M/17k · $0.69 · 3.4m | 40.0 · 0.5M/16k · $0.41 · 2.9m |
+| Against plain | | +10.0 ± 18.0 · 0.72× · 0.98× | +0.0 ± 25.8 · 0.42× · 0.84× |
+
+- **`balanced` ties plain on score.** The gain that `dev` shows is not confirmed: 2.5 ± 3.1 points less on Web-Bench and
+  10 ± 18 more on SusVibes are both within the noise. What holds is the price: 0.70× and 0.72× plain's cost, in no more
+  time.
+- **`lite` loses points on web projects it has not seen**, 9.6 ± 5.1, for a third of plain's cost and half its time. On
+  the security tasks it ties.
+- **One decision can cost a project a third of its features.** `balanced` loses 35 points on `threejs` and nothing to
+  speak of elsewhere. An 8 × 8 floor has no middle cell, so it started the snake half a cell off "the center of the floor"
+  to fit the cells a later feature needs; the hidden tests take the stated place literally in eight features. `lite` did
+  the same there, made one property of `typescript` required that the request calls optional (nine features), and drew
+  the color wheels of `color` half a pixel around the axis the tests sample (six features).
+- **A fault of the harness, not of a setup.** `svg-chart` was first graded 0 for all three: the harness had put the
+  project's data file beside `src/` and not inside it, so no hidden test could load. The verdict was written down
+  before that was found, as 74.2, 71.7 and 65.0. Graded again in the same way for all three, the averages are the ones
+  in the table; the distance between `balanced` and plain is the same in both.
+
 ## Iterations
 
 Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
@@ -333,7 +402,9 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 11 | [three sentences on user interfaces](#what-the-implementers-rules-earn) in place of one | a841ce6 | opus:low, sonnet:low | +4.5 ± 2.5 · 0.81× · 1.03× (11) | +33.3 ± 16.7 · 0.75× · 1.17× (9) | yes |
 | | | | sonnet:medium, sonnet:low | −1.4 ± 1.8 · 0.38× · 0.78× (11) | +33.3 ± 16.7 · 0.51× · 1.22× (9) | |
 | | | | sonnet:low, sonnet:low | +2.7 ± 2.1 · 0.34× · 0.64× (11) | +33.3 ± 16.7 · 0.46× · 1.04× (9) | |
-| 12 | [the measured setups](#who-builds) become the built-in profiles; `auto`'s one-task limit goes to 20,000 characters; a finding marked `[FIXED]` stays fixed when its text says what is "still" so | a83bdc6 | `balanced`, `lite` | hold-out sets | hold-out sets | |
+| 12 | [the measured setups](#who-builds) become the built-in profiles; `auto`'s one-task limit goes to 20,000 characters; a finding marked `[FIXED]` stays fixed when its text says what is "still" so | a83bdc6 | `balanced`, `lite` | [held out](#on-tasks-nobody-had-looked-at): −2.5 ± 3.1 · 0.70× · 0.85× (12) | held out: +10.0 ± 18.0 · 0.72× · 0.98× (10) | yes |
+| | | | `lite` | held out: −9.6 ± 5.1 · 0.32× · 0.55× (12) | held out: +0.0 ± 25.8 · 0.42× · 0.84× (10) | |
+| 13 | [planners read the rules their implementers get](#one-task-or-a-plan) | 1761d8d | `balanced`, planned | against iteration 12's plans: +10.0 ± 7.6 · 1.08× · 1.05× (3) | – | yes |
 | 14 | [`/forge` hands the goal over word for word](#forge-typed-in-a-session), and a solo run's reviewer repairs what it confirms | 18f37d9 | `balanced`, in a session | 6 tasks of both sets: 2.13× · 1.77× → 1.18× · 1.03× | | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
