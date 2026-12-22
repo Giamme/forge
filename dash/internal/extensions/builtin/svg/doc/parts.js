@@ -13,6 +13,10 @@ const MOST = 4 // parts: a mark, and three words
 const LONG = 1.6 // how much wider than high words are at least
 const PLAIN = [0.45, 2.1] // and a mark at least and at most
 const LETTER = 1.12 // how much higher than the words a mark is at least that has their colour: else it is a letter
+const LETTERS = 3 // that a name has at least, for this to know it as one
+const ON_LINE = 0.08 // of a letter's height: how far from another's foot or head its own may be, and still stand on its line
+const ALIKE = 0.03 // of a letter's height: what two may differ by and be taken for the same
+const DOT = 0.4 // of a letter's height: how high the dot over it is at most, and how far from it
 const LARGE = 1500 // elements: more than that are no logo
 
 // leaves are the elements that draw something themselves, but for one.
@@ -51,6 +55,34 @@ function piecesOf(drawing, but) {
   return out.filter((one) => one.box)
 }
 
+// together says whether two pieces are of one letter: one is in the other, or its dot.
+function together(a, b) {
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+  if (across <= Math.min(a.width, b.width) / 2) return false
+  const gap = Math.max(a.y, b.y) - Math.min(a.y + a.height, b.y + b.height)
+  const [low, high] = [Math.min(a.height, b.height), Math.max(a.height, b.height)]
+  return gap <= 0 || (low < high * DOT && gap < high * DOT)
+}
+
+// wordy says whether pieces stand as the letters of a name do: some side by side, most of them on one line with another,
+// and not all alike, as the drops under a cloud are.
+function wordy(pieces) {
+  if (pieces.some(({ text }) => text)) return true
+  const letters = []
+  for (const { box: b } of pieces.toSorted((a, b) => a.box.x - b.box.x)) {
+    const at = letters.findIndex((a) => together(a, b))
+    if (at < 0) letters.push(b)
+    else letters[at] = union([letters[at], b])
+  }
+  if (letters.length < LETTERS) return false
+  const high = letters.map((b) => b.height).toSorted((a, b) => a - b)[letters.length >> 1]
+  const near = (a, b) => Math.abs(a - b) <= high * ON_LINE
+  const lined = letters.filter((a) => letters.some((b) => a !== b && (near(a.y, b.y) || near(a.y + a.height, b.y + b.height))))
+  const [first] = letters
+  const same = (a, b) => Math.abs(a - b) <= high * ALIKE
+  return lined.length > letters.length / 2 && !letters.every((b) => same(b.width, first.width) && same(b.height, first.height))
+}
+
 // told says which of the parts is the mark, where the others are words; null where they are something else. beside says
 // that they stand side by side, as letters do.
 function told(parts, beside) {
@@ -63,6 +95,7 @@ function told(parts, beside) {
   const others = all.filter((one) => one !== mark)
   if (!mark || !others.every((one) => one.words || one.pieces.some(({ text }) => text))) return null
   const words = others.flatMap((one) => one.pieces)
+  if (!wordy(words)) return null
   const inks = new Set(words.map(({ paint }) => paint))
   const alike = mark.pieces.every(({ paint }) => inks.has(paint))
   return beside && alike && mark.high < Math.max(...others.map(({ high }) => high)) * LETTER ? null : { mark: mark.pieces, words }
