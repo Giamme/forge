@@ -51,6 +51,7 @@ export interface DataGridProps<T extends object> {
   selected?: string | null // the selected row's id
   onSelect?: (id: string, row: T) => void
   onActivate?: (row: T) => void // Enter, or a double click
+  onTick?: (row: T) => void // Space: the box of a grid whose rows are ticked
   onContextMenu?: (event: MouseEvent<HTMLElement>) => void // the rows' menu (workbench/use-row-menu.tsx)
   empty?: ReactNode // what an empty grid says
   filters?: boolean // the filter row under the heads
@@ -67,8 +68,10 @@ const GUTTER = 12 // what a scroll bar may take of the grid's width
 
 type GridColumnOf<T extends object> = Column<GridFeatures, T, unknown>
 
-// The library gives every column a minSize of 20: a smaller one than MIN is that default.
+// The library gives every column a minSize of 20: a smaller one than MIN is that default. A fixed column is
+// as narrow as it says.
 function minOf<T extends object>(column: GridColumnOf<T>): number {
+  if (column.columnDef.meta?.fixed) return column.columnDef.size ?? MIN
   const min = column.columnDef.minSize ?? 0
   return Math.max(min, column.columnDef.meta?.grow && min < MIN ? GROW_MIN : MIN)
 }
@@ -115,6 +118,7 @@ export function DataGrid<T extends object>({
   selected = null,
   onSelect,
   onActivate,
+  onTick,
   onContextMenu,
   empty,
   filters = false,
@@ -224,6 +228,10 @@ export function DataGrid<T extends object>({
       case 'Enter':
         if (!row || !onActivate) return
         onActivate(row.original)
+        break
+      case ' ':
+        if (!row || !onTick) return
+        onTick(row.original)
         break
       default:
         return

@@ -1,12 +1,17 @@
-// The Projects screen (H1, board 14): the projects, the picked one's findings grid (filters, boxes and
-// the `forge findings` commands, asked first), and its memories (forget runs its dry run first).
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+// The Projects screen (H1, board 14): all projects, the picked one's findings grid (filters, boxes and the
+// `forge findings` commands, asked first), its memories (forget runs its dry run first), and the detail pane
+// beside them.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { diffURL } from '@/lib/diff'
 import { FakeWebSocket } from '@/test/fakes'
-import { renderPanel } from '@/test/panel'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runDetail, runSummary } from '@/test/runs'
+import type { PageTab } from '@/workbench/pages'
 import FindingsPanel from './findings'
 import MemoriesPanel from './memories'
+import ProjectDetailPanel from './project-detail'
 import ProjectsPanel from './projects'
 
 afterEach(() => {
@@ -20,7 +25,7 @@ const ID = '1a2b3c4d'
 
 const PROJECTS = {
   projects: [
-    { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, runs: 4, live: 1, last: now - 60, checkouts: 2, open_findings: 2 },
+    { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, runs: 4, live: 1, last: now - 60, checkouts: 2, open_findings: 2, memory_lines: 3 },
     { id: 'deadbeef', name: 'old-site', root: '/work/old-site', exists: false, runs: 1, live: 0, last: now - 86400 * 40 },
   ],
 }
@@ -30,6 +35,7 @@ const finding = (fp: string, status: string, severity: string, summary: string, 
   status,
   severity,
   summary,
+  id: `qa-${fp}:0`,
   location: 'payments/refunds.py:42',
   run: 'k1',
   run_id: 'r-0042',
@@ -43,8 +49,14 @@ const finding = (fp: string, status: string, severity: string, summary: string, 
 const FINDINGS = {
   id: ID,
   rows: [
-    finding('aaaaaaaaaaaa', 'open', 'P1', 'Refund retries reuse the key', { count: 3 }),
-    finding('bbbbbbbbbbbb', 'to-file', 'P2', 'No test for the expired key'),
+    finding('aaaaaaaaaaaa', 'open', 'P1', 'Refund retries reuse the key', {
+      count: 3,
+      attempt: 2,
+      confidence: 'CONFIRMED',
+      text: '- [P1][CONFIRMED] payments/refunds.py:42 — refund retries reuse the key, so a second refund is dropped without a word.',
+      occurrences: [1, 2, 3].map((attempt) => ({ run: 'k1', run_id: 'r-0042', task: 'refund-keys', attempt, reviewer: 'opus:xhigh', at: now - 3600 * attempt })),
+    }),
+    finding('bbbbbbbbbbbb', 'to-file', 'P2', 'No test for the expired key', { location: 'tests/test_keys.py:9' }),
     finding('cccccccccccc', 'fixed', 'P0', 'Key leaks into the log'),
     finding('dddddddddddd', 'dismissed', 'P3', 'Docstring names the old column'),
   ],
@@ -53,9 +65,12 @@ const FINDINGS = {
 
 const MEMORIES = {
   id: ID,
-  sources: [{ path: '/work/payments-api/.forge/memory.md', root: true, ok: true }],
+  sources: [{ path: '/work/payments-api', root: true, ok: true, max_lines: 40, memory: [{ category: 'trap', lines: ['Refund keys are per merchant'] }] }],
   differs: false,
-  learnings: [{ category: 'trap', key: 'refund-keys', text: 'Refund keys are per merchant', count: 3, states: { '/work/payments-api': 'in_memory' } }],
+  learnings: [
+    { category: 'trap', key: 'refund-keys', text: 'Refund keys are per merchant [payments/refunds.py]', count: 3, states: { '/work/payments-api': 'in_memory' }, rows: [{ role: 'dwarf' }] },
+    { category: 'verify', key: 'run-tests', text: 'Run make test before you say it is done', count: 1, states: { '/work/payments-api': 'waiting' }, rows: [{ role: 'person' }] },
+  ],
   notes: [],
 }
 
@@ -63,10 +78,11 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
+    page,
     routes: {
       '/api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
@@ -86,19 +102,60 @@ const rows = () =>
     .getAllByRole('row')
     .filter((row) => row.hasAttribute('data-row'))
 
-describe('Projects', () => {
-  it('lists the projects, live ones first, and opens one in Findings', async () => {
+const RUNS = {
+  runs: [
+    runSummary({ key: 'k1', goal: 'Idempotent refunds', repo: '/work/payments-api', repo_root: '/work/payments-api', updated: now - 60 }),
+    runSummary({
+      key: 'k0',
+      goal: 'Rate limits',
+      repo: '/work/payments-api',
+      repo_root: '/work/payments-api',
+      updated: now - 86400,
+      counts: { MERGED: 1 },
+      task_count: 1,
+      task_statuses: [{ id: 'limits', status: 'MERGED', difficulty: 'easy', title: 'Limits', accepted: false }],
+    }),
+  ],
+}
+
+describe('All projects', () => {
+  const table = () => screen.findByLabelText('Projects', { selector: 'table' })
+  const lines = async () =>
+    within(await table())
+      .getAllByRole('row')
+      .filter((row) => row.hasAttribute('data-row'))
+
+  it('says what each project does now, how its runs ended and what is open there, the ones at work first', async () => {
     const { h } = await render(<ProjectsPanel />)
-    const list = await screen.findByRole('list', { name: 'Projects' })
-    const items = within(list).getAllByRole('listitem')
-    expect(items).toHaveLength(2)
-    expect(within(items[0]).getByText('payments-api')).toBeInTheDocument()
-    expect(within(items[0]).getByText('4 runs · 1 live · 2 open findings')).toBeInTheDocument()
-    expect(within(items[1]).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '1 run · folder gone')).toBeInTheDocument()
-    const open = vi.spyOn(h.store, 'openPanel')
-    fireEvent.doubleClick(within(items[1]).getByText('old-site'))
-    expect(h.saved.get('projects.picked')).toBe('deadbeef')
-    expect(open).toHaveBeenCalledWith('findings')
+    h.send('runs', RUNS)
+    const [first, second] = await lines()
+    expect(within(first).getByRole('link', { name: 'payments-api' })).toHaveAttribute('href', `#/projects/${ID}/runs`)
+    expect(within(first).getByText('1 run at work')).toBeInTheDocument()
+    expect(within(first).getByTitle('Its last run: 1 finished')).toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: '2' })).toHaveAttribute('href', `#/projects/${ID}/findings`)
+    expect(within(second).getByText('Folder gone')).toBeInTheDocument()
+  })
+
+  it('opens a project’s page with a double click or Enter', async () => {
+    const { h } = await render(<ProjectsPanel />)
+    const open = vi.spyOn(h.store, 'openProject').mockImplementation(() => {})
+    const [first, second] = await lines()
+    fireEvent.doubleClick(within(second).getByText('/work/old-site'))
+    expect(open).toHaveBeenCalledWith('deadbeef')
+    fireEvent.click(within(first).getByText('/work/payments-api'))
+    fireEvent.keyDown(await table(), { key: 'Enter' })
+    expect(open).toHaveBeenLastCalledWith(ID)
+  })
+
+  it('finds a project by its name or folder, and keeps the words for when you come back', async () => {
+    const { h } = await render(<ProjectsPanel />)
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a project' }), { target: { value: 'old' } })
+    expect(await lines()).toHaveLength(1)
+    expect(screen.getByText('1 of 2 projects')).toBeInTheDocument()
+    h.comeBack()
+    expect(await screen.findByRole('searchbox', { name: 'Find a project' })).toHaveValue('old')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'nothing' } })
+    expect(screen.getByText('No project has these words.')).toBeInTheDocument()
   })
 })
 
@@ -157,10 +214,51 @@ describe('Findings', () => {
   })
 })
 
+describe('Findings, with the keys and on its own page', () => {
+  it('ticks the row in focus with Space, and shows it in the diff its reviewer read with Enter', async () => {
+    const { h } = await render(<FindingsPanel />)
+    const table = await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const diff = vi.spyOn(h.store.selection, 'pickDiff')
+    fireEvent.click(rows()[1])
+    fireEvent.keyDown(table, { key: ' ' })
+    expect(screen.getByText('1 finding picked')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Pick: No test for the expired key' })).toBeChecked()
+    fireEvent.keyDown(table, { key: 'Enter' })
+    expect(open).toHaveBeenCalledWith('diff')
+    expect(h.store.selection.get()).toEqual({ run: 'k1', task: 'refund-keys' })
+    expect(diff).toHaveBeenCalledWith({ run: 'k1', url: diffURL.execution('k1', 'qa-bbbbbbbbbbbb'), finding: 'qa-bbbbbbbbbbbb:0' })
+  })
+
+  it('asks for no project where the page is one’s own', async () => {
+    await render(<FindingsPanel />)
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument()
+    cleanup()
+    await render(<FindingsPanel />, {}, 'projects/project')
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
+  })
+})
+
 describe('Memories', () => {
+  it('gathers the learnings by kind, with who is told and what forge does with each', async () => {
+    await render(<MemoriesPanel />)
+    const traps = within(await screen.findByRole('region', { name: 'Known traps' }))
+    expect(traps.getByText('For the planner, the dwarves and the reviewers')).toBeInTheDocument()
+    expect(traps.getByText('Refund keys are per merchant')).toBeInTheDocument()
+    expect(traps.getByText('payments/refunds.py')).toBeInTheDocument() // apart from its words
+    expect(traps.getByText('Told to the agents')).toBeInTheDocument()
+    expect(traps.getByText('Learned in 3 runs')).toBeInTheDocument()
+    const checks = within(screen.getByRole('region', { name: 'Checks to run' }))
+    expect(checks.getByText('For the planner and the dwarves')).toBeInTheDocument()
+    expect(checks.getByText('Waits until a second run finds it too')).toBeInTheDocument()
+    expect(checks.getByText('You added it')).toBeInTheDocument()
+  })
+
   it('keeps a learning half written, a new one and a changed one, while another page shows', async () => {
     const { h } = await render(<MemoriesPanel />)
-    const list = await screen.findByRole('list', { name: 'Learnings' })
+    const list = await screen.findByRole('list', { name: 'Learnings: Known traps' })
     fireEvent.click(within(list).getByRole('button', { name: /Edit/ }))
     fireEvent.change(within(list).getByRole('textbox'), { target: { value: 'Refund keys are per' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
@@ -168,16 +266,80 @@ describe('Memories', () => {
     fireEvent.change(within(await form()).getByLabelText('What forge should know'), { target: { value: 'Money is integer' } })
     h.comeBack()
     expect(within(await form()).getByLabelText('What forge should know')).toHaveValue('Money is integer')
-    expect(within(await screen.findByRole('list', { name: 'Learnings' })).getByRole('textbox')).toHaveValue('Refund keys are per')
+    expect(within(await screen.findByRole('list', { name: 'Learnings: Known traps' })).getByRole('textbox')).toHaveValue('Refund keys are per')
   })
 
   it('forgets a learning only after its dry run', async () => {
     const { bodies } = await render(<MemoriesPanel />)
-    const list = await screen.findByRole('list', { name: 'Learnings' })
+    const list = await screen.findByRole('list', { name: 'Learnings: Known traps' })
     expect(within(list).getByText('Refund keys are per merchant')).toBeInTheDocument()
     fireEvent.click(within(list).getByRole('button', { name: /Forget/ }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Dry run first')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'memory.forget', project: ID, keys: ['trap:refund-keys'], dry_run: true }])
+  })
+})
+
+describe('a project’s detail pane', () => {
+  // beside draws a list of the project's page and the pane beside it, with that list's tab in front.
+  async function beside(list: React.ReactNode, panel: string): Promise<PanelHarness> {
+    const { h } = await render(
+      <>
+        {list}
+        <ProjectDetailPanel />
+      </>,
+      {},
+      'projects/project',
+    )
+    vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'x', title: 'x', panel } as PageTab)
+    h.send('runs', RUNS)
+    return h
+  }
+  const pane = (slot: string) => within(document.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!)
+
+  it('says where the open findings are, and lists only the ones you press', async () => {
+    await beside(<FindingsPanel />, 'findings')
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    await waitFor(() => expect(document.querySelector('[data-slot="finding-places"]')).not.toBeNull())
+    const places = pane('finding-places')
+    expect(within(places.getByRole('region', { name: 'Open, by severity' })).getAllByRole('button').map((b) => b.title)).toEqual(['1 open at P1: list only these', '1 open at P2: list only these'])
+    fireEvent.click(places.getByTitle('tests/test_keys.py, 1 open: list only these'))
+    expect(rows()).toHaveLength(1)
+    expect(places.getByTitle('tests/test_keys.py, 1 open: list only these')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(places.getByTitle('tests/test_keys.py, 1 open: list only these'))
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('shows the picked finding in full: all its words, its rounds and what to do with it', async () => {
+    const h = await beside(<FindingsPanel />, 'findings')
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    fireEvent.click(within(rows()[0]).getByText('Refund retries reuse the key'))
+    const detail = pane('finding-detail')
+    expect(detail.getByText('Refund retries reuse the key, so a second refund is dropped without a word.')).toBeInTheDocument()
+    expect(detail.getByText('confirmed it')).toBeInTheDocument()
+    expect(detail.getByRole('link', { name: 'Idempotent refunds' })).toHaveAttribute('href', '#/runs/k1/tasks?task=refund-keys')
+    expect(detail.getByText('refund-keys · attempt 3')).toBeInTheDocument()
+    expect(detail.getAllByRole('button').map((b) => b.textContent)).toEqual(['File as an issue', 'Dismiss', 'Mark fixed', 'See it in the diff'])
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    fireEvent.click(detail.getByRole('button', { name: 'See it in the diff' }))
+    expect(open).toHaveBeenCalledWith('diff')
+  })
+
+  it('says how full the memory is and who is told what', async () => {
+    await beside(<MemoriesPanel />, 'memories')
+    await waitFor(() => expect(document.querySelector('[data-slot="memory-detail"]')).not.toBeNull())
+    const detail = pane('memory-detail')
+    expect(detail.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '1 of 40 lines used')).toBeInTheDocument()
+    expect(detail.getByRole('progressbar', { name: 'Memory used' })).toBeInTheDocument()
+    expect(detail.getByText('Reviewers')).toBeInTheDocument()
+  })
+
+  it('shows the picked run beside the runs', async () => {
+    const h = await beside(null, 'project-runs')
+    h.send('run:k1', runDetail({ key: 'k1', goal: 'Idempotent refunds' }))
+    expect(await screen.findByRole('heading', { name: 'Idempotent refunds' })).toBeInTheDocument()
+    act(() => h.store.selection.pickRun('k0'))
+    h.send('run:k0', runDetail({ key: 'k0', goal: 'Rate limits' }))
+    expect(await screen.findByRole('heading', { name: 'Rate limits' })).toBeInTheDocument()
   })
 })

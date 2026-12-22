@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import type { PageTab } from '@/workbench/pages'
 import DiskPanel from './disk'
+import ProjectDetailPanel from './project-detail'
 import WorktreesPanel from './worktrees'
 
 afterEach(() => {
@@ -72,9 +74,10 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
 }
 
-async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}) {
+async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}, page?: string) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
+    page,
     routes: {
       '/api/worktrees': WORKTREES,
       '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: REPO, exists: true, runs: 3, live: 0 }] },
@@ -112,7 +115,43 @@ describe('Worktrees', () => {
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
     expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
-    expect(screen.getByText('never uses --force')).toBeInTheDocument()
+    expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
+  })
+
+  it('has the project’s own on its page, and says of the one you pick where it is and why it cannot go', async () => {
+    const { h } = await render(
+      <>
+        <WorktreesPanel />
+        <ProjectDetailPanel />
+      </>,
+      {},
+      'projects/project',
+    )
+    vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'worktrees', title: 'Worktrees', panel: 'worktrees' } as PageTab)
+    h.send('runs', { runs: [] }) // the pane reads the tab in front anew
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    expect(screen.queryByRole('combobox', { name: 'Repository' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^On disk/ })).toHaveTextContent('On disk5')
+    const states = within(await screen.findByRole('list', { name: 'Worktrees by state' })).getAllByRole('listitem')
+    expect(states.map((li) => li.textContent)).toEqual(['in use41 MB1', 'uncommitted changes52 MB1', 'failed task61 MB1', 'finished72 MB2'])
+    fireEvent.click(within(row('52e6/tests')).getByText('tests'))
+    const detail = within(document.querySelector<HTMLElement>('[data-slot="worktree-detail"]')!)
+    expect(detail.getByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(detail.getByText(/^It cannot go: /)).toBeInTheDocument()
+    expect(detail.getByText('forge/20261217-0451-52e6/tests')).toBeInTheDocument()
+    expect(detail.getByRole('button', { name: 'Open a terminal in it' })).toBeEnabled()
+  })
+
+  it('ticks the one in focus with Space, when it can go', async () => {
+    await render(<WorktreesPanel />)
+    const table = await screen.findByLabelText('Worktrees', { selector: 'table' })
+    fireEvent.click(within(row('52e6/tests')).getByText('tests'))
+    fireEvent.keyDown(table, { key: ' ' })
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+    fireEvent.click(within(row('77b0/retry-backoff')).getByText('retry-backoff'))
+    fireEvent.keyDown(table, { key: ' ' })
+    expect(within(row('77b0/retry-backoff')).getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
 
   it('removes the ticked worktrees after their dry run, the merged branches too when chosen', async () => {

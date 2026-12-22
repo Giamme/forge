@@ -152,6 +152,7 @@ export function Sidebar() {
           type="search"
           aria-label={`Filter ${title.toLowerCase()}`}
           placeholder="Filter"
+          className="w-full"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           onKeyDown={(event) => {
@@ -242,6 +243,7 @@ interface RowProps {
   lampLabel?: string
   icon?: IconName
   meta?: string
+  metaLabel?: string // what meta says in full, when it is a number: "3 open findings"
   alert?: boolean
   indent?: boolean
   onOpen?: () => void
@@ -250,7 +252,7 @@ interface RowProps {
 }
 
 // SideRow is one item: a link that goes to its address.
-export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
+export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, metaLabel, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
   const store = useWorkbench()
   return (
     <a
@@ -261,7 +263,7 @@ export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, ale
       onDragEnd={onDragEnd}
       aria-current={current ? 'page' : undefined}
       data-current={current || undefined}
-      title={label}
+      title={[label, metaLabel].filter(Boolean).join('\n')}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -274,9 +276,15 @@ export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, ale
         indent && 'pl-[30px]',
       )}
     >
-      {lamp ? <Lamp state={lamp} label={lampLabel} decorative={!lampLabel} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {meta && <span className={cn('flex-none font-mono text-[11px]', alert ? 'text-alert-ink' : 'text-muted-foreground')}>{meta}</span>}
+      {/* The spaces are for a screen reader: a row's name is its lamp, its label and its number in words. */}
+      {lamp ? <Lamp state={lamp} label={lampLabel} decorative={!lampLabel} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
+      <span className="min-w-0 flex-1 truncate">{label}</span>{' '}
+      {meta && (
+        <span className={cn('flex-none font-mono text-[11px]', alert ? 'text-alert-ink' : 'text-muted-foreground')}>
+          <span aria-hidden={metaLabel ? true : undefined}>{meta}</span>
+          {metaLabel && <span className="sr-only">{metaLabel}</span>}
+        </span>
+      )}
     </a>
   )
 }
@@ -462,18 +470,23 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   if (!projects.length) return <AreaEmpty area="projects" compact />
   const sorted = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).filter((p) => matches(filter, p.name, p.root))
   return (
-    <SideGroup id="projects.all" title="Projects" count={sorted.length}>
-      {sorted.map((p) => (
-        <SideRow
-          key={p.id}
-          href={format(pageAddress(page, { project: p.id }, tab ?? 'runs'))}
-          label={p.name}
-          lamp={!p.exists ? 'hollow-red' : p.live > 0 ? 'amber' : 'off'}
-          current={p.id === current}
-          meta={p.open_findings ? String(p.open_findings) : undefined}
-        />
-      ))}
-    </SideGroup>
+    <>
+      <SideRow href="#/projects/all" label="All projects" icon="list" current={r?.page.id === 'projects/all'} meta={String(projects.length)} />
+      <SideGroup id="projects.all" title="Projects" count={sorted.length}>
+        {sorted.map((p) => (
+          <SideRow
+            key={p.id}
+            href={format(pageAddress(page, { project: p.id }, tab ?? 'runs'))}
+            label={p.name}
+            lamp={!p.exists ? 'hollow-red' : p.live > 0 ? 'amber' : 'off'}
+            lampLabel={!p.exists ? 'Its folder is gone' : p.live > 0 ? `${p.live} at work` : 'Idle'}
+            current={p.id === current}
+            meta={p.open_findings ? String(p.open_findings) : undefined}
+            metaLabel={p.open_findings ? `${p.open_findings} open ${p.open_findings === 1 ? 'finding' : 'findings'}` : undefined}
+          />
+        ))}
+      </SideGroup>
+    </>
   )
 }
 

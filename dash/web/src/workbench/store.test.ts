@@ -434,6 +434,24 @@ describe('a page an update gives new panels', () => {
     expect(m.store.canUndo()).toBe(false)
   })
 
+  it('has a new one in front of one that stood alone: nobody picked that', async () => {
+    const m = mount()
+    m.store.go('#/projects/shop/findings')
+    m.store.openPanel('triage')
+    m.store.saveNow()
+    const text = JSON.stringify(m.saved.get('page.projects.project'))
+    m.unmount()
+    mounted = undefined
+    // The page as an app without Details kept it: Triage alone in the detail pane, and so in front.
+    const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => id !== 'project-detail') : value)) as { panels: Record<string, object>; forge_default?: string }
+    delete kept.panels['project-detail']
+    const again = mount({ 'page.projects.project': { ...kept, forge_default: kept.forge_default?.replace(' project-detail', '') } })
+    again.store.go('#/projects/shop/findings')
+    expect(again.api.getPanel('project-detail')?.api.location.type).toBe('edge')
+    expect(front(again, 'right')).toBe('project-detail')
+    expect(again.store.isChanged()).toBe(false)
+  })
+
   it('has them when an earlier build, which did not say what it was made from, kept it', async () => {
     const { forge_default: _, ...kept } = await earlier()
     const m = mount({ 'page.runs.run': kept })

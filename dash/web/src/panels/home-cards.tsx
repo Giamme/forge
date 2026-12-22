@@ -20,7 +20,7 @@ export function ProjectsCard() {
   if (!projects.length) return null
   const newest = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).slice(0, PROJECTS)
   return (
-    <Section title="Projects" count={projects.length} action={<More href="#/projects">All projects</More>}>
+    <Section title="Projects" count={projects.length} action={<More href="#/projects/all">All projects</More>}>
       <ul className="m-0 flex list-none flex-col p-1.5">
         {newest.map((project) => (
           <li key={project.id}>

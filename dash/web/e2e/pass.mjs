@@ -26,7 +26,7 @@ const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows 
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 // The pages, by the name the pass gives them: every panel the app has is on one of them, as a tab, in
 // the detail pane or in the drawer. A run's and a project's pages name the pass's own.
-const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,project,models,skills,agents,harnesses,extensions,workspaces,settings')
+const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
   .split(',')
   .filter(Boolean)
 const ADDRESSES = {
@@ -35,6 +35,7 @@ const ADDRESSES = {
   run: ({ run }) => `#/runs/${run}/tasks`,
   new: () => '#/new/describe',
   terminals: () => '#/terminals',
+  projects: () => '#/projects/all',
   project: ({ project }) => (project ? `#/projects/${project}` : '#/projects'),
   models: () => '#/library/models',
   skills: () => '#/library/skills',
@@ -44,9 +45,9 @@ const ADDRESSES = {
   workspaces: () => '#/workspaces',
   settings: () => '#/settings',
 }
-// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Projects and
-// Settings are areas of their name whose result opens that panel beside; Chats is a panel no page holds.
-const OUTSIDE = ['Projects', 'Chats', 'Settings']
+// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Settings is an
+// area of its name whose result opens that panel beside; Chats is a panel no page holds.
+const OUTSIDE = ['Chats', 'Settings']
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -345,12 +346,19 @@ async function regionsOpen() {
 }
 
 // everyTab shows each panel of the page in turn: the page header's tabs, then the tabs of the other
-// groups (a group draws only its active panel).
+// groups (a group draws only its active panel). The one panel of a page with no row of tabs is looked at
+// as the page stands.
 async function everyTab(where, { focus = false } = {}) {
   await regionsOpen()
   const tabs = page.locator('[data-slot=page-tabs] [role=tab], .dv-tab')
   const count = await tabs.count()
   let shown = 0
+  if (!(await page.locator('[data-slot=page-tabs]').count())) {
+    await brokenPanels(where, where)
+    await axeCheck(where)
+    if (focus) await focusRings(where)
+    shown++
+  }
   for (let i = 0; i < count; i++) {
     const tab = tabs.nth(i)
     if (!(await tab.isVisible())) continue

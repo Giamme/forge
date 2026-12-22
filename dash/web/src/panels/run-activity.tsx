@@ -1,11 +1,11 @@
 // RunActivity is how the runs ended, day by day: a column for each of the last days, a block for each run
 // (as the strip has one for each task), in the lamp of how it ended. Its legend says the sums in words.
-// Pointing at a day, or the arrow keys once it has the focus, says that day's; a press opens its runs.
+// Pointing at a day, or the arrow keys once it has the focus, says that day's; a press opens its runs in All
+// runs, or tells the panel that has the runs below it (onDay), which marks the day it keeps (day).
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
-import type { LampState } from '@/components/forge/states'
 import type { RunSummary } from '@/lib/forge'
-import { countWords, ENDINGS, endedByDay, sumOf, type Day, type Ending } from '@/lib/results'
+import { countWords, ENDING_LAMP, ENDINGS, endedByDay, sumOf, type Day, type Ending } from '@/lib/results'
 import { RUN_STATES } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { endedRunsAddress } from '@/workbench/bar-views'
@@ -21,12 +21,20 @@ const FILL: Record<Ending, string> = {
   failed: 'bg-lamp-red',
 }
 
-const LAMP: Record<Ending, LampState> = { finished: 'green', stopped: 'hollow-amber', failed: 'red' }
-
 const dayWords = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const shortDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
-export function RunActivity({ runs, now, days = 28, height = 72, className }: { runs: readonly RunSummary[]; now: number; days?: number; height?: number; className?: string }) {
+export interface RunActivityProps {
+  runs: readonly RunSummary[]
+  now: number
+  days?: number
+  height?: number
+  day?: string | null
+  onDay?: (key: string) => void
+  className?: string
+}
+
+export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDay, className }: RunActivityProps) {
   const store = useCommands()
   const base = useId().replace(/:/g, '')
   const list = useMemo(() => endedByDay(runs, days, now), [runs, days, now])
@@ -41,7 +49,11 @@ export function RunActivity({ runs, now, days = 28, height = 72, className }: { 
   const room = Math.floor((height + GAP) / most) - GAP
   const block = room >= BLOCK[0] ? Math.min(BLOCK[1], room) : null
   const plot = block ? Math.max(LOWEST, most * (block + GAP) - GAP) : height
-  const open = (day: Day) => day.total > 0 && store.go(endedRunsAddress(day.key))
+  const open = (day: Day) => {
+    if (day.total === 0) return
+    if (onDay) onDay(day.key)
+    else store.go(endedRunsAddress(day.key))
+  }
   const onKeyDown = (event: KeyboardEvent) => {
     const at = shown ?? days - 1
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: days - 1 }[event.key]
@@ -56,7 +68,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, className }: { 
       <ul aria-label={`How the runs of the last ${weeks} ended`} className="m-0 flex list-none flex-wrap items-center gap-x-3.5 gap-y-1 p-0 text-[12px] text-ink-2">
         {ENDINGS.filter((ending) => sum[ending] > 0).map((ending) => (
           <li key={ending} className="inline-flex items-center gap-1.5">
-            <Lamp state={LAMP[ending]} decorative />
+            <Lamp state={ENDING_LAMP[ending]} decorative />
             <span>
               <b className="font-mono font-semibold text-ink-strong">{sum[ending]}</b> {RUN_STATES[ending].word.toLowerCase()}
             </span>
@@ -83,10 +95,15 @@ export function RunActivity({ runs, now, days = 28, height = 72, className }: { 
               id={`${base}-${i}`}
               role="option"
               aria-selected={i === shown}
-              aria-label={`${dayWords(d.at)}: ${countWords(d.counts)}`}
+              aria-label={`${dayWords(d.at)}: ${countWords(d.counts)}${d.key === kept ? ', shown below' : ''}`}
               onPointerEnter={() => setShown(i)}
               onClick={() => open(d)}
-              className={cn('flex h-full min-w-0 flex-1 flex-col justify-end px-px', i === shown && 'bg-key-hover', d.total > 0 && 'cursor-pointer')}
+              className={cn(
+                'flex h-full min-w-0 flex-1 flex-col justify-end px-px',
+                i === shown && 'bg-key-hover',
+                d.key === kept && 'rounded-t-small bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                d.total > 0 && 'cursor-pointer',
+              )}
             >
               <Column day={d} block={block} height={plot} most={most} />
             </div>

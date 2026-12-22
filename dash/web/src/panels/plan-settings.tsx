@@ -17,6 +17,7 @@ import { DEFAULT_DRAFT, draftProblem, goalOf, useDraft, usePlan, useProfiles, ty
 import { usePrefsStore } from '@/lib/prefs'
 import { usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
+import { Setting } from './library-parts'
 import { PlanModels } from './plan-models'
 import { usePlanIt } from './use-next-run'
 
@@ -73,18 +74,6 @@ const GATES: { value: Draft['gate']; label: string }[] = [
   { value: 'never', label: 'Never, as one task' },
 ]
 
-// Row is a setting: its name on the left, its control beside it.
-function Row({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3">
-      <label htmlFor={htmlFor} className="text-[13px] leading-4 text-ink-2">
-        {label}
-      </label>
-      <div className="flex min-w-0 items-center gap-2">{children}</div>
-    </div>
-  )
-}
-
 function Settings({ title, before }: { title?: string; before?: ReactNode }) {
   const [draft, change] = useDraft()
   const profiles = useProfiles()
@@ -102,7 +91,7 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
       <form aria-label="Plan settings" onSubmit={(event) => event.preventDefault()} className="flex flex-col">
         <div className="flex flex-col gap-2.5 px-3 py-3">
           {title && <h3 className="m-0 mb-0.5 text-item text-ink-strong">{title}</h3>}
-          <Row label="Profile" htmlFor={`${id}-profile`}>
+          <Setting label="Profile" htmlFor={`${id}-profile`}>
             <NativeSelect id={`${id}-profile`} wide value={draft.profile} onChange={(event) => change({ profile: event.target.value })}>
               <NativeSelectOption value="">{defaultLabel(profiles.value, profiles.routed)}</NativeSelectOption>
               {(profiles.value ?? []).map((p) => (
@@ -111,12 +100,12 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </Row>
+          </Setting>
           {note && <FieldDescription className="pl-[100px]">{note}</FieldDescription>}
-          <Row label="Planner" htmlFor={`${id}-planner`}>
+          <Setting label="Planner" htmlFor={`${id}-planner`}>
             <SpecField id={`${id}-planner`} label="Planner" value={draft.planner} standard={standard} models={models} onPick={(planner) => change({ planner })} />
-          </Row>
-          <Row label="Split" htmlFor={`${id}-level`}>
+          </Setting>
+          <Setting label="Split" htmlFor={`${id}-level`}>
             <NativeSelect id={`${id}-level`} wide value={draft.level} onChange={(event) => change({ level: event.target.value as Level })}>
               {LEVELS.map((l) => (
                 <NativeSelectOption key={l.value} value={l.value}>
@@ -124,8 +113,8 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </Row>
-          <Row label="Make a plan" htmlFor={`${id}-gate`}>
+          </Setting>
+          <Setting label="Make a plan" htmlFor={`${id}-gate`}>
             <NativeSelect id={`${id}-gate`} wide value={draft.gate} onChange={(event) => change({ gate: event.target.value as Draft['gate'] })}>
               {GATES.map((g) => (
                 <NativeSelectOption key={g.value} value={g.value}>
@@ -133,12 +122,12 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </Row>
+          </Setting>
         </div>
         <WhoDoesWhat profile={profile} />
         <section aria-label="While it runs" className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
           <h3 className="m-0 mb-0.5 text-item text-ink-strong">While it runs</h3>
-          <Row label="Tasks at once" htmlFor={`${id}-parallel`}>
+          <Setting label="Tasks at once" htmlFor={`${id}-parallel`}>
             <Input
               id={`${id}-parallel`}
               type="number"
@@ -148,8 +137,8 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
               value={draft.parallel}
               onChange={(event) => change({ parallel: clamp(event.target.valueAsNumber, 1, 64, draft.parallel) })}
             />
-          </Row>
-          <Row label="Time limit" htmlFor={`${id}-timeout`}>
+          </Setting>
+          <Setting label="Time limit" htmlFor={`${id}-timeout`}>
             <Input
               id={`${id}-timeout`}
               type="number"
@@ -160,7 +149,7 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
               onChange={(event) => change({ timeout: clamp(event.target.valueAsNumber * 60, 60, 86400, draft.timeout) })}
             />
             <span className="min-w-0 text-[12px] text-muted-foreground">minutes a model call{draft.timeout === DEFAULT_DRAFT.timeout ? ', forge’s default' : ''}</span>
-          </Row>
+          </Setting>
         </section>
       </form>
     </div>

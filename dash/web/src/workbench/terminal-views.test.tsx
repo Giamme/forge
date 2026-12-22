@@ -240,10 +240,10 @@ describe('the session sidebar', () => {
       m.store.openTile(sessions[0])
     })
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
-    const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent)
-    expect(group('In this view')).toEqual(['zshtile 1'])
-    expect(group('Other sessions')).toEqual(['claudeclaude', 'deployin Deploys'])
-    expect(group('Ended today')).toEqual(['oldexit 0'])
+    const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
+    expect(group('In this view')).toEqual(['zsh tile 1'])
+    expect(group('Other sessions')).toEqual(['claude claude', 'deploy in Deploys'])
+    expect(group('Ended today')).toEqual(['old exit 0'])
 
     // A session no view holds: a tile here. One another view holds: that view.
     await userEvent.click(within(side).getByRole('link', { name: /claude/ }))

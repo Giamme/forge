@@ -125,13 +125,21 @@ export const PAGES: readonly PageDef[] = [
     drawerOpen: true,
   },
   {
+    id: 'projects/all',
+    area: 'projects',
+    title: 'All projects',
+    match: '/projects/all',
+    tabs: [tab('all', 'Projects', 'projects')],
+    drawer: ['terminals'],
+  },
+  {
     id: 'projects/project',
     area: 'projects',
     title: 'Project',
     match: '/projects/:project?/:tab?',
     needs: 'project',
     tabs: [tab('runs', 'Runs', 'project-runs'), tab('findings', 'Findings', 'findings'), tab('memory', 'Memory', 'memories'), tab('worktrees', 'Worktrees', 'worktrees')],
-    detail: ['triage'],
+    detail: ['project-detail', 'triage'],
     drawer: ['terminals'],
   },
   {
@@ -245,7 +253,7 @@ export function canonical(a: Address): Address {
 export function resolve(a: Address): Resolved | null {
   const target = canonical(a)
   for (const page of PAGES) {
-    if (page.id === 'runs/run' && target.path[1] === 'all') continue
+    if ((page.id === 'runs/run' || page.id === 'projects/project') && target.path[1] === 'all') continue
     if (page.id === 'extensions/panel' && target.path[1] === 'manage') continue
     const params = match(page.match, target)
     if (!params) continue
@@ -357,6 +365,11 @@ export function pageAddress(page: PageDef, params: Record<string, string | undef
 // runHref is the address of a run's page, at a tab (Tasks when left out) and a task.
 export function runHref(run: string, task?: string | null, tab = 'tasks'): string {
   return format(pageAddress(PAGE_BY_ID['runs/run'], { run }, tab, { task }))
+}
+
+// projectHref is the address of a project's page, at a tab (Runs when left out).
+export function projectHref(project: string, tab = 'runs'): string {
+  return format(pageAddress(PAGE_BY_ID['projects/project'], { project }, tab))
 }
 
 // panelsOf is every panel a page shows by default.
@@ -509,7 +522,7 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   }
   const area = AREA_BY_ID[r.page.area]
   const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
-  if (r.page.area === 'library' || (r.page.area === 'runs' && r.page.id === 'runs/all')) out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
+  if (r.page.area === 'library' || r.page.id === 'runs/all' || r.page.id === 'projects/all') out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
   // An extension's page has no address without a panel: its name leads to its first.
   const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
   if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })

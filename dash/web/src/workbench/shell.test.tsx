@@ -23,8 +23,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '') {
-  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] } })
+function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '', projects: unknown[] = []) {
+  stubFetch({ '/app/prefs': values, '/api/projects': { projects } })
   mounted = mountWorkbench(values, [], hash)
   const m = mounted
   render(
@@ -106,6 +106,24 @@ describe('the sidebar', () => {
     await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
     expect(window.location.hash).toBe('#/library/skills/marketplace')
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Marketplace')
+  })
+
+  it('has all projects over each of them, and says a lamp and a number in words too', async () => {
+    const project = (id: string, name: string, over: object) => ({ id, name, root: `/work/${name}`, exists: true, runs: 2, live: 0, last: 100, ...over })
+    renderShell({}, undefined, '#/projects/1a2b3c4d/findings', [project('1a2b3c4d', 'payments', { live: 1, open_findings: 3 }), project('deadbeef', 'old-site', { exists: false })])
+    const side = screen.getByRole('complementary', { name: 'Projects sidebar' })
+    const all = await within(side).findByRole('link', { name: 'All projects 2' })
+    expect(all).not.toHaveAttribute('aria-current')
+    expect(within(side).getByRole('link', { name: '1 at work payments 3 open findings' })).toHaveAttribute('aria-current', 'page')
+    expect(within(side).getByRole('link', { name: 'Its folder is gone old-site' })).toHaveAttribute('href', '#/projects/deadbeef/findings')
+    await userEvent.click(all)
+    expect(window.location.hash).toBe('#/projects/all')
+    expect(all).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Projects.*All projects/)
+    // A page of one panel has no row of tabs, until a panel joins it.
+    expect(screen.queryByRole('tablist', { name: 'Tabs of this page' })).toBeNull()
+    act(() => mounted!.store.openPanel('worktrees'))
+    expect(screen.getByRole('tablist', { name: 'Tabs of this page' })).toBeInTheDocument()
   })
 
   it('is not on Home, and hides on its button and comes back on the header’s', async () => {

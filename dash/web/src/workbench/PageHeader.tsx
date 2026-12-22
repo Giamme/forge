@@ -6,7 +6,7 @@
 // title bar too (lib/desktop.ts): it drags the window and carries the window's buttons.
 // The page of an extension that is an app of its own has the app's name and icon first, then what its panel
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
-// the page's menu there, and one tab alone is no row of tabs.
+// the page's menu there. One tab alone is no row of tabs.
 import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -356,8 +356,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
     return () => observer.disconnect()
   }, [ids])
   if (!r || !panels.length) return null
-  // A page laid out by build (Home) and an app's page show no tabs while they hold only their own panel.
-  if (((r.page.build && !r.tabs.length) || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
+  // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page.
+  if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
   const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
   const extension = panels.filter((p) => !own.includes(p))

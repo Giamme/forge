@@ -1,61 +1,74 @@
-// Memories (H1, board 14 right): what forge has learned in the picked project and gives its dwarves and
-// reviewers (the checkouts' .forge/memory.md, from their ledgers): what to verify, known traps,
-// findings that recur. Each says what forge does with it now. A learning is added, edited or forgotten
-// through `forge memory`, shown first; forgetting runs its dry run before it changes anything.
+// Memories (H1, board 14 right): what forge has learned in the picked project and gives its agents
+// (the checkouts' .forge/memory.md, from their ledgers): checks to run, known traps, findings that
+// recur, each kind under its heading with who is told. Each learning says what forge does with it now.
+// One is added, edited or forgotten through `forge memory`, shown first; forgetting runs its dry run
+// before it changes anything.
 import { useMemo, useState, type FormEvent } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import { outputJSON } from '@/lib/commands'
 import { useKept } from '@/lib/kept'
 import {
+  byHand,
+  CATEGORIES,
+  CATEGORY_HEAD,
   CATEGORY_WORD,
   keyOf,
-  LEARNING_STATE,
+  LEARNING_LOOK,
+  learningParts,
   learningState,
+  ROLES,
+  TOLD,
   useMemories,
-  usePickedProject,
   useProject,
-  useProjects,
+  type Category,
   type Learning,
+  type ProjectRow,
 } from '@/lib/projects'
-import { cn } from '@/lib/utils'
+import { ago, useNow } from '@/lib/time'
+import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 import { Bar, Choices, Foot, Label, Say } from './library-parts'
-import { NoProject } from '@/workbench/PickInPlace'
-
-type Category = 'all' | 'verify' | 'trap' | 'finding'
+import { useProjectHere } from './use-project'
 
 export default function MemoriesPanel() {
-  const [projects] = useProjects()
-  const [id] = usePickedProject(projects.value?.projects)
-  const [version, setVersion] = useState(0)
-  const [memories] = useMemories(id, version)
+  const { project, projects, loading, own } = useProjectHere()
+  if (!project) return <NoProject busy={loading} />
+  return <Memory key={project.id} project={project} projects={own ? undefined : projects} />
+}
+
+// projects, when given, are the ones to pick from: a project's own page has it in its header.
+function Memory({ project: { id }, projects }: { project: ProjectRow; projects: ProjectRow[] | undefined }) {
+  const [memories, changed] = useMemories(id)
   const [detail] = useProject(id)
-  const [category, setCategory] = useState<Category>('all')
+  const [category, setCategory] = useState<Category | 'all'>('all')
   const [adding, setAdding] = useKept(`memory:${id}:open`, false)
   const learnings = useMemo(() => memories.value?.learnings ?? [], [memories.value])
-  const shown = category === 'all' ? learnings : learnings.filter((l) => l.category === category)
   const onDisk = detail.value?.checkouts.some((c) => c.exists) ?? true
-  const changed = () => setVersion((n) => n + 1)
-
-  if (!id) return <NoProject busy={projects.loading} />
-  const count = (c: Category) => (c === 'all' ? learnings.length : learnings.filter((l) => l.category === c).length)
+  const count = (c: Category | 'all') => (c === 'all' ? learnings.length : learnings.filter((l) => l.category === c).length)
+  // A category forge adds later has its learnings listed under its own name.
+  const kinds = [...new Set([...CATEGORIES, ...learnings.map((l) => l.category)])].filter((c) => (category === 'all' || c === category) && learnings.some((l) => l.category === c))
 
   return (
     <div data-slot="memories" className="flex h-full min-h-0 flex-col">
       {(onDisk || learnings.length > 0) && (
         <Bar>
+          {projects && <ProjectPick projects={projects} />}
           {learnings.length > 0 && (
             <Choices
               label="Memory for"
               value={category}
-              options={(['all', 'verify', 'trap', 'finding'] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_WORD[c], count: count(c) }))}
+              options={(['all', ...CATEGORIES] as const).map((c) => ({ value: c, label: c === 'all' ? 'All' : CATEGORY_HEAD[c], count: count(c) }))}
               onChange={setCategory}
             />
           )}
           <span className="flex-1" />
-          <Button size="sm" variant={adding ? 'default' : 'outline'} disabled={!onDisk} onClick={() => setAdding(!adding)}>
+          <Button size="sm" variant={adding ? 'default' : 'outline'} aria-expanded={adding} disabled={!onDisk} onClick={() => setAdding(!adding)}>
+            <Icon name="plus" size={13} />
             Add
           </Button>
         </Bar>
@@ -66,27 +79,35 @@ export default function MemoriesPanel() {
           <Say busy={memories.loading} alert={!!memories.error}>
             {memories.error ? `forge could not read the memories: ${memories.error}.` : 'Reading the memories.'}
           </Say>
-        ) : shown.length === 0 ? (
-          <Say>
-            {!onDisk
-              ? 'No checkout of this project is on this machine, so its memory cannot be read.'
-              : learnings.length === 0
-                ? 'Nothing learned here yet: runs teach forge checks, traps and recurring findings.'
-                : 'Nothing in this category.'}
-          </Say>
+        ) : learnings.length === 0 ? (
+          <Empty>
+            <EmptyIcon name="book" />
+            <EmptyTitle>{onDisk ? 'Nothing learned here yet' : 'No checkout of this project is here'}</EmptyTitle>
+            <EmptyDescription>
+              {onDisk
+                ? 'As they work, the agents write down the checks to run, the traps they hit and the findings that come back. The next run is told. You can add what they should know from the start.'
+                : 'Its memory is in the folder forge ran in, which is gone from this machine.'}
+            </EmptyDescription>
+          </Empty>
+        ) : kinds.length === 0 ? (
+          <Say>Nothing of this kind.</Say>
         ) : (
-          <ul aria-label="Learnings" className="m-0 list-none p-0">
-            {shown.map((learning) => (
-              <LearningItem key={keyOf(learning)} project={id} learning={learning} onChanged={changed} editable={onDisk} />
-            ))}
-          </ul>
+          kinds.map((kind) => (
+            <Kind key={kind} kind={kind}>
+              {learnings
+                .filter((l) => l.category === kind)
+                .map((learning) => (
+                  <LearningItem key={keyOf(learning)} project={id} learning={learning} onChanged={changed} editable={onDisk} />
+                ))}
+            </Kind>
+          ))
         )}
       </div>
       {memories.value && (
         <Foot>
           <span>
             memory.md in {memories.value.sources.length} {memories.value.sources.length === 1 ? 'checkout' : 'checkouts'}
-            {memories.value.differs ? ' · they differ' : ''}
+            {memories.value.differs ? ', which differ' : ''}
           </span>
           {(memories.value.notes ?? []).map((note) => (
             <span key={note} className="text-warn-ink">
@@ -99,14 +120,40 @@ export default function MemoriesPanel() {
   )
 }
 
-const STATE_TONE: Record<string, string> = { in_memory: 'text-ink', waiting: 'text-warn-ink' }
+const isCategory = (kind: string): kind is Category => (CATEGORIES as readonly string[]).includes(kind)
+
+function Kind({ kind, children }: { kind: string; children: React.ReactNode }) {
+  const known = isCategory(kind)
+  const title = known ? CATEGORY_HEAD[kind] : kind
+  return (
+    <section aria-label={title} className="border-b border-rule last:border-b-0">
+      <header className="flex flex-wrap items-baseline gap-x-2.5 px-3 pt-3 pb-1">
+        <h2 className="m-0 text-[14px] font-semibold text-ink-strong">{title}</h2>
+        {known && <span className="text-[12.5px] text-muted-foreground">For {listed(TOLD[kind].map((role) => ROLES[role].toLowerCase()))}</span>}
+      </header>
+      <ul aria-label={`Learnings: ${title}`} className="m-0 list-none px-3 pb-2">
+        {children}
+      </ul>
+    </section>
+  )
+}
+
+// listed joins words as a sentence does: "the planner, the dwarves and the reviewers".
+function listed(words: string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
+}
 
 function LearningItem({ project, learning, onChanged, editable }: { project: string; learning: Learning; onChanged: () => void; editable: boolean }) {
   const ask = useAsk()
+  const now = useNow(60_000)
   const state = learningState(learning)
+  const look = LEARNING_LOOK[state] ?? { word: state, lamp: 'off' as const }
   const key = keyOf(learning)
+  const { words, paths } = learningParts(learning.text)
   const [editing, setEditing] = useKept(`learning:${project}:${key}:open`, false)
   const [text, setText] = useKept(`learning:${project}:${key}`, learning.text)
+  const last = learning.last ? Date.parse(learning.last) : NaN
+  const from = byHand(learning) ? 'You added it' : `Learned in ${learning.count} ${learning.count === 1 ? 'run' : 'runs'}`
 
   const forget = () =>
     ask({
@@ -143,7 +190,7 @@ function LearningItem({ project, learning, onChanged, editable }: { project: str
   }
 
   return (
-    <li data-learning={key} className="flex flex-col gap-1 border-b border-rule px-3 py-2">
+    <li data-learning={key} className="flex flex-col gap-1 border-t border-rule py-2 first:border-t-0">
       {editing ? (
         <form onSubmit={save} className="flex flex-col gap-1.5">
           <Input aria-label="The learning" value={text} maxLength={300} autoFocus onChange={(e) => setText(e.target.value)} />
@@ -157,24 +204,35 @@ function LearningItem({ project, learning, onChanged, editable }: { project: str
           </span>
         </form>
       ) : (
-        <div className="text-body text-ink">{learning.text}</div>
+        <div className="flex items-start gap-3">
+          <p className="m-0 max-w-[80ch] min-w-0 text-[14px] leading-[21px] break-words text-ink-strong">{words}</p>
+          <span className="flex-1" />
+          {editable && !learning.dataset_only && (
+            <span className="flex flex-none gap-0.5">
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+              <Button size="sm" variant="ghost" onClick={forget}>
+                Forget
+              </Button>
+            </span>
+          )}
+        </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={cn('label-small', STATE_TONE[state] ?? 'text-muted-foreground')}>{LEARNING_STATE[state] ?? state}</span>
-        <span className="mono-meta text-muted-foreground">
-          {CATEGORY_WORD[learning.category] ?? learning.category} · seen {learning.count}×
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <Lamp state={look.lamp} decorative />
+          {look.word}
         </span>
-        <span className="flex-1" />
-        {editable && !learning.dataset_only && !editing && (
-          <>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            <Button size="sm" variant="ghost" onClick={forget}>
-              Forget
-            </Button>
-          </>
-        )}
+        <span>
+          {from}
+          {Number.isFinite(last) ? `, ${ago(now - last)}` : ''}
+        </span>
+        {paths.map((path) => (
+          <span key={path} className="min-w-0 truncate font-mono text-[12px]" title={`It is about ${path}`}>
+            {path}
+          </span>
+        ))}
       </div>
     </li>
   )
@@ -197,9 +255,11 @@ function forgetSummary(state: Parameters<typeof outputJSON>[0]) {
   return said.length ? said.join(' ') : null
 }
 
+const KINDS: Record<Category, string> = { verify: 'A check to run', trap: 'A known trap', finding: 'A finding that recurs' }
+
 function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
   const ask = useAsk()
-  const [category, setCategory] = useKept<'verify' | 'trap' | 'finding'>(`memory:${project}:kind`, 'trap')
+  const [category, setCategory] = useKept<Category>(`memory:${project}:kind`, 'trap')
   const [text, setText] = useKept(`memory:${project}`, '')
   const [paths, setPaths] = useKept(`memory:${project}:paths`, '')
   const submit = (event: FormEvent) => {
@@ -211,7 +271,7 @@ function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
       .filter(Boolean)
     ask({
       title: `Add a ${CATEGORY_WORD[category].toLowerCase()}?`,
-      text: 'forge appends it to the ledger of each checkout of this project and rebuilds memory.md: the next dwarves read it.',
+      text: 'forge appends it to the ledger of each checkout of this project and rebuilds memory.md: the next agents read it.',
       action: 'Add',
       request: { kind: 'memory.add', project, category, text: text.trim(), ...(list.length ? { paths: list } : {}) },
       onDone: () => {
@@ -224,24 +284,31 @@ function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
     })
   }
   return (
-    <form onSubmit={submit} aria-label="Add a learning" className="flex flex-col gap-2 border-b border-rule bg-module-2 px-3 py-2.5">
-      <span className="flex items-center gap-2">
-        <Label htmlFor="memory-category">Kind</Label>
-        <NativeSelect id="memory-category" size="sm" value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
-          <NativeSelectOption value="verify">Verify: a check to run</NativeSelectOption>
-          <NativeSelectOption value="trap">Known trap</NativeSelectOption>
-          <NativeSelectOption value="finding">Recurring finding</NativeSelectOption>
-        </NativeSelect>
-      </span>
-      <Label htmlFor="memory-text">What forge should know</Label>
-      <Input id="memory-text" value={text} maxLength={300} placeholder="Money is integer cents everywhere; never a float." onChange={(e) => setText(e.target.value)} />
-      <Label htmlFor="memory-paths">About these files (optional)</Label>
-      <Input id="memory-paths" size="sm" value={paths} placeholder="src/payments/refunds.py, tests/" onChange={(e) => setPaths(e.target.value)} />
-      <span className="flex gap-1.5">
-        <Button size="sm" type="submit" disabled={!text.trim()}>
-          Add
+    <form onSubmit={submit} aria-label="Add a learning" className="flex flex-none flex-col gap-2.5 border-b border-rule bg-module-2 px-3 py-3">
+      <div className="flex max-w-[820px] flex-col gap-1">
+        <Label htmlFor="memory-text">What forge should know</Label>
+        <Input id="memory-text" autoFocus value={text} maxLength={300} placeholder="Money is integer cents everywhere; never a float." onChange={(e) => setText(e.target.value)} />
+      </div>
+      <div className="flex max-w-[820px] flex-wrap items-end gap-x-3 gap-y-2">
+        <span className="flex flex-col gap-1">
+          <Label htmlFor="memory-category">Kind</Label>
+          <NativeSelect id="memory-category" value={category} onChange={(e) => isCategory(e.target.value) && setCategory(e.target.value)}>
+            {CATEGORIES.map((c) => (
+              <NativeSelectOption key={c} value={c}>
+                {KINDS[c]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </span>
+        <span className="flex min-w-48 flex-1 flex-col gap-1">
+          <Label htmlFor="memory-paths">About these files (optional)</Label>
+          <Input id="memory-paths" value={paths} placeholder="src/payments/refunds.py, tests/" onChange={(e) => setPaths(e.target.value)} />
+        </span>
+        <Button type="submit" disabled={!text.trim()}>
+          Add it
         </Button>
-      </span>
+      </div>
+      <p className="m-0 text-[12.5px] text-muted-foreground">Read by {listed(TOLD[category].map((role) => ROLES[role].toLowerCase()))} when they start.</p>
     </form>
   )
 }

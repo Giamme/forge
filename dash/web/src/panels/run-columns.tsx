@@ -105,8 +105,8 @@ function runColumns(group: RunGroup): GridColumn<RunSummary>[] {
 
 const getRowId = (run: RunSummary) => run.key
 
-// useRunTable is the table of runs under headings of group.
-export function useRunTable(runs: RunSummary[], group: RunGroup): GridTable<RunSummary> {
+// useRunTable is the table of runs under headings of group; id is the settings key of its columns.
+export function useRunTable(runs: RunSummary[], group: RunGroup, id = RUN_GRID): GridTable<RunSummary> {
   const columns = useMemo(() => runColumns(group), [group])
-  return useDataGrid({ id: RUN_GRID, columns, data: runs, getRowId })
+  return useDataGrid({ id, columns, data: runs, getRowId })
 }

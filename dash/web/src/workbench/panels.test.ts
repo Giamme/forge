@@ -89,6 +89,7 @@ describe('the panel registry', () => {
       'session',
       'inspector',
       'project-runs',
+      'project-detail',
       'run-changes',
       'run-controls',
       'diff',

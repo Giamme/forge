@@ -89,7 +89,7 @@ export const PANELS = [
     title: 'Projects',
     icon: 'folder',
     role: 'main',
-    summary: 'The repositories your runs worked in: their runs, open findings and memory.',
+    summary: 'The repositories your runs worked in: what each does now, how its last runs ended, its open findings and memory.',
     load: () => import('@/panels/projects'),
   }),
   panel({
@@ -285,7 +285,7 @@ export const PANELS = [
     title: 'Findings',
     icon: 'list',
     role: 'main',
-    summary: "Every review finding of the picked project and what happened to it: fix, dismiss, reopen or file them.",
+    summary: 'Every review finding of the picked project and what happened to it: fix, dismiss, reopen or file them.',
     load: () => import('@/panels/findings'),
   }),
   panel({
@@ -293,7 +293,7 @@ export const PANELS = [
     title: 'Memories',
     icon: 'book',
     role: 'main',
-    summary: 'What forge learned in the picked project and gives its dwarves: checks to run, known traps, findings that recur.',
+    summary: 'What forge learned in the picked project and tells its agents: checks to run, known traps, findings that recur.',
     load: () => import('@/panels/memories'),
   }),
   panel({
@@ -503,8 +503,18 @@ export const PANELS = [
     icon: 'pulse',
     role: 'main',
     scope: 'project',
-    summary: 'The runs forge made in the picked project, the newest first.',
+    summary: 'How the runs of the picked project ended over the last weeks, and the runs themselves, the ones at work first.',
     load: () => import('@/panels/project-runs'),
+  }),
+  panel({
+    // What the tab in front of a project's page has picked: a run, a finding, a worktree.
+    id: 'project-detail',
+    title: 'Details',
+    icon: 'target',
+    role: 'detail',
+    scope: 'project',
+    summary: 'What you picked in the project, in full: a run, a finding or a worktree; beside its memory, who is told what.',
+    load: () => import('@/panels/project-detail'),
   }),
   panel({
     id: 'run-changes',

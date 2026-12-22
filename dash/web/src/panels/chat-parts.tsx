@@ -338,18 +338,39 @@ export function ModelChip({ model, models, onPick, disabled }: { model: string; 
   )
 }
 
-// SpecField is a setting that names a model: the one a profile gives until another is picked ('').
-export function SpecField({ id, label, value, standard, models, onPick }: { id?: string; label: string; value: string; standard: string; models: string[]; onPick: (spec: string) => void }) {
+// SpecField is a setting that names a model: the one that stands in until another is picked (''), a
+// profile's, whose says which. With required, nothing stands in when that one is not known: pick one.
+export function SpecField({
+  id,
+  label,
+  value,
+  standard,
+  whose = "the profile's",
+  required = false,
+  models,
+  onPick,
+}: {
+  id?: string
+  label: string
+  value: string
+  standard: string
+  whose?: string
+  required?: boolean
+  models: string[]
+  onPick: (spec: string) => void
+}) {
   const [open, setOpen] = useState(false)
+  const Whose = whose.charAt(0).toUpperCase() + whose.slice(1)
+  const nothing = required ? 'Pick a model' : whose
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         id={id}
-        aria-label={`${label}: ${value || (standard ? `${standard}, the profile's` : "the profile's")}`}
-        title={value ? undefined : "The profile's own"}
+        aria-label={`${label}: ${value || (standard ? `${standard}, ${whose}` : nothing)}`}
+        title={value || !standard ? undefined : Whose}
         className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left')}
       >
-        {value || standard ? <Spec spec={value || standard} /> : <span className="text-muted-foreground">the profile&apos;s</span>}
+        {value || standard ? <Spec spec={value || standard} /> : <span className="text-muted-foreground">{nothing}</span>}
         <span className="flex-1" />
         <Icon name="chev-d" size={12} className="flex-none text-muted-foreground" />
       </PopoverTrigger>
@@ -359,10 +380,12 @@ export function SpecField({ id, label, value, standard, models, onPick }: { id?:
           picked={value}
           models={models}
           none={
-            <>
-              <span className="text-[13px] text-ink">The profile&apos;s</span>
-              {standard && <Spec spec={standard} />}
-            </>
+            required && !standard ? undefined : (
+              <>
+                <span className="text-[13px] text-ink">{Whose}</span>
+                {standard && <Spec spec={standard} />}
+              </>
+            )
           }
           onPick={(spec) => {
             onPick(spec)

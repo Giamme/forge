@@ -36,10 +36,11 @@ interface GridProps {
   own?: GridColumn<Item>[]
   groups?: GridGroups<Item>
   onActivate?: (row: Item) => void
+  onTick?: (row: Item) => void
   virtualizeOver?: number
 }
 
-function Grid({ data = ITEMS, own = columns, groups, onActivate, virtualizeOver }: GridProps) {
+function Grid({ data = ITEMS, own = columns, groups, onActivate, onTick, virtualizeOver }: GridProps) {
   const table = useDataGrid({ id: 'things', columns: own, data, getRowId: (row) => row.id, getSubRows: (row) => row.children })
   const [selected, setSelected] = useState<string | null>(null)
   return (
@@ -51,6 +52,7 @@ function Grid({ data = ITEMS, own = columns, groups, onActivate, virtualizeOver 
         selected={selected}
         onSelect={setSelected}
         onActivate={onActivate}
+        onTick={onTick}
         filters
         groups={groups}
         virtualizeOver={virtualizeOver}
@@ -303,6 +305,18 @@ describe('DataGrid', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Size' }))
     await userEvent.click(screen.getByRole('button', { name: 'Size' }))
     expect(all()).toEqual(['dir', 'file', 'c', 'b'])
+  })
+
+  it('ticks the row in focus with Space, and draws a column of boxes as narrow as it says', async () => {
+    const onTick = vi.fn()
+    const boxes: GridColumn<Item> = { id: 'pick', header: '', size: 34, enableSorting: false, enableHiding: false, meta: { title: 'Pick', fixed: true } }
+    await renderPanel(<Grid own={[boxes, ...columns]} onTick={onTick} />)
+    expect(grid().querySelector('col')).toHaveStyle({ width: '34px' })
+    fireEvent.keyDown(grid(), { key: ' ' })
+    expect(onTick).not.toHaveBeenCalled() // no row has the focus yet
+    fireEvent.keyDown(grid(), { key: 'Home' })
+    fireEvent.keyDown(grid(), { key: ' ' })
+    expect(onTick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }))
   })
 
   it('says so when it has no rows', async () => {

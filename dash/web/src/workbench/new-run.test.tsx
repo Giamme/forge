@@ -152,21 +152,21 @@ describe('the plan New run shows', () => {
 describe('a plan being made', () => {
   const made = (over: Partial<Plan> = {}) => plan({ key: 'p2', state: 'planning', goal: 'Add CSV export', plan: { pid: 1, log: null, started: 1797000000 }, ...over })
   const side = (name: string) => within(screen.getByRole('complementary', { name: `${name} sidebar` }))
-  const rows = (name: string) => within(side(name).getByRole('region', { name: 'Plans' })).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+  const rows = (name: string) => within(side(name).getByRole('region', { name: 'Plans' })).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
 
   it('is listed under Plans before forge lists it as a run, and leads back to it', async () => {
     const m = await renderShell({
       routes: { '/app/plans': { plans: [made(), made({ key: 'p3', state: 'failed', goal: 'Drop Python 3.9' }), plan({ key: 'p4', state: 'started' })] } },
       at: '#/new/describe',
     })
-    await waitFor(() => expect(rows('New run')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2'], ['Drop Python 3.9No plan', '#/new/plan?plan=p3']]))
+    await waitFor(() => expect(rows('New run')).toEqual([['Add CSV export Planning', '#/new/plan?plan=p2'], ['Drop Python 3.9 No plan', '#/new/plan?plan=p3']]))
     await userEvent.click(side('New run').getByRole('link', { name: /Add CSV export/ }))
     expect(m.store.selection.getPlan()).toBe('p2')
     expect(side('New run').getByRole('link', { name: /Add CSV export/ })).toHaveAttribute('aria-current', 'page')
     // Runs lists the one at work too, and not one whose planning ended.
     act(() => m.store.go('#/runs/all'))
     listRuns([])
-    expect(rows('Runs')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2']])
+    expect(rows('Runs')).toEqual([['Add CSV export Planning', '#/new/plan?plan=p2']])
     // Once made, forge lists it as a run: one row, the run's.
     listRuns([runSummary({ key: 'p2', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })])
     expect(rows('Runs')).toEqual([[expect.stringContaining('Add CSV export'), '#/new/plan?plan=p2']])

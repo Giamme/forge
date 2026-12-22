@@ -11,8 +11,8 @@ export function Bar({ children, className }: { children: ReactNode; className?: 
   return <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule px-2.5 py-1.5', className)}>{children}</div>
 }
 
-export function Foot({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-1.5 mono-meta text-muted-foreground">{children}</div>
+export function Foot({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-1.5 mono-meta text-muted-foreground', className)}>{children}</div>
 }
 
 export function Say({ children, busy, alert }: { children: ReactNode; busy?: boolean; alert?: boolean }) {
@@ -64,6 +64,18 @@ export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: st
     <label htmlFor={htmlFor} className="label-small text-muted-foreground">
       {children}
     </label>
+  )
+}
+
+// Setting is a setting's name beside its control, for a narrow pane: the names line up on the left.
+export function Setting({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3">
+      <label htmlFor={htmlFor} className="text-[13px] leading-4 text-ink-2">
+        {label}
+      </label>
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
+    </div>
   )
 }
 

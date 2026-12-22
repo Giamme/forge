@@ -1030,14 +1030,16 @@ export class WorkbenchStore {
   }
 
   // keepRegions leaves a page laid out anew with the regions the user had shown and hidden, and the tabs
-  // in front in them: neither makes the page Customized.
+  // in front in them: neither makes the page Customized. A tab that stood alone in its region was nobody's
+  // pick, so it does not stand before a new one.
   private keepRegions(shape: SerializedDockview) {
     const api = this.api!
     for (const side of Object.values(REGION_SIDE)) {
       const was = shape.edgeGroups?.[side]
       if (!was || !api.getEdgeGroup(side)) continue
       api.setEdgeGroupVisible(side, was.visible !== false)
-      const front = api.getPanel((was.group as { activeView?: string } | undefined)?.activeView ?? '')
+      const { activeView, views } = (was.group ?? {}) as { activeView?: string; views?: string[] }
+      const front = views && views.length > 1 ? api.getPanel(activeView ?? '') : undefined
       if (front?.group.id === api.getEdgeGroup(side)!.id) front.group.model.openPanel(front, { skipSetGroupActive: true })
     }
   }

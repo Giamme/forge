@@ -1,12 +1,18 @@
-// A project's strip (Z14, the Project board): its name, folder and branch, its runs, and New run here,
-// which starts New run in this project. Under the page's tabs, whichever tab shows.
+// A project's strip (Z14, the Project board): its name, folder and branch, its runs, and what starts here:
+// a terminal, a shell or one of your harnesses, in its folder, and New run in this project. Under the
+// page's tabs, whichever tab shows.
 import { useEffect } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useHarnesses } from '@/lib/harnesses'
+import { useAppStatus } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
 import { useProject, useProjects } from '@/lib/projects'
 import type { WorkbenchStore } from './store'
+import { terminalFor } from './terminal-for'
 
 export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
   const [list, again] = useProjects()
@@ -37,10 +43,49 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
         {` · ${row.runs} ${row.runs === 1 ? 'run' : 'runs'}`}
         {row.live > 0 ? `, ${row.live} at work` : ''}
       </span>
+      <TerminalHere store={store} dir={row.root} disabled={!row.exists} />
       <Button size="sm" variant="outline" onClick={here} disabled={!row.exists}>
         <Icon name="plus" size={13} />
         New run here
       </Button>
     </section>
+  )
+}
+
+// TerminalHere opens a terminal in the project's folder, in the drawer: a plain shell, or a harness as you
+// would start it yourself.
+function TerminalHere({ store, dir, disabled }: { store: WorkbenchStore; dir: string; disabled: boolean }) {
+  const readOnly = useAppStatus()?.read_only ?? false
+  const installed = (useHarnesses()?.harnesses ?? []).filter((harness) => harness.state !== 'missing')
+  return (
+    <DropdownMenu>
+      <Tip label={readOnly ? 'Read-only: no terminal opens' : 'Open a terminal in this folder'}>
+        <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={disabled || readOnly} />}>
+          <Icon name="term" size={13} />
+          Terminal
+          <Icon name="chev-d" size={11} />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={() => void terminalFor(store, { dir })}>
+          <Icon name="term" size={14} />
+          A plain shell
+        </DropdownMenuItem>
+        {installed.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>A harness of yours</DropdownMenuLabel>
+              {installed.map(({ id }) => (
+                <DropdownMenuItem key={id} onClick={() => void terminalFor(store, { harness: id, dir })}>
+                  <Icon name="chipset" size={14} />
+                  {id}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

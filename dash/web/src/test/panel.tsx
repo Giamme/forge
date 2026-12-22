@@ -24,8 +24,11 @@ export interface PanelHarness {
 }
 
 // renderPanel draws ui with settings values, forge answers for the fetches in routes (path → answer),
-// and the socket open.
-export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: { values?: Record<string, unknown>; routes?: Record<string, unknown> } = {}): Promise<PanelHarness> {
+// and the socket open. page is the page it stands on, by its key ("projects/project"): none unless given.
+export async function renderPanel(
+  ui: ReactNode,
+  { values = {}, routes = {}, page: on = '' }: { values?: Record<string, unknown>; routes?: Record<string, unknown>; page?: string } = {},
+): Promise<PanelHarness> {
   const fetch = stubFetch({ '/app/prefs': values, ...routes })
   const saved = new Map<string, unknown>()
   const prefs = new PrefsStore(async (key, value) => {
@@ -34,6 +37,7 @@ export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: {
   prefs.replace(values)
   window.history.replaceState(null, '', '/')
   const store = new WorkbenchStore(prefs)
+  store.key = on
   const socket = fakeSocket()
   let visit = 1
   const page = () => (

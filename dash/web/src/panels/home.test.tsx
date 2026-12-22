@@ -185,7 +185,7 @@ describe('Home', () => {
     h.send('runs', { runs: [runSummary()] })
     h.event('harnesses', report())
     const projects = await screen.findByRole('region', { name: 'Projects' })
-    expect(within(projects).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/projects', '#/projects/p1', '#/projects/p2'])
+    expect(within(projects).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/projects/all', '#/projects/p1', '#/projects/p2'])
     expect(within(projects).getByRole('link', { name: /payments-api/ })).toHaveTextContent('2 open findings')
     expect(within(projects).getByRole('link', { name: /gone-app/ })).toHaveTextContent('folder gone')
     const harnesses = screen.getByRole('region', { name: 'Harnesses' })

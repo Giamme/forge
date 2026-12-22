@@ -21,7 +21,7 @@ export interface RunViewProps {
 const FOLDED_KEY = 'runs.folded'
 const isFolded = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string')
 
-export function RunTable({ table, runs, group, picked, onPick, onOpen, onContextMenu }: RunViewProps & { table: GridTable<RunSummary>; group: RunGroup }) {
+export function RunTable({ table, runs, group, label = 'All runs', picked, onPick, onOpen, onContextMenu }: RunViewProps & { table: GridTable<RunSummary>; group: RunGroup; label?: string }) {
   const [folded, setFolded] = usePref<string[]>(FOLDED_KEY, [], isFolded)
   const now = useNow(60_000)
   // A folded heading is kept by what it groups, so a repository named as a state is not folded with it.
@@ -40,7 +40,7 @@ export function RunTable({ table, runs, group, picked, onPick, onOpen, onContext
   return (
     <DataGrid
       table={table}
-      label="All runs"
+      label={label}
       selected={picked}
       onSelect={onPick}
       onActivate={(run) => onOpen(run.key)}

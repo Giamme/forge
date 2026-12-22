@@ -1,7 +1,7 @@
 // The run filters of Every run (board 13): by state, repository, kind, model, age and final review.
 // A run that does not match fades and stays where it is, as in forge-ui. Filters are kept per layout.
 import { repoName, repoOf, type RunSummary } from './forge'
-import { dayKey, endingOf } from './results'
+import { endedOn } from './results'
 import { RUN_STATES, runState, type RunState } from './status'
 
 export type Age = 'today' | '7d' | '30d' | 'all'
@@ -75,7 +75,8 @@ export function filterWords(filter: RunFilter): { text: string; off: Partial<Run
 
 const STATES = Object.keys(RUN_STATES).length
 
-function dayText(key: string): string {
+// dayText is a day in words: "Mon 14 Dec".
+export function dayText(key: string): string {
   const [year, month, day] = key.split('-').map(Number)
   return new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -96,7 +97,7 @@ export function matches(run: RunSummary, filter: RunFilter, now: number): boolea
     const since = filter.age === 'today' ? startOfDay(now) : now - AGES[filter.age] * 86_400_000
     if (!run.created || run.created * 1000 < since) return false
   }
-  if (filter.ended && (!endingOf(run) || !run.updated || dayKey(run.updated * 1000) !== filter.ended)) return false
+  if (filter.ended && !endedOn(run, filter.ended)) return false
   if (filter.review !== 'any') {
     const verdict = run.final_review
     if (filter.review === 'none' ? verdict !== null : verdict?.toUpperCase() !== filter.review.toUpperCase()) return false

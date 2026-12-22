@@ -9,6 +9,8 @@ export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
 // ENDINGS in the order a chart stacks them: what went well at the bottom.
 export const ENDINGS: readonly Ending[] = ['finished', 'stopped', 'failed']
 
+export const ENDING_LAMP: Record<Ending, LampState> = { finished: 'green', stopped: 'hollow-amber', failed: 'red' }
+
 export function endingOf(run: RunSummary): Ending | null {
   const state = runState(run)
   return state === 'finished' || state === 'stopped' || state === 'failed' ? state : null
@@ -56,6 +58,11 @@ const two = (n: number) => String(n).padStart(2, '0')
 export function dayKey(at: number): string {
   const d = new Date(at)
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+// endedOn says whether a run ended on a day.
+export function endedOn(run: RunSummary, day: string): boolean {
+  return endingOf(run) !== null && !!run.updated && dayKey(run.updated * 1000) === day
 }
 
 // endedByDay counts the runs that ended on each of the last days, today last. A run's end is when it last
