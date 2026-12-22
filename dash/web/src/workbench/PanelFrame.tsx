@@ -93,6 +93,10 @@ function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
   return children
 }
 
+// A panel's code comes from the app when the panel first opens. An app updated since this page was loaded has it under
+// another name, so every try fails until the page is loaded again. (What Chrome, Firefox, Safari and Vite say then.)
+const NOT_LOADED = /dynamically imported module|Importing a module script failed|Unable to preload CSS/i
+
 interface BoundaryState {
   error: Error | null
 }
@@ -112,6 +116,20 @@ export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNod
   override render() {
     const { error } = this.state
     if (!error) return this.props.children
+    if (NOT_LOADED.test(error.message)) {
+      return (
+        <div data-slot="panel-error" className="h-full overflow-auto">
+          <Empty className="min-h-full">
+            <EmptyIcon name="refresh" />
+            <EmptyTitle>{this.props.def.title} did not load</EmptyTitle>
+            <EmptyDescription>The app was updated while this page was open, or it is not running. Load the page again to go on with the app as it is now.</EmptyDescription>
+            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+              Load the page again
+            </Button>
+          </Empty>
+        </div>
+      )
+    }
     return (
       <div data-slot="panel-error" className="h-full overflow-auto">
         <Empty className="min-h-full">

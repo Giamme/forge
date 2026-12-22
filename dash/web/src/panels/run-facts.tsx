@@ -39,7 +39,7 @@ export function FindingCounts({ totals }: { totals: Totals }) {
 
 const MODELS = 6
 
-export function RunModels({ run }: { run: RunDetail }) {
+export function RunModels({ run }: { run: Pick<RunDetail, 'models'> }) {
   if (!run.models.length) return null
   return (
     <KeyValue name="Models">

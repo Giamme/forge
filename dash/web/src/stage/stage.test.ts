@@ -45,6 +45,13 @@ describe("the stage's stylesheet", () => {
   it("reads only the app's tokens that exist", () => {
     const used = new Set([...copy.matchAll(/var\((--fd-[\w-]+)/g)].map((m) => m[1]))
     expect(used.size).toBeGreaterThan(20)
-    expect([...used].filter((name) => !tokens.includes(`${name}:`))).toEqual([])
+    // --fd-zoom is the interface size, which theme.ts sets on the page.
+    expect([...used].filter((name) => name !== '--fd-zoom' && !tokens.includes(`${name}:`))).toEqual([])
+  })
+
+  it('undoes the interface size on the host, which measures the page as drawn, and gives it back to what is read on it', () => {
+    expect(copy).toContain('#root .forge-stage { zoom: calc(1 / var(--fd-zoom, 0.9)); }')
+    const back = /([^{}]+)\{ zoom: var\(--fd-zoom, 0\.9\); \}/.exec(copy)?.[1] ?? ''
+    expect(back.split(',').map((rule) => rule.trim())).toEqual(['#root .forge-stage .stage-ctl', '#root .forge-stage .stage-legend', '#root .forge-stage .stage-tip > *'])
   })
 })
