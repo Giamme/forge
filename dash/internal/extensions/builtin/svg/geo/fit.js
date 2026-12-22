@@ -73,6 +73,28 @@ function worst(points, from, to, c, u) {
   return [most, where]
 }
 
+// cubic fits one curve to points whose ends' directions are known: {c, most, all}: its four points, and how far off it is
+// at most and altogether (squares, each times its count).
+export function cubic(points, t1, t2, count = null, rounds = 6) {
+  const to = points.length - 1
+  let u = along(points, 0, to)
+  let found = null
+  for (let i = 0; i <= rounds; i++) {
+    const c = best(points, 0, to, u, t1, t2)
+    let [most, all] = [0, 0]
+    for (let k = 1; k < to; k++) {
+      const d = sub(at(c, u[k]), points[k])
+      const far = d[0] * d[0] + d[1] * d[1]
+      most = Math.max(most, far)
+      all += far * (count ? count[k] : 1)
+    }
+    if (found && all > found.all * 0.995) return all < found.all ? { c, most: Math.sqrt(most), all } : found
+    found = { c, most: Math.sqrt(most), all }
+    u = nearer(c, points, 0, u)
+  }
+  return found
+}
+
 // way is the direction the points take from an end, over a few of them, so that one that is off does not decide.
 function way(points, i, step, most, reach) {
   let sum = [0, 0]
