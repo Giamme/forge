@@ -393,7 +393,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const found = await look()
   await map.focus()
   await page.keyboard.press('Shift+Slash')
-  const keys = await frame.getByRole('dialog', { name: 'Keys and signs' }).locator('kbd').count()
+  const signs = frame.getByRole('dialog', { name: 'Keys and signs' }).locator('kbd')
+  await signs.first().waitFor()
+  const keys = await signs.count()
   await page.keyboard.press('Escape')
   const home = await until(async () => (await focused()) === 'map')
   if (walked.picked.length !== 1 || beside.picked.length !== 1 || beside.picked[0] === walked.picked[0] || entered.here !== beside.picked[0] || outside.here !== '' || !read?.includes('placeOrder') || found.picked.join() !== 'services/api/src/orders/place.ts' || keys < 30 || !home) {

@@ -51,8 +51,12 @@ export async function pressOn(page, target) {
   await page.mouse.up()
 }
 
+// drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
+export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
+
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
-// each time. It answers what in the app came after the page and before it, or what went wrong.
+// each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is
+// drawn first: a control that a key before this was about to take away would take the focus with it.
 export async function tabThrough(page, element) {
   const frame = await element.contentFrame()
   const settle = () => page.waitForTimeout(150)
@@ -75,6 +79,7 @@ export async function tabThrough(page, element) {
     )
   const met = {}
   await element.focus()
+  await drawn(frame)
   for (const [end, out, back] of [['last', 'Tab', 'Shift+Tab'], ['first', 'Shift+Tab', 'Tab']]) {
     if (!(await on(end, true))) return { wrong: `its ${end} control does not take the focus` }
     await page.keyboard.press(out)
