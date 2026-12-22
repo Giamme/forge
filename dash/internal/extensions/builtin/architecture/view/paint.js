@@ -401,6 +401,7 @@ export class Painter {
           y += 16
         }
       }
+      if (at.width > 112) this.contents(part, at.x + pad, y - 6, at.width - pad * 2, at.y + at.height - (foot ? 30 : 7), Math.min(11, size))
       if (foot) {
         ctx.font = font(colours, Math.min(11, size))
         ctx.fillStyle = colours.muted
@@ -438,6 +439,56 @@ export class Painter {
       }
       ctx.restore()
     }
+  }
+
+  // contents are the names of what a closed folder holds, as many as find room between two heights: the largest first,
+  // and in a comparison what is new, gone or changed.
+  contents(part, left, top, width, bottom, size) {
+    const rows = Math.min(3, Math.floor((bottom - top + 5) / 24))
+    if (rows < 1 || !part.parts.length) return
+    const { ctx, colours, atlas, look } = this
+    const changes = look.mode === 'changes'
+    const first = ({ was }) => (!changes || !was ? 0 : was === 'changed' ? 1 : 2)
+    const all = part.parts
+      .map((id) => atlas.get(id))
+      .filter(({ was }) => !changes || !((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after')))
+      .sort((a, b) => first(b) - first(a) || b.lines - a.lines)
+    ctx.save()
+    ctx.font = font(colours, size)
+    ctx.textBaseline = 'middle'
+    const pill = (words, x, y, { ink, edge }) => {
+      const wide = widthOf(ctx, words) + 14
+      ctx.beginPath()
+      ctx.roundRect(x, y, wide, 19, 5)
+      ctx.fillStyle = mix(colours.ground, colours.module, 0.5)
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = edge
+      ctx.stroke()
+      ctx.fillStyle = ink
+      ctx.fillText(words, x + 7, y + 10)
+      return wide + 5
+    }
+    const more = (n) => `+${n}`
+    let [x, row] = [0, 0]
+    for (const [i, one] of all.entries()) {
+      const rest = all.length - i
+      const words = cut(ctx, labelOf(atlas, one.id), Math.min(120, width - 14))
+      const wide = widthOf(ctx, words) + 14
+      // In the last row there is room left for how many more there are.
+      const spare = row === rows - 1 && rest > 1 ? widthOf(ctx, more(rest - 1)) + 19 : 0
+      if (x && x + wide + spare > width) {
+        if (row === rows - 1) {
+          pill(more(rest), left + x, top + row * 24, { ink: colours.muted, edge: colours.module })
+          break
+        }
+        ;[x, row] = [0, row + 1]
+      }
+      const was = changes ? one.was : ''
+      const ink = was === 'new' ? colours.addInk : was === 'gone' ? colours.delInk : changes && !was ? colours.muted : colours.ink2
+      x += pill(words, left + x, top + row * 24, { ink, edge: was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : mix(colours.rule2, colours.module, 0.7) })
+    }
+    ctx.restore()
   }
 
   fileName(id, part, at, was) {

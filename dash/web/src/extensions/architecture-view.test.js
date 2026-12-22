@@ -114,6 +114,23 @@ describe('the sheet', () => {
     expect(scene.inside('').rows.map((row) => row.band)).toEqual([0, 1, 2, 3])
     expect(new Scene(atlasOf(FILES, {}), { layers: true }).layers).toBe(false)
   })
+  it('leaves the names of its layers as much room as they need at the left, and no more', () => {
+    const book = { ...BOOK, layers: [{ id: 'top', title: 'Pages' }, { id: 'low', title: 'What is kept in the end' }] }
+    const scene = new Scene(atlasOf(FILES, book), { layers: true })
+    const { width, height } = scene.whole
+    const [bare, named] = [new Scene(atlasOf()), scene].map((one) => one.view([''], { x: 0, y: 0, width: 500, height: 2000 }))
+    // The names stand 10 px from the edge, 7 px a letter: beside the first part of each layer.
+    const free = scene.inside('').names.map(({ start, room }) => named.x + start * named.zoom - room)
+    expect(Math.min(...free)).toBeCloseTo(0)
+    expect(named.x + width * named.zoom).toBeCloseTo(480)
+    expect(named.y + (height * named.zoom) / 2).toBeCloseTo(1000)
+    expect(bare.x).toBeCloseTo(20)
+    // In a wide window the whole stands in the middle all the same.
+    const wide = scene.view([''], { x: 0, y: 0, width: 4000, height: 500 })
+    expect(wide.x + (width * wide.zoom) / 2).toBeCloseTo(2000)
+    // In a narrow one the parts stay large enough to be read.
+    expect(scene.view([''], { x: 0, y: 0, width: 200, height: 2000 }).zoom).toBeCloseTo(((200 - 16) / width) * 0.76)
+  })
 })
 
 describe('what is lit', () => {
@@ -186,6 +203,23 @@ describe('taken along', () => {
     const [width, height] = ['width', 'height'].map((side) => Number(page.documentElement.getAttribute(side)))
     expect([width, height].map(Math.round)).toEqual([Math.min(size.width, Math.ceil(box('').width + 48)), Math.min(size.height, Math.ceil(box('').height + 48))])
     expect(width * height).toBeLessThan(size.width * size.height)
+  })
+  it('names what a closed folder holds, the largest first, and how many more there are', () => {
+    const files = { 'z.js': '', ...Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].map((name, i) => [`app/${name}.js`, 'let a\n'.repeat(20 - i)])) }
+    const shut = (atlas, more) => {
+      const drawn = new Scene(atlas)
+      const pen = new SvgPen(size, COLOURS)
+      const words = []
+      pen.fillText = (text) => words.push(text)
+      new Painter({ width: 0, height: 0 }, pen).draw({ scene: drawn, at: { x: 0, y: 0, zoom: 200 / drawn.at('app').width }, size, scale: 1, colours: COLOURS, look: { ...studio.look(), ...more } })
+      expect(words.shift()).toBe('app')
+      return words
+    }
+    expect(shut(atlasOf(files, {}))).toEqual(['one.js', 'two.js', 'three.js', 'four.js', 'five.js', '+4', '9 files · 144 lines', 'z.js'])
+    // Of two states what came and went is said first.
+    const both = new Atlas({ before: readProject({ ...files, 'app/old.js': '' }), after: readProject({ ...files, 'app/nine.js': 'let b', 'app/new.js': 'let a' }), name: 'shop', book: tidy({}) })
+    expect(shut(both, { mode: 'changes', show: 'both' }).slice(0, 3)).toEqual(['new.js', 'old.js', 'nine.js'])
+    expect(shut(both, { mode: 'changes', show: 'after' }).slice(0, 2)).toEqual(['new.js', 'nine.js'])
   })
   it('as the goal of a run', () => {
     const on = (more) => ({ atlas, picked: [], road: null, compare: null, ...more })

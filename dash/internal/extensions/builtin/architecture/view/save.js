@@ -1,4 +1,5 @@
 // save.js: the map taken along: as a picture, as SVG, as Mermaid for a README, and the whole architecture in words.
+import { toBlob } from '../~kit/picture.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { wordsOf } from '../map/compare.js'
@@ -21,15 +22,14 @@ export async function save(studio, what) {
   if (what === 'svg') return forge.ui.save({ name: `${name}.svg`, text: svgOf(studio) })
   const picture = document.createElement('canvas')
   shoot(studio, picture, 2)
-  const blob = await new Promise((resolve) => picture.toBlob(resolve, 'image/png'))
-  return forge.ui.save({ name: `${name}.png`, data: await blob.arrayBuffer() })
+  return forge.ui.save({ name: `${name}.png`, data: await (await toBlob(picture)).arrayBuffer() })
 }
 
 // framed is what the map shows now without the bare ground around it: where the view stands, and its size.
-function framed({ map }, margin = 24) {
+function framed({ map, scene }, margin = 24) {
   const { size, stage } = map
   const all = map.box('')
-  const [left, top] = [Math.max(0, all.x - margin), Math.max(0, all.y - margin)]
+  const [left, top] = [Math.max(0, all.x - Math.max(margin, scene.aside(stage.at.zoom))), Math.max(0, all.y - margin)]
   const [width, height] = [Math.min(size.width, all.x + all.width + margin) - left, Math.min(size.height, all.y + all.height + margin) - top]
   if (width < margin * 3 || height < margin * 3) return { at: stage.at, size }
   return { at: { ...stage.at, x: stage.at.x - left, y: stage.at.y - top }, size: { width: Math.ceil(width), height: Math.ceil(height) } }

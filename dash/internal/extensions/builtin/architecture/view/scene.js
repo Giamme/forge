@@ -57,6 +57,8 @@ export class Scene {
     // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
     const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
     const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : 1 }), own: new Map(roads.map((road) => [road.id, road])) }
+    // Where the first part of each layer stands, and how much room the layer's name takes at the left edge.
+    if (banded) map.names = [...Map.groupBy(items, (item) => item.band)].map(([band, own]) => ({ start: Math.min(...own.map((item) => map.boxes.get(item.id).x)), room: 34 + 7 * Math.min(23, (atlas.book.layers[band]?.title ?? 'In no layer').length) }))
     this.insides.set(id, map)
     return map
   }
@@ -97,6 +99,21 @@ export class Scene {
     return { x: at.x + hold.x * at.scale, y: at.y + hold.y * at.scale, scale: at.scale * hold.scale }
   }
 
+  // aside is how far from the left edge the whole has to stand at a zoom, for the names of its layers to cover no part.
+  aside(zoom) {
+    return Math.max(0, ...(this.inside('').names ?? []).map(({ start, room }) => room - start * zoom))
+  }
+
+  // beside moves the whole to the right for those names, and makes it smaller where that is not enough.
+  beside(at, clear, right) {
+    if (this.aside(at.zoom) <= at.x) return at
+    const { width, height } = this.whole
+    const most = Math.min(at.zoom, ...this.inside('').names.map(({ start, room }) => (right - room) / (width - start)))
+    // Not by more than a quarter: then a name may lie over a part.
+    const zoom = Math.max(most, at.zoom * 0.76)
+    return { zoom, x: Math.min(this.aside(zoom), right - width * zoom), y: clear.y + (clear.height - height * zoom) / 2 }
+  }
+
   // view is where the sheet must lie, {x, y, zoom}, for some parts to fill a part of the window: {x, y, width, height}.
   view(some, clear) {
     const ids = some.flatMap((id) => this.atlas.standing(id))
@@ -112,7 +129,8 @@ export class Scene {
     // A small project is not blown up.
     const own = ids.includes('') ? 1.25 : Infinity
     const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most, own)
-    return { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+    const middle = { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+    return ids.includes('') ? this.beside(middle, clear, clear.x + clear.width - pad) : middle
   }
 
   // door is where a road leaves a card or comes to it, as a share of the card: {x, y}. Streets inside lead there.

@@ -447,7 +447,7 @@
     },
     "refs": {
       "title": "List the branches and tags",
-      "run": ["git", "for-each-ref", "--sort=-committerdate", "--count=400", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(creatordate:unix)%00%(contents:subject)", "refs/heads", "refs/remotes", "refs/tags"],
+      "run": ["git", "for-each-ref", "--sort=-creatordate", "--count=400", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(creatordate:unix)%00%(contents:subject)", "refs/heads", "refs/remotes", "refs/tags"],
       "cwd": "project"
     },
     "tree": {
