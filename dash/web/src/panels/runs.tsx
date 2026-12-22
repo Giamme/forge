@@ -4,7 +4,7 @@
 // double click opens it in the Run layout.
 import { useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -72,12 +72,14 @@ export default function RunsPanel() {
             Reading forge's runs.
           </p>
         ) : !all?.length ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>
             <EmptyDescription>Start one with New run, or from your agent with forge run.</EmptyDescription>
           </Empty>
         ) : !list.length ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="filter" />
             <EmptyTitle>No run here</EmptyTitle>
             <EmptyDescription>
               {text ? 'No run matches the filter.' : 'Nothing is at work, waiting or recent.'}

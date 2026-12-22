@@ -224,9 +224,8 @@ function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: b
       header: '',
       enableSorting: false,
       enableHiding: false,
-      enableResizing: false,
-      size: 36,
-      meta: { title: 'Pick' },
+      size: 48,
+      meta: { title: 'Pick', fixed: true },
       cell: ({ row }) => {
         const fp = fpOf(row.original)
         if (!fp) return null

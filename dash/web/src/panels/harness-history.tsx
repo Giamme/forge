@@ -2,7 +2,7 @@
 // which version to which, an install, forge linked, and how each ended: forge doctor's word after it, or
 // why it failed. A failed update left the version it had in place, and says so.
 import { Lamp, type LampState } from '@/components/forge/lamp'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useHarnessHistory, type HistoryRecord } from '@/lib/harnesses'
 import type { PanelProps } from '@/workbench/panels'
 import { whatText } from './harness-logic'
@@ -27,7 +27,8 @@ export default function HarnessHistoryPanel(_props: PanelProps) {
   return (
     <div data-slot="harness-history" className="h-full min-h-0 overflow-auto" aria-busy={!records || undefined}>
       {records && records.length === 0 ? (
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="kit:history" />
           <EmptyTitle>Nothing done yet</EmptyTitle>
           <EmptyDescription>Each update, install and forge install the app runs is kept here: from which version, to which, and how it ended.</EmptyDescription>
         </Empty>

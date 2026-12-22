@@ -3,7 +3,7 @@
 // is turned off it says so, once the extensions are read. A layout keeps the panel either way, so the panel
 // comes back when the extension does.
 import type { IDockviewPanelProps } from 'dockview-react'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
 import { PanelBoundary } from './PanelFrame'
@@ -17,7 +17,8 @@ export function ExtensionPanel({ api }: IDockviewPanelProps) {
   if (!def) {
     return (
       <div data-slot="extension-missing" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="blocks" />
           <EmptyTitle>Extension not installed</EmptyTitle>
           <EmptyDescription>
             This layout holds a panel of the extension <span className="font-mono text-ink-strong">{named?.extension ?? api.id}</span>, which is not
@@ -41,7 +42,8 @@ export function ExtensionPanel({ api }: IDockviewPanelProps) {
         {isExtensionPanel(def) && src ? (
           <ExtensionFrame def={def} src={src} api={api} />
         ) : (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="blocks" />
             <EmptyTitle>{def.title}</EmptyTitle>
             <EmptyDescription>{def.summary}</EmptyDescription>
           </Empty>

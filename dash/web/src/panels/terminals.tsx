@@ -16,7 +16,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openHarness } from '@/lib/harnesses'
 import { useAppStatus, useTopic } from '@/lib/live'
@@ -292,7 +292,8 @@ export default function TerminalsPanel(_props: PanelProps) {
         )}
         {sessions.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-auto">
-            <Empty>
+            <Empty className="min-h-full">
+              <EmptyIcon name="term" />
               <EmptyTitle>No terminal open</EmptyTitle>
               <EmptyDescription>
                 {readOnly

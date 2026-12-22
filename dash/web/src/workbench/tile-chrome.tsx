@@ -7,7 +7,7 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { useAppStatus, useTopic } from '@/lib/live'
@@ -85,7 +85,8 @@ export function TilesEmpty() {
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const open = (launch: TerminalLaunch) => void store.startTile(launch).catch(failed)
   return (
-    <Empty className="h-full justify-center" data-slot="tiles-empty">
+    <Empty className="h-full" data-slot="tiles-empty">
+      <EmptyIcon name="term" />
       <EmptyTitle>No terminal in this view</EmptyTitle>
       <EmptyDescription>
         {readOnly ? 'The app is read-only: it opens no terminal.' : 'Terminals live in the app: they keep running when the page reloads, and a tile closed here keeps its terminal.'}

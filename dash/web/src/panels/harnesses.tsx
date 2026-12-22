@@ -8,7 +8,7 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import {
@@ -138,7 +138,8 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {installed.length === 0 && !report.scanning ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="term" />
             <EmptyTitle>No harness on this machine</EmptyTitle>
             <EmptyDescription>
               forge works with six agent CLIs, and none was found on PATH or in the usual folders. The Marketplace says what each offers, and installs one.

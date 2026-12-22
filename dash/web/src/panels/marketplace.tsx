@@ -5,7 +5,7 @@
 // internal/harness/catalogue.json).
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFER_ROWS, useCatalogue, useHarnesses, type CatalogueEntry, type Found, type Offer } from '@/lib/harnesses'
@@ -69,7 +69,8 @@ export default function MarketplacePanel(_props: PanelProps) {
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {catalogue.value && shown.length === 0 ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="term" />
             <EmptyTitle>Every harness is installed</EmptyTitle>
             <EmptyDescription>All six of forge's harnesses are on this machine. All shows them.</EmptyDescription>
           </Empty>

@@ -3,7 +3,7 @@
 // opens in Terminals; an agent opens in Session, the panel that follows a task's dwarf or reviewer.
 import { useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { usePref } from '@/lib/prefs'
@@ -57,7 +57,8 @@ export default function HarnessUsePanel(_props: PanelProps) {
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {all && uses.length === 0 ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="pulse" />
             <EmptyTitle>Nothing uses {scope === 'picked' && picked ? picked : 'a harness'} now</EmptyTitle>
             <EmptyDescription>Sessions opened in Terminals and forge's running agents show here. An update waits for them to end.</EmptyDescription>
           </Empty>

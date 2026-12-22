@@ -6,7 +6,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
@@ -41,7 +41,8 @@ export default function NeedsYouPanel() {
   const plans = list.filter((run) => waitsForApproval(run, now / 1000))
   if (waiting.length === 0 && plans.length === 0) {
     return (
-      <Empty>
+      <Empty className="min-h-full">
+        <EmptyIcon name="inbox" />
         <EmptyTitle>Nothing waits for you</EmptyTitle>
         <EmptyDescription>
           Questions, decisions and plans to approve land here.

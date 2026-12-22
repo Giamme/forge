@@ -10,7 +10,7 @@ import { Severity } from '@/components/forge/severity'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { aboutTask } from '@/lib/extension-pieces'
@@ -298,6 +298,7 @@ export default function TasksPanel() {
             rowHeight={52}
             empty={
               <Empty>
+                <EmptyIcon name="list" />
                 <EmptyTitle>No tasks yet</EmptyTitle>
                 <EmptyDescription>forge has not planned this run's tasks.</EmptyDescription>
               </Empty>

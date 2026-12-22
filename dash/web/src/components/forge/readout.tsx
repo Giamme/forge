@@ -32,3 +32,25 @@ export function ReadoutValue({ value, unit, className, children, ...props }: Rea
 export function Glass({ className, ...props }: React.ComponentProps<'span'>) {
   return <span data-slot="glass" data-glass="" className={cn('rounded-key px-2 py-px font-mono text-[13px]', className)} {...props} />
 }
+
+// Stats is a readout with a column for each number: the number over its label, in as many columns as fit,
+// so a long one (1h18m) is never cut in a narrow pane.
+export function Stats({ className, ...props }: React.ComponentProps<'dl'>) {
+  return (
+    <dl
+      data-slot="stats"
+      data-glass=""
+      className={cn('m-0 grid grid-cols-[repeat(auto-fit,minmax(72px,1fr))] gap-x-3 gap-y-2.5 rounded-key px-3 py-2.5', className)}
+      {...props}
+    />
+  )
+}
+
+export function Stat({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
+  return (
+    <div data-slot="stat" className="flex min-w-0 flex-col-reverse justify-end gap-0.5" title={title}>
+      <dt className="text-[12px] leading-4 text-glass-dim">{label}</dt>
+      <dd className="m-0 flex items-center gap-1.5 mono-readout whitespace-nowrap">{value}</dd>
+    </div>
+  )
+}

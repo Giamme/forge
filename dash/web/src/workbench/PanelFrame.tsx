@@ -4,7 +4,7 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
 import { useCommands, useSelection } from './context'
 import { keepScroll, type ScrollKeeper } from './kept-scroll'
@@ -79,7 +79,8 @@ function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
   if (!picked.run || run.error === 'not found') {
     return (
       <div data-slot="run-gate" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="pulse" />
           <EmptyTitle>{picked.run ? 'This run is gone' : 'No run picked'}</EmptyTitle>
           {picked.run && (
             <EmptyDescription>forge no longer lists the run this panel showed: it was deleted, or its folder moved.</EmptyDescription>
@@ -113,7 +114,8 @@ export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNod
     if (!error) return this.props.children
     return (
       <div data-slot="panel-error" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="kit:alert" />
           <EmptyTitle>{this.props.def.title} stopped</EmptyTitle>
           <EmptyDescription>
             Something in it went wrong: <span className="mono-meta break-all">{error.message}</span>

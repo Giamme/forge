@@ -16,7 +16,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
@@ -181,7 +181,8 @@ export function Watermark({ group }: IWatermarkPanelProps) {
   if (!dock && store.resolved?.page.id === 'workspaces') {
     if (store.workspaceComing()) {
       return (
-        <Empty className="h-full justify-center" data-area="workspaces" aria-busy="true">
+        <Empty className="h-full" data-area="workspaces" aria-busy="true">
+          <EmptyIcon name="layout" />
           <EmptyTitle>Opening the workspace</EmptyTitle>
           <EmptyDescription>An extension brings it, and the app is reading its extensions.</EmptyDescription>
         </Empty>
@@ -189,7 +190,8 @@ export function Watermark({ group }: IWatermarkPanelProps) {
     }
     const picked = !!store.resolved.params.workspace
     return (
-      <Empty className="h-full justify-center" data-area="workspaces">
+      <Empty className="h-full" data-area="workspaces">
+        <EmptyIcon name="layout" />
         <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
         <EmptyDescription>
           {picked
@@ -200,7 +202,8 @@ export function Watermark({ group }: IWatermarkPanelProps) {
     )
   }
   return (
-    <Empty className="h-full justify-center">
+    <Empty className="h-full">
+      <EmptyIcon name="layout" />
       <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>
       <EmptyDescription>Add a panel from the page header, or drag one here by its tab.</EmptyDescription>
     </Empty>

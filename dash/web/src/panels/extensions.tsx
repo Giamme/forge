@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -139,7 +139,8 @@ export default function ExtensionsPanel() {
             </Say>
           )
         ) : extensions.length === 0 ? (
-          <Empty className="px-4 py-6">
+          <Empty>
+            <EmptyIcon name="blocks" />
             <EmptyTitle>No extensions yet</EmptyTitle>
             <EmptyDescription>
               An extension is a folder of web files with a forge-extension.json. <code className="mono-meta">forge dash ext new NAME</code> writes one to start

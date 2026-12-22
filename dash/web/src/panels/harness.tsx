@@ -9,7 +9,7 @@ import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { KeyValue } from '@/components/key-value'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import {
@@ -47,7 +47,8 @@ export default function HarnessPanel(_props: PanelProps) {
   return (
     <div ref={box} data-slot="harness" className="flex h-full min-h-0 flex-col overflow-auto" aria-busy={!report || undefined}>
       {!report ? null : !found ? (
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="term" />
           <EmptyTitle>No harness picked</EmptyTitle>
           <EmptyDescription>Pick one in Harnesses or the Marketplace to see its versions and updates here.</EmptyDescription>
         </Empty>

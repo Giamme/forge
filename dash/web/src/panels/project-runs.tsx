@@ -1,7 +1,7 @@
 // Runs, the first tab of a project's page (Z14): the runs forge made in the picked project, the newest
 // first. A click picks a run (or opens it where nothing on screen follows the pick), Enter opens it.
 import { useCallback, useMemo } from 'react'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { aboutProject } from '@/lib/extension-pieces'
 import { useRuns } from '@/lib/live'
 import { runsIn, usePickedProject, useProjects } from '@/lib/projects'
@@ -32,6 +32,7 @@ export default function ProjectRunsPanel() {
         <RunListbox label={`Runs in ${project.name}`} runs={mine} picked={selected.run} now={now} onPick={pick} onOpen={open} onClick={click} />
       ) : (
         <Empty>
+          <EmptyIcon name="pulse" />
           <EmptyTitle>No run in {project.name} yet</EmptyTitle>
           <EmptyDescription>New run here starts one in this project.</EmptyDescription>
         </Empty>

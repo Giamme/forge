@@ -9,7 +9,7 @@ import { Spec } from '@/components/forge/spec'
 import { Icon } from '@/components/icons'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import { clearDesk, NEW_RUN } from '@/lib/chat-desk'
@@ -33,7 +33,8 @@ function PlanView({ planKey }: { planKey: string }) {
   // Gone wins over what was read before: the plan was discarded, here or elsewhere.
   if (live.error === 'not found') {
     return (
-      <Empty>
+      <Empty className="h-full">
+        <EmptyIcon name="list" />
         <EmptyTitle>This plan is gone</EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
         <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
@@ -302,6 +303,7 @@ function NoPlan() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
       <Empty>
+        <EmptyIcon name="list" />
         <EmptyTitle>Write the goal, then plan it</EmptyTitle>
         <EmptyDescription>
           Write the goal in Plan settings and plan it: the plan waits here for your approval.

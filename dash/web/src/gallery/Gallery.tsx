@@ -23,7 +23,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Item, ItemActions, ItemGroup, ItemMedia, ItemTitle, ItemDescription } from '@/components/ui/item'
@@ -347,6 +347,7 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
       <Section title="Empty">
         <div className="rounded-panel border border-rule bg-module">
           <Empty>
+            <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>
             <EmptyDescription>Start one here, or with /forge in any agent CLI.</EmptyDescription>
             <EmptyContent>
