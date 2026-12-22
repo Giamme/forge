@@ -507,8 +507,29 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "size=12", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
 		t.Fatalf("ext call: %d %q %q", code, out, errOut)
 	}
-	if c := <-calls; fmt.Sprint(c.Input["size"]) != "12" {
+	if c := <-calls; fmt.Sprint(c.Input["size"]) != "12" || c.By != "forge dash ext call" {
 		t.Fatalf("the page was asked %+v", c)
+	}
+	// As an agent whose harness takes no tools server calls it: the whole input on the standard input,
+	// under the agent's name, and a picture in a file it can look at.
+	withStdin(t, `{"shape": "square", "size": 7}`)
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+		t.Fatalf("ext call --fields -: %d %q %q", code, out, errOut)
+	}
+	if c := <-calls; c.By != "Designer" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	withStdin(t, "")
+	code, out, errOut := runCLI("ext", "call", "drawer__look", "--fields", "-", "--project", l.project)
+	<-calls
+	_, picture, found := strings.Cut(out, "[a picture, image/png, 0 KB: ")
+	picture = strings.TrimSuffix(strings.TrimSpace(picture), "]")
+	if code != 0 || !found || !strings.HasSuffix(picture, ".png") {
+		t.Fatalf("ext call of a picture: %d %q %q", code, out, errOut)
+	}
+	t.Cleanup(func() { _ = os.Remove(picture) })
+	if data, err := os.ReadFile(picture); err != nil || string(data) != "\x89PNG\r" {
+		t.Fatalf("the picture in its file: %q %v", data, err)
 	}
 	l.readOnly.Store(true)
 	if r := h.call("drawer__draw", map[string]any{"shape": "circle"}); !r.IsError || !strings.Contains(r.Content[0].Text, "read-only") {
@@ -523,6 +544,24 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	default:
 	}
 	_ = p.conn.CloseNow()
+}
+
+// withStdin gives the program text as its standard input.
+func withStdin(t *testing.T, text string) {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stdin
+	os.Stdin = file
+	t.Cleanup(func() { os.Stdin = was; _ = file.Close() })
 }
 
 func TestWithNoAppTheHarnessIsToldSo(t *testing.T) {

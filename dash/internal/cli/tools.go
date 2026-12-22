@@ -7,6 +7,7 @@ package cli
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -145,12 +146,25 @@ func (c *extCmd) tools(ctx context.Context, project string) int {
 	return launcher.ExitOK
 }
 
+// toolCall is how one call is made: its fields as a JSON object (- reads it from the standard input),
+// the project it is for, and who the user is told is calling.
+type toolCall struct{ fields, project, by string }
+
 // call is `ext call TOOL [FIELD=VALUE…]`: a value of - is read from the standard input. A value of a live
 // tool may be a number, true or false: it is sent as the tool's input schema has it.
-func (c *extCmd) call(ctx context.Context, name string, pairs []string, fieldsJSON, project string, stdin io.Reader) int {
+func (c *extCmd) call(ctx context.Context, name string, pairs []string, how toolCall, stdin io.Reader) int {
 	fields := map[string]any{}
-	if fieldsJSON != "" {
-		if err := json.Unmarshal([]byte(fieldsJSON), &fields); err != nil {
+	if how.fields == "-" {
+		data, err := io.ReadAll(io.LimitReader(stdin, extensions.MaxStdin+1))
+		if err != nil {
+			return c.fail(exitRefused, "reading the standard input: %v", err)
+		}
+		if how.fields = strings.TrimSpace(string(data)); how.fields == "" {
+			how.fields = "{}"
+		}
+	}
+	if how.fields != "" {
+		if err := json.Unmarshal([]byte(how.fields), &fields); err != nil {
 			return usageError(c.stderr, "--fields is a JSON object of the tool's fields: %v", err)
 		}
 	}
@@ -172,9 +186,12 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, fieldsJS
 	if app == nil {
 		return c.fail(exitNoApp, "the app is not running: start it with forge dash open; tools are reached through it")
 	}
-	root, err := projectOf(project)
+	root, err := projectOf(how.project)
 	if err != nil {
 		return c.fail(exitRefused, "%v", err)
+	}
+	if how.by == "" {
+		how.by = "forge dash ext call"
 	}
 	ctx, cancel := context.WithTimeout(ctx, toolCallWait)
 	defer cancel()
@@ -187,7 +204,7 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, fieldsJS
 			}
 		}
 	}
-	answer, err := callToolOf(ctx, app, root, name, fields, "forge dash ext call")
+	answer, err := callToolOf(ctx, app, root, name, fields, how.by)
 	if err != nil {
 		return c.fail(exitRefused, "%v", err)
 	}
@@ -205,7 +222,7 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, fieldsJS
 		}
 		for _, block := range answer.Content {
 			if block.Type == "image" {
-				fmt.Fprintf(c.stdout, "[a picture, %s, %d KB: --json has its bytes]\n", block.Mime, len(block.Data)*3/4>>10)
+				fmt.Fprintf(c.stdout, "[a picture, %s, %d KB: %s]\n", block.Mime, len(block.Data)*3/4>>10, savedPicture(block))
 				continue
 			}
 			fmt.Fprintln(c.stdout, strings.TrimRight(block.Text, "\n"))
@@ -222,6 +239,27 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, fieldsJS
 		return exitToolFailed
 	}
 	return launcher.ExitOK
+}
+
+// savedPicture puts a picture a tool answers with in a file, for whoever called from a shell to look at,
+// and says where; when it cannot, --json is where its bytes are.
+func savedPicture(block server.ToolContent) string {
+	const instead = "--json has its bytes"
+	data, err := base64.StdEncoding.DecodeString(block.Data)
+	if err != nil {
+		return instead
+	}
+	ending := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[block.Mime]
+	file, err := os.CreateTemp("", "forge-dash-picture-*"+ending)
+	if err != nil {
+		return instead
+	}
+	_, err = file.Write(data)
+	if closed := file.Close(); err != nil || closed != nil {
+		_ = os.Remove(file.Name())
+		return instead
+	}
+	return file.Name()
 }
 
 // typed gives the values a command line writes as text the type a live tool's input schema asks for:

@@ -307,6 +307,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
 		Chats:      talks,
+		Program:    program(),
+		ProgramEnv: programEnv(),
 		Layouts:    saved,
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,

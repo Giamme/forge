@@ -84,9 +84,13 @@ type Options struct {
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
-	// Chats serves /app/chats (chats.go): the planning chat of Start a run; changes go out on the
-	// "chats" topic.
+	// Chats serves /app/chats (chats.go): the planning chat of Start a run, and the extensions' chats;
+	// changes go out on the "chats" topic.
 	Chats *chats.Manager
+	// Program is this program's path and ProgramEnv the environment it needs to find the app again: the
+	// tools server an extension's chat hands its harness is Program's `mcp`.
+	Program    string
+	ProgramEnv map[string]string
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
@@ -251,6 +255,7 @@ func New(opts Options) *Server {
 	if opts.Chats != nil {
 		s.mux.HandleFunc("GET /app/chats", s.listChats)
 		s.mux.HandleFunc("GET /app/chats/{key}", s.showChat)
+		s.mux.HandleFunc("GET /app/chats/{key}/picture", s.chatPicture)
 		s.mux.HandleFunc("POST /app/chats", s.chatAction("new"))
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
