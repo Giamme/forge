@@ -4,11 +4,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftNow } from '@/lib/plans'
-import { runsIn, sameFolder } from '@/lib/projects'
+import { projectNow, runsIn, sameFolder } from '@/lib/projects'
 import { fakeSocket, Providers } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
-import { WorkbenchProvider } from '@/workbench/context'
+import { useWorkbench, WorkbenchProvider } from '@/workbench/context'
 import { ProjectStrip } from '@/workbench/ProjectStrip'
 import ProjectRunsPanel from './project-runs'
 
@@ -29,6 +29,25 @@ const runs = [
   runSummary({ key: 'k2', goal: 'Paginate the search', repo: '/src/shop', repo_root: '/src/shop', updated: 300 }),
   runSummary({ key: 'k3', goal: 'Fix payout rounding', repo: '/src/payments-api', repo_root: null, updated: 200 }),
 ]
+
+// asks is a run in payments-api with a task that waits for your answer.
+const asks = (over = {}) =>
+  runSummary({ key: 'k4', updated: 400, task_statuses: [{ id: 'limits', status: 'NEEDS_INPUT', difficulty: 'low', title: 'Limits', accepted: false }], ...over })
+
+describe('what a project does now', () => {
+  const at = { root: '/src/payments-api', exists: true, live: 1 }
+
+  it('is what asks for you first, then its runs at work', () => {
+    expect(projectNow(at, runs, 500)).toMatchObject({ lamp: 'amber', word: '1 run at work', alert: false })
+    expect(projectNow(at, [...runs, asks()], 500)).toMatchObject({ lamp: 'hollow-red', word: '1 needs you', waits: 1, alert: true })
+    expect(projectNow({ ...at, live: 0 }, runs, 500)).toMatchObject({ lamp: 'off', word: 'Idle' })
+    expect(projectNow({ ...at, exists: false }, [...runs, asks()], 500)).toMatchObject({ lamp: 'hollow-red', word: 'Folder gone' })
+  })
+
+  it('leaves out what waits in another project', () => {
+    expect(projectNow({ ...at, live: 0 }, [asks({ repo: '/src/shop', repo_root: '/src/shop' })], 500).waits).toBe(0)
+  })
+})
 
 describe('runs in a project', () => {
   it('compares folders as forge writes them', () => {
@@ -115,6 +134,18 @@ describe('the project strip', () => {
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
+  })
+
+  it('says when something there waits for you', async () => {
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    const h = await renderPanel(<Strip />, { routes: { '/api/projects': PROJECTS } })
+    const strip = await screen.findByRole('region', { name: 'This project' })
+    h.send('runs', { runs })
+    expect(await within(strip).findByLabelText('1 run at work')).toBeInTheDocument()
+    expect(strip).not.toHaveTextContent('needs you')
+    h.send('runs', { runs: [...runs, asks()] })
+    expect(within(strip).getByLabelText('1 needs you')).toBeInTheDocument()
+    expect(strip).toHaveTextContent('2 runs, 1 at work, 1 needs you')
   })
 
   it('opens a terminal in the folder, a shell or a harness of yours', async () => {

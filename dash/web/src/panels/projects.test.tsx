@@ -136,6 +136,13 @@ describe('All projects', () => {
     expect(within(second).getByText('Folder gone')).toBeInTheDocument()
   })
 
+  it('counts a plan at its approval as something that waits for you', async () => {
+    const { h } = await render(<ProjectsPanel />)
+    h.send('runs', { runs: [...RUNS.runs, runSummary({ key: 'k2', goal: 'Partial refunds', repo: '/work/payments-api', repo_root: '/work/payments-api', approval: 'waiting', updated: now - 60, counts: { PENDING: 3 }, task_statuses: [] })] })
+    const [first] = await lines()
+    expect(within(first).getByText('1 needs you')).toBeInTheDocument()
+  })
+
   it('opens a project’s page with a double click or Enter', async () => {
     const { h } = await render(<ProjectsPanel />)
     const open = vi.spyOn(h.store, 'openProject').mockImplementation(() => {})

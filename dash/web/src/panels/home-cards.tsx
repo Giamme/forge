@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { newestOf, useHarnesses, useHarnessUsage, useSkipped, type Found, type Use } from '@/lib/harnesses'
-import { useProjects, type ProjectRow } from '@/lib/projects'
+import { useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
@@ -16,6 +16,7 @@ const USAGE_EVERY = 30_000 // ms, a glance
 export function ProjectsCard() {
   const [list] = useProjects()
   const now = useNow(60_000)
+  const nowOf = useProjectNow()
   const projects = list.value?.projects ?? []
   if (!projects.length) return null
   const newest = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).slice(0, PROJECTS)
@@ -24,7 +25,7 @@ export function ProjectsCard() {
       <ul className="m-0 flex list-none flex-col p-1.5">
         {newest.map((project) => (
           <li key={project.id}>
-            <ProjectLink project={project} now={now} />
+            <ProjectLink project={project} does={nowOf(project)} now={now} />
           </li>
         ))}
       </ul>
@@ -32,11 +33,11 @@ export function ProjectsCard() {
   )
 }
 
-function ProjectLink({ project, now }: { project: ProjectRow; now: number }) {
+function ProjectLink({ project, does, now }: { project: ProjectRow; does: ProjectNow; now: number }) {
   const open = project.open_findings ?? 0
   return (
     <AddressLink href={`#/projects/${encodeURIComponent(project.id)}`} className={cn(ROW, 'flex min-w-0 items-center gap-2 px-2 py-1.5 text-[13px]')} title={project.root}>
-      <Lamp state={project.live > 0 ? 'amber' : 'off'} label={project.live > 0 ? 'a run is at work' : 'no run is at work'} />
+      <Lamp state={does.lamp} label={does.word} />
       <span className="min-w-0 flex-1 truncate font-semibold text-ink-strong">{project.name}</span>
       {!project.exists ? (
         <span className="flex-none text-[12px] text-warn-ink">folder gone</span>

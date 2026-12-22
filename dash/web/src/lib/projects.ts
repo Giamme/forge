@@ -8,8 +8,10 @@ import { repoOf, working, type RunSummary } from './forge'
 import type { Live } from './forgedata'
 import { useKept } from './kept'
 import { useFollow, useRead, useRuns } from './live'
+import { needsOf } from './needs'
 import { usePref } from './prefs'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
+import { useNow } from './time'
 
 export const ProjectRow = obj('project', {
   id: str,
@@ -206,6 +208,32 @@ export function useMemories(id: string | null): [Live<Memories>, () => void] {
 // useTriage reads the project's triage, again every 5 s while one runs.
 export function useTriage(id: string | null, running: boolean, version?: unknown) {
   return useFollow(id ? `/api/projects/${encodeURIComponent(id)}/triage` : null, Triage, running ? 5000 : null, version)
+}
+
+// ---- what a project does now
+
+export interface ProjectNow {
+  lamp: LampState
+  word: string
+  waits: number // what waits for you there: questions, decisions, steps and plans to approve
+  alert: boolean // it needs you, or its folder is gone
+}
+
+// projectNow is what a project does now, the first that is true of it: its folder is gone, something there
+// waits for you, a run is at work, or nothing. now is in epoch seconds.
+export function projectNow(project: Pick<ProjectRow, 'root' | 'exists' | 'live'>, runs: readonly RunSummary[], now: number): ProjectNow {
+  const waits = Object.values(needsOf(runsIn(runs, project.root), now)).reduce((sum, n) => sum + n, 0)
+  if (!project.exists) return { lamp: 'hollow-red', word: 'Folder gone', waits, alert: true }
+  if (waits > 0) return { lamp: 'hollow-red', word: waits === 1 ? '1 needs you' : `${waits} need you`, waits, alert: true }
+  if (project.live > 0) return { lamp: 'amber', word: project.live === 1 ? '1 run at work' : `${project.live} runs at work`, waits, alert: false }
+  return { lamp: 'off', word: 'Idle', waits, alert: false }
+}
+
+// useProjectNow says it wherever projects are listed, so that a project has the same lamp in all of them.
+export function useProjectNow(): (project: ProjectRow) => ProjectNow {
+  const runs = useRuns().value?.runs
+  const now = useNow(60_000)
+  return useCallback((project) => projectNow(project, runs ?? [], now / 1000), [runs, now])
 }
 
 // ---- the picked project

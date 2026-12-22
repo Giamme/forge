@@ -15,9 +15,9 @@ function data(over: Partial<PaletteData> = {}): PaletteData {
     runs: [LOGIN_AGAIN, LOGIN, PLANNED],
     taskRuns: [LOGIN, LOGIN_AGAIN],
     projects: [
-      { id: 'p1', name: 'Home', root: '/src/home', live: 0 }, // a project named as an area
-      { id: 'p2', name: 'payments-api', root: '/src/payments-api', live: 1 },
-      { id: 'p3', name: 'payments-api', root: '/work/payments-api', live: 0 },
+      { id: 'p1', name: 'Home', root: '/src/home', lamp: 'off' }, // a project named as an area
+      { id: 'p2', name: 'payments-api', root: '/src/payments-api', lamp: 'amber' },
+      { id: 'p3', name: 'payments-api', root: '/work/payments-api', lamp: 'off' },
     ],
     workspaces: [{ id: 'w1', name: 'Skills' }],
     terminalViews: [{ id: 'scratch', name: 'Scratch' }],

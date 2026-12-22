@@ -17,7 +17,7 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useRun, useRuns, useTopic } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
-import { useProjects } from '@/lib/projects'
+import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
@@ -466,6 +466,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
 
 function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const [list] = useProjects()
+  const nowOf = useProjectNow()
   const projects = list.value?.projects
   const r = store.resolved
   const current = r?.page.id === 'projects/project' ? r.params.project : undefined
@@ -483,8 +484,8 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
             key={p.id}
             href={format(pageAddress(page, { project: p.id }, tab ?? 'runs'))}
             label={p.name}
-            lamp={!p.exists ? 'hollow-red' : p.live > 0 ? 'amber' : 'off'}
-            lampLabel={!p.exists ? 'Its folder is gone' : p.live > 0 ? `${p.live} at work` : 'Idle'}
+            lamp={nowOf(p).lamp}
+            lampLabel={nowOf(p).word}
             current={p.id === current}
             meta={p.open_findings ? String(p.open_findings) : undefined}
             metaLabel={p.open_findings ? `${p.open_findings} open ${p.open_findings === 1 ? 'finding' : 'findings'}` : undefined}

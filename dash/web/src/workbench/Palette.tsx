@@ -24,7 +24,7 @@ import { useRuns } from '@/lib/live'
 import { useModelFacts, useModelStats } from '@/lib/models'
 import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
-import { useProjects } from '@/lib/projects'
+import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useCatalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
@@ -197,6 +197,7 @@ function usePaletteItems(store: WorkbenchStore): [PaletteItem[], PaletteData] {
   const [picked, selection] = useSelection()
   const list = useRuns().value?.runs
   const projects = useProjects()[0].value?.projects
+  const nowOf = useProjectNow()
   const extensions = useExtensions()
   const [catalogue] = useCatalogue(0)
   const [agentsVersion] = useAgentsVersion()
@@ -253,7 +254,7 @@ function usePaletteItems(store: WorkbenchStore): [PaletteItem[], PaletteData] {
     taskRuns: [...runs.filter((r) => r.key === picked.run), ...runs.filter((r) => r.key !== picked.run)].slice(0, TASK_RUNS),
     run: about,
     project: projects?.find((p) => p.root === root),
-    projects: projects ?? [],
+    projects: (projects ?? []).map((p) => ({ id: p.id, name: p.name, root: p.root, lamp: nowOf(p).lamp })),
     workspaces: store.workspaces(),
     terminalViews: store.terminalViews(),
     extensions: (extensions?.extensions ?? [])

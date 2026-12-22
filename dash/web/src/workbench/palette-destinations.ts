@@ -8,6 +8,7 @@ import type { IconName } from '@/components/icons'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS } from '@/lib/settings'
+import { shortPath } from '@/lib/short-path'
 import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
@@ -37,7 +38,7 @@ export interface PaletteData {
   taskRuns: readonly RunSummary[] // the runs whose tasks are searched, the picked one first
   run?: RunSummary // the run picked, and the project: the tabs of their pages are places too
   project?: { id: string; name: string }
-  projects: readonly { id: string; name: string; root: string; live: number }[]
+  projects: readonly { id: string; name: string; root: string; lamp: LampState }[]
   workspaces: readonly { id: string; name: string; extension?: string }[]
   terminalViews: readonly { id: string; name: string }[]
   extensions: readonly {
@@ -261,8 +262,8 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       id: `project:${project.id}`,
       group: 'Projects',
       title: project.name,
-      meta: project.root,
-      lamp: project.live > 0 ? 'amber' : 'off',
+      meta: shortPath(project.root),
+      lamp: project.lamp,
       address,
       qualifier: project.root,
       act: () => nav.go(address),

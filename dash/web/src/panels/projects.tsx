@@ -11,12 +11,13 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { aboutProject } from '@/lib/extension-pieces'
-import { waitingOnYou, type RunSummary } from '@/lib/forge'
+import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRuns } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
-import { runsIn, useProjects, type ProjectRow } from '@/lib/projects'
+import { runsIn, useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { countWords, ENDINGS, endingOf, ENDING_LAMP } from '@/lib/results'
+import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
@@ -33,7 +34,7 @@ const LAST = 12 // how many of a project's last runs show how they ended
 
 interface Row extends ProjectRow {
   recent: RunSummary[] // its last runs that ended, the oldest first
-  waits: number // what waits for you there
+  now: ProjectNow
 }
 
 export default function ProjectsPanel() {
@@ -43,17 +44,15 @@ export default function ProjectsPanel() {
   const [, change] = useDraft()
   const [text, setText] = useKept('projects:words', '')
   const [picked, pick] = useKept<string | null>('projects:row', null)
+  const nowOf = useProjectNow()
   const projects = list.value?.projects
   const rows = useMemo(() => {
     const words = text.trim().toLowerCase()
     return [...(projects ?? [])]
       .filter((p) => !words || `${p.name} ${p.root}`.toLowerCase().includes(words))
       .sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0))
-      .map((p): Row => {
-        const mine = runsIn(runs ?? [], p.root)
-        return { ...p, recent: mine.filter(endingOf).slice(0, LAST).reverse(), waits: mine.reduce((sum, run) => sum + waitingOnYou(run), 0) }
-      })
-  }, [projects, runs, text])
+      .map((p): Row => ({ ...p, recent: runsIn(runs ?? [], p.root).filter(endingOf).slice(0, LAST).reverse(), now: nowOf(p) }))
+  }, [projects, runs, text, nowOf])
   const table = useDataGrid({ id: 'projects', columns: COLUMNS, data: rows, getRowId: (row) => row.id })
   const open = (id: string) => commands.openProject(id)
   const row = useRowMenu(
@@ -122,26 +121,18 @@ function NameCell({ project }: { project: Row }) {
         <PieceMarks placed={placed} plain />
       </div>
       <div className="truncate mono-meta text-muted-foreground" title={project.root}>
-        {project.root}
+        {shortPath(project.root)}
       </div>
       <RowKeys placed={placed} className="top-1 right-0" />
     </div>
   )
 }
 
-// NowCell is what a project does now, in words: a run at work, something that waits for you, or nothing.
-function NowCell({ project: { exists, live, waits } }: { project: Row }) {
-  const [state, word] = !exists
-    ? (['hollow-red', 'Folder gone'] as const)
-    : waits > 0
-      ? (['hollow-amber', waits === 1 ? '1 needs you' : `${waits} need you`] as const)
-      : live > 0
-        ? (['amber', live === 1 ? '1 run at work' : `${live} runs at work`] as const)
-        : (['off', 'Idle'] as const)
+function NowCell({ now: { lamp, word, alert } }: { now: ProjectNow }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Lamp state={state} decorative />
-      <span className={cn('truncate text-[13px]', !exists || waits > 0 ? 'text-alert-ink' : live > 0 ? 'text-ink' : 'text-muted-foreground')}>{word}</span>
+      <Lamp state={lamp} decorative />
+      <span className={cn('truncate text-[13px]', alert ? 'text-alert-ink' : lamp === 'off' ? 'text-muted-foreground' : 'text-ink')}>{word}</span>
     </span>
   )
 }
@@ -174,10 +165,10 @@ const COLUMNS: GridColumn<Row>[] = [
   {
     id: 'now',
     header: 'Now',
-    accessorFn: (row) => (row.waits > 0 ? 3 : row.live > 0 ? 2 : row.exists ? 1 : 0),
+    accessorFn: ({ exists, live, now }) => (!exists ? 0 : now.waits > 0 ? 3 : live > 0 ? 2 : 1),
     size: 132,
     sortFn: 'basic',
-    cell: ({ row }) => <NowCell project={row.original} />,
+    cell: ({ row }) => <NowCell now={row.original.now} />,
   },
   {
     id: 'ended',

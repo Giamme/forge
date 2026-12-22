@@ -10,7 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useHarnesses } from '@/lib/harnesses'
 import { useAppStatus } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
-import { useProject, useProjects } from '@/lib/projects'
+import { useProject, useProjectNow, useProjects } from '@/lib/projects'
+import { shortPath } from '@/lib/short-path'
 import type { WorkbenchStore } from './store'
 import { terminalFor } from './terminal-for'
 
@@ -27,7 +28,9 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
     else if (gone) store.projectGone(id)
   }, [newer, gone, again, store, id])
   const [, change] = useDraft()
+  const nowOf = useProjectNow()
   if (!row) return null
+  const now = nowOf(row)
   const branch = detail.value?.checkouts.find((c) => c.root)?.branch ?? detail.value?.checkouts[0]?.branch
   const here = () => {
     change({ repo: row.root })
@@ -35,13 +38,14 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
   }
   return (
     <section data-slot="project-strip" aria-label="This project" className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-rule px-3.5 py-2">
-      <Lamp state={!row.exists ? 'hollow-red' : row.live > 0 ? 'amber' : 'off'} label={!row.exists ? 'Folder missing' : row.live > 0 ? `${row.live} at work` : 'Idle'} />
+      <Lamp state={now.lamp} label={now.word} />
       <h1 className="m-0 text-[15px] font-semibold text-ink-strong">{row.name}</h1>
       <span className="min-w-0 flex-[1_1_240px] truncate mono-meta text-muted-foreground" title={row.root}>
-        {row.root}
+        {shortPath(row.root)}
         {branch ? ` · ${branch}` : ''}
         {` · ${row.runs} ${row.runs === 1 ? 'run' : 'runs'}`}
         {row.live > 0 ? `, ${row.live} at work` : ''}
+        {now.waits > 0 ? `, ${now.waits} ${now.waits === 1 ? 'needs' : 'need'} you` : ''}
       </span>
       <TerminalHere store={store} dir={row.root} disabled={!row.exists} />
       <Button size="sm" variant="outline" onClick={here} disabled={!row.exists}>

@@ -14,7 +14,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import {
   newestOf,
-  shortPath,
   skillNeedsLink,
   SKILL_WORDS,
   skipKey,
@@ -27,9 +26,11 @@ import {
   type Found,
   type Newest,
   type Report,
+  type SkillState,
   type Use,
 } from '@/lib/harnesses'
 import { usePrefsStore } from '@/lib/prefs'
+import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
@@ -93,11 +94,18 @@ function newestText(newest: Newest | undefined, now: number): string {
   return newest.detail || 'the channel says nothing the app can read'
 }
 
+// skillMore is what to say after the word for forge's skill in a harness: what was found, or where the link is.
+function skillMore(skill: SkillState): string {
+  if (skill.text && (!skill.state || skill.text !== SKILL_WORDS[skill.state])) return skill.text
+  return skill.state === 'linked' ? shortPath(skill.path) : ''
+}
+
 function InstalledView({ found, report, entry, uses }: { found: Found; report: Report; entry?: CatalogueEntry; uses: Use[] }) {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const skipped = useSkipped()
   const now = useNow(30_000)
+  const more = skillMore(found.skill)
   const newest = newestOf(report, found.id, skipped[found.id])
   const update: Action | null | undefined = report.update[found.id]
   const ready = newest?.state === 'ready'
@@ -171,7 +179,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           <KeyValue name="forge skill">
             <span className="text-body" title={found.skill.path}>
               {found.skill.state ? SKILL_WORDS[found.skill.state] : 'unknown'}
-              {found.skill.text ? <span className="text-ink-2">: {found.skill.text}</span> : null}
+              {more ? <span className="text-ink-2">: {more}</span> : null}
             </span>
           </KeyValue>
           <KeyValue name="Models">
