@@ -81,6 +81,8 @@ function appLayout() {
     el(
       'div',
       { className: 'fd-bar', role: 'toolbar', 'aria-label': 'Tools' },
+      el('fd-pane-key', { for: 'left', label: 'the layers' }),
+      el('hr'),
       el('div', { className: 'fd-tools' }, tool('mouse-pointer', 'Select', { 'aria-pressed': 'true', 'data-keys': 'V' }), tool('frame', 'Frame', { 'aria-pressed': 'false', 'data-keys': 'F' })),
       el('hr'),
       tool('undo', 'Undo', { disabled: true }),

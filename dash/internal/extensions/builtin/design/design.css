@@ -400,10 +400,11 @@
 }
 
 /* ---- the tools over the canvas */
+/* In the middle of what no pane lies over. */
 #float {
   position: absolute;
   bottom: 14px;
-  left: 50%;
+  left: calc(50% + (var(--over-left) - var(--over-right)) / 2);
   z-index: 3;
   transform: translateX(-50%);
 }
@@ -465,14 +466,20 @@ kbd {
 #strip {
   position: absolute;
   top: 12px;
-  left: 50%;
+  left: calc(50% + (var(--over-left) - var(--over-right)) / 2);
   z-index: 3;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 24px - var(--over-left) - var(--over-right));
   transform: translateX(-50%);
 }
-/* Under the ruler, where there is one. */
+/* Under the ruler, where there is one, and beside it. */
 #middle:has(.ruler) > #strip {
   top: 30px;
+}
+#middle:has(.ruler) > fd-pane-key {
+  margin-top: 20px;
+}
+#middle:has(.ruler) > fd-pane-key[for="left"] {
+  margin-left: 20px;
 }
 .strip {
   display: flex;

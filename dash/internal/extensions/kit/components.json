@@ -300,6 +300,25 @@
       "example": "<fd-handle for=\"left\" size=\"240\" min=\"180\" max=\"420\"></fd-handle>"
     },
     {
+      "tag": "fd-pane-key",
+      "about": "Puts a side pane of .fd-columns away and brings it back. As a child of <main> it stands in the corner beside its pane. Where <main> would get less than its room, the pane lies over it and is away until it is asked for, the left one first.",
+      "attributes": {
+        "for": "left or right",
+        "room": "the least width that <main> keeps, in pixels; without it a pane never lies over it",
+        "closed": "present when the pane is away side by side; a page that keeps this sets it at the start",
+        "label": "what it calls the pane (the left pane, the right pane)",
+        "keys": "the keys that do the same, for the tooltip"
+      },
+      "properties": {
+        "open": "whether the pane shows; setting it tells nothing",
+        "over": "whether it lies over <main> now"
+      },
+      "events": {
+        "change": "detail {value}: a person showed or hid it"
+      },
+      "example": "<fd-pane-key for=\"left\" room=\"420\"></fd-pane-key>"
+    },
+    {
       "tag": "fd-tree",
       "about": "A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more.",
       "attributes": {

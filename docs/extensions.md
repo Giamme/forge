@@ -424,7 +424,8 @@ Beside it are five modules, for a page that needs them:
 | `~kit/icons.js` | the drawings of the icons |
 
 `<body class="fd-app">` with `.fd-bar`, `.fd-columns`, `.fd-pane` and `.fd-status` lays a page out as the
-app's own are.
+app's own are. A panel can be narrow, with a chat beside it on a laptop: an `<fd-pane-key>` with a `room` has a
+side pane give way there, and lie over the middle when a person asks for it.
 
 Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
@@ -466,6 +467,8 @@ design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
 - **Check**: words that are hard to read, what sticks out, small targets, fields with no label, dead links.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
+- **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
+  laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
 
 **With an AI.** The Designer, in the chat beside the canvas, has 24 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
@@ -816,6 +819,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-progress` | How far something is. | `label`: what it is, for a screen reader; `value`: from 0 to 1; left out when it is not known |  |  |
 | `fd-popover` | A small panel that opens beside a control and closes with Escape or a press outside. |  | `opened`: whether it shows; `close()`: closes it; `open(anchor, {side, align, gap})`: shows it at an element or at {x, y}; side is bottom, top, left or right | `close`: it closed |
 | `fd-handle` | The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back. | `axis`: y for panes above each other; `end`: present when the pane it sizes is after it; `for`: the variable without its dashes: left or right; `label`: its accessible name; `max`: the most (640); `min`: the least (120); `size`: the size it starts with |  | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
+| `fd-pane-key` | Puts a side pane of .fd-columns away and brings it back. As a child of &lt;main> it stands in the corner beside its pane. Where &lt;main> would get less than its room, the pane lies over it and is away until it is asked for, the left one first. | `closed`: present when the pane is away side by side; a page that keeps this sets it at the start; `for`: left or right; `keys`: the keys that do the same, for the tooltip; `label`: what it calls the pane (the left pane, the right pane); `room`: the least width that &lt;main> keeps, in pixels; without it a pane never lies over it | `open`: whether the pane shows; setting it tells nothing; `over`: whether it lies over &lt;main> now | `change`: detail {value}: a person showed or hid it |
 | `fd-tree` | A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more. | `label`: its accessible name; `moves`: present when rows can be dragged; `renames`: present when a double click or F2 renames a row | `hovered`: the id of the row to mark as under the pointer; `rows`: [{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it; `selected`: the ids of the picked rows; `rename(id)`: starts to rename it; `show(id)`: scrolls to a row | `action`: detail {id, action}: one of its keys; `hover`: detail {id} or {id: null}; `menu`: detail {id, x, y}: for forge.menu({x, y}, …); `move`: detail {ids, to, where}: dropped before, after or into a row; `open`: detail {id}: Enter or a double click; `rename`: detail {id, title}; `select`: detail {id, add, range}; `toggle`: detail {id, all}: open or close it |
 
 | On any element | What it does |

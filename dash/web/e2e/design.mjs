@@ -272,6 +272,32 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   if (!times.length || median > budget || elements < 500) fail(`panning and zooming ${elements} elements: median ${median.toFixed(1)} ms a drawing (budget ${budget} ms), 95% under ${slow.toFixed(1)} ms`)
   else step(`panning and zooming 32 frames with ${elements} elements: ${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`)
 
+  // ---- The side panes go away with one press, and by themselves where the panel is narrow. Then they lie over
+  // the canvas when they are asked for, and what was fitted into it stays whole.
+  const room = (width) =>
+    frame.evaluate(async (width) => {
+      if (width) document.getElementById('app').style.maxWidth = width
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 60)))
+      const boxOf = (id) => document.getElementById(id).getBoundingClientRect()
+      const { canvas, board } = window.studio
+      const shown = board.frames.map((one) => canvas.screen(one)).every((one) => one.x >= 0 && one.x + one.width <= canvas.el.clientWidth)
+      return { canvas: boxOf('canvas').width, left: boxOf('left').width, right: boxOf('right').width, over: boxOf('left').right > boxOf('canvas').left + 10, shown }
+    }, width)
+  await frame.locator('#canvas').focus()
+  await page.keyboard.press('Shift+Digit1')
+  await page.waitForTimeout(250)
+  const wide = await room()
+  await page.keyboard.press('Control+Backslash')
+  const whole = await room()
+  await page.keyboard.press('Control+Backslash')
+  const narrow = await room('860px')
+  await frame.getByRole('button', { name: 'Show the left pane' }).click()
+  const asked = await room()
+  const wideAgain = await room('none')
+  if (!wide.left || !wide.right || !wide.shown || whole.left || whole.right || whole.canvas < wide.canvas + wide.left + wide.right - 4 || !whole.shown) fail(`the side panes with Ctrl \\: ${JSON.stringify([wide, whole])}`)
+  else if (narrow.left || !narrow.right || !narrow.shown || !asked.over || asked.canvas !== narrow.canvas || wideAgain.over || wideAgain.canvas !== wide.canvas) fail(`the side panes in a narrow panel: ${JSON.stringify([narrow, asked, wideAgain])}`)
+  else step('the side panes give the canvas their room: with Ctrl \\, and by themselves in a narrow panel')
+
   // ---- By hand: words changed where they stand, then a value in the inspector. Each is a line of the file.
   const before = read('frames/f01.html')
   const written = (path, was) => until(() => read(path) !== was && read(path))

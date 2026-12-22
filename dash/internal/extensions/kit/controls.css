@@ -23,6 +23,8 @@ body.fd-app {
   background: var(--fd-module);
 }
 .fd-columns {
+  --over-left: 0px;
+  --over-right: 0px;
   position: relative;
   display: flex;
   flex: 1;
@@ -716,6 +718,57 @@ fd-handle:is(:hover, [data-dragging], :focus-visible)::after {
 }
 fd-handle:focus-visible {
   outline: 0;
+}
+
+/* ---- the key that puts a side pane away, and a pane that lies over the middle where there is little room:
+   --over-left and --over-right say how much of <main> such panes cover, for what stands over a canvas. */
+.fd-columns:has(> .fd-pane[data-over]:not([data-away], [data-side="right"])) {
+  --over-left: min(var(--left, 240px), 100% - 52px);
+}
+.fd-columns:has(> .fd-pane[data-over][data-side="right"]:not([data-away])) {
+  --over-right: min(var(--right, 264px), 100% - 52px);
+}
+.fd-pane[data-away],
+.fd-columns:has(> .fd-pane[data-away]:not([data-side="right"])) > fd-handle[for="left"],
+.fd-columns:has(> .fd-pane[data-away][data-side="right"]) > fd-handle[for="right"] {
+  display: none;
+}
+.fd-pane[data-over] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 4;
+  width: var(--over-left);
+  box-shadow: var(--fd-shadow-float);
+}
+.fd-pane[data-over][data-side="right"] {
+  inset: 0 0 0 auto;
+  width: var(--over-right);
+}
+.fd-columns:has(> .fd-pane[data-over]:not([data-side="right"])) > fd-handle[for="left"],
+.fd-columns:has(> .fd-pane[data-over][data-side="right"]) > fd-handle[for="right"] {
+  position: absolute;
+  inset: 0 auto 0 calc(var(--over-left) - 3px);
+  z-index: 5;
+  margin: 0;
+}
+.fd-columns:has(> .fd-pane[data-over][data-side="right"]) > fd-handle[for="right"] {
+  inset: 0 calc(var(--over-right) - 3px) 0 auto;
+}
+fd-pane-key {
+  display: inline-flex;
+}
+/* As a child of <main> it stands in the corner, beside its pane. */
+.fd-columns > main > fd-pane-key {
+  position: absolute;
+  top: 8px;
+  left: calc(var(--over-left) + 8px);
+  z-index: 3;
+  border-radius: var(--fd-radius-small);
+  background: color-mix(in srgb, var(--fd-desk) 84%, transparent);
+}
+.fd-columns > main > fd-pane-key[for="right"] {
+  right: calc(var(--over-right) + 8px);
+  left: auto;
 }
 
 /* ---- the tree */

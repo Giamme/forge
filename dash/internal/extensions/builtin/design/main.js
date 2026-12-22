@@ -45,6 +45,7 @@ const inspector = new Inspector(studio, $('right'), { components: ofComponent(st
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name) })
 const play = new Play(studio, $('play'), $('app'))
 const theirs = new Theirs(studio) // what an AI does while the board is open
+const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
@@ -63,6 +64,12 @@ Object.assign(canvas, {
   onexport: (one) => studio.attempt(() => save(one)),
   onrun: (frames) => pane.run(frames),
   onhelp: openHelp,
+  // All that shows goes away; then what stands beside the canvas comes back, or what is picked over it.
+  onpanes: () => {
+    const open = sides.filter((key) => key.open)
+    const beside = sides.filter((key) => !key.over)
+    for (const key of open.length ? open : beside.length ? beside : sides.slice(1)) key.set(!open.length)
+  },
 })
 
 // save gives the person a frame, or an element of one, as a picture of twice its size.
@@ -145,7 +152,7 @@ const tools = () => {
   </div>`
 }
 
-const zoom = (at) => forge.menu(at, [...['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked', null].map((id) => id && entryOf(studio, id)), entryOf(studio, 'rulers', { checked: studio.rulers }), entryOf(studio, 'follow', { checked: studio.follows })])
+const zoom = (at) => forge.menu(at, [...['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked', null].map((id) => id && entryOf(studio, id)), entryOf(studio, 'rulers', { checked: studio.rulers }), entryOf(studio, 'follow', { checked: studio.follows }), entryOf(studio, 'panes')])
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
 
@@ -298,6 +305,13 @@ for (const id of ['left', 'right']) {
   if (kept[id]) handle.setAttribute('size', kept[id])
   handle.addEventListener('change', ({ detail }) => {
     kept[id] = detail.value
+    keepSoon()
+  })
+}
+for (const key of sides) {
+  key.toggleAttribute('closed', !!kept.away?.includes(key.getAttribute('for')))
+  key.addEventListener('change', () => {
+    kept.away = sides.filter((one) => one.hasAttribute('closed')).map((one) => one.getAttribute('for'))
     keepSoon()
   })
 }

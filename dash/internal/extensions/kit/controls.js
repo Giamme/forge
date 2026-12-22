@@ -14,6 +14,7 @@
 //   <fd-search placeholder="Find a layer"></fd-search>
 //   <fd-popover>…</fd-popover>: el.open(anchor), el.close()
 //   <fd-handle for="left" min="180" max="420">             the bar between two panes: it sets --left
+//   <fd-pane-key for="left" room="420">                    puts a side pane away and brings it back: el.open
 //   <fd-tree>: el.rows = [{id, depth, title, icon, open}]  a tree of any length, drawn as it scrolls
 //   <fd-progress value="0.4" label="Fetching"></fd-progress>
 import { ICONS } from './icons.js'
@@ -968,6 +969,85 @@ define(
         event.preventDefault()
         set(now() + sign * by * (event.shiftKey ? 40 : 8), true)
       })
+    }
+  },
+)
+
+// ---- a side pane that goes away
+
+// fd-pane-key puts a pane of .fd-columns away and brings it back. Where what is between the panes would have less
+// than its room, the pane lies over it and is away until it is asked for, the left one first. That is a state of
+// its own: the attribute closed is how it stands side by side, which a page that keeps it hears of by change.
+define(
+  'fd-pane-key',
+  class extends Valued {
+    static observedAttributes = ['closed']
+    connectedCallback() {
+      if (this.button) return
+      this.over = false // whether the pane lies over the middle
+      this.called = false // whether it was asked for there
+      this.button = make('button', 'fd-tool', { type: 'button', 'data-keys': this.getAttribute('keys') })
+      this.button.append(icon(this.end ? 'panel-right' : 'panel-left', 16))
+      this.button.addEventListener('click', () => this.set(!this.open))
+      this.append(this.button)
+      if (!this.pane) return
+      // Escape puts a pane away that lies over the page, as it does a popover.
+      this.pane.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !this.over || event.defaultPrevented || event.target.closest('input, textarea, select, [contenteditable]')) return
+        event.stopPropagation()
+        this.set(false)
+        this.button.focus()
+      })
+      new ResizeObserver(([{ contentRect }]) => contentRect.width && this.fits(contentRect.width)).observe(this.pane.parentElement)
+      this.draw()
+    }
+
+    attributeChangedCallback() {
+      if (this.button) this.draw()
+    }
+
+    get end() {
+      return this.getAttribute('for') === 'right'
+    }
+
+    get pane() {
+      const columns = this.closest('.fd-columns') ?? document.querySelector('.fd-columns')
+      return columns?.querySelector(this.end ? ':scope > .fd-pane[data-side="right"]' : ':scope > .fd-pane:not([data-side="right"])')
+    }
+
+    get open() {
+      return this.over ? this.called : !this.hasAttribute('closed')
+    }
+
+    set open(open) {
+      if (this.over) this.called = open
+      else this.toggleAttribute('closed', !open)
+      this.draw()
+    }
+
+    set(open) {
+      this.open = open
+      this.tell('change', open)
+    }
+
+    fits(width) {
+      const columns = this.pane.parentElement
+      const wide = (name, first) => parseFloat(getComputedStyle(columns).getPropertyValue(name)) || first
+      const right = columns.querySelector(':scope > .fd-pane[data-side="right"]') ? wide('--right', 264) : 0
+      const over = width - right - (this.end ? 0 : wide('--left', 240)) < Number(this.getAttribute('room') ?? 0)
+      if (over === this.over) return
+      this.over = over
+      this.called = false
+      this.draw()
+    }
+
+    draw() {
+      const { pane, open } = this
+      pane?.toggleAttribute('data-over', this.over)
+      pane?.toggleAttribute('data-away', !open)
+      const title = `${open ? 'Hide' : 'Show'} ${this.getAttribute('label') ?? `the ${this.end ? 'right' : 'left'} pane`}`
+      this.button.setAttribute('aria-label', title)
+      this.button.dataset.tip = title
     }
   },
 )
