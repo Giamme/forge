@@ -80,7 +80,13 @@ export const METHODS: MethodDef[] = [
   { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
-  { name: 'ui.notify', permission: 'notify', answers: 'broker', about: 'A notification in the bell, told once per key: {key, title, meta}' },
+  {
+    name: 'ui.notify',
+    permission: 'notify',
+    answers: 'broker',
+    about:
+      "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page",
+  },
   { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it" },
   { name: 'ui.open_url', permission: '', answers: 'page', click: true, about: 'Opens an http or https address in the browser: {url}' },
   { name: 'ui.copy', permission: '', answers: 'page', click: true, about: 'Copies text: {text}' },
@@ -266,9 +272,15 @@ export const EVENTS: EventDef[] = [
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
-  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
+  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
+  {
+    name: 'action.ended',
+    permission: '',
+    about:
+      "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. Show anew what it may have changed",
+  },
   { name: 'command.run', permission: '', about: 'The user picked one of the frame’s commands in the palette: {id}' },
   { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
@@ -281,7 +293,7 @@ export const EVENTS: EventDef[] = [
   { name: 'task.failed', permission: 'runs', about: 'A task failed; forge may still retry it: data {run, project, task, status}' },
   { name: 'run.verification', permission: 'runs', about: "A run's verification failed: data {run, project, goal}" },
   { name: 'run.review', permission: 'runs', about: 'A final review gave its verdict: data {run, project, verdict}' },
-  { name: 'run.ended', permission: 'runs', about: 'A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}' },
+  { name: 'run.ended', permission: 'runs', about: 'A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started' },
 ]
 
 export const REQUESTS: RequestDef[] = [

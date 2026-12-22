@@ -341,6 +341,10 @@ func (s *Server) extensionSecret(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"key": e.Key, "secrets_set": e.SecretsSet})
 }
 
+// ActsTopic carries the end of each action of an extension that changed something (command.ActEnd): the
+// app's pages hand it to that extension's frames.
+const ActsTopic = "extension-acts"
+
 // ProbeTopic carries probes: {last, key, seconds}. Each open page loads every panel of the extension
 // with key in hidden frames for that long, so their script errors and refusals reach its Problems list
 // (forge dash ext check --live).

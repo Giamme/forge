@@ -279,6 +279,21 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   )
 }
 
+// useActEvents hands a frame action.ended: an action of its extension that changes something ran, whoever asked for
+// it. The app's server tells every page.
+const ACTS_TOPIC = 'extension-acts'
+function useActEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
+  const socket = useSocket()
+  useEffect(
+    () =>
+      socket.subscribe(ACTS_TOPIC, (message) => {
+        const { key, ...end } = (message ?? {}) as { key?: unknown }
+        if (typeof key === 'string' && key === latest.current.entry?.key) connection.current?.host.emit('action.ended', end)
+      }),
+    [socket, connection, latest],
+  )
+}
+
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
@@ -344,5 +359,6 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   useFrameEvents(connection, extension, reload)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
+  useActEvents(connection, latest)
   return { frame, connection, listen }
 }

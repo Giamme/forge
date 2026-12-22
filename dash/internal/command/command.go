@@ -139,6 +139,8 @@ type Options struct {
 	Library Library
 	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
 	Extensions Extensions
+	// Acted, when set, is told the end of each such action that ran.
+	Acted func(ActEnd)
 }
 
 // Segment is output from one stream, in order with the others.
@@ -229,7 +231,8 @@ type command struct {
 	// and whether its key is the red one.
 	tool      string // the extension's tool an AI called that asked for it
 	extension string
-	trigger   string // the run event whose trigger asked for it
+	trigger   string  // the run event whose trigger asked for it
+	act       *ActEnd // what its pages hear once it ended
 	dir       string
 	env       []string
 	danger    bool
@@ -786,6 +789,11 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	}
 	if c.harness != "" && r.opts.Harnesses != nil {
 		r.opts.Harnesses.Ended(c.kind, c.harness, snapshot)
+	}
+	if c.act != nil && r.opts.Acted != nil && state != Error {
+		end := *c.act
+		end.Code = exit
+		r.opts.Acted(end)
 	}
 	r.running.Done()
 }

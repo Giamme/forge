@@ -15,7 +15,8 @@ import { inDesktop } from '@/lib/desktop'
 import { askAction } from '@/lib/extension-act'
 import { listedExtension } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
-import { isExtensionPanel, registry } from './registry'
+import { openPageWith } from './press-piece'
+import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
   askForSystem,
   clearNotes,
@@ -226,9 +227,11 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
         reviewOffer(ask, note, note.offer)
         return
       }
-      // An extension's note opens its first panel, while it is on.
-      const panel = registry.panels().find((p) => isExtensionPanel(p) && p.extension === note.extension)
-      if (panel) store.openPanel(panel.id)
+      // An extension's note opens the page it names, or its first one, while it is on.
+      const own = registry.panels().filter((p) => isExtensionPanel(p)).filter((p) => p.extension === note.extension)
+      const page = note.opens && own.find((p) => p.id === extensionPanelId(p.extension, note.opens!.panel))
+      if (page?.extensionKey) void openPageWith(store, { key: page.extensionKey, page: note.opens!.panel, panel: page.id }, note.opens!.context, 'bell', note.opens!.project)
+      else if (own.length) store.openPanel(own[0].id)
       return
     }
   }

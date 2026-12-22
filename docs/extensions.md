@@ -304,6 +304,8 @@ fields:
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
   `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+- After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
+  it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `NO_COLOR=1`,
   `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's.
 
@@ -357,7 +359,11 @@ handed to the extension's pages.
 
 - **Events.** With `"runs": true`, a page hears forge's run events as they happen
   (`forge.on('run.ended', fn)`): a plan to approve, a task's status, a task that needs you, a failed
-  verification, a review's verdict, a run that ended. `runs.events` catches up on what it missed.
+  verification, a review's verdict, a run that ended, with the `branch` its work lands on. `runs.events`
+  catches up on what it missed.
+- **Notifications.** With `"notify": true`, `forge.ui.notify({ key, title, meta, panel, context })` puts a note
+  in the bell, once per key, also from the background page. It leads to `panel`, a page of the extension, in the
+  project the call was about; the page hears `opened` with that `context`.
 - **Controls.** `"runs": "control"` with a `controls` list (`control.answer`, `control.retry` and the
   like) lets an extension ask for forge's own control commands; each opens the confirm dialog with the
   exact `forge` line.
@@ -749,7 +755,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp} |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
-| `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta} |
+| `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
@@ -809,9 +815,10 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
-| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
+| `action.ended` | none | An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. Show anew what it may have changed |
 | `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |
 | `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
@@ -823,7 +830,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `task.failed` | runs | A task failed; forge may still retry it: data {run, project, task, status} |
 | `run.verification` | runs | A run's verification failed: data {run, project, goal} |
 | `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
-| `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch} |
+| `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started |
 
 ### What the app asks of a page
 

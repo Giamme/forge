@@ -321,6 +321,27 @@ describe('the files events', () => {
   })
 })
 
+describe('the end of an action', () => {
+  it('reaches the frames of the extension whose action it was', async () => {
+    syncPanels([extension()])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />)
+    h.event('extensions', { dir: '/x', extensions: [extension()] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ac1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    const end = { project: '/src/shop', action: 'merge', fields: { number: 12 }, code: 0, tool: 'github__merge' }
+    h.event('extension-acts', {}) // what a page that subscribes gets first
+    h.event('extension-acts', { key: 'user:other', ...end })
+    h.event('extension-acts', { key: 'user:github', ...end })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'action.ended')).toHaveLength(1))
+    expect(heard.find((m) => m.method === 'action.ended')?.params).toEqual(end)
+    port.close()
+  })
+})
+
 describe('the project a frame is given', () => {
   it('says when its folder is not there', async () => {
     const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })

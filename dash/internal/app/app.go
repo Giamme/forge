@@ -179,12 +179,16 @@ func Run(ctx context.Context, cfg Config) error {
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},
-		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
+		Notify: func(e extensions.Extension, n extensions.Notice) (bool, error) {
 			center := notes.Load()
 			if center == nil {
 				return false, errors.New("the notifications are not open yet")
 			}
-			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
+			var opens *notify.Opens
+			if n.Panel != "" {
+				opens = &notify.Opens{Panel: n.Panel, Context: n.Context, Project: n.Project}
+			}
+			return center.ExtensionNote(e.ID, e.Name, n.Key, n.Title, n.Meta, opens), nil
 		},
 		Events: func(after int64, limit int) (any, error) {
 			center := notes.Load()
@@ -415,6 +419,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
+		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 	}
 	switch found.State {
 	case forgefind.Found:

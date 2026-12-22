@@ -102,7 +102,7 @@
       "name": "ui.notify",
       "permission": "notify",
       "answers": "broker",
-      "about": "A notification in the bell, told once per key: {key, title, meta}"
+      "about": "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page"
     },
     {
       "name": "ui.start_run",
@@ -461,7 +461,7 @@
     {
       "name": "opened",
       "permission": "",
-      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
     },
     {
       "name": "context.changed",
@@ -472,6 +472,11 @@
       "name": "panel.action",
       "permission": "",
       "about": "A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu"
+    },
+    {
+      "name": "action.ended",
+      "permission": "",
+      "about": "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. Show anew what it may have changed"
     },
     {
       "name": "command.run",
@@ -531,7 +536,7 @@
     {
       "name": "run.ended",
       "permission": "runs",
-      "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}"
+      "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started"
     }
   ],
   "requests": [

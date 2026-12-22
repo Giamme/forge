@@ -28,6 +28,20 @@ type ExtensionAct struct {
 	Destructive bool
 }
 
+// ActEnd is the end of an extension's action that changes something, for the extension's pages: they show
+// what it changed, whoever asked for it.
+type ActEnd struct {
+	Key     string          `json:"key"` // the extension's key
+	Project string          `json:"project"`
+	Action  string          `json:"action"`
+	Fields  json.RawMessage `json:"fields"`
+	Code    *int            `json:"code"` // null when its time ran out
+	// Tool is the extension's tool an AI called, Trigger the run event whose trigger asked for it; neither,
+	// when the user did, in one of its pages or in the app's own.
+	Tool    string `json:"tool,omitempty"`
+	Trigger string `json:"trigger,omitempty"`
+}
+
 // Extensions prepares extensions' actions.
 type Extensions interface {
 	// PrepareAct checks an act call of the extension with key ({name, fields}) and fills the action's
@@ -113,6 +127,7 @@ func (r *Runner) prepareExtension(body []byte) (State, error) {
 		dir: act.Dir, env: act.Env, extension: act.Extension, danger: act.Destructive, trigger: oneLine(req.Trigger, 80),
 		tool: oneLine(req.Tool, 80),
 	}
+	c.act = &ActEnd{Key: req.Extension, Project: req.Project, Action: req.Action, Fields: fields, Tool: c.tool, Trigger: c.trigger}
 	c.copy = c.line
 	if act.Stdin != nil {
 		c.stdin = act.Stdin
