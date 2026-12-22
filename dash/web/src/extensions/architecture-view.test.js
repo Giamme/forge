@@ -16,6 +16,7 @@ import { iconOfChange } from '../../../internal/extensions/builtin/architecture/
 import { inkOf } from '../../../internal/extensions/builtin/architecture/view/ink.js'
 import { place } from '../../../internal/extensions/builtin/architecture/view/layout.js'
 import { Painter } from '../../../internal/extensions/builtin/architecture/view/paint.js'
+import { Parts } from '../../../internal/extensions/builtin/architecture/view/parts.js'
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
 import { known, learn, look, pictureOf, plainPictureOf } from '../../../internal/extensions/builtin/architecture/view/pictures.js'
@@ -306,6 +307,24 @@ describe('the picture of a part', () => {
     expect(await look('no such thing anywhere')).toEqual([])
     expect(await known('truck')).toEqual({ there: true, near: [] })
     expect(await known('email')).toMatchObject({ there: false, near: expect.arrayContaining(['mail']) })
+  })
+})
+
+describe('the search', () => {
+  it('goes by what was typed, also while that is not drawn yet', () => {
+    const el = document.body.appendChild(document.createElement('div'))
+    const studio = { atlas: atlasOf(), picked: [], find: '', view: {}, asked: 0, pick: vi.fn(), draw: () => (studio.asked = 1), now: () => ((studio.asked = 0), parts.draw()) }
+    const parts = new Parts(studio, el)
+    parts.look('price')
+    studio.now()
+    expect([...el.querySelectorAll('.hit')].map((key) => key.title)).toEqual(['core/price.js'])
+    parts.look('card')
+    parts.down(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+    expect(document.activeElement.title).toBe('web/parts/card.js')
+    parts.look('tax')
+    parts.first()
+    expect(studio.pick).toHaveBeenCalledWith(['core/tax.js'], { show: true })
+    el.remove()
   })
 })
 

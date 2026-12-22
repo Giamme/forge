@@ -77,10 +77,12 @@ export function written(book) {
 export function put(book, edits) {
   const next = structuredClone(book)
   const back = []
+  // A folder may be called as something every object has, such as constructor.
+  const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined)
   for (const [keys, value, place] of edits) {
     let at = next
     for (const key of keys.slice(0, -1)) {
-      const inner = Array.isArray(at) ? at.find((one) => one.id === key) : (at[key] ??= {})
+      const inner = Array.isArray(at) ? at.find((one) => one.id === key) : (own(at, key) ?? (at[key] = {}))
       if (!inner) break
       at = inner
     }
@@ -92,7 +94,7 @@ export function put(book, edits) {
       if (i >= 0) at.splice(i, 1)
       if (value !== undefined) at.splice(place ?? (i < 0 ? at.length : i), 0, structuredClone(value))
     } else {
-      back.unshift([keys, structuredClone(at[last])])
+      back.unshift([keys, structuredClone(own(at, last))])
       if (value === undefined) delete at[last]
       else at[last] = structuredClone(value)
     }

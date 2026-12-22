@@ -94,14 +94,20 @@ export class Parts {
   focus() {
     this.el.querySelector('fd-search input')?.select()
   }
+  // hits are the keys of what is found. The last letters may not be drawn yet, and a quick hand would come to a key that
+  // is gone the next moment.
+  get hits() {
+    if (this.studio.asked) this.studio.now()
+    return [...this.el.querySelectorAll('.hit')]
+  }
   first() {
-    this.el.querySelector('.hit')?.click()
+    this.hits[0]?.click()
   }
   // down goes from the field into the list, and through it.
   down(event) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (!step) return
-    const keys = [...this.el.querySelectorAll('.hit')]
+    const keys = this.hits
     if (!keys.length) return
     event.preventDefault()
     const at = keys.indexOf(document.activeElement) + step

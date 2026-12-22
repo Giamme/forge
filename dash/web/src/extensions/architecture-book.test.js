@@ -45,6 +45,7 @@ describe('edits', () => {
     ['one of a list, by its id', [[['layers', 'a', 'title'], 'Top'], [['layers', 'b'], undefined]]],
     ['a new one in its place', [[['layers', 'c'], { id: 'c', title: 'C' }, 1]]],
     ['a plain word of a list', [[['hidden', 'y'], 'y'], [['hidden', 'x'], undefined]]],
+    ['a folder called as something every object has', [[['parts', 'constructor', 'title'], 'Builders'], [['parts', 'toString'], { about: 'New' }]]],
   ])('change %s, and back', (_, edits) => {
     const { book: next, back } = put(book, edits)
     expect(written(tidy(next))).not.toBe(written(book))
