@@ -40,6 +40,13 @@ describe('what does not work', () => {
     expect(text).not.toContain('inkscape')
   })
 
+  it('is a path that does not read to its end, which is drawn only so far', () => {
+    const drawing = of(`${FULL}<path id="torn" fill="#fff" d="M4 4h16v16z M6 6 l4 oops 4"/><path fill="none" d=""/>`)
+    expect(say(drawing, 'path')).toBe('1 path is drawn only so far: it does not read from “l4 oops 4” on.')
+    expect(fixed(drawing, 'path')).toContain('d="M4 4h16v16z M6 6"')
+    expect(ids(of('<path fill="#c33" d="M2,2L22 2-2.5e-1.5 M2-.5 3.5.5h20v20H2z"/>'))).not.toContain('path')
+  })
+
   it('is one that draws nothing', () => {
     expect(check(of('<defs/>')).map((one) => [one.id, one.lamp])).toEqual([['empty', 'fail']])
   })
@@ -94,7 +101,9 @@ describe('what could be better', () => {
 
   it('is a line that is not as wide as the others, or falls between two pixels', () => {
     const lines = (last) => of(`<g fill="none" stroke="#c33" stroke-width="2"><path d="M3 4h18"/><path d="M3 12h18"/>${last}</g>`)
-    expect(fixed(lines('<path stroke-width="1.5" d="M3 20h18"/>'), 'widths')).toContain('<path stroke-width="2" d="M3 20h18"/>')
+    expect(fixed(lines('<path stroke-width="1.5" d="M3 20h18"/>'), 'widths')).toContain('<path d="M3 20h18"/></g>')
+    const loose = of('<path fill="none" stroke="#c33" stroke-width="2" d="M3 4h18"/><path fill="none" stroke="#c33" stroke-width="2" d="M3 12h18"/><path fill="none" stroke="#c33" stroke-width="1.5" d="M3 20h18"/>')
+    expect(fixed(loose, 'widths')).toContain('stroke-width="2" d="M3 20h18"/>')
     const soft = lines('<path d="M3 19.7h18"/>')
     expect(say(soft, 'edges')).toBe('At 24 pixels 1 straight edge falls between two pixels, and looks soft.')
     expect(fixed(soft, 'edges')).toContain('d="M3 20h18"')

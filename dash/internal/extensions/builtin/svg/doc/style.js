@@ -235,6 +235,26 @@ export function stylesOf(drawing, scheme = 'light') {
 
 // ---- changing it
 
+// dressAll gives a property to all elements inside one for which it matters, [[element, value]], where it is said for them
+// now: once at the group or in the rule that they take it from. Those that take it from the same place get the same. What
+// is said beyond top, or by nobody, top says from then on.
+export function dressAll(change, all, name, top = change.drawing.root) {
+  const styles = stylesOf(change.drawing)
+  const done = new Set()
+  for (const [node, value] of all) {
+    const from = styles.from(node, name)
+    const rule = from?.said.where === 'rule' && from.said
+    // A rule can be for others too, unless all of the drawing is meant.
+    const swaps = rule && top === change.drawing.root
+    const at = swaps ? rule.decl : rule ? node : from && isWithin(from.node, top) ? from.node : top
+    if (done.has(at)) continue
+    done.add(at)
+    if (swaps) change.swap(rule.sheet.node.head + rule.decl.from, rule.sheet.node.head + rule.decl.to, String(value))
+    else dress(change, at, name, value)
+  }
+}
+const isWithin = (node, top) => node === top || (!!node.parent && isWithin(node.parent, top))
+
 // dress gives an element a property, where it is said now: its style, or an attribute. One that a rule says goes to the
 // element's style, which is stronger than the rule and nobody else's. null takes it away, so that it is as its group's.
 export function dress(change, node, name, value) {

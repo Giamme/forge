@@ -328,7 +328,7 @@ function numbers(draft, digits) {
     if (!fits || parts.some((one) => (one !== node && attr(one, 'transform') !== undefined) || attr(one, 'id') !== undefined || tied(draft.drawing, one) || /^(use|animate\w*|set)$/.test(kindOf(one)))) continue
     change.set(node, 'transform', null)
     if (!inNumbers(change, node, m)) continue
-    if (lines && !moves) thicken(change, node, matrix.evenScale(m))
+    if (lines && !moves) thicken(change, [node], matrix.evenScale(m))
     const next = change.done()
     if (next.text.length > draft.drawing.text.length + 2) continue
     n++

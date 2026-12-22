@@ -48,8 +48,8 @@ function build(drawing) {
     const other = drawing.byId((attr(node, 'href') ?? attr(node, 'xlink:href') ?? '').slice(1))
     return attr(node, name) ?? (other && units(other, name, seen.add(node)))
   }
-  // around is for what stands where an element does, drawn that much larger.
-  const around = (node, larger) => {
+  // around is for what stands where an element does, drawn that much larger; by is how much larger the drawing is to be.
+  const around = (node, larger, by) => {
     for (let up = node.parent; up?.kind === 'element' && up !== drawing.root; up = up.parent) {
       const kind = kindOf(up)
       if (attr(up, INNER[kind]) === 'objectBoundingBox') return SHARES
@@ -57,18 +57,18 @@ function build(drawing) {
       if (own) return digitsFor(Math.max(own.width, own.height) / larger)
       if (kind === 'marker') return Math.max(3, digitsFor(size))
     }
-    return digitsFor(size / (larger * factor(node)))
+    return digitsFor((size * by) / (larger * factor(node)))
   }
   return {
     // inside is for the numbers of what an element draws.
-    inside: (node) => around(node, scale(node)),
+    inside: (node, by = 1) => around(node, scale(node), by),
     // own is for a number that an element says of itself: one of its attributes.
-    own(node, name) {
+    own(node, name, by = 1) {
       const kind = kindOf(node)
-      if (name === 'transform') return around(node, node.parent?.kind === 'element' ? scale(node.parent) : 1)
+      if (name === 'transform') return around(node, node.parent?.kind === 'element' ? scale(node.parent) : 1, by)
       if (OWN[kind] && name !== 'patternTransform') return units(node, OWN[kind]) === 'userSpaceOnUse' ? digitsFor(size / factor(node)) : SHARES
       if (kind === 'marker') return Math.max(3, digitsFor(size))
-      return around(node, scale(node))
+      return around(node, scale(node), by)
     },
   }
 }

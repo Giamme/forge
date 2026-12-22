@@ -93,6 +93,11 @@ describe('a drawing’s colours', () => {
     expect(change.done().text).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><style><![CDATA[.a{fill:#0a0}]]></style><path class="a" stroke="#0a0"/><path style="fill:#0a0"/><circle r="1"/><g fill="currentColor"><path fill="none"/><rect/></g><linearGradient id="g"><stop stop-color="#00f"/></linearGradient><path fill="url(#g)"/></svg>')
   })
 
+  it('are none where nothing is filled: on lines, and on a path of straight ones', () => {
+    expect(colorsOf(of('<line x2="4"/><path d="M0 0h4M0 2h4"/><polyline points="0,0 4,4"/><path/>'))).toEqual([])
+    expect(colorsOf(of('<path d="M0 0h4v4"/>')).map((one) => one.key)).toEqual(['#000000'])
+  })
+
   it('say their opacity beside them', () => {
     const drawing = of('<path id="a"/>')
     expect(paint(new Change(drawing), the(drawing, 'a'), 'fill', '#ff000080').done().text).toContain('<path id="a" fill-opacity="0.5" fill="#f00"/>')

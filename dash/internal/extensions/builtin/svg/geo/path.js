@@ -8,11 +8,12 @@ import { number } from './number.js'
 const COUNT = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
 const PART = /([MLHVCSQTAZmlhvcsqtaz])|([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)/gy
 
-// read takes a d apart. What cannot be read ends the path there, as a browser draws it; whole says that all was.
+// read takes a d apart. What cannot be read ends the path there, as a browser draws it; whole says that all was, and to
+// where the last command ends that was.
 export function read(d) {
   const text = String(d ?? '')
   const out = []
-  let [at, whole] = [0, true]
+  let [at, to, whole] = [0, 0, true]
   let [letter, x, y, sx, sy] = ['', 0, 0, 0, 0]
   let last = null // the last curve's second handle, for S and T
   const blank = () => {
@@ -85,8 +86,9 @@ export function read(d) {
       ;[x, y] = p.slice(-2)
     }
     last = curve
+    to = at
   }
-  return Object.assign(out, { whole })
+  return Object.assign(out, { whole, to })
 }
 
 // each walks a path with the point every command starts from: fn(command, from, start of its part, index).
@@ -382,6 +384,15 @@ export function split(p0, p1, p2, p3, t) {
     [a, d, f],
     [e, c, p3],
   ]
+}
+
+// hasInside says that a path encloses something: not when each of its parts is one straight line.
+export function hasInside(commands) {
+  let lines = 0
+  return commands.some(([c]) => {
+    if (c === 'M') lines = 0
+    return c === 'L' ? ++lines > 1 : c !== 'M' && c !== 'Z'
+  })
 }
 
 // flat is a path as lines of points, one list for each of its parts, each no further from the curve than tolerance.

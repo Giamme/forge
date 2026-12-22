@@ -196,6 +196,22 @@ function twice(drawing) {
   }
 }
 
+// broken finds the paths that are drawn only so far, since what follows is no path.
+function broken(drawing) {
+  const found = all(drawing).filter((node) => kindOf(node) === 'path' && attr(node, 'd') && !pathOf(drawing, node).whole)
+  if (!found.length) return null
+  const [first] = found
+  const d = attr(first, 'd')
+  const { to } = pathOf(drawing, first)
+  return {
+    id: 'path',
+    lamp: 'fail',
+    say: `${many(found.length, 'path is', 'paths are')} drawn only so far: ${found.length > 1 ? 'the first' : 'it'} does not read from “${d.slice(to).trim().slice(0, 24)}” on.`,
+    nodes: keys(found),
+    fix: { title: 'Take out what does not read', run: (draft) => draft.do((change, now) => draft.nodes(keys(found)).forEach((node) => change.set(node, 'd', attr(node, 'd').slice(0, pathOf(now, node).to).trim()))) },
+  }
+}
+
 function nothing(drawing) {
   const used = referred(drawing)
   const found = []
@@ -274,7 +290,11 @@ function widths(drawing) {
       title: `Make them all ${most}`,
       run: (draft) =>
         draft.do((change, now) => {
-          for (const node of draft.nodes(keys(rest))) dress(change, node, 'stroke-width', number(Number(most) / scaleOf(now, node), 3))
+          for (const node of draft.nodes(keys(rest))) {
+            const wide = number(Number(most) / scaleOf(now, node), 3)
+            // One that would take it from its group says nothing of its own.
+            dress(change, node, 'stroke-width', stylesOf(now).from(node.parent, 'stroke-width')?.said.value === wide ? null : wide)
+          }
         }),
     },
   }
@@ -407,7 +427,7 @@ function silent(drawing, name) {
   return { id: 'title', lamp: 'info', say: 'It says that it is a picture, and not of what: who hears a page instead of seeing it learns nothing.', nodes: [], ...(words && { fix: { title: `Call it “${words}”`, run: (draft) => setTitle(draft, words) } }) }
 }
 
-const CHECKS = [names, page, elsewhere, twice, points, nothing, widths, edges, grounds]
+const CHECKS = [names, page, broken, elsewhere, twice, points, nothing, widths, edges, grounds]
 const ORDER = { fail: 0, warn: 1, info: 2 }
 
 // check lists what is wrong, the worst first. name is the file's, for a title.

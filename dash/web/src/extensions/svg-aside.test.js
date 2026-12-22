@@ -26,7 +26,7 @@ function thread() {
 describe('the work beside the page', () => {
   it('says what is wrong with an element by its place in the file', () => {
     const { traits, problems, spare } = work.look({ text: LOOSE, name: 'mark' })
-    expect(traits).toMatchObject({ size: '24 × 24', paint: 'many' })
+    expect(traits).toMatchObject({ size: '24 × 24', paint: '#ff0000' })
     expect(problems.filter((one) => one.nodes.length)).toEqual([{ id: 'unseen', lamp: 'info', say: expect.any(String), nodes: [4], title: expect.any(String) }])
     expect(spare).toBeGreaterThan(60)
     expect(work.look({ text: LOOSE, name: 'mark', only: true })).not.toHaveProperty('spare')

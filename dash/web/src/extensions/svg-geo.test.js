@@ -44,12 +44,15 @@ describe('transforms', () => {
 
 describe('a path', () => {
   it('is read in every form SVG has', () => {
-    expect(read('m1 2 3 4-1-1h2v3z l1 1')).toEqual(Object.assign([['M', 1, 2], ['L', 4, 6], ['L', 3, 5], ['L', 5, 5], ['L', 5, 8], ['Z'], ['L', 2, 3]], { whole: true }))
+    const all = read('m1 2 3 4-1-1h2v3z l1 1')
+    expect([...all]).toEqual([['M', 1, 2], ['L', 4, 6], ['L', 3, 5], ['L', 5, 5], ['L', 5, 8], ['Z'], ['L', 2, 3]])
+    expect(all.whole).toBe(true)
     expect(read('M0 0C1 1 2 2 3 3S5 5 6 6')[2]).toEqual(['C', 4, 4, 5, 5, 6, 6])
     expect(read('M0 0Q1 1 2 0T4 0')[2]).toEqual(['Q', 3, -1, 4, 0])
     expect(read('M0 0a1 1 0 01.5.5')[1]).toEqual(['A', 1, 1, 0, 0, 1, 0.5, 0.5])
     expect(read('M.5.5.6-.7')[1]).toEqual(['L', 0.6, -0.7])
-    expect(read('M0 0L1 1 x').whole).toBe(false)
+    const half = read('M0 0L1 1 x')
+    expect([half.whole, half.to]).toEqual([false, 'M0 0L1 1'.length])
     expect(read('M0 0L1').length).toBe(1)
     expect(read('L1 1')).toHaveLength(0)
   })

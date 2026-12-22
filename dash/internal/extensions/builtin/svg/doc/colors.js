@@ -1,7 +1,8 @@
 // colors.js: the colours of a drawing, each with every place that says it, and one changed wherever it is.
 import * as css from '../~kit/css.js'
+import { hasInside } from '../geo/path.js'
 import { apart, read, write } from './color.js'
-import { isShape, kindOf } from './measure.js'
+import { isShape, kindOf, pathOf } from './measure.js'
 import { dress, stylesOf } from './style.js'
 import { attr, walk } from './xml.js'
 
@@ -40,7 +41,7 @@ export function colorsOf(drawing) {
       if (decl) add(decl.value, { node, name, where: 'style' })
     }
     const drawn = isShape(node) || kindOf(node) === 'text'
-    if (drawn && !/^(line)$/.test(kindOf(node)) && !styles.from(node, 'fill')) add('black', { node, name: 'fill', where: 'nowhere' })
+    if (drawn && !styles.from(node, 'fill') && (!isShape(node) || hasInside(pathOf(drawing, node)))) add('black', { node, name: 'fill', where: 'nowhere' })
     return kindOf(node) !== 'clipPath' && kindOf(node) !== 'mask'
   })
   for (const { node, items } of styles.sheets) {

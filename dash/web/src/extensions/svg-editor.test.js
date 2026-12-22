@@ -1,13 +1,14 @@
 // The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { paste, partsApart, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
+import { paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
 import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
 import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
 import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import { partsApart } from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { fakeBridge } from './fake-bridge.js'
 

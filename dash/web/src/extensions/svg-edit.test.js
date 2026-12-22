@@ -70,6 +70,19 @@ describe('sizing, turning and flipping', () => {
     expect(after(text, grow({ whole: true }))).toBe('<rect x="2" y="2" width="4" height="4" rx="1" stroke="red" stroke-width="4" stroke-dasharray="2 4"/>')
   })
 
+  it('takes lines along where they are said: once for a group, but never beyond it', () => {
+    const lines = '<g id="a"><path d="M0 0h4"/><path d="M0 2h4"/></g><path d="M0 4h4"/>'
+    const whole = (text) => {
+      const draft = of(`<g stroke="red" stroke-width="2">${text}</g>`)
+      grow({ whole: true })(draft, [key(draft, 'a')])
+      return inside(draft)
+    }
+    expect(whole(lines)).toBe('<g stroke="red" stroke-width="2"><g id="a" stroke-width="4"><path d="M0 0h8"/><path d="M0 4h8"/></g><path d="M0 4h4"/></g>')
+    expect(whole('<g id="a" stroke-width="1"><path d="M0 0h4"/><path stroke-width="3" d="M0 2h4"/></g>')).toBe('<g stroke="red" stroke-width="2"><g id="a" stroke-width="2"><path d="M0 0h8"/><path stroke-width="6" d="M0 4h8"/></g></g>')
+    // One that takes a transform for it brings its own line along.
+    expect(whole('<g id="a"><path d="M0 0h4"/><use href="#b"/></g>')).toBe('<g stroke="red" stroke-width="2"><g id="a"><path d="M0 0h8" stroke-width="4"/><use href="#b" transform="scale(2)"/></g></g>')
+  })
+
   it('sizes what is in a group', () => {
     expect(after('<g transform="translate(1 1)"><circle cx="1" cy="1" r="1"/><text y="2" font-size="2">a</text></g>', (draft, keys) => edit.resize(draft, keys.slice(0, 1), twice.from, twice.to))).toBe('<g transform="translate(1 1)"><circle cx="3" cy="3" r="2"/><text y="5" font-size="4" x="1">a</text></g>')
   })
@@ -192,6 +205,15 @@ describe('the drawing itself', () => {
     const draft = of('<style>.t { stroke-width: 1.5px }</style><path d="M4 4l16 16"/><g stroke-width="1"><circle class="t" cx="12" cy="12" r="10"/></g>', '<svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2">')
     edit.rescale(draft, { width: 48, height: 48 })
     expect(draft.drawing.text).toBe('<svg viewBox="0 0 48 48" width="48" height="48" stroke="currentColor" stroke-width="4"><style>.t { stroke-width: 3 }</style><path d="M8 8l32 32"/><g stroke-width="2"><circle class="t" cx="24" cy="24" r="20"/></g></svg>')
+  })
+
+  it('keeps what is turned turned, about the same place, with as many decimals as its size needs', () => {
+    const draft = of('<rect x="4" y="10" width="16" height="4" transform="rotate(-45 12 12)"/><g transform="translate(3) rotate(30)"><path d="M1 1h6"/></g>')
+    edit.rescale(draft, { width: 48, height: 48 })
+    expect(inside(draft, '<svg viewBox="0 0 48 48">')).toBe('<rect x="8" y="20" width="32" height="8" transform="rotate(-45 24 24)"/><g transform="rotate(30 3 11.2)"><path d="M2 2h12"/></g>')
+    const large = new Draft(new Drawing('<svg viewBox="0 0 512 512"><path d="M100 100l71 33v201z"/></svg>'))
+    edit.rescale(large, { width: 16, height: 16 })
+    expect(large.drawing.text).toBe('<svg viewBox="0 0 16 16"><path d="M3.125 3.125l2.219 1.031v6.282z"/></svg>')
   })
 
   it('takes its clip paths and gradients along', () => {

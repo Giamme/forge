@@ -3,13 +3,13 @@
 // itself where that says it, a transform where nothing else does.
 import * as matrix from '../geo/matrix.js'
 import { digitsFor, length, number } from '../geo/number.js'
-import { curves, shift, transform, write } from '../geo/path.js'
+import { areas, curves, partsOf, shift, transform, write } from '../geo/path.js'
 import { pointsOf } from '../geo/shapes.js'
 import { together } from '../geo/together.js'
 import { decimalsOf } from './decimals.js'
 import { Change, Draft } from './drawing.js'
 import { aroundOf, boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, pathOf, union, viewOf } from './measure.js'
-import { dress, INITIAL, inherits, isProperty, stylesOf } from './style.js'
+import { dress, dressAll, INITIAL, inherits, isProperty, stylesOf } from './style.js'
 import * as css from '../~kit/css.js'
 import { attr, isElement, parse, walk } from './xml.js'
 
@@ -25,7 +25,7 @@ const GEOMETRY = {
 
 const transformOf = (change, node) => matrix.read(change.now(node, 'transform')) ?? matrix.NONE
 
-const setTransform = (change, node, m) => change.set(node, 'transform', matrix.write(m, decimalsOf(change.drawing).own(node, 'transform')) || null)
+const setTransform = (change, node, m, by) => change.set(node, 'transform', matrix.write(m, decimalsOf(change.drawing).own(node, 'transform', by)) || null)
 
 // upright says that a transform moves and sizes only, and quarter that it turns by a right angle on top.
 const upright = (m) => Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9
@@ -47,12 +47,13 @@ export function tied(drawing, node) {
 }
 
 // bake has an element's own numbers do what a transform says, m being said inside the element. It answers false when they
-// cannot. whole says that what is not a place goes along: the corners' rounding.
-function bake(change, node, m, { whole = false } = {}) {
+// cannot. whole says that what is not a place goes along: the corners' rounding; by is how much larger the drawing's page
+// gets with it, which says how many decimals a number needs then.
+function bake(change, node, m, { whole = false, by = 1 } = {}) {
   const { drawing } = change
   const kind = kindOf(node)
   const view = viewOf(drawing)
-  const digits = decimalsOf(drawing).inside(node)
+  const digits = decimalsOf(drawing).inside(node, by)
   const n = (v) => number(v, digits)
   const across = (name) => length(change.now(node, name), view.width) ?? 0
   const down = (name) => length(change.now(node, name), view.height) ?? 0
@@ -118,9 +119,9 @@ function bake(change, node, m, { whole = false } = {}) {
     if (!upright(m) || !(m[0] > 0) || Math.abs(m[0] - m[3]) > 1e-9 || parts.some((one) => ['x', 'y', 'dx', 'dy'].some((name) => !plain(attr(one, name))))) return false
     const styles = stylesOf(drawing)
     for (const one of parts) {
-      for (const [name, by] of [['x', m[4]], ['y', m[5]]]) {
+      for (const [name, far] of [['x', m[4]], ['y', m[5]]]) {
         const at = length(attr(one, name))
-        if (one === node || at !== undefined) put(name, (at ?? 0) * m[0] + by, one)
+        if (one === node || at !== undefined) put(name, (at ?? 0) * m[0] + far, one)
       }
       if (onlyMoves(m)) continue
       for (const name of ['dx', 'dy']) if (attr(one, name) !== undefined) put(name, length(attr(one, name)) * m[0], one)
@@ -131,20 +132,31 @@ function bake(change, node, m, { whole = false } = {}) {
   return false
 }
 
-// thicken has an element's strokes go along with a change of its size.
-export function thicken(change, node, by) {
+// thicken has the strokes of elements go along with a change of their size: each says so itself, or, where they are all
+// that is drawn in one that is given, that does, or whoever in it says it now.
+export function thicken(change, nodes, by, top = null) {
   const styles = stylesOf(change.drawing)
-  if (Math.abs(by - 1) < 1e-9 || styles.get(node, 'stroke') === 'none') return
-  const digits = decimalsOf(change.drawing).inside(node)
-  dress(change, node, 'stroke-width', number((length(styles.get(node, 'stroke-width')) ?? 1) * by, digits))
-  const dashes = styles.get(node, 'stroke-dasharray')
-  if (dashes !== 'none') dress(change, node, 'stroke-dasharray', dashes.trim().split(/[\s,]+/).map((v) => number(length(v) * by, digits)).join(' '))
+  const lined = Math.abs(by - 1) < 1e-9 ? [] : nodes.filter((node) => styles.get(node, 'stroke') !== 'none')
+  const grown = (node, text) => text.trim().split(/[\s,]+/).map((v) => number((length(v) ?? 1) * by, decimalsOf(change.drawing).inside(node))).join(' ')
+  for (const name of ['stroke-width', 'stroke-dasharray']) {
+    const all = lined.map((node) => [node, styles.get(node, name)]).filter(([, value]) => value !== 'none').map(([node, value]) => [node, grown(node, value)])
+    if (top) dressAll(change, all, name, top)
+    else for (const [node, value] of all) dress(change, node, name, value)
+  }
 }
 
 // place has an element do what a transform says, m being said around it: beside it, in its parent's coordinates. whole
 // says that roundings grow with it, and strokes too unless they are seen to elsewhere (strokes: false). It answers
 // whether the element's numbers say it all now, with no transform for it.
 export function place(change, node, m, { whole = false, strokes = whole } = {}) {
+  const lines = []
+  const all = inPlace(change, node, m, { whole, strokes, lines })
+  thicken(change, lines, matrix.evenScale(m), all ? node : null)
+  return all
+}
+
+// inPlace is place, but for the shapes whose strokes have to go along: it puts them on the list.
+function inPlace(change, node, m, { whole, strokes, lines }) {
   if (matrix.isNone(m)) return true
   const { drawing } = change
   const own = transformOf(change, node)
@@ -162,11 +174,11 @@ export function place(change, node, m, { whole = false, strokes = whole } = {}) 
   const inner = back && matrix.mul(matrix.mul(back, m), own)
   // A turn is kept as one, so that it can be seen and taken back, but for a right angle.
   const turns = !upright(m) && !quarter(m)
-  if (loose && inner && isGroup(node) && kindOf(node) !== 'svg' && !turns) return drawnKids(node).map((kid) => place(change, kid, inner, { whole, strokes })).every(Boolean)
+  if (loose && inner && isGroup(node) && kindOf(node) !== 'svg' && !turns) return drawnKids(node).map((kid) => inPlace(change, kid, inner, { whole, strokes, lines })).every(Boolean)
   // A stroke that grows more one way than the other takes a transform.
   const skews = strokes && !matrix.isEven(m) && stylesOf(drawing).get(node, 'stroke') !== 'none'
   if (loose && inner && !turns && !skews && bake(change, node, inner, { whole })) {
-    if (strokes) thicken(change, node, matrix.evenScale(m))
+    if (strokes) lines.push(node)
     return true
   }
   setTransform(change, node, matrix.mul(m, own))
@@ -433,13 +445,14 @@ const inside = (node, other) => {
   return false
 }
 
-// duplicate puts a copy of elements over them, moved by a little, and answers the copies.
-export function duplicate(draft, keys, by = [0, 0]) {
+// duplicate puts a copy of elements over them, or over those of after, one for each of them, moved by a little, and
+// answers the copies.
+export function duplicate(draft, keys, by = [0, 0], after = null) {
   const out = []
-  for (const node of topmost(draft.nodes(keys))) {
-    const now = draft.get(node.key)
-    const at = now.parent.kids.filter(isElement).indexOf(now) + 1
-    out.push(...add(draft, draft.drawing.source(now), { into: now.parent.key, index: at }))
+  for (const [i, node] of topmost(draft.nodes(keys)).entries()) {
+    const under = draft.get(after?.[i] ?? node.key)
+    const at = under.parent.kids.filter(isElement).indexOf(under) + 1
+    out.push(...add(draft, draft.drawing.source(draft.get(node.key)), { into: under.parent.key, index: at }))
   }
   if (by[0] || by[1]) move(draft, out, ...by)
   return out
@@ -490,10 +503,35 @@ export function combine(draft, keys, way) {
   return kept
 }
 
-// breakUp makes one path for each part of a path that stands apart; a hole stays with what it is cut from.
-export function breakUp(draft, key, parts) {
-  if (parts.length < 2) return [key]
+// partsApart are the parts of a path that stand apart, each as commands; a hole stays with what it is cut from.
+export function partsApart(drawing, node) {
+  const parts = partsOf(pathOf(drawing, node))
+  const size = parts.map((part) => areas([...part])[0] ?? 0)
+  const filled = stylesOf(drawing).get(node, 'fill') !== 'none'
+  const out = []
+  for (const [i, part] of parts.entries()) {
+    // A part that goes the other way round than the one around it cuts a hole in it.
+    const around = filled ? out.find((one) => Math.sign(one.size) === -Math.sign(size[i]) && Math.abs(one.size) > Math.abs(size[i]) && holds(one.part, part)) : null
+    if (around) around.part.push(...part)
+    else out.push({ size: size[i], part: [...part] })
+  }
+  return out.map((one) => one.part)
+}
+const extent = (commands) => {
+  const [xs, ys] = [[], []]
+  for (const c of commands) for (let i = c[0] === 'A' ? 6 : 1; i < c.length; i += 2) (xs.push(c[i]), ys.push(c[i + 1]))
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+const holds = (outer, inner) => {
+  const [a, b] = [extent(outer), extent(inner)]
+  return a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]
+}
+
+// breakUp makes one path for each of them, and answers their keys.
+export function breakUp(draft, key) {
   const node = draft.get(key)
+  const parts = partsApart(draft.drawing, node)
+  if (parts.length < 2) return [key]
   const digits = decimalsOf(draft.drawing).inside(node)
   const open = draft.drawing.source(node)
   const { root } = parse(open)
@@ -552,10 +590,10 @@ function growAll(change, m) {
         change.set(node, name, number(at * k + (/^(x|cx|fx)/.test(name) ? m[4] : /^(y|cy|fy)/.test(name) ? m[5] : 0), digits))
       }
     } else if (attr(node, kind === 'mask' ? 'maskContentUnits' : 'clipPathUnits') === 'objectBoundingBox') continue
-    else if (!drawnKids(node).every((kid) => inNumbers(change, kid, m))) return false
+    else if (!drawnKids(node).every((kid) => grow(change, kid, m))) return false
     else for (const [name, by] of kind === 'mask' ? [['x', m[4]], ['y', m[5]], ['width', 0], ['height', 0]] : []) if (attr(node, 'maskUnits') === 'userSpaceOnUse' && length(attr(node, name)) !== undefined) change.set(node, name, number(length(attr(node, name)) * k + by, digits))
   }
-  if (!drawnKids(drawing.root).every((kid) => inNumbers(change, kid, m))) return false
+  if (!drawnKids(drawing.root).every((kid) => grow(change, kid, m))) return false
   // What is said of strokes grows where it is said, once.
   const styles = stylesOf(drawing)
   let said = false
@@ -576,6 +614,15 @@ function growAll(change, m) {
   }
   if (!said && all.some((node) => isShape(node) && styles.get(node, 'stroke') !== 'none')) change.set(drawing.root, 'stroke-width', number(k, digits))
   return true
+}
+
+// grow has an element and all in it do an even transform with no turn, each in its own numbers. What turns or moves
+// something goes on doing so, about the same place of it.
+function grow(change, node, m) {
+  const own = transformOf(change, node)
+  const by = matrix.evenScale(m)
+  if (!matrix.isNone(own)) setTransform(change, node, matrix.mul(matrix.mul(m, own), matrix.invert(m)), by)
+  return isGroup(node) && kindOf(node) !== 'svg' ? drawnKids(node).every((kid) => grow(change, kid, m)) : bake(change, node, m, { whole: true, by })
 }
 
 // inNumbers has an element and all in it do a transform with no transform of its own for it.

@@ -106,8 +106,19 @@ describe('a folder as a set', () => {
       if (!one) break
       one.fix.run(draft)
     }
-    expect(draft.drawing.text).toBe('<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h12" stroke-linecap="round"/></svg>')
+    expect(draft.drawing.text).toBe('<svg viewBox="0 0 24 24" stroke-linecap="round"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h12"/></svg>')
     expect(apart(traits(line(24, 2)), set)).toEqual([])
+  })
+
+  it('has lines set where they are said: once at a group, in its rule, or on the drawing', () => {
+    const set = family([line(24, 2), line(24, 2), line(24, 2), line(24, 2)].map(traits))
+    const mended = (text) => {
+      const draft = new Draft(new Drawing(text))
+      for (const id of ['set-lines', 'set-ends']) apart(traits(draft.drawing), set).find((one) => one.id === id)?.fix.run(draft)
+      return draft.drawing.text
+    }
+    expect(mended('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width=".9"><path d="M3 14h9"/></g></svg>')).toBe('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width="1"><path d="M3 14h9"/></g></svg>')
+    expect(mended('<svg viewBox="0 0 24 24"><style>.l { fill: none; stroke: currentColor; stroke-width: 1px }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')).toBe('<svg viewBox="0 0 24 24" stroke-linecap="round"><style>.l { fill: none; stroke: currentColor; stroke-width: 2 }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')
   })
 
   it('is none with too few, or with nothing in common', () => {

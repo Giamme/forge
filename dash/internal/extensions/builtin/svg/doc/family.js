@@ -5,7 +5,7 @@ import { number, plain } from '../geo/number.js'
 import { colorsOf, recolor } from './colors.js'
 import { rescale, scaleTo } from './edit.js'
 import { insideOf, isShape, kindOf, strokeOf, viewOf } from './measure.js'
-import { dress, sheetText, stylesOf } from './style.js'
+import { dressAll, sheetText, stylesOf } from './style.js'
 import { isElement } from './xml.js'
 
 const LEAST = 4 // drawings that make a set
@@ -49,13 +49,10 @@ const setLines = (wide, own) => (draft) =>
     const lines = lined(drawing)
     const now = (node) => 2 * strokeOf(drawing, node) * scaleOf(drawing, node)
     const by = wide / now(lines.find((node) => plain(now(node)) === own))
-    for (const node of lines) dress(change, node, 'stroke-width', number(2 * strokeOf(drawing, node) * by, 3))
+    dressAll(change, lines.map((node) => [node, number(2 * strokeOf(drawing, node) * by, 3)]), 'stroke-width')
   })
 
-const setStrokes = (name, value) => (draft) =>
-  draft.do((change, drawing) => {
-    for (const node of lined(drawing)) if ((stylesOf(drawing).get(node, name) ?? '') !== value) dress(change, node, name, value)
-  })
+const setStrokes = (name, value) => (draft) => draft.do((change, drawing) => dressAll(change, lined(drawing).map((node) => [node, value]), name))
 
 // What each trait says of the one that stands out, and how it joins the others.
 const TRAITS = {
@@ -115,14 +112,14 @@ export function apart(own, set) {
   })
 }
 
-// joined makes a drawing one of a family. An icon keeps the room around it that icons have, and what is drawn fits into
-// that with lines as wide as the others'.
+// joined makes a drawing one of a family. One of another size is drawn anew in the family's: an icon gets the room around
+// it that icons have, and what is drawn fits into that with lines as wide as the others'.
 export function joined(draft, set) {
   const { size, lines } = set.shared
   const mend = (name) => apart(traits(draft.drawing), set).find((one) => one.id === `set-${name}`)?.fix?.run(draft)
   mend('ends')
   mend('corners')
-  if (!size) mend('lines')
+  if (!size || size.value === traits(draft.drawing).size) mend('lines')
   else {
     const [width, height] = size.value.split(' × ').map(Number)
     const how = { tight: true, margin: Math.max(width, height) <= 64 ? Math.max(width, height) / 12 : 0 }
