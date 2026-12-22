@@ -2,10 +2,11 @@
 // with an invented repository behind a stand-in gh (fakegh/). A person reads a pull request, answers it and reviews
 // it; an AI writes a draft that waits for them; a run's work is pushed and becomes a pull request, a finding an
 // issue, an issue a run. Each change asks first with its line, and what gh cannot do is said in words.
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, pageOf, pressIn, serious, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { pressOn, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
 
@@ -15,11 +16,6 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
   const pageNow = (title = 'GitHub') => pageOf(page, 'github', title, () => !!window.desk?.repo && !window.desk.busy)
   const called = (line) => until(() => ghCalls().includes(line))
-  // shown is the text of something, once it fits.
-  const shown = (locator, fits, seconds) => until(async () => {
-    const text = (await locator.allInnerTexts()).join('\n').replace(/\s+/g, ' ')
-    return fits.test(text) && text
-  }, seconds)
 
   // The project is a git repository here, with a folder beside the stand-in gh as its GitHub: a push goes there, and
   // gh knows of it. One run's work is on a branch of this computer alone, as forge leaves it.
@@ -106,13 +102,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- An AI in any harness: it reads, it knows what the person has open, its draft waits in the page for them, and
   // what would change GitHub waits for the same dialog.
-  const call = (tool, fields) => new Promise((done) => {
-    const child = spawn(bin, ['ext', 'call', `github__${tool}`, '--project', projectDir, '--by', 'Claude Code', '--fields', '-'], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-    let text = ''
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (text += chunk))
-    child.on('close', (code) => done({ code, text }))
-    child.stdin.end(JSON.stringify(fields))
-  })
+  const call = caller({ bin, env, projectDir, extension: 'github' })
   const [checks, before] = await Promise.all([call('checks', { number: 29 }), call('selection', {})])
   await frame.getByRole('tab', { name: 'Conversation' }).click()
   const draft = await call('draft_comment', { number: 31, text: 'It answers after 20 seconds, see `src/checkout/pay.ts`.' })
@@ -146,7 +136,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const inside = section.frameLocator('iframe')
   const stands = await shown(inside.locator('.pull'), /Keep the page asked for after a login #30 .*approved, and nothing holds it back/)
   await picture('run')
-  await pressIn(page, inside.getByRole('button', { name: 'Merge', exact: true }))
+  await pressOn(page, inside.getByRole('button', { name: 'Merge', exact: true }))
   await ask.shown('gh pr merge 30 --squash --match-head-commit 1ef6bba71016c2523a16193484b9d7e0dba5fa60')
   await ask.run('the merge')
   const merged = await shown(inside.locator('.pull'), /Merged/)
@@ -233,9 +223,12 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await newRun.getByRole('button', { name: /^Leave out #20/ }).click()
   await goalBox.fill('')
 
-  // ---- For everyone: axe, in the dark and in the light.
+  // ---- For everyone: the Tab key goes through the page and on, and axe reads it in the dark and in the light.
   await page.locator('[data-slot=bar-tile][data-app=github]').click()
   frame = await pageNow()
+  const passed = await tabThrough(page, await frame.frameElement())
+  if (passed.wrong) fail(`Tab through GitHub's page: ${passed.wrong}`)
+  else step(`Tab goes through GitHub's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
   const { theme } = (await app('GET', '/app/prefs')).body ?? {}
   const wrong = []
   const at = { overview: null, conversation: [31, 'talk'], changes: [31, 'changes'], checks: [29, 'checks'], commits: [31, 'commits'] }
