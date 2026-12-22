@@ -216,8 +216,14 @@ export class Change {
     return this
   }
 
-  replace(node, markup, carry) {
+  replace(node, markup, carry = []) {
     this.pieces.push({ from: node.from, to: node.to, text: markup, carry })
+    return this
+  }
+
+  // swap puts a text in the place of another, by where it stands in the file: a value in a <style>.
+  swap(from, to, text) {
+    this.pieces.push({ from, to, text })
     return this
   }
 
@@ -306,6 +312,31 @@ export class Change {
       this.pieces.push({ from: at, to: at, text: added })
     }
     return drawing.edit(this.pieces)
+  }
+}
+
+// Draft is a drawing being changed: one change after the other, each on what the one before made. Elements are named by
+// their keys, which outlive them all.
+export class Draft {
+  constructor(drawing) {
+    this.drawing = drawing
+  }
+
+  get(key) {
+    return this.drawing.get(key)
+  }
+
+  // nodes are the elements of some keys that are there, in the order they are drawn.
+  nodes(keys) {
+    return keys.map((key) => this.get(key)).filter(Boolean).sort((a, b) => a.from - b.from)
+  }
+
+  // do makes one change: work(change, drawing) says it. It answers what work does.
+  do(work) {
+    const change = new Change(this.drawing)
+    const answer = work(change, this.drawing)
+    this.drawing = change.done()
+    return answer
   }
 }
 

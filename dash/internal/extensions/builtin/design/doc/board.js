@@ -4,7 +4,8 @@
 // does is written, told and taken back in the same way.
 import * as css from './css.js'
 import * as json from './json.js'
-import { apply, Page } from './markup.js'
+import { Page } from './markup.js'
+import { apply } from '../~kit/css.js'
 import { diff, patch } from '../~kit/patch.js'
 
 export const FOLDER = 'design/boards'

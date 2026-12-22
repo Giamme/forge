@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { smooth, thin } from '../../../internal/extensions/builtin/svg/geo/fit.js'
 import { apply, invert, mul, parts, read as readMatrix, rotate, scale, translate, write as writeMatrix } from '../../../internal/extensions/builtin/svg/geo/matrix.js'
 import { digitsFor, length, number } from '../../../internal/extensions/builtin/svg/geo/number.js'
-import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, transform, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, shift, transform, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { commandsOf, ring } from '../../../internal/extensions/builtin/svg/geo/shapes.js'
 import { together } from '../../../internal/extensions/builtin/svg/geo/together.js'
 
@@ -55,12 +55,12 @@ describe('a path', () => {
 
   it('is written short, and says the same', () => {
     const tight = (d, digits) => write(read(d), digits)
-    expect(tight('M 4 4 L 20 4 L 20 20 L 4 20 Z')).toBe('M4 4H20V20H4z')
+    expect(tight('M 4 4 L 20 4 L 20 20 L 4 20 Z')).toBe('M4 4h16v16H4z')
     expect(tight('M10 10 L12.5 12.5 L-3 0.25')).toBe('M10 10l2.5 2.5L-3 .25')
-    expect(tight('M0 0C1 1 2 2 3 3C4 4 5 5 6 6')).toBe('M0 0C1 1 2 2 3 3S5 5 6 6')
-    expect(tight('M0 0A 1 1 0 0 1 .5 .5')).toBe('M0 0A1 1 0 01.5.5')
-    expect(tight('M1.00004 2.99996L5 5', 3)).toBe('M1 3 5 5')
-    expect(tight('M0 0L1 1M5 5L6 6')).toBe('M0 0 1 1M5 5 6 6')
+    expect(tight('M0 0C1 1 2 2 3 3C4 4 5 5 6 6')).toBe('M0 0c1 1 2 2 3 3s2 2 3 3')
+    expect(tight('M0 0A 1 1 0 0 1 .5 .5')).toBe('M0 0a1 1 0 01.5.5')
+    expect(tight('M1.00004 2.99996L5 5', 3)).toBe('M1 3l4 2')
+    expect(tight('M0 0L1 1M5 5L6 6')).toBe('M0 0l1 1m4 4 1 1')
     // Rounding each point where it is, a long path of small steps ends where it should.
     const steps = [['M', 0, 0], ...Array.from({ length: 300 }, (_, i) => ['L', (i + 1) * 0.0333, (i + 1) * 0.0666])]
     expect(read(write(steps, 1)).at(-1).slice(1).map((n) => Math.round(n * 10) / 10)).toEqual([10, 20])
@@ -68,6 +68,18 @@ describe('a path', () => {
       const [a, b] = [read(d), read(tight(d))]
       expect(b).toHaveLength(a.length)
       a.forEach((c, i) => c.slice(1).forEach((v, k) => expect(b[i][k + 1]).toBeCloseTo(v, 3)))
+    }
+  })
+
+  it('moves as it is written: what says where it is changes, the rest stays to the letter', () => {
+    const moved = (d, dx = 2, dy = 1) => shift(d, dx, dy)
+    expect(moved('M 12 2 L2 7l10 5 10-5-10-5z')).toBe('M 14 3 L4 8l10 5 10-5-10-5z')
+    expect(moved('m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10')).toBe('m5 10 9-7 9 7v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM11 23V13h6v10')
+    expect(moved('M1 1A5 5 0 01.5.5 3 3 0 1012-4z')).toBe('M3 2A5 5 0 012.5 1.5 3 3 0 1014-3z')
+    expect(moved('M.5.5L1-3-2-1 .25,.75Q1 1 2 2T3-1S1 1 2 2')).toBe('M2.5 1.5L3-2 0 0 2.25,1.75Q3 2 4 3T5 0S3 2 4 3')
+    // It draws the same as the path moved the other way.
+    for (const d of ['M1 1A5 5 0 01.5.5 3 3 0 1012-4z', 'M.5.5L1-3-2-1 .25,.75Q1 1 2 2T3-1S1 1 2 2M0 0h1v1H5V-6', 'm1-1 2 2m3 3L-4-4']) {
+      expect(read(moved(d, -1.5, 3.25)).flat().map((v) => (typeof v === 'number' ? Math.round(v * 1000) : v))).toEqual(transform(read(d), translate(-1.5, 3.25)).flat().map((v) => (typeof v === 'number' ? Math.round(v * 1000) : v)))
     }
   })
 
@@ -98,10 +110,10 @@ describe('a path', () => {
     expect(one.closed).toBe(true)
     expect(one.points).toHaveLength(5)
     expect(one.points[2]).toMatchObject({ x: 20, y: 14, in: null })
-    expect(write(join([one]))).toBe('M4 4H20V14c0 4-4 6-8 6s-8-2-8-6z')
+    expect(write(join([one]))).toBe('M4 4h16v10c0 4-4 6-8 6s-8-2-8-6z')
     // A path that comes back to its start before it closes has that point once.
     expect(runs(read('M0 0L4 0L4 4L0 0Z'))[0].points).toHaveLength(3)
-    expect(partsOf(read('M0 0h1zm2 2h1z')).map((p) => write(p))).toEqual(['M0 0H1z', 'M2 2H3z'])
+    expect(partsOf(read('M0 0h1zm2 2h1z')).map((p) => write(p))).toEqual(['M0 0h1z', 'M2 2h1z'])
     expect(area(backwards(read('M0 0h4v4H0z')))).toBeCloseTo(-area(read('M0 0h4v4H0z')))
   })
 
@@ -121,11 +133,11 @@ describe('a path', () => {
 describe('shapes', () => {
   it('draw as the browser draws them', () => {
     const get = (o) => (k) => o[k]
-    expect(write(commandsOf('rect', get({ x: 3, y: 3, width: 18, height: 18 })))).toBe('M3 3H21V21H3z')
-    expect(write(commandsOf('rect', get({ width: 4, height: 4, rx: 9 })))).toBe('M2 0A2 2 0 014 2 2 2 0 012 4 2 2 0 010 2 2 2 0 012 0z')
-    expect(write(commandsOf('rect', get({ width: '50%', height: '10', ry: 2 }), { width: 24, height: 24 }))).toBe('M2 0h8a2 2 0 012 2v6a2 2 0 01-2 2H2A2 2 0 010 8V2A2 2 0 012 0z')
-    expect(write(commandsOf('polygon', get({ points: '1,1 5,1 3 4' })))).toBe('M1 1H5L3 4z')
-    expect(write(commandsOf('line', get({ x1: 1, y1: 2, x2: 3 })))).toBe('M1 2 3 0')
+    expect(write(commandsOf('rect', get({ x: 3, y: 3, width: 18, height: 18 })))).toBe('M3 3h18v18H3z')
+    expect(write(commandsOf('rect', get({ width: 4, height: 4, rx: 9 })))).toBe('M2 0a2 2 0 012 2A2 2 0 012 4 2 2 0 010 2a2 2 0 012-2z')
+    expect(write(commandsOf('rect', get({ width: '50%', height: '10', ry: 2 }), { width: 24, height: 24 }))).toBe('M2 0h8a2 2 0 012 2v6a2 2 0 01-2 2H2A2 2 0 010 8V2a2 2 0 012-2z')
+    expect(write(commandsOf('polygon', get({ points: '1,1 5,1 3 4' })))).toBe('M1 1h4L3 4z')
+    expect(write(commandsOf('line', get({ x1: 1, y1: 2, x2: 3 })))).toBe('M1 2l2-2')
     expect(commandsOf('text', get({}))).toBeNull()
     expect(ring(0, 0, 10, 10, 5, 0.5)).toHaveLength(10)
     expect(ring(0, 0, 10, 10, 4)[0].map(Math.round)).toEqual([0, -10])

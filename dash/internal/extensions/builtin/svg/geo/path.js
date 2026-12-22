@@ -133,7 +133,8 @@ export function write(commands, digits = 3) {
     const down = (i) => kind === 'V' || (kind !== 'H' && (kind === 'A' ? i === 6 : i % 2 === 1))
     const relative = absolute.map((v, i) => (kind === 'A' && i < 5 ? v : round(v - (down(i) ? y : x))))
     const [a, r] = [put(kind, absolute, flags), put(kind.toLowerCase(), relative, flags)]
-    const own = r.length < a.length || (r.length === a.length && letter === letter.toLowerCase() && letter !== '')
+    // Of two as long the relative one: when the path is moved, it stays as it is.
+    const own = r.length <= a.length && letter !== ''
     text += own ? r : a
     letter = own ? kind.toLowerCase() : kind
   }
@@ -169,6 +170,39 @@ export function write(commands, digits = 3) {
     ;[x, y, last] = [tx, ty, curve]
   }
   return text
+}
+
+// shift moves a path as it is written: only the numbers that say where it is change, the rest stays to the letter.
+export function shift(d, dx, dy, digits = 3) {
+  const token = /[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi
+  const flag = /[01]/g
+  let [out, at, letter, n, first] = ['', 0, '', 0, true]
+  let before = '' // the number that stands right before, as it is now
+  for (;;) {
+    const kind = letter.toUpperCase()
+    const flags = kind === 'A' && (n % 7 === 3 || n % 7 === 4)
+    const next = flags ? flag : token
+    next.lastIndex = at
+    const found = next.exec(d)
+    if (!found) return out + d.slice(at)
+    const gap = d.slice(at, found.index)
+    at = next.lastIndex
+    if (/^[a-z]$/i.test(found[0]) && !flags) {
+      ;[letter, n, before] = [found[0], 0, '']
+      out += gap + letter
+      continue
+    }
+    // Which of its numbers are across and which down; what a small letter says is counted from where the path is.
+    const start = first && kind === 'M' && n < 2
+    const i = kind === 'A' ? (n % 7) - 5 : n
+    const by = (letter !== kind && !start) || i < 0 || kind === 'Z' ? 0 : kind === 'V' || (kind !== 'H' && i % 2) ? dy : dx
+    const text = by ? number(Number(found[0]) + by, digits) : found[0]
+    const joined = before && !gap && /^[\d.]/.test(text) && !(text[0] === '.' && before.includes('.'))
+    out += gap + (joined && !flags && before.length ? ' ' : '') + text
+    before = kind === 'A' && (n % 7 === 3 || n % 7 === 4) ? '' : text
+    n++
+    if (n === 2 && kind === 'M') first = false
+  }
 }
 
 // ---- curves

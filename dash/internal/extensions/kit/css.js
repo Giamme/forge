@@ -1,10 +1,10 @@
 // css.js: a stylesheet with the place of everything in it, for an extension that changes one as a person would. parse
 // reads the text into rules and declarations that know where they are; setDecl, dropDecl, addRule and dropBlock say
-// what to replace for a change: [{start, end, text}], counted in that text.
+// what to replace for a change, [{start, end, text}] counted in that text, and apply does it.
 //
-//   import { declOf, parse, setDecl } from './~kit/css.js'
+//   import { apply, parse, setDecl } from './~kit/css.js'
 //   const rule = parse(text).items.find((item) => item.selector === '.card')
-//   setDecl(text, rule, 'color', 'red')      // [{ start, end, text }], none when it says so already
+//   const next = apply(text, setDecl(text, rule, 'color', 'red'))
 
 // skip is where a string, a comment or an address that starts at i ends; i itself when none starts there.
 function skip(text, i, end) {
@@ -151,6 +151,24 @@ export function split(text, at = ',') {
 }
 
 // ---- changes
+
+// ordered sorts edits, [{start, end, text}], as they stand in their text; two of the same place are a mistake.
+export function ordered(edits) {
+  const list = edits.map((edit, i) => ({ ...edit, i })).sort((a, b) => a.start - b.start || a.end - b.end || a.i - b.i)
+  for (let i = 1; i < list.length; i++) if (list[i].start < list[i - 1].end) throw new Error('two changes of the same place at once')
+  return list
+}
+
+// apply is a text after its edits.
+export function apply(text, edits) {
+  let out = ''
+  let at = 0
+  for (const edit of ordered(edits)) {
+    out += text.slice(at, edit.start) + edit.text
+    at = edit.end
+  }
+  return out + text.slice(at)
+}
 
 export const indentAt = (text, at) => /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', at - 1) + 1))[0]
 
