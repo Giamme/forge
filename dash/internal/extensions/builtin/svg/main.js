@@ -305,7 +305,7 @@ document.addEventListener('drop', (event) => {
 
 // ---- what the page keeps: how it was left
 
-const KEPT = ['size', 'iconSize', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker']
+const KEPT = ['size', 'iconSize', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
 const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set), 500)
 const handles = { left: document.querySelector('fd-handle[for="left"]'), right: document.querySelector('fd-handle[for="right"]') }

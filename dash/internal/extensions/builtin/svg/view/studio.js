@@ -44,6 +44,7 @@ export class Studio {
     this.moves = true // whether what is animated in a drawing runs
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
+    this.follows = true // whether the view goes along with that
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
   }
@@ -164,25 +165,28 @@ export class Studio {
     this.tellPicked()
   }
 
+  // shows says whether a file is on the shelf that the gallery has open.
+  shows = (path) => this.shelf.kind === 'all' || (this.shelf.kind === 'folder' && this.shelf.path === folderOf(path))
+
   // show brings files into view in the gallery, marked.
-  show(paths, { place = true } = {}) {
+  show(paths, { place = true, mark = true } = {}) {
     if (place) this.go('gallery')
-    const folders = new Set(paths.map(folderOf))
-    const { shelf } = this
-    if (shelf.kind !== 'all' && !(shelf.kind === 'folder' && folders.size === 1 && folders.has(shelf.path))) this.shelf = folders.size === 1 ? { kind: 'folder', path: folderOf(paths[0]) } : { kind: 'all' }
+    if (!paths.every(this.shows)) this.shelf = new Set(paths.map(folderOf)).size === 1 ? { kind: 'folder', path: folderOf(paths[0]) } : { kind: 'all' }
     this.find = ''
     this.filter = null
-    this.mark(paths)
+    if (mark) this.mark(paths)
     this.reveal = paths[0]
+    this.draw()
   }
 
   // showTakes brings results into view, marked.
-  showTakes(ids) {
+  showTakes(ids, { mark = true } = {}) {
     this.go('gallery')
     this.shelf = { kind: 'takes' }
     this.find = ''
-    this.mark(ids)
+    if (mark) this.mark(ids)
     this.reveal = ids[0]
+    this.draw()
   }
 
   // ---- places

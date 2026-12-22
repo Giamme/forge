@@ -31,7 +31,7 @@ const JPEG = { type: 'image/jpeg', quality: 0.86 }
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 const pathsOf = (entries) => entries.map((entry) => entry.path)
-const what = (entries) => (entries.length === 1 ? entries[0].name : `${entries.length} drawings`)
+const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
 
 // near are the icons of the set that an unknown name may have meant: those with all its words, or with one of them.
 function near(all, name) {
@@ -108,7 +108,7 @@ export function toolsOf(desk, { picture, tracing }) {
   async function put(bench, folder, files, { as, title, look, more = {}, head = '' }) {
     if (as === 'results') {
       const made = await bench.takes.add(...files.map(({ name, text }) => ({ text, title: name, engine: 'ai', by: bench.by, ...more })))
-      bench.tell(title ?? `Draw ${files.length === 1 ? files[0].name : `${files.length} drawings`}`, { takes: made.map((take) => take.id) })
+      bench.tell(title ?? `Draw ${what(files)}`, { takes: made.map((take) => take.id) })
       const read = made.map((take) => ({ name: take.title, drawing: new Drawing(take.text) }))
       const lines = [head, 'They wait under Results, where the user takes what they want. Their ids:', ...made.map((take, i) => `- ${take.id} ${headOf(take.title, read[i].drawing)}`)]
       for (const { name, drawing } of read) {
@@ -117,7 +117,7 @@ export function toolsOf(desk, { picture, tracing }) {
       }
       return seen(lines, look && (read.length === 1 ? await one(read[0].drawing) : await many(read)))
     }
-    const { paths } = await bench.act(title ?? `Add ${files.length === 1 ? files[0].name : `${files.length} drawings`}`, (at, by) => acts.create(at, folder, files, by, title))
+    const { paths } = await bench.act(title ?? `Add ${what(files)}`, (at, by) => acts.create(at, folder, files, by, title))
     const numbered = files.filter((file, i) => !file.over && nameOf(paths[i]) !== spelling(bench.library.namesIn(folderOf(paths[i]))).write(file.name))
     return tellMany(bench, paths, [head, `Now in the project: ${listed(paths, 40)}`, numbered.length ? `${listed(numbered.map((file) => file.name))}: there was one of that name already, so the new one has a number. replace true writes over it.` : ''].filter(Boolean).join('\n'), { look })
   }

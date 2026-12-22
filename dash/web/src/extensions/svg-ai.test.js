@@ -79,7 +79,7 @@ describe('an AI draws', () => {
     expect(told).toContain('bell: there was one of that name already, so the new one has a number. replace true writes over it.')
     expect(told).toContain('The others here are 24 × 24, and it is 48 × 48. mend "set-size" does: Make it 24 × 24.')
     expect(text('src/icons/line.svg')).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">\n  <path fill="none" stroke="#000" stroke-width="3" d="M8 24h32"/>\n</svg>\n')
-    expect(done()).toEqual([{ project: 'shop', by: 'Claude Code', title: 'Add 2 drawings', takes: [], marks: ['src/icons/line.svg', 'src/icons/bell-2.svg'].map((path) => ({ path, refs: [] })) }])
+    expect(done()).toEqual([{ project: 'shop', by: 'Claude Code', title: 'Add line and 1 more', takes: [], marks: ['src/icons/line.svg', 'src/icons/bell-2.svg'].map((path) => ({ path, refs: [] })) }])
     await call('draw', { drawings: [{ name: 'bell.svg', svg: icon('<path d="M6 6h6"/>') }], replace: true })
     expect(text('src/icons/bell.svg')).toBe(icon('<path d="M6 6h6"/>'))
     await call('undo', { steps: 2 })
@@ -251,7 +251,7 @@ describe('what the user sees of it', () => {
   // A studio as its page has it, with one drawing open.
   function open(path = 'src/icons/bell.svg') {
     const drawing = new Drawing(SET['src/icons/bell.svg'])
-    const page = { project: { id: 'shop' }, loaded: true, marks: [], doc: path && { path, drawing }, library: { entry: (one) => (one.startsWith('gone') ? undefined : { path: one }) }, takes: { load: vi.fn(async () => {}) }, canvas: { fit: vi.fn() } }
+    const page = { project: { id: 'shop' }, loaded: true, place: path ? 'edit' : 'gallery', shelf: { kind: 'all' }, marked: new Set(), follows: true, marks: [], doc: path && { path, drawing }, library: { entry: (one) => (one.startsWith('gone') ? undefined : { path: one }) }, takes: { load: vi.fn(async () => {}) }, canvas: { fit: vi.fn(), show: vi.fn() }, shows: () => page.shelf.kind === 'all' }
     for (const one of ['reload', 'draw', 'pick', 'show', 'showTakes', 'open']) page[one] = vi.fn(async () => {})
     return { page, theirs: new Theirs(page), drawing }
   }
@@ -292,6 +292,40 @@ describe('what the user sees of it', () => {
     expect(await goes({ marks: [{ path: 'gone.svg', refs: [] }] })).toBeUndefined()
     expect(await goes({ marks: [{ path: 'src/icons/bell.svg', refs: [] }] })).toBeUndefined() // it is all there to be seen
     expect(page.pick).not.toHaveBeenCalled()
+  })
+
+  it('comes into view, unless the person is at work there', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const edit = open()
+    const bell = done({ marks: [{ path: 'src/icons/bell.svg', refs: ['#clapper'] }] })
+    await edit.theirs.take(bell)
+    expect(edit.page.canvas.show).toHaveBeenCalledWith(edit.theirs.told.keys)
+    await edit.theirs.take(done({ takes: ['t1'] }))
+    expect(edit.page.showTakes).not.toHaveBeenCalled() // an open drawing stays open
+
+    const { page, theirs } = open(null)
+    await theirs.take(done({ takes: ['t1', 't2'] }))
+    expect(page.showTakes).toHaveBeenLastCalledWith(['t1', 't2'], { mark: false })
+    page.shelf = { kind: 'takes' }
+    await theirs.take(done({ takes: ['t3'] }))
+    expect([page.reveal, page.showTakes.mock.calls.length]).toEqual(['t3', 1])
+    await theirs.take(bell)
+    expect(page.show).toHaveBeenLastCalledWith(['src/icons/bell.svg'], { mark: false })
+
+    const stays = async (more) => {
+      Object.assign(page, { shelf: { kind: 'all' }, marked: new Set(), find: '', follows: true, reveal: null, ...more })
+      await theirs.take(done({ takes: ['t1'] }))
+      return page.showTakes.mock.calls.length === 1 && page.reveal === null
+    }
+    expect(await stays({ marked: new Set(['art/logo.svg']) })).toBe(true)
+    expect(await stays({ find: 'be' })).toBe(true)
+    expect(await stays({ follows: false })).toBe(true)
+    document.dispatchEvent(new Event('pointerdown'))
+    now.mockReturnValue(3999)
+    expect(await stays()).toBe(true)
+    now.mockReturnValue(4001)
+    expect(await stays()).toBe(false)
+    now.mockRestore()
   })
 
   it('is nothing of what it does in another project', async () => {

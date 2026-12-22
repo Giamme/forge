@@ -89,6 +89,13 @@ export class Canvas {
     this.stage.fit(to, { smooth, most: Infinity, pad: Math.min(72, this.el.clientWidth / 8, this.el.clientHeight / 8) })
   }
 
+  // show brings elements into view, no further than it must.
+  show(keys) {
+    const { shown } = this.studio.doc
+    const box = boxOfAll(shown, keys.map((key) => shown.get(key)).filter(Boolean))
+    if (box) this.stage.show(box, { near: true })
+  }
+
   // unit is how much of the drawing one pixel of the screen is.
   get unit() {
     return 1 / this.stage.at.zoom

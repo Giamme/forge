@@ -48,6 +48,7 @@ export function wallMenu(studio, { make, markAll }) {
     { title: 'Undo', icon: 'undo', keys: 'Ctrl Z', disabled: !undo || studio.readOnly, run: run(studio, () => studio.back()) },
     { title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', disabled: !redo || studio.readOnly, run: run(studio, () => studio.back(false)) },
     { title: 'Mark all', icon: 'square-check', keys: 'Ctrl A', run: markAll },
+    entry(studio, 'follow'),
   ]
 }
 
@@ -97,7 +98,7 @@ export function canvasMenu(studio, { ask, rename }) {
     return items.length ? [{ title, icon, items }] : []
   }
   const paper = { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, async () => paste(studio, await navigator.clipboard.readText())) }
-  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'help')]
+  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
   return [
     entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
     null,
