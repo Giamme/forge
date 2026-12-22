@@ -188,16 +188,17 @@ three regions: the main area (its tabs, and any panel you split beside them), th
 the right (what follows the selection: the inspector, a harness, a skill) and the **drawer** below
 (terminals, the session, the planner). Each panel declares a role, and the role decides its region.
 
-Going somewhere never rearranges a page. Each page keeps one arrangement (every run's page shares
-one; **One arrangement per project** keeps one per repository): drag a tab, from the page header or a
-group, to split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset
-can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back
-where it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a
-Reset) says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu
-undoes the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page
-goes back to the page it is about. **Lock this page** (in the page's menu) stops a drag, a resize, a
-float or a close on that page. An update that gives a page new panels shows them on a page you left as
-it came, and leaves one you arranged alone (**Reset** has them); there, a panel an update took out
+Going somewhere never rearranges a page, and what you were writing on it and where you had scrolled
+are there when you come back. Each page keeps one arrangement (every run's page shares one; **One
+arrangement per project** keeps one per repository): drag a tab, from the page header or a group, to
+split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset can be
+undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
+it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a Reset)
+says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
+the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes
+back to the page it is about. **Lock this page** (in the page's menu) stops a drag, a resize, a float
+or a close on that page. An update that gives a page new panels shows them on a page you left as it
+came, and leaves one you arranged alone (**Reset** has them); there, a panel an update took out
 leaves its place with its name and **Remove it**, rather than moving its neighbours.
 
 A **workspace** is a page of your own: any panels, anywhere, kept under a name at its own address
