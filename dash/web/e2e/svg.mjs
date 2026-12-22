@@ -475,6 +475,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await goTo('#/new')
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
+  await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
+  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'kettle', exact: true }).click()
   await newRun.locator('[data-piece="svg/attach"]').click()
   const picks = page.frameLocator('iframe[data-piece="svg/attach"]')
   await picks.getByRole('searchbox').fill('icons kettle')

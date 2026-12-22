@@ -14,7 +14,7 @@ import './look.js'
 import { drawn, sizeFor } from './picture.js'
 import { soon } from './soon.js'
 import { Marks, Wall } from './wall.js'
-import { drawings } from './words.js'
+import { drawings, upper } from './words.js'
 
 const MOST = 12 // pictures in a section
 const PICTURES = 4 // that a message takes, of 8 things at most
@@ -193,8 +193,10 @@ async function asItem({ id, name, entry }, pictured) {
 const page = { 'run.sections': ofRun, 'project.sections': ofProject }[slot] ?? toAttach
 let wrong = null // why there is nothing to see
 
+const sorry = (words) =>
+  page === toAttach ? html`<fd-empty heading="No drawings to show" description="${upper(words)}."></fd-empty>` : html`<p class="fd-caption">${words}</p>`
 function draw() {
-  render(wrong ? html`<p class="fd-caption">${wrong}</p>` : page.view(), app)
+  render(wrong ? sorry(wrong) : page.view(), app)
   if (!wrong) page.drawn?.()
 }
 const drawSoon = soon(draw, 60)
