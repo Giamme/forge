@@ -329,6 +329,7 @@ class UpdateTests(Market):
         offline = self.cli('notice', **on)
         self.assertEqual((offline.returncode, offline.stdout, offline.stderr), (0, '', ''))
 
+    @unittest.skipIf(os.name == 'nt', 'the runners are shell scripts')
     def test_the_runners_call_the_notice_when_a_run_ends(self):
         # The three checks run side by side; each says its line on stderr, whole, and none can fail the run.
         skill, tmp = self.root / 'skill', self.root / 'tmp'
