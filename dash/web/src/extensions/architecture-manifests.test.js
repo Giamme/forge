@@ -1,6 +1,7 @@
 // What Architecture takes from the files that describe a project's packages.
 import { describe, expect, it } from 'vitest'
-import { isManifest, json, manifestOf, readme, toml, yaml } from '../../../internal/extensions/builtin/architecture/read/manifests.js'
+import { isManifest, json, manifestOf, toml, yaml } from '../../../internal/extensions/builtin/architecture/read/manifests.js'
+import { listed, readme } from '../../../internal/extensions/builtin/architecture/read/papers.js'
 
 describe('the small readers', () => {
   it('read JSON with comments and commas at the end', () => {
@@ -58,5 +59,62 @@ describe('a README', () => {
   it('says what the project is in its first plain sentence', () => {
     expect(readme(`# Shop\n\n[![CI](x.svg)](y)\n\n<p align="center">Hi</p>\n\n**Shop** sells things to [people](x). It also ships them.\n`)).toBe('Shop sells things to people.')
     expect(readme(`# Shop\n\n- a list\n- of things\n\n\`\`\`\nnpm install the whole thing\n\`\`\`\n`)).toBe('')
+  })
+})
+
+describe('what a paper says of the folders it names', () => {
+  const said = (text) => Object.fromEntries(Object.entries(listed(text)).map(([path, [line, words]]) => [path, `${line}: ${words}`]))
+
+  it('in a list, a table and under a heading', () => {
+    expect(
+      said(`# Shop
+
+- \`apps/web\`: the shop itself, with <b>all</b> its pages. Written in Lit.
+- **[services/api](./services/api)** - answers the shop, and goes on
+  over the next line
+* ./tools/ – scripts [we](x) run by hand
+- \`web\`: the pages of it
+1. [client](packages/client) = how the pages ask
+
+| Folder | What it is | Who |
+|---|---|---|
+| \`internal/server\` | the HTTP server | Ada |
+
+## \`crates/parser\`
+
+Turns text into a tree.
+It never fails.
+`),
+    ).toEqual({
+      'apps/web': '3: The shop itself, with all its pages.',
+      'services/api': '4: Answers the shop, and goes on over the next line',
+      tools: '6: Scripts we run by hand',
+      web: '7: The pages of it',
+      client: '8: How the pages ask',
+      'internal/server': '12: The HTTP server',
+      'crates/parser': '14: Turns text into a tree.',
+    })
+  })
+  it('beside a drawn tree', () => {
+    expect(
+      said("```\nshop/\n├── apps/\n│   ├── web/        # the shop itself\n│   └── office/     # where orders are looked after\n├── Makefile\n└── tools/  - by hand\n```\n\n```sh\nsrc/\n  lib/      // small helpers\n  main.ts   the way in\nnpm run build   # makes it\n```\n"),
+    ).toEqual({ 'shop/apps/web': '4: The shop itself', 'shop/apps/office': '5: Where orders are looked after', 'shop/tools': '7: By hand', 'src/lib': '12: Small helpers', 'src/main.ts': '13: The way in' })
+  })
+  it('over several lines of a tree, with code left as it is', () => {
+    expect(said('```\n├── build.py     wraps the pages in `<main>`, checks\n│                their links\n├── __init__.py  # what it is called\n│                # from outside\n└── site/        the pages\n```\n')).toEqual({ 'build.py': '2: Wraps the pages in <main>, checks their links', '__init__.py': '4: What it is called from outside', site: '6: The pages' })
+    expect(said('- `a/__main__.py`: gives __all__ its `<head>` and <b>more</b>\n')).toEqual({ 'a/__main__.py': '1: Gives all its <head> and more' })
+  })
+  it('and not of what only looks like one', () => {
+    expect(said('- **docs**: documentation only changes\n- `test`: adding tests that were missing\n- Note: read this first\n- see https://example.invalid/x: it helps\n- `apps/web`\n- a/b: short\n\nSome words - and more of them.\n')).toEqual({})
+    expect(said(`${'- `a/b`: the same thing twice over\n'.repeat(3)}`)).toEqual({ 'a/b': '1: The same thing twice over' })
+  })
+  it('however long the paper is', () => {
+    const long = Array.from({ length: 30_000 }, (_, i) => `- \`a/b${i}\`: words that say what it is for`).join('\n')
+    const start = performance.now()
+    expect(Object.keys(listed(long)).length).toBe(400)
+    listed(`${'├── '.repeat(5000)}x`)
+    listed(`- ${'a/'.repeat(20_000)}`)
+    listed(`\`\`\`\n${' '.repeat(50_000)}x${'-'.repeat(50_000)}\n\`\`\``)
+    expect(performance.now() - start).toBeLessThan(1500)
   })
 })

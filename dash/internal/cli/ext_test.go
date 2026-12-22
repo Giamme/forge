@@ -108,12 +108,13 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	}
 	code, out, _ = runCLI("ext", "list", "--json")
 	var list extensions.List
-	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || len(list.Extensions) != 4 {
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || len(list.Extensions) != 5 {
 		t.Fatalf("list: %d %q", code, out)
 	}
-	// The one added, and the built-in GitHub, CI and Design extensions: each waits for its card.
+	// The one added, and the built-in GitHub, CI, Design and Architecture extensions: each waits for its card.
+	builtIn := map[string]bool{"built-in:github": true, "built-in:ci": true, "built-in:design": true, "built-in:architecture": true}
 	for _, e := range list.Extensions {
-		if e.State != extensions.StateConsent || (e.Key != "built-in:github" && e.Key != "built-in:ci" && e.Key != "built-in:design" && e.ID != "github-viewer") {
+		if e.State != extensions.StateConsent || (!builtIn[e.Key] && e.ID != "github-viewer") {
 			t.Fatalf("listed %s in state %s", e.Key, e.State)
 		}
 	}

@@ -93,7 +93,7 @@ export class Inspector {
     const { studio } = this
     const { readOnly } = studio
     return html`<textarea class="plain about" rows="1" aria-label=${name} placeholder=${readOnly ? '' : `${name}, in a sentence or two`} .value=${live(said ?? about.text ?? '')} ?readonly=${readOnly} @change=${(event) => { const text = event.target.value.trim(); if (text !== (said ?? about.text ?? '')) this.write('Describe a part', keys, text || undefined) }}></textarea>
-      ${about.from === 'files' && !said ? html`<small class="from">From its README or manifest</small>` : nothing}
+      ${about.from && about.from !== 'map' && !said ? html`<button type="button" class="from" title=${about.from} @click=${() => studio.peek({ path: about.from, line: about.line })}>From ${dirOf(about.from) ? `${baseOf(dirOf(about.from))}/` : ''}${baseOf(about.from)}</button>` : nothing}
       ${!about.text && !readOnly && ask ? html`<button type="button" class="more" @click=${() => studio.talk(ask)}>Let the Architect write it</button>` : nothing}`
   }
 
@@ -239,7 +239,7 @@ export class Inspector {
     const side = road.links.some((link) => link.after.length) ? 'after' : 'before'
     const uses = road.links.flatMap((link) => (link[side].length ? link[side] : link[side === 'after' ? 'before' : 'after']).map((use) => ({ path: use.from, line: use.line, kind: use.kind, names: use.names, text: use.text, side: link[side].length ? side : 'before' })))
     const back = atlas.road(to, from)
-    const ruled = book.rules.find((rule) => rule.never === to && rule.from === from)
+    const ruled = book.rules.find((rule) => rule.never !== undefined && atlas.at(rule.never) === to && atlas.at(rule.from) === from)
     const news = compare ? { new: road.links.filter((link) => link.was === 'new').length, gone: road.links.filter((link) => link.was === 'gone').length } : null
     const names = new Map()
     for (const use of uses) for (const name of use.names ?? []) names.set(name, (names.get(name) ?? 0) + 1)
@@ -272,7 +272,7 @@ export class Inspector {
     const one = atlas.outside().find((other) => other.id === id)
     if (!one) return html`<header class="who"><span class="picture"><fd-icon name="package" size="18"></fd-icon></span><b class="name">${part.name}</b></header><div class="pad"><p class="fd-caption">${plural(part.parts.length, 'package')} the code imports.</p></div>${this.section('Most used', this.some('packages', part.parts, (child) => partKey(studio, child, { note: String(atlas.linksOf(child, 'to').length) }), 20), { count: part.parts.length })}`
     const users = atlas.neighbours(id, 'to')
-    const only = book.rules.find((rule) => rule.only !== undefined && rule.to === id)
+    const only = book.rules.find((rule) => rule.only !== undefined && atlas.at(rule.to) === id)
     return html`
       <header class="who"><span class="picture"><fd-icon name=${iconOf(atlas, id)} size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where">outside the project</small></header>
       <div class="pad"><p class="facts"><span>used in ${plural(new Set(one.at.map(({ path }) => path)).size, 'file')}</span></p>

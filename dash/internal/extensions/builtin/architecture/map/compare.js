@@ -4,8 +4,8 @@
 import { baseOf, dirOf } from '../read/resolve.js'
 import { runs } from './atlas.js'
 import { cyclesOf, round } from './cycles.js'
-import { many, titleOf } from './names.js'
-import { brokenRules, layerWords, ruleWords } from './rules.js'
+import { listOf, many, titleOf } from './names.js'
+import { breakWords, brokenRules, freshOf, ruleWords } from './rules.js'
 
 // How much a change says of the architecture; the list is in this order.
 const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, table: 45, package: 40, setting: 35, size: 20, small: 10 }
@@ -116,13 +116,10 @@ export function changesOf(atlas) {
     }
     const wasBroken = new Map(brokenRules(atlas, 'before').map((one) => [one.id, one]))
     for (const one of brokenRules(atlas, 'after')) {
-      const old = new Set((wasBroken.get(one.id)?.links ?? []).map(({ link, uses }) => link ?? uses.map((use) => use.from).join()))
-      const fresh = one.links.filter(({ link, uses }) => !old.has(link ?? uses.map((use) => use.from).join()))
+      const old = wasBroken.get(one.id)
+      const fresh = freshOf(atlas, one, old)
       if (!fresh.length) continue
-      const links = fresh.map(({ link }) => link).filter(Boolean)
-      const road = links.length ? atlas.meet(links[0]) : null
-      const say = road ? [{ part: road.from }, ' now uses ', { part: road.to }, ', against ', one.layers ? `the layers: ${layerWords(...one.layers)}` : 'the rule '] : ['Against the rule ']
-      add('rule', 'new', one.id, { tone: 'bad', broken: one, say: one.rule ? [...say, ...ruleWords(atlas, one.rule)] : say, parts: road ? [road.from, road.to] : [], links, at: fresh.flatMap(({ uses }) => uses.map((use) => ({ path: use.from, line: use.line, side: 'after', kind: use.kind }))) })
+      add('rule', 'new', one.id, { tone: 'bad', broken: one, ...breakWords(atlas, one, fresh, !!old), links: fresh.map(({ link }) => link).filter(Boolean), at: fresh.flatMap(({ uses }) => uses.map((use) => ({ path: use.from, line: use.line, side: 'after', kind: use.kind }))) })
     }
     for (const [id, one] of wasBroken) {
       if (brokenRules(atlas, 'after').some((other) => other.id === id)) continue
@@ -200,10 +197,11 @@ export function changesOf(atlas) {
         const [a, b] = [atlas.get(from), atlas.get(to)]
         const soft = own.every((link) => link.soft)
         const file = a.kind === 'file' || b.kind === 'file'
+        const [one, two] = [atlas.closer(from, own.map((link) => link.from)), atlas.closer(to, own.map((link) => link.to))]
         add('link', was, `${from} ${to}`, {
-          say: [{ part: from }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: to }, ...(soft ? [', for its types only'] : own.every((link) => link.kind === 'call') ? [', over its addresses'] : [])],
-          parts: [from, to],
-          road: { from, to },
+          say: [{ part: one }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: two }, ...(soft ? [', for its types only'] : own.every((link) => link.kind === 'call') ? [', over its addresses'] : [])],
+          parts: [one, two],
+          road: { from: one, to: two },
           links: own,
           at: evidence(own, side),
           weight: WEIGHT.link - Math.min(a.deep, b.deep) * 3 - (file ? 6 : 0) - (soft ? 6 : 0) - (was === 'gone' ? 1 : 0),
@@ -244,7 +242,6 @@ function top(atlas, id) {
   return chain[Math.min(2, chain.length - 1)] ?? id
 }
 
-const listOf = (parts) => parts.slice(0, 4).flatMap((part, i) => [...(i ? [i === Math.min(parts.length, 4) - 1 && parts.length <= 4 ? ' and ' : ', '] : []), { part }]).concat(parts.length > 4 ? [` and ${parts.length - 4} more`] : [])
 const names = (all) => all.slice(0, 4).flatMap((name, i) => [...(i ? [', '] : []), { name }]).concat(all.length > 4 ? [` and ${all.length - 4} more`] : [])
 
 // around is what a part that came or went used, and what used it.

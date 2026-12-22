@@ -151,10 +151,13 @@ export class Book {
 
   async save(data) {
     if (this.broken) throw Object.assign(new Error(`${FOLDER}/${FILE} is not valid JSON: ${this.broken}. Mend it first, so nothing is lost`), { kind: 'invalid' })
-    this.data = data
-    this.text = written(data)
-    this.there = true
-    await this.bridge.files.write({ folder: FOLDER, path: FILE, text: this.text })
+    const text = written(data)
+    const was = this.there
+    // A project of which nothing is said has no file: with the first word taken back it is as it was before.
+    this.there = text !== written(tidy({}))
+    Object.assign(this, { data, text: this.there ? text : null })
+    if (this.there) await this.bridge.files.write({ folder: FOLDER, path: FILE, text })
+    else if (was) await this.bridge.files.remove({ folder: FOLDER, path: FILE })
   }
 
   // change carries out edits as one step: {title, by, edits}.

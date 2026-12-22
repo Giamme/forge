@@ -4,6 +4,9 @@ import { baseOf, dirOf } from '../read/resolve.js'
 // many says how many there are of something: '1 file', '1,240 files'.
 export const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
 
+// listOf says parts in a sentence, the first few of them: [{part}, ', ', {part}, ' and ', {part}].
+export const listOf = (parts) => parts.slice(0, 4).flatMap((part, i) => [...(i ? [i === Math.min(parts.length, 4) - 1 && parts.length <= 4 ? ' and ' : ', '] : []), { part }]).concat(parts.length > 4 ? [` and ${parts.length - 4} more`] : [])
+
 // So many are called this that it says nothing without the folder over it.
 const COMMON = /^(src|source|sources|lib|libs|app|apps|internal|pkg|packages|cmd|main|core|common|shared|utils?|helpers?|types|test|tests|api|server|client|components|public|static|assets|scripts|index|mod|init|__init__|__main__|setup|config|build|include|java|python|js|css)$/i
 const isCommon = (path) => COMMON.test(baseOf(path).replace(/\.[^.]+$/, ''))
@@ -55,18 +58,41 @@ function nameOf(part) {
   return names.filter((name) => !/^(src|sources?|main)$/i.test(name)).join('/') || names[0]
 }
 
-// aboutOf is what a part is for: what was written on the map, else what its package or its README says.
+// papersOf is what the project's papers say of its parts, by the part: {text, path, line}. Of two the one that stands
+// nearer to the part is heard.
+function papersOf(atlas) {
+  return atlas.once('papers', () => {
+    const out = new Map()
+    const deep = (path) => path.split('/').length
+    const papers = [...(atlas.after ?? atlas.before).manifests].filter(([, said]) => said.parts).sort(([a, one], [b, two]) => deep(b) - deep(a) || (one.kind === 'readme' ? 0 : 1) - (two.kind === 'readme' ? 0 : 1))
+    for (const [path, { parts }] of papers) {
+      const folder = dirOf(path)
+      const at = (name) => atlas.at(folder && name ? `${folder}/${name}` : folder || name)
+      for (const [name, [line, text]] of Object.entries(parts)) {
+        // A drawn tree may begin with the project's own folder.
+        const id = at(name) ?? (name.includes('/') ? at(name.slice(name.indexOf('/') + 1)) : null)
+        if (id && !out.has(id)) out.set(id, { text, path, line })
+      }
+    }
+    return out
+  })
+}
+
+// aboutOf is what a part is for: {text, from}, from being 'map' for what was written there, else the file that says it,
+// with its line: its own package or README, or a paper that lists it.
 export function aboutOf(atlas, id) {
   const said = id === '' ? atlas.book?.about : atlas.said(id).about
   if (said) return { text: said, from: 'map' }
-  const state = atlas.after ?? atlas.before
   const part = atlas.get(id)
-  if (!part || part.outside || part.kind === 'file') return { text: '', from: '' }
-  const folders = atlas.foldersOf(id)
+  if (!part || part.outside) return { text: '', from: '' }
   return atlas.once(`about ${id}`, () => {
-    let text = ''
-    for (const [path, said] of state.manifests) if (said.about && folders.includes(dirOf(path)) && (said.kind !== 'readme' || !text)) text = said.about
-    return { text, from: text ? 'files' : '' }
+    let own = null
+    if (part.kind === 'folder') {
+      const folders = atlas.foldersOf(id)
+      for (const [path, { about, kind }] of (atlas.after ?? atlas.before).manifests) if (about && folders.includes(dirOf(path)) && (kind !== 'readme' || !own)) own = { text: about, path }
+    }
+    const found = own ?? papersOf(atlas).get(id)
+    return found ? { text: found.text, from: found.path, line: found.line ?? 0 } : { text: '', from: '' }
   })
 }
 

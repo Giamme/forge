@@ -4,8 +4,9 @@
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
 //   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at · php: roots
-//   cs: uses · swift: targets · compose: services
+//   cs: uses · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
+import { listed, readme } from './papers.js'
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
 
@@ -224,25 +225,10 @@ function compose(text) {
   return Object.keys(services).length ? { kind: 'compose', services } : null
 }
 
-// readme is the first thing a README says in plain words.
-export function readme(text) {
-  const clean = text
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
-    .replace(/<\/?\w[^>]*>/g, ' ')
-  for (const block of clean.split(/\n\s*\n/)) {
-    const said = block
-      .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
-      .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
-      .replace(/^\s*(=+|-{3,}|\*{3,})\s*$/gm, '')
-      .replace(/^\s*#{1,6}\s.*$/gm, '')
-      .trim()
-    if (!said || /^([-*+]\s|[>|]|\d+\.\s)/.test(said) || said.split(/\s+/).length < 4) continue
-    const line = said.replace(/(\*\*|__|`)/g, '').replace(/\s+/g, ' ').trim()
-    const first = /^.{20,280}?[.!?](?=\s|$)/.exec(line)?.[0] ?? line
-    return first.length > 300 ? `${first.slice(0, 297)}...` : first
-  }
-  return ''
+// parts is what a paper says of the folders and files it names.
+function parts(text) {
+  const all = listed(text)
+  return Object.keys(all).length ? { parts: all } : null
 }
 
 const KINDS = [
@@ -262,11 +248,13 @@ const KINDS = [
   [/^build\.gradle(\.kts)?$/, gradle],
   [/^Gemfile$|\.gemspec$/, gems],
   [/^(docker-)?compose([.-][\w-]+)?\.ya?ml$/, compose],
-  [/^readme(\.(md|markdown|txt))?$/i, (text) => ({ kind: 'readme', about: readme(text) })],
+  [/^readme(\.(md|markdown|txt))?$/i, (text) => ({ kind: 'readme', about: readme(text), ...parts(text) })],
+  [/^(architecture|agents|claude|contributing)\.(md|markdown)$/i, (text) => ({ kind: 'paper', ...parts(text) })],
 ]
 
 export const isManifest = (path) => KINDS.some(([pattern]) => pattern.test(nameOf(path)))
-export const isReadme = (path) => /^readme(\.(md|markdown|txt))?$/i.test(nameOf(path))
+// isPaper is one that is written for people, or for an AI: a README and the like.
+export const isPaper = (path) => /^((readme|architecture|agents|claude|contributing)\.(md|markdown)|readme(\.txt)?)$/i.test(nameOf(path))
 
 export function manifestOf(path, text) {
   const read = KINDS.find(([pattern]) => pattern.test(nameOf(path)))?.[1]

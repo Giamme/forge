@@ -41,6 +41,13 @@ describe('links', () => {
     expect(said(compare({ 'core/price.ts': 'export const price = 1' }))).toEqual(['core no longer uses store'])
     expect(said(compare({ 'web/parts/card.ts': "import type { Read } from '../../store/read'\nexport const card = 1" }))).toEqual(['web now uses store, for its types only'])
   })
+  it('of a folder that only holds others are told by the one it is about', () => {
+    const files = { 'apps/web/cart.ts': '', 'apps/admin/list.ts': '', 'services/api/main.ts': '', 'services/mail/send.ts': '', 'core/tax.ts': '' }
+    const one = compare({ 'apps/web/cart.ts': "import '../../services/mail/send'" }, { files })
+    expect(said(one)).toEqual(['web now uses mail'])
+    expect(changesOf(one)[0]).toMatchObject({ parts: ['apps/web', 'services/mail'], road: { from: 'apps/web', to: 'services/mail' } })
+    expect(said(compare({ 'apps/web/cart.ts': "import '../../services/mail/send'", 'apps/admin/list.ts': "import '../../services/api/main'" }, { files }))).toEqual(['apps now uses services'])
+  })
   it('over an address say so', () => {
     const files = { ...SHOP, 'store/routes.ts': "router.get('/orders', list)" }
     expect(said(compare({ 'web/pages/cart.ts': "import { price } from '../../core/price'\nfetch('/orders')" }, { files }))).toEqual(['web now uses store, over its addresses'])
@@ -105,8 +112,23 @@ describe('layers and rules', () => {
   })
   it('of a rule are said in its words', () => {
     const atlas = compare({ 'web/pages/cart.ts': "import '../../store/read'", 'core/tax.ts': "import 'pg'\nexport const tax = 1" }, { book })
-    expect(said(atlas)).toEqual(['bad: web now uses store, against the rule web never uses store', 'bad: Against the rule Only store uses PostgreSQL', 'Talks to PostgreSQL now, from tax.ts', 'web no longer uses core'])
+    expect(said(atlas)).toEqual(['bad: web now uses store, against a rule', 'bad: core now uses PostgreSQL, though only store may', 'Talks to PostgreSQL now, from tax.ts', 'web no longer uses core'])
     expect(headline(atlas)).toBe('2 broken rules, 1 new system, 1 link gone')
+  })
+  it('that were broken before tell what is new alone', () => {
+    const files = { ...SHOP, 'web/pages/cart.ts': "import '../../store/read'", 'core/tax.ts': "import 'pg'\nexport const tax = 1" }
+    const atlas = compare({ 'web/pages/home.ts': "import '../../store/read'", 'core/price.ts': "import { read } from '../store/read'\nimport 'pg'\nexport const price = 1", 'core/duty.ts': "import 'pg'\nexport const tax = 1", 'core/tax.ts': null }, { files, book, moved: { 'core/tax.ts': 'core/duty.ts' } })
+    expect(said(atlas).slice(0, 2)).toEqual(['bad: web uses store in 1 new place, against a rule', 'bad: core uses PostgreSQL in 1 new place, though only store may'])
+    expect([placesIn(atlas, 0), placesIn(atlas, 1)]).toEqual([['web/pages/home.ts:1'], ['core/price.ts:2']])
+  })
+  it('name the parts they were made for, however deep, and say the rule where it is of others', () => {
+    const files = { 'apps/web/cart.ts': '', 'apps/admin/list.ts': '', 'services/api/main.ts': '', 'services/api/store/db.ts': '', 'services/mail/send.ts': '' }
+    const change = { 'apps/web/cart.ts': "import '../../services/api/store/db'" }
+    const rule = (from, never) => said(compare(change, { files, book: { rules: [{ id: 'r', from, never }] } }))[0]
+    expect(rule('apps/web', 'services/api/store')).toBe('bad: web now uses store, against a rule')
+    expect(rule('apps', 'services')).toBe('bad: web now uses services/api, against the rule apps never uses services')
+    const layered = { layers: [{ id: 'low', title: 'Data' }, { id: 'top', title: 'Pages' }], parts: { 'apps/web': { layer: 'top' }, 'services/api/store': { layer: 'low' } } }
+    expect(said(compare(change, { files, book: layered }))[0]).toBe('bad: web now uses store, against the layers: from Pages up to Data')
   })
   it('that hold again are good', () => {
     const files = { ...SHOP, 'web/pages/cart.ts': "import '../../store/read'" }
@@ -159,6 +181,12 @@ Why it is so.
 - store now uses core (\`store/read.ts:1\`)
 - web now uses store (\`web/pages/cart.ts:2\`)
 `)
+  })
+  it('gives the reason of a rule that is broken', () => {
+    const one = 'a'.repeat(40)
+    const book = tidy({ rules: [{ id: 'r1', from: 'web', never: 'store', why: 'Prices are counted in core.' }] })
+    const broken = compare({ 'web/pages/cart.ts': "import '../../store/read'" }, { book })
+    expect(markdownOf({ compare: { title: 'x', headline: '', changes: changesOf(broken), from: 'main', to: 'web', one, two: one, now: true }, atlas: broken, book })).toContain('- web now uses store, against a rule (`web/pages/cart.ts:1`). Prices are counted in core.\n')
   })
   it('has the parts a small picture shows', () => {
     expect(partsOf(atlas, changes).sort()).toEqual(['core', 'store', 'web'])

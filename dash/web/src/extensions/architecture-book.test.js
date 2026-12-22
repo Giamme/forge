@@ -71,7 +71,10 @@ describe('steps', () => {
     await book.undo()
     await book.undo()
     expect(await book.undo()).toBeNull()
-    expect(text()).toEqual({ forge_architecture: 1 })
+    // With the first word taken back the project is as it was: without the file.
+    expect([project.text(PATH), book.there]).toEqual([null, false])
+    await book.redo()
+    expect(text()).toEqual({ forge_architecture: 1, parts: { web: { title: 'Pages' } } })
   })
   it('of an AI are only its own to take back', async () => {
     const book = await Book.open(bridge)

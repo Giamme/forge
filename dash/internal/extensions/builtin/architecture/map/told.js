@@ -36,7 +36,8 @@ export function markdownOf({ compare, atlas, book, most = 3 }) {
     lines.push('', `### ${title}`, '')
     for (const one of own) {
       const at = placesOf(one.at)
-      lines.push(`- ${wordsOf(atlas, one.say)}${at.length ? ` (${at.slice(0, most).map((place) => `\`${place}\``).join(', ')}${at.length > most ? `, and ${at.length - most} more` : ''})` : ''}`)
+      const why = one.was === 'new' && one.broken?.rule?.why
+      lines.push(`- ${wordsOf(atlas, one.say)}${at.length ? ` (${at.slice(0, most).map((place) => `\`${place}\``).join(', ')}${at.length > most ? `, and ${at.length - most} more` : ''})` : ''}${why ? `. ${why}` : ''}`)
     }
   }
   return `${lines.join('\n')}\n`

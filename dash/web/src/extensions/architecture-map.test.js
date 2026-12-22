@@ -115,15 +115,42 @@ describe('names', () => {
     expect(atlas.said('core/src')).toEqual({ title: 'Prices', about: 'x' })
     expect([atlas.keyOf('core/src'), atlas.keyOf('web'), atlasOf(SHOP).keyOf('core/src')]).toEqual(['core/src', 'web', 'core'])
   })
+  it('of joined folders go to the one they are meant for, and stay there when another comes beside it', () => {
+    const api = { 'web/a.ts': '', 'services/api/src/main.ts': '', 'services/api/src/store/db.ts': '' }
+    const [one] = [atlasOf(api)]
+    expect(one.root.parts).toEqual(['services/api/src', 'web'])
+    expect(one.keyOf('services/api/src')).toBe('services/api')
+    const book = { parts: { [one.keyOf('services/api/src')]: { title: 'Order desk' } } }
+    const two = atlasOf({ ...api, 'services/mail/src/main.ts': '' }, { book })
+    expect(two.get('services').parts.map((id) => titleOf(two, id))).toEqual(['Order desk', 'mail'])
+    // Words that were said of the outer one stay where they are.
+    expect(atlasOf(api, { book: { parts: { services: { title: 'Services' } } } }).keyOf('services/api/src')).toBe('services')
+    const java = atlasOf({ 'web/a.ts': '', 'orders/src/main/java/com/acme/orders/A.java': 'class A {}', 'orders/src/main/java/com/acme/orders/B.java': 'class B {}', 'src/shop/a.py': '', 'src/shop/b.py': '' })
+    expect(java.root.parts.map((id) => java.keyOf(id))).toEqual(['orders', 'src/shop', 'web'])
+  })
   it('tell what a part is for, from the map or its own files', () => {
     const atlas = atlasOf(SHOP, { book: { parts: { store: { about: 'Keeps things' } } } })
     expect([aboutOf(atlas, 'store'), aboutOf(atlas, 'web'), aboutOf(atlas, ''), aboutOf(atlas, 'core/src')]).toEqual([
       { text: 'Keeps things', from: 'map' },
-      { text: 'What people see', from: 'files' },
-      { text: 'A shop that sells things to people.', from: 'files' },
+      { text: 'What people see', from: 'web/package.json', line: 0 },
+      { text: 'A shop that sells things to people.', from: 'README.md', line: 0 },
       { text: '', from: '' },
     ])
     expect([packOf(atlas, 'web'), packOf(atlas, 'core/src')]).toEqual(['@shop/web', ''])
+  })
+  it('and from the papers that list it, the nearest first', () => {
+    const papers = {
+      'README.md': `${SHOP['README.md']}\n- \`core\`: works out the prices\n- \`web/src/app.tsx\`: the way in\n- \`store/db\`: said from afar\n- \`gone/away\`: is not there\n`,
+      'CLAUDE.md': '# Notes\n\n```\nshop/\n├── core/    # said by the second paper\n└── web/     # said by its own package too\n```\n',
+      'store/README.md': '- [db](./db): where all is kept\n',
+    }
+    const atlas = atlasOf({ ...SHOP, ...papers })
+    expect(['core/src', 'web/src/app.tsx', 'store/db', 'web'].map((id) => aboutOf(atlas, id))).toEqual([
+      { text: 'Works out the prices', from: 'README.md', line: 5 },
+      { text: 'The way in', from: 'README.md', line: 6 },
+      { text: 'Where all is kept', from: 'store/README.md', line: 1 },
+      { text: 'What people see', from: 'web/package.json', line: 0 },
+    ])
   })
   it('come with an icon', () => {
     const atlas = atlasOf(SHOP, { book: { parts: { 'store/db': { icon: 'zap' } } } })

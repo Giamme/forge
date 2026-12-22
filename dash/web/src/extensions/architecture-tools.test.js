@@ -172,6 +172,14 @@ describe('writing', () => {
     await expect(use('set_rule', { from: 'web' })).rejects.toThrow(/Give from and never/)
     await expect(use('set_rule', { from: 'postgres', never: 'web' })).rejects.toThrow('What is outside the project can only be what is used.')
   })
+  it('knows a rule and a link by whichever name they are given', async () => {
+    await use('set_rule', { from: './web/', never: 'store', why: 'x' })
+    expect(await use('set_rule', { from: 'Website', never: 'store/', why: 'y' })).toContain('Website never uses store')
+    expect(map().rules).toEqual([{ id: 'website-without-store', from: 'web', never: 'store', why: 'y' }])
+    await use('add_link', { from: 'web', to: 'store', about: 'a' })
+    await use('add_link', { from: 'Website', to: './store', about: 'b' })
+    expect(map().links).toEqual([{ from: 'web', to: 'store', about: 'b' }])
+  })
   it('writes a flow, changes it, and says where nothing in the code joins its ends', async () => {
     const said = await use('set_flow', { title: 'Counting the tax', steps: [{ from: 'web', to: 'core/tax.js', says: 'Asks' }, { from: 'core/tax.js', to: 'store', says: 'Reads', where: 'core/tax.js:1' }] })
     expect(said).toContain('The flow "Counting the tax" (counting-the-tax) has 2 steps')

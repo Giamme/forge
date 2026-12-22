@@ -133,13 +133,13 @@ Object.assign(studio, {
     const { value } = await forge.ui.prompt({ title: `${studio.nameOf(from)} never uses ${studio.nameOf(to)}`, text: 'From now on the map shows where the code goes against this, and a run that does is marked.', label: 'Why', placeholder: 'So that it can be tested without', confirm: 'Make it a rule' })
     if (value === null) return
     const id = idFor(`${studio.nameOf(from)} without ${studio.nameOf(to)}`, studio.book.rules)
-    await studio.say('Make a rule', [[['rules', id], { id, from, never: to, ...(value.trim() && { why: value.trim() }) }]])
+    await studio.say('Make a rule', [[['rules', id], { id, from: studio.atlas.homeOf(from), never: studio.atlas.homeOf(to), ...(value.trim() && { why: value.trim() }) }]])
   },
   async only(only, to) {
     const { value } = await forge.ui.prompt({ title: `Only ${studio.nameOf(only)} uses ${studio.nameOf(to)}`, text: 'From now on the map shows where other parts do.', label: 'Why', confirm: 'Make it a rule' })
     if (value === null) return
     const id = idFor(`only ${studio.nameOf(only)} ${studio.nameOf(to)}`, studio.book.rules)
-    await studio.attempt(() => studio.say('Make a rule', [[['rules', id], { id, only, to, ...(value.trim() && { why: value.trim() }) }]]))
+    await studio.attempt(() => studio.say('Make a rule', [[['rules', id], { id, only: studio.atlas.homeOf(only), to: studio.atlas.homeOf(to), ...(value.trim() && { why: value.trim() }) }]]))
   },
 
   // ---- the AI, and runs
@@ -570,8 +570,14 @@ if (scoped) {
   // What opens it may have picked another project just before.
   forge.on('opened', ({ context }) => next(async () => begin(await forge.project.get(), context)))
 }
-forge.on('files.changed', () => studio.attempt(async () => studio.desk && (await studio.desk.book.read()) && studio.atlas && studio.use()))
-forge.on('store.changed', ({ key }) => key === 'steps' && studio.desk && studio.attempt(async () => (await studio.desk.book.read(), studio.draw())))
+// What another page, an AI or an editor wrote shows at once: the file says it, or the steps, whichever is heard first.
+const reread = () => studio.attempt(async () => {
+  if (!studio.desk) return
+  if ((await studio.desk.book.read()) && studio.atlas) studio.use()
+  else studio.draw()
+})
+forge.on('files.changed', reread)
+forge.on('store.changed', ({ key }) => key === 'steps' && reread())
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('theme.changed', () => {
   map.theme()

@@ -10,7 +10,7 @@ import { many, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { noteKey, placesOf } from '../map/told.js'
 import { around, still } from '../view/picture.js'
-import { atlasAt, comparisonOf, namedOf, nearIn, openOf, pairOf, partOf } from './ask.js'
+import { atlasAt, comparisonOf, isSame, namedOf, nearIn, openOf, pairOf, partOf } from './ask.js'
 import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from './words.js'
 
 const MOST = 60_000 // characters of one answer
@@ -266,8 +266,9 @@ export function toolsOf(desks, { picture, shown }) {
         const own = Object.values(said)
         if (own.includes('')) throw new Error('A rule is of parts, not of the whole project.')
         if (/^(system|package):/.test(own[0])) throw new Error('What is outside the project can only be what is used.')
-        const known = rules.find((one) => Object.entries(said).every(([key, value]) => one[key] === value))
-        const id = known?.id ?? idFor(never ? `${titleOf(atlas, own[0])} without ${titleOf(atlas, own[1])}` : `only ${titleOf(atlas, own[0])} ${titleOf(atlas, own[1])}`, rules)
+        const known = rules.find((one) => Object.entries(said).every(([key, value]) => one[key] !== undefined && isSame(atlas, one[key], value)))
+        const [one, two] = own.map((path) => titleOf(atlas, atlas.at(path) ?? path))
+        const id = known?.id ?? idFor(never ? `${one} without ${two}` : `only ${one} ${two}`, rules)
         const rule = { id, ...said, ...((why ?? known?.why) && { why: why ?? known.why }) }
         const after = await write(desk, project, call, 'Make a rule', [[['rules', id], rule]])
         return after ? `The rule holds from now on (${id}): ${wordsOf(after, ruleWords(after, rule))}.\n${against(after, (one) => one.id === `rule ${id}`)}` : same
@@ -304,17 +305,18 @@ export function toolsOf(desks, { picture, shown }) {
         const atlas = await atlasAt(desk, project)
         const { links } = desk.book.data
         const [a, b] = [namedOf(atlas, from), namedOf(atlas, to)]
-        const own = links.filter((one) => one.from === a && one.to === b)
-        const names = `${titleOf(atlas, partOf(atlas, a))} → ${titleOf(atlas, partOf(atlas, b))}`
+        const own = links.filter((one) => isSame(atlas, one.from, a) && isSame(atlas, one.to, b))
+        const road = [partOf(atlas, a), partOf(atlas, b)]
+        const names = road.map((part) => titleOf(atlas, part)).join(' → ')
         if (remove) {
           if (!own.length) throw new Error(`No link from ${from} to ${to} was written down. ${links.length ? `These were: ${links.map((one) => `${one.from} → ${one.to}`).join('; ')}.` : ''}`)
           await write(desk, project, call, `Take the link ${names} away`, [[['links'], links.filter((one) => !own.includes(one))]])
           return `The link ${names} is gone.`
         }
         if (!about) throw new Error('Say in about how the one reaches the other, since the code does not show it.')
-        if (a === b || a === '' || b === '') throw new Error('A link joins two different parts.')
-        const known = atlas.road(partOf(atlas, a), partOf(atlas, b))
-        const after = await write(desk, project, call, `Write down ${names}`, [[['links'], [...links.filter((one) => !own.includes(one)), { from: a, to: b, about }]]], { road: [a, b] })
+        if (a === '' || b === '' || isSame(atlas, a, b)) throw new Error('A link joins two different parts.')
+        const known = atlas.road(...road)
+        const after = await write(desk, project, call, `Write down ${names}`, [[['links'], [...links.filter((one) => !own.includes(one)), { from: a, to: b, about }]]], { road })
         return after ? `The map shows ${names} as a dotted line, with your words.${known && !known.links.every((link) => link.kind === 'said') ? ' The code joined the two already, so it may not be needed: links tells how.' : ''}` : same
       }),
 

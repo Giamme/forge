@@ -40,19 +40,23 @@ function nearest(atlas, asked) {
   return over ? atlas.get(atlas.at(over)).parts.slice(0, 12) : []
 }
 
-// namedOf is what a rule, a flow or a written link says of something: the path of a part, or 'system:redis' and
-// 'package:npm:zod' for what is outside the project.
+// namedOf is what a rule, a flow or a written link says of something: the path of a part, as it was given where one was,
+// or 'system:redis' and 'package:npm:zod' for what is outside the project.
 export function namedOf(atlas, name) {
-  const asked = String(name).trim()
-  const at = atlas.at(asked)
-  if (at !== null && at !== '') return at
+  const asked = String(name)
+    .trim()
+    .replace(/^\.\//, '')
+    .replace(/\/+$/, '')
+  if (atlas.at(asked)) return asked
   const low = asked.toLowerCase().replace(/^(system|package):/, '')
   const { wires, outside } = atlas.after ?? atlas.before
   for (const [id, { title }] of wires.systems) if (id === low || title.toLowerCase() === low) return `system:${id}`
   const called = [...outside].filter(([id, one]) => id.toLowerCase() === low || one.name.toLowerCase() === low)
   if (called.length) return `package:${called[0][0]}`
-  return partOf(atlas, name)
+  return atlas.homeOf(partOf(atlas, name))
 }
+// isSame says whether two such names mean one part of the map today.
+export const isSame = (atlas, one, two) => one === two || (atlas.at(one) !== null && atlas.at(one) === atlas.at(two))
 
 // atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit.
 export async function atlasAt(desk, project, ref = 'now') {

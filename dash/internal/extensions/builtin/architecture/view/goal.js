@@ -17,7 +17,8 @@ export function goalOf(studio, { text = '', one = null } = {}) {
   if (one?.kind === 'cut') return `Take out the dependency of \`${one.parts[0]}\` on \`${one.parts[1]}\`, without changing what the program does. Move what they share to where both may use it, or hand it in from outside.${listed(one.at)}`
   if (one) {
     const mend = typeof one.mend === 'string' ? one.mend : one.mend?.map((word) => (typeof word === 'string' ? word : `\`${word.part ?? word.name}\``)).join('')
-    return `Mend this in the architecture, without changing what the program does: ${text}.${mend ? ` ${mend}` : ''}${listed(one.at ?? [])}`
+    const why = one.kind === 'rule' && (one.broken?.rule?.why ?? one.why)
+    return `Mend this in the architecture, without changing what the program does: ${[text, ...(why ? [why.replace(/\.$/, '')] : [])].join('. ')}.${mend ? ` ${mend}` : ''}${listed(one.at ?? [])}`
   }
   if (road) return `In what \`${road.from}\` uses of \`${road.to}\`: `
   const parts = picked.filter((id) => id !== '' && !atlas.get(id).outside)

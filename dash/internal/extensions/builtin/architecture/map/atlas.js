@@ -12,6 +12,8 @@ export const runs = ({ kind }) => kind === '' || kind === 'late'
 
 // The folder all code of a part is in says nothing of its own.
 const SOURCE = /(^|\/)(src|source|sources)$/i
+// A shelf only holds others of its kind: what a sentence is about is web, not apps.
+const SHELF = /(^|\/)(apps|packages|services|libs?|modules|crates|projects|plugins|functions|workers|cmd|internal|pkg|src)$/i
 const byName = (a, b) => (baseOf(a) < baseOf(b) ? -1 : baseOf(a) > baseOf(b) ? 1 : a < b ? -1 : 1)
 // The pseudo-folder that holds the packages from outside: no path begins like it.
 export const LIBRARIES = 'outside:'
@@ -187,7 +189,7 @@ export class Atlas {
   }
 
   // said is what people and the AI wrote of a part. A folder that was joined with others may be meant by the path of
-  // each; keyOf is the one a new word goes to.
+  // each; keyOf is the one a new word goes to: where there are words already, else homeOf.
   said(id) {
     const all = this.book?.parts ?? {}
     const { through = [], source = [] } = this.parts.get(id) ?? {}
@@ -196,7 +198,14 @@ export class Atlas {
   keyOf(id) {
     const all = this.book?.parts ?? {}
     const { through = [], source = [] } = this.parts.get(id) ?? {}
-    return all[id] ? id : ([...through, ...source].find((path) => all[path]) ?? through[0] ?? id)
+    return [id, ...through.toReversed(), ...source].find((path) => all[path]) ?? this.homeOf(id)
+  }
+  // homeOf is the path to write a part down by. While services holds nothing but services/api/src the three are one part
+  // on the map. What is said of it is meant for services/api: that stays true when a second service comes beside it.
+  homeOf(id) {
+    const chain = [...(this.parts.get(id)?.through ?? []), id]
+    const source = chain.findIndex((path) => SOURCE.test(path))
+    return source > 0 ? chain[source - 1] : (chain.findLast((path) => !SOURCE.test(path)) ?? id)
   }
   // foldersOf are all folders a part stands for.
   foldersOf(id) {
@@ -226,6 +235,12 @@ export class Atlas {
   }
   holds(outer, inner) {
     return outer === '' || inner === outer || (this.parts.get(outer)?.kind === 'folder' && this.chain(inner).includes(outer))
+  }
+  // closer goes from a shelf into the one folder on it that all of some parts are in.
+  closer(id, all) {
+    const { kind, path, parts } = this.parts.get(id)
+    const inner = kind === 'folder' && SHELF.test(path) && parts.find((one) => this.parts.get(one).kind === 'folder' && all.every((end) => this.holds(one, end)))
+    return inner ? this.closer(inner, all) : id
   }
   // standing is where the map shows a part: here in its own place (layered.js moves some).
   standing(id) {

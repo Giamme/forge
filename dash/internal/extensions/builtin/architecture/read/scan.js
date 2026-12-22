@@ -2,7 +2,7 @@
 // say, and where every import leads. It is read through git, so any commit can be looked at while another is checked
 // out, and only what was not read before.
 import { factsOf, isTest, isTheirs, languageOf } from './languages.js'
-import { isManifest, isReadme, manifestOf } from './manifests.js'
+import { isManifest, isPaper, manifestOf } from './manifests.js'
 import { Finder, linksOf } from './resolve.js'
 import { wiresOf } from './wires.js'
 import { hash, key } from './keep.js'
@@ -12,7 +12,7 @@ const MOST_SIZE = 500_000
 const MOST_FILES = 24_000
 
 // How deep a README may stand to be read: those of packages say what they are for, the rest is documentation.
-const wanted = (path) => !isTheirs(path) && (languageOf(path) !== null || (isManifest(path) && (!isReadme(path) || path.split('/').length <= 6)))
+const wanted = (path) => !isTheirs(path) && (languageOf(path) !== null || (isManifest(path) && (!isPaper(path) || path.split('/').length <= 6)))
 
 // read answers the facts of some files, from what is kept, or from git: work(done, all) hears how far it is.
 async function read({ git, keep, files, texts, work = () => {}, signal }) {

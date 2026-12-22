@@ -157,7 +157,7 @@ export class Flows {
   begin(flow = null) {
     const { studio } = this
     this.stop()
-    const last = flow?.steps?.at(-1)?.to ?? null
+    const last = studio.atlas.at(flow?.steps?.at(-1)?.to ?? null)
     studio.letGo()
     studio.record = { flow: flow?.id ?? null, last, steps: [] }
     studio.set({ tab: 'flows' })
@@ -183,17 +183,18 @@ export class Flows {
       studio.record = null
       return studio.draw()
     }
+    const steps = record.steps.map(({ from, to }) => ({ from: studio.atlas.homeOf(from), to: studio.atlas.homeOf(to) }))
     if (record.flow) {
       const flow = studio.book.flows.find((one) => one.id === record.flow)
       const at = flow.steps?.length ?? 0
-      await studio.say('Add steps to a flow', [[['flows', flow.id, 'steps'], [...(flow.steps ?? []), ...record.steps]]])
+      await studio.say('Add steps to a flow', [[['flows', flow.id, 'steps'], [...(flow.steps ?? []), ...steps]]])
       studio.record = null
       return studio.pickStep(flow.id, at)
     }
     const { value } = await studio.forge.ui.prompt({ title: 'Name the flow', label: 'Name', placeholder: 'Signing in', confirm: 'Keep it' })
     if (!value?.trim()) return undefined
     const id = idFor(value, studio.book.flows)
-    await studio.say('Record a flow', [[['flows', id], { id, title: value.trim(), steps: record.steps }]])
+    await studio.say('Record a flow', [[['flows', id], { id, title: value.trim(), steps }]])
     studio.record = null
     return studio.pickStep(id, 0)
   }
