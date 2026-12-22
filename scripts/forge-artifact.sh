@@ -116,14 +116,14 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
 # the task's branch. Only tracked content counts, as for the review's fingerprint (#95): a new file once the
 # reviewer `git add`ed it. The new commit's tree must be exactly the tree the reviewer left, so what merges is what
 # it checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
-# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that names a new file the
-# reviewer never added (forge-fixes.py), and more than
-# FORGE_FIX_MAX_LINES changed lines (default 200), past which it is a change of its own that nobody reviewed.
-#   review.fixes       `taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when the reply marks no finding
-#                      [FIXED], so the changes are not a repair (a test run rewrote a lockfile, say); no file when the
-#                      copy did not change
+# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that begins to use a new
+# file the reviewer never added (forge-fixes.py), and more than FORGE_FIX_MAX_LINES changed lines (default 200), past
+# which it is a change of its own that nobody reviewed.
+#   review.fixes       `taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when the reply marks no
+#                      finding [FIXED], so the changes are not a repair (a test run rewrote a lockfile, say); no file
+#                      when the copy did not change
 #   review.fixes.diff  what changed
-# Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git failed.
+# Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git or python3 failed.
 forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, declared files (comma list or -), message
   local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="$7"
   local old new head lines files=0 f d ok said why="" max="${FORGE_FIX_MAX_LINES:-200}"
@@ -138,7 +138,8 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, decl
     why="its copy no longer holds the reviewed change"
   fi
   lines="$(git -C "$snap" diff --numstat --no-renames "$old" "$new" | awk '{ n += ($1 == "-") ? 1 : $1 + $2 } END { print n + 0 }')"
-  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-fixes.py" --reply "$dir/qa.last" --diff "$dir/review.fixes.diff" --snapshot "$snap")" || return 2
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-fixes.py" --reply "$dir/qa.last" --diff "$dir/review.fixes.diff" \
+    --snapshot "$snap" --dep-dirs "$FORGE_DEP_DIRS")" || return 2
   said="${said%$'\r'}"
   if [ "$said" = left ]; then printf 'left %s\n' "$lines" > "$dir/review.fixes"; return 0; fi
   [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Whether what a fixing reviewer (plan --review-fixes) changed in its own copy is the repair its reply reports.
 
-  forge-fixes.py --reply FILE --diff FILE --snapshot DIR
+  forge-fixes.py --reply FILE --diff FILE --snapshot DIR [--dep-dirs 'NAME ...']
 
 Prints one line, or nothing when the change can be taken:
   left                 the reply marks no finding [FIXED], so nobody says these changes are a repair: a test run
                        rewrote a lockfile or a snapshot, say. They stay in the copy.
-  refused <why>        the change names a new file that the reviewer never added to git, so it would arrive without it.
+  refused <why>        the change begins to use a new file that the reviewer never added to git, so it would arrive
+                       without it. Folders that a package manager fills (--dep-dirs) are not looked at.
 """
 from __future__ import annotations
 
@@ -17,11 +18,11 @@ import re
 import subprocess
 import sys
 
-# A line that loads or names another file. A module's bare name counts only on such a line: `check` or `test`
-# alone is too common a word.
-_LOADS = re.compile(r'\b(?:import|from|require|include|use|mod|load|source|extends|extend|render|template|open|read|exec|run|'
-                    r'src|href|url|path)\b', re.IGNORECASE)
-_GENERIC = ('__init__', '__main__', 'index', 'mod', 'main')     # these are named by their folder
+# What may stand between the word that loads a module and the module's own name: `from .check`, `require('./lib/check')`,
+# `import a, check`, `use crate::check`. A bare name anywhere else is a word like any other: `check` or `test` is too common.
+_LOADS = (r'\b(?:import|from|require|require_once|include|include_once|extends|use|mod|render)\b[ \t(\'"<]{0,4}'
+          r'(?:[\w.]+[ \t]*,[ \t]*)*(?:[\w@$~-]*[./\\:])*')
+_BY_FOLDER = ('__init__', '__main__', 'index', 'mod', 'main')     # these are loaded by the name of their folder
 
 
 def contract():
@@ -31,36 +32,43 @@ def contract():
     return module
 
 
-def untracked(snapshot) -> list:
+def untracked(snapshot, dep_dirs) -> list:
     done = subprocess.run(['git', '-C', str(snapshot), 'ls-files', '--others', '--exclude-standard', '-z', '--', '.',
                            ':(exclude).forge'], capture_output=True, check=True, timeout=60)
-    return [name for name in done.stdout.decode('utf-8', 'surrogateescape').split('\0') if name]
+    skip = {'__pycache__', *dep_dirs}
+    return [name for name in done.stdout.decode('utf-8', 'surrogateescape').split('\0')
+            if name and not skip.intersection(name.split('/'))]
 
 
-def named(name: str, added: list) -> bool:
+def uses(name: str, text: str) -> bool:
+    """Whether code names this file: with its suffix, or as the module or the class it holds."""
     path = PurePosixPath(name)
-    stem = path.name.split('.')[0]
-    if stem in _GENERIC and path.parent.name:
-        stem = path.parent.name
-    whole = re.compile(r'(?<![\w.-])' + re.escape(path.name) + r'(?![\w-])')
-    word = re.compile(r'(?<![\w-])' + re.escape(stem) + r'(?![\w-])') if stem else None
-    return any((whole.search(line) and path.name not in _GENERIC) or (word and _LOADS.search(line) and word.search(line))
-               for line in added)
+    whole, stem = path.name, path.name.split('.')[0]
+    if stem in _BY_FOLDER and path.parent.name:
+        whole, stem = path.parent.name + '/' + whole, path.parent.name
+    if whole in text and re.search(r'(?<![\w.-])' + re.escape(whole) + r'(?![\w-])', text):
+        return True
+    # A class is found by its name alone in Java, C# or Swift.
+    before = r'(?<![\w-])' if stem[:1].isupper() else _LOADS
+    return bool(stem) and stem in text and bool(re.search(before + re.escape(stem) + r'(?![\w-])', text))
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='forge-fixes.py')
     for flag in ('--reply', '--diff', '--snapshot'):
         parser.add_argument(flag, required=True)
+    parser.add_argument('--dep-dirs', default='')
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(errors='backslashreplace')  # type: ignore[attr-defined]  # a file's name can hold anything
     reply = Path(args.reply).read_bytes().decode('utf-8', 'replace')
     if not contract().repaired(reply):
         print('left')
         return 0
-    added = [line[1:] for line in Path(args.diff).read_bytes().decode('utf-8', 'surrogateescape').split('\n')
-             if line.startswith('+') and not line.startswith('+++ ')]
-    for name in untracked(args.snapshot):
-        if named(name, added):
+    lines = Path(args.diff).read_bytes().decode('utf-8', 'surrogateescape').split('\n')
+    added, removed = ('\n'.join(line[1:] for line in lines if line.startswith(sign) and not line.startswith(sign * 3 + ' '))
+                      for sign in '+-')
+    for name in untracked(args.snapshot, args.dep_dirs.split()):
+        if uses(name, added) and not uses(name, removed):
             shown = ''.join(ch if ch.isprintable() else '?' for ch in name)
             print('refused it needs %s, a new file it did not add to git' % shown)
             break

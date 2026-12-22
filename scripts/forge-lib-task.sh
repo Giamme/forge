@@ -1614,7 +1614,7 @@ task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> 
     "forge($id) attempt $attempt, fixed in review: $title"
   rc=$?
   if [ "$rc" = 2 ]; then
-    echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git failed)"; return 1
+    echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git or python3 failed)"; return 1
   fi
   [ -s "$tdir/review.fixes" ] || return 0
   read -r state commit files lines < "$tdir/review.fixes"

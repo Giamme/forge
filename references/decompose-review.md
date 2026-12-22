@@ -147,8 +147,8 @@ review that ends in a verdict, forge compares the copy's tracked content with th
 - **Left**: the reply marks no finding `[FIXED]`, so nobody says the changes are a repair: a test run
   rewrote a lockfile or a snapshot, say. They stay in the copy, and the verdict stands.
 - **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
-  declare and the attempt did not change, anything under `.forge/`, a new file that the fix names but the
-  reviewer never added to git, a copy that no longer holds the
+  declare and the attempt did not change, anything under `.forge/`, a new file that the fix begins to use
+  but the reviewer never added to git, a copy that no longer holds the
   reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
   finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
 

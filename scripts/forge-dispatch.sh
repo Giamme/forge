@@ -318,7 +318,8 @@ read_only_role() { [ "$FIXES" != 1 ] && scratch_role; }
 # turn: the CLI's whole set, with the list of installed skills that comes with the Skill tool, opened each
 # session at about 27,000 tokens and this list opens it at 8,500. Over 2,155 implementer and reviewer sessions of
 # the benches (docs/bench-loop.md) workers used Bash, Read, Edit and Write; any other tool, fewer than 45 times.
-# ToolSearch stays so that the user's own MCP tools are still found, and Skill is added where the repository has skills. A read-only role loses the edit tools below.
+# ToolSearch stays so that the user's own MCP tools are still found, and Skill is added where the repository has
+# skills of its own. A read-only role loses the edit tools below.
 LEAN_TOOLS="Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch"
 LEAN=0
 [ $# -ge 1 ] || die "role '$ROLE' needs a spec, e.g. sol:xhigh:openclaude"

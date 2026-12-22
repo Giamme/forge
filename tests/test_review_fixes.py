@@ -201,8 +201,34 @@ class TakeFixesTests(unittest.TestCase):
                 self.assertEqual((self.wt / name).read_text(), 'x\n')
                 self.git('reset', '-q', '--hard', self.reviewed)
                 self.git('reset', '-q', '--hard', at=self.snap)
-        self.write(self.snap, {'a.txt': 'the check is done\n', 'check.py': 'scratch\n'})     # a word, not a use
-        self.assertEqual(self.take().returncode, 0)
+
+    def test_a_file_the_reviewer_only_worked_with_does_not_stop_the_repair(self):
+        # Its scratch files stay behind, whatever word they share with the repair; a package manager's folder is no
+        # part of the change; and a file the old line named too is one the program writes itself.
+        self.write(self.wt, {'a.txt': "store = open('store.json')\n"}); self.reviewed = self.commit('attempt')
+        self.snap = self.dir / 'review-2'
+        self.assertEqual(self.sh('forge_review_snapshot "$1" "$2" "$3" "$4"', self.wt, self.base, self.reviewed, self.snap).returncode, 0)
+        self.write(self.snap, {'a.txt': "store = open('store.json', 'w')\nurl = check(url)  # open the check\nfetch('/api/verify')\nimport React from 'react'\n",
+                               'store.json': '{}', 'check.py': 'x', 'verify.js': 'x', 'node_modules/react/index.js': 'x',
+                               'web/node_modules/react/package.json': '{}', '__pycache__/a.txt': 'x'})
+        self.assertEqual(self.take('.').returncode, 0, self.state())
+
+    def test_how_code_names_a_file(self):
+        spec = importlib.util.spec_from_file_location('forge_fixes', ROOT / 'scripts/forge-fixes.py')
+        fixes = importlib.util.module_from_spec(spec); spec.loader.exec_module(fixes)
+        for name, line in (('pkg/check.py', 'from pkg.check import run'), ('check.py', 'import os, check'), ('check.py', 'from . import (a, check)'),
+                           ('pkg/check/__init__.py', 'from pkg import check'), ('src/check.ts', "import { run } from '../check'"),
+                           ('src/check.ts', "const run = require('./check')"), ('src/Check.tsx', "import Check from '@/Check'"),
+                           ('src/check.rs', 'mod check;'), ('src/check.rs', 'use crate::check::run;'), ('views/check.pug', "res.render('check')"),
+                           ('app/OrderCheck.java', 'new OrderCheck().run();'), ('css/check.css', '<link href="css/check.css">'),
+                           ('check.h', '#include "check.h"'), ('run.sh', 'source ./run.sh')):
+            with self.subTest(name=name, line=line):
+                self.assertTrue(fixes.uses(name, 'a line\n' + line + '\nanother'))
+        for name, line in (('check.py', 'check(url)'), ('check.py', 'open the check'), ('check.js', "fetch('/api/check')"), ('check.py', 'import checks'),
+                           ('check.py', 'from recheck import run'), ('index.js', 'open the index'), ('src/index.js', "from './index.js'"), ('.env', 'process.env.PORT'),
+                           ('main.py', 'the main thing'), ('check.py', 'import os\ncheck()'), ('a' * 200 + '.py', 'from ' + '.' * 5000)):
+            with self.subTest(name=name, line=line[:60]):
+                self.assertFalse(fixes.uses(name, 'a line\n' + line + '\nanother'))
 
     def test_a_file_the_attempt_changed_is_the_tasks_whatever_its_name(self):
         for name in ('src/café.txt', 'a "quoted" name.txt', 'a\ttab.txt'):
