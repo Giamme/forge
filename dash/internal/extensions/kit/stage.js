@@ -6,7 +6,8 @@
 //   s.fit({ x, y, width, height }), s.zoomTo(1), s.world(event) -> { x, y }, s.view(x, y) -> { x, y }
 //
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
-// the space bar drag. Keys the page may bind: s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…).
+// the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
+// s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…).
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -145,6 +146,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       return space || view.hasAttribute('data-panning')
     },
     set,
+    drag,
     // world is the place on the surface under an event of the window; view, the other way round.
     world: (event) => toWorld(point(event)),
     view: (x, y) => ({ x: x * at.zoom + at.x, y: y * at.zoom + at.y }),

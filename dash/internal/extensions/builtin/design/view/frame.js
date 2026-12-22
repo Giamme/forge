@@ -17,7 +17,8 @@ const NONE = { attrs: [] }
 const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^video$/, href: /^(image|use|feimage)$/, 'xlink:href': /^(image|use|feimage)$/ }
 
 // The frame's box is its window: nothing comes in from the page around it but its size, what is fixed stands
-// in it, and what moves is shown where it ends.
+// in it, and what moves is shown where it ends. Every element can be pointed at, one the page lets clicks
+// through as well.
 const BASE = `
 .design-view {
   all: initial;
@@ -42,7 +43,7 @@ const STILL = `
   animation-delay: 0s !important;
   transition: none !important;
   scroll-behavior: auto !important;
-  caret-color: auto;
+  pointer-events: auto !important;
 }
 [data-design~="through"] { overflow: visible !important }
 [data-design~="held"] { visibility: hidden !important }
@@ -84,18 +85,30 @@ const addressIn = (board, from) => (address) => {
   return path === null ? address : board.address(path)
 }
 
+const read = new Map() // the text of a <style> -> its rules
+function rulesIn(text) {
+  let items = read.get(text)
+  if (!items) {
+    if (read.size > 200) read.clear()
+    read.set(text, (items = css.parse(text).items))
+  }
+  return items
+}
+
 // sheetsOf lists a page's stylesheets in the order they weigh: {path, node, text, items, media}. A linked one
-// has its path, a <style> its node in the page.
-export function sheetsOf(board, page, file) {
+// has its path, a <style> its node in the page. uses takes what was read of the board, a file that is not
+// there as well.
+export function sheetsOf(board, page, file, uses = []) {
   const list = []
   for (const node of walk(page.root)) {
     if (node.type !== 'element' || node.svg) continue
     if (node.tag === 'style') {
       const text = page.text.slice(node.open, node.close)
-      list.push({ path: null, node, from: file, text, items: css.parse(text).items, media: value(node, 'media') ?? '' })
+      list.push({ path: null, node, from: file, text, items: rulesIn(text), media: value(node, 'media') ?? '' })
     } else if (node.tag === 'link' && /\bstylesheet\b/i.test(value(node, 'rel') ?? '') && !/\balternate\b/i.test(value(node, 'rel'))) {
       const path = within(file, value(node, 'href') ?? '')
       const sheet = path && board.sheet(path)
+      if (path) uses.push([path, sheet?.text ?? null])
       if (sheet) list.push({ path, node: null, from: path, ...sheet, media: value(node, 'media') ?? '' })
     }
   }
@@ -143,13 +156,18 @@ export class FrameView {
     }
     this.missing = !page
     if (!page) {
-      this.page = null
+      this.page = this.drawn = null
       this.view.replaceChildren()
       this.root.adoptedStyleSheets = [sheetOf(BASE)]
       return
     }
+    // Nothing it was drawn from says anything else now.
+    const size = `${width} ${height} ${scheme}`
+    const { drawn } = this
+    if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return
+    this.uses = []
     const env2 = { width, height, scheme }
-    this.sheets = sheetsOf(board, page, file)
+    this.sheets = sheetsOf(board, page, file, this.uses)
     const loaded = []
     const texts = this.sheets
       .filter((sheet) => css.media(sheet.media, env2))
@@ -165,7 +183,7 @@ export class FrameView {
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
     if (page !== this.page || board !== this.board || this.stamp !== board.assets) this.build(board, page, file, env2)
-    Object.assign(this, { board, file, page, stamp: board.assets })
+    Object.assign(this, { board, file, page, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
   }
 
@@ -180,6 +198,7 @@ export class FrameView {
     const imported = (from) => (address) => {
       const path = within(from, address)
       const text = path && board.text(path)
+      if (path) this.uses.push([path, text])
       return text ? { text, url: addressIn(board, path), sheet: imported(path) } : null
     }
     const out = css.scoped(sheet.text, env, { url, sheet: imported(sheet.from) })
@@ -349,6 +368,13 @@ export class FrameView {
     if (el && state) el.setAttribute('data-design', state)
     else el?.removeAttribute('data-design')
     if (el) this.said.delete(el)
+  }
+
+  // forget has an element drawn again as its file has it, after somebody else changed it in the page.
+  forget(key) {
+    const el = this.els.get(key)
+    if (el) this.said.delete(el)
+    this.page = this.drawn = null
   }
 
   stop() {

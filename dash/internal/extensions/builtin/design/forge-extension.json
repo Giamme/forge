@@ -1,0 +1,52 @@
+{
+  "forge_dash_extension": 1,
+  "id": "design",
+  "name": "Design",
+  "about": "Screens and flows drawn on a canvas, by you and by your AI: a board is a folder of the project's design/boards, and each of its frames a plain HTML page that both of you change.",
+  "version": "0.1.0",
+  "app": {
+    "icon": "pen-tool",
+    "open": "design",
+    "detail": [
+      "designer"
+    ]
+  },
+  "panels": [
+    {
+      "id": "design",
+      "title": "Design",
+      "summary": "The project's design boards on a canvas: layers, styles, tokens, a prototype and notes.",
+      "page": "index.html",
+      "icon": "pen-tool",
+      "role": "main"
+    }
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "Open Design",
+      "open": "design"
+    }
+  ],
+  "permissions": {
+    "runs": "read",
+    "folders": [
+      "design/boards"
+    ]
+  },
+  "chats": [
+    {
+      "id": "designer",
+      "title": "Design with AI",
+      "icon": "sparkles",
+      "agent": "designer"
+    }
+  ],
+  "agents": {
+    "designer": {
+      "title": "Designer",
+      "about": "Draws and changes the project's design boards with you",
+      "file": "agents/designer.md"
+    }
+  }
+}

@@ -143,9 +143,8 @@ export function onElement(draft, file, key, values) {
 // setStyle writes properties of an element: values is {name: value}, null for one to take away. to says
 // where: 'element' for the element itself, one of rulesOf's entries for that rule, and nothing for the place
 // each belongs to: where it is said now when that is this element's alone, else a rule that is, else the
-// element itself.
-export function setStyle(draft, view, key, values, to = null) {
-  const rules = rulesOf(view, key)
+// element itself. rules are those of the element in the page the draft started from.
+export function setStyle(draft, view, key, values, to = null, rules = rulesOf(view, key)) {
   const inline = rules.find((entry) => entry.inline)
   const own = rules.findLast((entry) => entry.own && !entry.inline && !entry.state)
   for (const [name, next] of Object.entries(values)) {
@@ -183,8 +182,9 @@ function styleOf(draft, file) {
   return own()
 }
 
-// addRule puts a rule in a page's own <style>, or in a stylesheet of the board (path).
-export function addRule(draft, file, selector, decls, path = null) {
+// addRule puts a rule in a page's own <style>, or in a stylesheet of the board (path); wraps are the
+// at-rules it stands in, outermost first.
+export function addRule(draft, file, selector, decls, path = null, wraps = []) {
   if (path) {
     if (draft.text(path) === null) draft.write(path, '')
     const sheet = draft.sheet(path)
@@ -194,14 +194,20 @@ export function addRule(draft, file, selector, decls, path = null) {
   const node = styleOf(draft, file)
   const { text } = draft.page(file)
   const inner = text.slice(node.open, node.close)
+  const step = unit(text)
+  const said = (indent) => {
+    const lines = Object.entries(decls).map(([name, to]) => `${indent}${step}${name}: ${to};\n`)
+    return `${indent}${selector} {\n${lines.join('')}${indent}}`
+  }
+  const wrapped = (indent, left) => (left.length ? `${indent}${left[0]} {\n${wrapped(indent + step, left.slice(1))}\n${indent}}` : said(indent))
   if (css.parse(inner).items.length) {
-    draft.sheet(file, node).edit(css.addRule(inner, selector, decls))
-    return
+    if (!wraps.length) return draft.sheet(file, node).edit(css.addRule(inner, selector, decls))
+    const last = css.parse(inner).items.at(-1)
+    const indent = /[ \t]*$/.exec(inner.slice(0, last.start))[0]
+    return draft.sheet(file, node).edit([{ start: last.end, end: last.end, text: `\n${wrapped(indent, wraps)}` }])
   }
   const outer = /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', node.start - 1) + 1))[0]
-  const step = unit(text)
-  const lines = Object.entries(decls).map(([name, to]) => `${outer}${step}${step}${name}: ${to};\n`)
-  draft.edit(file, [{ start: node.open, end: node.close, text: `\n${outer}${step}${selector} {\n${lines.join('')}${outer}${step}}\n${outer}` }])
+  draft.edit(file, [{ start: node.open, end: node.close, text: `\n${wrapped(outer + step, wraps)}\n${outer}` }])
 }
 
 // classNames are the class names a board's files use.

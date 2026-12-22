@@ -1,0 +1,340 @@
+/* The canvas and what lies over it; the panes are the kit's. The colours of a person's hand on the canvas
+   are the theme's chart colours, which show on a light page and on a dark one. */
+:root {
+  --pick: var(--fd-chart-1);
+  --measure: var(--fd-chart-5);
+  --theirs: var(--fd-chart-2);
+}
+
+#middle {
+  overflow: hidden;
+  background: var(--fd-desk);
+}
+#canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+#canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.frame {
+  position: absolute;
+  background: var(--fd-module-2);
+  box-shadow: 0 0 0 1px var(--fd-stage-edge);
+}
+.surface,
+.over {
+  position: absolute;
+  inset: 0;
+}
+.surface {
+  z-index: 1;
+}
+.over {
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+[data-tool="hand"] > .surface {
+  cursor: grab;
+}
+:is([data-tool="frame"], [data-tool="box"], [data-tool="ellipse"], [data-tool="note"]) > .surface {
+  cursor: crosshair;
+}
+[data-tool="text"] > .surface {
+  cursor: text;
+}
+/* While words are edited, the frames under the surface take the pointer. */
+[data-editing] > .surface {
+  pointer-events: none;
+}
+.over > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ---- names and outlines */
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  color: var(--fd-ink-2);
+  font: 12px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.label > button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: inherit;
+  cursor: default;
+  pointer-events: auto;
+}
+.label > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.label:is([data-over], [data-on]) > button {
+  color: var(--pick);
+}
+.label[data-on] > button {
+  font-weight: 600;
+}
+.label small {
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-mono);
+}
+.label > input {
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--pick);
+  border-radius: var(--fd-radius-small);
+  outline: 0;
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: inherit;
+  pointer-events: auto;
+}
+.outline {
+  box-shadow: 0 0 0 1.5px var(--pick);
+}
+.outline[data-kind="picked"],
+.outline[data-kind="all"] {
+  box-shadow: 0 0 0 1px var(--pick);
+}
+.outline[data-kind="all"] {
+  border: 1px solid var(--pick);
+  box-shadow: none;
+}
+.outline[data-kind="into"] {
+  background: color-mix(in srgb, var(--pick) 8%, transparent);
+}
+.outline[data-kind="mark"] {
+  box-shadow: 0 0 0 2px var(--theirs);
+  animation: mark 2.6s ease-out forwards;
+}
+.outline[data-kind="words"] {
+  box-shadow: 0 0 0 1px var(--pick);
+}
+@keyframes mark {
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.name {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  max-width: 220px;
+  margin-bottom: 3px;
+  padding: 3px 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--pick);
+  color: var(--fd-glass);
+  font: 600 11px / 1 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-kind="mark"] > .name {
+  background: var(--theirs);
+}
+.size {
+  width: 0;
+}
+.size > span {
+  display: block;
+  width: max-content;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: var(--pick);
+  color: var(--fd-glass);
+  font: 600 11px / 1 var(--fd-font-mono);
+  transform: translateX(-50%);
+}
+
+/* ---- handles */
+.handles > i {
+  position: absolute;
+  pointer-events: auto;
+}
+.handles > :is([data-side="n"], [data-side="s"]) {
+  right: 4px;
+  left: 4px;
+  height: 9px;
+  cursor: ns-resize;
+}
+.handles > :is([data-side="e"], [data-side="w"]) {
+  top: 4px;
+  bottom: 4px;
+  width: 9px;
+  cursor: ew-resize;
+}
+.handles > [data-side="n"] {
+  top: -5px;
+}
+.handles > [data-side="s"] {
+  bottom: -5px;
+}
+.handles > [data-side="e"] {
+  right: -5px;
+}
+.handles > [data-side="w"] {
+  left: -5px;
+}
+.handles > :is([data-side="ne"], [data-side="se"], [data-side="sw"], [data-side="nw"]) {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--pick);
+  border-radius: 2px;
+  background: var(--fd-route-ink);
+}
+:root[data-theme="dark"] .handles > :is([data-side="ne"], [data-side="se"], [data-side="sw"], [data-side="nw"]) {
+  background: var(--fd-route);
+}
+.handles > [data-side="ne"] {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+.handles > [data-side="se"] {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+.handles > [data-side="sw"] {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.handles > [data-side="nw"] {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+.link-from {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 5px;
+  border: 2px solid var(--fd-route);
+  border-radius: 50%;
+  background: var(--pick);
+  cursor: crosshair;
+  pointer-events: auto;
+}
+
+/* ---- the guides of a drag */
+.guide {
+  background: var(--measure);
+}
+.insert {
+  border-radius: 1px;
+  background: var(--pick);
+}
+.rubber {
+  border: 1px solid var(--pick);
+}
+.rubber[data-kind="pick"] {
+  background: color-mix(in srgb, var(--pick) 12%, transparent);
+}
+.measure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--measure);
+}
+.measure > span {
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--measure);
+  color: var(--fd-glass);
+  font: 600 10px / 1 var(--fd-font-mono);
+}
+.lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--pick);
+}
+.lines path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.lines > path:not([data-on]) {
+  opacity: 0.55;
+}
+.pin {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  margin: -24px 0 0;
+  padding: 0;
+  place-items: center;
+  border: 1.5px solid var(--fd-route-ink);
+  border-radius: 12px 12px 12px 2px;
+  background: var(--fd-lamp-amber);
+  color: var(--fd-glass);
+  font: 700 11px / 1 var(--fd-font-mono);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.pin[data-done] {
+  background: var(--fd-lamp-green);
+}
+.pin[aria-pressed="true"] {
+  outline: 2px solid var(--pick);
+  outline-offset: 1px;
+}
+
+/* ---- the tools over the canvas */
+#float {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+}
+#float > .fd-float {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+#float .zoom {
+  min-width: 52px;
+  font: 12px / 1 var(--fd-font-mono);
+}
+#nothing {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  overflow: auto;
+  background: var(--fd-module);
+}
+#nothing:empty {
+  display: none;
+}

@@ -1,0 +1,294 @@
+// studio.js: what the parts of the page share: the board that is open, what is picked on it, the tool in
+// hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
+import { Board, boardsOf, FOLDER, slug } from '../doc/board.js'
+import { hold } from '../doc/box.js'
+import { inOrder, nameOf, refOf } from '../doc/edit.js'
+import { inside, isText } from '../doc/markup.js'
+import { ownRule, rulesOf, setStyle } from '../doc/style.js'
+import { tokensOf } from '../doc/tokens.js'
+
+export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
+
+export class Studio {
+  constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
+    this.bridge = bridge
+    this.readOnly = readOnly
+    this.boards = null // the project's boards, once they were read
+    this.parts = new Set() // what is to be drawn: 'canvas' for what lies over it, 'all' for everything
+    this.paint = draw
+    this.frame = 0
+    this.scheme = 'light'
+    this.tab = 'layers'
+    this.canvas = null // set by the page
+    this.clear()
+  }
+
+  clear() {
+    this.board = null
+    this.picked = [] // {frame, key}; key is null for the frame itself
+    this.over = null // what the pointer is on, on the canvas or in a list
+    this.tool = 'move'
+    this.state = null // 'hover' and the like, when a person styles an element in it
+    this.target = null // the rule a style goes to: {selector, path}, 'element', or null for where it belongs
+    this.editing = null // the words being edited (words.js)
+    this.gesture = null // what a drag shows: guides, a line, a box
+    this.marks = [] // what an AI just changed: {frame, key, by}
+    this.links = false // whether the links between frames are drawn
+  }
+
+  // draw has the page drawn again before the next picture.
+  draw(part = 'all') {
+    this.parts.add(part)
+    this.frame ||= requestAnimationFrame(() => this.now())
+  }
+
+  now() {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    const { parts } = this
+    this.parts = new Set()
+    this.paint(parts.has('all') ? 'all' : 'canvas')
+  }
+
+  // ---- the board
+
+  async list() {
+    try {
+      this.boards = await boardsOf(this.bridge)
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      this.boards = [] // no folder of boards yet
+    }
+    this.draw()
+    return this.boards
+  }
+
+  async open(name) {
+    const board = await Board.open(this.bridge, name)
+    this.clear()
+    this.board = board
+    this.told = null
+    this.draw()
+    return board
+  }
+
+  // follow takes in what somebody else wrote in the board's folder.
+  async follow() {
+    const { board } = this
+    const changed = await board?.follow()
+    if (changed?.size && board === this.board) {
+      this.keep()
+      this.draw()
+    }
+    return changed
+  }
+
+  get tokens() {
+    const { board } = this
+    const text = board && (board.tokensPath ? board.text(board.tokensPath) : null)
+    if (!this.read || this.read.board !== board || this.read.text !== text) this.read = { board, text, tokens: board ? tokensOf(board) : { path: null, list: [], dark: null } }
+    return this.read.tokens
+  }
+
+  // ---- what is picked
+
+  // items are the elements picked: {frame, key, view, page, node, file}; frames, the frames.
+  get items() {
+    const list = []
+    for (const { frame: id, key } of this.picked) {
+      const frame = key && this.board?.frame(id)
+      const page = frame && this.board.page(frame.file)
+      const node = page?.node(key)
+      if (node) list.push({ frame, key, node, page, file: frame.file, view: this.canvas.viewOf(id) })
+    }
+    return list
+  }
+
+  get frames() {
+    return this.picked.filter((item) => !item.key).map((item) => this.board?.frame(item.frame)).filter(Boolean)
+  }
+
+  // one is the only element picked; null when there is none, or more.
+  get one() {
+    return this.picked.length === 1 ? (this.items[0] ?? null) : null
+  }
+
+  isPicked = (item) => this.picked.some((p) => sameItem(p, item))
+
+  // pick picks these and nothing else; show brings the first into view.
+  pick(list, { show = false } = {}) {
+    const unique = list.filter((item, i) => item && list.findIndex((other) => sameItem(other, item)) === i)
+    if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
+      this.state = null
+      this.target = null
+    }
+    this.picked = unique.map(({ frame, key = null }) => ({ frame, key }))
+    if (show && this.picked.length) this.canvas.show(this.picked[0])
+    this.draw()
+    this.tellPicked()
+  }
+
+  // toggle adds to what is picked, or takes away from it.
+  toggle(item) {
+    if (this.isPicked(item)) return this.pick(this.picked.filter((p) => !sameItem(p, item)))
+    // An element is not picked together with what it stands in.
+    const page = item.key && this.board.page(this.board.frame(item.frame).file)
+    const apart = (p) => {
+      if (!page || !p.key || p.frame !== item.frame) return !!p.key === !!item.key
+      const [a, b] = [page.node(p.key), page.node(item.key)]
+      return a && !inside(a, b) && !inside(b, a)
+    }
+    this.pick([...this.picked.filter(apart), item])
+  }
+
+  // keep lets go of what is no longer there.
+  keep() {
+    const there = ({ frame, key }) => {
+      const now = this.board?.frame(frame)
+      return now && (!key || this.board.page(now.file)?.node(key))
+    }
+    if (!this.picked.every(there)) this.pick(this.picked.filter(there))
+    if (this.over && !there(this.over)) this.over = null
+  }
+
+  // tellPicked writes down what is picked, for the AI's tools to work on.
+  tellPicked() {
+    clearTimeout(this.telling)
+    this.telling = setTimeout(() => {
+      const { board, bridge } = this
+      if (!board) return
+      const value = { board: board.name, items: this.words() }
+      const said = JSON.stringify(value)
+      if (said === this.told) return
+      this.told = said
+      bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {})
+    }, 200)
+  }
+
+  // words are what is picked as an AI reads it: the frame, a selector and a name of each.
+  words() {
+    return [
+      ...this.frames.map((frame) => ({ frame: frame.id, title: frame.title ?? frame.id })),
+      ...this.items.slice(0, 40).map(({ frame, page, node }) => ({ frame: frame.id, element: refOf(page, node), name: nameOf(page, node) })),
+    ]
+  }
+
+  // ---- changes
+
+  // act makes a change of the board as one step: work gets a draft, and what it answers can be picked.
+  act(title, work, { join = null, pick = null } = {}) {
+    if (this.readOnly) throw new Error('The app runs read-only: nothing can be changed')
+    const { board } = this
+    const draft = board.draft()
+    const got = work(draft)
+    return this.commit(draft, title, { join, picks: pick?.(got) })
+  }
+
+  // commit writes a draft that was made along the way, such as by a drag.
+  commit(draft, title, { join = null, picks = null } = {}) {
+    const { board } = this
+    const done = board.commit(draft, { title, by: 'You', join })
+    if (picks) this.pick(picks)
+    this.keep()
+    this.draw()
+    done?.saved.then(
+      () => this.draw(),
+      (error) => this.fail(error),
+    )
+    return done
+  }
+
+  // preview shows a change without making it: null goes back to the board as it is.
+  preview(work) {
+    const { board } = this
+    if (!work) board.show(null)
+    else {
+      const draft = board.draft()
+      work(draft)
+      board.show(draft)
+    }
+    this.draw()
+  }
+
+  // attempt runs what a person asked for, and says what went wrong.
+  async attempt(work) {
+    try {
+      return await work()
+    } catch (error) {
+      this.fail(error)
+      return undefined
+    }
+  }
+
+  fail(error) {
+    this.draw()
+    if (error.kind === 'cancelled') return
+    this.bridge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
+  }
+
+  async undo(back = true) {
+    const { board } = this
+    const step = await (back ? board.undo() : board.redo())
+    this.keep()
+    this.draw()
+    return step
+  }
+
+  // ---- style
+
+  // rules are those of an element, and entry the one a person chose to change.
+  rules = ({ view, key }) => rulesOf(view, key)
+  entry(rules) {
+    const { target, state } = this
+    if (target === 'element') return 'element'
+    if (state) return rules.findLast((entry) => entry.state === state && (target ? isSame(entry, target) : entry.own)) ?? null
+    return target ? (rules.find((entry) => isSame(entry, target)) ?? null) : null
+  }
+
+  // dress writes style properties of the elements picked, {name: value}, null for one to take away, into a
+  // draft: where a person chose, or where each belongs.
+  dress(draft, values, items = this.items) {
+    for (const item of items) {
+      const rules = this.rules(item)
+      const entry = this.entry(rules)
+      if (this.state && !entry) {
+        const said = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null))
+        if (Object.keys(said).length) ownRule(draft, item.view, item.key, said, { name: this.nameFor(item), state: this.state })
+      } else setStyle(draft, item.view, item.key, values, entry, rules)
+    }
+  }
+
+  // called is what a step says of an element; nameFor, a class name for one that gets it.
+  called = ({ page, node }) => clip(nameOf(page, node))
+  nameFor = ({ page, node }) => slug(nameOf(page, node), 24) || node.tag
+
+  // style changes how what is picked looks, as one step. live shows it without writing it.
+  style(title, values, { live = false, items = this.items } = {}) {
+    if (!items.length) return
+    // What a drag of a number shows starts from the page as it is each time.
+    if (this.board.over) {
+      this.board.show(null)
+      this.canvas.draw()
+    }
+    if (live) this.preview((draft) => this.dress(draft, values, items))
+    else this.act(title, (draft) => this.dress(draft, values, items), { join: `style ${Object.keys(values)} ${items.map((i) => i.key)}` })
+  }
+
+  held = ({ view, key }) => hold(view, key)
+}
+
+const clip = (words) => (words.length > 36 ? `${words.slice(0, 35).trimEnd()}…` : words)
+const isSame = (entry, target) => !entry.inline && entry.selector === target.selector && (entry.sheet.path ?? null) === (target.path ?? null)
+
+// editable says that a double click on an element edits its words.
+export const editable = ({ page, node }) => isText(page.text, node)
+
+// tops are the elements picked in one frame, in their order, without those inside another of them.
+export function tops(items) {
+  const [first] = items
+  if (!first) return []
+  const mine = items.filter((item) => item.file === first.file && item.frame.id === first.frame.id)
+  return inOrder(first.page, mine.map((item) => item.key)).map((node) => mine.find((item) => item.key === node.key))
+}
+
+export const folder = FOLDER
