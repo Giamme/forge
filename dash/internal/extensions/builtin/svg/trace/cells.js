@@ -2,12 +2,12 @@
 import { colorOf, palette } from './colors.js'
 import { prepare } from './picture.js'
 
-const MOST = 160 // squares along the longer side, of a picture that has none of its own
+export const MOST = 160 // squares along the longer side, of a picture that has none of its own
 
 // cells reads the squares of a picture: {width, height, data}, one pixel for each. size is how many pixels one is wide; 0
 // finds out.
 export function cells({ width, height, data }, size = 0) {
-  const own = size || sizeOf({ width, height, data })
+  const own = size || squares({ width, height, data }).size
   const step = size || (Math.max(width, height) / own > MOST ? Math.max(width, height) / MOST : own)
   const [w, h] = [Math.max(1, Math.round(width / step)), Math.max(1, Math.round(height / step))]
   const out = new Uint8ClampedArray(w * h * 4)
@@ -38,24 +38,27 @@ export function cells({ width, height, data }, size = 0) {
   return { width: w, height: h, data: out }
 }
 
-// sizeOf is how many pixels wide the squares of a picture are: what all the places where it changes have in common.
-function sizeOf({ width, height, data }) {
+// squares says of what squares a picture is made: how many pixels wide one is, which is what all the places where it
+// changes have in common; and at how many such places it does, across and down. size is 1 when it has none.
+export function squares({ width, height, data }) {
   const whole = new Uint32Array(data.buffer, data.byteOffset, width * height)
   const common = (a, b) => (b ? common(b, a % b) : a)
-  let size = common(width, height)
+  let [size, across, down] = [common(width, height), 0, 0]
   for (let x = 1; x < width && size > 1; x++) {
-    if (x % size === 0) continue
     let many = 0
     for (let y = 0; y < height; y++) if (whole[y * width + x] !== whole[y * width + x - 1]) many++
-    if (many > height * 0.002) size = common(size, x)
+    if (many <= height * 0.002) continue
+    size = common(size, x)
+    across++
   }
   for (let y = 1; y < height && size > 1; y++) {
-    if (y % size === 0) continue
     let many = 0
     for (let x = 0; x < width; x++) if (whole[y * width + x] !== whole[(y - 1) * width + x]) many++
-    if (many > width * 0.002) size = common(size, y)
+    if (many <= width * 0.002) continue
+    size = common(size, y)
+    down++
   }
-  return size
+  return { size, across, down }
 }
 
 // blocks makes one shape of all squares of a colour, the most common colour first: [{color, commands}] and the colours.

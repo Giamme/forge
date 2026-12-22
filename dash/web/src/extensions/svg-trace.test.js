@@ -1,7 +1,8 @@
 // The SVG studio's tracer: a picture comes back as the shapes it was drawn from.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
-import { measure, read } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { box as boxOf, measure, read } from '../../../internal/extensions/builtin/svg/geo/path.js'
+import { outline } from '../../../internal/extensions/builtin/svg/trace/lines.js'
 import { trace } from '../../../internal/extensions/builtin/svg/trace/trace.js'
 
 const FINE = 6 // looks per pixel, each way
@@ -112,12 +113,79 @@ describe('what lies on what', () => {
     close(inner.r, 12)
   })
 
+  it('does not draw a ground that it leaves out, also where something parts it', () => {
+    // A bar from edge to edge: white above it and below.
+    const { text, gone } = trace(paint(64, 64, drawn([true, WHITE], [box(-1, 20.4, 65, 43.6), INK])))
+    expect(gone).toBe('#fff')
+    expect(text).not.toMatch(/fff/)
+    expect(elements(text)).toHaveLength(1)
+  })
+
+  it('leaves out paper only: a coloured ground is part of the drawing', () => {
+    const { text, gone } = trace(paint(80, 80, drawn([true, BLUE], [disc(40, 40, 20.3), WHITE])))
+    expect(gone).toBeNull()
+    expect(elements(text).map((node) => node.name)).toEqual(['rect', 'circle'])
+  })
+
+  it('draws white that lies between colours, and leaves a hole where one colour is all around it', () => {
+    // An o, and an eye with white around what is in it.
+    const { text } = trace(paint(120, 60, drawn([true, WHITE], [disc(30, 30, 20.3), RED], [disc(30, 30, 9.6), WHITE], [disc(90, 30, 20.3), BLUE], [disc(90, 30, 12.4), WHITE], [disc(90, 30, 5.7), INK])))
+    const white = elements(text).filter((node) => values(node).fill === '#fff')
+    expect(white).toHaveLength(1)
+    close(values(white[0]).cx, 90)
+  })
+
+  it('keeps what goes on beneath a line there: it does not look out, and leaves no gap', () => {
+    // A yellow face with a line around it that is open at the sides.
+    const ring = (x, y) => Math.abs(Math.hypot(x - 60, y - 60) - 45) < 3 && Math.abs(y - 62) > 11
+    const { text } = trace(paint(120, 120, drawn([true, WHITE], [disc(60, 60, 47), [252, 234, 43]], [ring, INK])))
+    const face = elements(text).find((node) => /^#f[a-f\d]e/.test(values(node).fill))
+    const { d, cy, r, ry = r } = values(face)
+    const top = d ? boxOf(read(d)).y : cy - ry
+    // Between the line's outer edge and its inner one.
+    expect(top).toBeGreaterThan(11.7)
+    expect(top).toBeLessThan(18.3)
+  })
+
   it('leaves the ground out when it is asked to: all of it, or only around', () => {
     const hole = paint(80, 80, drawn([true, WHITE], [disc(40, 40, 30), RED], [disc(40, 40, 12), WHITE]))
     const shapes = (ground) => elements(trace(hole, { ground }).text).map((node) => node.name)
     expect(shapes('keep')).toEqual(['rect', 'circle'])
     expect(shapes('around')).toEqual(['circle', 'circle'])
     expect(shapes('all')).toEqual(['circle'])
+  })
+})
+
+describe('an edge', () => {
+  const OPTIONS = { sigma: 0.07, price: 16, corner: 0.495, stride: 1 }
+  const roomOf = ({ from, pieces }) => boxOf([['M', ...from], ...pieces.map(({ to, round, c }) => (c ? ['C', ...c[0], ...c[1], ...to] : round ? ['A', round.r, round.r, 0, round.large, round.sweep, ...to] : ['L', ...to]))])
+
+  it('that runs beneath a line for a while stays there', () => {
+    // Round, 64 wide: it shows at both sides between two heights, and runs two pixels further in elsewhere.
+    for (const [from, to] of [[88.6, 102], [70, 120], [96, 104]]) {
+      const [points, hidden] = [[], []]
+      for (let t = 0; t < Math.PI * 2; t += 1 / 62) {
+        const y = 96 + 64 * Math.sin(t)
+        const shows = y > from && y < to
+        points.push([96 + (shows ? 64 : 62) * Math.cos(t), 96 + (shows ? 64 : 62) * Math.sin(t)])
+        hidden.push(shows ? 0 : 3)
+      }
+      const { x, y, width, height } = roomOf(outline({ points, hidden, count: points.map(() => 1) }, OPTIONS))
+      close(x, 32)
+      close(width, 128)
+      close(y, 34)
+      close(height, 124)
+    }
+  })
+
+  it('of a thin piece that hardly bends stays what it is: nothing of it goes elsewhere', () => {
+    // Cut out of a real picture. Its two long sides would cross far behind it, and one of them hardly bends.
+    const points = [[105.5, 152.82], [106.5, 152.82], [107.5, 152.82], [108.5, 152.82], [109.5, 152.78], [110.5, 152.76], [111.5, 152.76], [112.5, 152.73], [113.5, 152.7], [114.5, 152.68], [115.5, 152.68], [116, 153.5], [116.5, 154.08], [116.92, 154.5], [116.5, 154.92], [115.5, 154.9], [114.5, 154.88], [113.5, 154.85], [112.5, 154.81], [111.5, 154.77], [110.5, 154.72], [109.5, 154.65], [108.5, 154.57], [107.95, 154.5], [107.5, 154.48], [106.5, 154.37], [105.5, 154.25], [105, 153.5]]
+    const { x, y, width, height } = roomOf(outline({ points, count: points.map(() => 1), hidden: points.map(() => 0) }, OPTIONS))
+    close(x, 105, 0.5)
+    close(x + width, 117, 0.5)
+    close(y, 152.7, 0.5)
+    close(y + height, 154.9, 0.5)
   })
 })
 

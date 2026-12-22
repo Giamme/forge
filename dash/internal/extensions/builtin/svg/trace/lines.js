@@ -5,6 +5,7 @@
 import { cubic } from '../geo/fit.js'
 
 const GAP = 0.8 // what is nearer than this to an end of a piece may be the other's
+const STEP = 0.7 // two pieces side by side that are further apart than this do not run into each other
 const TAU = Math.PI * 2
 const { hypot, abs, min, max, sqrt, PI } = Math
 
@@ -296,6 +297,11 @@ function meet(a, b, near) {
   return hypot(one[0] - near[0], one[1] - near[1]) < hypot(two[0] - near[0], two[1] - near[1]) ? one : two
 }
 
+const apartAt = (a, b, at) => {
+  const [p, q] = [onto(a, at), onto(b, at)]
+  return hypot(p[0] - q[0], p[1] - q[1])
+}
+
 // touch is where two shapes run into each other without a corner.
 function touch(a, b, near) {
   if (a.round && b.round) {
@@ -341,8 +347,10 @@ function link(line, a, b, { sigma, corner, price, joint }) {
   const lines = !a.shape.round && !b.shape.round
   const tip = tipOf(line, a, b)
   const half = max(0.04, (PI - turn) / 2)
+  // The sides of a corner cross ahead of it. Two that run back side by side may as well cross behind.
+  const ahead = tip && (turn <= corner || ((tip.at[0] - node[0]) * one[0] + (tip.at[1] - node[1]) * one[1] > -1 && (tip.at[0] - node[0]) * two[0] + (tip.at[1] - node[1]) * two[1] < 1))
   // A soft edge rounds even a sharp corner a little, and a narrow one more; of a very narrow one little is sure.
-  const sharp = tip && tip.off <= 0.08 + sigma + (0.36 + sigma + 0.25 * min(1, half)) / Math.tan(half)
+  const sharp = ahead && tip.off <= 0.08 + sigma + (0.36 + sigma + 0.25 * min(1, half)) / Math.tan(half)
   const middle = () => {
     const [p, q] = [onto(a.shape, node), onto(b.shape, node)]
     return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
@@ -365,10 +373,13 @@ function link(line, a, b, { sigma, corner, price, joint }) {
     if (!lines) {
       const room = max(1.5, min(long(a), long(b)) * 0.45)
       const at = touch(a.shape, b.shape, node)
+      // One goes on beside the other, not from where it ends: a step.
+      const [p, q] = [onto(a.shape, node), onto(b.shape, node)]
+      if (hypot(p[0] - q[0], p[1] - q[1]) > STEP && apartAt(a.shape, b.shape, at) > STEP) return { piece: { from: b.from, to: b.from, round: false, shape: straight(...p, ...unit(q[0] - p[0], q[1] - p[1])), put: true }, ends: [p, q] }
       const place = hypot(at[0] - node[0], at[1] - node[1]) < room ? at : middle()
-      const straight = !a.shape.round ? a.shape : !b.shape.round ? b.shape : null
+      const flat = !a.shape.round ? a.shape : !b.shape.round ? b.shape : null
       const [s, t] = [wayAt(a.shape, place), wayAt(b.shape, place)]
-      const all = [{ at: place, corner: false, way: straight ? [straight.dx, straight.dy] : unit(s[0] + t[0], s[1] + t[1]), line: !!straight, price: 0 }]
+      const all = [{ at: place, corner: false, way: flat ? [flat.dx, flat.dy] : unit(s[0] + t[0], s[1] + t[1]), line: !!flat, price: 0 }]
       if (turn > 0.09) all.push({ at: tip && hypot(tip.at[0] - node[0], tip.at[1] - node[1]) < room && tip.off < 0.1 + sigma * 2 ? tip.at : middle(), corner: true, price: price * 0.6 })
       return { all }
     }
@@ -585,21 +596,28 @@ function simple({ shape, span, put }, from, to, { P, W }, per, sigma) {
   }
   if (!shape.round) return priced((p) => abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux), null)
   const chord = hypot(b[0] - a[0], b[1] - a[1])
-  const start = Math.atan2(a[1] - shape.y, a[0] - shape.x)
-  const end = Math.atan2(b[1] - shape.y, b[0] - shape.x)
-  const sweep = ((((end - start) * shape.turn) % TAU) + TAU) % TAU
-  let r = max(shape.r, chord / 2)
+  const around = (p) => Math.atan2(p[1] - shape.y, p[0] - shape.x)
+  const short = (angle) => angle - TAU * Math.round(angle / TAU)
+  // Of the two ways around the circle, the one that the edge itself goes: a short one that hardly bends says little of
+  // the side it bends to.
+  const went = span.reduce((sum, k, i) => (i ? sum + short(around(P[k]) - around(P[span[i - 1]])) : 0), 0)
+  const way = short(around(b) - around(a) - went) + went
+  const [sweep, turn] = [abs(way), way < 0 ? -1 : 1]
+  // An arc is what its two ends and its size make of it. Where the ends are a little off the circle the middle stays put.
+  const middle = around(a) + way / 2
+  const real = through(a, [shape.x + Math.cos(middle) * shape.r, shape.y + Math.sin(middle) * shape.r], b)
+  if (!real) return priced((p) => abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux), null)
+  let { x, y, r } = real
   // Between two lines, the arc that touches both.
-  if (from.line && to.line && sweep < 3) {
-    const turn = angle(from.way, to.way)
-    if (turn > 0.05 && turn < 3.1) r = max(chord / 2, chord / 2 / Math.sin(turn / 2))
+  const bend = from.line && to.line && sweep < 3 ? angle(from.way, to.way) : 0
+  if (bend > 0.05 && bend < 3.1) {
+    r = max(chord / 2, chord / 2 / Math.sin(bend / 2))
+    const half = sqrt(max(0, r * r - (chord * chord) / 4)) * turn
+    ;[x, y] = [(a[0] + b[0]) / 2 - uy * half, (a[1] + b[1]) / 2 + ux * half]
   }
-  const large = sweep > PI
-  // The circle that the drawing will have.
-  const half = sqrt(max(0, r * r - (chord * chord) / 4))
-  const side = (large ? -1 : 1) * shape.turn
-  const [cx, cy] = [(a[0] + b[0]) / 2 - uy * half * side, (a[1] + b[1]) / 2 + ux * half * side]
-  return priced((p) => abs(hypot(p[0] - cx, p[1] - cy) - r), { r, large: large ? 1 : 0, sweep: shape.turn > 0 ? 1 : 0 })
+  // More than half of the circle when its middle lies on the arc's side of the line between the ends.
+  const large = ((x - a[0]) * uy - (y - a[1]) * ux) * turn > 0
+  return priced((p) => abs(hypot(p[0] - x, p[1] - y) - r), { r, large: large ? 1 : 0, sweep: turn > 0 ? 1 : 0 })
 }
 
 // whole is an edge that is one piece all around: two arcs of a circle.

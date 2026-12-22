@@ -5,7 +5,7 @@ import { write as colorText } from '../doc/color.js'
 import { contours } from './edges.js'
 import { outline } from './lines.js'
 import { colorOf, palette } from './colors.js'
-import { blocks, cells } from './cells.js'
+import { blocks, cells, MOST, squares } from './cells.js'
 import { ink } from './ink.js'
 import { strokes } from './middle.js'
 import { calm, FLAT, guess, prepare } from './picture.js'
@@ -16,14 +16,14 @@ import { about, rectOf, roundOf } from './shape.js'
 export const KINDS = ['auto', 'drawing', 'photo', 'ink', 'lines', 'pixels']
 
 export const NORMAL = {
-  kind: 'auto', // one of KINDS; auto looks whether it is a drawing or a photo
+  kind: 'auto', // one of KINDS; auto is what kindOf says
   colors: 0, // how many at most; 0: as many as it has
   gradients: true, // of a drawing: whether a colour that changes evenly is one
   detail: 0.5, // 0 to 1: how small a part may be
   smooth: 0.5, // 0 to 1: how much an edge may be evened out
   corners: 0.5, // 0 to 1: how readily a bend is a corner
   layers: 'stacked', // or 'cut'
-  ground: 'auto', // keep, around, all, or auto
+  ground: 'auto', // keep, around, all; or auto: paper goes, but for what is white in the middle of colours
   level: 0.5, // ink: 0 to 1, how readily something is ink
   light: null, // ink: whether the light part is the ink; null looks for itself
   paint: null, // ink: the colour it gets, such as currentColor; null: its own
@@ -31,16 +31,24 @@ export const NORMAL = {
 }
 
 const SOLID = 240 // of 255: more than this shows nothing of what is beneath
+const PAPER = 244 // of 255: from here on a ground is the paper something is drawn on, not a colour of it
 
 // How small a part may be, in pixels, for a picture of this size.
 const smallest = (picture, detail) => Math.max(2, 2 ** (7 - 8 * detail) * Math.min(1, picture.n / 40000) * (picture.soft ? 0.5 : 1))
+
+// kindOf says which kind a picture looks like: pixel art, when all in it keeps to squares and it is more than a few boxes;
+// else a drawing or a photo.
+export function kindOf(pixels) {
+  const { size, across, down } = squares(pixels)
+  return size > 1 && Math.max(pixels.width, pixels.height) / size <= MOST && across > 5 && down > 5 ? 'pixels' : guess(pixels)
+}
 
 // trace makes a drawing of a picture. on is told how far it is.
 export function trace(pixels, settings = {}, on = () => {}) {
   const said = { ...NORMAL, ...settings }
   on('Looking at its colours')
-  if (said.kind === 'pixels') return squares(pixels, said)
-  const kind = said.kind === 'auto' ? guess(pixels) : said.kind
+  const kind = said.kind === 'auto' ? kindOf(pixels) : said.kind
+  if (kind === 'pixels') return blocked(pixels, said)
   if (kind === 'ink') return inked(pixels, said, on)
   if (kind === 'lines') return lined(pixels, said, on)
   const picture = kind === 'photo' ? prepare(calm(pixels), true) : prepare(pixels)
@@ -51,8 +59,9 @@ export function trace(pixels, settings = {}, on = () => {}) {
   on('Finding its parts')
   const labels = label(picture, colors, some ? faded.of : null, plain.length)
   const { region, parts, beside } = regions(picture, colors, labels, smallest(picture, said.detail))
-  const shapes = layered(picture, colors, { region, parts, beside, part: labels.part }, said, on)
-  return { ...written(picture, colors, shapes), kind, colors: plain.map((color) => colorText(color.rgba.map((v) => v / 255))), gradients: faded.shades.length, parts: parts.length }
+  const { shapes, gone } = layered(picture, colors, { region, parts, beside, part: labels.part }, said, on)
+  const say = ({ rgba }) => colorText(rgba.map((v) => v / 255))
+  return { ...written(picture, colors, shapes), kind, colors: plain.map(say), gradients: faded.shades.length, parts: parts.length, gone: gone && say(gone) }
 }
 
 // inked traces what is drawn in one colour, on whatever ground.
@@ -72,7 +81,7 @@ function edged(pixels, said, rough = 1, on = () => {}) {
   const colors = [[0, 0, 0, 255], [0, 0, 0, 0]].map((rgba) => colorOf({ rgba }))
   const labels = label(picture, colors)
   const { region, parts, beside } = regions(picture, colors, labels, smallest(picture, said.detail) * rough)
-  return { shapes: layered(picture, colors, { region, parts, beside, part: labels.part }, { ...said, layers: 'cut' }, on), parts: parts.length }
+  return { shapes: layered(picture, colors, { region, parts, beside, part: labels.part }, { ...said, layers: 'cut' }, on).shapes, parts: parts.length }
 }
 
 // lined draws what is drawn with a pen again as strokes, each with its width, rather than as shapes with two edges.
@@ -104,8 +113,8 @@ function only({ width, height, data }, points) {
   return out
 }
 
-// squares keeps to the squares a picture is made of.
-function squares(pixels, said) {
+// blocked keeps to the squares a picture is made of.
+function blocked(pixels, said) {
   const small = cells(pixels, said.cell)
   const { colors, shapes } = blocks(small, said.colors)
   const { text } = written(small, colors, shapes.map((shape) => ({ kind: 'path', ...shape })))
@@ -124,6 +133,7 @@ function groundOf({ width, height, n }, region, parts, clear) {
   return count > (width + height) * 2 * 0.55 ? most : -1
 }
 
+// layered answers the shapes, those beneath first, and the colour of the ground when that was left out.
 function layered(picture, colors, cut, said, on) {
   const { region, parts, beside, part } = cut
   const { width, height, n } = picture
@@ -150,7 +160,8 @@ function layered(picture, colors, cut, said, on) {
   const ground = groundOf(picture, region, parts, clear)
   // What is beneath each part before anything is drawn on it: nothing, or the ground.
   const nothing = colors.findIndex((color) => color.rgba[3] < 6)
-  const drop = said.ground === 'auto' ? (ground >= 0 && !clear(ground) && picture.soft ? 'all' : 'keep') : said.ground
+  const paper = ground >= 0 && !clear(ground) && picture.soft && Math.min(...colors[ground].rgba) >= PAPER
+  const drop = said.ground !== 'auto' ? said.ground : paper ? 'paper' : 'keep'
   const under = ground >= 0 && drop !== 'around' ? ground : nothing
   const beneath = new Int32Array(parts.length).fill(under)
   const turns = order(picture, region, parts)
@@ -160,13 +171,17 @@ function layered(picture, colors, cut, said, on) {
   if (ground >= 0 && !clear(ground) && drop === 'keep') shapes.push({ color: ground, kind: 'rect', x: 0, y: 0, width, height, rx: 0 })
   const atEdge = (one) => one.x0 === 0 || one.y0 === 0 || one.x1 === width - 1 || one.y1 === height - 1
   const shown = (id) => parts[id].label === beneath[id] || clear(parts[id].label) || (drop === 'around' && parts[id].label === ground && atEdge(parts[id]))
+  // Paper that shows through one colour is a hole in it, such as in an o. Between several it is white, as an eye is.
+  if (drop === 'paper') {
+    for (const [id, one] of parts.entries()) if (one.label === ground && !atEdge(one) && new Set([...one.near.keys()].map((t) => parts[t].label)).size > 1) beneath[id] = -1
+  }
   const role = new Uint8Array(parts.length)
   const stacked = said.layers !== 'cut'
   for (const [turn, id] of turns.entries()) {
     if (turn % 50 === 0) on('Drawing its shapes', turn / turns.length)
     if (shown(id)) continue
-    // Of a picture that shows nothing beneath it, the lowest part goes all the way: no gap can show then.
-    if (!turn && stacked && nothing < 0) {
+    // Of a picture with no ground and nothing one sees through, the lowest part goes all the way: no gap can show then.
+    if (!turn && stacked && nothing < 0 && ground < 0) {
       shapes.push({ color: parts[id].label, kind: 'rect', x: 0, y: 0, width, height, rx: 0 })
       beneath.fill(parts[id].label)
       continue
@@ -203,7 +218,7 @@ function layered(picture, colors, cut, said, on) {
     const drawn = shapeOf(edges, options)
     if (drawn) shapes.push({ color: one.label, ...drawn })
   }
-  return shapes
+  return { shapes, gone: ground >= 0 && !clear(ground) && drop !== 'keep' ? colors[ground] : null }
 }
 
 // shapeOf makes one shape of a part's edges: the ones around it, and the ones of its holes.

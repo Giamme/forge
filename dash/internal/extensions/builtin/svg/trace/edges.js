@@ -1,11 +1,14 @@
 // edges.js: where a part ends, finer than a pixel: the line at which half of a pixel would be its own.
 const ROOM = 4 // pixels around a part that are looked at too
 const LAP = 0.35 // how far a part goes beneath one that shows what is beneath it, just so that nothing shows between them
+export const REACH = 2 // how far one goes beneath a part that hides it
+const FAR = 8 // as far as this is looked for a place where it would show
 
 // A contour is a closed line of points [x, y] in the picture's pixels, with the part on its right: around the part
 // clockwise as one sees it, around a hole the other way. count says how much each point is worth: less where the edge
 // runs along the way it was measured, and hardly anything where the picture itself has no edge, only a colour that
-// changes slowly. hidden marks where it runs beneath another part.
+// changes slowly. hidden is 0 where the edge shows; where it runs beneath another part it is how much further out it could
+// go until it did.
 export function contours(picture, { region, parts, colors, covers, beside, part, thin }, one, role, band) {
   const { width, height, mix } = picture
   const [x0, y0] = [one.x0 - ROOM, one.y0 - ROOM]
@@ -15,13 +18,12 @@ export function contours(picture, { region, parts, colors, covers, beside, part,
   const [fromY, toY] = [Math.max(0, y0), Math.min(height, y0 + h)]
   // Its own pixels, role 1; and where a part beside it lies on top of it, role 2, or 3 for one that can be seen through,
   // a little of that one's room, so that no gap shows.
-  const reach = band ? 2 : 0
   if (band) {
     for (let y = fromY; y < toY; y++) {
       for (let x = fromX; x < toX; x++) {
         if (role[region[y * width + x]] !== 1) continue
         const at = (y - y0) * w + x - x0
-        for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= 5) under[at + dy * w + dx] = 1
+        for (let dy = -REACH; dy <= REACH; dy++) for (let dx = -REACH; dx <= REACH; dx++) if (dx * dx + dy * dy <= 5) under[at + dy * w + dx] = 1
       }
     }
   }
@@ -50,7 +52,22 @@ export function contours(picture, { region, parts, colors, covers, beside, part,
     const step = Math.max(apart(mix, at(0), mix, at(1)), apart(mix, at(-1), mix, at(2)))
     return Math.min(1, (step / (apart(own.mix, 0, other.mix, 0) || 1)) * 2)
   }
-  return follow(f, under, w, h, x0, y0, sharp)
+  // room is how far it is from a pixel to the nearest one where something else shows.
+  const room = (rx, ry) => {
+    const [x, y] = [x0 + rx, y0 + ry]
+    let least = FAR
+    for (let far = 1; far < least; far++) {
+      for (let k = -far; k <= far; k++) {
+        for (const [px, py] of [[x + k, y - far], [x + k, y + far], [x - far, y + k], [x + far, y + k]]) {
+          if (px < 0 || py < 0 || px >= width || py >= height) continue
+          const r = role[region[py * width + px]]
+          if (r !== 1 && r !== 2) least = Math.min(least, Math.hypot(px - x, py - y))
+        }
+      }
+    }
+    return least
+  }
+  return follow(f, under, w, h, x0, y0, sharp, room)
 }
 
 const apart = (v, p, w, q) => Math.hypot(v[p * 4] - w[q * 4], v[p * 4 + 1] - w[q * 4 + 1], v[p * 4 + 2] - w[q * 4 + 2], v[p * 4 + 3] - w[q * 4 + 3])
@@ -58,20 +75,20 @@ const apart = (v, p, w, q) => Math.hypot(v[p * 4] - w[q * 4], v[p * 4 + 1] - w[q
 const RIGHT = [1, 0]
 const TURNS = [RIGHT, [0, 1], [-1, 0], [0, -1]]
 
-function follow(f, under, w, h, x0, y0, sharp) {
+function follow(f, under, w, h, x0, y0, sharp, room) {
   const seen = new Uint8Array(w * h)
   const out = []
   for (let y = 0; y < h - 1; y++) {
     for (let x = 0; x < w; x++) {
       const above = y * w + x
       if (f[above] >= 0.5 || f[above + w] < 0.5 || seen[above]) continue
-      out.push(walk(f, under, seen, w, x0, y0, x, y, sharp))
+      out.push(walk(f, under, seen, w, x0, y0, x, y, sharp, room))
     }
   }
   return out
 }
 
-function walk(f, under, seen, w, x0, y0, startX, startY, sharp) {
+function walk(f, under, seen, w, x0, y0, startX, startY, sharp, room) {
   const points = []
   const [count, hidden] = [[], []]
   // The way crosses from between out (left) and own (right) into the next four pixels, in direction turn.
@@ -88,7 +105,7 @@ function walk(f, under, seen, w, x0, y0, startX, startY, sharp) {
     const along = (f[own + step] - f[own - step] + f[out + step] - f[out - step]) / 4
     const across = a - b
     count.push(((across * across) / (across * across + along * along + 1e-6)) * Math.max(0.12, sharp(rx, ry, lx - rx, ly - ry) ** 2))
-    hidden.push(under[own])
+    hidden.push(under[own] ? room(rx, ry) : 0)
     // The two pixels ahead.
     const [fl, fr] = [f[out + step] >= 0.5, f[own + step] >= 0.5]
     let to

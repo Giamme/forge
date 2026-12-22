@@ -1,4 +1,6 @@
 // shape.js: an edge that is a shape of its own: a circle, an ellipse, a rectangle, with round corners or without.
+import { REACH } from './edges.js'
+
 const { hypot, abs, max, min, sqrt, PI } = Math
 
 // about is what a closed line of points encloses: its area (more than 0 when it goes clockwise), its middle, how it is
@@ -31,29 +33,40 @@ export function roundOf({ points, count, hidden }, { sigma }) {
   // Of a few pixels no more can be said than how large they are, and whether they are about as wide as high.
   const small = size < 14
   if (!small && (4 * PI * size) / (all.long * all.long) < 0.55) return null
+  // good says whether an edge may be so far off, more than 0 to the inside: hardly at all where it shows, and beneath
+  // another part as long as nothing is seen of it, neither the part around that one nor a gap.
+  const [near, spread] = small ? [Infinity, 0.35] : [max(0.25, sigma * 3.5), max(0.05, sigma * 0.9)]
+  const good = (off) => {
+    let [sum, weight] = [0, 0]
+    for (let i = 0; i < points.length; i++) {
+      if (hidden[i] ? off[i] > REACH + 0.3 || -off[i] > hidden[i] + 0.3 : abs(off[i]) * min(1, count[i] * 2) > near) return false
+      if (hidden[i]) continue
+      sum += count[i] * off[i] * off[i]
+      weight += count[i]
+    }
+    return sum <= weight * spread * spread
+  }
   const [mean, half] = [(all.xx + all.yy) / 2, sqrt(((all.xx - all.yy) / 2) ** 2 + all.xy ** 2)]
   const [a, b] = [2 * sqrt(max(0, mean + half)), 2 * sqrt(max(0, mean - half))]
-  if (!(b > 0.2)) return null
+  if (!(b > 0.2) || (small && a / b > 1.6)) return null
   const turn = Math.atan2(2 * all.xy, all.xx - all.yy) / 2
   // A line of points cuts the corners of a round one a little: as much as makes the area right.
   const grow = sqrt(size / (PI * a * b)) || 1
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
-  let [sum, most, weight, mid] = [0, 0, 0, 0]
-  for (let i = 0; i < points.length; i++) {
-    const [dx, dy] = [points[i][0] - all.x, points[i][1] - all.y]
+  let [mid, weight] = [0, 0]
+  const off = points.map((p, i) => {
+    const [dx, dy] = [p[0] - all.x, p[1] - all.y]
     const [u, v] = [(dx * cos + dy * sin) / a, (dy * cos - dx * sin) / b]
     const far = hypot(u, v)
-    // How far off along the way out, near enough for one that is not flat.
-    const off = ((far - 1) * far) / hypot(u / a, v / b)
-    const w = hidden[i] ? count[i] * 0.02 : count[i]
-    sum += w * off * off
-    mid += w * off
-    weight += w
-    if (!hidden[i]) most = max(most, abs(off) * min(1, count[i] * 2))
-  }
+    // Along the way out, near enough for one that is not flat.
+    const away = ((far - 1) * far) / hypot(u / a, v / b)
+    const worth = hidden[i] ? count[i] * 0.02 : count[i]
+    mid += worth * away
+    weight += worth
+    return away
+  })
   mid /= weight
-  const spread = sqrt(max(0, sum / weight - mid * mid))
-  if (small ? (a / b > 1.6 || spread > 0.35) : (spread > max(0.05, sigma * 0.9) || most > max(0.25, sigma * 3.5))) return null
+  if (!good(off.map((v) => v - mid))) return null
   if (small || a - b < max(0.12, sigma * 1.6) || a / b < 1.004) return { kind: 'circle', cx: all.x, cy: all.y, r: small ? sqrt(size / PI) : (a + b) / 2 + mid }
   const [rx, ry] = [a * grow + mid, b * grow + mid]
   // Lying or standing, unless it is clearly turned.
