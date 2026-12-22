@@ -223,10 +223,10 @@ export function openedWith(key: string, panel: string, context: unknown, from: s
   opened.set(place(key, panel), { context, from, at: Date.now() })
 }
 
-// contextOf is what the panel that opens now was opened with, once.
-export function contextOf(key: string, panel: string): unknown {
+// contextOf is what the panel that opens now was opened with, and by whom, once.
+export function contextOf(key: string, panel: string): Pick<Opened, 'context' | 'from'> | undefined {
   const at = place(key, panel)
   const found = opened.get(at)
   opened.delete(at)
-  return found && Date.now() - found.at < KEPT ? found.context : undefined
+  return found && Date.now() - found.at < KEPT ? { context: found.context, from: found.from } : undefined
 }

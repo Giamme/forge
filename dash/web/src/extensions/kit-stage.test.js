@@ -1,0 +1,75 @@
+// The kit's surface that pans and zooms: where it goes to show something.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stage } from '../../../internal/extensions/kit/stage.js'
+
+let s
+let place // where the view is in the window: [left, top, width, height]
+let looks // what the browser calls when the size of the view changed
+const at = () => Object.values(s.at).map((n) => Math.round(n * 100) / 100)
+const becomes = (...next) => {
+  place = next
+  looks()
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(run) {
+      looks = run
+    }
+    observe() {}
+    disconnect() {}
+  })
+  place = [200, 40, 600, 400]
+  const view = document.createElement('div')
+  Object.defineProperties(view, { clientWidth: { get: () => place[2] }, clientHeight: { get: () => place[3] } })
+  view.getBoundingClientRect = () => new DOMRect(...place)
+  s = stage(view, view.appendChild(document.createElement('div')), { padding: 50 })
+  looks() // a first time, as a browser does
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('show', () => {
+  const box = (x, y, width = 100, height = 100) => ({ x, y, width, height })
+  it('leaves the view alone when the thing is in it', () => {
+    s.show(box(480, 290), { smooth: false })
+    expect(at()).toEqual([0, 0, 1])
+  })
+  it('puts what is out of it in the middle, at the same zoom', () => {
+    s.show(box(900, 0), { smooth: false })
+    expect(at()).toEqual([-650, 150, 1])
+  })
+  it('with near, goes no further than it must', () => {
+    s.show(box(900, 200), { smooth: false, near: true })
+    expect(at()).toEqual([-450, 0, 1])
+    s.show(box(200, -300), { smooth: false, near: true })
+    expect(at()).toEqual([-150, 350, 1])
+  })
+  it('fits in what is larger than the view', () => {
+    s.show(box(0, 0, 1000, 300), { smooth: false, near: true })
+    expect(at()).toEqual([50, 125, 0.5])
+  })
+  it('centres on the one axis on which the thing takes nearly all of the room', () => {
+    s.show(box(700, 10, 100, 340), { smooth: false, near: true })
+    expect(at()).toEqual([-250, 20, 1])
+  })
+})
+
+describe('when the view gets another size', () => {
+  it('keeps things where they are on the screen', () => {
+    s.set({ x: 10, y: 20, zoom: 2 })
+    becomes(0, 40, 800, 400) // the pane at its left went away
+    expect(at()).toEqual([210, 20, 2])
+    becomes(0, 0, 0, 0) // not shown
+    becomes(200, 60, 500, 380)
+    expect(at()).toEqual([10, 0, 2])
+  })
+  it('keeps whole what was fitted into it, until somebody moves it', () => {
+    s.fit({ x: 0, y: 0, width: 1000, height: 300 }, { smooth: false })
+    expect(at()).toEqual([50, 125, 0.5])
+    becomes(0, 40, 800, 400)
+    expect(at()).toEqual([50, 95, 0.7])
+    s.set({ x: 40 })
+    becomes(200, 40, 600, 400)
+    expect(at()).toEqual([-160, 95, 0.7])
+  })
+})

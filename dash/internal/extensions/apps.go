@@ -46,6 +46,8 @@ type App struct {
 	Detail     []string `json:"detail,omitempty"`
 	Drawer     []string `json:"drawer,omitempty"`
 	DetailOpen bool     `json:"detail_open,omitempty"`
+	// Opens are the kinds of files its page opens: the app offers it for them (Open in <title>).
+	Opens []string `json:"opens,omitempty"`
 }
 
 // Agent is who answers in one of its chats: instructions, and skills that load for that chat only.
@@ -95,7 +97,7 @@ type Piece struct {
 	Open   string            `json:"open,omitempty"`
 	Page   string            `json:"page,omitempty"`
 	Height int               `json:"height,omitempty"`
-	// State: the background page says whether a key or a menu entry shows, and what it says.
+	// State: the background page says whether a key, a menu entry or a section shows, and what it says.
 	State bool `json:"state,omitempty"`
 }
 
@@ -155,7 +157,7 @@ type (
 
 // appProblems are the check's findings about `app` and the capabilities.
 func appProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk) {
-	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 {
+	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 && m.Permissions.Files == nil {
 		add("/capabilities", "large-files lifts the limit of files.*, and no folder is asked for", "list the folders in permissions.folders, or remove large-files")
 	}
 	if m.App == nil {
@@ -164,6 +166,11 @@ func appProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk) {
 	a := *m.App
 	if strings.HasSuffix(a.Icon, ".svg") {
 		file("/app/icon", a.Icon, "the icon")
+	}
+	for i, kind := range a.Opens {
+		if !slices.Contains(m.Permissions.Files.all(), kind) {
+			add(pointer("/app/opens", i), fmt.Sprintf("it opens .%s files and may not read them", kind), "add the kind to read or write in permissions.files")
+		}
 	}
 	if !panels[a.Open] {
 		add("/app/open", fmt.Sprintf("there is no panel %q in this extension", a.Open), "name one of its panels' ids")
@@ -287,8 +294,8 @@ func pieceProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk)
 			}
 		}
 		if p.State {
-			if p.Kind != PieceKey && p.Kind != PieceMenu {
-				add(at+"/state", fmt.Sprintf("a %s takes no state", p.Kind), "a mark always asks the background page, and a section and a provider never do: remove it")
+			if p.Kind == PieceMark || p.Kind == PieceProvider {
+				add(at+"/state", fmt.Sprintf("a %s takes no state", p.Kind), "a mark always asks the background page, and a provider never does: remove it")
 			} else if m.Background == "" {
 				add(at+"/state", "its state comes from the background page, and there is none", `add "background" with a page that answers piece.state`)
 			}

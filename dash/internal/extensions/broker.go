@@ -166,7 +166,7 @@ func Granted(e Extension, permission string) bool {
 	case "hosts":
 		return len(p.Hosts) > 0
 	case "folders":
-		return len(p.Folders) > 0
+		return len(p.Folders) > 0 || p.Files != nil
 	}
 	return false
 }
@@ -179,7 +179,7 @@ var grants = map[string][2]string{
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
-	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders"},
+	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files"},
 }
 
 // Live is the extension with key while it is on.

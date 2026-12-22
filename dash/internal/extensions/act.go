@@ -152,6 +152,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		if strings.ContainsRune(filled, 0) {
 			return Act{}, callError(KindInvalid, "argument %d of %s holds a NUL character", j+1, p.Name)
 		}
+		if namesFile(program, a.Run[j], arg, filled) {
+			return Act{}, callError(KindInvalid, "argument %d of %s begins with @, so %s would send the file of that name", j+1, p.Name, program).at(pointer("/actions", p.Name)+"/run", "send text with -f, which is taken as it is, or make the field's pattern refuse a leading @")
+		}
 		args = append(args, filled)
 	}
 	act := Act{

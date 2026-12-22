@@ -62,7 +62,7 @@ const SVG: Manifest = {
 }
 
 function face(over: Partial<PanelFace> = {}): PanelFace {
-  return { keys: [], commands: [], extension: 'Design board', press: vi.fn(), run: vi.fn(), ...over }
+  return { keys: [], commands: [], extension: 'Design board', press: vi.fn(), run: vi.fn(), focus: vi.fn(), ...over }
 }
 
 function renderShell(hash: string, values: Record<string, unknown> = {}, palette = false) {

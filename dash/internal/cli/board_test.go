@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/browser"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/skills"
 )
@@ -69,8 +70,9 @@ func TestBoardCommands(t *testing.T) {
 	}
 }
 
-// The forge-design-board skill's steps, as a fresh session would run them: every command it names
-// exists, and new, an added frame, check, shot and a note marked done end with a clean check.
+// The forge-design-board skill's steps, as a fresh session would run them: every command and every tool
+// it names exists, and new, an added frame, a component, check, shot and a note marked done end with a
+// clean check.
 func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 	sandbox(t)
 	skill, err := fs.ReadFile(skills.DesignBoard(), "SKILL.md")
@@ -81,6 +83,25 @@ func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 		if !slices.Contains([]string{"schema", "new", "check", "shot"}, m[1]) {
 			t.Errorf("the skill names forge dash board %s, which is no command", m[1])
 		}
+	}
+	manifest, err := fs.ReadFile(extensions.BuiltInFS(), "design/forge-extension.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var design struct {
+		Tools map[string]json.RawMessage `json:"tools"`
+	}
+	if err := json.Unmarshal(manifest, &design); err != nil || len(design.Tools) == 0 {
+		t.Fatalf("Design's manifest: %v", err)
+	}
+	named := regexp.MustCompile(`design__([a-z_]+)`).FindAllStringSubmatch(string(skill), -1)
+	for _, m := range named {
+		if design.Tools[m[1]] == nil {
+			t.Errorf("the skill names the tool design__%s, which Design does not have", m[1])
+		}
+	}
+	if len(named) < 10 {
+		t.Errorf("the skill names %d of Design's tools", len(named))
 	}
 	work := t.TempDir()
 	if code, _, errOut := runCLI("board", "new", "Sign in", "--in", work); code != 0 {
@@ -94,13 +115,24 @@ func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 		}
 	}
 	write("frames/sign-in.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in</title>
-<link rel="stylesheet" href="../tokens.css"></head><body><h1>Sign in</h1><a href="home.html">Sign in</a></body></html>`)
+<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../components.css"></head>
+<body><h1>Sign in</h1><a class="button" href="home.html" data-component="button">Sign in</a></body></html>`)
+	if err := os.Mkdir(filepath.Join(dir, "components"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("components/button.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>button</title>
+<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../components.css"></head>
+<body><a class="button" href="#">Go on</a></body></html>`)
+	write("components.css", ".button { color: var(--accent-text); background: var(--accent); }\n")
 	write("board.json", `{"forge_design_board": 1, "name": "Sign in", "tokens": "tokens.css", "start": "sign-in", "frames": [
 	  {"id": "sign-in", "title": "Sign in", "file": "frames/sign-in.html", "x": 0, "y": 0, "width": 1280, "height": 800},
-	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 1400, "y": 0, "width": 1280, "height": 800}]}`)
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 1400, "y": 0, "width": 1280, "height": 800},
+	  {"id": "home-phone", "title": "Home, phone", "file": "frames/home.html", "x": 2800, "y": 0, "width": 390, "height": 844}]}`)
 	write("comments.json", `{"forge_design_comments": 1, "comments": [
 	  {"id": "n1", "frame": "sign-in", "x": 640, "y": 446, "text": "Add a link to reset the password.", "by": "person", "done": true,
-	   "answer": "Added it under the password."}]}`)
+	   "answer": "Added it under the password."},
+	  {"id": "n2", "frame": "sign-in", "x": 640, "y": 500, "text": "Quieter.", "by": "person",
+	   "replies": [{"by": "ai", "text": "The button, or the line under it?", "at": "2026-12-22T09:00:00Z"}]}]}`)
 	if code, out, _ := runCLI("board", "check", dir); code != 0 || strings.Contains(out, "warning") {
 		t.Fatalf("check: %d %s", code, out)
 	}

@@ -7,11 +7,13 @@ package extensions
 // most (512 MB with the capability large-files) and a listing 2,000 entries. A write makes no dot file
 // or folder (.git hooks, .github workflows, .env), writes only the file types the app serves, and is
 // refused in read-only mode. What is removed goes to the extension's own trash, from where it can be
-// put back. A frame shows a folder's files at ~project/<folder>/<path>, under its extension's own
-// address and headers.
+// put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at
+// ~project/<folder>/<path>, under its extension's own address and headers. The folder "." is the whole
+// project, for the kinds of files in permissions.files (kinds.go).
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -151,6 +153,9 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	read := method == "files.list" || method == "files.read"
 	if !read && c.ReadOnly {
 		return nil, callError(KindPermission, "the app is read-only: %s changes nothing", method)
+	}
+	if p.Folder == Everywhere {
+		return m.kindFiles(e, method, c, p)
 	}
 	root, err := folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
 	if err != nil {
@@ -347,21 +352,80 @@ func writable(root, method, name string) (target, dir string, cerr *CallError) {
 	}
 	target = filepath.Join(root, filepath.FromSlash(name))
 	dir = filepath.Dir(target)
-	// The nearest folder that is there decides: it must be inside before anything is made below it.
-	for up := dir; up != root; up = filepath.Dir(up) {
-		if _, err := os.Lstat(up); err != nil {
-			continue
-		}
-		if _, err := Inside(root, mustRel(root, up)); err != nil {
-			return "", "", callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
-		}
-		break
+	if cerr := staysIn(root, dir, name); cerr != nil {
+		return "", "", cerr
 	}
 	// A link where the file goes is not followed: it is refused, whatever it points at.
 	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
 		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
 	}
 	return target, dir, nil
+}
+
+// staysIn says that dir is inside root, whatever of it is there yet: the nearest folder that is there decides,
+// before anything is made below it.
+func staysIn(root, dir, name string) *CallError {
+	for up := dir; up != root; up = filepath.Dir(up) {
+		if _, err := os.Lstat(up); err != nil {
+			continue
+		}
+		if _, err := Inside(root, mustRel(root, up)); err != nil {
+			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
+		}
+		break
+	}
+	return nil
+}
+
+// litter is what a file manager leaves in the folders it shows.
+var litter = map[string]bool{".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
+
+// wholeFolder answers the folder at a path of root that files.move and files.remove take as a whole: a real
+// one, with nothing in it that the extension could not have removed file by file. It answers "" where there
+// is no folder, and leaves the path to writable.
+func wholeFolder(root, method, name string) (string, *CallError) {
+	if !localPath(name) || DotPart(name) {
+		return "", nil
+	}
+	target := filepath.Join(root, filepath.FromSlash(name))
+	if info, err := os.Lstat(target); err != nil || !info.IsDir() || target == root {
+		return "", nil
+	}
+	if cerr := staysIn(root, target, name); cerr != nil {
+		return "", cerr
+	}
+	seen := 0
+	err := filepath.WalkDir(target, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if seen++; seen > ListMax {
+			return fmt.Errorf("it holds more than %d files", ListMax)
+		}
+		_, served := FileTypes[strings.ToLower(filepath.Ext(at))]
+		if litter[entry.Name()] || !DotPart(entry.Name()) && (entry.IsDir() || entry.Type().IsRegular() && served) {
+			return nil
+		}
+		return fmt.Errorf("it holds %s, which an extension does not touch", clipText(filepath.ToSlash(mustRel(root, at)), 200))
+	})
+	if err != nil {
+		return "", callError(KindPermission, "%s does not take the folder %s: %v", method, clipText(name, 200), err)
+	}
+	return target, nil
+}
+
+// weigh is the size of a file, or of all that a folder holds.
+func weigh(at string) int64 {
+	var all int64
+	_ = filepath.WalkDir(at, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			if info, err := entry.Info(); err == nil {
+				all += info.Size()
+			}
+		}
+		return nil
+	})
+	return all
 }
 
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
@@ -414,17 +478,23 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	if readOnly {
 		return nil, callError(KindPermission, "the app is read-only: files.put changes nothing")
 	}
-	root, cerr := folderOf(e, project, folder, true)
+	most := int64(FileMax)
+	if e.Manifest.Can(CapLargeFiles) {
+		most = LargeFileMax
+	}
+	var root string
+	var cerr *CallError
+	if folder == Everywhere {
+		root, body, cerr = m.putKind(e, project, name, body, most)
+	} else {
+		root, cerr = folderOf(e, project, folder, true)
+	}
 	if cerr != nil {
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
 	}
 	target, dir, cerr := writable(root, "files.put", name)
 	if cerr != nil {
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
-	}
-	most := int64(FileMax)
-	if e.Manifest.Can(CapLargeFiles) {
-		most = LargeFileMax
 	}
 	m.sawProject(e.Key, project, !tool)
 	out, cerr := place(target, dir, name, body, most)
@@ -434,13 +504,22 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	return out, cerr
 }
 
-// moveProjectFile gives a file another path in its folder. It does not write over a file that is there.
+// moveProjectFile gives a file, or a folder, another path in its folder. It does not write over one that is
+// there.
 func moveProjectFile(root string, p fileParams) (any, *CallError) {
-	from, _, cerr := writable(root, "files.move", p.Path)
+	from, cerr := wholeFolder(root, "files.move", p.Path)
 	if cerr != nil {
 		return nil, cerr
 	}
-	to, dir, cerr := writable(root, "files.move", p.To)
+	var to, dir string
+	if from != "" {
+		to, dir, cerr = folderPath(root, "files.move", p.To)
+		if cerr == nil && strings.HasPrefix(to+string(filepath.Separator), from+string(filepath.Separator)) && to != from {
+			cerr = callError(KindInvalid, "a folder cannot be moved into itself")
+		}
+	} else if from, _, cerr = writable(root, "files.move", p.Path); cerr == nil {
+		to, dir, cerr = writable(root, "files.move", p.To)
+	}
 	if cerr != nil {
 		return nil, cerr
 	}
@@ -461,6 +540,18 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	return written(to, p.To), nil
+}
+
+// folderPath checks a path where a folder is to go: like writable, without a type.
+func folderPath(root, method, name string) (target, dir string, cerr *CallError) {
+	if !localPath(name) || path.Clean(name) == "." {
+		return "", "", callError(KindInvalid, "%s takes a path relative to the folder, with '/' between parts and no '..'", method)
+	}
+	if DotPart(name) {
+		return "", "", callError(KindPermission, "%s makes no dot file or folder (%s)", method, clipText(name, 200))
+	}
+	target = filepath.Join(root, filepath.FromSlash(name))
+	return target, filepath.Dir(target), staysIn(root, filepath.Dir(target), name)
 }
 
 // pruneEmpty removes dir and the folders above it that are empty now, up to root.
@@ -484,14 +575,17 @@ const (
 var trashName = regexp.MustCompile(`^[0-9]{13}-[0-9a-f]{8}$`)
 
 func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
-	from, _, cerr := writable(root, "files.remove", p.Path)
+	from, cerr := wholeFolder(root, "files.remove", p.Path)
+	if from == "" && cerr == nil {
+		from, _, cerr = writable(root, "files.remove", p.Path)
+	}
 	if cerr != nil {
 		return nil, cerr
 	}
-	info, err := os.Lstat(from)
-	if err != nil {
+	if _, err := os.Lstat(from); err != nil {
 		return nil, outsideOrMissing(err, p.Path)
 	}
+	size := weigh(from)
 	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
 	into := filepath.Join(m.dataDir(e), trashFolder, name)
 	if err := os.MkdirAll(into, 0o700); err != nil {
@@ -503,7 +597,7 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	m.emptyTrash(filepath.Dir(into), name)
-	return map[string]any{"path": path.Clean(p.Path), "size": info.Size(), "trash": name}, nil
+	return map[string]any{"path": path.Clean(p.Path), "size": size, "trash": name}, nil
 }
 
 // restoreProjectFile puts what files.remove took back at path (where it was, unless the frame says
@@ -512,12 +606,17 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	if !trashName.MatchString(p.Trash) {
 		return nil, callError(KindInvalid, "files.restore takes {folder, path, trash}: trash is what files.remove answered")
 	}
-	to, dir, cerr := writable(root, "files.restore", p.Path)
+	from := filepath.Join(m.dataDir(e), trashFolder, p.Trash)
+	info, err := os.Lstat(filepath.Join(from, "file"))
+	check := writable
+	if err == nil && info.IsDir() {
+		check = folderPath
+	}
+	to, dir, cerr := check(root, "files.restore", p.Path)
 	if cerr != nil {
 		return nil, cerr
 	}
-	from := filepath.Join(m.dataDir(e), trashFolder, p.Trash)
-	if _, err := os.Lstat(filepath.Join(from, "file")); err != nil {
+	if err != nil {
 		return nil, callError(KindUnavailable, "it is no longer in the trash")
 	}
 	if _, err := os.Lstat(to); err == nil {
@@ -533,10 +632,23 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	return written(to, p.Path), nil
 }
 
-// moveAcross renames a file, or copies it where the two folders are not on one disk.
+// moveAcross renames a file or a folder, or copies it where the two places are not on one disk.
 func moveAcross(from, to string) error {
 	if os.Rename(from, to) == nil {
 		return nil
+	}
+	return copyOver(from, to)
+}
+
+func copyOver(from, to string) error {
+	if info, err := os.Lstat(from); err != nil {
+		return err
+	} else if info.IsDir() {
+		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+			os.RemoveAll(to)
+			return err
+		}
+		return os.RemoveAll(from)
 	}
 	in, err := os.Open(from)
 	if err != nil {
@@ -573,10 +685,8 @@ func (m *Manager) emptyTrash(dir, newest string) {
 			continue
 		}
 		names = append(names, entry.Name())
-		if info, err := os.Stat(filepath.Join(dir, entry.Name(), "file")); err == nil {
-			sizes[entry.Name()] = info.Size()
-			all += info.Size()
-		}
+		sizes[entry.Name()] = weigh(filepath.Join(dir, entry.Name(), "file"))
+		all += sizes[entry.Name()]
 	}
 	slices.Sort(names) // the oldest first
 	for i, name := range names {
@@ -622,6 +732,12 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		}
 		return os.Open(real)
 	}
+	// A file of a kind it opens wherever it is.
+	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
+		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
+			return os.Open(real)
+		}
+	}
 	return nil, fs.ErrNotExist
 }
 
@@ -648,10 +764,13 @@ func (m *Manager) sawProject(key, project string, shown bool) {
 
 // A watched folder: what it held at the last look. root is "" while the project has no such folder yet.
 type folderWatch struct {
-	change FilesChange
-	root   string
-	seen   map[string]string // path -> size and time
-	since  time.Time         // when it was asked for
+	change  FilesChange
+	root    string
+	kinds   []string          // of the whole project (Everywhere)
+	seen    map[string]string // path -> size and time
+	since   time.Time         // when it was asked for
+	next    time.Time         // of the whole project: when it is looked at again
+	looking bool              // it is being looked at
 }
 
 func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
@@ -663,22 +782,45 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	if err := params(c.Params, &p); err != nil {
 		return nil, err
 	}
-	root, err := folderOf(e, c.Project, p.Folder, false)
-	if err != nil && !err.missing {
-		return nil, err
+	w := &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, since: time.Now()}
+	if p.Folder == Everywhere {
+		kinds, root, err := kindRoot(e, c.Project)
+		if err != nil {
+			return nil, err
+		}
+		w.root, w.kinds = root, kinds.all()
+	} else {
+		root, err := folderOf(e, c.Project, p.Folder, false)
+		if err != nil && !err.missing {
+			return nil, err
+		}
+		w.root = root
 	}
 	if m.opts.FilesChanged == nil {
 		return nil, callError(KindUnavailable, "this app tells no file changes")
 	}
 	k := watchKey(e.Key, c.Project, p.Folder)
-	m.mu.Lock()
-	if m.watches == nil {
-		m.watches = map[string]*folderWatch{}
+	again := func() bool {
+		if old, ok := m.watches[k]; ok {
+			old.since = w.since
+			return true
+		}
+		return false
 	}
-	if w, ok := m.watches[k]; ok {
-		w.since = time.Now()
+	m.mu.Lock()
+	watched := again()
+	m.mu.Unlock()
+	if watched {
+		return map[string]bool{"watching": true}, nil
+	}
+	w.look() // before the lock: a project may be large
+	m.mu.Lock()
+	if again() {
 		m.mu.Unlock()
 		return map[string]bool{"watching": true}, nil
+	}
+	if m.watches == nil {
+		m.watches = map[string]*folderWatch{}
 	}
 	// Past WatchMax for this extension, its oldest watch goes.
 	var mine []string
@@ -691,8 +833,7 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		slices.SortFunc(mine, func(a, b string) int { return m.watches[a].since.Compare(m.watches[b].since) })
 		delete(m.watches, mine[0])
 	}
-	m.watches[k] = &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, root: root,
-		seen: snapshot(root), since: time.Now()}
+	m.watches[k] = w
 	start := !m.watching
 	m.watching = true
 	m.mu.Unlock()
@@ -700,6 +841,40 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		go m.lookAtFolders()
 	}
 	return map[string]bool{"watching": true}, nil
+}
+
+// look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
+// look. Only one goroutine at a time looks.
+func (w *folderWatch) look() []string {
+	var now map[string]string
+	if w.kinds != nil {
+		began := time.Now()
+		entries, _ := listKinds(context.Background(), w.root, "", "", w.kinds)
+		now = make(map[string]string, len(entries))
+		for _, f := range entries {
+			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
+		}
+		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
+	} else {
+		if w.root == "" {
+			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+		}
+		now = snapshot(w.root)
+	}
+	var paths []string
+	for p, v := range now {
+		if w.seen[p] != v {
+			paths = append(paths, p)
+		}
+	}
+	for p := range w.seen {
+		if _, ok := now[p]; !ok {
+			paths = append(paths, p)
+		}
+	}
+	w.seen = now
+	slices.Sort(paths)
+	return paths[:min(len(paths), 200)]
 }
 
 // snapshot is a folder's files, deep, as size and time: 2,000 at most.
@@ -733,7 +908,7 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on.
+// is on. A whole project is looked at less often, beside the others.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
@@ -745,6 +920,10 @@ func (m *Manager) lookAtFolders() {
 				delete(m.watches, k)
 				continue
 			}
+			if w.looking || time.Now().Before(w.next) {
+				continue
+			}
+			w.looking = true
 			watches = append(watches, w)
 		}
 		if len(m.watches) == 0 {
@@ -754,34 +933,22 @@ func (m *Manager) lookAtFolders() {
 		}
 		m.mu.Unlock()
 		for _, w := range watches {
-			if w.root == "" {
-				w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
-			}
-			now := snapshot(w.root)
-			var paths []string
-			for p, v := range now {
-				if w.seen[p] != v {
-					paths = append(paths, p)
+			tell := func() {
+				paths := w.look()
+				m.mu.Lock()
+				w.looking = false
+				m.mu.Unlock()
+				if len(paths) > 0 {
+					change := w.change
+					change.Paths = paths
+					m.opts.FilesChanged(change)
 				}
 			}
-			for p := range w.seen {
-				if _, ok := now[p]; !ok {
-					paths = append(paths, p)
-				}
+			if w.kinds != nil {
+				go tell()
+			} else {
+				tell()
 			}
-			if len(paths) == 0 {
-				continue
-			}
-			slices.Sort(paths)
-			if len(paths) > 200 {
-				paths = paths[:200]
-			}
-			m.mu.Lock()
-			w.seen = now
-			m.mu.Unlock()
-			change := w.change
-			change.Paths = paths
-			m.opts.FilesChanged(change)
 		}
 	}
 }

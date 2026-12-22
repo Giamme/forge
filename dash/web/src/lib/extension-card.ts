@@ -84,6 +84,9 @@ const CAPABILITIES: Record<string, string> = {
 // The kinds of piece, as the card names them.
 const PIECES: Record<string, string> = { key: 'Put a key', menu: 'Put entries in the menu', mark: 'Show a mark', section: 'Show a section', provider: 'Offer something to attach' }
 
+// kinds are file endings in words: .svg, .png or .ico.
+const kinds = (list: string[]) => list.map((k) => `.${k}`).join(', ').replace(/, ([^,]*)$/, ' or $1')
+
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 const PLACES: Record<string, string> = { main: 'as a page of its own', detail: 'in the detail pane', stream: 'in the drawer', tool: 'in the detail pane' }
@@ -116,6 +119,10 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   }
   for (const host of p.hosts ?? []) lines.push({ key: `host:${host}`, kind: 'host', text: `Reach ${host} over https`, code: `https://${host}` })
   for (const folder of p.folders ?? []) lines.push({ key: `folder:${folder}`, kind: 'folder', text: `Read and write ${folder} in the picked project`, code: folder })
+  const changes = p.files?.write ?? []
+  const reads = (p.files?.read ?? []).filter((kind) => !changes.includes(kind))
+  if (changes.length) lines.push({ key: `files:write:${changes.join(',')}`, kind: 'folder', text: `Read and change every ${kinds(changes)} file of the picked project, wherever it is`, code: changes.map((k) => `*.${k}`).join(' ') })
+  if (reads.length) lines.push({ key: `files:read:${reads.join(',')}`, kind: 'folder', text: `Read every ${kinds(reads)} file of the picked project, wherever it is`, code: reads.map((k) => `*.${k}`).join(' ') })
   for (const [name, action] of Object.entries(asks?.actions ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const code = commandLine(action, programs)
     const tone = action.destructive ? 'destructive' : action.changes ? 'changes' : 'reads'
@@ -149,7 +156,11 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, code: name })
   }
   // What makes it an app of its own (round 2): its page, its agents and chats, its pieces, its models.
-  if (asks?.app) lines.push({ key: `app:${asks.app.title ?? ''}:${asks.app.icon}`, kind: 'app', text: `Have an icon of its own on the bar${asks.app.title ? `, ${asks.app.title},` : ''} and a page that fills the window` })
+  if (asks?.app) {
+    const { title, icon, opens = [] } = asks.app
+    lines.push({ key: `app:${title ?? ''}:${icon}`, kind: 'app', text: `Have an icon of its own on the bar${title ? `, ${title},` : ''} and a page that fills the window` })
+    if (opens.length) lines.push({ key: `opens:${opens.join(',')}`, kind: 'app', text: `Be offered where the app shows a ${kinds(opens)} file, to open it` })
+  }
   for (const [name, agent] of Object.entries(asks?.agents ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const skills = agent.skills?.length ? ` and ${count(agent.skills.length, 'skill')} of its own` : ''
     lines.push({ key: `agent:${name}:${agent.file}:${(agent.skills ?? []).join(',')}`, kind: 'agent', text: `Bring an agent, ${agent.title}, with its instructions${skills}`, code: agent.file })

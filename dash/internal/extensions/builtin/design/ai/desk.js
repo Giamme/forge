@@ -1,0 +1,251 @@
+// desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
+// photographs is drawn out of sight, just as the canvas draws it for a person.
+import { Board, boardsOf, FOLDER } from '../doc/board.js'
+import { contentHeight } from '../doc/box.js'
+import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
+import { inOrder, lockIn, locksOf, refOf, setHeight } from '../doc/edit.js'
+import { find } from '../doc/markup.js'
+import { FrameView } from '../view/frame.js'
+import { loaded } from './look.js'
+
+const IDLE = 300_000 // ms after which a board nobody asks for is put away
+const DRAWN = 40 // frames of a board kept drawn
+const COMPONENT = /^component:/ // a component's own page, as a frame that need not be on the board
+
+export class Desk {
+  // host is the element the frames are drawn in.
+  constructor(host) {
+    this.host = host
+    this.sheets = new Map() // a project's root and a board's name -> Sheet
+  }
+
+  // picked is what the person has before them in the app, {board, items}; null when they have no board open.
+  async picked(call) {
+    const { found, value } = await call.store.get({ key: 'picked', scope: 'project' })
+    return found && (await boardsOf(call)).some((one) => one.name === value.board) ? value : null
+  }
+
+  // on does some work on a board, once nobody else is at it: work gets the board's Sheet. Without a name it is
+  // the board the person has open, or the only one there is.
+  async on(call, name, work) {
+    const project = await call.project.get()
+    if (!project) throw new Error('The app knows no project here.')
+    let board = name
+    if (!board) {
+      const all = await boardsOf(call)
+      const open = (await this.picked(call))?.board
+      board = all.find((one) => one.name === open)?.name ?? (all.length === 1 ? all[0].name : null)
+      if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: new_board makes one.')
+    }
+    const key = `${project.root}\n${board}`
+    if (!this.sheets.has(key)) this.sheets.set(key, new Sheet(this.host, project))
+    const sheet = this.sheets.get(key)
+    return sheet.turn(async () => {
+      clearTimeout(sheet.idle)
+      try {
+        await sheet.open(call, board)
+        return await work(sheet)
+      } catch (error) {
+        if (!sheet.board) this.sheets.delete(key)
+        throw error
+      } finally {
+        sheet.idle = setTimeout(() => {
+          sheet.clear()
+          this.sheets.delete(key)
+        }, IDLE)
+      }
+    })
+  }
+}
+
+// Sheet is a board on the desk, with its drawn frames.
+class Sheet {
+  constructor(host, project) {
+    this.host = host
+    this.project = project
+    this.board = null
+    this.views = new Map() // a frame's id -> FrameView, the one drawn last at the end
+    this.busy = Promise.resolve()
+  }
+
+  turn(work) {
+    const run = this.busy.then(work)
+    this.busy = run.catch(() => {})
+    return run
+  }
+
+  async open(call, name) {
+    this.call = call
+    this.by = call.by || 'An AI'
+    if (this.board) {
+      this.board.bridge = call
+      await Promise.all([this.board.follow(), this.board.loadSteps()])
+      return
+    }
+    try {
+      this.board = await Board.open(call, name)
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      const names = (await boardsOf(call).catch(() => [])).map((one) => one.name)
+      throw new Error(`There is no board ${name}. ${names.length ? `The boards are ${names.join(', ')}.` : 'This project has none yet: new_board makes one.'}`, { cause: error })
+    }
+  }
+
+  clear() {
+    for (const view of this.views.values()) this.drop(view)
+    this.views.clear()
+  }
+
+  drop(view) {
+    view.stop()
+    view.host.remove()
+  }
+
+  // ---- finding things
+
+  // frame is a frame by its id, its title or its file; component:<name> is that component's own page, which need
+  // not be on the board unless placed says so.
+  frame(name, { placed = false } = {}) {
+    const { frames } = this.board
+    if (COMPONENT.test(name)) {
+      const own = name.replace(COMPONENT, '')
+      const one = componentsOf(this.board).find((c) => c.name === own)
+      if (!one) throw new Error(`There is no component ${own}. ${list(componentsOf(this.board).map((c) => c.name), 'The components are', 'The board has none yet')}`)
+      const frame = frames.find((f) => f.file === fileOf(own))
+      if (!frame && placed) throw new Error(`The component ${own} has a page, but no frame on the board: this goes for frames.`)
+      return frame ?? { id: name, title: `the component ${own}`, file: fileOf(own), x: 0, y: 0, width: 640, height: 480 }
+    }
+    const words = String(name).toLowerCase()
+    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || `${FOLDER}/${this.board.name}/${f.file}` === name)
+    if (found) return found
+    throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
+  }
+
+  // draw shows a frame as the board has it now, and waits for its pictures.
+  async draw(frame, { scheme = 'light' } = {}) {
+    let view = this.views.get(frame.id)
+    this.views.delete(frame.id)
+    if (!view) {
+      const host = this.host.appendChild(document.createElement('div'))
+      host.style.cssText = 'position: absolute; top: 0; left: 0'
+      view = new FrameView(host)
+    }
+    this.views.set(frame.id, view)
+    for (const [id, old] of this.views) {
+      if (this.views.size <= DRAWN && (this.board.frame(id) || COMPONENT.test(id))) continue
+      if (old === view) break
+      this.drop(old)
+      this.views.delete(id)
+    }
+    Object.assign(view.host.style, { width: `${frame.width}px`, height: `${frame.height}px` })
+    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, scheme })
+    if (!view.page) throw new Error(`${frame.file}, the page of ${frame.id}, is not in the board's folder: write makes it, with where "replace" and no element.`)
+    await loaded(view)
+    return view
+  }
+
+  // keys are the elements of a frame that a selector finds; there is one at least.
+  keys(view, frame, selector) {
+    let keys
+    try {
+      keys = view.find(selector)
+    } catch {
+      throw new Error(`${selector} is not a CSS selector.`)
+    }
+    if (keys.length) return keys
+    throw new Error(`Nothing in ${frame.id} fits ${selector}. ${list(near(view.page, selector), 'Near it are', `read with frame ${frame.id} shows what is there`)}`)
+  }
+
+  // key is the only element a selector finds.
+  key(view, frame, selector) {
+    const keys = this.keys(view, frame, selector)
+    if (keys.length === 1) return keys[0]
+    throw new Error(`${selector} fits ${keys.length} elements of ${frame.id}. Say which one: ${keys.slice(0, 6).map((key) => refOf(view.page, view.page.node(key))).join(', ')}${keys.length > 6 ? ' …' : '.'}`)
+  }
+
+  // ---- changing things
+
+  // mind refuses a change of elements of a page that the user locked; whole, also of one that holds a locked one,
+  // for a change that writes over what is in them.
+  mind(page, keys, { whole = false } = {}) {
+    for (const node of keys.map((key) => page.node(key)).filter(Boolean)) {
+      const lock = locksOf(node)[0] ?? (whole ? lockIn(node) : null)
+      if (lock) throw new Error(`${refOf(page, lock)} is locked: the user wants it left as it is. Nothing was changed. Leave it out, or ask them to unlock it.`)
+    }
+  }
+
+  // heightIn is how high the page of a frame is once a draft holds.
+  async heightIn(draft, id) {
+    this.board.show(draft)
+    try {
+      return contentHeight(await this.draw(this.board.frame(id)))
+    } finally {
+      this.board.show(null)
+    }
+  }
+
+  // grow makes the frames that show all of their page high enough to still do so once a draft holds. It
+  // answers those it made higher.
+  async grow(draft, files) {
+    const grown = []
+    for (const frame of this.board.frames.filter((one) => files.has(one.file) && this.board.page(one.file))) {
+      if (contentHeight(await this.draw(frame)) > frame.height || !draft.data.frames.some((one) => one.id === frame.id && one.height === frame.height)) continue
+      const height = await this.heightIn(draft, frame.id)
+      if (height <= frame.height) continue
+      setHeight(draft, frame.id, height)
+      grown.push(frame.id)
+    }
+    return grown
+  }
+
+  // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // or null when nothing changed.
+  async commit(draft, title, touched = [], all = false) {
+    refreshAll(draft)
+    const grown = await this.grow(draft, new Set(touched.map(({ frame }) => frame.file)))
+    const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
+    if (!done) return null
+    await done.saved
+    const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
+      const frame = this.board.frame(id)
+      const page = frame && this.board.page(frame.file)
+      return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
+    })
+    this.tell(title, marks, all)
+    return { grown }
+  }
+
+  // tell has the page of the extension, if it is open, take in what was done and show where.
+  tell(title, marks = [], all = false) {
+    this.call.bus.send({ topic: 'done', data: { project: this.project.id, board: this.board.name, by: this.by, title, marks, ...(all && { all }) } }).catch(() => {}) // it is closed
+  }
+}
+
+export const list = (names, before, none) => (names.length ? `${before} ${names.slice(0, 30).join(', ')}${names.length > 30 ? ' …' : '.'}` : `${none}.`)
+
+// near are the classes and ids of a page that look like those a selector names.
+function near(page, selector) {
+  const names = new Set()
+  find(page.root, (node) => {
+    for (const a of node.attrs ?? []) {
+      if (a.name === 'id') names.add(`#${a.value}`)
+      if (a.name === 'class') for (const name of a.value.split(/\s+/).filter(Boolean)) names.add(`.${name}`)
+    }
+    return false
+  })
+  const asked = [...selector.matchAll(/[.#]?([a-zA-Z][\w-]*)/g)].map((m) => m[1].toLowerCase())
+  const alike = (name) => asked.some((word) => word.length > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < 3))
+  return [...names].filter((name) => alike(name.slice(1).toLowerCase())).slice(0, 8)
+}
+
+// apart is how many letters two words differ by.
+function apart(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]
+}

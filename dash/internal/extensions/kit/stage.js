@@ -6,7 +6,9 @@
 //   s.fit({ x, y, width, height }), s.zoomTo(1), s.world(event) -> { x, y }, s.view(x, y) -> { x, y }
 //
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
-// the space bar drag. Keys the page may bind: s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…).
+// the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
+// s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…). When the view changes its size, what was fitted into it stays
+// whole, and anything else stays where it is on the screen.
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -15,6 +17,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
   const at = { x: 0, y: 0, zoom: 1 }
   let moving = 0
   let space = false
+  let whole = null // what was fitted into the view, until somebody moves it
   world.style.transformOrigin = '0 0'
 
   function draw() {
@@ -24,6 +27,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
 
   function set(next, { smooth = false } = {}) {
     cancelAnimationFrame(moving)
+    whole = null
     const to = { x: next.x ?? at.x, y: next.y ?? at.y, zoom: clamp(next.zoom ?? at.zoom, least, most) }
     if (!smooth || still() || document.hidden) {
       Object.assign(at, to)
@@ -137,6 +141,27 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     })
   }
 
+  // fit shows a rectangle whole, in the middle; at its own size when it is small.
+  function fit(box, { smooth = true, most: top = 1, pad = padding } = {}) {
+    if (!box || !(box.width > 0) || !(box.height > 0) || !view.clientWidth) return
+    const zoom = clamp(Math.min((view.clientWidth - pad * 2) / box.width, (view.clientHeight - pad * 2) / box.height), least, Math.min(top, most))
+    set({ zoom, x: view.clientWidth / 2 - (box.x + box.width / 2) * zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * zoom }, { smooth })
+    whole = { box, options: { smooth: false, most: top, pad } }
+  }
+
+  // The view gets another size: a pane beside it goes away, or the window changes.
+  let corner = null
+  const watch = new ResizeObserver(() => {
+    const { left, top, width } = view.getBoundingClientRect()
+    if (!width) return // it is not shown
+    const from = corner
+    corner = { left, top }
+    if (!from) return
+    if (whole) fit(whole.box, whole.options)
+    else if (from.left !== left || from.top !== top) set({ x: at.x + from.left - left, y: at.y + from.top - top })
+  })
+  watch.observe(view)
+
   return {
     get at() {
       return { ...at }
@@ -145,6 +170,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       return space || view.hasAttribute('data-panning')
     },
     set,
+    drag,
     // world is the place on the surface under an event of the window; view, the other way round.
     world: (event) => toWorld(point(event)),
     view: (x, y) => ({ x: x * at.zoom + at.x, y: y * at.zoom + at.y }),
@@ -153,25 +179,24 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     zoomIn: () => zoomAt(at.zoom * 1.25, middle(), { smooth: true }),
     zoomOut: () => zoomAt(at.zoom / 1.25, middle(), { smooth: true }),
     zoomTo: (zoom, options = { smooth: true }) => zoomAt(zoom, middle(), options),
-    // fit shows a rectangle whole, in the middle; at its own size when it is small.
-    fit(box, { smooth = true, most: top = 1, pad = padding } = {}) {
-      if (!box || !(box.width > 0) || !(box.height > 0) || !view.clientWidth) return
-      const zoom = clamp(Math.min((view.clientWidth - pad * 2) / box.width, (view.clientHeight - pad * 2) / box.height), least, Math.min(top, most))
-      set({ zoom, x: view.clientWidth / 2 - (box.x + box.width / 2) * zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * zoom }, { smooth })
-    },
-    // show moves a rectangle into view when it is out of it, at the same zoom.
-    show(box, { smooth = true, pad = padding } = {}) {
+    fit,
+    // show moves a rectangle into view when it is out of it, at the same zoom: into the middle, or with near no
+    // further than it must. One too large for the view is fitted in.
+    show(box, { smooth = true, pad = padding, near = false } = {}) {
       const a = { x: box.x * at.zoom + at.x, y: box.y * at.zoom + at.y }
       const size = { width: box.width * at.zoom, height: box.height * at.zoom }
       const inside = a.x >= 0 && a.y >= 0 && a.x + size.width <= view.clientWidth && a.y + size.height <= view.clientHeight
       if (inside) return
-      if (size.width > view.clientWidth - pad || size.height > view.clientHeight - pad) this.fit(box, { smooth, pad })
+      const by = (from, long, room) => (long > room - pad * 2 ? (room - long) / 2 - from : clamp(0, pad - from, room - pad - long - from))
+      if (size.width > view.clientWidth - pad || size.height > view.clientHeight - pad) fit(box, { smooth, pad })
+      else if (near) set({ x: at.x + by(a.x, size.width, view.clientWidth), y: at.y + by(a.y, size.height, view.clientHeight) }, { smooth })
       else set({ x: view.clientWidth / 2 - (box.x + box.width / 2) * at.zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * at.zoom }, { smooth })
     },
     stop() {
       cancelAnimationFrame(moving)
       window.removeEventListener('keydown', keydown)
       window.removeEventListener('keyup', keyup)
+      watch.disconnect()
       view.removeEventListener('wheel', onWheel)
       view.removeEventListener('pointerdown', down, { capture: true })
     },

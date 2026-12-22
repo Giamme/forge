@@ -2,10 +2,12 @@
 // panel's face, the channel between its frames, its models, its one long job, and an AI's call of a live
 // tool answered by its background page.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt } from '@/lib/chat-desk'
 import { aboutAt, carried, chatPlace, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
@@ -13,8 +15,9 @@ import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
-import { appHears } from './extension-frames'
+import { appHears, contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
+import { HeaderKeys } from './HeaderKeys'
 import { LiveTools } from './LiveTools'
 import { registry } from './registry'
 
@@ -107,6 +110,7 @@ beforeEach(async () => {
       <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
       <BackgroundFrames />
       <LiveTools />
+      <HeaderKeys panel="ext.draw.canvas" />
       <ExtensionMenu />
       <ExtensionPrompts />
     </>,
@@ -164,11 +168,59 @@ describe('an extension’s frames', () => {
     // The layers page has not asked for its hello yet: it gets the context with it.
     expect((await a.call('ui.open', { panel: 'layers', context: { layer: 1 } })).result).toEqual({ opened: 'ext.draw.layers' })
     const b = page(layers(), 'b3')
-    expect(b.hello.context).toEqual({ layer: 1 })
+    expect(b.hello).toMatchObject({ context: { layer: 1 }, from: 'canvas' })
     await a.call('ui.open', { panel: 'layers', context: { layer: 2 } })
     await waitFor(() => expect(b.events('opened')).toEqual([{ context: { layer: 2 }, from: 'canvas' }]))
     a.close()
     b.close()
+  })
+})
+
+describe('a page of another extension', () => {
+  const checks = (): Extension => ({
+    ...extension(),
+    key: 'built-in:ci',
+    id: 'ci',
+    name: 'CI',
+    frame: '/ext/ci/KEY/',
+    manifest: {
+      forge_dash_extension: 1,
+      id: 'ci',
+      name: 'CI',
+      panels: [{ id: 'job', title: 'Job', page: 'job.html', icon: 'inspect', role: 'detail' }],
+      agents: { reader: { title: 'Reader', file: 'agents/reader.md' } },
+      chats: [{ id: 'reader', title: 'Read with AI', agent: 'reader' }],
+    },
+  })
+
+  it('opens with a context that says whose it is, and is known beforehand', async () => {
+    const show = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const p = page(canvas(), 'o1')
+    expect((await p.call('ui.openers', { extension: 'ci', panel: 'job' })).result).toEqual({ openers: [] })
+    expect((await p.call('ui.open', { extension: 'ci', panel: 'job', context: { job: '7' } })).error?.data.kind).toBe('unavailable')
+    act(() => syncPanels([extension(), checks()]))
+    expect((await p.call('ui.openers', { extension: 'ci', panel: 'job' })).result).toEqual({ openers: [{ id: 'ci', title: 'CI', icon: 'inspect' }] })
+    expect((await p.call('ui.open', { extension: 'ci', panel: 'job', context: { job: '7' } })).result).toEqual({ opened: 'ext.ci.job' })
+    await waitFor(() => expect(show).toHaveBeenCalledWith('ext.ci.job'))
+    expect(contextOf('built-in:ci', 'job')).toEqual({ context: { job: '7' }, from: 'draw/canvas' })
+    // Its chat is no page, and a page it has not is not there.
+    for (const panel of ['reader', 'nope']) expect((await p.call('ui.open', { extension: 'ci', panel })).error?.data.kind).toBe('unavailable')
+    p.close()
+  })
+
+  it('is only offered by a page nobody sees', async () => {
+    const show = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    act(() => syncPanels([extension(), checks()]))
+    const p = page(background(), 'o2')
+    expect((await p.call('ui.open', { extension: 'ci', panel: 'job', context: { job: '7' } })).result).toEqual({ offered: 'ext.ci.job' })
+    expect(show).not.toHaveBeenCalled()
+    const notice = told.mock.calls[0][0] as { title: string; description: string; actionProps: { onClick: () => void } }
+    expect(notice).toMatchObject({ title: 'CI has something to show', description: 'Draw' })
+    notice.actionProps.onClick()
+    await waitFor(() => expect(show).toHaveBeenCalledWith('ext.ci.job'))
+    expect(contextOf('built-in:ci', 'job')).toEqual({ context: { job: '7' }, from: 'draw/background' })
+    p.close()
   })
 })
 
@@ -230,6 +282,46 @@ describe('what a frame says of its panel', () => {
     p.close()
     cleanup()
     expect(faceOf('ext.draw.canvas')).toBeUndefined()
+  })
+})
+
+describe('a key of an extension in the page header', () => {
+  const setup = async () => {
+    const p = page(canvas(), 'k1')
+    await p.call('panel.actions', { actions: [{ id: 'play', title: 'Play', icon: 'play' }, { id: 'zoom', title: 'Zoom', label: '100%', menu: [{ id: 'fit', title: 'Fit' }] }] })
+    await screen.findByRole('button', { name: 'Play' })
+    const focus = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
+    return { p, focus }
+  }
+
+  it('leaves the keyboard with its page when the pointer presses it, and keeps it when a key does', async () => {
+    const { p, focus } = await setup()
+    const play = screen.getByRole('button', { name: 'Play' })
+    fireEvent.click(play, { detail: 0 })
+    expect(focus).not.toHaveBeenCalled()
+    expect(fireEvent.mouseDown(play)).toBe(false) // the browser would give the focus to the button
+    expect(focus).toHaveBeenCalledTimes(1)
+    fireEvent.click(play)
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'play' }, { id: 'play' }]))
+    p.close()
+  })
+
+  it('gives the keyboard to its page once something of its menu was picked, and back to the key when nothing was', async () => {
+    const { p, focus } = await setup()
+    const zoom = screen.getByRole('button', { name: 'Zoom' })
+    const user = userEvent.setup()
+    zoom.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Fit' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(zoom).toHaveFocus())
+    expect(focus).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Fit' })
+    await user.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'zoom', item: 'fit' }]))
+    await waitFor(() => expect(focus).toHaveBeenCalled())
+    p.close()
   })
 })
 

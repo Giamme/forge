@@ -387,7 +387,7 @@ shows it again.
 
 ## Extensions
 
-Panels and apps of your own beside the app's: GitHub, CI and a design board come built in, and
+Panels and apps of your own beside the app's: GitHub, CI and Design come built in, and
 `forge dash ext new` (or **New extension** under Extensions, with your AI) starts one. Each is off
 until you accept its card, never gets the app's token, and asks before any change with the exact
 command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
@@ -411,8 +411,12 @@ by state, the ones being built, and **From the index** and **New extension**. An
 Manage has its card, its settings and its problems, what its tools did, its models with the space they take,
 and **Where it shows**: each panel, command, workspace and piece it adds, where it shows, and a switch that
 hides that one. An extension can make a
-panel a tab of every project page or run page, after the app's own: GitHub's pull requests and issues,
-CI's workflows and the design boards are project tabs, and CI's runs a run tab.
+panel a tab of every project page or run page, after the app's own: GitHub's pull requests and issues
+and CI's workflows are project tabs, and CI's runs a run tab.
+
+**Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. A
+board is a folder of plain HTML and CSS in the project, so a run can build from it.
+[Design and its boards](extensions.md#design-and-its-boards) has the rest.
 
 ## Notifications
 

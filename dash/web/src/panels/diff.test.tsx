@@ -4,11 +4,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncPanels, type Extension } from '@/lib/extensions'
 import type { FinalReviewSummary, RunDetail } from '@/lib/forge'
 import { diffDetail, diffFile, diffFinding } from '@/test/diffs'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { execution, finding, runDetail, taskChecks, taskDetail } from '@/test/runs'
+import { contextOf } from '@/workbench/extension-frames'
 import DiffPanel from './diff'
 import InspectorPanel from './inspector'
 
@@ -154,6 +156,23 @@ describe('Diff', () => {
     expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model') // the review's task
+  })
+
+  it('offers the extension that is for the kind of its file', async () => {
+    const h = await open({ [TASK_DIFF]: diffDetail() })
+    await screen.findByRole('region', { name: /^Diff of/ })
+    const app = { title: 'Reader', icon: 'eye', open: 'main', opens: ['py'] }
+    const panels = [{ id: 'main', title: 'Reader', page: 'index.html', role: 'main' as const }]
+    const reads: Extension = { key: 'user:reader', id: 'reader', name: 'Reader', source: 'user', trust: 'folder', state: 'on', hash: 'x', problems: [], frame: '/ext/reader/KEY/', manifest: { forge_dash_extension: 1, id: 'reader', name: 'Reader', panels, app } }
+    await waitFor(() => expect(JSON.stringify(h.ws.sent)).toContain('"extensions"'))
+    expect(screen.queryByRole('button', { name: 'Open in Reader' })).toBeNull()
+    syncPanels([reads])
+    h.event('extensions', { dir: '/x', extensions: [reads] })
+    const opened = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await userEvent.click(await screen.findByRole('button', { name: 'Open in Reader' }))
+    await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.reader.main'))
+    expect(contextOf('user:reader', 'main')?.context).toMatchObject({ file: 'ui/reader.py', run: 'k1', task: 'token-model' })
+    syncPanels([])
   })
 
   it('says why there is no diff', async () => {

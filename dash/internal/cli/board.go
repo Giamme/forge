@@ -20,8 +20,8 @@ import (
 // shotTimeout is how long shot waits for the browser to draw a frame.
 var shotTimeout = 60 * time.Second
 
-// board is `forge dash board <verb>`: write, check and picture a design board, a folder of frames in
-// the repository (X21 of the extensions plan). Every verb takes --json. None needs the app running.
+// board is `forge dash board <verb>`: write, check and picture a design board, a folder of pages in
+// the repository. Every verb takes --json. None needs the app running.
 func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return usageError(stderr, "board needs new, check, shot or schema")

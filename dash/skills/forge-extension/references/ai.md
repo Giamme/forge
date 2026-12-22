@@ -59,6 +59,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 - Let it do many things in one call (a list of changes), and answer with the new ids and what is there now,
   so that it need not read it all again.
 - An AI that draws should see what it drew: a tool that answers with a picture of the result.
+  `pictureOf(element)` of `~kit/picture.js` gives a canvas of anything the page shows, on the hidden
+  background page too.
 - Never answer with more than it needs. Say how much was left out and how to ask for it.
 
 Try each as an AI would, with the app open:

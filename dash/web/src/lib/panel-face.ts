@@ -30,6 +30,7 @@ export interface PanelFace {
   extension: string // the extension's name, beside its commands
   press(key: string, item?: string): void
   run(command: string): void
+  focus(): void // gives its page the keyboard
 }
 
 let faces: ReadonlyMap<string, PanelFace> = new Map()

@@ -88,6 +88,7 @@ export function appMethods(env: FrameEnv): PageMethods {
       extension: name(),
       press: (id, item) => call.emit('panel.action', item === undefined ? { id } : { id, item }),
       run: (id) => call.emit('command.run', { id }),
+      focus: () => env.frame()?.contentWindow?.focus(),
     }
     setFace(panelId, face)
   }

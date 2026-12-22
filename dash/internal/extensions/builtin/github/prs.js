@@ -67,7 +67,7 @@ async function drawRun(key) {
     runLine.textContent = `${goal}: its branch is not known.`
     return
   }
-  let found = []
+  let found
   try {
     found = await read('branch-prs', { branch: run.repo_branch })
   } catch (error) {

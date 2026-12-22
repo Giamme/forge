@@ -148,7 +148,7 @@ export function dispatchInputs(yaml) {
     if (pair[1] === 'default') input.default = unquote(pair[2])
     if (pair[1] === 'type') input.type = pair[2].trim()
   }
-  return found.map(({ depth, ...rest }) => rest)
+  return found.map(({ depth: _depth, ...rest }) => rest)
 }
 
 function unquote(value) {

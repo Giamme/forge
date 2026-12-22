@@ -1,85 +1,116 @@
 ---
 name: forge-design-board
-description: Draw screens as frames on a Forge design board (a folder of HTML pages in design/boards), check them, look at each as a picture, and act on the notes the person pins on them. Use when asked to design, mock up or prototype a screen or a flow for the Forge dashboard app's Design board, or to work through a board's notes.
-allowed-tools: [Read, Write, Edit, "Bash(forge dash board *)"]
+description: Draw and change screens on a Forge design board, a folder of HTML pages in design/boards that the person sees on a canvas in the Forge dashboard app. Work through Design's tools while the app is open, or on the files without it; check the board, look at each frame as a picture, and act on the notes the person pins. Use when asked to design, mock up or prototype a screen or a flow, or to work through a board's notes.
+allowed-tools: [Read, Write, Edit, "Bash(forge dash board *)", "Bash(forge dash ext tools*)", "Bash(forge dash ext call design__*)"]
 ---
 
 # Forge design board
 
-A design board is a folder in the repository, in `design/boards/<board>/`:
+A board is a folder of the repository, `design/boards/<board>/`:
 
 | File | What it holds |
 |---|---|
-| `board.json` | The board's name and what it designs, and where each frame sits on the canvas |
-| `frames/*.html` | One whole HTML page per screen, or per state of a screen |
-| `tokens.css` | The design tokens: colours, type, spacing, radii, as CSS variables |
-| `comments.json` | The notes the person pinned on a spot of a frame, and your answers |
+| `board.json` | The board's name, what it designs, and where each frame stands on the canvas |
+| `frames/*.html` | A whole HTML page for each screen, or each state of a screen |
+| `components/*.html` | What comes back on several pages, a page each; `components.css` dresses them |
+| `tokens.css` | The design tokens: colours, type, spacing, corners, as CSS variables |
+| `assets/` | The board's pictures and fonts |
+| `comments.json` | The notes pinned on the frames, with what was answered |
 
-The person sees the board in the dashboard app's **Design board** panel. Each frame there is a live
-page; the panel redraws a frame within a second of your saving it. **Prototype** plays the frames
-through their links. Every frame runs in a sandbox with no network: it loads only files of the
-project's `design/boards` folder.
+The person sees it in **Design**, an app inside the dashboard: every page is a frame on one canvas, where
+they pick, move and change things by hand, and play the frames as a prototype. Their changes and yours go to
+the same files. What you write is what they see, a moment later.
 
-## Steps
+## Two ways to work
 
-1. **Read the format:** `forge dash board schema`. It gives every field of `board.json` and
-   `comments.json`, with its bounds. Do not guess a field: only the schema's exist.
-2. **Open the board.** If the person named a board, read its `board.json`, `tokens.css` and
-   `comments.json` first. For a new one, run `forge dash board new "<Name>"` in the project's root.
-   It writes `design/boards/<name>/` with one frame, the tokens, an empty `comments.json` and a
-   `.gitignore` for the pictures. `--in DIR` puts it elsewhere, but the app shows only
-   `design/boards`.
-3. **Draw a frame.**
-   - Write a whole page in `frames/<id>.html`: `<!doctype html>`, `lang`, a `<title>`, and
-     `<link rel="stylesheet" href="../tokens.css">` in its head.
-   - Take colours, sizes, type and spacing from the tokens, as `var(--…)`. Add a token to
-     `tokens.css` rather than a raw value used twice.
-   - Draw it with plain HTML and CSS. Use real words, not lorem ipsum. A small inline script is fine
-     for a tab or a menu that opens.
-   - **Nothing from the network.** No CDN script, web font or remote image: the board cannot reach
-     them. Copy a picture or font into the board's folder (for example `assets/logo.svg`) and load
-     it by a path relative to the frame.
-   - **Links make the prototype.** Link to another frame by its file name, such as
-     `<a href="cart.html">`. A link to anywhere else goes nowhere on the board.
-   - Make one frame per screen and per state worth seeing: empty, loading, an error, a long list.
-4. **Place it in `board.json`:** add `{"id", "title", "file", "x", "y", "width", "height"}`, and a
-   `note` saying what the frame is for if it helps. The id is lower case letters, digits and dashes,
-   and `file` is `frames/<id>.html`. Width and height are the frame's viewport: 1280 × 800 for a
-   laptop, 1440 × 900 for a desktop, 390 × 844 for a phone. Lay frames out left to right in the
-   order of the flow, 120 px apart, and start a new row for another flow. Frames must not cover
-   each other. Set `start` to the first frame of the prototype.
-5. **Check it:** `forge dash board check design/boards/<name>`. Fix every problem: each names its
-   file, field or line, and a fix. Fix the warnings too, unless the person wants a link that leaves
-   the board. Check again until it says "a board the app shows". `--json` gives the same as JSON.
-   Exit 5 means problems.
-6. **Look at it:** `forge dash board shot design/boards/<name> <frame-id>`. It writes the frame as a
-   PNG at its size, in `design/boards/<name>/.shots/<frame-id>.png`, and prints the path. Open the
-   picture and look at it as the person will: alignment, spacing, contrast, text that overflows or
-   is cut off, the hierarchy. Fix what is wrong, then take the picture again. `--scale 2` gives a
-   sharper picture. Exit 4 means no browser was found; tell the person what it printed.
-7. **Work through the notes.** Read `comments.json`. Each note has an `id`, the `frame` it is pinned
-   on, the spot (`x`, `y`, in the frame's pixels from its top left corner) and its `text`. For each
-   note that is not `done`:
-   - Change the frame as it asks. Look at the spot it is pinned on.
-   - Take the frame's picture again and look at it.
-   - Set `"done": true` and an `"answer"`: one line saying what you changed.
-   - If a note is unclear, leave it open and add your question as its `answer`.
-   Keep `comments.json` valid JSON. Never delete a note or change its text: they are the person's.
-   To ask the person something about a spot, add a note of your own with `"by": "ai"`, an id of
-   your own, and `"at"` (the time, RFC 3339).
-8. **Tell the person** which frames you added or changed and which notes you marked done. Point
-   them to the Design board panel, where they pin new notes. The first time, they allow the Design
-   board extension in the app's Extensions panel.
+**With Design's tools, while the app is open.** Prefer them. Each call is one step on the person's canvas,
+under your name, that they can take back; the copies of a component follow it; and you can ask what the person
+has picked. Look for tools named `design__…` among your own. With a shell instead:
+
+```sh
+forge dash ext tools                                  # what there is
+forge dash ext call design__read board=checkout       # a call, its fields as FIELD=VALUE
+forge dash ext call design__write --fields - <<'JSON' # or as JSON
+{"board": "checkout", "frame": "cart", "element": "main", "html": "<p class=\"total\">Total 42.00</p>"}
+JSON
+```
+
+Exit 1 says that the app is not open. If no `design__…` tool is listed, Design is off: the person turns it on
+under Extensions in the app, and you must not try to. Either way, go on with the files.
+
+**On the files, always.** Read and write them as any other, then check and look with `forge dash board`. If
+the app is open, the canvas follows within a second.
+
+## With the tools
+
+1. `design__boards` lists the boards; `design__read` says what is on one: its frames, components, tokens and
+   open notes. `design__new_board` makes one. "This" and "here" are what `design__selection` answers.
+2. Tokens first, on a new board: `design__set_tokens` for the look, the dark values too if the product has a
+   dark. Its `fonts` sets up a font file that you have put into the board's `assets/`.
+3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
+   writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
+   same screen at another size, `design__make_component` a component, and `design__icons` finds line icons.
+4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
+   open that file.
+5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.
+6. `design__notes`, then `design__answer_note` for each that you acted on.
+7. `design__show` gives the person a key that opens the board where you worked.
+
+## On the files
+
+1. **Read the format:** `forge dash board schema` gives every field of `board.json` and `comments.json`, with
+   its bounds. Do not guess a field: only the schema's exist.
+2. **Open the board.** Read its `board.json`, `tokens.css` and `comments.json` first. For a new one, run
+   `forge dash board new "<Name>"` in the project's root. (`--in DIR` puts it elsewhere, but the app shows only
+   `design/boards`.)
+3. **Draw a frame:** a whole page in `frames/<id>.html`, with `<!doctype html>`, `lang`, a `<title>` and
+   `<link rel="stylesheet" href="../tokens.css">` in its head. Link `../components.css` too where it has a copy
+   of a component. A copy is the component's own HTML with `data-component="<name>"` on its outer element. When
+   you change a component on the files, change its copies as well.
+4. **Place it in `board.json`:** `{"id", "title", "file", "x", "y", "width", "height"}`, and a `note` that says
+   what it is for if that helps. Width and height are the frame's window: 1280 × 800 for a laptop, 390 × 844
+   for a phone. Two frames may show one page at two sizes. Lay them out left to right in the order of the flow,
+   120 px apart, and begin a new row for another flow. Frames must not cover each other. `start` is the frame
+   the prototype begins with. A frame's `guides` are lines the person set things on: keep to them.
+5. **Check it:** `forge dash board check design/boards/<board>`. Mend every problem: each names its file, field
+   or line, and a fix. Mend the warnings too, unless the person wants a link that leaves the board. Exit 5 means
+   problems; `--json` gives them as JSON.
+6. **Look at it:** `forge dash board shot design/boards/<board> <frame-id>` writes the frame as a PNG at its
+   size and prints where. Open the picture and look at it as the person will. `--scale 2` is sharper. Exit 4
+   means that there is no browser: tell the person what it printed.
+7. **Work through the notes** in `comments.json`: each has the `frame` it is pinned on, the spot (`x`, `y`, in
+   the frame's pixels from its top left corner) and its `text`. For each that is not `done`, change the frame,
+   look at it, then set `"done": true` and an `"answer"`, one line that says what you changed. If a note is
+   unclear, leave it open and ask in its `replies`: `{"by": "ai", "text", "at"}`. Never delete a note or change
+   its text.
+
+Then tell the person which frames you added or changed and which notes you answered.
+
+## What a page may hold
+
+- **Plain HTML and CSS.** The canvas runs no script: what a page shows has to be in its HTML. (A small inline
+  script for a tab or a menu runs only in the prototype.)
+- **The tokens**, as `var(--…)`, for every colour, size of type, gap and corner. A value used twice that has no
+  token gets one in `tokens.css`. Name what it is for, not what it looks like.
+- **Nothing from the network:** no CDN, web font or remote picture. Copy the file into `assets/` and load it by
+  a path relative to the page. A font gets an `@font-face` in `tokens.css`, with `src: url("assets/<file>")`, so
+  that every page has it; name it in a token such as `--font-display`.
+- **Links make the prototype:** `<a href="cart.html">` leads to that frame, and `<form action="thanks.html">` to
+  that one once it is sent. A link to anywhere else leads nowhere.
+- **Real words and real content**, as the product would have them: a long name, an empty list, 0 and 1,284. No
+  lorem ipsum, no emoji for icons.
+- **One screen, one job.** Say who is there and what they came for; that goes first and gets the room. Draw the
+  states worth seeing as frames of their own: empty, loading, an error, a long list.
 
 ## Hard rules
 
 - Stay inside the board's folder. Do not change another board unless asked.
-- No file or folder whose name starts with a dot, except the board's own `.gitignore` and
-  `.shots`. The app never shows them.
-- Keep each file under 2 MB.
-- Do not remove a frame the person made, or move it on the canvas, without asking.
-- A board is a picture of the product, not its code: when the person wants it built, they start a
-  run from the board (the Design board panel's **Start a run from this board**).
+- Do not take away a frame that the person made, or move one on the canvas, without asking.
+- An element with the attribute `data-locked` is locked, with all that is in it: the person wants it to stay as it
+  is. Leave it, and never write or take off the attribute. Design's tools refuse to touch it.
+- Keep each file under 2 MB. The app never shows a file or folder whose name begins with a dot.
+- A board shows the product, it is not its code. When the person wants it built, they start a run from it in
+  Design, or with `forge run`: the run is told the frames, what leads where, the tokens and the open notes.
 
 ## Commands
 
@@ -89,3 +120,5 @@ project's `design/boards` folder.
 | `forge dash board new NAME` | A starter board in `design/boards/<name>` (`--in DIR`: elsewhere) |
 | `forge dash board check PATH…` | Problems (exit 5) and warnings, each with its file, field or line, and a fix; `--json` |
 | `forge dash board shot PATH FRAME` | The frame as a PNG at its size, with no network (`--out FILE`, `--scale N`); exit 4 with no browser |
+| `forge dash ext tools` | The tools of the extensions that are on; exit 1 when the app is not open |
+| `forge dash ext call design__NAME …` | One call of a Design tool, fields as `FIELD=VALUE` or `--fields JSON` (`-`: from the standard input) |
