@@ -1,6 +1,6 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent } from 'react'
+import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
@@ -96,6 +96,23 @@ function useEdgesFollowThePointer() {
   }, [])
 }
 
+// dockview takes a new size of its box a frame late, so the first frame of a page drew its panels at the
+// size of the page before: from Home, which has no sidebar and no tabs, a run's came out past the window's
+// edge. Here the dock takes it in the frame that draws it.
+function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
+  const store = useWorkbench()
+  useEffect(() => {
+    const dock = root.current?.querySelector('.dv-shell')
+    if (!dock) return
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
+      if (width && height) store.api?.layout(width, height)
+    })
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [store, root])
+}
+
 export function Workbench() {
   const store = useWorkbench()
   useEdgesFollowThePointer()
@@ -106,6 +123,7 @@ export function Workbench() {
   useEffect(() => listenForTab(document, () => store.api), [store])
   // A narrow window's detail pane lays over the main area (Z28).
   const root = useRef<HTMLDivElement>(null)
+  useDockFillsItsBox(root)
   useNarrow()
   useDetailOver(store, root)
   const over = detailOver(store)

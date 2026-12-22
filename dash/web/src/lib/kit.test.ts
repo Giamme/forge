@@ -138,6 +138,10 @@ describe("the kit's client", () => {
     document.body.append(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true }))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }))
+    // Text picked anywhere on the page can be copied.
+    const copy = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true })
+    document.body.dispatchEvent(copy)
+    expect(copy.defaultPrevented).toBe(false)
     const used = new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true, cancelable: true })
     used.preventDefault()
     document.body.dispatchEvent(used)
