@@ -661,7 +661,7 @@ try {
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
   // ---- SVG Studio (svg.mjs): a project of 300 drawings, a hostile one among them, drawn in by hand and by an AI; new ones
   // from a picture, from words and as an app's icons; and what a run did to the drawings.
-  await svg({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), harnessDir: ghDir, openFromPalette, axe })
+  await svg({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], harnessDir: ghDir, openFromPalette, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
