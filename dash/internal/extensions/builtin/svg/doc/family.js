@@ -5,7 +5,7 @@ import { number, plain } from '../geo/number.js'
 import { colorsOf, recolor } from './colors.js'
 import { rescale } from './edit.js'
 import { insideOf, isShape, kindOf, strokeOf, viewOf } from './measure.js'
-import { dress, stylesOf } from './style.js'
+import { dress, sheetText, stylesOf } from './style.js'
 import { isElement } from './xml.js'
 
 const LEAST = 4 // drawings that make a set
@@ -22,7 +22,10 @@ const most = (values) => {
   return [...count].sort((a, b) => b[1] - a[1])[0]
 }
 
-// traits are what a drawing has in common with others, or has not: each a word.
+// moves says that something in a drawing moves by itself.
+const moves = (drawing) => [...drawing.elements.values()].some((node) => /^(animate|animateTransform|animateMotion|set)$/.test(kindOf(node)) || (kindOf(node) === 'style' && /@(-webkit-)?keyframes\b/.test(sheetText(drawing, node))))
+
+// traits are what a drawing has in common with others, or has not: each a word; and moves.
 export function traits(drawing) {
   if (drawing.problem || !drawing.root) return null
   const view = viewOf(drawing)
@@ -36,6 +39,7 @@ export function traits(drawing) {
     ends: lines.length ? most(lines.map((node) => styles.get(node, 'stroke-linecap') ?? 'butt'))[0] : undefined,
     corners: lines.length ? most(lines.map((node) => styles.get(node, 'stroke-linejoin') ?? 'miter'))[0] : undefined,
     paint: special || colors.length > 1 ? 'many' : (colors[0] ?? 'none'),
+    moves: moves(drawing),
   }
 }
 

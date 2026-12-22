@@ -1,0 +1,14 @@
+{
+  "forge_dash_extension": 1,
+  "id": "svg",
+  "name": "SVG Studio",
+  "about": "The project's icons, logos and illustrations in one place: drawn from a picture or from words by a tracer, a small model or your AI, edited on a canvas, checked and tidied as one set, and kept as plain SVG files.",
+  "version": "0.1.0",
+  "app": { "icon": "shapes", "open": "studio", "opens": ["svg"] },
+  "panels": [
+    { "id": "studio", "title": "SVG Studio", "summary": "The project's SVG drawings on a wall, an editor for each of them, and the ways to make new ones.", "page": "index.html", "icon": "shapes", "role": "main" }
+  ],
+  "commands": [{ "id": "open", "title": "Open SVG Studio", "open": "studio" }],
+  "permissions": { "runs": "read", "files": { "read": ["png", "jpg", "jpeg", "webp", "gif", "avif"], "write": ["svg", "ico"] } },
+  "capabilities": ["wasm", "workers", "large-files", "clipboard"]
+}
