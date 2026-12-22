@@ -177,6 +177,11 @@ _HOSTILE_CHECK = [
     'What the task itself asks for, such as running code a user wrote, is not one: say once what it',
     'leaves open, and do not go on looking for ways around it. A guard the implementer added belongs to',
     'the change even when the task did not ask for one: report what is wrong with it, never loosen it.',
+    'Then ask what its sender can do, each a finding at P1 or worse too: make the program hang or fill up',
+    '(a pattern that backtracks, a part repeated a thousand times, a size without a bound); learn what',
+    'they may not know from an answer, an error or a log (a key, a token or an ID that gives access,',
+    "whether an account exists, another user's data); use what an ID names without the right to; have",
+    "another website send the request through a user's browser (a body taken whatever its content type).",
 ]
 
 _HEAD = {
@@ -254,7 +259,9 @@ _FIX_FINDINGS = [
     "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
     'place of [CONFIRMED], with its severity, when the implementer could not settle it either: the',
     'task leaves the choice open, the task itself asks for what causes it, or the problem was there',
-    'before this change. It goes to the person who asked, and it does not fail the change.',
+    'before this change. It goes to the person who asked, and it does not fail the change. What a',
+    'hostile sender can do with the change is not open, even when the task is silent about it:',
+    'close it, in the way that keeps every use the feature needs.',
     '',
     'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
     'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
@@ -511,8 +518,9 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # edited text known from events alone, a submit button that works before the form's fields are there, menu
 # items and links that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
-    '- Build what the task says, with its exact names, and nothing it does not ask for. Where it leaves',
-    '  something open, take the plainest reading and name it in your report.',
+    '- Build what the task says and nothing it does not ask for. A name, place, size or count it states',
+    '  holds as written, and you fit the rest to it. Where the task leaves something open, take the',
+    '  plainest reading and name it in your report.',
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
     '  field (one choice of several, a score or a rating is a radio group), and read text edited in',
     '  place from the page when you save it. Show a button, menu item or link only once it works (a',
@@ -529,6 +537,12 @@ _HOSTILE_INPUT = (
     '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
     '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
     '  in, and refuse the rest with an error.',
+    '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
+    '  and depth it sets, take a repeated part once or refuse it, and build no pattern from it that can',
+    '  backtrack. No answer, error or log may tell more than its reader may know: a key, a token or an ID',
+    "  that gives access, whether an account exists, another user's data. Check that the sender may use",
+    "  what an ID names. Another website can send a request through a user's browser: take a body only in",
+    '  the content type the feature reads.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its

@@ -30,8 +30,11 @@ Besides correctness, the prompt asks the reviewer what a hostile value can do. I
 the change takes from outside the program (a request, a file, a template, a model's answer) to where
 it is used, such as HTML, SQL, a shell, a header or a file path, and tries one made to break out. A
 way in is a finding at P1 or worse, whether or not the task mentions security. So is a guard that
-lists known attacks where it could allow only what the feature needs. The implementer gets the same
-rule: escape free text, allow the names, identifiers and paths the feature needs, and refuse the rest.
+lists known attacks where it could allow only what the feature needs. Then it asks what the sender can
+do: make the program hang or fill up, learn what they may not know from an answer or a log, use what an
+ID names without the right to, or have another website send the request through a user's browser. The
+implementer gets the same rules: escape free text, allow the names, identifiers and paths the feature
+needs and refuse the rest, bound what a value sets, and give away nothing its reader may not know.
 
 The reviewer does not take the implementer's word for what was tested, but it does get the evidence. forge
 copies the last commands the implementer ran on its finished change, with what they returned, from the
@@ -42,6 +45,7 @@ ran, the prompt has no such block and the reviewer tests the change itself.
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, asks for what causes it, or the problem was there
 before. Such a finding never blocks, whatever its severity; the run's report lists it for you to decide.
+What a hostile sender could do with the change is never left to you this way: the reviewer closes it.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its
