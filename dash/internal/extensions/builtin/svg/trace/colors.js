@@ -3,14 +3,18 @@
 import { eye, FLAT, EDGE } from './picture.js'
 
 const CELLS = 600
+const NEAR = 0.045 // how far apart two colours look at most that are the same to a picture
+const MEANT = 0.015 // and two that it has exactly, each over a whole part of it: a cream disc on white is no white one
+const PART = 0.002 // of a picture: how much of it such a colour fills at least
 
 // palette finds a picture's colours: [{rgba (0 to 255), mix, look, weight}], the one with most first. many is how many
 // at most; 0 leaves it to the picture. least is how many pixels a colour of its own has.
 export function palette(picture, { many = 0, least = 6, skip = null } = {}) {
   const all = bins(picture, skip)
   if (!all.length) return []
-  const groups = unmixed(settle(cells(all), 2))
-  join(groups, { many: many || 32, apart: many ? 0 : 0.045, least: many ? 0 : Math.max(least, picture.n * 0.00004) })
+  const whole = all.reduce((sum, bin) => sum + bin.weight, 0) * PART
+  const groups = unmixed(settle(cells(all, whole), 2))
+  join(groups, { many: many || 32, apart: many ? 0 : NEAR, whole, least: many ? 0 : Math.max(least, picture.n * 0.00004) })
   return groups.map((group) => colorOf(group)).sort((a, b) => b.weight - a.weight)
 }
 
@@ -62,14 +66,18 @@ function bins({ data, n, solid }, skip) {
   return [...all.values()].map((bin) => ({ ...bin, look: eye(...bin.sum.map((v) => Math.round(v / bin.weight))) }))
 }
 
+// meant says whether bins are one colour that somebody chose: most of them is exactly that, over a whole part.
+const meant = ({ most, weight, flat }, whole) => most > weight * 0.6 && flat > whole
+
 const far2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 + (a[3] - b[3]) ** 2
 
-// cells puts the bins that look nearly the same into groups, a few hundred at most.
-function cells(all) {
+// cells puts the bins that look nearly the same into groups, a few hundred at most. A colour that was meant has its own.
+function cells(all, whole) {
+  const own = all.filter((bin) => meant(bin, whole)).slice(0, CELLS / 2)
   for (let size = 0.03; ; size *= 1.3) {
     const groups = new Map()
     for (const bin of all) {
-      const key = bin.look.map((v) => Math.round(v / size)).join()
+      const key = own.includes(bin) ? bin.look.join() : bin.look.map((v) => Math.round(v / size)).join()
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(bin)
     }
@@ -134,7 +142,7 @@ function unmixed(groups) {
 
 // join puts the two groups together that this changes the picture least by, until there are no more than many and none
 // are as good as the same.
-function join(groups, { many, apart, least }) {
+function join(groups, { many, apart, whole, least }) {
   const all = groups.reduce((sum, group) => sum + group.weight, 0) || 1
   const cost = (a, b) => {
     const [v, w] = [(a.weight / all) ** 0.6, (b.weight / all) ** 0.6]
@@ -157,7 +165,7 @@ function join(groups, { many, apart, least }) {
       if (!groups[g]) continue
       const [c, j] = near[g]
       const small = Math.min(groups[g].weight, groups[j].weight) < least
-      const same = far2(groups[g].look, groups[j].look) < apart * apart
+      const same = far2(groups[g].look, groups[j].look) < (meant(groups[g], whole) && meant(groups[j], whole) ? Math.min(apart, MEANT) : apart) ** 2
       if (left <= many && !small && !same) continue
       if (c < best) [best, i] = [c, g]
     }

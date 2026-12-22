@@ -218,6 +218,17 @@ describe('a colour that changes evenly', () => {
     expect(colors.length).toBeLessThan(4)
   })
 
+  it('is no one colour with another that was meant: a cream disc on white is cream', () => {
+    const cream = [247, 243, 232]
+    const { text, colors } = trace(paint(96, 96, drawn([true, WHITE], [disc(48, 48, 40), cream], [disc(48, 48, 14), INK])))
+    expect(values(named(text, 'circle')[0]).fill).toBe('#f7f3e8')
+    expect(colors).toHaveLength(3)
+    // Between the grains of a wall the same difference is none.
+    const wall = box(8, 8, 88, 88)
+    const grain = (x, y) => ((Math.floor(x) * 7 + Math.floor(y) * 13) % 5 ? WHITE : cream)
+    expect(trace(paint(96, 96, (x, y) => (wall(x, y) ? grain(x, y) : INK)), { kind: 'drawing' }).colors).toHaveLength(2)
+  })
+
   it('or falls into flat colours when one wants it so', () => {
     const { text, gradients } = trace(paint(90, 90, (x, y) => (box(10, 10, 80, 80)(x, y) ? mix(RED, BLUE, (x - 10) / 70) : null)), { gradients: false, colors: 4 })
     expect(gradients).toBe(0)
