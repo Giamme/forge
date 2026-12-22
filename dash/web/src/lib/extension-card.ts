@@ -1,6 +1,7 @@
 // An extension's consent card, as lines: what it asks to do, in words, with each program's full path
 // and each action as its command line (reads included). For an extension that asks for something new
 // since it was allowed, the lines say what is new and what it no longer asks for.
+import { ROLE_OF_HOME } from '@/workbench/panels'
 import type { Asks, ManifestAction, ManifestPanel } from './extensions'
 
 export type CardKind = 'runs' | 'control' | 'notify' | 'terminal' | 'program' | 'host' | 'folder' | 'action' | 'secret' | 'trigger' | 'tool' | 'place'
@@ -106,11 +107,12 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   }
   // Places (Z18): a tab on every project or run page is given that project or run.
   for (const [id, place] of Object.entries(asks?.places ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
-    const title = panels.find((p) => p.id === id)?.title ?? id
+    const panel = panels.find((p) => p.id === id)
+    const title = panel?.title ?? id
+    // A panel that names no role shows where its home says (roleOf in extensions.ts).
+    const role = place.role ?? ROLE_OF_HOME[panel?.home ?? 'center']
     const text =
-      place.scope && (place.role ?? 'main') === 'main'
-        ? `Show ${title} as a tab on every ${place.scope} page, given that ${place.scope}`
-        : `Show ${title} ${PLACES[place.role ?? 'main'] ?? PLACES.main}`
+      place.scope && role === 'main' ? `Show ${title} as a tab on every ${place.scope} page, given that ${place.scope}` : `Show ${title} ${PLACES[role] ?? PLACES.main}`
     lines.push({ key: `place:${id}:${place.role ?? ''}:${place.scope ?? ''}`, kind: 'place', text, code: id })
   }
   return lines
