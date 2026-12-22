@@ -105,6 +105,7 @@ const SIDEBAR_HIDDEN = 'sidebar.hidden'
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
 const WORKSPACE_PICKS = 'workspaces.picked' // workspace → the run and project it shows
+const WALK = 1000 // runs picked within this many ms of each other are one walk through a list
 
 // InstanceOptions are what a new panel instance starts with, and where it goes (openInstance).
 export interface InstanceOptions {
@@ -506,11 +507,7 @@ export class WorkbenchStore {
   // or chat, the settings section.
   private applyParams(r: Resolved, a: Address) {
     const { run, project, section } = r.params
-    if (run) {
-      this.selection.pickRun(run)
-      const task = a.query.task ?? null
-      if (task !== this.selection.get().task) this.selection.pickTask(task, run)
-    }
+    if (run) this.selection.pickTask(a.query.task ?? null, run)
     if (project && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
     // A run filter the address names (a view on the bar): laid on All runs as the address opens.
     const shows = r.page.id === 'runs/all' ? runFilterOf(a.query.show) : null
@@ -558,7 +555,11 @@ export class WorkbenchStore {
     if (to) this.history.go(to, { replace: true })
   }
 
-  // selectionChanged keeps the address naming the run and task picked, when the page shows one.
+  // selectionChanged keeps the address naming the run and task picked, when the page shows one: a task in
+  // place of the address, another run as a page of its own in the history, so Back returns to the run
+  // before. A list of runs walked with the arrows leaves only the run it stopped at.
+  private walkedAt = 0
+
   private selectionChanged() {
     const r = this.resolved
     if (r && !this.showing && r.page.id === 'workspaces' && r.params.workspace) {
@@ -572,7 +573,11 @@ export class WorkbenchStore {
     if (!r || this.showing || r.page.id !== 'runs/run') return
     const { run, task } = this.selection.get()
     const a = this.address()
-    if (run && run !== r.params.run) return this.history.go(pageAddress(r.page, { run }, r.tab?.id ?? null), { replace: true })
+    if (run && run !== r.params.run) {
+      const walking = Date.now() - this.walkedAt < WALK
+      this.walkedAt = Date.now()
+      return this.history.go(pageAddress(r.page, { run }, r.tab?.id ?? null, { task }), { replace: walking })
+    }
     if ((task ?? undefined) !== a.query.task) this.history.go(withQuery(a, { task }), { replace: true })
   }
 
@@ -1275,7 +1280,8 @@ export class WorkbenchStore {
       const page = own.page
       const params = this.paramsFor(page, id)
       if (params) {
-        this.go(pageAddress(page, params, own.tab?.id ?? (page.id === 'extensions/panel' ? params.panel : null)))
+        const query = page.id === 'runs/run' ? { task: this.selection.get().task } : {}
+        this.go(pageAddress(page, params, own.tab?.id ?? (page.id === 'extensions/panel' ? params.panel : null), query))
         const shown = own.tab?.panel ?? id
         if (api.getPanel(shown)) return this.reveal(shown)
       }
@@ -1736,20 +1742,39 @@ export class WorkbenchStore {
     this.addHere(id)
   }
 
-  // ---- the old helpers panels call: all go through addresses
+  // ---- the old helpers panels call: all go through addresses, which pick what they name. Picking first
+  // would change the page the user is on, and with it the history entry Back returns to.
 
-  // openRun shows a run's page, at the tab the run page showed last.
-  openRun(key: string, tab?: string) {
+  // openRun shows a run's page, at the tab the run page showed last, with a task of it picked if named.
+  openRun(key: string, tab?: string, task?: string | null) {
     const page = PAGE_BY_ID['runs/run']
     const last = this.resolved?.page.id === 'runs/run' ? this.resolved.tab?.id : this.lastTab(page)
-    this.selection.pickRun(key)
-    this.go(pageAddress(page, { run: key }, tab ?? last ?? 'tasks'))
+    this.go(pageAddress(page, { run: key }, tab ?? last ?? 'tasks', { task }))
   }
 
   // openTask shows a task of a run on the run's page, picked.
   openTask(run: string, task: string) {
-    this.selection.pickTask(task, run)
-    this.go(pageAddress(PAGE_BY_ID['runs/run'], { run }, 'tasks', { task }))
+    this.openRun(run, 'tasks', task)
+  }
+
+  // openSession follows an agent at work in the Session panel, its run and task picked: on the page shown,
+  // unless that is about another run (a run's page, a workspace that shows one); then on its run's page.
+  openSession(run: string, task: string | null) {
+    const shown = this.runShown()
+    if (shown && shown !== run) this.openRun(run, undefined, task)
+    else this.selection.pickTask(task, run)
+    this.openPanel('session')
+  }
+
+  // runShown is the run the page shown is about: a run's page, or a workspace that shows one.
+  private runShown(): string | undefined {
+    const r = this.resolved
+    return r?.page.id === 'runs/run' ? r.params.run : r?.page.id === 'workspaces' ? this.address().query.run : undefined
+  }
+
+  // showRunHere makes the workspace shown show a run: its address names it, picked already or not.
+  showRunHere(run: string) {
+    if (this.workspaceShown()) this.go(withQuery(this.address(), { run }), { replace: true })
   }
 
   // openSettings shows Settings at a section of the app's settings.

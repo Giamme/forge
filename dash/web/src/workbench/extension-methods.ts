@@ -231,8 +231,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'selection.pick': (params) => {
       const run = runKey(params)
       const task = params.task === undefined || params.task === null ? null : text(params, 'task', 128)
-      env.store.selection.pickRun(run)
       if (task) env.store.selection.pickTask(task, run)
+      else env.store.selection.pickRun(run)
       return env.store.selection.get()
     },
 
