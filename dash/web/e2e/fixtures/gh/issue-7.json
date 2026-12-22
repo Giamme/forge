@@ -1,1 +1,0 @@
-{"number":7,"title":"Checkout fails on Safari","body":"Steps: open the cart in Safari 18, press Pay.","author":{"login":"ada"},"state":"OPEN","labels":[{"name":"bug"}],"assignees":[{"login":"ada"}],"milestone":{"title":"v1"},"comments":[],"url":"https://github.com/e2e/shop/issues/7"}

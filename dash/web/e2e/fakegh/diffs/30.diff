@@ -1,0 +1,37 @@
+diff --git a/src/login.test.ts b/src/login.test.ts
+new file mode 100644
+index 0000000..7420cf8
+--- /dev/null
++++ b/src/login.test.ts
+@@ -0,0 +1,13 @@
++import { expect, test, vi } from 'vitest'
++import { login } from './login'
++import * as router from './router'
++
++test.each([
++  ['/cart', '/cart'],
++  ['//elsewhere.example', '/'],
++  [undefined, '/'],
++])('after a login with %s it opens %s', async (next, opened) => {
++  const go = vi.spyOn(router, 'go').mockReturnValue()
++  await login('june', 'secret', next)
++  expect(go).toHaveBeenCalledWith(opened)
++})
+diff --git a/src/login.ts b/src/login.ts
+index 53ebfd9..aeea03a 100644
+--- a/src/login.ts
++++ b/src/login.ts
+@@ -1,10 +1,10 @@
+ import { api } from './api'
+ import { go } from './router'
+ 
+-// login asks the server for a session and opens the shop.
+-export async function login(name: string, password: string) {
++// login asks the server for a session and opens the page the person came for.
++export async function login(name: string, password: string, next = '/') {
+   const answer = await api.post('/session', { name, password })
+   if (answer.status === 401) return 'Name or password is wrong'
+-  go('/')
++  go(next.startsWith('/') && !next.startsWith('//') ? next : '/')
+   return null
+ }

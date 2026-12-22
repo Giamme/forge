@@ -418,6 +418,10 @@ and CI's workflows are project tabs, and CI's runs a run tab.
 board is a folder of plain HTML and CSS in the project, so a run can build from it.
 [Design and its boards](extensions.md#design-and-its-boards) has the rest.
 
+**GitHub** is one too: the project's pull requests, issues and milestones, with what waits for you first, your
+review on the lines of a change, and a maintainer to work with. A run shows its pull request, a finding can be
+filed as an issue, and an issue can become a run. [GitHub](extensions.md#github) has the rest.
+
 ## Notifications
 
 The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a
