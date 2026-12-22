@@ -301,12 +301,19 @@ dry run.
 
 ### New run
 
-**Start a run** (on Home) and the **New run** screen start a run with no agent session. The app runs
-`forge run plan` in the repository you pick (from the ones runs worked in, or **Browse folders**, which
-marks the folders that are a git repository), shows the planner's progress, and then the plan: its
-tasks, waves, models, files and what each waits for. **Approve and run** shows the exact
-`forge run start` and runs it; **Discard** drops the plan. Plan settings has the profile, the planner, the timeout and the rest, and sends only what
-you change.
+Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
+(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git
+repository) and press **Plan it**: the app runs `forge run plan` there. New run also lists the goals of
+earlier runs, to start from one. **Plan settings** beside it has the profile, the planner, how far to
+split the work, the tasks at once and the time limit, and sends only what you change.
+
+While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
+as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
+its files, what it waits for and who reviews it. Plan settings then has **The models of this plan**: change
+them by difficulty before anything runs (`forge control models`). **Approve and run** shows the exact
+`forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
+goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
+sidebar lists it.
 
 ### Talk it over first
 
@@ -322,8 +329,8 @@ line, and the square key stops an answer. The model can change between two messa
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
 The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
-first), and **Edit in Plan settings** opens New run with the goal to change. **Plan it** beside the
-chat box skips the talk and plans what you wrote straight away.
+first), and **Edit the goal** puts it in the box of New run to change. **Plan it** beside the chat box
+skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
 chats in its data folder, and an answer on its way survives closing the app. A message is a model

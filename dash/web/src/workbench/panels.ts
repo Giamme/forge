@@ -236,7 +236,7 @@ export const PANELS = [
     title: 'Start a run',
     icon: 'plus',
     role: 'main',
-    summary: 'What the next run should do: talk it over with a model first, or plan it straight away.',
+    summary: 'What the next run should do: a goal to plan or to talk over first, what happens after, and earlier goals to start from.',
     minHeight: 164, // the goal and its settings row: a short window shrinks the Runs below first
     load: () => import('@/panels/start-run'),
   }),
@@ -261,7 +261,7 @@ export const PANELS = [
     title: 'Plan settings',
     icon: 'sliders',
     role: 'detail',
-    summary: "A new run's goal, its repository and the plan's settings: the profile, the planner, how far to decompose.",
+    summary: "The settings of a new run's plan: the profile, the planner, how far to split the work, and the models of a plan that waits.",
     load: () => import('@/panels/plan-settings'),
   }),
   panel({
@@ -269,7 +269,7 @@ export const PANELS = [
     title: 'Approval',
     icon: 'check',
     role: 'main',
-    summary: 'The plan forge made for a new run, task by task, to approve and run or to throw away.',
+    summary: 'The plan forge made for a new run, wave by wave with what each task is told, to approve and run or to throw away.',
     load: () => import('@/panels/approval'),
   }),
   panel({

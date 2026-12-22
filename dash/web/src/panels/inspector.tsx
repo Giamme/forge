@@ -13,6 +13,7 @@ import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
+  beyondGoal,
   ExecutionDetail,
   FinalReviewDetail,
   TaskChecks,
@@ -530,10 +531,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
   const totals = totalsOf(run, now)
   const review = run.final_review
   const verification = run.verification
-  // What the request says beyond the goal, which often is its first line.
-  const goal = run.goal?.trim() ?? ''
-  const request = run.request?.trim() ?? ''
-  const more = request.startsWith(goal) ? request.slice(goal.length).trim() : request
+  const more = beyondGoal(run)
   return (
     <div data-slot="inspector-run">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2.5">

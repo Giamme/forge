@@ -94,8 +94,8 @@ export const PAGES: readonly PageDef[] = [
     match: '/new/:step?',
     tabs: [tab('describe', 'Describe', 'start-run'), tab('chat', 'Chat', 'chat'), tab('plan', 'Plan', 'approval')],
     detail: ['plan-settings'],
+    // The plan's own page shows the planner at work: the drawer keeps its log for later.
     drawer: ['planner'],
-    drawerOpen: true,
   },
   {
     id: 'runs/all',

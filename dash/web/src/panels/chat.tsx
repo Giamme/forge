@@ -2,7 +2,7 @@
 // model call in the repository (`forge run chat say`): the model can read the code and run read-only
 // commands, and changes nothing. While it works, what it reads and runs shows under the talk. When the
 // talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
-// as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit in Plan settings.
+// as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
 import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -76,7 +76,7 @@ function NewChat() {
                 <Icon name="chat" size={13} className="text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{chatTitle(c)}</span>
                 <span className="mono-meta text-muted-foreground">{c.repo ? repoName(c.repo) : ''}</span>
-                <span className="mono-meta w-20 text-right text-muted-foreground">{c.updated ? ago(now - c.updated * 1000) : ''}</span>
+                <span className="mono-meta w-20 text-right text-muted-foreground">{(c.updated ?? c.made) ? ago(now - (c.updated ?? c.made)! * 1000) : ''}</span>
               </button>
             ))}
           </div>

@@ -1,6 +1,7 @@
 // A dwarf's or a reviewer's transcript as the Session panel prints it: one line per thing it said or
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // of a task's steps the panel shows, and what its steer line can do.
+import { relPath } from './conversation'
 import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
@@ -25,8 +26,35 @@ function tail(text: string): { lines: string; hidden: number } {
   return { lines: all.slice(-OUTPUT_LINES).join('\n'), hidden: Math.max(0, all.length - OUTPUT_LINES) }
 }
 
-// eventLines are the lines one event prints. role is the agent's label: dwarf or qa.
-export function eventLines(event: TranscriptEvent, index: number, role: string): Line[] {
+// inputWords are a tool's arguments in a line. A search's words stand alone, any other argument has its
+// name, and what is no word or number (a list, an object) is left to the Conversation panel.
+function inputWords(input: string | undefined): string {
+  let args: unknown
+  try {
+    args = JSON.parse(input ?? '')
+  } catch {
+    return firstLine(input)
+  }
+  if (typeof args !== 'object' || args === null) return firstLine(input)
+  const words = Object.entries(args).flatMap(([name, value]) => {
+    if (typeof value !== 'string' && typeof value !== 'number') return []
+    return name === 'pattern' || name === 'query' ? String(value) : `${name} ${value}`
+  })
+  return firstLine(words.join(', ').replaceAll('\n', ' '))
+}
+
+// toolWords is a tool call in a line: "Read src/a.py offset 40", "Grep TODO in src". roots are the folders its
+// paths are named from.
+function toolWords(event: TranscriptEvent, roots: readonly (string | null | undefined)[]): string {
+  const about = event.target ? relPath(event.target, ...roots) : ''
+  const input = inputWords(event.input)
+  const search = /grep|search/i.test(event.tool ?? '') && input !== '' && about !== ''
+  return [event.tool, ...(search ? [input, 'in', about] : [about, input])].filter(Boolean).join(' ')
+}
+
+// eventLines are the lines one event prints. role is the agent's label: dwarf or qa. roots are the folders
+// it worked in, which its paths are named from.
+export function eventLines(event: TranscriptEvent, index: number, role: string, roots: readonly (string | null | undefined)[] = []): Line[] {
   const key = String(index)
   const line = (label: string, text: string, tone: Tone, labelTone: Tone = 'dim', part = ''): Line => ({ key: key + part, label, labelTone, text, tone })
   switch (event.kind) {
@@ -49,9 +77,9 @@ export function eventLines(event: TranscriptEvent, index: number, role: string):
       return out
     }
     case 'edit':
-      return [line('edit', (event.files ?? []).join(', ') || firstLine(event.input), event.error ? 'red' : 'ink')]
+      return [line('edit', (event.files ?? []).map((file) => relPath(file, ...roots)).join(', ') || firstLine(event.input), event.error ? 'red' : 'ink')]
     case 'tool':
-      return [line('tool', [event.tool, firstLine(event.input)].filter(Boolean).join(' '), event.error ? 'red' : 'ink')]
+      return [line('tool', toolWords(event, roots), event.error ? 'red' : 'ink')]
     case 'result':
       return event.same || !event.text ? [] : [line('result', event.text, 'ink', 'amber')]
     case 'error':
@@ -71,7 +99,7 @@ export function transcriptLines(transcript: Transcript): { lines: Line[]; earlie
   const events = transcript.events
   const from = Math.max(0, events.length - SHOWN_EVENTS)
   const role = transcript.role === 'qa' ? 'qa' : transcript.role
-  const lines = events.slice(from).flatMap((event, i) => eventLines(event, from + i, role))
+  const lines = events.slice(from).flatMap((event, i) => eventLines(event, from + i, role, [transcript.repo]))
   return { lines, earlier: from }
 }
 

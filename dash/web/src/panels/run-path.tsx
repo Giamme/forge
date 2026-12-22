@@ -1,5 +1,6 @@
 // RunPath says how a run goes, from the goal to shipped work: the stages of the run page's strip
-// (lib/stage.ts), what happens in each, and which two are yours. For a page with no run to show yet.
+// (lib/stage.ts), what happens in each, and which two are yours. For a page with no run to show yet; where
+// the goal is being written, what comes after it.
 import { STAGE_TITLES, STAGES, type Stage } from '@/lib/stage'
 import { cn } from '@/lib/utils'
 
@@ -12,11 +13,12 @@ const WHAT: Record<Stage, { text: string; yours?: boolean }> = {
   shipped: { text: 'What passes is merged, checked and reviewed as a whole, ready for you to take in.' },
 }
 
-export function RunPath({ className }: { className?: string }) {
+export function RunPath({ afterGoal = false, className }: { afterGoal?: boolean; className?: string }) {
   return (
-    <ol aria-label="How a run goes" className={cn('m-0 flex list-none flex-col p-0', className)}>
+    <ol aria-label="How a run goes" start={afterGoal ? 2 : undefined} className={cn('m-0 flex list-none flex-col p-0', className)}>
       {STAGES.map((stage, i) => {
         const { text, yours } = WHAT[stage]
+        if (afterGoal && i === 0) return null
         return (
           <li key={stage} className="relative flex gap-3 pb-3.5 last:pb-0">
             {i < STAGES.length - 1 && <span aria-hidden="true" className="absolute top-6 bottom-0 left-[11px] w-px bg-rule-2" />}

@@ -334,7 +334,7 @@ function AreaList({ area, store, filter }: { area: AreaId; store: WorkbenchStore
 }
 
 const RUN_GROUPS: { id: string; title: string; states: string[] }[] = [
-  { id: 'runs.planned', title: 'Being planned', states: ['planned'] },
+  { id: 'runs.planned', title: 'Plans', states: ['planned'] },
   { id: 'runs.working', title: 'At work', states: ['running'] },
   { id: 'runs.waiting', title: 'Waiting for you', states: ['needs-you'] },
   { id: 'runs.recent', title: 'Recent', states: ['finished', 'failed', 'stopped'] },
@@ -399,7 +399,8 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
   const tag = runTag(run)
-  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
+  const lamp = state === 'planned' && tag?.alert ? PLAN_LOOKS.waiting.lamp : RUN_STATES[state].lamp
+  return <SideRow href={href} label={runTitle(run)} lamp={lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
 const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)
@@ -423,19 +424,12 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
       <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
       <SideRow href="#/new/chat" label="Talk it through first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
       {planned.length + unlisted.length > 0 && (
-        <SideGroup id="new.plans" title="Being planned" count={planned.length + unlisted.length}>
+        <SideGroup id="new.plans" title="Plans" count={planned.length + unlisted.length}>
           {unlisted.map((plan) => (
             <PlanRow key={plan.key} plan={plan} store={store} current={a.query.plan === plan.key} />
           ))}
           {planned.map((run) => (
-            <SideRow
-              key={run.key}
-              href={planHref(run.key)}
-              label={runTitle(run)}
-              lamp={RUN_STATES.planned.lamp}
-              current={a.query.plan === run.key}
-              onOpen={() => store.openPlan(run.key)}
-            />
+            <RunRow key={run.key} run={run} href={planHref(run.key)} current={a.query.plan === run.key} onOpen={() => store.openPlan(run.key)} />
           ))}
         </SideGroup>
       )}
@@ -446,7 +440,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
               key={c.key}
               href={`#/new/chat?chat=${encodeURIComponent(c.key)}`}
               label={chatTitle(c)}
-              lamp={c.state === 'idle' ? 'off' : 'amber'}
+              {...(c.state === 'idle' ? { icon: 'chat' } : { lamp: 'amber', lampLabel: 'The model is answering' })}
               current={a.query.chat === c.key}
               onOpen={() => store.openChat(c.key)}
             />

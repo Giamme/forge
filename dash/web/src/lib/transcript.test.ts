@@ -30,6 +30,19 @@ describe('transcript lines', () => {
     expect(lines({ kind: 'message', text: '' })).toEqual([])
   })
 
+  it('says what a tool was called on, its paths from the folder it worked in', () => {
+    const tool = (event: Partial<TranscriptEvent>) => eventLines({ kind: 'tool', ...event }, 0, 'dwarf', ['/w/tree'])[0].text
+    expect(tool({ tool: 'Read', target: '/w/tree/src/a.py' })).toBe('Read src/a.py')
+    expect(tool({ tool: 'Read', target: '/w/tree/src/a.py', input: '{\n "offset": 40,\n "limit": 20\n}' })).toBe('Read src/a.py offset 40, limit 20')
+    expect(tool({ tool: 'Grep', target: '/w/tree/src', input: '{\n "pattern": "columnState"\n}' })).toBe('Grep columnState in src')
+    expect(tool({ tool: 'Glob', target: 'cmd/*.go' })).toBe('Glob cmd/*.go')
+    // A list or an object is no word: the Conversation panel shows it.
+    expect(tool({ tool: 'TodoWrite', input: '{\n "todos": [\n  {"id": 1}\n ]\n}' })).toBe('TodoWrite')
+    // An input cut in the middle is no JSON any more: its first line shows.
+    expect(tool({ tool: 'Send', input: '{"text": "abc' })).toBe('Send {"text": "abc')
+    expect(eventLines({ kind: 'edit', files: ['/w/tree/src/a.py', '/elsewhere/b.py'] }, 0, 'dwarf', ['/w/tree'])[0].text).toBe('src/a.py, /elsewhere/b.py')
+  })
+
   it("prints a command with the end of its output, and how it ended unless it passed", () => {
     const output = Array.from({ length: 15 }, (_, i) => `line ${i + 1}`).join('\n')
     const failed = lines({ kind: 'command', command: 'pytest tests/auth -q', output, exit: 1 })
