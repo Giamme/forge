@@ -20,6 +20,29 @@
       "role": "main"
     }
   ],
+  "chats": [
+    {
+      "id": "architect",
+      "title": "Ask the Architect",
+      "icon": "sparkles",
+      "agent": "architect",
+      "hello": "Ask what a part is for, how one leads to another, or what a change means. It looks at the same map as you, and can write names, layers and rules on it: each is one step, and you can take it back.",
+      "starters": [
+        "Look through this project and say what each part is for",
+        "Propose layers for this project, and the rules that keep them",
+        "Follow what happens from the first click to the database, as a flow",
+        "What does the open comparison change, and is that good?",
+        "Which circle should be cut first, and how?"
+      ]
+    }
+  ],
+  "agents": {
+    "architect": {
+      "title": "Architect",
+      "about": "Reads the project's architecture with you, and writes down what its parts are for",
+      "file": "agents/architect.md"
+    }
+  },
   "permissions": {
     "runs": "read",
     "programs": ["git"],

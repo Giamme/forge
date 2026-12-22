@@ -1080,27 +1080,23 @@ button.where:hover {
 .fd-section fd-select {
   max-width: 170px;
 }
+/* How much one uses another lies behind its name. */
+.use {
+  isolation: isolate;
+}
 .use > .weight {
   position: absolute;
-  right: 8px;
-  bottom: 1px;
-  left: 29px;
-  height: 2px;
-  border-radius: 1px;
+  z-index: -1;
+  inset: 2px auto 2px 2px;
+  width: calc(var(--w) * (100% - 4px));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-muted) 13%, transparent);
 }
-.use > .weight::before {
-  display: block;
-  width: calc(var(--w) * 100%);
-  height: 100%;
-  border-radius: 1px;
-  background: var(--fd-rule-2);
-  content: "";
+.use[data-way="uses"] > .weight {
+  background: color-mix(in srgb, var(--fd-chart-1) 17%, transparent);
 }
-.use[data-way="uses"] > .weight::before {
-  background: color-mix(in srgb, var(--fd-chart-1) 70%, var(--fd-module));
-}
-.use[data-way="used"] > .weight::before {
-  background: color-mix(in srgb, var(--fd-chart-2) 70%, var(--fd-module));
+.use[data-way="used"] > .weight {
+  background: color-mix(in srgb, var(--fd-chart-2) 17%, transparent);
 }
 .use[data-was="new"] > span {
   color: var(--fd-add-ink);
@@ -1162,8 +1158,7 @@ button.where:hover {
   font-size: 11.5px;
 }
 .rules > li {
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
 }
 .rules > li > .line {
   display: flex;
@@ -1172,14 +1167,17 @@ button.where:hover {
   align-items: flex-start;
   font-family: var(--fd-font-sans);
 }
-.rules fd-icon {
+.rules .line > fd-icon {
   margin-top: 2px;
   color: var(--fd-lamp-green);
 }
-.rules fd-icon[data-bad] {
+.rules .line > fd-icon[data-bad] {
   color: var(--fd-lamp-red);
 }
-.rules > li > small {
+.rules > li > .fd-tool {
+  margin: -3px -6px 0 0;
+}
+.proof.rules > li > small {
   order: 3;
   flex: 1 1 100%;
   padding-left: 21px;

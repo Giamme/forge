@@ -2,7 +2,8 @@
 // files is told as a link between the highest two parts that had none, once, with every line that makes it. Where a
 // change closes a circle, breaks a rule or brings in a system, it says so first.
 import { baseOf, dirOf } from '../read/resolve.js'
-import { cyclesOf } from './cycles.js'
+import { runs } from './atlas.js'
+import { cyclesOf, round } from './cycles.js'
 import { titleOf } from './names.js'
 import { brokenRules, layerWords, ruleWords } from './rules.js'
 
@@ -97,14 +98,16 @@ export function changesOf(atlas) {
     // ---- circles and rules
     const cycles = { before: cyclesOf(atlas, 'before'), after: cyclesOf(atlas, 'after') }
     const known = (list, one) => list.find((other) => other.over === one.over && one.parts.every((part) => other.parts.includes(part)))
-    const roads = (cycle) => cycle.way.map((part, i) => ({ from: part, to: cycle.way[(i + 1) % cycle.way.length] }))
     for (const cycle of cycles.after) {
-      const had = known(cycles.before, cycle)
-      if (had) continue
-      const grew = cycles.before.find((other) => other.over === cycle.over && other.parts.some((part) => cycle.parts.includes(part)))
-      const links = atlas.inside(cycle.over).roads.filter((road) => cycle.parts.includes(road.from) && cycle.parts.includes(road.to) && road.links.some((link) => link.was === 'new')).flatMap((road) => road.links.filter((link) => link.was === 'new'))
-      const say = cycle.way.length === 2 ? [{ part: cycle.way[0] }, ' and ', { part: cycle.way[1] }, ' now need each other'] : [{ part: cycle.way[0] }, ...cycle.way.slice(1).flatMap((part) => [' → ', { part }]), ' → ', { part: cycle.way[0] }, ' is a circle now']
-      add('cycle', 'new', cycle.id, { tone: 'bad', cycle, say: grew ? [...say, `, in a knot of ${cycle.parts.length}`] : say, parts: cycle.parts, roads: roads(cycle), links, at: evidence(links, 'after'), weight: WEIGHT.cycle - atlas.get(cycle.over).deep })
+      if (known(cycles.before, cycle)) continue
+      const grew = cycles.before.some((other) => other.over === cycle.over && other.parts.some((part) => cycle.parts.includes(part)))
+      // Of all the ways round, the one that goes over what is new: two that needed each other before are no news.
+      const had = new Set(atlas.inside(cycle.over).roads.filter((road) => road.links.some((link) => link.before.some(runs))).map((road) => road.id))
+      const way = round(cycle.parts, cycle.next, cycle.roads.filter((road) => !had.has(road.id)))
+      const roads = way.map((part, i) => cycle.roads.find((road) => road.from === part && road.to === way[(i + 1) % way.length]))
+      const links = roads.flatMap((road) => road?.links.filter((link) => link.was === 'new') ?? [])
+      const say = way.length === 2 ? [{ part: way[0] }, ' and ', { part: way[1] }, ' now need each other'] : [...way.flatMap((part) => [{ part }, ' → ']), { part: way[0] }, ' is a circle now']
+      add('cycle', 'new', cycle.id, { tone: 'bad', cycle, say: grew && cycle.parts.length > way.length ? [...say, `, in a knot of ${cycle.parts.length} parts`] : say, parts: way, roads: roads.filter(Boolean), links, at: evidence(links, 'after'), weight: WEIGHT.cycle - atlas.get(cycle.over).deep })
     }
     for (const cycle of cycles.before) {
       if (cycles.after.some((other) => other.over === cycle.over && other.parts.some((part) => cycle.parts.includes(part)))) continue
@@ -119,7 +122,7 @@ export function changesOf(atlas) {
       if (!fresh.length) continue
       const links = fresh.map(({ link }) => link).filter(Boolean)
       const road = links.length ? atlas.meet(links[0]) : null
-      const say = road ? [{ part: road.from }, ' uses ', { part: road.to }, ', against ', one.layers ? `the layers: ${layerWords(...one.layers)}` : 'the rule '] : ['Against the rule ']
+      const say = road ? [{ part: road.from }, ' now uses ', { part: road.to }, ', against ', one.layers ? `the layers: ${layerWords(...one.layers)}` : 'the rule '] : ['Against the rule ']
       add('rule', 'new', one.id, { tone: 'bad', broken: one, say: one.rule ? [...say, ...ruleWords(atlas, one.rule)] : say, parts: road ? [road.from, road.to] : [], links, at: fresh.flatMap(({ uses }) => uses.map((use) => ({ path: use.from, line: use.line, side: 'after', kind: use.kind }))) })
     }
     for (const [id, one] of wasBroken) {
@@ -153,20 +156,42 @@ export function changesOf(atlas) {
         movedFrom.set(part.id, from)
         add('moved', 'changed', part.id, { say: [{ name: from }, ' moved to ', { part: part.id }], parts: [part.id], from, count: part.files, at: [] })
       }
-      if (part.was === 'new' && folder && !inNew(part.id)) add('part', 'new', part.id, { say: [`New part `, { part: part.id }, `: ${many(part.files, 'file')}, ${many(part.lines, 'line')}`], parts: [part.id], count: part.files, ...around(atlas, part.id, 'new'), weight: WEIGHT.part - part.deep })
-      if (part.was === 'gone' && folder && !inGone(part.id)) add('part', 'gone', part.id, { say: [{ part: part.id }, ` is gone: ${many(part.files, 'file')}, ${many(part.lines, 'line')}`], parts: [part.id], count: part.files, ...around(atlas, part.id, 'gone'), weight: WEIGHT.part - part.deep - 0.5 })
+      const over = part.over ? [' in ', { part: part.over }] : []
+      const size = `${many(part.files, 'file')}, ${many(part.lines, 'line')}`
+      if (part.was === 'new' && folder && !inNew(part.id)) {
+        const near = around(atlas, part.id, 'new')
+        add('part', 'new', part.id, { say: ['New part ', { part: part.id }, ...over, ...(near.used.length ? [', used by ', ...listOf(near.used)] : [', used by nothing yet'])], parts: [part.id], count: part.files, size, ...near, weight: WEIGHT.part - part.deep })
+      }
+      if (part.was === 'gone' && folder && !inGone(part.id)) add('part', 'gone', part.id, { say: [{ part: part.id }, ...over, ' is gone'], parts: [part.id], count: part.files, size, ...around(atlas, part.id, 'gone'), weight: WEIGHT.part - part.deep - 0.5 })
     }
-    const lone = [...atlas.parts.values()].filter((part) => part.moved && !atlas.chain(part.id).some((over) => movedFrom.has(over)))
-    if (lone.length) add('moved', 'changed', 'files', { say: lone.length === 1 ? [{ name: lone[0].moved }, ' moved to ', { part: lone[0].id }] : [`${many(lone.length, 'file')} moved to another place`], parts: lone.map((part) => part.id), count: lone.length, moves: lone.map((part) => [part.moved, part.id]), weight: lone.length === 1 ? WEIGHT.small : WEIGHT.moved - 15 })
+    // Files that moved by themselves are told by where they went, each way once.
+    const ways = new Map()
+    for (const part of atlas.parts.values()) {
+      if (!part.moved || atlas.chain(part.id).some((over) => movedFrom.has(over))) continue
+      const way = `${dirOf(part.moved)}\n${dirOf(part.path)}`
+      ways.get(way)?.push(part) ?? ways.set(way, [part])
+    }
+    for (const [way, moved] of ways) {
+      const [from, to] = way.split('\n')
+      const [a, b] = [atlas.at(from), atlas.at(to)]
+      const what = moved.length === 1 ? { part: moved[0].id } : `${many(moved.length, 'file')}`
+      const more = { parts: [...new Set([...moved.map((part) => part.id).slice(0, 12), a, b])].filter((id) => id), count: moved.length, moves: moved.map((part) => [part.moved, part.id]) }
+      if (a === b) add('moved', 'changed', way.replace('\n', ' '), { say: moved.length === 1 ? [{ name: baseOf(moved[0].moved) }, ' is called ', what, ' now'] : [what, ' in ', { part: b }, ' are called otherwise now'], ...more, weight: WEIGHT.small })
+      else {
+        const near = a === null || top(atlas, a) === top(atlas, b)
+        add('moved', 'changed', way.replace('\n', ' '), { say: [what, ' moved from ', a === null ? { name: from } : { part: near ? a : top(atlas, a) }, ' to ', { part: near ? b : top(atlas, b) }], ...more, weight: WEIGHT.moved - (near ? 15 : 0) })
+      }
+    }
 
-    // ---- links between parts that are there before and after
+    // ---- links between parts that are there before and after. One that goes against a rule was told with that.
+    const against = new Set(out.filter((one) => one.kind === 'rule' && one.was === 'new').flatMap((one) => one.links))
     for (const [was, otherSide, side] of [['new', 'before', 'after'], ['gone', 'after', 'before']]) {
       const small = new Map()
       for (const { from, to, over, links } of firsts(atlas, was, otherSide)) {
         // What a new part uses is told with the part.
         const told = (id) => atlas.get(id).kind === 'package' || atlas.chain(id).some((one) => one !== '' && atlas.get(one).was === was && atlas.get(one).kind !== 'file')
         const own = links.filter((link) => !told(link.from) && !told(link.to))
-        if (!own.length) continue
+        if (!own.length || own.every((link) => against.has(link))) continue
         // A new file that joins its folder's work is no news of the folder, and neither are two files side by side.
         if (over !== undefined || [from, to].some((id) => atlas.get(id).kind === 'file' && atlas.get(id).was === was) || [from, to].every((id) => atlas.get(id).kind === 'file')) {
           const at = over ?? atlas.meet(own[0]).over
@@ -185,7 +210,8 @@ export function changesOf(atlas) {
           weight: WEIGHT.link - Math.min(a.deep, b.deep) * 3 - (file ? 6 : 0) - (soft ? 6 : 0) - (was === 'gone' ? 1 : 0),
         })
       }
-      for (const [over, links] of small) add('small', was, over, { say: [`${many(links.length, was === 'new' ? 'new link' : 'link')}${was === 'new' ? '' : ' less'} between files in `, { part: over }], parts: [over], links, at: evidence(links, side), weight: WEIGHT.small - (was === 'gone' ? 1 : 0) })
+      const said = (n) => `${many(n, was === 'new' ? 'new link' : 'link')}${was === 'new' ? '' : ' less'} between `
+      for (const [over, links] of small) add('small', was, over, { say: over === '' ? [`${said(links.length)}parts that were joined before`] : [`${said(links.length)}files in `, { part: over }], parts: over === '' ? [] : [over], links, at: evidence(links, side), weight: WEIGHT.small - (was === 'gone' ? 1 : 0) })
     }
 
     // ---- what it answers, stores and needs

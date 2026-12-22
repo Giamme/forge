@@ -1,8 +1,8 @@
-// paint.js: draws the scene as one sees it from where the view stands. A folder far away is a card with its name; as
-// it comes nearer what is in it shows through, then takes its place, and its name goes to the edge. Everything is
-// drawn in the pixels of the screen, so lines and words stay sharp at any zoom.
+// paint.js: draws the scene as one sees it from where the view stands. A folder far away is a card with its name; when
+// it has come near enough it opens: what is in it takes its place, and its name goes to the edge. Everything is drawn
+// in the pixels of the screen, so lines and words stay sharp at any zoom.
 import { iconOf, SYSTEM_ICONS } from '../map/sorts.js'
-import { aboutOf, titleOf } from '../map/names.js'
+import { aboutOf, labelOf } from '../map/names.js'
 import { cut, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
 
@@ -13,14 +13,17 @@ const smooth = (from, to, value) => {
 export const count = (n) => (n < 1000 ? String(n) : n < 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`)
 export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`
 
-// opened says how much of a folder shows, by its size on the screen: 0 a card with a name, 1 its inside.
-export const opened = (width, height) => Math.min(smooth(230, 350, width), smooth(130, 200, height))
-const peeps = (width) => smooth(96, 230, width) * 0.42
+// opens says whether a folder is large enough on the screen to show what is in it.
+export const opens = (width, height) => width >= 284 && height >= 172
+const FADE = 170 // ms, in which one opens or closes
+const BAND = 26 // how far a layer reaches over and under its parts
 
 export class Painter {
   constructor(canvas) {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')
+    this.folds = new Map() // the folders seen last: whether each is open, and since when
+    this.turn = 0
   }
 
   // draw paints one picture. look says how it is looked at:
@@ -31,11 +34,28 @@ export class Painter {
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, zoom: at.zoom, top: [] })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, zoom: at.zoom, top: [], turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.inside('', at.x, at.y, at.zoom, 1, null, '')
     for (const late of this.top) late()
     if (look.flow) this.flow(look.flow, at)
+  }
+
+  // share is how much of a folder's inside shows: all or nothing, but for the moment in which that changes. fading
+  // tells that there is such a one, so another picture is due.
+  share(id, open) {
+    const had = this.folds.get(id)
+    if (!had || had.turn < this.turn - 1 || this.look.calm) {
+      this.folds.set(id, { open, since: -Infinity, turn: this.turn })
+      return open ? 1 : 0
+    }
+    had.turn = this.turn
+    const way = () => Math.min(1, (this.clock - had.since) / FADE)
+    // One that turns back halfway goes on from there.
+    if (had.open !== open) Object.assign(had, { open, since: this.clock - (1 - way()) * FADE })
+    const t = way()
+    if (t < 1) this.fading = true
+    return smooth(0, 1, open ? t : 1 - t)
   }
 
   seen(x, y, width, height, room = 0) {
@@ -63,12 +83,11 @@ export class Painter {
       this.roads(id, map, x, y, unit, state)
       ctx.restore()
     }
-    const from = old ? old.from.inside(id) : null
     for (const child of this.atlas.get(id).parts) {
       let box = map.boxes.get(child)
       let shown = alpha
       if (old && t < 1) {
-        const was = from.boxes.get(child)
+        const was = placeIn(old.from, id, child)
         if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
         else shown *= t
       }
@@ -76,6 +95,7 @@ export class Painter {
     }
   }
 
+  // bands are the layers, from the top, behind the parts that stand in them. Their names stay at the left edge.
   bands(map, x, y, unit) {
     const { ctx, colours, atlas, size } = this
     const all = new Map()
@@ -88,27 +108,27 @@ export class Painter {
     const { layers } = atlas.book
     let n = 0
     for (const [band, { top, bottom }] of [...all].sort((a, b) => a[0] - b[0])) {
-      const layer = layers[band]
-      const [from, to] = [y + (top - 24) * unit, y + (bottom + 24) * unit]
-      ctx.fillStyle = mix(colours.module, colours.desk, n++ % 2 ? 0.16 : 0.32)
+      const [from, to] = [y + (top - BAND) * unit, y + (bottom + BAND) * unit]
+      const title = layers[band]?.title ?? (band === layers.length ? 'In no layer' : 'Outside')
+      ctx.fillStyle = mix(colours.module, colours.desk, layers[band] ? (n++ % 2 ? 0.2 : 0.42) : 0)
       ctx.fillRect(0, from, size.width, to - from)
-      if (!layer) continue
+      if (to - from < 26) continue
       this.top.push(() => {
         ctx.font = font(colours, 12, { weight: 600 })
-        const words = cut(ctx, layer.title, 160)
+        const words = cut(ctx, title, 160)
         const width = widthOf(ctx, words)
-        const at = Math.max(from + 6, Math.min(to - 24, 52))
-        if (to - from < 26 || at + 20 > to + 10) return
-        ctx.fillStyle = mix(colours.desk, colours.module, 0.4)
-        ctx.globalAlpha = 0.86
+        // At the band's middle, as far as that is in sight.
+        const at = Math.max(from + 3, Math.min(to - 23, Math.max(from, 0) / 2 + Math.min(to, size.height) / 2 - 10))
+        ctx.fillStyle = colours.desk
+        ctx.globalAlpha = 0.82
         ctx.beginPath()
-        ctx.roundRect(8, at, width + 16, 20, 5)
+        ctx.roundRect(10, at, width + 16, 20, 5)
         ctx.fill()
         ctx.globalAlpha = 1
-        ctx.fillStyle = colours.ink2
+        ctx.fillStyle = layers[band] ? colours.ink2 : colours.muted
         ctx.textBaseline = 'middle'
         ctx.textAlign = 'left'
-        ctx.fillText(words, 16, at + 10.5)
+        ctx.fillText(words, 18, at + 10.5)
       })
     }
   }
@@ -139,10 +159,9 @@ export class Painter {
       return { colour, alpha, dash: road.was === 'gone' ? [5, 4] : dash, wide: news ? 1.5 : 1, over: !!news || !!way }
     }
     if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
-    const mark = look.mode === 'health' && look.bad?.has(road.id)
-    if (mark) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
-    // One that leads back up is part of a circle, or against the order of things.
-    const back = line?.up && !soft
+    if (look.bad?.has(road.id)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
+    // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own.
+    const back = line?.up && !soft && !dash.length && !this.scene.layers
     return { colour: back ? mix(colours.amber, colours.road, 0.75) : colours.road, alpha: way === null ? 0.14 : soft ? 0.5 : 0.85, dash, wide: soft ? 0.7 : 1, over: false }
   }
 
@@ -263,7 +282,7 @@ export class Painter {
       else if (lit?.whole.has(id) && !changes) next = 'full'
     }
     const folder = part.kind === 'folder'
-    const open = folder ? opened(at.width, at.height) : 0
+    const open = folder && part.parts.length ? this.share(id, opens(at.width, at.height)) : 0
     const round = Math.min(12, Math.max(2, (folder ? 10 : 7) * Math.min(1.2, unit * 1.1), at.width > 600 ? 12 : 0))
     const [tint, share] = look.lens?.tint(id) ?? []
     const base = was === 'new' ? mix(colours.add, colours.module, 0.75) : was === 'gone' ? mix(colours.del, colours.module, 0.75) : tint ? mix(tint, colours.module, share) : colours.module
@@ -282,16 +301,13 @@ export class Painter {
     ctx.setLineDash([])
     ctx.restore()
 
-    if (folder && part.parts.length) {
-      const inner = Math.max(peeps(at.width), open)
-      if (inner > 0.03 && at.height > 40) {
-        const hold = this.scene.hold(id, box)
-        this.inside(id, at.x + hold.x * unit, at.y + hold.y * unit, unit * hold.scale, strength * inner, { ...at, round }, next)
-      }
+    if (open) {
+      const hold = this.scene.hold(id, box)
+      this.inside(id, at.x + hold.x * unit, at.y + hold.y * unit, unit * hold.scale, strength * open, { ...at, round }, next)
     }
     ctx.save()
     ctx.globalAlpha = strength
-    if (folder) this.folderName(id, part, at, open, base)
+    if (folder) this.folderName(id, part, at, open)
     else if (part.kind === 'file') this.fileName(id, part, at, was)
     else this.systemName(part, at)
     this.mark(id, part, at, was, open)
@@ -309,26 +325,18 @@ export class Painter {
     }
   }
 
-  folderName(id, part, at, open, base) {
+  folderName(id, part, at, open) {
     const { ctx, colours, atlas } = this
     if (at.width < 40 || at.height < 20) return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
-    const title = titleOf(atlas, id)
+    const title = labelOf(atlas, id)
     const { text } = aboutOf(atlas, id)
     if (open < 1) {
       ctx.save()
       ctx.globalAlpha *= 1 - open
-      if (at.width > 96) {
-        const shade = ctx.createLinearGradient(0, at.y, 0, at.y + at.height)
-        shade.addColorStop(0, base)
-        shade.addColorStop(0.5, `${base}e6`)
-        shade.addColorStop(1, `${base}66`)
-        ctx.fillStyle = shade
-        ctx.fillRect(at.x + 1, at.y + 1, at.width - 2, at.height - 2)
-      }
-      const pad = Math.min(14, at.width * 0.07)
-      const size = Math.min(14, Math.max(9.5, at.width * 0.068))
+      const pad = Math.min(14, at.width * 0.08)
+      const size = Math.min(14, Math.max(10, at.width * 0.088))
       const pic = at.width > 100 ? size + 3 : 0
       if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + pad, pic, colours.muted)
       ctx.font = font(colours, size, { weight: 600 })
@@ -348,7 +356,7 @@ export class Painter {
         }
       }
       if (foot) {
-        ctx.font = font(colours, 11)
+        ctx.font = font(colours, Math.min(11, size))
         ctx.fillStyle = colours.muted
         ctx.fillText(cut(ctx, factsOf(part, this.look.mode), at.width - pad * 2), at.x + pad, at.y + at.height - pad)
       }
@@ -408,7 +416,7 @@ export class Painter {
       ctx.fillText(facts, at.x + at.width - pad, middle)
       ctx.restore()
     }
-    ctx.fillText(cut(ctx, titleOf(atlas, id), room, { end: true }), at.x + pad, middle)
+    ctx.fillText(cut(ctx, labelOf(atlas, id), room, { end: true }), at.x + pad, middle)
     if (!tall) return
     // Near enough to read, a file says what it defines.
     const said = (atlas.files.get(id).after ?? atlas.files.get(id).before).said
@@ -452,7 +460,7 @@ export class Painter {
       const place = this.scene.at(one)
       const box = { x: at.x + place.x * at.zoom, y: at.y + place.y * at.zoom, width: place.width * at.zoom, height: place.height * at.zoom }
       found = { id: one, box }
-      if (this.atlas.get(one).kind !== 'folder' || opened(box.width, box.height) < 0.5) break
+      if (this.atlas.get(one).kind !== 'folder' || !opens(box.width, box.height)) break
     }
     return found
   }
@@ -530,6 +538,16 @@ export class Painter {
     ctx.fillStyle = colour
     ctx.fill()
   }
+}
+
+// placeIn is where a part was in a scene, in the units of a folder's inside: also when it stood in another folder then,
+// so that it comes from there. null when it was not there.
+function placeIn(scene, folder, id) {
+  const part = scene.atlas.get(id)
+  if (!part) return null
+  if (part.over === folder) return scene.inside(folder).boxes.get(id)
+  const [box, inner] = [scene.at(id), scene.innerAt(folder)]
+  return { x: (box.x - inner.x) / inner.scale, y: (box.y - inner.y) / inner.scale, width: box.width / inner.scale, height: box.height / inner.scale }
 }
 
 // factsOf is the line at a folder's foot: how large it is, or what a comparison counts in it.

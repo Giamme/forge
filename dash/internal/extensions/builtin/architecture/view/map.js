@@ -3,10 +3,9 @@
 import { stage } from '../~kit/stage.js'
 import { readColours } from './colours.js'
 import { fly } from './fly.js'
-import { opened, Painter } from './paint.js'
+import { opens, Painter } from './paint.js'
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const OPEN = 0.5 // from here on what is in a folder can be picked
 const CLICK = 4 // a press that moves less is a click
 
 export class MapView {
@@ -88,9 +87,9 @@ export class MapView {
     this.look = this.on.look?.() ?? {}
     const { flow } = this.look
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
-    this.painter.draw({ scene: this.scene, at: this.stage.at, size, scale: window.devicePixelRatio || 1, colours: this.colours, look: { hover: this.hover?.part ?? null, ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
-    if (t < 1) this.draw()
-    else this.began = 0
+    this.painter.draw({ scene: this.scene, at: this.stage.at, size, scale: window.devicePixelRatio || 1, colours: this.colours, look: { hover: this.hover?.part ?? null, ...this.look, calm: still(), flow: flow && { ...flow, t }, morph: this.morph } })
+    if (t < 1 || this.painter.fading) this.draw()
+    if (t >= 1) this.began = 0
   }
   // play sends a dot along the step of a flow that was just gone to.
   play() {
@@ -176,7 +175,7 @@ export class MapView {
     const part = this.scene.atlas.get(id)
     if (part.kind !== 'folder' || !part.parts.length) return false
     const box = this.box(id)
-    return opened(box.width, box.height) > OPEN
+    return opens(box.width, box.height)
   }
 
   childAt(id, px, py) {
@@ -227,13 +226,12 @@ export class MapView {
 
   // fit shows a part so that it fills the view: a folder with what is in it, a file as a card one can read.
   fit(id = '', options) {
-    const part = this.scene?.atlas.get(id)
-    if (!part) return
-    this.go(this.viewOf([id]), options)
+    if (this.scene?.atlas.standing(id).length) this.go(this.viewOf([id]), options)
   }
 
   // viewOf is the view that shows these parts together.
-  viewOf(ids) {
+  viewOf(some) {
+    const ids = some.flatMap((id) => this.scene.atlas.standing(id))
     const boxes = ids.map((id) => this.scene.at(id))
     const x = Math.min(...boxes.map((box) => box.x))
     const y = Math.min(...boxes.map((box) => box.y))
@@ -276,7 +274,7 @@ export class MapView {
 
   // reveal makes sure that some parts can be seen and read, and moves no further than it must.
   reveal(ids, options) {
-    const own = ids.filter((id) => this.scene.atlas.get(id))
+    const own = ids.flatMap((id) => this.scene.atlas.standing(id))
     if (!own.length) return
     const { width, height } = this.size
     const clear = own.every((id) => {
@@ -420,7 +418,7 @@ export class MapView {
   // beside is the neighbour of a part in a direction, among those of its folder.
   beside(id, way) {
     const { atlas } = this.scene
-    const { over } = atlas.get(id)
+    const over = atlas.get(id)?.over ?? null
     if (over === null) return null
     const { boxes } = this.scene.inside(over)
     const from = boxes.get(id)

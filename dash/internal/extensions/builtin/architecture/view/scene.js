@@ -1,6 +1,7 @@
 // scene.js: the atlas laid out on one large sheet. Every folder has a card where it stands among its neighbours, and
 // what is in it lies on that card, small, at the scale that fits: so nothing moves while one zooms, and there is no
 // end to how deep one can go. A folder is laid out when it is first looked into.
+import { layered } from '../map/layered.js'
 import { layerOf } from '../map/rules.js'
 import { place } from './layout.js'
 
@@ -8,12 +9,16 @@ const FILE = { width: 172, height: 48 }
 const SYSTEM = { width: 176, height: 52 }
 // What a card keeps free around its inside, as a share of itself: the name stands at the top.
 const FREE = { top: 0.17, side: 0.03, bottom: 0.045 }
+const HIGH = 0.62 // a folder's card, for each one it is wide
+// What a picture is made for: the view, which stands between two panes, or the inside of a card.
+const ASPECT = { view: 1.2, card: (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom)) }
 
 export class Scene {
   // layers: stand the parts in their layers, one under the other
   constructor(atlas, { layers = false } = {}) {
-    this.atlas = atlas
     this.layers = layers && !!atlas.book?.layers.length
+    // By its layers the project has other folders at the top, so the scene has an atlas of its own.
+    this.atlas = this.layers ? layered(atlas) : atlas
     this.insides = new Map()
     this.places = new Map()
   }
@@ -24,7 +29,7 @@ export class Scene {
     if (kind === 'file') return FILE
     if (kind === 'system' || kind === 'package') return SYSTEM
     const width = Math.round(196 + 344 * Math.sqrt(share))
-    return { width, height: Math.round(width * 0.62) }
+    return { width, height: Math.round(width * HIGH) }
   }
 
   // inside lays a folder out: {width, height, boxes, roads, rows, own}, own the roads of the atlas by id.
@@ -44,7 +49,9 @@ export class Scene {
       return { id: child, ...this.size(child, one.lines / all), ...(banded ? { band: outside ? count + 1 : (layer?.place ?? count) } : outside && { last: true }) }
     })
     const { roads } = atlas.inside(id)
-    const map = { ...place(items, roads), own: new Map(roads.map((road) => [road.id, road])) }
+    // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
+    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
+    const map = { ...place(items, drawn, { aspect: id === '' ? ASPECT.view : ASPECT.card }), own: new Map(roads.map((road) => [road.id, road])) }
     this.insides.set(id, map)
     return map
   }

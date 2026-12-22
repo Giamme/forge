@@ -1,5 +1,7 @@
 // cycles.js: parts that need each other in a circle: none of them can be understood, tested or moved without the
-// others. Types alone make no circle: they are gone when the program runs.
+// others. Only what runs in the same program makes one: types are gone by then, and who calls an address needs no more
+// than the address.
+import { runs } from './atlas.js'
 
 // knots finds the groups of nodes that all reach each other (Tarjan): [[node]], each of two or more.
 //   next: Map(node -> [node])
@@ -98,13 +100,15 @@ export function order(nodes, roads) {
   return [...first, ...last]
 }
 
-// round is a shortest way through a knot that comes back to where it began.
-function round(group, next) {
+// round is a shortest way through a knot that comes back to where it began; with some roads given, one that goes over
+// such a road.
+export function round(group, next, over = null) {
   const inside = new Set(group)
   let best = null
-  for (const start of group.slice(0, 40)) {
-    const before = new Map([[start, null]])
-    const line = [start]
+  for (const [start, first] of over?.length ? over.map(({ from, to }) => [from, to]) : group.slice(0, 40).map((one) => [one, null])) {
+    // before: from where each was reached
+    const before = new Map(first === null ? [[start, null]] : [[start, null], [first, start]])
+    const line = [first ?? start]
     for (let i = 0; i < line.length; i++) {
       const node = line[i]
       for (const other of next.get(node) ?? []) {
@@ -127,12 +131,13 @@ function round(group, next) {
 }
 
 // cyclesIn finds the circles among the parts of one folder, in the state before or after.
-//   [{id, over, parts, way: [part], cut: [road]}]   way: the shortest circle · cut: the lightest roads that break all
+//   [{id, over, parts, way: [part], roads, cut: [road], next}]
+//   way: the shortest circle · cut: the lightest roads that break all · next: Map(part -> the parts it uses)
 export function cyclesIn(atlas, over, side = 'after') {
   const roads = atlas
     .inside(over)
     .roads.map((road) => {
-      const links = road.links.filter((link) => link[side].some((use) => use.kind !== 'type' && use.kind !== 'name' && use.kind !== 'const' && use.kind !== 'near'))
+      const links = road.links.filter((link) => link[side].some(runs))
       return { ...road, links, weight: links.length }
     })
     .filter((road) => road.links.length)
@@ -145,7 +150,7 @@ export function cyclesIn(atlas, over, side = 'after') {
     const own = roads.filter((road) => inside.has(road.from) && inside.has(road.to))
     const place = new Map(order(group, own).map((part, i) => [part, i]))
     const names = [...group].sort()
-    return { id: `cycle ${names.join(' ')}`, over, parts: names, way: round(group, next), cut: own.filter((road) => place.get(road.from) > place.get(road.to)) }
+    return { id: `cycle ${names.join(' ')}`, over, parts: names, way: round(group, next), roads: own, next, cut: own.filter((road) => place.get(road.from) > place.get(road.to)) }
   })
 }
 

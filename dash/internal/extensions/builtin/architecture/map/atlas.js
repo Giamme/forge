@@ -1,10 +1,20 @@
 // atlas.js: the parts of a project and what uses what, at every level: folders inside folders down to files. One is
 // made of one state of the project, or of two that are compared: then each part and link says whether it is new, gone
 // or in both. A link between two files is a link between all that hold them, up to where they meet.
-import { dirOf } from '../read/resolve.js'
+import { baseOf, dirOf } from '../read/resolve.js'
 import { languageOf } from '../read/languages.js'
 
 const SOFT = new Set(['type', 'name', 'const'])
+
+// A use that runs in the same program: what a circle or a layer is about. An address that is called, a type and what
+// people wrote down join parts too, but either side can be changed, tested and started without the other.
+export const runs = ({ kind }) => kind === '' || kind === 'late'
+
+// The folder all code of a part is in says nothing of its own.
+const SOURCE = /(^|\/)(src|source|sources)$/i
+const byName = (a, b) => (baseOf(a) < baseOf(b) ? -1 : baseOf(a) > baseOf(b) ? 1 : a < b ? -1 : 1)
+// The pseudo-folder that holds the packages from outside: no path begins like it.
+export const LIBRARIES = 'outside:'
 
 // How much a use says: an import that runs, one that waits until it is needed, an address that is called, what people
 // wrote down, then the types alone, and a name in a string.
@@ -21,6 +31,7 @@ export class Atlas {
     this.parts = new Map()
     this.joined = new Map()
     this.kept = new Map()
+    this.meets = new Map()
     this.build()
     this.addOutside()
     this.link()
@@ -87,14 +98,24 @@ export class Atlas {
       }
       return { at, through }
     }
+    const counts = new Map()
+    const countOf = (path) => {
+      if (!counts.has(path)) counts.set(path, [...folders.get(path).folders].reduce((sum, one) => sum + countOf(one), folders.get(path).files.length))
+      return counts.get(path)
+    }
     const walk = (path, over) => {
       const { at, through } = deepest(path)
       const id = over === null ? '' : at
       for (const one of through) this.joined.set(one, id)
       if (over === null) this.joined.set(at, '')
       const part = this.add({ id, kind: 'folder', over, path: at })
-      const { folders: inner, files: own } = folders.get(at)
-      part.parts = [...[...inner].sort().map((one) => walk(one, id)), ...own.sort().map((one) => this.add({ id: one, kind: 'file', over: id, path: one }).id)]
+      // Where most of a part is in its src, that is not a part in it: what it holds stands in the part itself.
+      const source = [...folders.get(at).folders].filter((one) => SOURCE.test(one) && countOf(one) >= countOf(at) * 0.6)
+      for (const one of source) this.joined.set(one, id)
+      if (over !== null) Object.assign(part, { through, source })
+      const holders = [at, ...source].map((one) => folders.get(one))
+      const inner = holders.flatMap((one) => [...one.folders]).filter((one) => !source.includes(one))
+      part.parts = [...inner.sort(byName).map((one) => walk(one, id)), ...holders.flatMap((one) => one.files).sort(byName).map((one) => this.add({ id: one, kind: 'file', over: id, path: one }).id)]
       for (const child of part.parts) this.sum(part, this.parts.get(child))
       this.close(part)
       return id
@@ -139,8 +160,8 @@ export class Atlas {
     const packages = all.filter((one) => one.sort === 'package')
     if (!packages.length) return
     const was = packages.every((one) => one.was === 'new') ? 'new' : packages.every((one) => one.was === 'gone') ? 'gone' : packages.some((one) => one.was) ? 'changed' : ''
-    Object.assign(add('packages', 'folder', '', { title: 'Packages', sort: 'package', was }), { files: 0, count: { new: 0, gone: 0 } })
-    for (const one of packages) add(one.id, 'package', 'packages', one)
+    Object.assign(add(LIBRARIES, 'folder', '', { title: 'Libraries', sort: 'package', was }), { files: 0, count: { new: 0, gone: 0 } })
+    for (const one of packages) add(one.id, 'package', LIBRARIES, one)
     root.parts.sort((a, b) => (this.parts.get(a).kind === 'system') - (this.parts.get(b).kind === 'system'))
   }
 
@@ -162,6 +183,24 @@ export class Atlas {
   // A folder is new when nothing of it was there, and gone when nothing of it is left.
   close(part) {
     if (this.before) part.was = part.files && part.count.new === part.files ? 'new' : part.files && part.count.gone === part.files ? 'gone' : part.changed ? 'changed' : ''
+  }
+
+  // said is what people and the AI wrote of a part. A folder that was joined with others may be meant by the path of
+  // each; keyOf is the one a new word goes to.
+  said(id) {
+    const all = this.book?.parts ?? {}
+    const { through = [], source = [] } = this.parts.get(id) ?? {}
+    return through.length || source.length ? Object.assign({}, ...[...source, ...through].map((path) => all[path]), all[id]) : (all[id] ?? {})
+  }
+  keyOf(id) {
+    const all = this.book?.parts ?? {}
+    const { through = [], source = [] } = this.parts.get(id) ?? {}
+    return all[id] ? id : ([...through, ...source].find((path) => all[path]) ?? through[0] ?? id)
+  }
+  // foldersOf are all folders a part stands for.
+  foldersOf(id) {
+    const { path, through = [], source = [] } = this.parts.get(id)
+    return [path, ...through, ...source]
   }
 
   get root() {
@@ -186,6 +225,10 @@ export class Atlas {
   }
   holds(outer, inner) {
     return outer === '' || inner === outer || (this.parts.get(outer)?.kind === 'folder' && this.chain(inner).includes(outer))
+  }
+  // standing is where the map shows a part: here in its own place (layered.js moves some).
+  standing(id) {
+    return this.parts.has(id) ? [id] : []
   }
   // under lists the files of a part.
   under(id) {
@@ -244,11 +287,14 @@ export class Atlas {
 
   // meet is where a link's two ends part: {over, from, to}, the deepest part that holds both, and its two parts.
   meet(link) {
-    if (link.meet) return link.meet
+    const known = this.meets.get(link)
+    if (known) return known
     const [a, b] = [this.chain(link.from), this.chain(link.to)]
     let i = 0
     while (a[i] === b[i]) i++
-    return (link.meet = { over: a[i - 1], from: a[i], to: b[i], deep: i })
+    const met = { over: a[i - 1], from: a[i], to: b[i], deep: i }
+    this.meets.set(link, met)
+    return met
   }
 
   // inside is what a folder shows when it is open: the roads between its parts, and the streets that lead from them

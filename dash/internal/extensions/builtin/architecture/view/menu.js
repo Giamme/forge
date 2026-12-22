@@ -48,7 +48,7 @@ export function menuOf(studio, { part = null, roads = [] }) {
     entryOf(studio, 'out'),
     null,
     !several && !one.outside && { title: 'Name it', icon: 'pencil', disabled: readOnly, run: () => studio.nameIt() },
-    one.kind === 'folder' && !one.outside && layers.length > 0 && { title: several ? 'Put them in the layer' : 'Put it in the layer', icon: 'layers', disabled: readOnly, items: layers.map((layer) => ({ title: layer.title, checked: studio.book.parts[part]?.layer === layer.id, run: run(() => studio.say('Put a part in a layer', studio.picked.map((id) => [['parts', id, 'layer'], layer.id]))) })) },
+    one.kind === 'folder' && !one.outside && layers.length > 0 && { title: several ? 'Put them in the layer' : 'Put it in the layer', icon: 'layers', disabled: readOnly, items: layers.map((layer) => ({ title: layer.title, checked: studio.atlas.said(part).layer === layer.id, run: run(() => studio.say('Put a part in a layer', studio.picked.map((id) => [['parts', studio.atlas.keyOf(id), 'layer'], layer.id]))) })) },
     entryOf(studio, 'hide'),
     null,
     { title: several ? 'Ask about them' : `Ask about ${name}`, icon: 'sparkles', run: () => studio.talk(several ? `How do ${studio.picked.map((id) => `\`${id}\``).join(' and ')} work together?` : `Explain \`${part}\` to me: what it does, what it leans on, and what to know before changing it.`) },

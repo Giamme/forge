@@ -68,10 +68,10 @@ export class Forms {
   icon() {
     const { id, icons } = this.more
     const { studio } = this
-    const own = studio.book.parts[id]?.icon
+    const own = studio.atlas.said(id).icon
     const set = (icon) => () => {
       this.close()
-      studio.attempt(() => studio.say('Choose a picture', [[['parts', id, 'icon'], icon]]))
+      studio.attempt(() => studio.say('Choose a picture', [[['parts', studio.atlas.keyOf(id), 'icon'], icon]]))
     }
     return html`<div class="pictures" role="group" aria-label="Pictures">${icons.map((icon) => html`<button type="button" class="fd-tool" aria-label=${icon.replaceAll('-', ' ')} aria-pressed=${icon === own} @click=${set(icon)}><fd-icon name=${icon} size="16"></fd-icon></button>`)}</div>
       ${own ? html`<button type="button" class="more" @click=${set(undefined)}>Use the picture of its kind</button>` : nothing}`

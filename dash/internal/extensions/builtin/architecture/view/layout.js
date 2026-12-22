@@ -8,12 +8,14 @@ import { order } from '../map/cycles.js'
 
 const GAP = { x: 30, y: 54, thin: 13 }
 const PASS = 9 // the width of a road that passes a row
+const MOST_SPREAD = 2.8
 const MOST_PASSED = 260 // of more parts than this the roads are not led around
 
 // place answers {width, height, boxes: Map(id -> {x, y, width, height, row}), roads: Map(id -> {points, up, side}), rows, bands}
 //   items: [{id, width, height, band, last}]   band: the layer it must stand in, from the top; undefined for none
 //                                              last: it stands under all the others
 //   roads: [{id, from, to, weight}]
+//   aspect: how much wider than high the place is that the picture is made for
 export function place(items, roads, { aspect = 1.6 } = {}) {
   const all = new Map(items.map((item) => [item.id, item]))
   const own = roads.filter((road) => road.from !== road.to && all.has(road.from) && all.has(road.to))
@@ -29,7 +31,8 @@ export function place(items, roads, { aspect = 1.6 } = {}) {
   const rows = bands ? banded(linked, own, room) : layered(linked, own, room, aspect)
   const lines = passes(rows, own, linked.length <= MOST_PASSED)
   sort(lines)
-  across(lines, room)
+  const { spread, wide } = roomier(lines, aspect)
+  across(lines, Math.max(room, wide), spread)
   return finish({ lines, own, alone, room, all, bands: bands ? rows.map((row) => row.band) : null })
 }
 
@@ -200,13 +203,28 @@ function sort(lines) {
 
 // ---- where in its row each stands: near the middle of what it is joined with
 
-const apart = (a, b) => (a.width + b.width) / 2 + (a.item && b.item ? GAP.x : a.item || b.item ? GAP.x * 0.62 : GAP.thin)
+const gap = (a, b) => (a.item && b.item ? GAP.x : a.item || b.item ? GAP.x * 0.62 : GAP.thin)
+const apart = (a, b, spread) => (a.width + b.width) / 2 + gap(a, b) * spread
+
+// roomier is how much wider the gaps may be: a picture that is high for its place leaves room at its sides, and roads
+// are told apart more easily where the parts stand further from each other.
+function roomier(lines, aspect) {
+  const high = lines.reduce((sum, line) => sum + Math.max(20, ...line.filter((node) => node.item).map((node) => node.item.height)) + GAP.y * 1.3, 0)
+  const wanted = high * aspect * 0.95
+  let spread = MOST_SPREAD
+  for (const line of lines) {
+    const cards = line.reduce((sum, node) => sum + node.width, 0)
+    const gaps = line.reduce((sum, node, i) => sum + (i ? gap(line[i - 1], node) : 0), 0)
+    if (gaps) spread = Math.min(spread, (wanted - cards) / gaps)
+  }
+  return spread > 1 ? { spread, wide: wanted } : { spread: 1, wide: 0 }
+}
 
 // settle finds the places nearest to those wanted that keep the order and the gaps: neighbours that want to pass each
 // other move as one.
-function settle(line, want, weight) {
+function settle(line, want, weight, spread) {
   const offset = [0]
-  for (let i = 1; i < line.length; i++) offset.push(offset[i - 1] + apart(line[i - 1], line[i]))
+  for (let i = 1; i < line.length; i++) offset.push(offset[i - 1] + apart(line[i - 1], line[i], spread))
   const groups = []
   line.forEach((node, i) => {
     groups.push({ sum: (want[i] - offset[i]) * weight[i], weight: weight[i], count: 1 })
@@ -220,11 +238,11 @@ function settle(line, want, weight) {
   for (const group of groups) for (let n = 0; n < group.count; n++, i++) line[i].x = group.sum / group.weight + offset[i]
 }
 
-function across(lines, room) {
+function across(lines, room, spread) {
   for (const line of lines) {
     let x = 0
     line.forEach((node, i) => {
-      x += i ? apart(line[i - 1], node) : node.width / 2
+      x += i ? apart(line[i - 1], node, spread) : node.width / 2
       node.x = x
     })
     const long = x + (line[line.length - 1]?.width ?? 0) / 2
@@ -244,7 +262,7 @@ function across(lines, room) {
         // A little pull to the middle keeps the whole together.
         return weight ? (sum + room * 0.5 * 0.35) / (weight + 0.35) : room / 2
       })
-      settle(line, want, line.map((node) => (node.item ? 1 : 2.2)))
+      settle(line, want, line.map((node) => (node.item ? 1 : 2.2)), spread)
     }
   }
 }

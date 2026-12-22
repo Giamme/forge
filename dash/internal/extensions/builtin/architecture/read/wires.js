@@ -2,7 +2,7 @@
 // says which containers run side by side; an address or a package stands for a system outside, such as a database.
 import { isTest } from './languages.js'
 import { dirOf, join } from './resolve.js'
-import { systemOf, systemOfImage } from './outside.js'
+import { SQL, systemOf, systemOfImage } from './outside.js'
 
 // steps cuts an address into its steps, what is filled in while it runs as a star.
 //   'https://x.test/api/orders/${id}?all=1' -> {host: 'x.test', steps: ['api', 'orders', '*']}
@@ -67,7 +67,7 @@ export function wiresOf({ facts, manifests, finder }) {
       let best = null
       let tie = false
       for (const one of answers) {
-        if (one.path === path || (one.verb !== verb && one.verb !== 'ANY')) continue
+        if (one.path === path || (one.verb !== verb && one.verb !== 'ANY' && verb !== 'ANY')) continue
         const score = fits(called.steps, one.steps)
         if (!score || (best && score < best.score)) continue
         tie = best !== null && score === best.score && best.one.path !== one.path
@@ -97,6 +97,12 @@ export function wiresOf({ facts, manifests, finder }) {
         if (from && to && from !== to && finder.folders.has(from) && finder.folders.has(to)) calls.push({ from, to, line: 0, answered: 0, text: `${path}: waits for ${name}` })
       }
     }
+  }
+  // A mapper of tables says that there is a database, not which.
+  const known = SQL.filter((id) => systems.has(id))
+  if (systems.has('sql') && known.length === 1) {
+    systems.get(known[0]).at.push(...systems.get('sql').at)
+    systems.delete('sql')
   }
   return { calls, systems }
 }

@@ -3,7 +3,7 @@
 // and rules. Names, words, layers and rules are written here.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
-import { aboutOf, packOf, titleOf } from '../map/names.js'
+import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { iconOf, languagesOf } from '../map/sorts.js'
 import { baseOf, dirOf } from '../read/resolve.js'
@@ -50,10 +50,11 @@ export class Inspector {
 
   part(id) {
     const { studio } = this
-    const { atlas, readOnly, book, compare, history } = studio
+    const { atlas, readOnly, compare, history } = studio
     const part = atlas.get(id)
     if (part.outside) return this.outside(id, part)
-    const said = book.parts[id] ?? {}
+    const said = atlas.said(id)
+    const key = atlas.keyOf(id)
     const about = aboutOf(atlas, id)
     const file = part.kind === 'file'
     const layer = layerOf(atlas, id)
@@ -64,11 +65,11 @@ export class Inspector {
     return html`
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id, icons: ICONS })}><fd-icon name=${iconOf(atlas, id)} size="18"></fd-icon></button>
-        <input class="plain name" aria-label="Its name" .value=${live(titleOf(atlas, id))} title=${titleOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', id, 'title'], event.target.value.trim() && event.target.value.trim() !== baseOf(part.name) ? event.target.value.trim() : undefined)} />
+        <input class="plain name" aria-label="Its name" .value=${live(titleOf(atlas, id))} title=${titleOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', key, 'title'], event.target.value.trim() === plainTitle(atlas, id) ? undefined : event.target.value.trim() || undefined)} />
         <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${part.path}</button>
       </header>
       <div class="pad">
-        ${this.words(about, ['parts', id, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
+        ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
         <p class="facts">${pack && pack !== titleOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${number(turns)} times</span>` : nothing}</p>
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
@@ -182,7 +183,7 @@ export class Inspector {
       id = idFor(value, layers)
       edits.push([['layers', id], { id, title: value.trim() }])
     }
-    for (const part of ids) edits.push([['parts', part, 'layer'], id || undefined])
+    for (const part of ids) edits.push([['parts', studio.atlas.keyOf(part), 'layer'], id || undefined])
     return studio.say('Put a part in a layer', edits)
   }
 
@@ -256,7 +257,7 @@ export class Inspector {
           <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`How do ${ids.map((id) => `\`${id}\``).join(' and ')} work together?`)}><fd-icon name="sparkles" size="14"></fd-icon>Ask about them</button>
         </div>
       </div>
-      ${folders.length === ids.length && !readOnly ? html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick(ids, ids.every((id) => studio.book.parts[id]?.layer === studio.book.parts[ids[0]]?.layer) ? studio.book.parts[ids[0]]?.layer : undefined, null)}</h3></div>` : nothing}
+      ${folders.length === ids.length && !readOnly ? html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick(ids, ids.every((id) => atlas.said(id).layer === atlas.said(ids[0]).layer) ? atlas.said(ids[0]).layer : undefined, null)}</h3></div>` : nothing}
       ${this.section('What joins them', roads.length
         ? html`${this.some(`between ${ids.join()}`, roads, (road) => html`<button type="button" class="use" @click=${() => studio.pickRoad(road.from, road.to)}><fd-icon name="arrow-right" size="14"></fd-icon><span>${titleOf(atlas, road.from)} → ${titleOf(atlas, road.to)}</span><small>${plural(road.links.length, 'link')}</small></button>`, 12)}`
         : ways.length
@@ -330,7 +331,7 @@ export class Inspector {
     studio.forge.menu(at, [
       { title: 'Move up', icon: 'arrow-up', disabled: i === 0, run: move(-1) },
       { title: 'Move down', icon: 'arrow-down', disabled: i === book.layers.length - 1, run: move(1) },
-      { title: 'Pick its parts', icon: 'mouse-pointer-click', run: () => studio.pick(Object.entries(book.parts).filter(([, part]) => part.layer === layer.id).map(([path]) => path), { show: true }) },
+      { title: 'Pick its parts', icon: 'mouse-pointer-click', run: () => studio.pick(Object.entries(book.parts).filter(([, part]) => part.layer === layer.id).map(([path]) => studio.atlas.at(path)).filter((id) => id !== null), { show: true }) },
       null,
       { title: 'Delete the layer', icon: 'trash', danger: true, run: () => studio.attempt(() => studio.say('Delete a layer', [[['layers', layer.id], undefined], ...Object.entries(book.parts).filter(([, part]) => part.layer === layer.id).map(([path]) => [['parts', path, 'layer'], undefined])])) },
     ])

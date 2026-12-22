@@ -1,7 +1,7 @@
 // parts.js: the project as a list: what the map shows, for those who would rather read it or use the keyboard, and the
 // place to look for something.
 import { html, nothing, render } from '../~kit/html.js'
-import { titleOf } from '../map/names.js'
+import { labelOf } from '../map/names.js'
 import { iconOf } from '../map/sorts.js'
 import { search } from './find.js'
 import { number, plural } from './words.js'
@@ -67,7 +67,7 @@ export class Parts {
     const add = (id, depth) => {
       const part = atlas.get(id)
       const open = part.parts.length ? this.opened.has(id) : undefined
-      out.push({ id, depth, title: titleOf(atlas, id), icon: iconOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
+      out.push({ id, depth, title: labelOf(atlas, id), icon: iconOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
       if (open) part.parts.forEach((child) => add(child, depth + 1))
     }
     atlas.root.parts.forEach((id) => add(id, 0))

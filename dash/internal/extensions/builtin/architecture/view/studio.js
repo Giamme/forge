@@ -3,6 +3,7 @@
 import { changesOf, headline } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
+import { brokenRules } from '../map/rules.js'
 import { Desk } from '../desk.js'
 import { Scene } from './scene.js'
 import { lensOf, spotOf, spotOfParts } from './spot.js'
@@ -314,69 +315,81 @@ export class Studio {
   // ---- what the map lights
 
   get spot() {
-    const { atlas, picked, road, change, finding, step, guest } = this
-    if (!atlas) return null
+    const { scene, picked, road, change, finding, step, guest } = this
+    if (!scene) return null
     const name = JSON.stringify([picked, road, change, finding, step, guest])
-    if (this.lights?.name !== name || this.lights.atlas !== atlas || this.lights.history !== this.history) this.lights = { name, atlas, history: this.history, spot: this.makeSpot() }
+    if (this.lights?.name !== name || this.lights.scene !== scene || this.lights.history !== this.history) this.lights = { name, scene, history: this.history, spot: this.makeSpot() }
     return this.lights.spot
   }
   makeSpot() {
     const { atlas, picked } = this
+    const shown = this.scene.atlas
     const known = (id) => id !== null && id !== undefined && atlas.get(id)
     if (this.road) {
       const { from, to } = this.road
-      return spotOf(atlas, { parts: [from, to], uses: atlas.between(from, to) })
+      return spotOf(shown, { parts: [from, to], uses: atlas.between(from, to) })
     }
-    if (picked.length && !(picked.length === 1 && picked[0] === '')) return spotOfParts(atlas, picked)
+    if (picked.length && !(picked.length === 1 && picked[0] === '')) return spotOfParts(atlas, shown, picked)
     const one = this.openChange ?? this.openFinding
-    if (one) return spotOf(atlas, { parts: one.parts.filter(known), uses: one.links ?? [] })
-    if (this.openStep) {
-      const { from, to } = this.openStep
-      const ends = [from, to].map((path) => (path ? atlas.at(path) : null))
-      return spotOf(atlas, { parts: ends.filter(known), uses: ends.every(known) ? atlas.between(...ends) : [] })
-    }
+    if (one) return spotOf(shown, { parts: one.parts.filter(known), uses: one.links ?? [] })
+    // A step of a flow has its own line on the map, so the roads stay as they are.
+    if (this.openStep) return spotOf(shown, { parts: [this.openStep.from, this.openStep.to].map((path) => (path ? atlas.at(path) : null)).filter(known) })
     return null
   }
 
   // look is how the map is painted now.
   look(hover = null) {
-    const { atlas, view, compare, map } = this
+    const { atlas, scene, view, compare } = this
     if (!atlas) return {}
     const mode = compare ? 'changes' : view.tab === 'health' ? 'health' : ''
-    const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? spotOfParts(atlas, [hover], { dims: false }) : null)
-    const road = this.openRoad ? atlas.meet(this.openRoad.links[0]) : null
+    const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? spotOfParts(atlas, scene.atlas, [hover], { dims: false }) : null)
+    const road = this.openRoad ? scene.atlas.meet(this.openRoad.links[0]) : null
     return {
       mode,
       lit,
-      picked: this.picked,
+      picked: this.picked.flatMap((id) => scene.atlas.standing(id)),
       road: road && { over: road.over, id: `${road.from}\n${road.to}` },
       show: compare?.show,
       only: compare?.only,
-      lens: compare ? null : lensOf(atlas, view.lens, { colours: map.colours, history: this.history }),
-      ...(mode === 'health' && this.marks),
+      lens: compare ? null : this.lens,
+      ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
       flow: this.step ? { flow: this.openFlow, step: this.step.step } : null,
     }
+  }
+  // lens is what the parts are tinted by, worked out again when that is another, or the theme is.
+  get lens() {
+    const { atlas, view, history, map } = this
+    const { made } = this
+    if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours) return made.lens
+    this.made = { atlas, name: view.lens, history, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history }) }
+    return this.made.lens
   }
 
   // marks says on which parts something is found, and how grave: on the part itself, and what is grave also on all
   // that hold it; and which roads.
   get marks() {
-    const { atlas, history } = this
+    const { history } = this
+    const { atlas } = this.scene
     return atlas.once(`marks ${!!history}`, () => {
       const marks = new Map()
       const bad = new Set()
       const put = (id, level) => LEVEL[level] > (LEVEL[marks.get(id)] ?? 0) && marks.set(id, level)
+      const against = (link) => bad.add(roadOf(atlas, link))
       for (const one of this.findings) {
-        for (const id of one.parts) {
-          if (!atlas.get(id)) continue
+        for (const id of one.parts.flatMap((part) => atlas.standing(part))) {
           put(id, one.level)
           if (one.level === 'high') for (const over of atlas.chain(id).slice(1)) put(over, one.level)
         }
-        for (const road of one.cut ?? []) bad.add(road.id)
-        if (one.kind === 'rule') for (const link of one.links) bad.add(`${atlas.meet(link).from}\n${atlas.meet(link).to}`)
+        for (const road of one.cut ?? []) road.links.forEach(against)
+        if (one.kind === 'rule') one.links.forEach(against)
       }
       return { marks, bad }
     })
+  }
+  // against are the roads that lead from a layer up to one over it.
+  get against() {
+    const { atlas } = this.scene
+    return atlas.once('against', () => new Set(brokenRules(this.atlas).filter((one) => one.layers).flatMap((one) => one.links.map(({ link }) => roadOf(atlas, link)))))
   }
 
   // ---- what is written of the project
@@ -417,6 +430,12 @@ export class Studio {
   nameOf(id) {
     return titleOf(this.atlas, id)
   }
+}
+
+// roadOf names the road on which a link goes where its two ends part.
+function roadOf(atlas, link) {
+  const { from, to } = atlas.meet(link)
+  return `${from}\n${to}`
 }
 
 // problemOf says why there is no map, and what to do about it.

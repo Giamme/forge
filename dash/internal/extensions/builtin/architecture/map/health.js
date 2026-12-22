@@ -1,6 +1,5 @@
 // health.js: what is worth mending in a project's architecture, each with where it is, why it matters and what would
 // mend it. A finding is a hint, not a verdict: people can accept one, with a reason, and it is not said again.
-
 import { dirOf } from '../read/resolve.js'
 import { cyclesOf } from './cycles.js'
 import { hiddenLinks } from './together.js'
@@ -30,7 +29,7 @@ export function findingsOf(atlas, history = null) {
       const at = one.links.flatMap(({ uses }) => uses.map((use) => ({ path: use.from, line: use.line, side: 'after', kind: use.kind })))
       const parts = [...new Set(links.flatMap((link) => [atlas.meet(link).from, atlas.meet(link).to]))]
       add('rule', one.id, 'high', {
-        say: one.rule ? [...ruleWords(atlas, one.rule), `, but ${many(at.length, 'line')} ${at.length === 1 ? 'does' : 'do'}`] : [`${layerWords(...one.layers)}, ${many(at.length, 'time')}`],
+        say: one.rule ? [...ruleWords(atlas, one.rule), `, but ${many(at.length, 'line')} ${at.length === 1 ? 'does' : 'do'}`] : [`Against the layers: ${layerWords(...one.layers)}, ${many(at.length, 'time')}`],
         why: one.rule?.why || (one.layers ? 'A layer that uses one over it can no longer be changed, tested or taken elsewhere without it.' : 'The project decided against it.'),
         mend: one.layers ? 'Move what they share down a layer, or hand it in from above.' : 'Go through the part the rule names, or change the rule.',
         parts,
@@ -132,7 +131,7 @@ export function findingsOf(atlas, history = null) {
     const used = new Set(after.links.map(({ to }) => to))
     const alone = files.filter((path) => {
       const said = atlas.files.get(path).after
-      return NAMED.has(languageKind(path)) && !used.has(path) && !shown.has(path) && !named.has(path) && !ENTRANCE.test(path) && said.lines >= 12 && (said.said.names.length > 0 || said.said.uses.length > 0) && dirOf(path)
+      return NAMED.has(languageKind(path)) && !used.has(path) && !shown.has(path) && !named.has(path) && !ENTRANCE.test(path) && !said.said.starts && said.lines >= 12 && (said.said.names.length > 0 || said.said.uses.length > 0) && dirOf(path)
     })
     if (alone.length && alone.length < files.length * 0.25) {
       add('alone', 'files', 'low', {
@@ -186,8 +185,18 @@ export function findingsOf(atlas, history = null) {
       })
     }
     if (layers.length) {
-      const bare = atlas.root.parts.filter((id) => atlas.get(id).kind === 'folder' && !atlas.get(id).outside && !atlas.within(id).concat(id).some((one) => parts[one]?.layer))
-      if (bare.length && bare.length < atlas.root.parts.length) add('layer', 'none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
+      // Of what has no layer the highest is named; a folder whose parts have theirs needs none.
+      const bare = []
+      const look = (id) => {
+        for (const child of atlas.get(id).parts) {
+          const part = atlas.get(child)
+          if (part.kind !== 'folder' || part.outside || atlas.said(child).layer) continue
+          if (atlas.within(child).some((one) => atlas.said(one).layer)) look(child)
+          else bare.push(child)
+        }
+      }
+      look('')
+      if (bare.length && [...atlas.parts.keys()].some((id) => atlas.said(id).layer)) add('layer', 'none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }]), ...(bare.length > 3 ? [` and ${bare.length - 3} more`] : [])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
     }
 
     return out.filter((one) => !(one.id in accepted)).sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || (b.size ?? 0) - (a.size ?? 0) || KIND.indexOf(a.kind) - KIND.indexOf(b.kind))

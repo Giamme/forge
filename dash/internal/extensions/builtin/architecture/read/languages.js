@@ -3,13 +3,14 @@
 // answers, tables, settings, calls of other programs. All of it is read with patterns, line by line, not with a
 // compiler: it takes a repository in any state, in a second, and never runs a thing of it.
 //
-// facts(path, text) answers { lines, uses, says, names, offers }, which depend on nothing but the file, so they are
+// factsOf(path, text) answers { lines, uses, says, names, offers }, which depend on nothing but the file, so they are
 // kept by the file's content:
 //   uses    [line, spec, kind, names]  kind: '' an import, 'type' only its types, 'late' while it runs,
 //                                      'name' another file named in a string, 'const' a name only Ruby finds
 //   says    [name]                     the package, module or namespace it says it is
 //   names   [line, name]               what it defines for others
 //   offers  [line, kind, text]         kind: route, call, table, setting, rpc
+// and { made } of one a program wrote, { starts } of one that is run by itself.
 import { bare, linesOf } from './bare.js'
 
 const MOST = { names: 200, uses: 1500, offers: 300 }
@@ -30,9 +31,12 @@ const JS = {
   url: /\bnew\s+URL\(\s*(['"])(\.[^'"\n]+)\1\s*,\s*import\.meta\.url/g,
   exports: /^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var|interface|type|enum|namespace)\s+([\w$]+)/gm,
   tops: /^(?:async\s+)?(?:function\s*\*?|class)\s+([\w$]+)/gm,
-  route: /\b(?:app|router|server|fastify|hono|koa|routes?|\w+(?:Router|Routes|App|Server))\s*\.\s*(get|post|put|patch|delete|all)\s*(?:<[^>\n]*>)?\(\s*(['"`])(\/[^'"`\n]*)\2/g,
+  // A router is known by its name, or by what it is made with in the same file.
+  router: /\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?:\w+\.)?(?:Hono|OpenAPIHono|[rR]outer|KoaRouter|[eE]xpress|[fF]astify|Elysia|polka|restana|restify|itty|AutoRouter)\s*(?:<[^>\n]*>)?\(/g,
+  route: (names) => new RegExp(`\\b(?:app|router|server|fastify|hono|koa|routes?|\\w+(?:Router|Routes|App|Server)${names.map((name) => `|${name.replace(/\$/g, '\\$')}`).join('')})\\s*\\.\\s*(get|post|put|patch|delete|all)\\s*(?:<[^>\\n]*>)?\\(\\s*(['"\`])(\\/[^'"\`\\n]*)\\2`, 'g'),
+  chained: /^[ \t]*\.\s*(get|post|put|patch|delete|all)\s*(?:<[^>\n]*>)?\(\s*(['"`])(\/[^'"`\n]*)\2\s*,/gm,
   call: /\b(?:axios|api|client|http|request|ky|got|\w+(?:Api|Client|Http))\s*\.\s*(get|post|put|patch|delete)\s*(?:<[^>\n]*>)?\(\s*(['"`])([^'"`\n]*\/[^'"`\n]*)\2/g,
-  fetch: /\b(?:\$?fetch|axios|request)\s*(?:<[^>\n]*>)?\(\s*(['"`])([^'"`\n]*\/[^'"`\n]*)\1(?:[^;]{0,160}?\bmethod\s*:\s*['"](\w+)['"])?/g,
+  fetch: /\b(?:\$?fetch|axios|request)\s*(?:<[^>\n]*>)?\(\s*(['"`])([^'"`\n]*\/[^'"`\n]*)\1(\s*,(?:(?:(?!\bfetch\b)[^;]){0,160}?\bmethod\s*:\s*['"](\w+)['"])?)?/g,
   table: /\b(?:pgTable|mysqlTable|sqliteTable|\w*[tT]able)\(\s*(['"])([\w.]+)\1\s*,\s*\{|@Entity\(\s*(?:\{\s*name\s*:\s*)?(['"])([\w.]+)\3/g,
   setting: /\b(?:process\.env|import\.meta\.env|Deno\.env\.get|Bun\.env)(?:\.|\(\s*['"]|\[\s*['"])([A-Z][A-Z0-9_]+)/g,
 }
@@ -58,9 +62,11 @@ function script(text, lines, out) {
   each(text, lines, NAMED, ([, , spec], line) => out.use(line, spec, 'name'))
   each(text, lines, JS.exports, ([, name], line) => out.name(line, name))
   if (!out.names.length) each(text, lines, JS.tops, ([, name], line) => out.name(line, name))
-  each(text, lines, JS.route, ([, method, , path], line) => out.offer(line, 'route', `${method.toUpperCase()} ${path}`))
+  const routers = [...text.matchAll(JS.router)].map(([, name]) => name)
+  for (const pattern of [JS.route(routers), ...(routers.length ? [JS.chained] : [])]) each(text, lines, pattern, ([, method, , path], line) => out.offer(line, 'route', `${method === 'all' ? 'ANY' : method.toUpperCase()} ${path}`))
   each(text, lines, JS.call, ([, method, , path], line) => out.call(line, method, path))
-  each(text, lines, JS.fetch, ([, , path, method], line) => out.call(line, method ?? 'get', path))
+  // What a second argument says of the method may stand somewhere else.
+  each(text, lines, JS.fetch, ([, , path, more, method], line) => out.call(line, method ?? (more ? 'any' : 'get'), path))
   each(text, lines, JS.table, (m, line) => out.offer(line, 'table', m[2] ?? m[4]))
   each(text, lines, JS.setting, ([, name], line) => out.offer(line, 'setting', name))
 }
@@ -346,6 +352,9 @@ export const isMade = (text) =>
 
 // ---- the facts
 
+// startsItself says whether a file is made to be run: a script, or a Python module that is one too.
+const startsItself = (text) => /^#![^[]/.test(text) || /^if\s+__name__\s*==\s*['"]__main__['"]/m.test(text)
+
 export function factsOf(path, text) {
   const language = LANGUAGES[languageOf(path)]
   const lines = linesOf(text)
@@ -372,6 +381,7 @@ export function factsOf(path, text) {
   if (language) language.read(bare(text, language.comments), lines, out)
   const facts = { lines: lines.count, uses: tidy(out.uses), says: out.says, names: out.names, offers: tidy(out.offers) }
   if (isMade(text)) facts.made = true
+  if (startsItself(text)) facts.starts = true
   return facts
 }
 

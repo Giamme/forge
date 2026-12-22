@@ -2,26 +2,27 @@
 // links; and what the rest is tinted by. It says which, the painter how.
 import { layerOf } from '../map/rules.js'
 
-// spotOf gathers what stays bright: the links, the parts they join, and all that hold those.
+// spotOf gathers what stays bright: the links, the parts they join, and all that hold those, in the atlas the scene
+// shows, which may be another than the one the links were asked of (map/layered.js).
 //   {uses, used: Set of links, parts: Set of ids, whole: Set of ids whose inside is bright too, dims, kept}
-export function spotOf(atlas, { parts = [], uses = [], used = [], dims = true }) {
+export function spotOf(shown, { parts = [], uses = [], used = [], dims = true }) {
   const bright = new Set()
   const take = (id) => {
-    for (const one of atlas.chain(id)) bright.add(one)
+    for (const one of shown.standing(id)) for (const over of shown.chain(one)) bright.add(over)
   }
   parts.forEach(take)
   for (const link of [...uses, ...used]) {
     take(link.from)
     take(link.to)
   }
-  return { parts: bright, whole: new Set(parts), uses: new Set(uses), used: new Set(used), dims, kept: new Map() }
+  return { parts: bright, whole: new Set(parts.flatMap((id) => shown.standing(id))), uses: new Set(uses), used: new Set(used), dims, kept: new Map() }
 }
 
-export function spotOfParts(atlas, ids, { dims = true } = {}) {
-  if (ids.length === 1) return spotOf(atlas, { parts: ids, uses: atlas.linksOf(ids[0], 'from'), used: atlas.linksOf(ids[0], 'to'), dims })
+export function spotOfParts(atlas, shown, ids, { dims = true } = {}) {
+  if (ids.length === 1) return spotOf(shown, { parts: ids, uses: atlas.linksOf(ids[0], 'from'), used: atlas.linksOf(ids[0], 'to'), dims })
   // Of several, what joins them.
   const between = ids.flatMap((one) => ids.filter((other) => other !== one && !atlas.holds(one, other) && !atlas.holds(other, one)).flatMap((other) => atlas.between(one, other)))
-  return spotOf(atlas, { parts: ids, uses: between, dims })
+  return spotOf(shown, { parts: ids, uses: between, dims })
 }
 
 // ---- lenses: what a part's colour says
@@ -37,7 +38,6 @@ export const LENSES = [
 // lensOf answers {tint(id) -> [colour, share] or null, legend: [{colour, title}]}, or null for none.
 export function lensOf(atlas, lens, { colours, history }) {
   const charts = [colours.chart1, colours.chart2, colours.chart3, colours.chart4, colours.chart5, colours.chart6]
-  const { state = atlas.after } = {}
   if (lens === 'language') {
     const all = Object.entries(atlas.root.languages).sort((a, b) => b[1] - a[1]).map(([id]) => id)
     const colour = new Map(all.slice(0, 5).map((id, i) => [id, charts[i]]))
@@ -63,7 +63,7 @@ export function lensOf(atlas, lens, { colours, history }) {
     }
   }
   if (lens === 'tests') {
-    const reached = atlas.once('reached', () => reach(atlas, state))
+    const reached = atlas.once('reached', () => reach(atlas.after))
     const part = (id) => atlas.once(`reached ${id}`, () => {
       const one = atlas.get(id)
       if (one.kind === 'file') return reached.has(id) ? one.lines : 0
@@ -94,14 +94,14 @@ export function lensOf(atlas, lens, { colours, history }) {
 }
 
 // reach is every file a test comes to by the links, from the tests down.
-function reach(atlas, state) {
+function reach({ links, files }) {
   const next = new Map()
-  for (const { from, to } of state.links) next.get(from)?.push(to) ?? next.set(from, [to])
-  const line = [...state.files.values()].filter((file) => file.test).map((file) => file.path)
+  for (const { from, to } of links) next.get(from)?.push(to) ?? next.set(from, [to])
+  const line = [...files.values()].filter((file) => file.test).map((file) => file.path)
   const out = new Set()
   for (let i = 0; i < line.length; i++) {
     for (const to of next.get(line[i]) ?? []) {
-      if (out.has(to) || state.files.get(to)?.test) continue
+      if (out.has(to) || files.get(to)?.test) continue
       out.add(to)
       line.push(to)
     }

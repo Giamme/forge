@@ -60,13 +60,23 @@ const SYSTEMS = [
   ['mongodb', 'MongoDB', 'database', 'npm:mongodb npm:mongoose py:pymongo py:motor go:go.mongodb.org/mongo-driver crate:mongodb jvm:com.mongodb ruby:mongoid cs:MongoDB.Driver image:mongo'],
   ['redis', 'Redis', 'cache', 'npm:redis npm:ioredis npm:@upstash/redis npm:bullmq npm:bull py:redis py:aioredis go:github.com/redis/go-redis go:github.com/go-redis/redis crate:redis jvm:redis.clients ruby:redis ruby:sidekiq cs:StackExchange.Redis image:redis image:valkey'],
   ['memcached', 'Memcached', 'cache', 'npm:memjs py:pymemcache go:github.com/bradfitz/gomemcache ruby:dalli image:memcached'],
+  ['sql', 'SQL database', 'database', 'npm:knex npm:sequelize npm:typeorm npm:kysely npm:drizzle-orm npm:@prisma/client py:sqlalchemy py:sqlmodel py:peewee py:tortoise go:gorm.io/gorm go:github.com/jmoiron/sqlx crate:sqlx crate:diesel crate:sea-orm jvm:org.hibernate jvm:org.jooq cs:Microsoft.EntityFrameworkCore cs:Dapper'],
   ['elasticsearch', 'Elasticsearch', 'search', 'npm:@elastic/elasticsearch py:elasticsearch go:github.com/elastic/go-elasticsearch jvm:org.elasticsearch image:elasticsearch image:opensearch'],
+  ['meilisearch', 'Meilisearch', 'search', 'npm:meilisearch py:meilisearch go:github.com/meilisearch/meilisearch-go crate:meilisearch-sdk ruby:meilisearch image:meilisearch'],
+  ['typesense', 'Typesense', 'search', 'npm:typesense py:typesense go:github.com/typesense/typesense-go ruby:typesense image:typesense'],
+  ['algolia', 'Algolia', 'search', 'npm:algoliasearch py:algoliasearch go:github.com/algolia/algoliasearch-client-go ruby:algolia'],
+  ['qdrant', 'Qdrant', 'database', 'npm:@qdrant/js-client-rest py:qdrant-client py:qdrant_client go:github.com/qdrant/go-client crate:qdrant-client image:qdrant'],
+  ['pinecone', 'Pinecone', 'database', 'npm:@pinecone-database/pinecone py:pinecone'],
+  ['neo4j', 'Neo4j', 'database', 'npm:neo4j-driver py:neo4j go:github.com/neo4j/neo4j-go-driver jvm:org.neo4j image:neo4j'],
+  ['mssql', 'SQL Server', 'database', 'npm:mssql npm:tedious py:pymssql go:github.com/microsoft/go-mssqldb cs:Microsoft.Data.SqlClient cs:System.Data.SqlClient image:mssql'],
   ['clickhouse', 'ClickHouse', 'database', 'npm:@clickhouse/client py:clickhouse-connect py:clickhouse_connect go:github.com/ClickHouse/clickhouse-go image:clickhouse'],
   ['dynamodb', 'DynamoDB', 'database', 'npm:@aws-sdk/client-dynamodb npm:@aws-sdk/lib-dynamodb npm:dynamoose image:dynamodb-local'],
   ['cassandra', 'Cassandra', 'database', 'npm:cassandra-driver py:cassandra-driver go:github.com/gocql/gocql image:cassandra'],
   ['kafka', 'Kafka', 'queue', 'npm:kafkajs py:kafka-python py:kafka py:confluent-kafka py:confluent_kafka py:aiokafka go:github.com/segmentio/kafka-go go:github.com/IBM/sarama crate:rdkafka jvm:org.apache.kafka cs:Confluent.Kafka image:kafka'],
   ['rabbitmq', 'RabbitMQ', 'queue', 'npm:amqplib py:pika py:aio-pika go:github.com/rabbitmq/amqp091-go jvm:com.rabbitmq ruby:bunny cs:RabbitMQ.Client image:rabbitmq'],
   ['nats', 'NATS', 'queue', 'npm:nats py:nats go:github.com/nats-io/nats.go crate:async-nats image:nats'],
+  ['pubsub', 'Google Pub/Sub', 'queue', 'npm:@google-cloud/pubsub go:cloud.google.com/go/pubsub'],
+  ['etcd', 'etcd', 'database', 'npm:etcd3 py:etcd3 go:go.etcd.io/etcd image:etcd'],
   ['sqs', 'Amazon SQS', 'queue', 'npm:@aws-sdk/client-sqs'],
   ['s3', 'Amazon S3', 'storage', 'npm:@aws-sdk/client-s3 npm:minio go:github.com/aws/aws-sdk-go-v2/service/s3 image:minio'],
   ['aws', 'Amazon Web Services', 'service', 'npm:aws-sdk py:boto3 py:botocore go:github.com/aws/aws-sdk-go go:github.com/aws/aws-sdk-go-v2 jvm:software.amazon.awssdk'],
@@ -79,15 +89,20 @@ const SYSTEMS = [
   ['resend', 'Resend', 'service', 'npm:resend py:resend host:api.resend.com'],
   ['anthropic', 'Claude', 'service', 'npm:@anthropic-ai/sdk py:anthropic go:github.com/anthropics/anthropic-sdk-go host:api.anthropic.com'],
   ['openai', 'OpenAI', 'service', 'npm:openai py:openai go:github.com/openai/openai-go go:github.com/sashabaranov/go-openai host:api.openai.com'],
+  ['gemini', 'Gemini', 'service', 'npm:@google/genai npm:@google/generative-ai py:google-genai py:google-generativeai go:google.golang.org/genai host:generativelanguage.googleapis.com'],
   ['supabase', 'Supabase', 'service', 'npm:@supabase/supabase-js py:supabase'],
   ['firebase', 'Firebase', 'service', 'npm:firebase npm:firebase-admin py:firebase-admin py:firebase_admin go:firebase.google.com/go'],
   ['auth0', 'Auth0', 'service', 'npm:auth0 npm:@auth0/auth0-react npm:@auth0/nextjs-auth0'],
   ['sentry', 'Sentry', 'service', 'npm:@sentry/node npm:@sentry/react npm:@sentry/browser npm:@sentry/nextjs py:sentry-sdk py:sentry_sdk go:github.com/getsentry/sentry-go ruby:sentry-ruby'],
   ['github', 'GitHub', 'service', 'npm:octokit npm:@octokit/rest npm:@octokit/core py:PyGithub go:github.com/google/go-github host:api.github.com'],
   ['slack', 'Slack', 'service', 'npm:@slack/web-api npm:@slack/bolt py:slack-sdk py:slack_sdk go:github.com/slack-go/slack host:slack.com host:hooks.slack.com'],
+  ['posthog', 'PostHog', 'service', 'npm:posthog-js npm:posthog-node py:posthog go:github.com/posthog/posthog-go'],
   ['temporal', 'Temporal', 'service', 'npm:@temporalio/client npm:@temporalio/worker py:temporalio go:go.temporal.io/sdk image:temporal'],
 ]
 const BY_NAME = new Map(SYSTEMS.flatMap(([id, title, sort, names]) => names.split(' ').map((name) => [name.toLowerCase(), { id, title, sort }])))
+
+// The databases a mapper of tables may stand for: where the project shows just one of them, it is that one.
+export const SQL = ['postgres', 'mysql', 'sqlite', 'mssql']
 
 // systemOf is the system an outside package or a host leads to; null for a plain package.
 export function systemOf(kind, name) {

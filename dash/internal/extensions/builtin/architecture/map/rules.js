@@ -1,16 +1,17 @@
 // rules.js: what a project has decided on: its layers, from the top, each of which may use only those under it, and
 // single rules, such as "only the store may talk to the database". Here they are held against the links.
+import { runs } from './atlas.js'
 import { titleOf } from './names.js'
 
 const isOutside = (id) => /^(system|package):/.test(id)
 
 // layerOf is the layer a part is in: its own, or that of the nearest folder over it that has one.
 export function layerOf(atlas, id) {
-  const { layers = [], parts = {} } = atlas.book ?? {}
+  const { layers = [] } = atlas.book ?? {}
   if (!layers.length) return null
   return atlas.once(`layer ${id}`, () => {
     for (const one of [...atlas.chain(id)].reverse()) {
-      const said = parts[one]?.layer
+      const said = atlas.said(one).layer
       const place = said ? layers.findIndex((layer) => layer.id === said) : -1
       if (place >= 0) return { ...layers[place], place }
     }
@@ -23,7 +24,8 @@ const within = (path, named) => named === '' || path === named || path.startsWit
 
 // brokenRules holds the links of one state against the layers and rules:
 //   [{id, rule | layers: [from, to], links: [{link, uses}], outside}]
-// A link that only takes types is let through a layer: it leaves nothing in the program that runs.
+// Of the links only those of the code itself count: pages that call the addresses of a service, and what people wrote
+// down, go against nothing. Types are let through a layer, since they leave nothing in the program that runs.
 export function brokenRules(atlas, side = 'after') {
   return atlas.once(`broken ${side}`, () => {
     const { rules = [], accepted = {} } = atlas.book ?? {}
@@ -34,9 +36,9 @@ export function brokenRules(atlas, side = 'after') {
       one.links.push({ link, uses })
     }
     for (const link of atlas.links) {
-      const uses = link[side].filter((use) => use.kind !== 'name' && use.kind !== 'const')
+      const uses = link[side].filter((use) => runs(use) || use.kind === 'type')
       if (!uses.length) continue
-      const real = uses.filter((use) => use.kind !== 'type')
+      const real = uses.filter(runs)
       const [from, to] = [layerOf(atlas, link.from), layerOf(atlas, link.to)]
       if (from && to && real.length && to.place < from.place) add(`layer ${from.id} ${to.id}`, { layers: [from, to] }, link, real)
       for (const rule of rules) {
@@ -68,5 +70,5 @@ export function outsideTitle(atlas, id) {
   const inner = id.slice(id.indexOf(':') + 1)
   return (atlas.after ?? atlas.before).wires.systems.get(inner)?.title ?? inner.slice(inner.indexOf(':') + 1)
 }
-export const layerWords = (from, to) => `${from.title} is under ${to.title}, and uses it`
+export const layerWords = (from, to) => `from ${from.title} up to ${to.title}`
 export const plainWords = (atlas, say) => say.map((one) => (typeof one === 'string' ? one : one.part !== undefined ? titleOf(atlas, one.part) : (one.name ?? one.file ?? ''))).join('')
