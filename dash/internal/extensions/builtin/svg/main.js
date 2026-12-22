@@ -23,6 +23,7 @@ import { canvasMenu, drawingsMenu, exportMenu, folderMenu, pictureMenu, takesMen
 import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
+import { Theirs } from './view/theirs.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -32,6 +33,8 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 const studio = new Studio(forge, { readOnly: hello.read_only, settings: hello.settings, draw })
 studio.engines = new Engines(studio)
+const theirs = new Theirs(studio) // what an AI does while the page is open
+studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
 const rename = () => {
@@ -124,6 +127,7 @@ function draw(part) {
     gallery.draw()
     shelves.draw()
     details.draw()
+    render(theirs.line(), $('told'))
   }
   return tell()
 }
@@ -346,10 +350,16 @@ async function begin(project, context = null) {
     if (project && !project.missing) await forge.files.watch({ folder: '.' })
   }
   if (context?.file) await studio.open(context.file)
+  else if (context?.folder !== undefined && studio.loaded) {
+    studio.go('gallery')
+    studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
+    studio.draw()
+  }
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
+forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('store.changed', ({ key }) => {
   const list = studio.loaded && { takes: studio.takes, steps: studio.steps }[key]
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing

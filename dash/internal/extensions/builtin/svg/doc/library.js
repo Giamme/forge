@@ -137,6 +137,10 @@ export class Library {
     return one?.stamp === stampOf(entry) ? one.facts : null
   }
 
+  // survey has the facts of drawings known. One that cannot be read is known to be so.
+  survey = (entries) =>
+    Promise.all(entries.map((entry) => this.facts(entry).catch((error) => (this.one(entry).facts = { traits: null, problems: [{ id: 'reads', lamp: 'fail', say: `It cannot be looked over: ${error.message}`, nodes: [] }], spare: 0 }))))
+
   // folders are the project's folders with drawings in them: {path, n}, the one with most first.
   get folders() {
     const count = new Map()
@@ -157,6 +161,11 @@ export class Library {
     return set
   }
 
+  // stray says that something sets a drawing apart from the others of its folder.
+  stray(entry) {
+    return apart(this.known(entry)?.traits, this.set(entry.folder)).length > 0
+  }
+
   // namesIn are the names of a folder's drawings.
   namesIn = (folder) => this.entries.filter((entry) => entry.folder === folder).map((entry) => entry.name)
 
@@ -166,9 +175,12 @@ export class Library {
     return free(folder, as.write(words), this.has, as)
   }
 
-  // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it.
+  // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it. How much of its
+  // page it fills is for a set to say, where it has the size of one: a cross is smaller than a house.
   problems(entry, { traits, problems }) {
-    return [...problems, ...apart(traits, this.set(entry.folder)).map(told)]
+    const set = this.set(entry.folder)
+    const sized = traits && set?.shared.size?.value === traits.size
+    return [...problems.filter((one) => !(sized && one.id === 'room')), ...apart(traits, set).map(told)]
   }
 
   // home is where a new drawing goes: the folder a person chose, else the one where the project keeps most of its

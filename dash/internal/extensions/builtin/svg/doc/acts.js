@@ -53,15 +53,15 @@ export function mended(draft, id, { name = '', set = null } = {}) {
 export const mend = (at, paths, id, by, { set = null } = {}) =>
   change(at, paths, { title: id ? 'Mend a problem' : `Mend ${many(paths)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
-// create makes files of texts: [{name, text}], in a folder, each with a name nobody has, written as the others there
-// are. It answers their paths.
+// create makes files of texts: [{name, text, folder, over}], in a folder unless one has its own, each with a name nobody
+// has, written as the others there are. over is the path of a file that one takes the place of. It answers their paths.
 export async function create({ steps, library }, folder, files, by, title = null) {
   const paths = []
-  const as = spelling(library.namesIn(folder))
-  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? as.write(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
-    for (const { name, text } of files) {
-      const path = free(folder, as.write(name), (one) => library.has(one) || paths.includes(one), as)
-      await work.create(path, text)
+  const as = (of) => spelling(library.namesIn(of))
+  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
+    for (const { name, text, folder: own = folder, over = null } of files) {
+      const path = over ?? free(own, as(own).write(name), (one) => library.has(one) || paths.includes(one), as(own))
+      await (over ? work.write(path, text) : work.create(path, text))
       paths.push(path)
     }
   })

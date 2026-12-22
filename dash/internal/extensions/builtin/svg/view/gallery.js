@@ -7,7 +7,7 @@ import { SIZES, Wall } from './wall.js'
 
 export const FILTERS = [
   { id: 'problems', title: 'With something wrong', icon: 'warning', test: ({ problems }) => problems.some((one) => one.lamp !== 'info') },
-  { id: 'apart', title: 'Unlike the others of its folder', icon: 'puzzle', test: (facts, entry, apart) => apart(entry, facts) },
+  { id: 'apart', title: 'Unlike the others of its folder', icon: 'puzzle', test: (facts, entry, library) => library.stray(entry) },
   { id: 'text', title: 'In the colour of the text', icon: 'type', test: ({ traits }) => traits?.paint === 'currentcolor' },
   { id: 'many', title: 'In many colours', icon: 'palette', test: ({ traits }) => traits?.paint === 'many' },
   { id: 'lines', title: 'Drawn with lines', icon: 'spline', test: ({ traits }) => traits && traits.lines !== 'none' },
@@ -47,11 +47,6 @@ export class Gallery {
 
   // ---- what there is to see
 
-  apart = (entry, { traits }) => {
-    const set = this.studio.library.set(entry.folder)
-    return !!set && !!traits && Object.entries(set.shared).some(([name, { value }]) => traits[name] !== undefined && traits[name] !== value)
-  }
-
   // items are what the shelf holds: {id, name, kind: drawing | take | picture, and the entry or the take}.
   get items() {
     const { library, takes, shelf, filter, sort } = this.studio
@@ -65,7 +60,7 @@ export class Gallery {
       if (!found(shelf.kind === 'folder' ? entry.name : entry.path)) return false
       if (!test) return true
       const facts = library.known(entry)
-      return !!facts && test(facts, entry, this.apart)
+      return !!facts && test(facts, entry, library)
     })
     const order = { folder: (a, b) => (a.folder === b.folder ? byName(a, b) : a.folder < b.folder ? -1 : 1), name: byName, new: (a, b) => b.modified - a.modified || byName(a, b), large: (a, b) => b.size - a.size || byName(a, b) }[sort]
     return list.sort(order).map((entry) => ({ id: entry.path, name: entry.name, kind: 'drawing', entry }))
@@ -153,12 +148,14 @@ export class Gallery {
     const { library, ground } = this.studio
     const facts = item.kind === 'drawing' ? library.known(item.entry) : null
     const wrong = facts?.problems.filter((one) => one.lamp !== 'info') ?? []
+    const theirs = !!this.studio.theirs?.has(item.id)
     return {
+      theirs,
       ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme: ground } : { library, entry: item.entry, scheme: ground }}></svg-look>`}
         ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
-        ${item.kind === 'take' ? html`<fd-icon class="by" name=${BY[item.take.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
+        ${item.kind === 'take' || theirs ? html`<fd-icon class="by" name=${BY[item.take?.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
       name: html`${item.kind === 'take' && item.take.kept ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
-      label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}`,
+      label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}${theirs ? `, just changed by ${this.studio.theirs.told.by}` : ''}`,
       carry: item.kind === 'drawing' ? (data) => this.carry(data, item) : null,
     }
   }

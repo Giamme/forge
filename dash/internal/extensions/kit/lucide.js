@@ -10,9 +10,10 @@ export const LICENCE = 'lucide 1.94.0 - ISC'
 // What most screens use, for somebody who has not said yet what they look for.
 const FIRST = 'house search menu x check plus minus chevron-right chevron-down chevron-left arrow-right arrow-left arrow-up-right external-link user users user-plus log-in log-out settings sliders-horizontal bell mail phone message-circle send calendar clock map-pin globe heart star bookmark thumbs-up share-2 download upload link copy pencil trash eye eye-off lock key-round shield-check credit-card wallet shopping-cart shopping-bag package truck gift tag percent chart-line chart-column file-text folder image camera video play pause volume-2 mic headphones wifi battery-full sun moon cloud zap sparkles rocket leaf coffee info circle-question-mark circle-check circle-x triangle-exclamation-point ellipsis funnel list layout-grid refresh-cw quote'.split(' ')
 
+const here = import.meta.url
 let reading = null
 export const icons = () =>
-  (reading ??= fetch(new URL('./lucide.json', import.meta.url))
+  (reading ??= fetch(new URL('./lucide.json', here))
     .then((answer) => answer.json())
     .then((data) => new Map(Object.entries(data)))
     .catch((error) => {

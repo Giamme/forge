@@ -44,6 +44,7 @@ export class Studio {
     this.snaps = true
     this.moves = true // whether what is animated in a drawing runs
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
+    this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
   }
@@ -65,7 +66,7 @@ export class Studio {
     this.over = null // the key of the one under the pointer
     this.gesture = null // what a hand is doing on the canvas
     this.editing = null // the text whose words are being written: {key, end, lay}
-    this.marks = [] // what somebody else has just changed: {id, key, by}
+    this.marks = [] // what somebody else has just changed: {id, keys, by}
     this.looking = null // the library whose drawings are being looked over
   }
 
@@ -117,8 +118,7 @@ export class Studio {
         this.draw()
         return
       }
-      // One that cannot be read is known to be so.
-      await Promise.all(next.map((entry) => library.facts(entry).catch((error) => (library.one(entry).facts = { traits: null, problems: [{ id: 'reads', lamp: 'fail', say: `It cannot be looked over: ${error.message}`, nodes: [] }], spare: 0 }))))
+      await library.survey(next)
       this.drawSoon()
       idle(step)
     }
@@ -173,6 +173,15 @@ export class Studio {
     this.filter = null
     this.mark(paths)
     this.reveal = paths[0]
+  }
+
+  // showTakes brings results into view, marked.
+  showTakes(ids) {
+    this.go('gallery')
+    this.shelf = { kind: 'takes' }
+    this.find = ''
+    this.mark(ids)
+    this.reveal = ids[0]
   }
 
   // ---- places

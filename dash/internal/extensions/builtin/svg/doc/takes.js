@@ -35,10 +35,11 @@ export class Takes {
     return run
   }
 
+  // add puts new ones before all others, in the order they were given.
   add = (...takes) =>
     this.change(() => {
       const made = takes.map((take) => ({ id: fresh(), when: Date.now(), ...take }))
-      this.list = [...made.toReversed(), ...this.list]
+      this.list = [...made, ...this.list]
       return made
     })
 

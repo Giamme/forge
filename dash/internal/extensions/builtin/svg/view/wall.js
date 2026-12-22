@@ -142,7 +142,7 @@ export class Wall {
 
   tile(item) {
     const { lead, marked } = this.marks
-    const { ground, name, label, carry } = this.on.look(item)
+    const { ground, name, label, carry, theirs } = this.on.look(item)
     return html`<div
       class="tile"
       id=${idOf(item.id)}
@@ -150,6 +150,7 @@ export class Wall {
       aria-selected=${marked.has(item.id)}
       aria-label=${label}
       data-lead=${lead === item.id || nothing}
+      ?data-theirs=${theirs}
       data-tip=${item.name.length > this.letters * this.lines ? label : nothing}
       draggable=${!!carry}
       @pointerdown=${(event) => this.down(event, item)}

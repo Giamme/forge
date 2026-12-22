@@ -42,6 +42,17 @@ describe('what is done to the project’s drawings', () => {
     expect(mended.match(/id="a"/g)).toHaveLength(1)
   })
 
+  it('writes files anew where they are, beside new ones, each in its own folder, and all of it goes back at once', async () => {
+    const was = page('<path d="M0 0h4"/>')
+    const { at, text, has } = await desk({ 'icons/bell.svg': was })
+    const { paths } = await acts.create(at, 'icons', [{ name: 'bell', text: page(''), over: 'icons/bell.svg' }, { name: 'Bell', text: page('') }, { name: 'logo', text: page(''), folder: 'art' }], 'You', 'Draw three')
+    expect(paths).toEqual(['icons/bell.svg', 'icons/bell-2.svg', 'art/logo.svg'])
+    expect(await text('icons/bell.svg')).toBe(page(''))
+    expect((await at.steps.undo()).step.title).toBe('Draw three')
+    expect(await text('icons/bell.svg')).toBe(was)
+    expect([has('icons/bell-2.svg'), has('art/logo.svg')]).toEqual([false, false])
+  })
+
   it('gives a new file a name nobody has, and takes no other’s', async () => {
     const { at, text } = await desk({ 'icons/arrow.svg': page('<path d="M0 0h4"/>'), 'icons/bell.svg': page('') })
     const { paths } = await acts.create(at, 'icons', [{ name: 'Arrow', text: page('') }, { name: 'arrow', text: page('') }], 'You')

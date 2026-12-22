@@ -2,12 +2,11 @@
 // control: each command once, with the words, the key and when it is there. And the tools.
 import { chord } from '../~kit/controls.js'
 import { decimalsOf } from '../doc/decimals.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, duplicate, flip, group, move, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
 import { svgIn } from '../doc/export.js'
 import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, viewOf } from '../doc/measure.js'
-import { stylesOf } from '../doc/style.js'
 import { attr, isElement, parse } from '../doc/xml.js'
-import { areas, partsOf, write } from '../geo/path.js'
+import { write } from '../geo/path.js'
 import { simplify } from '../geo/simple.js'
 import { isWrapper } from './canvas.js'
 import { LOOKS } from './studio.js'
@@ -60,29 +59,7 @@ const joined = (way) => (studio) => {
 function separate(studio) {
   const draft = studio.doc.draft()
   const [key] = studio.picked
-  studio.commit(draft, 'Take it apart', { pick: breakUp(draft, key, partsApart(studio.doc.drawing, draft.get(key))) })
-}
-export function partsApart(drawing, node) {
-  const parts = partsOf(pathOf(drawing, node))
-  const size = parts.map((part) => areas([...part])[0] ?? 0)
-  const filled = stylesOf(drawing).get(node, 'fill') !== 'none'
-  const out = []
-  for (const [i, part] of parts.entries()) {
-    // A part that goes the other way round than the one around it cuts a hole in it.
-    const around = filled ? out.find((one) => Math.sign(one.size) === -Math.sign(size[i]) && Math.abs(one.size) > Math.abs(size[i]) && holds(one.part, part)) : null
-    if (around) around.part.push(...part)
-    else out.push({ size: size[i], part: [...part] })
-  }
-  return out.map((one) => one.part)
-}
-const extent = (commands) => {
-  const [xs, ys] = [[], []]
-  for (const c of commands) for (let i = c[0] === 'A' ? 6 : 1; i < c.length; i += 2) (xs.push(c[i]), ys.push(c[i + 1]))
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-}
-const holds = (outer, inner) => {
-  const [a, b] = [extent(outer), extent(inner)]
-  return a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]
+  studio.commit(draft, 'Take it apart', { pick: breakUp(draft, key) })
 }
 
 function toPath(studio) {

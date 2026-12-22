@@ -79,16 +79,16 @@ describe('a project’s drawings', () => {
 })
 
 describe('takes', () => {
-  it('are one list, the newest first, with the oldest gone when there are many', async () => {
+  it('are one list, the newest first, those made at once as they came, with the oldest gone when there are many', async () => {
     const { bridge } = fakeBridge()
     const [here, there] = [new Takes(bridge), new Takes(bridge)]
     const [one] = await here.add({ text: icon(), title: 'Fox', engine: 'tracer' })
     await there.add({ text: icon(), title: 'Owl', engine: 'ai' }, { text: icon(), title: 'Elk', engine: 'ai' })
     await here.load()
-    expect(here.list.map((take) => take.title)).toEqual(['Elk', 'Owl', 'Fox'])
+    expect(here.list.map((take) => take.title)).toEqual(['Owl', 'Elk', 'Fox'])
     await there.set(one.id, { kept: 'a.svg' })
     await here.remove(here.list[0].id)
-    expect(here.list.map((take) => [take.title, take.kept])).toEqual([['Owl', undefined], ['Fox', 'a.svg']])
+    expect(here.list.map((take) => [take.title, take.kept])).toEqual([['Elk', undefined], ['Fox', 'a.svg']])
     for (let i = 0; i < 4; i++) await here.add(...Array.from({ length: 20 }, (_, n) => ({ text: '<svg/>', title: `${i}.${n}` })))
     expect(here.list.length).toBe(60)
     expect(here.get(one.id)).toBeNull()
