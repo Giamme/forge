@@ -1,5 +1,5 @@
-// Package skills holds the skills that walk an AI agent through making something for the app: the
-// forge-theme skill, the forge-extension skill and the forge-design-board skill. The app writes the
+// Package skills holds the skills for an AI agent that works with the app from a session of its own: how a theme
+// and an extension are made, and how to work with Design, Architecture and SVG Studio. The app writes the
 // extension skill into each extension it starts (New extension), so the agent it opens there has it at hand.
 package skills
 

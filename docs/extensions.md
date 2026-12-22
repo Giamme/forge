@@ -23,7 +23,9 @@ no package to install and no server to run.
 - [Tools for your AI](#tools-for-your-ai)
 - [The kit](#the-kit)
 - [GitHub](#github)
+- [CI](#ci)
 - [Design and its boards](#design-and-its-boards)
+- [SVG Studio, the project's drawings](#svg-studio-the-projects-drawings)
 - [Architecture, the map of a project](#architecture-the-map-of-a-project)
 - [Commands](#commands)
 - [Reference](#reference)
@@ -59,17 +61,18 @@ These hold for every extension, built in or not:
 
 | Extension | What it shows | What it runs |
 |---|---|---|
-| **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. It offers a pull request when a run finishes on a branch such as `feat/login` (in the bell) |
+| **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. When a run is finished, the bell offers to open its pull request |
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **SVG Studio** | The project's icons, logos and illustrations on one wall, an editor for each, and three ways to make new ones: a tracer, a small model on your computer, and your AI ([more](#svg-studio-the-projects-drawings)). In the app's own pages, the drawings that a run changed, before and after, and **Attach a drawing** in a message | `git`, to read what a run changed. It reads and writes the project's `.svg` files, reads its pictures, and writes an app's icons (`.png`, `.ico`). The small model is a download of 2.5 GB that you start yourself |
 | **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
 The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
-All four are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
+All five are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
 workflows are also tabs of each project's page, after the app's own tabs, and CI's runs and Architecture are
-tabs of each run's page. A project's page shows how its main branch stands and its boards, and a run's page
-its pull request, its checks and the frames it builds.
+tabs of each run's page. A project's page shows how its main branch stands, its boards and its drawings, and a
+run's page its pull request, its checks, the frames it builds and the drawings it changed.
 
 ## Make one
 
@@ -528,7 +531,8 @@ and send; what would change something on GitHub at once opens the same dialog. I
 words you picked. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)).
 
 **In the app's own pages.** A run shows its pull request on its row, as a key in its header and as a section of its
-page, which merges it once nothing is in the way. A run without one offers to push its branch and open one. **File as
+page, which merges it once nothing is in the way. A run without one offers to push its branch and open one, and so
+does the bell when a run is finished (a switch in the extension's settings turns that off). **File as
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
 on an issue makes it the run's goal.
@@ -558,7 +562,7 @@ through the `gh` you signed in to, so it sees what you may see there, and the ap
 
 `?` lists the keys. Its settings say which runs the bell tells you of: yours that fail, all of yours, or only those you
 follow with the bell at their head. A run that waits for your approval is told too, unless you chose the last. They
-also say how often the page looks for news while it is open.
+also say how often the page looks for news while it is open. A press on what the bell tells opens that run.
 
 Nothing is started, stopped, approved or deleted without the app's dialog, which shows the exact `gh` command. When no
 project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no network, the
@@ -607,7 +611,8 @@ design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
 - **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
   follow it, and keep the words, pictures and links that are their own.
 - **Assets**: the board's pictures and fonts, and 2,199 icons to drag in. Drop a picture or a font file on the
-  board, and every page can use it, also with no network.
+  board, and every page can use it, also with no network. **Open in SVG Studio** leads from a drawing of the board
+  to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
@@ -641,6 +646,57 @@ in a sandboxed window, where its own scripts run: they load only files of the bo
 Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+
+## SVG Studio, the project's drawings
+
+**SVG Studio** is where a project's icons, logos and illustrations are made and looked after. A drawing is an `.svg`
+file, wherever the project keeps it. There is nothing to import or to export: the studio shows the files that are
+there, and what you or an AI change in it is a small change of that file, as if made by hand.
+
+**The gallery** has every drawing of the project on one wall, by folder, on a light ground, a dark one or a checkered
+one. A folder says what its drawings have in common, such as 24 pixels, lines 2 wide with round ends and the colour of
+the text, and marks the few that stand out: one press makes them as the many are. Mark several to recolour, resize,
+tidy, move or copy them at once, as one step. The pane beside the wall gives a drawing as code: the SVG itself, a
+React, Vue or Svelte component, a CSS class, a data address, an Android drawable, or a sprite of many.
+
+**The editor** opens with a press on **Edit it**: shapes, pen, pencil and text, points and curves, groups and layers,
+fills, gradients and lines, join, subtract, intersect and exclude, on a grid with an icon's keylines. A hand edit
+changes the few characters it is about and leaves the rest of the file as it was. The code of the drawing stands
+beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
+restart of the app. `?` lists the keys: they are the ones design tools share.
+
+**New drawings** come from a picture, from words, from a set of 2,199 line icons ([Lucide](https://lucide.dev)) in the
+style of the folder they go to, or from an empty page. Three can draw, and **What can draw** says what each is good for:
+
+| | From | How |
+|---|---|---|
+| **Tracer** | a picture | It follows the edges, at once and exactly, on your computer: logos, sketches, ink, pixel art, posters of photos |
+| **Small model** | a picture | [Unlimited-SVG](https://huggingface.co/linoyts/Unlimited-SVG-ONNX) (MIT) draws what it sees as whole shapes in named layers, in a minute or some. It runs on your graphics card, and nothing leaves your computer. You fetch it once, 2.5 GB, under **What can draw**; it needs a card with WebGPU and 16-bit floats, and 4 GB of memory |
+| **Your AI** | words | The Illustrator draws several ideas side by side in the chat, and changes them as you say |
+
+What they draw waits among the results, beside what it was made from, until you put it into the project. What you throw
+away can be had back for a day.
+
+**What is wrong with a drawing** stands beside it: what does not read, parts that are cut off, what loads something from
+elsewhere, words in a font that others lack, what vanishes on a dark ground, what sets it apart from its folder.
+**Mend** puts it right where that can be done without a choice of yours. **Tidy up** takes out what a file holds for
+nothing, and compares the picture before and after.
+
+**An app's icons** come from one drawing: `favicon.ico` and `.svg`, the icon of a phone's home screen, those of an
+installed web app with its manifest, Xcode's in light, dark and tinted, and Android's in their layers. The page shows
+the drawing in a browser's tab, on an iPhone and on Android as you set its ground, its room and its corners, and says
+which files go where before it writes them, as one step.
+
+**With an AI.** The Illustrator, in the chat beside the wall, has 26 tools: it reads and looks at drawings, draws,
+changes, joins and cuts shapes, traces, finds icons, makes a folder one set, checks and mends. Each of its changes shows
+in the studio as it happens, with its name, as one step you can take back. **Follow what an AI does** has the view go
+along. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the
+`forge-svg-studio` skill tells it how to draw with them, or on the files when the app is closed.
+
+**In the app's own pages.** A run's page shows the drawings that it changed, as they were and as they are, and a press
+opens them side by side, under a slider, or with only what differs. Once the run is merged, **Put the old one back**
+undoes it for one drawing. A project's page shows the drawings that changed last, **Attach a drawing** takes one along
+with a message, with its picture, and a diff of an `.svg` file leads to it.
 
 ## Architecture, the map of a project
 
