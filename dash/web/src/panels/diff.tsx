@@ -79,7 +79,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       ) : !detail.available ? (
         <Say>No diff to show: {detail.reason ?? 'forge-ui found none'}.</Say>
       ) : (
-        <DiffView key={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} />
+        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} />
       )}
     </div>
   )
@@ -224,7 +224,7 @@ function estimate(row: DiffRow): number {
   }
 }
 
-function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void }) {
+function DiffView({ url, detail, pick, onReached }: { url: string; detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void }) {
   const model = useMemo(() => diffModel(detail), [detail])
   const scroller = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState<Spot>({ file: 0, finding: null, jump: 0 })
@@ -360,6 +360,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
         role="region"
         aria-label={label}
         tabIndex={0}
+        data-scroll-key={url}
         onScroll={onScroll}
         className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-offset-[-2px]"
       >

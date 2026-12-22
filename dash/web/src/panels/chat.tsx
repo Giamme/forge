@@ -3,7 +3,7 @@
 // commands, and changes nothing. While it works, what it reads and runs shows under the talk. When the
 // talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit in Plan settings.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { RequestError } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { chatApi, chatTitle, lastGoal, specWithEffort, useChat, useChatModels, useChats, type Chat, type ChatMessage } from '@/lib/chats'
+import { useFollowEnd } from '@/lib/follow-end'
 import { repoName } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useAppStatus } from '@/lib/live'
@@ -236,20 +237,10 @@ function Problem({ text }: { text: string | null }) {
 
 function Messages({ chat }: { chat: Chat }) {
   const box = useRef<HTMLDivElement>(null)
-  const [follow, setFollow] = useState(true)
-  const events = chat.turn?.events.length ?? 0
-  const writing = chat.turn?.text?.length ?? 0
-  useLayoutEffect(() => {
-    const element = box.current
-    if (follow && element) element.scrollTop = element.scrollHeight
-  }, [chat.messages.length, events, writing, chat.state, follow])
-  const scrolled = () => {
-    const element = box.current
-    if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 32)
-  }
+  const { log } = useFollowEnd(box, `chat:${chat.key}`, `${chat.messages.length} ${chat.turn?.events.length} ${chat.turn?.text?.length} ${chat.state}`)
   const goal = lastGoal(chat)
   return (
-    <div ref={box} role="log" aria-label="The chat" tabIndex={0} onScroll={scrolled} className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset">
+    <div ref={box} role="log" aria-label="The chat" tabIndex={0} {...log} className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset">
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-5 py-5">
         {chat.messages.length === 0 && !chat.turn && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
         {chat.messages.map((message, i) => (

@@ -37,6 +37,7 @@ import {
   regionOf,
   resolve,
   SCOPE_OF_PAGE,
+  TAB_PARAMS,
   TERMINALS_VIEW,
   topHeaders,
   type AreaId,
@@ -688,6 +689,16 @@ export class WorkbenchStore {
 
   page(): PageDef | null {
     return this.resolved?.page ?? null
+  }
+
+  // itemShown names the page shown and its item (the run, the project, the workspace and what it shows,
+  // the plan), whichever of its tabs is in front.
+  itemShown(): string {
+    const r = this.resolved
+    if (!r) return ''
+    const { run, project, plan, chat } = this.address().query
+    const items = Object.entries(r.params).flatMap(([name, item]) => (TAB_PARAMS.includes(name) ? [] : [item]))
+    return [r.page.id, ...items, run, project, plan, chat].filter(Boolean).join('/')
   }
 
   hasPanel(id: string): boolean {

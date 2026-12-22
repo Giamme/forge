@@ -1,11 +1,13 @@
 // What stands around every panel's body: its code loading the first time it opens, an error that
-// stops one panel and not the page, and, for the panels that show the selected run, the run itself.
-import { Component, Suspense, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
+// stops one panel and not the page, the place it was scrolled to, and, for the panels that show the
+// selected run, the run itself.
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
-import { useSelection } from './context'
+import { useCommands, useSelection } from './context'
+import { keepScroll, type ScrollKeeper } from './kept-scroll'
 import { PickRun } from './PickInPlace'
 import type { PanelDef, PanelProps } from './panels'
 import { instanceOf } from './registry'
@@ -17,16 +19,42 @@ export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: Co
   const instance = key && api ? { id: api.id, key, params: params ?? {} } : undefined
   return (
     <PanelBoundary def={def}>
-      <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
-        {def.needsRun ? (
-          <RunGate def={def}>
+      <KeptScroll panel={api?.id ?? def.id}>
+        <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
+          {def.needsRun ? (
+            <RunGate def={def}>
+              <Body def={def} instance={instance} api={api} />
+            </RunGate>
+          ) : (
             <Body def={def} instance={instance} api={api} />
-          </RunGate>
-        ) : (
-          <Body def={def} instance={instance} api={api} />
-        )}
-      </Suspense>
+          )}
+        </Suspense>
+      </KeptScroll>
     </PanelBoundary>
+  )
+}
+
+// KeptScroll puts the panel back where the user had scrolled it, when its page or its tab shows again
+// (kept-scroll.ts). It has no box of its own.
+function KeptScroll({ panel, children }: { panel: string; children: ReactNode }) {
+  const store = useCommands()
+  const item = useSyncExternalStore(store.subscribe, () => store.itemShown())
+  const root = useRef<HTMLDivElement>(null)
+  const keeper = useRef<ScrollKeeper | null>(null)
+  useLayoutEffect(() => {
+    const own = keepScroll(root.current!)
+    keeper.current = own
+    const off = store.subscribe(own.check)
+    return () => {
+      off()
+      own.stop()
+    }
+  }, [store])
+  useLayoutEffect(() => keeper.current?.show(`${item} ${panel}`), [item, panel])
+  return (
+    <div ref={root} className="contents">
+      {children}
+    </div>
   )
 }
 

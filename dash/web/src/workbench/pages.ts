@@ -227,7 +227,7 @@ export interface Resolved {
 }
 
 // The parameter of a page's pattern that names its tab, when it has one.
-const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
+export const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
 const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }

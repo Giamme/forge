@@ -217,6 +217,20 @@ describe('App', () => {
     expect(await goal()).toHaveValue('Add CSV')
   })
 
+  it('shows Home where it was scrolled to, after Runs', async () => {
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    const home = () => waitFor(() => document.querySelector<HTMLElement>('[data-slot=home]') ?? Promise.reject(new Error('no Home')))
+    await renderApp()
+    const before = await home()
+    before.scrollTop = 80
+    fireEvent.scroll(before)
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(before).not.toBeInTheDocument())
+    fireEvent.click(areaOn('Home'))
+    expect((await home()).scrollTop).toBe(80)
+    height.mockRestore()
+  })
+
   it('opens on the setup the first time, and again when Settings asks for it', async () => {
     const fetch = stubFetch({ '/app/prefs': {} })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
