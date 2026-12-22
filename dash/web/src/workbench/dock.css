@@ -71,6 +71,11 @@
   border-color: var(--fd-route);
 }
 
+/* A terminal tile with the keys (Z20): a 1 px ring, the route's colour, never a coloured edge. */
+.dockview-theme-forge .dv-groupview.dv-active-group:has(.dv-content-container [data-slot='terminal-tile']) {
+  border-color: var(--fd-route);
+}
+
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-rule);
   padding-left: 2px;
@@ -164,4 +169,37 @@
 }
 .dv-render-overlay > * {
   zoom: var(--fd-zoom, 0.9);
+}
+/* The floating panels' boxes too: dockview measures one to keep it, and to move and size it with the
+   pointer, so a box zoomed again would be smaller, and elsewhere, each time its page is shown. */
+.dv-floating-overlay-host {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+.dv-floating-overlay-host > .dv-resize-container > .dv-grid-view {
+  zoom: var(--fd-zoom, 0.9);
+}
+/* Its edges can be dragged: dockview gives their handles a z-index that names itself, which is none, and
+   the panel lay over them. */
+.dv-resize-container > [class^='dv-resize-handle-'] {
+  z-index: 1;
+}
+
+/* A narrow window's detail pane (Z28, detail-over.ts): the workbench is laid out wider by the pane's
+   width and the pane slides back over the main area's right edge, raised, with no splitter to drag. */
+[data-detail-over] > * {
+  width: calc(100% + var(--fd-detail-over)) !important;
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-view-container > .dv-view:has(> .dv-edge-group) {
+  transform: translateX(calc(-1 * var(--fd-detail-over)));
+  z-index: 20;
+  box-shadow: var(--fd-shadow-float);
+}
+[data-detail-over] .dv-shell > .dv-split-view-container > .dv-sash-container {
+  visibility: hidden;
+}
+
+/* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
+[data-tour-mark] {
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
 }

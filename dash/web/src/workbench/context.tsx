@@ -69,8 +69,15 @@ export function useOpenConversation(run: string) {
   }
 }
 
-// useLayoutId is the current layout's id: a component re-renders when it changes, not on every move.
-export function useLayoutId(): string {
+// usePageKey is the key of the page shown (its arrangement's): a component re-renders when it changes,
+// not on every move.
+export function usePageKey(): string {
   const store = useStore()
-  return useSyncExternalStore(store.subscribe, () => store.layout)
+  return useSyncExternalStore(store.subscribe, () => store.key)
+}
+
+// useAddress is the address shown, read again when it changes.
+export function useAddress() {
+  const store = useStore()
+  return useSyncExternalStore(store.history.subscribe, store.history.current)
 }

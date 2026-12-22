@@ -9,6 +9,7 @@ import { Plate } from '@/components/forge/plate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsk } from '@/lib/ask'
+import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import {
   decided,
@@ -108,8 +109,8 @@ function StateLine({ state }: { state: TriageState }) {
 
 function Start({ project, disabled, onStarted }: { project: string; disabled: boolean; onStarted: () => void }) {
   const ask = useAsk()
-  const [spec, setSpec] = useState('')
-  const [max, setMax] = useState('')
+  const [spec, setSpec] = useKept(`triage:${project}:model`, '')
+  const [max, setMax] = useKept(`triage:${project}:most`, '')
   const wanted = spec.trim()
   const [check] = useRead(wanted && /^[A-Za-z0-9._:/@+-]{1,120}$/.test(wanted) ? `/api/specs/check?spec=${encodeURIComponent(wanted)}` : null, SpecCheck)
   const limit = max.trim() ? Number(max) : undefined

@@ -52,6 +52,10 @@ These hold for every extension, built in or not:
 
 The app holds no GitHub token anywhere: both GitHub extensions go through `gh`.
 
+GitHub's pull requests and issues, CI's workflows and the design boards are tabs of each project's
+page, after the app's own tabs; CI's runs are a tab of each run's page. Each one is also a page of its
+own under Extensions.
+
 ## Make one
 
 ```bash
@@ -61,12 +65,23 @@ forge dash ext check my-panel      # what is wrong, each problem with the field 
 ```
 
 `dev` keeps the folder loaded until you stop it. The app shows the extension's card once; accept it
-and its panels are in the palette and the rail. Each save reloads them. A change to what it asks for
-shows the card again.
+and its panels are in the palette and the Extensions sidebar. Each save reloads them. A change to what
+it asks for shows the card again.
+
+### Where a panel shows
+
+A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
+own page, `#/extensions/<id>/<panel>`), `detail` opens in the detail pane, `stream` in the drawer and
+`tool` in the detail pane beside the page. A main panel with a `scope` of `project` or `run` is also a
+tab on every project page or run page, after the app's own tabs; `forge.scope.get()` gives it the
+project or run that page shows, and `scope.changed` tells it when the page shows another. Role and
+scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
+about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and
+workspaces with where it shows, and a switch hides any one of them.
 
 ### With your AI
 
-In the Extensions panel, **New extension…** asks for a name and a sentence of what it should do, and
+In the Extensions area, **New extension…** asks for a name and a sentence of what it should do, and
 which of your AI CLIs builds it. The app writes the starter and the `forge-extension` skill into a new
 folder, loads it, and opens a terminal with that CLI there, the description typed in for you to send.
 When the panel meets a problem, **Send to the AI** types it into that session, again for you to send.
@@ -99,7 +114,7 @@ served to its pages.
 
 **The index** is a section of [Giamme/forge-skills](https://github.com/Giamme/forge-skills)
 (`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
-Extensions panel lists it under **From the index…**, with what each extension asks for. To list
+Extensions area lists it under **From the index…**, with what each extension asks for. To list
 yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
@@ -152,7 +167,7 @@ handed to the extension's pages.
   exact `forge` line.
 - **Triggers.** A manifest's `on` runs an action when an event happens, with no panel open. A read
   runs at once. A change only puts a note in the bell, which opens the confirm dialog. In the
-  Extensions panel, a changing trigger has a **Run without asking** switch per project, off until you
+  Extensions area, a changing trigger has a **Run without asking** switch per project, off until you
   turn it on, and off again when its command line changes. At most 10 firings an hour per extension;
   an event older than 10 minutes is listed as missed.
 
@@ -261,12 +276,14 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `version` | string |  | `^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$` |  |
 | `panels` | list |  | at most 32 |  |
 | `panels[]` | object |  |  |  |
-| `panels[].home` | one of the values |  | `left`, `right`, `bottom`, `center` | Where it opens when the layout has no place for it. |
+| `panels[].home` | one of the values |  | `left`, `right`, `bottom`, `center` | Read as a role when there is none: center is main, right is detail, bottom is stream, left is tool. Give role instead. |
 | `panels[].icon` | string |  | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `panels[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `panels[].min_height` | integer |  | from 0; up to 600 |  |
 | `panels[].page` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | An HTML file inside the folder. |
-| `panels[].rail` | boolean |  |  | Listed on the rail. |
+| `panels[].rail` | boolean |  |  | Listed under its extension in the Extensions sidebar. |
+| `panels[].role` | one of the values |  | `main`, `detail`, `stream`, `tool` | What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page. |
+| `panels[].scope` | one of the values |  | `project`, `run` | With role main: the panel is a tab on every project page or run page, after the app's own tabs, and is given that project or run. |
 | `panels[].summary` | string |  | at most 200 characters | What it shows, for its empty state and the layouts menu. |
 | `panels[].title` | string | yes | not empty; at most 40 characters |  |
 | `commands` | list |  | at most 64 |  |
@@ -343,6 +360,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `project.get` | runs | the page | The picked project: id, name, root |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it: {run, task} |
+| `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
 | `ui.open` | none | the page | Opens one of its own panels, or an app panel, by id: {panel} |
@@ -380,6 +398,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
 | `project.changed` | runs | The picked project |
 | `selection.changed` | runs | The picked run and task |
+| `scope.changed` | runs | The project or run a tab with a scope is about, when the page shows another |
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |

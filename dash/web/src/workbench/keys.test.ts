@@ -16,18 +16,34 @@ function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: bool
 }
 
 describe('the keymap', () => {
-  it('has one chord per command and one command per chord', () => {
+  it('has one command per chord, and at most two chords per command: a Ctrl one and an Alt Shift one', () => {
     const chords = KEYMAP.map(([chord]) => JSON.stringify(chord))
     expect(new Set(chords).size).toBe(chords.length)
-    const commands = KEYMAP.map(([, command]) => JSON.stringify(command))
-    expect(new Set(commands).size).toBe(commands.length)
+    const count = new Map<string, number>()
+    for (const [, command] of KEYMAP) count.set(JSON.stringify(command), (count.get(JSON.stringify(command)) ?? 0) + 1)
+    for (const [command, n] of count) {
+      if (n === 1) continue
+      expect(n, command).toBe(2)
+      const pair = KEYMAP.filter(([, c]) => JSON.stringify(c) === command).map(([chord]) => chord)
+      expect(pair.some((c) => c.ctrl && !c.alt) && pair.some((c) => c.alt && c.shift && !c.ctrl), command).toBe(true)
+    }
   })
 
-  it('has a key for every docking action', () => {
+  it('goes to the seven areas and the first two views on Ctrl 1 to 9, and on Alt Shift 1 to 9', () => {
+    for (let i = 0; i < 9; i++) {
+      const command: Command = i < 7 ? { kind: 'area', index: i } : { kind: 'view', index: i - 7 }
+      expect(press(`Digit${i + 1}`, { ctrl: true })).toEqual(command)
+      expect(press(`Digit${i + 1}`, { alt: true, shift: true })).toEqual(command)
+    }
+    expect(press('KeyB', { ctrl: true })).toEqual({ kind: 'region', region: 'sidebar' })
+    expect(press('KeyJ', { ctrl: true })).toEqual({ kind: 'region', region: 'drawer' })
+  })
+
+  it('has a key for every region and docking action', () => {
     const docking: Command[] = [
-      { kind: 'dock', side: 'left' },
-      { kind: 'dock', side: 'bottom' },
-      { kind: 'dock', side: 'right' },
+      { kind: 'region', region: 'sidebar' },
+      { kind: 'region', region: 'detail' },
+      { kind: 'region', region: 'drawer' },
       ...(['left', 'right', 'up', 'down'] as const).flatMap((direction): Command[] => [
         { kind: 'focus', direction },
         { kind: 'move', direction },
@@ -43,7 +59,7 @@ describe('the keymap', () => {
   })
 
   it('leaves the browser its own keys', () => {
-    for (const code of ['Digit1', 'KeyW', 'KeyT', 'KeyN', 'Tab']) {
+    for (const code of ['KeyW', 'KeyT', 'KeyN', 'Tab', 'KeyL']) {
       expect(press(code, { ctrl: true })).toBeUndefined()
       expect(press(code, { meta: true })).toBeUndefined()
     }
@@ -51,10 +67,10 @@ describe('the keymap', () => {
 })
 
 describe('match', () => {
-  it('finds layouts, panels, docks and panel commands by key position', () => {
-    expect(press('Digit1', { alt: true, shift: true })).toEqual({ kind: 'layout', index: 0 })
-    expect(press('Digit0', { ctrl: true, alt: true })).toEqual({ kind: 'panel', index: 9 })
-    expect(press('KeyJ', { alt: true, shift: true })).toEqual({ kind: 'dock', side: 'bottom' })
+  it('finds areas, regions and panel commands by key position', () => {
+    expect(press('Digit1', { alt: true, shift: true })).toEqual({ kind: 'area', index: 0 })
+    expect(press('Digit0', { ctrl: true, alt: true })).toBeUndefined()
+    expect(press('KeyJ', { alt: true, shift: true })).toEqual({ kind: 'region', region: 'drawer' })
     expect(press('ArrowLeft', { alt: true, shift: true })).toEqual({ kind: 'focus', direction: 'left' })
     expect(press('ArrowUp', { ctrl: true, alt: true, shift: true })).toEqual({ kind: 'move', direction: 'up' })
     expect(press('KeyM', { alt: true, shift: true })).toEqual({ kind: 'maximize' })
@@ -85,7 +101,10 @@ describe('match', () => {
     box.append(textarea)
     expect(press('KeyM', { alt: true, shift: true }, textarea)).toEqual({ kind: 'maximize' })
     expect(press('ArrowLeft', { alt: true, shift: true }, textarea)).toEqual({ kind: 'focus', direction: 'left' })
-    expect(press('Digit2', { alt: true, shift: true }, textarea)).toEqual({ kind: 'layout', index: 1 })
+    expect(press('Digit2', { alt: true, shift: true }, textarea)).toEqual({ kind: 'area', index: 1 })
+    expect(press('Digit2', { ctrl: true }, textarea)).toBeUndefined() // the Ctrl chords are the terminal's
+    expect(press('KeyB', { ctrl: true }, textarea)).toBeUndefined() // tmux's prefix
+    expect(press('KeyJ', { ctrl: true }, textarea)).toBeUndefined()
     expect(press('KeyK', { ctrl: true }, textarea)).toBeUndefined() // readline's kill-line
     expect(press('KeyK', { meta: true }, textarea)).toBeUndefined()
     expect(press('KeyC', { ctrl: true }, textarea)).toBeUndefined()
@@ -126,8 +145,9 @@ describe('describe', () => {
   })
 
   it('names each command the same way the table does', () => {
-    expect(sameCommand({ kind: 'layout', index: 2 }, { kind: 'layout', index: 2 })).toBe(true)
-    expect(sameCommand({ kind: 'layout', index: 2 }, { kind: 'layout', index: 3 })).toBe(false)
+    expect(sameCommand({ kind: 'area', index: 2 }, { kind: 'area', index: 2 })).toBe(true)
+    expect(sameCommand({ kind: 'area', index: 2 }, { kind: 'area', index: 3 })).toBe(false)
+    expect(sameCommand({ kind: 'region', region: 'detail' }, { kind: 'region', region: 'drawer' })).toBe(false)
   })
 })
 

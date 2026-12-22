@@ -226,16 +226,18 @@ describe('Approval', () => {
     expect(screen.getByText(/forge-parallel\.sh run .* --max-parallel 3/)).toBeInTheDocument()
   })
 
-  it('approves and runs through the confirm dialog, and the goal is cleared once the run started', async () => {
+  it('approves and runs through the confirm dialog: the goal is cleared, and the app goes to the run', async () => {
     const { h, bodies } = await panel(<ApprovalPanel />, {
       values: { 'newrun.plan': 'p1', 'newrun.draft': { goal: 'Paginate the product search', repo: '/src/shop' } },
       routes: { [PLAN_PATH]: plan() },
     })
+    const openRun = vi.spyOn(h.store, 'openRun')
     await userEvent.click(await screen.findByRole('button', { name: /Approve and run/ }))
     expect(await screen.findByText('Approve and run 3 tasks?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.start', plan: 'p1' }])
     await confirm(h, 'Approve and run')
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '', repo: '/src/shop' }), { timeout: 2000 })
+    expect(openRun).toHaveBeenCalledWith('p1')
   })
 
   it('while forge plans: the end of its log, and Stop and discard, which asks first', async () => {

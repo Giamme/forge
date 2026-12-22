@@ -1,0 +1,315 @@
+// Guard rails (Z26): one Undo history for arrangement changes, 20 deep, in a notice and the page menu;
+// navigation and the app's own changes make no step; a panel the app no longer has leaves its place.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
+import type { TerminalInfo } from '@/lib/terminals'
+import { fakeWindows, mountWorkbench, where, type Mounted } from '@/test/workbench'
+import { registry } from './registry'
+import { working, type Place } from './store'
+import { tileId } from './tiles'
+import { describeChange, UNDO_DEPTH } from './undo-steps'
+
+let mounted: Mounted | undefined
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  registry.clear()
+  vi.restoreAllMocks()
+})
+
+function mount(values: Record<string, unknown> = {}) {
+  mounted = mountWorkbench(values)
+  mounted.store.setRuns([{ key: 'k1', repo: 'shop', repo_root: '/src/shop' }])
+  return mounted
+}
+
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+describe('Undo (Z26)', () => {
+  it('undoes a move, with its words in a notice and in the page menu', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    expect(m.store.canUndo()).toBe(false)
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    expect(where(m.api, 'change-log')).toBe('bottom')
+    expect(m.store.undoLabel()).toBe('Moved Change log to the drawer')
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'Moved Change log to the drawer' }))
+    expect(m.store.isChanged()).toBe(true)
+    m.store.undo()
+    expect(where(m.api, 'change-log')).toBe('right')
+    expect(m.store.isChanged()).toBe(false)
+    expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('undoes a close, an Add panel and a Reset, newest first', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.api.getPanel('change-log')!.api.close()
+    await settled()
+    expect(m.store.undoLabel()).toBe('Closed Change log')
+    m.store.addFromHeader('worktrees')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Added Worktrees')
+    m.store.resetPage()
+    expect(m.store.undoLabel()).toBe('Reset the Run page')
+    m.store.undo()
+    expect(m.store.hasPanel('worktrees')).toBe(true)
+    m.store.undo()
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    m.store.undo()
+    expect(where(m.api, 'change-log')).toBe('right')
+    expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('says what Add panel did, with Undo beside it, and nothing of a panel the app opens', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.openPanel('chats')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Added Chats')
+    expect(add).not.toHaveBeenCalled()
+    m.store.addFromHeader('worktrees')
+    await settled()
+    const notice = add.mock.lastCall![0] as { title: string; actionProps: { onClick: () => void } }
+    expect(notice.title).toBe('Added Worktrees')
+    notice.actionProps.onClick()
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    expect(m.store.hasPanel('chats')).toBe(true)
+  })
+
+  // The notice shown last: its title, what else it says, and its Undo.
+  const notices = () => {
+    const add = vi.spyOn(toast, 'add')
+    return () => {
+      const { title, description, actionProps } = add.mock.lastCall![0] as { title: string; description?: string; actionProps: { onClick: () => void } }
+      return { title, description, undo: actionProps.onClick }
+    }
+  }
+  const runs = { command: ['/bin/zsh'], dir: '/src/shop' }
+  const shell = (id: string, title: string): TerminalInfo => ({ ...runs, id, title, opener: 'you', cols: 80, rows: 24, pid: 100, started: '2026-12-21T10:00:00Z', running: true, attached: 1 })
+  const launch = { ...runs, title: 'the server' }
+
+  it('brings a closed tile back as it was: its name, its launch record, its place, and the others left alone', async () => {
+    const notice = notices()
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    for (const n of [1, 2, 3]) m.store.openTile(shell(`t${n}`, n === 1 ? 'the server' : `shell ${n}`), { focus: false })
+    await settled()
+    const before = JSON.stringify(m.api.toJSON().grid)
+    const others = ['t2', 't3'].map((id) => m.api.getPanel(tileId(id)))
+    m.api.getPanel(tileId('t1'))!.api.close()
+    await settled()
+    expect(notice().title).toBe('Closed the server')
+    expect(m.store.undoLabel()).toBe('Closed the server')
+    notice().undo()
+    expect(m.api.getPanel(tileId('t1'))).toMatchObject({ title: 'the server', params: { launch } })
+    expect(JSON.stringify(m.api.toJSON().grid)).toBe(before)
+    expect(['t2', 't3'].map((id) => m.api.getPanel(tileId(id)))).toEqual(others)
+  })
+
+  it('brings back a closed tile alone once the page has changed since', async () => {
+    const notice = notices()
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    for (const n of [1, 2]) m.store.openTile(shell(`t${n}`, n === 1 ? 'the server' : 'shell 2'), { focus: false })
+    await settled()
+    m.api.getPanel(tileId('t1'))!.api.close()
+    await settled()
+    const { undo } = notice()
+    m.store.moveTo(m.api.getPanel(tileId('t2'))!, 'drawer')
+    await settled()
+    undo()
+    await settled()
+    expect(m.api.getPanel(tileId('t1'))).toMatchObject({ title: 'the server', params: { launch } })
+    expect(where(m.api, tileId('t2'))).toBe('bottom')
+    // It came back as a change of its own: each Undo takes one back, the newest first.
+    expect(m.store.undoLabel()).toBe('Added the server')
+    m.store.undo()
+    expect(m.store.hasPanel(tileId('t1'))).toBe(false)
+    m.store.undo()
+    expect(where(m.api, tileId('t2'))).toBe('grid')
+    m.store.undo()
+    expect(m.store.hasPanel(tileId('t1'))).toBe(true)
+  })
+
+  it('brings a panel of the left dock back to it', async () => {
+    const notice = notices()
+    const m = mount()
+    m.store.go('#/library/skills')
+    await settled()
+    m.api.addEdgeGroup('left', { id: 'dock-left', initialSize: 260 })
+    for (const id of ['chats', 'worktrees']) m.api.addPanel({ id, component: id, title: id, position: { referenceGroup: 'dock-left' } })
+    await settled()
+    const close = async () => {
+      m.api.getPanel('chats')!.api.close()
+      await settled()
+      expect(m.store.hasPanel('chats')).toBe(false)
+    }
+    await close()
+    notice().undo()
+    expect(where(m.api, 'chats')).toBe('left')
+    await settled()
+    await close()
+    const { undo } = notice()
+    m.store.moveTo(m.api.getPanel('worktrees')!, 'drawer') // the dock is empty now
+    await settled()
+    undo()
+    expect(where(m.api, 'chats')).toBe('left')
+    expect(m.api.isEdgeGroupVisible('left')).toBe(true)
+  })
+
+  it('goes back to the page it is about when its Undo is pressed on another', async () => {
+    const notice = notices()
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.api.getPanel('change-log')!.api.close()
+    await settled()
+    const closed = notice()
+    m.store.go('#/library/skills')
+    await settled()
+    closed.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('right')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    const moved = notice()
+    m.store.resetPage()
+    const reset = notice()
+    m.store.go('#/library/skills')
+    await settled()
+    reset.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('bottom')
+    m.store.go('#/library/skills')
+    await settled()
+    moved.undo()
+    expect(window.location.hash).toBe('#/runs/k1/tasks')
+    expect(where(m.api, 'change-log')).toBe('right')
+    // Undone already: it goes nowhere.
+    m.store.go('#/library/skills')
+    moved.undo()
+    expect(window.location.hash).toMatch(/^#\/library\/skills/)
+  })
+
+  it('names a panel opened in its own window, and docks it again; closing that window is no change', async () => {
+    const notice = notices()
+    const windows = fakeWindows()
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const inspector = () => m.api.getPanel('inspector')!
+    await m.store.popout(inspector())
+    await settled()
+    expect(where(m.api, 'inspector')).toBe('popout')
+    expect(notice().title).toBe('Opened Inspector in its own window')
+    notice().undo()
+    expect(where(m.api, 'inspector')).toBe('right')
+    expect(windows[0].closed).toBe(true)
+    expect(m.store.canUndo()).toBe(false)
+    await m.store.popout(inspector())
+    await settled()
+    windows[1].close()
+    await settled()
+    expect(where(m.api, 'inspector')).toBe('right')
+    expect(m.store.canUndo()).toBe(false)
+    // Out of its window to another place, and closed in one.
+    await m.store.popout(inspector())
+    m.store.moveTo(inspector(), 'drawer')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Moved Inspector to the drawer')
+    await m.store.popout(inspector())
+    inspector().api.close()
+    await settled()
+    expect(m.store.undoLabel()).toBe('Closed Inspector')
+    m.store.undo()
+    expect(where(m.api, 'inspector')).toBe('bottom')
+  })
+
+  it(`keeps ${UNDO_DEPTH} steps`, async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const panel = () => m.api.getPanel('change-log')!
+    for (let i = 0; i < UNDO_DEPTH + 5; i++) {
+      m.store.moveTo(panel(), i % 2 ? 'detail' : 'drawer')
+      await settled()
+    }
+    let undone = 0
+    while (m.store.canUndo()) {
+      m.store.undo()
+      undone++
+    }
+    expect(undone).toBe(UNDO_DEPTH)
+  })
+
+  it('makes no step for going somewhere, and keeps each page’s steps to it', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    m.store.go('#/library/skills')
+    await settled()
+    expect(m.store.canUndo()).toBe(false)
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Moved Change log to the drawer')
+  })
+
+  it('names a move beside another panel and into its tabs', () => {
+    const titles: Record<string, string> = { changes: 'Changes', tasks: 'Tasks', map: 'Map' }
+    const title = (id: string) => titles[id] ?? id
+    const before = new Map<string, Place>([
+      ['tasks', { at: 'grid' as const, group: 'g1', index: 0 }],
+      ['changes', { at: 'grid' as const, group: 'g1', index: 1 }],
+      ['map', { at: 'grid' as const, group: 'g2', index: 0 }],
+    ])
+    const beside = new Map<string, Place>([...before, ['changes', { at: 'grid' as const, group: 'g3', index: 0, beside: { panel: 'tasks', direction: 'right' as const } }]])
+    expect(describeChange(before, beside, title)?.label).toBe('Moved Changes beside Tasks')
+    const tabs = new Map<string, Place>([...before, ['changes', { at: 'grid' as const, group: 'g2', index: 1 }]])
+    expect(describeChange(before, tabs, title)?.label).toBe('Moved Changes into the tabs of Map')
+    expect(describeChange(before, before, title)).toBeNull()
+  })
+})
+
+describe('a panel the app no longer has (Z26)', () => {
+  it('leaves a gone panel in its place, named after it, which closes like any panel', async () => {
+    const add = vi.spyOn(toast, 'add')
+    let m = mount()
+    m.store.go('#/library/skills')
+    await settled()
+    const kept = JSON.parse(JSON.stringify(m.api.toJSON())) as { panels: Record<string, { id: string; title?: string }>; grid: unknown }
+    m.unmount()
+    mounted = undefined
+    // An update took the Marketplace out: the page the user had arranged still names it.
+    const text = JSON.stringify(kept).replaceAll('"skill-market"', '"skill-shop"').replaceAll('"Skill marketplace"', '"Skill shop"')
+    m = mount({ [working('library/skills')]: { ...JSON.parse(text), forge_panels: 1 }, 'pages.changed': ['library/skills'] })
+    m.store.go('#/library/skills')
+    const gone = m.api.getPanel('gone:skill-shop')
+    expect(gone?.title).toBe('Skill shop')
+    expect(gone?.params).toEqual({ was: 'skill-shop' })
+    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'This page lost a panel' }))
+    gone!.api.close()
+    expect(m.api.getPanel('gone:skill-shop')).toBeUndefined()
+  })
+})
+
+describe('a locked page (Z26)', () => {
+  it('closes nothing by key', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.setLocked(true)
+    m.api.getPanel('change-log')!.api.setActive()
+    m.store.run({ kind: 'close' })
+    expect(m.store.hasPanel('change-log')).toBe(true)
+  })
+})

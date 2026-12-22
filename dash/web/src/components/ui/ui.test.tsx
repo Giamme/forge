@@ -258,6 +258,18 @@ describe('Toast', () => {
     await userEvent.click(close)
     await waitFor(() => expect(screen.queryByText('Run started')).toBeNull())
   })
+
+  it('goes once its own key is pressed', async () => {
+    const undo = vi.fn()
+    render(<Toaster>{null}</Toaster>)
+    act(() => {
+      toast.add({ title: 'Closed Files', actionProps: { children: 'Undo', onClick: undo } })
+    })
+    expect(await screen.findByText('Closed Files')).toBeInTheDocument()
+    await userEvent.click(document.querySelector('[data-slot=toast-action]')!)
+    expect(undo).toHaveBeenCalledOnce()
+    await waitFor(() => expect(screen.queryByText('Closed Files')).toBeNull())
+  })
 })
 
 describe('Empty', () => {

@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { finished, type Checked, type ControlsData } from '@/lib/controls'
 import type { Controls, RunDetail } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { cn } from '@/lib/utils'
 
 export function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
@@ -159,7 +160,7 @@ export function SetField({
   onSet: (value: string, done: () => void) => void
   extra?: ReactNode
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useKept<string | null>(id, null)
   const [error, setError] = useState<string | null>(null)
   const dirty = draft !== null && draft.trim() !== value
   const submit = (event: FormEvent) => {

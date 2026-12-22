@@ -95,6 +95,16 @@ describe('This task', () => {
     expect(bodies).toEqual([{ kind: 'control.pin', run: 'k1', task: 'tests', spec: 'opus:max' }])
   })
 
+  it('keeps a pin and a skill you are writing while another page shows', async () => {
+    const { h } = await panel('tests')
+    await userEvent.type(await screen.findByLabelText('Model for the next full retry'), 'opus:m')
+    await userEvent.click(screen.getByRole('button', { name: '+ Skill' }))
+    await userEvent.type(screen.getByLabelText('Skill'), 'td')
+    h.comeBack()
+    expect(await screen.findByLabelText('Model for the next full retry')).toHaveValue('opus:m')
+    expect(screen.getByLabelText('Skill')).toHaveValue('td')
+  })
+
   it('unpins a pinned task', async () => {
     const controls = controlsAnswer({ tasks: { ...controlsAnswer().tasks, tests: controlTask({ status: 'RUNNING', pin: 'opus:high' }) } })
     const { bodies } = await panel('tests', controls)

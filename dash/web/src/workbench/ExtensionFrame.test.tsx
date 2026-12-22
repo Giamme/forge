@@ -71,11 +71,11 @@ describe('the extensions’ panels', () => {
     expect(panelsOf(extension({ state: 'consent', frame: undefined }))).toEqual([])
     expect(panelsOf(extension({ state: 'changed' }))).toEqual([])
     syncPanels([extension()])
-    expect(registry.get('ext.github.prs')).toMatchObject({ src: '/ext/github/KEY/prs.html', home: 'right', rail: true, icon: 'branch', extensionName: 'GitHub' })
-    expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', home: 'center', icon: 'blocks' })
+    expect(registry.get('ext.github.prs')).toMatchObject({ src: '/ext/github/KEY/prs.html', role: 'detail', rail: true, icon: 'branch', extensionName: 'GitHub' })
+    expect(registry.get('ext.github.issues')).toMatchObject({ src: '/ext/github/KEY/pages/issues.html', role: 'main', icon: 'blocks' })
     syncPanels([extension({ state: 'off', frame: undefined })])
     expect(registry.get('ext.github.prs')).toBeUndefined()
-    expect(registry.panels()).toEqual(PANELS)
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
   })
 })
 
@@ -192,14 +192,20 @@ describe('an extension’s bridge', () => {
     expect(statusItems()).toEqual([])
   })
 
-  it('opens its own panels and the app’s, and no one else’s', async () => {
+  it('opens its own panels on the same page, the app’s where they belong, and no one else’s', async () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const { call } = connect()
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
     expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
     expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
-    expect(open.mock.calls).toEqual([['ext.github.issues'], ['needs-you']])
+    // Z32: no address, and no way to another extension's page through a panel's name.
+    for (const panel of ['#/settings', '#/extensions/other/main', 'issues/../../other', '../ext.other.main', 'issues?x=1']) {
+      expect((await call('ui.open', { panel })).error?.data.kind, panel).toBe('invalid')
+    }
+    expect(here.mock.calls).toEqual([['ext.github.issues']])
+    expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
     expect(open).toHaveBeenLastCalledWith('start-run')
   })

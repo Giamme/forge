@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
-import { binaryBytes, gridFor, holdAnswers, keyAction, loadView, openLink, readTheme, searchDecorations, VIEW_KEY } from './terminal-parts'
+import { binaryBytes, holdAnswers, keyAction, loadView, openLink, readTheme, searchDecorations, VIEW_KEY } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -102,21 +102,11 @@ describe('links', () => {
   })
 })
 
-describe('the panes', () => {
-  it('sit side by side when the panel is wide, stacked when it is tall', () => {
-    expect(gridFor(1, true).gridTemplateAreas).toBe('"a"')
-    expect(gridFor(2, true)).toMatchObject({ gridTemplateAreas: '"a b"', gridTemplateColumns: '1fr 1fr' })
-    expect(gridFor(2, false)).toMatchObject({ gridTemplateAreas: '"a" "b"', gridTemplateRows: '1fr 1fr' })
-    expect(gridFor(3, true).gridTemplateAreas).toBe('"a b" "a c"')
-    expect(gridFor(4, false).gridTemplateAreas).toBe('"a b" "c d"')
-    expect(gridFor(0, true).gridTemplateAreas).toBe('"a"')
-    expect(gridFor(9, true).gridTemplateAreas).toBe('"a b" "c d"')
-  })
-
-  it("are the window's own, and a damaged entry starts afresh", () => {
+describe('the pane', () => {
+  it("is the window's own, and a damaged entry starts afresh", () => {
     expect(loadView()).toEqual({ panes: [], focus: 0 })
     sessionStorage.setItem(VIEW_KEY, JSON.stringify({ panes: ['t1', 't2', 't3', 't4', 't5'], focus: 1 }))
-    expect(loadView()).toEqual({ panes: ['t1', 't2', 't3', 't4'], focus: 1 })
+    expect(loadView()).toEqual({ panes: ['t1', 't2', 't3', 't4', 't5'], focus: 0 })
     sessionStorage.setItem(VIEW_KEY, '{"panes": [1], "focus": 0}')
     expect(loadView()).toEqual({ panes: [], focus: 0 })
     sessionStorage.setItem(VIEW_KEY, 'not json')

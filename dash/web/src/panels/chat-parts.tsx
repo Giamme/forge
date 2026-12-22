@@ -1,6 +1,6 @@
 // The planning chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a
 // new line), and the chips in it that pick the repository and the model to talk with.
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -13,6 +13,13 @@ import { useRepos } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
+
+// fit gives the box the height of its text. A box in a tab behind another has no width to measure at: it
+// keeps the height of its rows until it is shown.
+function fit(element: HTMLTextAreaElement) {
+  element.style.height = 'auto'
+  if (element.clientWidth > 0) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+}
 
 export function Composer({
   value,
@@ -43,11 +50,21 @@ export function Composer({
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
-    const element = box.current
-    if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+    if (box.current) fit(box.current)
   }, [value])
+  // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
+  useEffect(() => {
+    const element = box.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return
+      width = element.clientWidth
+      fit(element)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return

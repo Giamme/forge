@@ -1,7 +1,10 @@
 // The workbench's keyboard commands, in one table: the handler matches them, and tooltips and menus
 // show them. Keys are matched by their position (KeyboardEvent.code), so they are the same on every
-// keyboard layout and Option on a Mac does not change them. Alt+Shift is the app's own modifier: the
-// browser keeps Ctrl+1..8, Ctrl+W, Ctrl+T and Ctrl+N for itself.
+// keyboard layout and Option on a Mac does not change them. Alt+Shift is the app's own modifier. The
+// areas are on Ctrl 1 to 7, the user's first two views on Ctrl 8 and 9, the sidebar on Ctrl B and the
+// drawer on Ctrl J (Ayoub, 2026-12-21); a browser tab keeps Ctrl+1..8 for itself, so each also has an
+// Alt Shift chord, which the tooltips show there. Back and Forward are the browser's own (Alt Left and
+// Right, Cmd [ and ] on a Mac, the mouse's side buttons): the history handles them in one place (history.ts).
 import { inDesktop } from '@/lib/desktop'
 
 export interface Chord {
@@ -15,9 +18,11 @@ export interface Chord {
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
 export type Command =
-  | { kind: 'layout'; index: number }
-  | { kind: 'panel'; index: number }
-  | { kind: 'dock'; side: 'left' | 'bottom' | 'right' }
+  | { kind: 'area'; index: number }
+  | { kind: 'view'; index: number }
+  | { kind: 'region'; region: 'sidebar' | 'detail' | 'drawer' }
+  | { kind: 'back' }
+  | { kind: 'forward' }
   | { kind: 'focus'; direction: Direction }
   | { kind: 'move'; direction: Direction }
   | { kind: 'maximize' }
@@ -40,12 +45,30 @@ const ARROWS: [string, Direction][] = [
 
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']
 
+// both binds a command to its Ctrl chord and its Alt Shift one: the Ctrl one first (the one tooltips
+// show) in the app's own window, the Alt Shift one in a browser tab, where the browser keeps Ctrl B, J
+// and the digits.
+const both = (ctrl: Chord, alt: Chord, command: Command, desktop: boolean): [Chord, Command][] =>
+  desktop ? [[ctrl, command], [alt, command]] : [[alt, command], [ctrl, command]]
+
+// The areas and views: Ctrl digits in the app's own window, Alt Shift digits in a browser tab (whose
+// Ctrl digits switch tabs). The first chord of a command is the one tooltips show.
+const numbered = (desktop: boolean): [Chord, Command][] => {
+  const ctrl = (code: string): Chord => ({ code, ctrl: true })
+  const alt = (code: string): Chord => ({ code, alt: true, shift: true })
+  const out: [Chord, Command][] = []
+  DIGITS.slice(0, 9).forEach((code, index) => {
+    const command: Command = index < 7 ? { kind: 'area', index } : { kind: 'view', index: index - 7 }
+    out.push(...both(ctrl(code), alt(code), command, desktop))
+  })
+  return out
+}
+
 export const KEYMAP: [Chord, Command][] = [
-  ...DIGITS.slice(0, 9).map((code, index): [Chord, Command] => [{ code, alt: true, shift: true }, { kind: 'layout', index }]),
-  ...DIGITS.map((code, index): [Chord, Command] => [{ code, ctrl: true, alt: true }, { kind: 'panel', index }]),
-  [{ code: 'KeyL', alt: true, shift: true }, { kind: 'dock', side: 'left' }],
-  [{ code: 'KeyJ', alt: true, shift: true }, { kind: 'dock', side: 'bottom' }],
-  [{ code: 'KeyR', alt: true, shift: true }, { kind: 'dock', side: 'right' }],
+  ...numbered(inDesktop()),
+  ...both({ code: 'KeyB', ctrl: true }, { code: 'KeyL', alt: true, shift: true }, { kind: 'region', region: 'sidebar' }, inDesktop()),
+  ...both({ code: 'KeyJ', ctrl: true }, { code: 'KeyJ', alt: true, shift: true }, { kind: 'region', region: 'drawer' }, inDesktop()),
+  [{ code: 'KeyR', alt: true, shift: true }, { kind: 'region', region: 'detail' }],
   ...ARROWS.map(([code, direction]): [Chord, Command] => [{ code, alt: true, shift: true }, { kind: 'focus', direction }]),
   ...ARROWS.map(([code, direction]): [Chord, Command] => [{ code, ctrl: true, alt: true, shift: true }, { kind: 'move', direction }]),
   [{ code: 'KeyM', alt: true, shift: true }, { kind: 'maximize' }],
@@ -76,12 +99,16 @@ const DIRECTION_WORDS: Record<Direction, string> = { left: 'to the left', right:
 // words name a command as the palette, the keys sheet and Settings show it: one table for the app.
 export function words(command: Command): string {
   switch (command.kind) {
-    case 'layout':
-      return `Layout ${command.index + 1} of the bank`
-    case 'panel':
-      return `Panel ${command.index + 1} of the rail`
-    case 'dock':
-      return `Show or hide the ${command.side} dock`
+    case 'area':
+      return `Area ${command.index + 1} of the bar`
+    case 'view':
+      return `Your view ${command.index + 1} on the bar`
+    case 'region':
+      return `Show or hide the ${command.region === 'detail' ? 'detail pane' : command.region}`
+    case 'back':
+      return 'Back'
+    case 'forward':
+      return 'Forward'
     case 'focus':
       return `Go to the panel ${DIRECTION_WORDS[command.direction]}`
     case 'move':
@@ -112,8 +139,8 @@ export function words(command: Command): string {
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
   { title: 'The app', kinds: ['palette', 'new-run', 'keys', 'zoom'] },
-  { title: 'Layouts and panels', kinds: ['layout', 'panel'] },
-  { title: 'Docks', kinds: ['dock'] },
+  { title: 'Areas and views', kinds: ['area', 'view'] },
+  { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
 ]
 
@@ -146,9 +173,11 @@ function isMac(): boolean {
   return platform() === 'mac'
 }
 
-// isGlobal: the commands the app keeps while a terminal has the keys. Every other key goes to the
-// terminal, Ctrl K too: shells use it (it cuts the line after the cursor).
-export function isGlobal(command: Command): boolean {
+// isGlobal: the commands the app keeps while a terminal has the keys: those on the app's own modifier
+// (Alt Shift). Every other key goes to the terminal, Ctrl K, Ctrl B, Ctrl J and Ctrl digits too: shells
+// and programs use them.
+export function isGlobal(command: Command, chord?: Chord): boolean {
+  if (chord && !(chord.alt && chord.shift)) return false
   return command.kind !== 'palette' && command.kind !== 'keys' && command.kind !== 'zoom'
 }
 
@@ -177,6 +206,12 @@ export function available(command: Command): boolean {
   return command.kind !== 'popout' || !inDesktop()
 }
 
+// historyKeys are the browser's own keys for Back and Forward, as the app shows them: Cmd [ and ] on a
+// Mac, where Alt and an arrow move by a word.
+export function historyKeys(mac = isMac()): { back: string; forward: string } {
+  return mac ? { back: '⌘[', forward: '⌘]' } : { back: 'Alt ←', forward: 'Alt →' }
+}
+
 export function shortcut(command: Command): string | undefined {
   const chord = chordFor(command)
   return chord && describe(chord)
@@ -194,7 +229,7 @@ export function match(event: KeyboardEvent): Command | undefined {
   )
   if (!found) return undefined
   const target = event.target as HTMLElement | null
-  if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(found[1]) ? found[1] : undefined
+  if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(found[1], found[0]) ? found[1] : undefined
   const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
   if (typing && found[1].kind !== 'palette') return undefined
   return found[1]

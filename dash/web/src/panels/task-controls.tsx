@@ -31,6 +31,7 @@ import {
   type Role,
 } from '@/lib/controls'
 import { SkillNames, type Controls, type RunDetail, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { taskLook } from '@/lib/status'
 import { useSelection } from '@/workbench/context'
@@ -182,9 +183,9 @@ function Budget({ controls, run, task, change }: PartProps) {
 
 function Pin({ controls, run, task, change }: PartProps) {
   const info = controls.tasks[task.id]
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const field = `ctl-${run.key}-${task.id}-pin`
+  const [text, setText] = useKept(field, '')
+  const [error, setError] = useState<string | null>(null)
   if (info?.pin) {
     return (
       <Labelled label="Model for the next full retry">
@@ -259,9 +260,9 @@ function Pin({ controls, run, task, change }: PartProps) {
 }
 
 function RetryNow({ run, task, change }: Omit<PartProps, 'controls'>) {
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const field = `ctl-${run.key}-${task.id}-retry`
+  const [text, setText] = useKept(field, '')
+  const [error, setError] = useState<string | null>(null)
   const retry = (event: FormEvent) => {
     event.preventDefault()
     const typed = text.trim()
@@ -373,12 +374,12 @@ const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
 
 function Skills({ controls, run, task, change }: PartProps) {
   const lines = skillLines(controls, task.id)
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [role, setRole] = useState<'' | Role>('')
+  const field = `ctl-${run.key}-${task.id}-skill`
+  const [adding, setAdding] = useKept(`${field}:open`, false)
+  const [name, setName] = useKept(field, '')
+  const [role, setRole] = useKept<'' | Role>(`${field}:role`, '')
   const [error, setError] = useState<string | null>(null)
   const [catalogue] = useRead(adding ? '/api/skills' : null, SkillNames)
-  const field = `ctl-${run.key}-${task.id}-skill`
   const send = (what: 'force' | 'block') => {
     const skill = skillOf(name)
     if (!skill.ok) return setError(skill.error)

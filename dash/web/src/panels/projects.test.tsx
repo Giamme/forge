@@ -133,6 +133,18 @@ describe('Findings', () => {
     expect(bodies).toEqual([{ kind: 'findings.dismiss', project: ID, fps: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], reason: 'covered by the gateway' }])
   })
 
+  it('keeps the findings picked and the reason half written while another page shows', async () => {
+    const { h } = await render(<FindingsPanel />)
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick: Refund retries reuse the key' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.change(screen.getByLabelText('Why it needs no work'), { target: { value: 'covered by' } })
+    h.comeBack()
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    expect(screen.getByText('1 finding picked')).toBeInTheDocument()
+    expect(screen.getByLabelText('Why it needs no work')).toHaveValue('covered by')
+  })
+
   it('marks a finding fixed by a commit when the reason is one', async () => {
     const { bodies } = await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
@@ -146,6 +158,19 @@ describe('Findings', () => {
 })
 
 describe('Memories', () => {
+  it('keeps a learning half written, a new one and a changed one, while another page shows', async () => {
+    const { h } = await render(<MemoriesPanel />)
+    const list = await screen.findByRole('list', { name: 'Learnings' })
+    fireEvent.click(within(list).getByRole('button', { name: /Edit/ }))
+    fireEvent.change(within(list).getByRole('textbox'), { target: { value: 'Refund keys are per' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const form = () => screen.findByRole('form', { name: 'Add a learning' })
+    fireEvent.change(within(await form()).getByLabelText('What forge should know'), { target: { value: 'Money is integer' } })
+    h.comeBack()
+    expect(within(await form()).getByLabelText('What forge should know')).toHaveValue('Money is integer')
+    expect(within(await screen.findByRole('list', { name: 'Learnings' })).getByRole('textbox')).toHaveValue('Refund keys are per')
+  })
+
   it('forgets a learning only after its dry run', async () => {
     const { bodies } = await render(<MemoriesPanel />)
     const list = await screen.findByRole('list', { name: 'Learnings' })

@@ -5,7 +5,7 @@
   "about": "Tags a recent commit of the picked project with a version, after the person confirms the command.",
   "version": "0.1.0",
   "panels": [
-    { "id": "main", "title": "Tagger", "summary": "The project's tags, and a version tag for a recent commit.", "page": "index.html", "icon": "list", "home": "right" }
+    { "id": "main", "title": "Tagger", "summary": "The project's tags, and a version tag for a recent commit.", "page": "index.html", "icon": "list", "role": "detail" }
   ],
   "commands": [
     { "id": "open", "title": "Open Tagger", "open": "main" }

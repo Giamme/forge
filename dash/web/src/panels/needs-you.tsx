@@ -12,11 +12,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useRun, useRuns } from '@/lib/live'
 import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
 import { span, useNow } from '@/lib/time'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands } from '@/workbench/context'
+import { runHref } from '@/workbench/pages'
 
 // The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
 const WAITS = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
@@ -159,17 +161,23 @@ const REASONS: Record<string, string> = {
 }
 
 function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () => void }) {
-  const [, selection] = useSelection()
+  const store = useCommands()
   const since = waitedSince(task, run)
+  const href = runHref(run.key, task.id)
+  // A link to the task on its run's page.
   const where = (
-    <button
-      type="button"
-      className="cursor-pointer self-start border-0 bg-transparent p-0 text-left mono-meta text-muted-foreground hover:text-ink hover:underline"
-      onClick={() => selection.pickTask(task.id, run.key)}
-      title="Show this task in the inspector"
+    <a
+      href={href}
+      className="self-start mono-meta text-muted-foreground no-underline hover:text-ink hover:underline"
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        store.openTask(run.key, task.id)
+      }}
+      title="Show this task on its run's page"
     >
       {task.id} · {runTitle(run)}
-    </button>
+    </a>
   )
   return (
     <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id}>
@@ -190,7 +198,7 @@ interface ItemProps {
 
 function QuestionItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
   const { title, body } = questionOf(task.needs_input)
   const send = (event: FormEvent) => {
     event.preventDefault()
@@ -237,11 +245,12 @@ const CHOICES: { id: Choice; label: string }[] = [
 
 function DecisionItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [choice, setChoice] = useState<Choice | null>(null)
-  const [more, setMore] = useState('2')
-  const [level, setLevel] = useState('P1')
-  const [spec, setSpec] = useState('')
-  const [reason, setReason] = useState('')
+  const key = `decide:${run.key}:${task.id}`
+  const [choice, setChoice] = useKept<Choice | null>(key, null)
+  const [more, setMore] = useKept(`${key}:more`, '2')
+  const [level, setLevel] = useKept(`${key}:level`, 'P1')
+  const [spec, setSpec] = useKept(`${key}:dwarf`, '')
+  const [reason, setReason] = useKept(`${key}:why`, '')
   const reasons = (task.decision?.reasons ?? []).map((r) => REASONS[r] ?? r)
   const text = (task.decision?.text ?? '')
     .split('\n')
@@ -282,6 +291,9 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
       request,
       onDone: () => {
         setChoice(null)
+        setMore('2')
+        setLevel('P1')
+        setSpec('')
         setReason('')
         onSent()
       },
@@ -360,7 +372,7 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
 
 function ExternalItem({ run, task, where, onSent }: ItemProps) {
   const ask = useAsk()
-  const [evidence, setEvidence] = useState('')
+  const [evidence, setEvidence] = useKept(`evidence:${run.key}:${task.id}`, '')
   const done = (event: FormEvent) => {
     event.preventDefault()
     const text = evidence.trim()

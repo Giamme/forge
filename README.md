@@ -200,16 +200,16 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 
 The dashboard app is an optional workbench in a window of its own: your runs as forge-ui draws them,
 a terminal for each harness session, runs started without an agent session, and your harnesses kept
-up to date, in panels you dock, float and save as layouts. Every change it makes is a `forge`
-command, shown before it runs; read-only mode changes nothing. It is one program that forge fetches
-for you:
+up to date, in areas you reach from a bar, each page at an address of its own, and workspaces you
+arrange as you like. Every change it makes is a `forge` command, shown before it runs; read-only mode
+changes nothing. It is one program that forge fetches for you:
 
 ```sh
 forge dash install && forge dash open
 ```
 
 <p align="center">
-  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app's Run layout: the runs list, a run's tasks on forge-ui's 3D plate with the replay bar, the inspector, and a terminal below.">
+  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stage strip and its tasks, the inspector beside them, and the picked task's session below.">
 </p>
 
 → [The dashboard app](docs/dashboard.md)

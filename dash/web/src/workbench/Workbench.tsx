@@ -1,10 +1,13 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, type FunctionComponent, type MouseEvent } from 'react'
+import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
-import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
+import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
+import { detailOver, useDetailOver } from './detail-over'
+import { InItsWindow } from './InItsWindow'
+import { useNarrow } from './narrow'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -18,7 +21,9 @@ const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> =
   ...Object.fromEntries(
     PANELS.map((def) => {
       const Lazy = def.load ? lazy(def.load) : null
-      const Body = ({ api }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} /> : <Placeholder def={def} />)
+      const Body = ({ api, params }: IDockviewPanelProps) => (
+        <InItsWindow api={api}>{Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
+      )
       Body.displayName = `Panel(${def.id})`
       return [def.id, Body]
     }),
@@ -53,7 +58,7 @@ function useEdgesFollowThePointer() {
   useEffect(() => {
     let drag: { x: number; y: number; zoom: number } | null = null
     const down = (event: PointerEvent) => {
-      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || zoomOf(DEFAULT_UI_SCALE)
+      const zoom = zoomNow()
       const sash = event.target instanceof Element && event.target.closest('.dv-sash')
       drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
     }
@@ -87,6 +92,23 @@ function useEdgesFollowThePointer() {
   }, [])
 }
 
+// dockview takes a new size of its box a frame late, so the first frame of a page drew its panels at the
+// size of the page before: from Home, which has no sidebar and no tabs, a run's came out past the window's
+// edge. Here the dock takes it in the frame that draws it.
+function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
+  const store = useWorkbench()
+  useEffect(() => {
+    const dock = root.current?.querySelector('.dv-shell')
+    if (!dock) return
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
+      if (width && height) store.api?.layout(width, height)
+    })
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [store, root])
+}
+
 export function Workbench() {
   const store = useWorkbench()
   useEdgesFollowThePointer()
@@ -95,8 +117,14 @@ export function Workbench() {
   useLayoutEffect(() => () => store.detach(), [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
+  // A narrow window's detail pane lays over the main area (Z28).
+  const root = useRef<HTMLDivElement>(null)
+  useDockFillsItsBox(root)
+  useNarrow()
+  useDetailOver(store, root)
+  const over = detailOver(store)
   return (
-    <div className="h-full w-full" onClickCapture={keepDocksOpen}>
+    <div ref={root} className="h-full w-full" onClickCapture={keepDocksOpen} data-detail-over={over.over || undefined} style={over.over ? over.style : undefined}>
       <DockviewReact
         className="h-full w-full"
         theme={THEME}

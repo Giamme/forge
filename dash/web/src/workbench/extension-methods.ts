@@ -202,11 +202,37 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return last
     },
 
+    // scope.get (Z18): a tab with a scope is on the page of one project or one run, which the page
+    // picks; the same tab is on every such page, so it hears when the page shows another.
+    'scope.get': (_params, call) => {
+      const scope = registry.get(extensionPanelId(env.id, env.panel))?.scope ?? null
+      const now = () => {
+        if (scope === 'project') return { scope, project: env.project() }
+        if (scope === 'run') {
+          const r = env.store.resolved
+          return { scope, run: r?.page.id === 'runs/run' ? (r.params.run ?? null) : env.store.selection.get().run }
+        }
+        return { scope: null }
+      }
+      let last = JSON.stringify(now())
+      const changed = () => {
+        const value = now()
+        if (JSON.stringify(value) === last) return
+        last = JSON.stringify(value)
+        call.emit('scope.changed', value)
+      }
+      if (scope) {
+        const stops = [env.onProject(changed), env.store.selection.subscribe(changed), env.store.history.subscribe(changed)]
+        call.keep('scope', () => stops.forEach((stop) => stop()))
+      }
+      return now()
+    },
+
     'selection.pick': (params) => {
       const run = runKey(params)
       const task = params.task === undefined || params.task === null ? null : text(params, 'task', 128)
-      env.store.selection.pickRun(run)
       if (task) env.store.selection.pickTask(task, run)
+      else env.store.selection.pickRun(run)
       return env.store.selection.get()
     },
 
@@ -215,7 +241,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const own = extensionPanelId(env.id, panel)
       const id = registry.get(own) ? own : isPanelId(panel) ? panel : null
       if (!id) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
-      env.store.openPanel(id)
+      // Its own panel opens beside the one that asked, on the same page; an app panel where it belongs.
+      if (id === own) env.store.openHere(id)
+      else env.store.openPanel(id)
       return { opened: id }
     },
 

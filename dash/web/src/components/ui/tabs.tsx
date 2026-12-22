@@ -25,8 +25,16 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
   )
 }
 
+// Each tab keeps the place it was scrolled to (workbench/kept-scroll.ts).
 function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props) {
-  return <TabsPrimitive.Panel data-slot="tabs-panel" className={cn('min-h-0 flex-1 overflow-auto outline-offset-[-2px]', className)} {...props} />
+  return (
+    <TabsPrimitive.Panel
+      data-slot="tabs-panel"
+      data-scroll-key={String(props.value)}
+      className={cn('min-h-0 flex-1 overflow-auto outline-offset-[-2px]', className)}
+      {...props}
+    />
+  )
 }
 
 export { Tabs, TabsList, TabsPanel, TabsTab }

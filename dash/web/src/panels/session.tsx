@@ -4,7 +4,7 @@
 // view follows its end until the user scrolls up. The steer line queues a message for the task's next
 // attempt, or sends it now to a running claude or openclaude implementer; both go through the confirm
 // dialog, which shows the forge command. Nothing is typed into the dwarf itself.
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
 import { ModelPlate } from '@/components/forge/plate'
@@ -13,7 +13,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
+import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
 import { look } from '@/lib/status'
@@ -55,7 +57,7 @@ export default function SessionPanel() {
   return <TaskSession key={`${run.key}:${task.id}`} run={run} task={task} />
 }
 
-function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
+export function TaskSession({ run, task }: { run: RunDetail; task: Task }) {
   const steps = useMemo(() => sessionSteps(task), [task])
   // The step the user picked; until then the one at work now, which moves on with the task.
   const [chosen, setChosen] = useState<string | null>(null)
@@ -126,16 +128,7 @@ function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Exe
   const live = useFollow(path, Transcript, running && seen ? POLL : null, step.state)
   const transcript = live.value
   const { lines, earlier } = useMemo(() => (transcript ? transcriptLines(transcript) : { lines: [], earlier: 0 }), [transcript])
-  // Following the end: on until the user scrolls up, on again at the end or with the key.
-  const [follow, setFollow] = useState(true)
-  useLayoutEffect(() => {
-    const element = box.current
-    if (follow && element) element.scrollTop = element.scrollHeight
-  }, [lines, follow])
-  const scrolled = () => {
-    const element = box.current
-    if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 24)
-  }
+  const { follow, setFollow, log } = useFollowEnd(box, `session:${run.key}:${step.id}`, lines)
   const empty = !transcript
     ? live.error
       ? `forge could not read this log: ${live.error}.`
@@ -159,7 +152,8 @@ function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Exe
         aria-busy={!transcript || undefined}
         tabIndex={0}
         data-glass=""
-        onScroll={scrolled}
+        data-scroll-key={step.id}
+        {...log}
         className="min-h-0 flex-1 overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.5] outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
         {earlier > 0 && <LogRow line={{ label: '…', labelTone: 'dim', text: `${earlier} earlier events are left out here`, tone: 'dim' }} />}
@@ -185,7 +179,7 @@ function SteerFoot({ children }: { children: ReactNode }) {
 function SteerLine({ run, task }: { run: RunDetail; task: Task }) {
   const ask = useAsk()
   const field = useId()
-  const [text, setText] = useState('')
+  const [text, setText] = useKept(`steer:${run.key}:${task.id}`, '')
   if (run.kind !== 'plan') return <SteerFoot>A solo run takes no messages: forge steers the tasks of a plan.</SteerFoot>
   if (task.status === 'MERGED') return <SteerFoot>Merged: there is nothing left to steer.</SteerFoot>
   const steer = steerOf(task)

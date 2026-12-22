@@ -6,6 +6,7 @@ import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog
 import { Button } from '@/components/ui/button'
 import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
 import { cn } from '@/lib/utils'
+import { usePopupHome } from './popup-home'
 
 function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
@@ -18,7 +19,7 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 function AlertDialogContent({ className, children, finalFocus, ...props }: AlertDialogPrimitive.Popup.Props) {
   const backTo = useFrameSafeFinalFocus(finalFocus)
   return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal">
+    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0"

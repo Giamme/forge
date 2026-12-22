@@ -5,6 +5,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { api } from '@/lib/api'
 import { arr, bool, int, obj, problemsOf, str, unknown, type Infer } from '@/lib/shape'
+import { withoutLaunches } from './layout-launches'
 import { registry, rendererOf } from './registry'
 
 // PANELS_VERSION is the version of the panel names (panels.ts): raise it, and add the renames to
@@ -22,6 +23,11 @@ const LayoutsAnswer = obj('layouts', { layouts: arr(unknown), read_only: bool })
 
 export function isUserLayout(id: string): boolean {
   return /^u-[a-z0-9]{6,32}$/.test(id)
+}
+
+// isExtensionWorkspace: the id is of a workspace an extension brings (x-<extension>-<n>), here or not.
+export function isExtensionWorkspace(id: string): boolean {
+  return id.startsWith('x-')
 }
 
 // newLayoutId is an id for a layout of the user's: u- and ten letters or digits.
@@ -62,6 +68,7 @@ const SEND: Send = {
 // "layouts" topic whenever a window changes them.
 export class LayoutsStore {
   loaded = false
+  failed = false // they could not be read
   readOnly = false // layouts.json is a later app's: it is read, never written
   private layouts: SavedLayout[] = []
   private listeners = new Set<() => void>()
@@ -86,13 +93,15 @@ export class LayoutsStore {
     this.layouts = answer.layouts.filter((l): l is SavedLayout => problemsOf(SavedLayoutShape, l).length === 0)
     this.readOnly = answer.read_only
     this.loaded = true
+    this.failed = false
     this.notify()
   }
 
-  // giveUp: the layouts could not be read; the page goes on with the built-in ones.
+  // giveUp: the layouts could not be read; the page goes on without them.
   giveUp() {
     if (this.loaded) return
     this.loaded = true
+    this.failed = true
     this.notify()
   }
 
@@ -149,6 +158,7 @@ export function migrate(
   from: number,
   renamed: Record<number, Record<string, string>> = RENAMED,
   known: (id: string) => boolean = (id) => registry.known(id),
+  placeholders = false, // a panel this app does not have becomes a gone panel in its place (Z26), not left out
 ): Migrated | null {
   if (!isArrangement(value)) return null
   const arrangement = structuredClone(value)
@@ -159,8 +169,19 @@ export function migrate(
   }
   const skipped: string[] = []
   const panels: SerializedDockview['panels'] = {}
+  const gone = new Map<string, string>() // a panel's name → its gone panel's id
   for (const [id, state] of Object.entries(arrangement.panels)) {
     const name = rename(id)
+    if (placeholders && !known(name) && isObject(state)) {
+      const placeholder = goneId(name)
+      gone.set(name, placeholder)
+      state.id = placeholder
+      state.contentComponent = 'gone'
+      state.title = typeof state.title === 'string' && state.title ? state.title : name
+      state.params = { was: name }
+      panels[placeholder] = state
+      continue
+    }
     if (!known(name) || !isObject(state)) {
       skipped.push(id)
       continue
@@ -168,12 +189,17 @@ export function migrate(
     state.id = name
     if (state.contentComponent) state.contentComponent = registry.component(name)
     if (rendererOf(registry.component(name)) === 'always') state.renderer = 'always'
+    // A panel takes its kind's title as it is now; an instance keeps its own (a terminal's name).
     const def = registry.get(name)
-    if (def) state.title = def.title
+    if (def && !(def.instances && typeof state.title === 'string')) state.title = def.title
     panels[name] = state
   }
   arrangement.panels = panels
-  const keep = (ids: unknown) => (Array.isArray(ids) ? ids.map((id) => rename(String(id))).filter((id) => id in panels) : [])
+  const named = (id: string) => {
+    const name = rename(id)
+    return gone.get(name) ?? name
+  }
+  const keep = (ids: unknown) => (Array.isArray(ids) ? ids.map((id) => named(String(id))).filter((id) => id in panels) : [])
   // Every group (grid leaves, floating, popout and dock groups) holds `views`; tab groups `panelIds`.
   const visit = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(visit)
@@ -182,7 +208,7 @@ export function migrate(
       node.views = keep(node.views)
       const views = node.views as string[]
       if (typeof node.activeView === 'string') {
-        const active = rename(node.activeView)
+        const active = named(node.activeView)
         if (views.includes(active)) node.activeView = active
         else if (views.length) node.activeView = views[0]
         else delete node.activeView
@@ -198,6 +224,11 @@ export function migrate(
   return { arrangement, skipped }
 }
 
+// goneId is the id of the gone panel that holds the place of a panel named name.
+export function goneId(name: string): string {
+  return `gone:${name.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 128) || 'panel'}`
+}
+
 // ---- export and import
 
 const FILE_FORMAT = 1
@@ -210,7 +241,7 @@ export interface LayoutFile {
 
 // exportText is a layout as a file: its name, the version of the panel names, the arrangement.
 export function exportText(name: string, arrangement: SerializedDockview): string {
-  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement }, null, 2) + '\n'
+  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement: withoutLaunches(structuredClone(arrangement)) }, null, 2) + '\n'
 }
 
 // fileName is the name a layout is exported under.
@@ -235,6 +266,7 @@ export function readLayoutFile(text: string): LayoutFile | string {
   const panels = typeof value.panels === 'number' && Number.isInteger(value.panels) && value.panels >= 1 ? value.panels : 1
   const migrated = migrate(value.arrangement, panels)
   if (!migrated) return 'This file holds no arrangement of panels.'
+  withoutLaunches(migrated.arrangement)
   const name = cleanName(typeof value.name === 'string' ? value.name : '') || 'Imported layout'
   return { name, ...migrated }
 }

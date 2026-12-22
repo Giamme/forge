@@ -9,6 +9,7 @@ import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
+import { useFollowEnd } from '@/lib/follow-end'
 import type { RunDetail, VerificationLane } from '@/lib/forge'
 import { useFollow, useRead, useRun } from '@/lib/live'
 import { duration, useNow } from '@/lib/time'
@@ -270,16 +271,13 @@ function SingleCommand({ run, model, view }: { run: RunDetail; model: VerifyMode
   )
 }
 
-// LogTail is a log's last 64 KB, numbered when forge-ui counted its lines; followed while it is written.
+// LogTail is a log's last 64 KB, numbered when forge-ui counted its lines; followed while it is written,
+// at its end, where the newest output is.
 function LogTail({ path, view, follow, version, label }: { path: string; view: VerifyView; follow: boolean; version: unknown; label: string }) {
   const log = useFollow(path, VerificationLog, follow ? 2000 : null, version)
   const box = useRef<HTMLPreElement>(null)
   const lines = log.value ? view.tailLines(log.value) : []
-  // Kept at its end, where the newest output is.
-  const count = lines.length
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [count])
+  const { log: following } = useFollowEnd(box, path, lines.length, lines.length > 0)
   if (!log.value) {
     return <p className="m-0 mono-meta text-muted-foreground" aria-busy={log.loading}>{log.error ? `forge-ui could not read this log: ${log.error}.` : 'Reading the log.'}</p>
   }
@@ -287,7 +285,7 @@ function LogTail({ path, view, follow, version, label }: { path: string; view: V
   return (
     <>
       {log.value.truncated && <span className="mono-meta text-muted-foreground">Its last 64 KB, of {log.value.name}.</span>}
-      <pre ref={box} aria-label={label} tabIndex={0} className="m-0 max-h-72 overflow-auto rounded-small bg-field py-1.5 font-mono text-[12px] leading-[18px] text-ink-2">
+      <pre ref={box} aria-label={label} tabIndex={0} data-scroll-key={path} {...following} className="m-0 max-h-72 overflow-auto rounded-small bg-field py-1.5 font-mono text-[12px] leading-[18px] text-ink-2">
         {lines.map((line, i) => (
           <div key={i} className="flex">
             <span aria-hidden className="w-12 flex-none pr-2 text-right text-muted-foreground select-none">{line.n ?? ''}</span>
@@ -335,7 +333,7 @@ function LogAround({ run, view, lane, line }: { run: RunDetail; view: VerifyView
       {got.lines.map((text, i) => {
         const n = got.first_line + i
         return (
-          <div key={n} aria-current={n === line || undefined} className={cn('flex', n === line && 'bg-module-2 text-ink-strong shadow-[inset_2px_0_0_var(--color-lamp-red)]')}>
+          <div key={n} aria-current={n === line || undefined} className={cn('flex', n === line && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--color-lamp-red)]')}>
             <span aria-hidden className="w-12 flex-none pr-2 text-right text-muted-foreground select-none">{n}</span>
             <span className="min-w-0 flex-1 pr-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>
           </div>

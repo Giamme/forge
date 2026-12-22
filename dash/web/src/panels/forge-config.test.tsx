@@ -125,6 +125,15 @@ describe('forge configuration', () => {
     await waitFor(() => expect(reads()).toBeGreaterThan(before))
   })
 
+  it('keeps a value half written while another page shows', async () => {
+    const { h } = await render()
+    await screen.findByLabelText('forge configuration', { selector: 'table' })
+    fireEvent.click(row('repo.verify'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Verify command' }), { target: { value: 'pytest -q -' } })
+    h.comeBack()
+    expect(await screen.findByRole('textbox', { name: 'Verify command' })).toHaveValue('pytest -q -')
+  })
+
   it("sets a gate's mode, a user key that names no repository", async () => {
     const { bodies } = await render()
     await screen.findByLabelText('forge configuration', { selector: 'table' })

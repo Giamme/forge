@@ -92,7 +92,7 @@ describe('the app settings', () => {
     ]) {
       expect(screen.getByText(key)).toBeInTheDocument()
     }
-    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Layouts', 'Keyboard']) {
+    for (const title of ['Appearance', 'Permissions', 'Harness updates', 'Terminals', 'Notifications', 'Pages', 'Keyboard', 'About']) {
       expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
     }
   })
@@ -130,6 +130,16 @@ describe('the app settings', () => {
     expect(within(screen.getByRole('region', { name: 'Harness updates' })).getByRole('button', { name: 'When no session uses the harness' })).toBeDisabled()
   })
 
+  it('says which forge it found, and offers the first-launch setup again and Quit', async () => {
+    const h = await renderSettings({ 'setup.done': true }, { forge: { state: 'found', version: '0.24', min_version: '0.24', root: '/opt/forge' } })
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    expect(about.getByText('forge 0.24')).toBeInTheDocument()
+    expect(about.getByText('/opt/forge')).toBeInTheDocument()
+    fireEvent.click(about.getByRole('button', { name: 'The first-launch setup' }))
+    await waitFor(() => expect(h.saved.get('setup.done')).toBe(false))
+    expect(about.getByRole('button', { name: 'Quit the app…' })).toBeInTheDocument()
+  })
+
   it('picks the shell from the ones found, the own one first', async () => {
     const h = await renderSettings()
     const shell = screen.getByRole('combobox', { name: 'Shell' })
@@ -162,14 +172,15 @@ describe('the app settings', () => {
     await waitFor(() => expect(h.saved.get('notifications.task-failed')).toBe(true))
   })
 
-  it('locks the layout and keeps one per project through the workbench', async () => {
-    const h = await renderSettings()
-    const locked = vi.spyOn(h.store, 'setLocked')
+  it('keeps one arrangement per project, and lists the locked pages with Unlock', async () => {
+    const h = await renderSettings({ 'layouts.locked': { 'runs/run': true, 'workspace:u-gone12345': false } })
     const perProject = vi.spyOn(h.store, 'setPerProject')
-    fireEvent.click(screen.getByRole('checkbox', { name: /Lock the panels where they are/ }))
-    fireEvent.click(screen.getByRole('checkbox', { name: /One layout per project/ }))
-    expect(locked).toHaveBeenCalledWith(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: /One arrangement per project/ }))
     expect(perProject).toHaveBeenCalledWith(true)
+    const unlock = screen.getByRole('button', { name: 'Unlock Run' })
+    fireEvent.click(unlock)
+    await waitFor(() => expect(h.saved.get('layouts.locked')).toEqual({ 'workspace:u-gone12345': false }))
+    expect(await screen.findByText(/No page is locked/)).toBeInTheDocument()
   })
 
   it('brings a section the nav asks for into view', async () => {
@@ -196,13 +207,13 @@ describe('the settings nav', () => {
     expect(within(nav).getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'true')
     const open = vi.spyOn(h.store, 'openSettings').mockImplementation(() => {})
     const panel = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
-    const layout = vi.spyOn(h.store, 'switchLayout').mockImplementation(() => {})
+    const go = vi.spyOn(h.store, 'go').mockImplementation(() => {})
     fireEvent.click(within(nav).getByRole('button', { name: 'Terminals' }))
     expect(open).toHaveBeenCalledWith('terminals')
     fireEvent.click(within(nav).getByRole('button', { name: 'forge configuration' }))
     expect(panel).toHaveBeenCalledWith('forge-config')
     fireEvent.click(within(nav).getByRole('button', { name: 'Models and registry' }))
-    expect(layout).toHaveBeenCalledWith('models')
+    expect(go).toHaveBeenCalledWith('#/library/models')
     fireEvent.click(within(nav).getByRole('button', { name: 'The first-launch setup' }))
     await waitFor(() => expect(h.saved.get('setup.done')).toBe(false))
     expect(nav).toHaveTextContent('app 0.1.0 · forge 0.24')
@@ -311,6 +322,21 @@ describe('themes', () => {
       ]),
     )
     expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps a theme half made while another page shows', async () => {
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    const editor = () => screen.findByRole('region', { name: 'Edit Mine' })
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
+    fireEvent.change(within(await editor()).getByRole('textbox', { name: 'Route' }), { target: { value: RED } })
+    h.comeBack()
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
+    expect(within(await editor()).getByRole('textbox', { name: 'Route' })).toHaveValue(RED)
+    fireEvent.click(within(await editor()).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-forge', name: 'Mine', base: 'forge', dark: { route: RED }, light: {} }]))
+    h.comeBack()
+    expect(screen.queryByRole('region', { name: 'Edit Mine' })).toBeNull()
   })
 
   it('forgets a draft on Cancel, and refuses a value that is not a colour', async () => {

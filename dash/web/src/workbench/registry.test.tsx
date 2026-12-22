@@ -9,7 +9,7 @@ import { PANELS } from './panels'
 import { EXTENSION_COMPONENT, extensionOf, isExtensionPanelId, registry } from './registry'
 import { migrate } from './saved-layouts'
 
-const PRS = { panel: 'prs', title: 'Pull requests', icon: 'branch' as const, home: 'center' as const, rail: true, closable: false, needsRun: false, summary: 'The open pull requests.' }
+const PRS = { panel: 'prs', title: 'Pull requests', icon: 'branch' as const, role: 'main' as const, rail: true, closable: false, needsRun: false, summary: 'The open pull requests.' }
 
 let mounted: Mounted | undefined
 afterEach(() => {
@@ -20,14 +20,14 @@ afterEach(() => {
 
 describe('the registry', () => {
   it('lists the app’s panels first, then each extension’s, and finds any by id', () => {
-    expect(registry.panels()).toEqual(PANELS)
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
     let told = 0
     const stop = registry.subscribe(() => told++)
     registry.setExtension('github', [PRS, { ...PRS, panel: 'issues', title: 'Issues', rail: false }])
     registry.setExtension('ci', [{ ...PRS, panel: 'runs', title: 'Workflow runs' }])
     stop()
     expect(told).toBe(2)
-    expect(registry.panels().slice(PANELS.length).map((p) => p.id)).toEqual(['ext.ci.runs', 'ext.github.prs', 'ext.github.issues'])
+    expect(registry.panels().slice(PANELS.filter((p) => !p.instances).length).map((p) => p.id)).toEqual(['ext.ci.runs', 'ext.github.prs', 'ext.github.issues'])
     expect(registry.get('ext.github.prs')).toMatchObject({ title: 'Pull requests', extension: 'github', panel: 'prs' })
     expect(registry.get('runs')).toBe(PANELS.find((p) => p.id === 'runs'))
     expect(registry.component('runs')).toBe('runs')
@@ -42,7 +42,7 @@ describe('the registry', () => {
     for (const id of ['ext.GitHub.prs', 'ext.g.prs', 'ext.github', 'ext.github.prs.x', 'runs', 'ext..prs']) expect(isExtensionPanelId(id)).toBe(false)
     expect(extensionOf('ext.ci.job-log')).toEqual({ extension: 'ci', panel: 'job-log' })
     registry.setExtension('Bad Id', [PRS])
-    expect(registry.panels()).toEqual(PANELS)
+    expect(registry.panels()).toEqual(PANELS.filter((p) => !p.instances))
   })
 })
 

@@ -5,7 +5,7 @@
   "about": "Lists forge's runs and the project's recent commits.",
   "version": "0.1.0",
   "panels": [
-    { "id": "main", "title": "__NAME__", "summary": "Forge's runs and the project's recent commits.", "page": "index.html", "icon": "list", "home": "right" }
+    { "id": "main", "title": "__NAME__", "summary": "Forge's runs and the project's recent commits.", "page": "index.html", "icon": "list", "role": "detail" }
   ],
   "commands": [
     { "id": "open", "title": "Open __NAME__", "open": "main" }

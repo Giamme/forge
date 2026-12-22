@@ -20,6 +20,7 @@ export function runTag(run: RunSummary): { text: string; alert: boolean } | null
   if (waiting) return { text: waiting, alert: true }
   const state = runState(run)
   if (state === 'planned') return { text: 'Plan waiting', alert: run.approval === 'waiting' }
+  if (run.final_review && run.final_review_outdated) return { text: 'Review outdated', alert: false }
   if (run.final_review) return { text: run.final_review === 'PASS' ? 'Reviewed' : `Review ${run.final_review.toLowerCase()}`, alert: run.final_review !== 'PASS' }
   return null
 }

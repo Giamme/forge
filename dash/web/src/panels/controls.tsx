@@ -31,6 +31,7 @@ import {
 } from '@/lib/controls'
 import type { AgentList, Controls, RunDetail } from '@/lib/forge'
 import type { Live } from '@/lib/forgedata'
+import { useKept } from '@/lib/kept'
 import { useSelection } from '@/workbench/context'
 import { Bank, ControlsGate, LiveLine, Section, SetField, Specs, Why } from './controls-parts'
 
@@ -324,7 +325,7 @@ const TIER_NAME: Record<string, string> = { low: 'Low', medium: 'Medium', high: 
 // NotStarted: the models and agents of the tasks that have not started, by difficulty. A change rewrites
 // the plan's rows for those tasks; a started task keeps its model (a pin or a retry changes that one).
 function NotStarted({ controls, run, change }: { controls: Controls; run: RunDetail; change: Change }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useKept<string | null>(`tier-${run.key}`, null)
   const agents = useAgentList(run.key)
   const tiers = TIERS.map((name) => ({ name, tier: controls.tiers[name] })).filter((t) => t.tier && t.tier.tasks > 0)
   const pending = tiers.reduce((n, t) => n + t.tier.pending, 0)
@@ -435,12 +436,12 @@ function TierEditor({
   change: Change
   current: { dwarf: string; qa: string }
 }) {
-  const [dwarf, setDwarf] = useState('')
-  const [qa, setQa] = useState('')
-  const [dwarfAgent, setDwarfAgent] = useState('')
-  const [qaAgent, setQaAgent] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const id = (name: string) => `tier-${run.key}-${tier}-${name}`
+  const [dwarf, setDwarf] = useKept(id('dwarf'), '')
+  const [qa, setQa] = useKept(id('qa'), '')
+  const [dwarfAgent, setDwarfAgent] = useKept(id('dwarf-agent'), '')
+  const [qaAgent, setQaAgent] = useKept(id('qa-agent'), '')
+  const [error, setError] = useState<string | null>(null)
   const models = (event: FormEvent) => {
     event.preventDefault()
     const d = poolOf(dwarf)

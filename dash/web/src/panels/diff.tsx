@@ -79,7 +79,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       ) : !detail.available ? (
         <Say>No diff to show: {detail.reason ?? 'forge-ui found none'}.</Say>
       ) : (
-        <DiffView key={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} />
+        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} />
       )}
     </div>
   )
@@ -224,7 +224,7 @@ function estimate(row: DiffRow): number {
   }
 }
 
-function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void }) {
+function DiffView({ url, detail, pick, onReached }: { url: string; detail: DiffDetail; pick: DiffPick | null; onReached: (seq: number) => void }) {
   const model = useMemo(() => diffModel(detail), [detail])
   const scroller = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState<Spot>({ file: 0, finding: null, jump: 0 })
@@ -336,7 +336,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
                 onClick={() => goFile(i)}
                 className={cn(
                   'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-                  i === spot.file && 'bg-module-2 shadow-[inset_2px_0_0_var(--color-ink-strong)]',
+                  i === spot.file && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
                 )}
               >
                 <span className={cn('min-w-0 flex-1 font-mono text-[12px] [overflow-wrap:anywhere]', i === spot.file ? 'text-ink-strong' : 'text-ink-2')}>{pathOf(file)}</span>
@@ -360,6 +360,7 @@ function DiffView({ detail, pick, onReached }: { detail: DiffDetail; pick: DiffP
         role="region"
         aria-label={label}
         tabIndex={0}
+        data-scroll-key={url}
         onScroll={onScroll}
         className="relative min-w-0 flex-1 overflow-auto bg-field py-1 outline-offset-[-2px]"
       >
@@ -459,7 +460,7 @@ function FileHead({ file, count, current }: { file: DiffFile; count: number; cur
   return (
     <div
       data-file={pathOf(file)}
-      className={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-y border-rule bg-panel-head px-3 py-1.5', current && 'shadow-[inset_2px_0_0_var(--color-ink-strong)]')}
+      className={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-y border-rule bg-panel-head px-3 py-1.5', current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
     >
       <h3 className="m-0 min-w-0 flex-1 font-mono text-[13px] font-semibold [overflow-wrap:anywhere] text-ink-strong">
         {renamed ? `${file.old} → ${file.new}` : pathOf(file)}

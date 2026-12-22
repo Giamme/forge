@@ -18,7 +18,9 @@
     "licenses": "node scripts/licenses.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run licenses",
     "e2e": "node e2e/pass.mjs",
-    "e2e:extensions": "node e2e/extensions.mjs"
+    "e2e:extensions": "node e2e/extensions.mjs",
+    "e2e:speed": "node e2e/speed.mjs",
+    "size": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

@@ -18,10 +18,10 @@ import {
   usePickedModel,
 } from '@/lib/models'
 import { duration, useNow } from '@/lib/time'
+import { modelRunsAddress } from '@/workbench/bar-views'
 import { useCommands } from '@/workbench/context'
 import { Say } from './library-parts'
 import { Alias, Loading } from './models-parts'
-import { useRunFilter } from './use-run-filter'
 
 export default function ModelPanel() {
   const { stats, failure } = useModelStats()
@@ -29,7 +29,6 @@ export default function ModelPanel() {
   const runs = useRuns()
   const [saved] = useModelFilter()
   const [picked] = usePickedModel()
-  const [runFilter, setRunFilter] = useRunFilter()
   const commands = useCommands()
   const now = useNow(3_600_000) / 1000
   const runList = runs.value?.runs
@@ -109,14 +108,7 @@ export default function ModelPanel() {
       )}
       <span className="flex-1" />
       <div className="flex border-t border-rule px-3 py-2.5">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setRunFilter({ ...runFilter, model: alias })
-            commands.openPanel('every-run')
-          }}
-        >
+        <Button variant="outline" size="sm" onClick={() => commands.go(modelRunsAddress(alias))}>
           Open its runs
         </Button>
       </div>

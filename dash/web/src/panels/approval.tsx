@@ -6,22 +6,18 @@
 import { Lamp } from '@/components/forge/lamp'
 import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Spec } from '@/components/forge/spec'
-import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
-import { Stepper, StepperItem } from '@/components/ui/stepper'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import { repoName } from '@/lib/forge'
-import { dwarvesOf, planFailure, planTitle, stepOf, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
+import { dwarvesOf, PLAN_LOOKS, planFailure, planTitle, useClearGoal, usePlan, usePlans, type Plan, type PlannedTask } from '@/lib/plans'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { duration, span, useNow } from '@/lib/time'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
-
-const STEPS = ['Goal', 'Plan', 'Approve', 'Run', 'Integrate', 'Final review'] as const
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -31,7 +27,7 @@ export default function ApprovalPanel() {
 
 function PlanView({ planKey }: { planKey: string }) {
   const live = usePlan(planKey)
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const plan = live.value
   // Gone wins over what was read before: the plan was discarded, here or elsewhere.
   if (live.error === 'not found') {
@@ -39,7 +35,7 @@ function PlanView({ planKey }: { planKey: string }) {
       <Empty>
         <EmptyTitle>This plan is gone</EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
-        <Button variant="outline" onClick={() => selection.pickPlan(null)}>
+        <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
           Write a new goal
         </Button>
       </Empty>
@@ -49,7 +45,6 @@ function PlanView({ planKey }: { planKey: string }) {
   return (
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} />
-      <Steps plan={plan} />
       {plan.state === 'planning' && <Planning plan={plan} />}
       {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <NoTable plan={plan} />}
       {plan.state === 'waiting' && <Waiting plan={plan} />}
@@ -97,21 +92,6 @@ function Head({ plan }: { plan: Plan }) {
   )
 }
 
-function Steps({ plan }: { plan: Plan }) {
-  const step = stepOf(plan)
-  return (
-    <div className="border-y border-rule bg-module-2 px-3.5 py-2">
-      <Stepper value={step} aria-label="Steps">
-        {STEPS.map((name, index) => (
-          <StepperItem key={name} step={index + 1} loading={plan.state === 'planning' && index + 1 === step}>
-            {name}
-          </StepperItem>
-        ))}
-      </Stepper>
-    </div>
-  )
-}
-
 function Log({ lines, label }: { lines: readonly string[] | undefined; label: string }) {
   if (!lines?.length) return null
   return (
@@ -124,7 +104,7 @@ function Log({ lines, label }: { lines: readonly string[] | undefined; label: st
 // Discard throws away a plan `forge run plan` made, after asking: forge stops its planning first.
 function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string }) {
   const ask = useAsk()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   if (plan.made === null || plan.made === undefined) return null
   return (
     <Button
@@ -137,7 +117,8 @@ function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string })
           destructive: true,
           closeOnDone: true,
           request: { kind: 'run.discard', plan: plan.key },
-          onDone: () => selection.pickPlan(null),
+          // Nothing leads back to the plan that is gone.
+          onDone: () => store.showPlan(null, { replace: true }),
         })
       }
     >
@@ -194,6 +175,7 @@ function maxParallel(plan: Plan): number {
 
 function Waiting({ plan }: { plan: Plan }) {
   const ask = useAsk()
+  const store = useCommands()
   const clearGoal = useClearGoal()
   const tasks = plan.tasks ?? []
   const dwarves = dwarvesOf(tasks, maxParallel(plan))
@@ -205,7 +187,12 @@ function Waiting({ plan }: { plan: Plan }) {
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
-      onDone: () => clearGoal(),
+      // Approved: the goal is spent, and the app goes to the run's page.
+      onDone: () => {
+        clearGoal()
+        store.planStarted(plan.key)
+        store.openRun(plan.key)
+      },
     })
   return (
     <>
@@ -305,40 +292,13 @@ function Started({ plan }: { plan: Plan }) {
 
 // ---- no plan picked
 
-const LAMPS: Record<Plan['state'], LampState> = {
-  planning: 'amber',
-  waiting: 'hollow-red',
-  failed: 'red',
-  stopped: 'hollow-amber',
-  unknown: 'red',
-  started: 'green',
-}
-
-const WORDS: Record<Plan['state'], string> = {
-  planning: 'Planning',
-  waiting: 'Waits for you',
-  failed: 'No plan',
-  stopped: 'Stopped',
-  unknown: 'Cannot be read',
-  started: 'Started',
-}
-
 function NoPlan() {
   const plans = usePlans()
-  const [, selection] = usePickedPlan()
+  const store = useCommands()
   const now = useNow(60_000)
   const open = (plans.value ?? []).filter((p) => p.state !== 'started')
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
-      <div className="border-b border-rule bg-module-2 px-3.5 py-2">
-        <Stepper value={1} aria-label="Steps">
-          {STEPS.map((name, index) => (
-            <StepperItem key={name} step={index + 1}>
-              {name}
-            </StepperItem>
-          ))}
-        </Stepper>
-      </div>
       <Empty>
         <EmptyTitle>Write the goal, then plan it</EmptyTitle>
         <EmptyDescription>
@@ -354,12 +314,12 @@ function NoPlan() {
                 <button
                   type="button"
                   className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left hover:bg-module-2"
-                  onClick={() => selection.pickPlan(plan.key)}
+                  onClick={() => store.showPlan(plan.key)}
                 >
-                  <Lamp state={LAMPS[plan.state]} label={WORDS[plan.state]} />
+                  <Lamp state={PLAN_LOOKS[plan.state].lamp} label={PLAN_LOOKS[plan.state].word} />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{planTitle(plan)}</span>
                   <span className="mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
-                  <span className="label-small text-ink-2">{WORDS[plan.state]}</span>
+                  <span className="label-small text-ink-2">{PLAN_LOOKS[plan.state].word}</span>
                   {plan.made ? <span className="mono-meta text-muted-foreground">{span(Math.max(0, now / 1000 - plan.made))}</span> : null}
                 </button>
               </li>

@@ -22,19 +22,21 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAsk } from '@/lib/ask'
 import { minutesOf } from '@/lib/controls'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useAppStatus, useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { clock, span, useNow } from '@/lib/time'
-import { useSelection } from '@/workbench/context'
+import { useCommands, useSelection } from '@/workbench/context'
 import { Note } from './controls-parts'
 
 type Part = 'retro' | 'handoff' | 'details'
 
 export default function FinishLinePanel() {
-  const [picked, selection] = useSelection()
+  const [picked] = useSelection()
+  const commands = useCommands()
   const live = useRun(picked.run)
-  const [part, setPart] = useState<Part | null>(null)
+  const [part, setPart] = useKept<Part | null>(`finish:${picked.run}`, null)
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const now = useNow(60_000)
@@ -94,7 +96,7 @@ export default function FinishLinePanel() {
       {part === 'handoff' && <HandoffPart run={run} now={now} />}
       {part === 'details' && <DetailsPart run={run} />}
       <ExportDialog run={run} open={exporting} onOpenChange={setExporting} />
-      <DeleteDialog run={run} open={deleting} onOpenChange={setDeleting} onDeleted={() => selection.pickRun(null)} />
+      <DeleteDialog run={run} open={deleting} onOpenChange={setDeleting} onDeleted={() => commands.runDeleted(run.key)} />
     </div>
   )
 }
@@ -206,7 +208,7 @@ function RetroPart({ run }: { run: RunDetail }) {
 
 function HandoffPart({ run, now }: { run: RunDetail; now: number }) {
   const ask = useAsk()
-  const [text, setText] = useState('')
+  const [text, setText] = useKept(`handoff:${run.key}`, '')
   const handoff = run.handoff
   const driver = handoff?.driver
   const add = (event: FormEvent) => {

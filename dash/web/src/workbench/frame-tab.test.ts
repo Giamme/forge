@@ -54,6 +54,29 @@ describe('tabInto', () => {
     expect(tabInto(dock, document, q('#g2 .dv-tab'), true)).toEqual({ frame, from: 'end' })
   })
 
+  it('seats the frame of a group whose tabs are hidden after the page header\'s tab row', () => {
+    document.body.innerHTML = `
+      <div data-slot="page-tabs-row" data-front="gallery"><div role="tab" tabindex="0">Gallery</div><button>More actions</button></div>
+      <div id="g1"><div class="dv-tab" tabindex="0" style="display: none">Gallery</div></div>
+      <div id="g2"><div class="dv-tab" tabindex="0">Extensions</div></div>
+      <div class="dv-render-overlay"><div id="c1"><iframe data-slot="extension-frame" title="Kit gallery, Starter"></iframe></div></div>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('iframe') as HTMLIFrameElement
+    const dock: DockLike = {
+      groups: [
+        { element: q('#g1'), activePanel: { id: 'gallery', api: { renderer: 'always' }, view: { content: { element: q('#c1') } } } },
+        { element: q('#g2'), activePanel: { id: 'extensions', api: { renderer: 'onlyWhenVisible' }, view: { content: { element: q('#g2') } } } },
+      ],
+    }
+    const more = q('[data-slot="page-tabs-row"] button')
+    expect(tabInto(dock, document, more, false)).toEqual({ frame, from: 'start' })
+    expect(leaveFrame(dock, frame, true)).toBe(true)
+    expect(document.activeElement).toBe(more)
+    // Another panel in front: the row is not this frame's.
+    q('[data-slot="page-tabs-row"]').dataset.front = 'other'
+    expect(tabInto(dock, document, more, false)).toBeNull()
+  })
+
   it('leaves every other Tab alone', () => {
     const { q, dock } = page()
     expect(tabInto(dock, document, q('#g1 .dv-tab'), false)).toBeNull()

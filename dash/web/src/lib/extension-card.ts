@@ -1,9 +1,10 @@
 // An extension's consent card, as lines: what it asks to do, in words, with each program's full path
 // and each action as its command line (reads included). For an extension that asks for something new
 // since it was allowed, the lines say what is new and what it no longer asks for.
-import type { Asks, ManifestAction } from './extensions'
+import { ROLE_OF_HOME } from '@/workbench/panels'
+import type { Asks, ManifestAction, ManifestPanel } from './extensions'
 
-export type CardKind = 'runs' | 'control' | 'notify' | 'terminal' | 'program' | 'host' | 'folder' | 'action' | 'secret' | 'trigger' | 'tool'
+export type CardKind = 'runs' | 'control' | 'notify' | 'terminal' | 'program' | 'host' | 'folder' | 'action' | 'secret' | 'trigger' | 'tool' | 'place'
 
 export interface CardLine {
   key: string // the same thing asked again has the same key, so a difference can be told
@@ -50,10 +51,13 @@ export function commandLine(action: ManifestAction, programs?: Record<string, st
   return action.stdin ? `${line} < {${action.stdin}}` : line
 }
 
+const PLACES: Record<string, string> = { main: 'as a page of its own', detail: 'in the detail pane', stream: 'in the drawer', tool: 'in the detail pane' }
+
 // cardLines is what an extension asks for, one line per thing the user allows. A program's full path is
 // the one the card was made with (asks.paths), else programs. For a program in unsure the app does not
-// know its commands, so the card says it cannot tell which of the actions change something.
-export function cardLines(asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = []): CardLine[] {
+// know its commands, so the card says it cannot tell which of the actions change something. panels name
+// the panels whose places it asks for (Z18); without them, a place names its panel's id.
+export function cardLines(asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = [], panels: ManifestPanel[] = []): CardLine[] {
   programs = asks?.paths ?? programs
   const lines: CardLine[] = []
   const p = asks?.permissions ?? {}
@@ -101,14 +105,24 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     const how = action?.changes ? 'it asks you first, as the extension does' : 'it runs at once'
     lines.push({ key: `tool:${name}:${tool.action}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, code: name })
   }
+  // Places (Z18): a tab on every project or run page is given that project or run.
+  for (const [id, place] of Object.entries(asks?.places ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const panel = panels.find((p) => p.id === id)
+    const title = panel?.title ?? id
+    // A panel that names no role shows where its home says (roleOf in extensions.ts).
+    const role = place.role ?? ROLE_OF_HOME[panel?.home ?? 'center']
+    const text =
+      place.scope && role === 'main' ? `Show ${title} as a tab on every ${place.scope} page, given that ${place.scope}` : `Show ${title} ${PLACES[role] ?? PLACES.main}`
+    lines.push({ key: `place:${id}:${place.role ?? ''}:${place.scope ?? ''}`, kind: 'place', text, code: id })
+  }
   return lines
 }
 
 // cardDiff is the card of an extension that asks for something else than what was allowed: every line
 // it asks for now, the new ones marked, and what it no longer asks for at the end.
-export function cardDiff(allowed: Asks | undefined, asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = []): CardLine[] {
-  const before = cardLines(allowed, programs, unsure)
-  const now = cardLines(asks, programs, unsure)
+export function cardDiff(allowed: Asks | undefined, asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = [], panels: ManifestPanel[] = []): CardLine[] {
+  const before = cardLines(allowed, programs, unsure, panels)
+  const now = cardLines(asks, programs, unsure, panels)
   const had = new Set(before.map((l) => `${l.key}\n${l.text}`))
   const has = new Set(now.map((l) => `${l.key}\n${l.text}`))
   return [

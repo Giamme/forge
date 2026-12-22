@@ -53,6 +53,15 @@
       "about": "Picks a run, and a task in it: {run, task}"
     },
     {
+      "name": "scope.get",
+      "permission": "runs",
+      "answers": "page",
+      "events": [
+        "scope.changed"
+      ],
+      "about": "What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one"
+    },
+    {
       "name": "runs.events",
       "permission": "runs",
       "answers": "broker",
@@ -252,6 +261,11 @@
       "name": "selection.changed",
       "permission": "runs",
       "about": "The picked run and task"
+    },
+    {
+      "name": "scope.changed",
+      "permission": "runs",
+      "about": "The project or run a tab with a scope is about, when the page shows another"
     },
     {
       "name": "settings.changed",

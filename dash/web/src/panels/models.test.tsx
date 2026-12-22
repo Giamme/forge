@@ -213,11 +213,9 @@ describe('Model', () => {
     expect(within(line('Retried on the same model')).getByText('0')).toBeInTheDocument()
     expect(within(line('Accepted by the severity gate')).getByText('1')).toBeInTheDocument()
     expect(within(line('Accepted by you')).getByText('1')).toBeInTheDocument()
-    const open = vi.spyOn(m.store, 'openPanel')
     fireEvent.click(screen.getByRole('button', { name: 'Open its runs' }))
-    const key = [...m.saved.keys()].find((k) => k.startsWith('runs.filter.'))
-    expect(key && m.saved.get(key)).toMatchObject({ model: 'haiku' })
-    expect(open).toHaveBeenCalledWith('every-run')
+    expect(window.location.hash).toBe('#/runs/all/table?model=haiku')
+    expect([...m.saved.keys()].filter((k) => k.startsWith('runs.filter.'))).toEqual([])
   })
 
   it('shows the top of the board when no model is picked', async () => {

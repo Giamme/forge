@@ -30,7 +30,7 @@ the person reads what the extension may do and decides.
    the check: a manifest, `index.html`, `main.js` and a README. Or start from one of this skill's
    examples (see below).
 4. **Write the manifest.**
-   - `panels`: each with `id`, `title`, `summary`, `page` and `home` (left, right, bottom or center).
+   - `panels`: each with `id`, `title`, `summary`, `page` and `role` (main, detail, stream or tool). A main panel may add `scope` (project or run): it is then a tab on every project or run page and `forge.scope.get()` gives it that project or run. `home` is the old way to say the role and `ext check` warns about it.
      Give `commands` an `open` entry for each panel, so the palette can open it.
    - `actions`: each command the extension may run, as a fixed argument list. `run[0]` is a bare
      program named in `permissions.programs`. A `{field}` is filled from a field whose `pattern` is

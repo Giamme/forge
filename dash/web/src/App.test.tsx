@@ -1,10 +1,11 @@
 // The whole page in jsdom: it waits for the settings, lays out the desk, shows what the app's socket
 // says, and answers the workbench keys.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
+import { report } from './test/harnesses'
 import { runSummary, whole } from './test/runs'
 
 afterEach(() => {
@@ -24,22 +25,79 @@ const STATUS = {
   data_server: { state: 'up', port: 40000, restarts: 0 },
 }
 
-async function renderApp(prefs: Record<string, unknown> = {}) {
-  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs } })
+// The area the bar marks as open.
+function areaOn(name: string) {
+  return within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name })
+}
+
+async function renderApp(prefs: Record<string, unknown> = {}, hash = '', routes: Record<string, unknown> = {}) {
+  window.history.replaceState(null, '', `/${hash}`)
+  const fetch = stubFetch({ '/app/prefs': { 'setup.done': true, ...prefs }, ...routes })
   const socket = fakeSocket()
   const store = new PrefsStore()
   render(<App socket={socket} prefs={store} />)
-  await waitFor(() => expect(document.querySelector('[data-slot=header]')).not.toBeNull())
+  await waitFor(() => expect(document.querySelector('[data-slot=page-header]')).not.toBeNull())
   return { fetch, socket }
 }
 
 describe('App', () => {
   it('lays out the desk once the settings arrive, in the theme they name', async () => {
-    await renderApp({ theme: 'light', 'layout.current': 'terminals' })
+    await renderApp({ theme: 'light' }, '#/terminals')
     expect(document.documentElement.dataset.theme).toBe('light')
-    expect(screen.getByRole('button', { name: 'Terminals layout' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('navigation', { name: 'Panels' })).toBeInTheDocument()
+    expect(areaOn('Terminals')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+  })
+
+  it('opens at the last address the user saw, else at Home', async () => {
+    await renderApp({ 'nav.last': { address: '#/library/skills' } })
+    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/library/skills')
+    cleanup()
+    await renderApp()
+    await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/home')
+  })
+
+  it('opens Projects at the newest one while none is picked', async () => {
+    const project = (id: string, last: number) => ({ id, name: id, root: `/src/${id}`, exists: true, runs: 1, live: 0, last })
+    await renderApp({}, '#/projects', { '/api/projects': { projects: [project('aaaaaaaa', 1797000000), project('bbbbbbbb', 1797500000)] } })
+    await waitFor(() => expect(window.location.hash).toBe('#/projects/bbbbbbbb'))
+  })
+
+  it('opens again at a workspace of the picked project’s own extension, which comes last', async () => {
+    let answer: (projects: unknown) => void = () => {}
+    const arrangement = {
+      grid: { root: { type: 'branch', data: [{ type: 'leaf', data: { id: 'g1', views: ['findings'], activeView: 'findings' }, size: 1000 }], size: 800 }, width: 1000, height: 800, orientation: 'HORIZONTAL' },
+      panels: { findings: { id: 'findings', contentComponent: 'findings', title: 'Findings' } },
+    }
+    const triage = {
+      key: 'project:own',
+      id: 'own',
+      name: 'Own',
+      source: 'project',
+      trust: 'folder',
+      state: 'on',
+      hash: 'app-test',
+      problems: [],
+      frame: '/ext/own/k/',
+      manifest: { forge_dash_extension: 1, id: 'own', name: 'Own', layouts: ['triage.json'] },
+    }
+    await renderApp({ 'projects.picked': 'aaaaaaaa' }, '#/workspaces/x-own-1', {
+      '/app/layouts': { layouts: [{ id: 'u-aaaaaaaaaa', name: 'Mine', panels: 1, arrangement, saved: 1797500000 }], read_only: false },
+      'GET /api/projects': () => new Promise((resolve) => (answer = resolve)),
+      'GET /app/extensions?project=%2Fsrc%2Fshop': { dir: '', project: '/src/shop', extensions: [triage] },
+      '/ext/own/k/triage.json': { forge_dash_layout: 1, name: 'Triage', panels: 1, arrangement },
+    })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    // The topic's list has no project's own extensions, and no project is read yet.
+    await act(async () => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '', extensions: [] } }))
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent("An extension's workspace")
+    await act(async () => answer({ projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1797000000 }] }))
+    await waitFor(() => expect(trail).toHaveTextContent('Triage'))
+    expect(window.location.hash).toBe('#/workspaces/x-own-1')
   })
 
   it('shows the app status from the socket, and the runs at work once forge data is up', async () => {
@@ -58,7 +116,7 @@ describe('App', () => {
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }) }))
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('updated now')
-    expect(screen.getByRole('button', { name: 'Needs you panel, 1 waiting' })).toBeInTheDocument()
+    expect(areaOn('Home, 1 waiting')).toBeInTheDocument()
     expect(bar).not.toHaveTextContent('mismatch')
     // A field forge retyped is named in the status bar; the page goes on.
     act(() =>
@@ -71,7 +129,9 @@ describe('App', () => {
   it('answers the workbench keys', async () => {
     await renderApp()
     fireEvent.keyDown(window, { code: 'Digit2', altKey: true, shiftKey: true })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Run layout' })).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    fireEvent.keyDown(window, { code: 'Digit5', ctrlKey: true })
+    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
     expect(document.documentElement.dataset.keyboard).toBe('on')
     fireEvent.pointerDown(window)
     expect(document.documentElement.dataset.keyboard).toBeUndefined()
@@ -94,10 +154,14 @@ describe('App', () => {
     )
     expect(screen.getByRole('main', { name: 'forge' })).toHaveTextContent('forge was not found')
     expect(screen.queryByRole('main', { name: 'Workbench' })).toBeNull()
-    expect(screen.queryByRole('navigation', { name: 'Panels' })).toBeNull()
-    // No layout to switch to, and none to name.
-    expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'New run' })).toBeNull()
+    // No area to go to, and no page to name.
+    expect(screen.queryByRole('navigation', { name: 'Areas' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'New run' })).toBeNull()
+    // The app menu keeps the settings that need no forge, and which forge was looked for.
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByRole('menuitem', { name: 'Quit the app…' })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=forge-about]')).toHaveTextContent('Not found')
     const bar = document.querySelector('[data-slot=status-bar]')!
     expect(bar).toHaveTextContent(/^live\s*forge not found$/) // said once, on the right
     expect(bar).not.toHaveTextContent('layout:')
@@ -110,7 +174,7 @@ describe('App', () => {
     act(() =>
       ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, forge: { ...STATUS.forge, root: '/opt/forge', source: 'path' } } }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(areaOn('Settings'))
     const about = await waitFor(() => {
       const found = document.querySelector('[data-slot=forge-about]')
       expect(found).not.toBeNull()
@@ -131,16 +195,40 @@ describe('App', () => {
     expect(banner).toBeEmptyDOMElement()
   })
 
-  it('keeps a dock open when its open tab is clicked, and opens another tab of it', async () => {
+  it('goes to an area from the bar, and Back comes back', async () => {
     await renderApp()
-    const tab = await screen.findByRole('tab', { name: 'Needs you' })
-    const dock = tab.closest('.dv-groupview-edge')!
-    expect(tab).toHaveClass('dv-active-tab')
-    fireEvent.click(tab)
-    expect(dock).not.toHaveClass('dv-edge-collapsed')
-    const projects = screen.getByRole('tab', { name: 'Projects' })
-    fireEvent.click(projects)
-    expect(projects).toHaveClass('dv-active-tab')
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/all'))
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/^Runs.*All runs/)
+    expect(screen.getByRole('tablist', { name: 'Tabs of this page' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/home')
+  })
+
+  it('keeps a goal half written on Home while Runs shows', async () => {
+    await renderApp()
+    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const before = await goal()
+    fireEvent.change(before, { target: { value: 'Add CSV' } })
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(before).not.toBeInTheDocument())
+    fireEvent.click(areaOn('Home'))
+    expect(await goal()).toHaveValue('Add CSV')
+  })
+
+  it('shows Home where it was scrolled to, after Runs', async () => {
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    const home = () => waitFor(() => document.querySelector<HTMLElement>('[data-slot=home]') ?? Promise.reject(new Error('no Home')))
+    await renderApp()
+    const before = await home()
+    before.scrollTop = 80
+    fireEvent.scroll(before)
+    fireEvent.click(areaOn('Runs'))
+    await waitFor(() => expect(before).not.toBeInTheDocument())
+    fireEvent.click(areaOn('Home'))
+    expect((await home()).scrollTop).toBe(80)
+    height.mockRestore()
   })
 
   it('opens on the setup the first time, and again when Settings asks for it', async () => {
@@ -153,10 +241,25 @@ describe('App', () => {
     expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'true' }))
     // Settings shows it again.
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show the setup again' }))
+    fireEvent.click(areaOn('Settings'))
+    fireEvent.click(await screen.findByRole('button', { name: 'The first-launch setup' }))
     expect(await screen.findByRole('main', { name: 'Setup' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
+  })
+
+  it('ends the setup on the harness See it named, in Library', async () => {
+    window.history.replaceState(null, '', '/')
+    stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    await screen.findByRole('main', { name: 'Setup' })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
+    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
+    expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
+    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/library/harnesses/installed')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Harnesses/)
   })
 
   it('applies the interface size and the motion the settings name', async () => {
@@ -165,12 +268,12 @@ describe('App', () => {
     expect(document.documentElement.dataset.motion).toBe('less')
   })
 
-  it('opens the Settings screen from Settings', async () => {
+  it('opens the Settings area from the bar', async () => {
     await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'All settings' }))
+    fireEvent.click(areaOn('Settings'))
+    await waitFor(() => expect(window.location.hash).toBe('#/settings'))
     expect(await screen.findByRole('tab', { name: 'The app' })).toBeInTheDocument()
-    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Settings: items' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Permissions' })).toBeInTheDocument()
   })
 
@@ -195,7 +298,8 @@ describe('App', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubFetch({})
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Home layout' })).toHaveAttribute('aria-pressed', 'true'))
+    window.history.replaceState(null, '', '/')
+    await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(warn).toHaveBeenCalledWith('The settings did not load:', expect.anything())
     warn.mockRestore()
   })

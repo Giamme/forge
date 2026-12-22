@@ -26,6 +26,11 @@ export class PrefsStore {
     return this.values[key]
   }
 
+  // keys are the names of the settings there are.
+  keys(): string[] {
+    return Object.keys(this.values)
+  }
+
   // set applies value here at once and saves it; a failed save is reported, and the value stays for
   // this window. undefined forgets the setting.
   set(key: string, value: unknown): Promise<void> {

@@ -17,6 +17,7 @@ export const FOCUS_ENTER = 'forge-focus-enter'
 export type FocusFrom = 'start' | 'end'
 
 interface PanelLike {
+  id?: string
   api: { renderer: string }
   view: { content: { element: HTMLElement } }
 }
@@ -50,7 +51,13 @@ function seats(dock: DockLike): Seat[] {
     const panel = group.activePanel
     if (!panel || panel.api.renderer !== 'always') continue
     const frame = panel.view.content.element.querySelector<HTMLIFrameElement>('iframe[data-slot="extension-frame"]')
-    const stops = tabbables(group.element)
+    // A group whose tabs are hidden (the page's tabs group) has its tabs and buttons in the page
+    // header's row, which names the panel in front.
+    let stops = tabbables(group.element)
+    if (!stops.length && panel.id) {
+      const row = [...group.element.ownerDocument.querySelectorAll<HTMLElement>('[data-slot="page-tabs-row"]')].find((el) => el.dataset.front === panel.id)
+      if (row) stops = tabbables(row)
+    }
     const last = stops[stops.length - 1]
     if (frame && last && frame.getClientRects().length > 0) out.push({ frame, last })
   }
