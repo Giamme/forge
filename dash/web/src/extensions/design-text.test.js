@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { apply } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import * as json from '../../../internal/extensions/builtin/design/doc/json.js'
-import { diff, patch } from '../../../internal/extensions/builtin/design/doc/patch.js'
+import { diff, patch } from '../../../internal/extensions/kit/patch.js'
 
 const BOARD = `{
   "forge_design_board": 1,

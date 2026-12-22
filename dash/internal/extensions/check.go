@@ -180,6 +180,8 @@ type Permissions struct {
 	Programs []string `json:"programs,omitempty"`
 	Hosts    []string `json:"hosts,omitempty"`
 	Folders  []string `json:"folders,omitempty"`
+	// Files are kinds of files it opens wherever the project keeps them (kinds.go).
+	Files *FileKinds `json:"files,omitempty"`
 }
 
 // Secret is a named secret: the header it fills and the hosts it may go to.
@@ -220,7 +222,7 @@ func loadSchema() (*node, error) {
 	return schemaRoot, schemaErr
 }
 
-var placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
+var placeholder = regexp.MustCompile(`\{([^{}\s]+)\}`)
 
 // Check reads the extension in fsys (its folder: forge-extension.json at the root) and says what is
 // wrong with it. root, when not empty, is the folder on disk: files are then also checked to stay
@@ -403,7 +405,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 				field := match[1]
 				used[field] = true
 				if _, ok := a.Fields[field]; !ok {
-					add(pointer(at+"/run", j), fmt.Sprintf("{%s} is not one of the action's fields", field), fmt.Sprintf("declare %q under fields", field))
+					add(pointer(at+"/run", j), fmt.Sprintf("{%s} is not one of the action's fields", field), fmt.Sprintf("declare %q under fields; braces that are not a field have a space inside", field))
 				}
 			}
 		}

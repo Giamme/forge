@@ -7,11 +7,13 @@ package extensions
 // most (512 MB with the capability large-files) and a listing 2,000 entries. A write makes no dot file
 // or folder (.git hooks, .github workflows, .env), writes only the file types the app serves, and is
 // refused in read-only mode. What is removed goes to the extension's own trash, from where it can be
-// put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at ~project/<folder>/<path>, under its extension's own
-// address and headers.
+// put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at
+// ~project/<folder>/<path>, under its extension's own address and headers. The folder "." is the whole
+// project, for the kinds of files in permissions.files (kinds.go).
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -151,6 +153,9 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	read := method == "files.list" || method == "files.read"
 	if !read && c.ReadOnly {
 		return nil, callError(KindPermission, "the app is read-only: %s changes nothing", method)
+	}
+	if p.Folder == Everywhere {
+		return m.kindFiles(e, method, c, p)
 	}
 	root, err := folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
 	if err != nil {
@@ -473,17 +478,23 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	if readOnly {
 		return nil, callError(KindPermission, "the app is read-only: files.put changes nothing")
 	}
-	root, cerr := folderOf(e, project, folder, true)
+	most := int64(FileMax)
+	if e.Manifest.Can(CapLargeFiles) {
+		most = LargeFileMax
+	}
+	var root string
+	var cerr *CallError
+	if folder == Everywhere {
+		root, body, cerr = m.putKind(e, project, name, body, most)
+	} else {
+		root, cerr = folderOf(e, project, folder, true)
+	}
 	if cerr != nil {
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
 	}
 	target, dir, cerr := writable(root, "files.put", name)
 	if cerr != nil {
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
-	}
-	most := int64(FileMax)
-	if e.Manifest.Can(CapLargeFiles) {
-		most = LargeFileMax
 	}
 	m.sawProject(e.Key, project, !tool)
 	out, cerr := place(target, dir, name, body, most)
@@ -721,6 +732,12 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		}
 		return os.Open(real)
 	}
+	// A file of a kind it opens wherever it is.
+	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
+		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
+			return os.Open(real)
+		}
+	}
 	return nil, fs.ErrNotExist
 }
 
@@ -747,10 +764,13 @@ func (m *Manager) sawProject(key, project string, shown bool) {
 
 // A watched folder: what it held at the last look. root is "" while the project has no such folder yet.
 type folderWatch struct {
-	change FilesChange
-	root   string
-	seen   map[string]string // path -> size and time
-	since  time.Time         // when it was asked for
+	change  FilesChange
+	root    string
+	kinds   []string          // of the whole project (Everywhere)
+	seen    map[string]string // path -> size and time
+	since   time.Time         // when it was asked for
+	next    time.Time         // of the whole project: when it is looked at again
+	looking bool              // it is being looked at
 }
 
 func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
@@ -762,22 +782,45 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	if err := params(c.Params, &p); err != nil {
 		return nil, err
 	}
-	root, err := folderOf(e, c.Project, p.Folder, false)
-	if err != nil && !err.missing {
-		return nil, err
+	w := &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, since: time.Now()}
+	if p.Folder == Everywhere {
+		kinds, root, err := kindRoot(e, c.Project)
+		if err != nil {
+			return nil, err
+		}
+		w.root, w.kinds = root, kinds.all()
+	} else {
+		root, err := folderOf(e, c.Project, p.Folder, false)
+		if err != nil && !err.missing {
+			return nil, err
+		}
+		w.root = root
 	}
 	if m.opts.FilesChanged == nil {
 		return nil, callError(KindUnavailable, "this app tells no file changes")
 	}
 	k := watchKey(e.Key, c.Project, p.Folder)
-	m.mu.Lock()
-	if m.watches == nil {
-		m.watches = map[string]*folderWatch{}
+	again := func() bool {
+		if old, ok := m.watches[k]; ok {
+			old.since = w.since
+			return true
+		}
+		return false
 	}
-	if w, ok := m.watches[k]; ok {
-		w.since = time.Now()
+	m.mu.Lock()
+	watched := again()
+	m.mu.Unlock()
+	if watched {
+		return map[string]bool{"watching": true}, nil
+	}
+	w.look() // before the lock: a project may be large
+	m.mu.Lock()
+	if again() {
 		m.mu.Unlock()
 		return map[string]bool{"watching": true}, nil
+	}
+	if m.watches == nil {
+		m.watches = map[string]*folderWatch{}
 	}
 	// Past WatchMax for this extension, its oldest watch goes.
 	var mine []string
@@ -790,8 +833,7 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		slices.SortFunc(mine, func(a, b string) int { return m.watches[a].since.Compare(m.watches[b].since) })
 		delete(m.watches, mine[0])
 	}
-	m.watches[k] = &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, root: root,
-		seen: snapshot(root), since: time.Now()}
+	m.watches[k] = w
 	start := !m.watching
 	m.watching = true
 	m.mu.Unlock()
@@ -799,6 +841,40 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		go m.lookAtFolders()
 	}
 	return map[string]bool{"watching": true}, nil
+}
+
+// look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
+// look. Only one goroutine at a time looks.
+func (w *folderWatch) look() []string {
+	var now map[string]string
+	if w.kinds != nil {
+		began := time.Now()
+		entries, _ := listKinds(context.Background(), w.root, "", "", w.kinds)
+		now = make(map[string]string, len(entries))
+		for _, f := range entries {
+			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
+		}
+		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
+	} else {
+		if w.root == "" {
+			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+		}
+		now = snapshot(w.root)
+	}
+	var paths []string
+	for p, v := range now {
+		if w.seen[p] != v {
+			paths = append(paths, p)
+		}
+	}
+	for p := range w.seen {
+		if _, ok := now[p]; !ok {
+			paths = append(paths, p)
+		}
+	}
+	w.seen = now
+	slices.Sort(paths)
+	return paths[:min(len(paths), 200)]
 }
 
 // snapshot is a folder's files, deep, as size and time: 2,000 at most.
@@ -832,7 +908,7 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on.
+// is on. A whole project is looked at less often, beside the others.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
@@ -844,6 +920,10 @@ func (m *Manager) lookAtFolders() {
 				delete(m.watches, k)
 				continue
 			}
+			if w.looking || time.Now().Before(w.next) {
+				continue
+			}
+			w.looking = true
 			watches = append(watches, w)
 		}
 		if len(m.watches) == 0 {
@@ -853,34 +933,22 @@ func (m *Manager) lookAtFolders() {
 		}
 		m.mu.Unlock()
 		for _, w := range watches {
-			if w.root == "" {
-				w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
-			}
-			now := snapshot(w.root)
-			var paths []string
-			for p, v := range now {
-				if w.seen[p] != v {
-					paths = append(paths, p)
+			tell := func() {
+				paths := w.look()
+				m.mu.Lock()
+				w.looking = false
+				m.mu.Unlock()
+				if len(paths) > 0 {
+					change := w.change
+					change.Paths = paths
+					m.opts.FilesChanged(change)
 				}
 			}
-			for p := range w.seen {
-				if _, ok := now[p]; !ok {
-					paths = append(paths, p)
-				}
+			if w.kinds != nil {
+				go tell()
+			} else {
+				tell()
 			}
-			if len(paths) == 0 {
-				continue
-			}
-			slices.Sort(paths)
-			if len(paths) > 200 {
-				paths = paths[:200]
-			}
-			m.mu.Lock()
-			w.seen = now
-			m.mu.Unlock()
-			change := w.change
-			change.Paths = paths
-			m.opts.FilesChanged(change)
 		}
 	}
 }

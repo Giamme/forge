@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -277,38 +278,114 @@ func judgeHub(run []string, reads map[string]map[string]bool, readWords map[stri
 }
 
 // judgeAPI: an api call reads when it sends no fields and no body, with no method or GET; GET written
-// out keeps fields as the query. A graphql call may be a mutation, so it counts as a change.
+// out keeps fields as the query. A graphql call reads when it asks a question that is written out.
 func judgeAPI(args []string, words string) (Verdict, string) {
-	method, fields := "", false
+	method, graphql, body := "", false, false
+	var fields []apiField
 	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-X" || arg == "--method":
-			if i+1 < len(args) {
-				i++
-				method = args[i]
-			}
-		case strings.HasPrefix(arg, "--method="):
-			method = strings.TrimPrefix(arg, "--method=")
-		case strings.HasPrefix(arg, "-X"):
-			method = arg[2:]
-		case arg == "-f" || arg == "-F" || arg == "--field" || arg == "--raw-field" || arg == "--input":
-			fields = true
+		option, value, inside := apiOption(args[i])
+		if !inside && i+1 < len(args) {
+			value = args[i+1]
+		}
+		switch option {
+		case "":
+			graphql = graphql || args[i] == "graphql"
+			continue
+		case "-X", "--method":
+			method = value
+		case "-f", "--raw-field":
+			fields = append(fields, apiField{text: value})
+		case "-F", "--field":
+			fields = append(fields, apiField{text: value, typed: true})
+		case "--input":
+			body = true
+		default:
+			continue
+		}
+		if !inside {
 			i++
-		case strings.HasPrefix(arg, "--field=") || strings.HasPrefix(arg, "--raw-field=") || strings.HasPrefix(arg, "--input=") ||
-			strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "-F"):
-			fields = true
-		case arg == "graphql":
-			return VerbChanges, words + " graphql"
 		}
 	}
 	switch {
+	case graphql && method == "" && !body && asksQuestion(fields):
+		return VerbReads, words + " graphql"
+	case graphql:
+		return VerbChanges, words + " graphql"
 	case method != "" && (isField(method) || !strings.EqualFold(method, "GET")):
 		return VerbChanges, words + " -X " + method
-	case method == "" && fields:
+	case method == "" && (body || len(fields) > 0):
 		return VerbChanges, words + " with fields"
 	}
 	return VerbReads, words
+}
+
+// apiField is what an api call sends as name=value. A typed one (-F, --field) is read by the program: a value
+// that begins with @ names a file.
+type apiField struct {
+	text  string
+	typed bool
+}
+
+// apiOption reads an option of an api call: its name, and its value when it holds that too (inside). The
+// letters of -i may stand before another option's: -iX is -i and -X.
+func apiOption(arg string) (name, value string, inside bool) {
+	if strings.HasPrefix(arg, "--") {
+		return strings.Cut(arg, "=")
+	}
+	for strings.HasPrefix(arg, "-i") && len(arg) > 2 {
+		arg = "-" + arg[2:]
+	}
+	if len(arg) < 2 || arg[0] != '-' {
+		return "", "", false
+	}
+	return arg[:2], strings.TrimPrefix(arg[2:], "="), len(arg) > 2
+}
+
+var (
+	questionStart  = regexp.MustCompile(`^query=\s*(?:query\b|\{)`)
+	otherOperation = regexp.MustCompile(`(?i)mutation|subscription`)
+	variableField  = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\[[A-Za-z0-9_]*\])*=`)
+)
+
+// asksQuestion: what a graphql call sends is one query, written out in the manifest with no field in it and no
+// other operation beside it, and that query's variables.
+func asksQuestion(fields []apiField) bool {
+	queries := 0
+	for _, f := range fields {
+		if questionStart.MatchString(f.text) {
+			queries++
+			if placeholder.MatchString(f.text) || otherOperation.MatchString(f.text) {
+				return false
+			}
+			continue
+		}
+		name := variableField.FindStringSubmatch(f.text)
+		if name == nil || name[1] == "query" || name[1] == "operationName" || f.typed && strings.Contains(f.text, "=@") {
+			return false
+		}
+	}
+	return queries == 1
+}
+
+// namesFile: a field of the action made a typed field of an api call name a file, which the program would send.
+// Only the manifest may.
+func namesFile(program, previous, written, filled string) bool {
+	switch programName(program) {
+	case "gh", "glab":
+	default:
+		return false
+	}
+	valueOf := func(arg string) string {
+		option, value, inside := apiOption(arg)
+		if before, _, had := apiOption(previous); !had && (before == "-F" || before == "--field") {
+			value = arg
+		} else if !inside || option != "-F" && option != "--field" {
+			return ""
+		}
+		_, value, _ = strings.Cut(value, "=")
+		return value
+	}
+	return strings.HasPrefix(valueOf(filled), "@") && !strings.HasPrefix(valueOf(written), "@")
 }
 
 func set(words ...string) map[string]bool {

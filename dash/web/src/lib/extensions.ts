@@ -91,6 +91,7 @@ export interface ManifestApp {
   detail?: string[] // panels and chats of the detail pane, in order
   drawer?: string[]
   detail_open?: boolean
+  opens?: string[] // kinds of files its page opens (lib/extension-openers.ts)
 }
 
 // ManifestAgent is who answers in one of its chats, and ManifestChat the chat: a panel the app draws.
@@ -147,6 +148,7 @@ export interface Permissions {
   programs?: string[]
   hosts?: string[]
   folders?: string[]
+  files?: { read?: string[]; write?: string[] } // kinds of files it opens wherever the project keeps them
 }
 
 // Asks is what an extension asks to do, as its consent card shows it; the digest is its hash.
@@ -492,7 +494,12 @@ export function manifestScope(id: string): Scope | undefined {
   return undefined
 }
 
-// listedExtension is an extension as the list the registry follows has it now.
+// listedExtensions is the list the registry follows, as it is now.
+export function listedExtensions(): readonly Extension[] {
+  return synced
+}
+
+// listedExtension is an extension as that list has it.
 export function listedExtension(key: string): Extension | undefined {
   return synced.find((e) => e.key === key)
 }

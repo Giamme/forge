@@ -11,8 +11,9 @@ import { LIMITS } from '@/lib/bridge-api'
 import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
+import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
-import type { Extension } from '@/lib/extensions'
+import { listedExtensions, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
@@ -31,8 +32,9 @@ import type { Socket } from '@/lib/socket'
 import { appMethods, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
-import { extensionPanelId, registry } from './registry'
+import { extensionPanelId, isExtensionPanel, registry, type ExtensionPanelDef } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
+import { openFileWith, openPageWith } from './press-piece'
 import type { Picked } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -70,6 +72,7 @@ export interface FrameEnv {
   store: WorkbenchStore
   prefs: PrefsStore
   api?: DockviewPanelApi // its panel; none for a piece or the background page
+  params?: () => Record<string, unknown> | undefined // what the layout keeps with that panel, its state among it
   piece?: FramePiece
   frame: () => HTMLIFrameElement | null
   project: () => FrameProject | null
@@ -97,6 +100,7 @@ export interface HelloParams {
   capabilities: readonly string[]
   read_only: boolean
   context?: unknown
+  from?: string
   piece?: Pick<FramePiece, 'id' | 'slot' | 'kind' | 'fit'>
   project?: FrameProject | null
   selection?: Picked
@@ -134,8 +138,7 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     hello.context = context()
   } else if (nonce) {
     // What ui.open or a piece opened the panel with, while it was closed.
-    const context = contextOf(env.key, env.panel)
-    if (context !== undefined) hello.context = context
+    Object.assign(hello, contextOf(env.key, env.panel))
   }
   if (permissions.runs) {
     hello.project = env.project()
@@ -181,6 +184,41 @@ function lamp(params: Params): LampState | undefined {
 }
 
 const samePick = (a: Picked, b: Picked) => a.run === b.run && a.task === b.task
+
+// openFile opens a file of the project on the page of another extension that is for its kind: the one named by
+// with, or the first. From a page nobody sees it is an offer, as any other panel is.
+function openFile(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+  const file = text(params, 'file', 1024)
+  const wanted = text(params, 'with', 64, false)
+  const openers = openersOf(listedExtensions(), file, env.id)
+  const opener = wanted ? openers.find((o) => o.extension === wanted) : openers[0]
+  if (!opener) throw new BridgeError('unavailable', wanted ? `${wanted} is not on, or does not open such a file` : `no other extension that is on opens ${file}`)
+  const show = () => void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
+  if (unseen) toast.add({ title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
+  else show()
+  return unseen ? { offered: opener.panel } : { opened: opener.panel }
+}
+
+// pageOf is a page of another extension, when that is on and has it.
+function pageOf(extension: string, panel: string): ExtensionPanelDef | undefined {
+  const def = registry.get(extensionPanelId(extension, panel))
+  return isExtensionPanel(def) && def.extensionKey && !def.chat ? def : undefined
+}
+
+// openAcross opens a page of another extension, about the same project. The page hears whose words the context is:
+// <extension>/<page>.
+function openAcross(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+  const extension = text(params, 'extension', 64)
+  const panel = text(params, 'panel', 128)
+  const page = pageOf(extension, panel)
+  if (!page) throw new BridgeError('unavailable', `${extension} is not on, or has no page ${panel}`)
+  if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
+  const at = { key: page.extensionKey!, page: panel, panel: page.id }
+  const show = () => void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
+  if (unseen) toast.add({ title: `${page.extensionName ?? page.title} has something to show`, description: from, actionProps: { children: 'Show', onClick: show } })
+  else show()
+  return unseen ? { offered: page.id } : { opened: page.id }
+}
 
 export function frameMethods(env: FrameEnv): PageMethods {
   const follows = new Set<string>()
@@ -288,7 +326,18 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return env.store.selection.get()
     },
 
+    'ui.openers': (params) => {
+      const plain = (icon: string) => (icon.startsWith('url:') ? 'blocks' : icon)
+      if (params.extension !== undefined) {
+        const page = pageOf(text(params, 'extension', 64), text(params, 'panel', 128))
+        return { openers: page ? [{ id: page.extension, title: page.extensionName ?? page.title, icon: plain(page.icon) }] : [] }
+      }
+      return { openers: openersOf(listedExtensions(), text(params, 'file', 1024), env.id).map((o) => ({ id: o.extension, title: o.title, icon: plain(o.icon) })) }
+    },
+
     'ui.open': (params, call) => {
+      if (params.file !== undefined) return openFile(env, params, !env.ask || !!call.scope, name())
+      if (params.extension !== undefined && params.extension !== env.id) return openAcross(env, params, !env.ask || !!call.scope, name())
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
       const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)
@@ -482,16 +531,15 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'state.get': () => {
-      const api = panelOf(env)
-      const state = (api.getParameters() as { state?: unknown } | undefined)?.state
-      return { state: state === undefined ? null : state }
+      panelOf(env)
+      return { state: env.params?.()?.state ?? null }
     },
 
     'state.set': (params) => {
       const api = panelOf(env)
       if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
       if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
-      api.updateParameters({ ...(api.getParameters() ?? {}), state: params.state })
+      api.updateParameters({ ...env.params?.(), state: params.state })
       return {}
     },
   }

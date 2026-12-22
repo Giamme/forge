@@ -293,9 +293,10 @@ $('left').addEventListener('drop', (event) => {
 
 // ---- what the page keeps: the board that is open, where the person was on each, and the panes
 
+let beginning = 0 // how many times begin is under way: until it is done, no board is open yet, not none
 const keepSoon = soon(() => {
   const { board, project, tab, scheme, rulers, follows } = studio
-  if (!project) return
+  if (!project || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, follows } }, forge.state.set)
@@ -356,11 +357,17 @@ async function begin(project, context = null) {
   if (project && (wanted || home)) kept.boards[project.id] = wanted ?? null
   studio.draw()
   if (!project || project.missing) return
-  const list = await studio.list()
-  await forge.files.watch({ folder: FOLDER })
-  const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
-  if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
-  else if (home) studio.close()
+  beginning++
+  try {
+    const list = await studio.list()
+    await forge.files.watch({ folder: FOLDER })
+    const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
+    if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
+    else if (home) studio.close()
+  } finally {
+    beginning--
+  }
+  keepSoon()
   if (fresh) boards.ask()
 }
 
