@@ -1,7 +1,9 @@
-// menu.js: what the menus of the gallery offer: for drawings, results, pictures, a folder, and the wall itself; and the
-// ways to have a drawing as something else.
+// menu.js: what the menus offer: in the gallery for drawings, results, pictures, a folder, and the wall itself; on the
+// canvas for what is picked; and the ways to have a drawing as something else.
 import { CODES } from '../doc/export.js'
 import { folderOf } from '../doc/library.js'
+import { entry } from './bar.js'
+import { command, paste } from './commands.js'
 import { copyFiles, copyText, drop, keep, mend, moveElsewhere, moveTo, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
 import { sizeAt, sizeWords, upper } from './words.js'
@@ -66,6 +68,36 @@ export const pictureMenu = (studio, entry, { trace }) => [
   { title: 'Draw it as an SVG', icon: 'pen-tool', keys: 'Enter', run: () => trace(entry) },
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: entry.path })) },
 ]
+
+// canvasMenu is for what is picked in the open drawing, or for the drawing itself.
+export function canvasMenu(studio, { ask, rename }) {
+  const some = studio.nodes.length > 0
+  const there = (ids) => ids.filter((id) => command(id).when(studio)).map((id) => entry(studio, id))
+  const sub = (title, icon, ids) => {
+    const items = there(ids)
+    return items.length ? [{ title, icon, items }] : []
+  }
+  const paper = { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, async () => paste(studio, await navigator.clipboard.readText())) }
+  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'help')]
+  return [
+    entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
+    null,
+    ...there(['points', 'words', 'group', 'ungroup']),
+    ...sub('Join', 'squares-unite', ['union', 'subtract', 'intersect', 'exclude']),
+    ...sub('Its path', 'spline', ['path', 'simplify', 'apart']),
+    null,
+    ...sub('Order', 'bring-to-front', ['front', 'forward', 'back', 'bottom']),
+    ...sub('Align', 'align-start-vertical', ['left', 'center', 'right', 'top', 'middle', 'low', 'spread-x', 'spread-y']),
+    ...sub('Turn and flip', 'rotate-cw', ['turn-right', 'flip-x', 'flip-y']),
+    null,
+    ...(studio.nodes.length === 1 ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: studio.readOnly, run: rename }] : []),
+    entry(studio, 'hide'),
+    entry(studio, 'code'),
+    { title: `Ask your AI to change ${studio.nodes.length === 1 ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },
+    null,
+    entry(studio, 'delete'),
+  ]
+}
 
 // exportMenu is a drawing as code to copy, and as pictures to save.
 export const exportMenu = (studio, drawing, path, { pack }) => [

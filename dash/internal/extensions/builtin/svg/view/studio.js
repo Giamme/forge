@@ -2,12 +2,20 @@
 // no files yet, the drawing that is open, and how a change is made and told. gallery.js, details.js, make.js and the
 // editor's parts draw it.
 import * as acts from '../doc/acts.js'
+import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
+import { viewOf } from '../doc/measure.js'
+import { called, rename, selectorOf } from '../doc/names.js'
 import { Steps } from '../doc/steps.js'
 import { Takes } from '../doc/takes.js'
 import { idle, soon } from './soon.js'
 
+export const YOU = 'You'
+
+const SAID = 60 // of what is picked that an AI is told by name
+
+export const LOOKS = ['select', 'hand'] // the tools that change nothing
 export const GROUNDS = [
   { id: 'light', title: 'On light', icon: 'sun' },
   { id: 'dark', title: 'On dark', icon: 'moon' },
@@ -16,7 +24,8 @@ export const GROUNDS = [
 export class Studio {
   constructor(bridge, { readOnly = false, settings = {}, draw = () => {} } = {}) {
     this.bridge = bridge
-    this.readOnly = readOnly
+    this.aside = new Aside(bridge.worker && (() => bridge.worker('./doc/worker.js', { name: 'drawings' })))
+    this.locked = readOnly // whether the app lets nothing be changed
     this.settings = settings
     this.project = undefined // {id, name, root}, or null when none is picked; undefined until the app said
     this.paint = draw
@@ -26,6 +35,14 @@ export class Studio {
     this.checker = false // whether the ground shows where they are see-through
     this.size = 104 // of a drawing in the gallery
     this.sort = 'folder'
+    this.canvas = null // of the editor, once the page has one
+    this.code = null // its field for the code
+    this.pane = 'layers' // or code: what the left pane of the editor shows
+    this.grid = false
+    this.keylines = false
+    this.snaps = true
+    this.moves = true // whether what is animated in a drawing runs
+    this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
   }
@@ -43,7 +60,17 @@ export class Studio {
     this.lead = null // the one of them that keys go on from
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
+    this.tool = 'select'
+    this.over = null // the key of the one under the pointer
+    this.gesture = null // what a hand is doing on the canvas
+    this.editing = null // the text whose words are being written: {key, end, lay}
+    this.marks = [] // what somebody else has just changed: {id, key, by}
     this.looking = null // the library whose drawings are being looked over
+  }
+
+  // readOnly says that nothing can be changed: anywhere, or in a drawing that does not read, but in its code.
+  get readOnly() {
+    return this.locked || !!this.doc?.drawing.problem
   }
 
   // draw has the page drawn again before the next picture. A part is 'canvas' for what lies over it, 'wall' for the
@@ -68,17 +95,17 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps, takes] = [new Library(this.bridge), new Steps(this.bridge), new Takes(this.bridge)]
+    const [library, steps, takes] = [new Library(this.bridge, this.aside), new Steps(this.bridge), new Takes(this.bridge)]
     await Promise.all([library.load(), steps.load(), takes.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, takes, loaded: true })
     this.draw()
-    this.look()
+    this.survey()
   }
 
-  // look goes over the project's drawings while the page has nothing else to do: what each has in common with the others,
+  // survey goes over the project's drawings while the page has nothing else to do: what each has in common with the others,
   // and what is wrong with it.
-  look() {
+  survey() {
     const { library } = this
     if (this.looking === library) return
     this.looking = library
@@ -90,13 +117,8 @@ export class Studio {
         this.draw()
         return
       }
-      await Promise.all(next.map((entry) => library.text(entry).catch(() => {})))
-      const until = performance.now() + 24
-      for (const entry of next) {
-        // One that cannot be read is known to be so.
-        await library.facts(entry).catch(() => (library.one(entry).facts = { traits: null, problems: [{ id: 'reads', lamp: 'fail', say: 'It cannot be read' }] }))
-        if (performance.now() > until) break
-      }
+      // One that cannot be read is known to be so.
+      await Promise.all(next.map((entry) => library.facts(entry).catch((error) => (library.one(entry).facts = { traits: null, problems: [{ id: 'reads', lamp: 'fail', say: `It cannot be looked over: ${error.message}`, nodes: [] }], spare: 0 }))))
       this.drawSoon()
       idle(step)
     }
@@ -114,7 +136,7 @@ export class Studio {
     if (this.doc) await this.follow()
     if (!changed) return
     this.marked = new Set([...this.marked].filter((id) => library.entry(id) || this.takes.get(id) || library.pictures.some((one) => one.path === id)))
-    this.look()
+    this.survey()
     this.draw()
   }
 
@@ -176,9 +198,22 @@ export class Studio {
   }
 
   leave() {
-    this.doc?.show(null)
-    this.doc = null
-    this.picked = []
+    if (!this.doc) return
+    this.use('select')
+    this.doc.show(null)
+    Object.assign(this, { doc: null, picked: [], over: null, gesture: null, marks: [] })
+  }
+
+  // use takes up a tool; what the one before was at is ended first.
+  use(tool) {
+    const { canvas, editing } = this
+    editing?.end(true)
+    if (canvas?.pen.works) canvas.pen.end()
+    canvas?.points.pick([])
+    if (this.readOnly && !LOOKS.includes(tool)) return
+    this.tool = tool
+    this.over = null
+    this.draw()
   }
 
   // follow takes in what somebody else wrote in the open drawing's file.
@@ -218,24 +253,82 @@ export class Studio {
     if (there.length !== this.picked.length) this.pick(there)
   }
 
-  // sayPicked writes down what the person has before them, for the AI's tools to work on.
+  // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
   sayPicked() {
     const { project, bridge, doc } = this
     if (!project || !this.loaded) return
-    const value = { place: this.place, ...(doc ? { open: doc.path, picked: this.picked.length ? this.names() : [] } : { marked: this.entries.slice(0, 60).map((entry) => entry.path), takes: this.takes.list.filter((take) => this.marked.has(take.id)).map((take) => take.id), folder: this.shelf.kind === 'folder' ? this.shelf.path : null }) }
+    const value = doc
+      ? { place: this.place, open: doc.path, picked: this.nodes.slice(0, SAID).map((node) => selectorOf(doc.drawing, node)), many: this.picked.length }
+      : { place: this.place, marked: this.entries.slice(0, SAID).map((entry) => entry.path), many: this.marked.size, takes: this.takes.list.filter((take) => this.marked.has(take.id)).map((take) => take.id), folder: this.shelf.kind === 'folder' ? this.shelf.path : null }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
     this.told = said
     bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {}) // the panel is closing
   }
 
-  names = () => []
+  called = (keys = this.picked) => called(keys.map((key) => this.doc.drawing.get(key)).filter(Boolean))
+
+  // step is how far an arrow key moves something: what can be seen in a drawing of this size.
+  get step() {
+    const { width, height } = viewOf(this.doc.drawing)
+    return Math.max(width, height) <= 64 ? 0.5 : 1
+  }
 
   // ---- changes
 
+  // commit makes a draft what the open drawing says, as one step; pick are the keys that are picked from then on.
+  commit(draft, title, { pick, join } = {}) {
+    this.must()
+    const saved = this.doc.commit(draft, { title, by: YOU, join })
+    if (pick) this.pick(pick)
+    else this.keep()
+    this.draw()
+    saved?.then(() => this.draw(), (error) => this.fail(error))
+    return saved
+  }
+
+  // edit makes what work does to a draft what the open drawing says; live only shows it, while a hand is on a control.
+  edit(title, work, { live = false, ...how } = {}) {
+    this.must()
+    if (this.readOnly) throw new Error('The file does not read: its code comes first')
+    const draft = this.doc.draft()
+    work(draft)
+    if (!live) return this.commit(draft, title, how)
+    this.doc.show(draft.drawing)
+    return this.draw('canvas')
+  }
+
+  // renameFile gives the open drawing's file another name.
+  async renameFile(name) {
+    const { doc } = this
+    if (!name || name === nameOf(doc.path)) return this.draw()
+    this.must()
+    await doc.saved
+    const path = await acts.rename(this, doc.path, name, YOU)
+    if (this.canvas) this.canvas.path = path // it stays where it is
+    await this.open(path)
+    return this.reload()
+  }
+
+  // rename gives an element of the open drawing another name.
+  rename(key, words) {
+    this.must()
+    const draft = this.doc.draft()
+    const name = rename(draft, key, words)
+    if (name === null) return this.draw()
+    return this.commit(draft, name ? `Rename to ${name}` : 'Take the name away')
+  }
+
+  // look says which element something points at, on the canvas and in the layers.
+  look(key) {
+    if (this.over === key) return
+    this.over = key
+    this.draw('canvas')
+  }
+
   // can says that something may be changed; what a person asked for otherwise says why not.
   must() {
-    if (this.readOnly) throw new Error('The app runs read-only: nothing can be changed')
+    if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
   }
 
   // act does something to files, and takes in what came of it.
@@ -271,6 +364,7 @@ export class Studio {
   async back(undo = true) {
     this.held = null
     const { doc } = this
+    this.code?.leave()
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     this.keep()
     await this.reload()

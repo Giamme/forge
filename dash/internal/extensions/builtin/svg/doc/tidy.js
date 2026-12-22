@@ -237,28 +237,38 @@ function needless(change) {
 // loose takes apart the groups that say nothing, or say it of one element.
 function loose(draft) {
   let n = 0
+  // With one gone, the one around it can be the next.
   for (let round = 0; round < 40; round++) {
-    const used = referred(draft.drawing)
-    const styles = stylesOf(draft.drawing)
-    const sheets = styles.sheets.length > 0
-    const found = [...draft.drawing.elements.values()].find((node) => {
-      if (kindOf(node) !== 'g' || node === draft.drawing.root || used.has(attr(node, 'id')) || attr(node, 'class') || attr(node, 'style')) return false
+    const { drawing } = draft
+    const used = referred(drawing)
+    const { sheets } = stylesOf(drawing)
+    if (sheets.some(({ text }) => /\bg\b|>|\+|~/.test(text))) break
+    const named = new Set() // what holds something that is used elsewhere
+    for (const node of drawing.elements.values()) if (used.has(attr(node, 'id'))) for (let up = node; up; up = up.parent) named.add(up)
+    const found = new Set([...drawing.elements.values()].filter((node) => {
+      if (kindOf(node) !== 'g' || node === drawing.root || named.has(node) || attr(node, 'class') || attr(node, 'style')) return false
       if (node.kids.some((kid) => (isElement(kid) && !isGroup(kid) && !isShape(kid) && !/^(text|use|image)$/.test(kindOf(kid))) || kid.kind === 'comment')) return false
-      let again = false
-      walk(node, (one) => void (again ||= used.has(attr(one, 'id'))))
-      if (again) return false
-      const says = node.attrs.filter((a) => a.name !== 'id' && !a.name.startsWith('data-') && a.name !== 'xmlns')
-      if (says.length !== node.attrs.filter((a) => a.name !== 'id').length || (sheets && styles.sheets.some(({ text }) => /\bg\b|>|\+|~/.test(text)))) return false
+      const says = node.attrs.filter((a) => a.name !== 'id')
+      if (says.some(({ name }) => name.startsWith('data-') || name === 'xmlns')) return false
       const [only, second] = drawnKids(node)
       if (!says.length) return true
       return !!only && !second && says.every(({ name }) => name === 'transform' || (isProperty(name) && inherits(name))) && !(attr(node, 'id') && attr(only, 'id'))
+    }))
+    // Those in another one of them wait for the next round: what they hold may say more by then.
+    const now = [...found].filter((node) => {
+      for (let up = node.parent; up; up = up.parent) if (found.has(up)) return false
+      return true
     })
-    if (!found) break
-    const id = attr(found, 'id')
-    const [kid, more] = ungroup(draft, [found.key])
-    // The one that was in it is what the group was called.
-    if (id && kid && !more && !made(id)) draft.do((change) => change.set(draft.get(kid), 'id', id))
-    n++
+    if (!now.length) break
+    // The one that was in a group is what the group was called.
+    const called = now.flatMap((node) => {
+      const [only, second] = drawnKids(node)
+      const id = attr(node, 'id')
+      return id && only && !second && !made(id) && !attr(only, 'id') ? [[only.key, id]] : []
+    })
+    ungroup(draft, now.map((node) => node.key))
+    if (called.length) draft.do((change, next) => called.forEach(([key, id]) => change.set(next.get(key), 'id', id)))
+    n += now.length
   }
   return n
 }

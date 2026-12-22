@@ -110,7 +110,8 @@ export function each(commands, fn) {
 export function write(commands, digits = 3) {
   const step = 10 ** digits
   const round = (v) => Math.round(v * step) / step
-  let text = ''
+  const text = []
+  let point = false // whether the last number has one: another that begins with a point needs nothing before it
   let [letter, x, y, sx, sy] = ['', 0, 0, 0, 0]
   let last = null
   let [exact, start] = [[0, 0], [0, 0]] // where the pen is and where it began, before rounding
@@ -118,30 +119,32 @@ export function write(commands, digits = 3) {
     // After an M, more points are lines.
     const same = c === letter && c !== 'M' && c !== 'm' ? true : (letter === 'M' && c === 'L') || (letter === 'm' && c === 'l')
     let one = same ? '' : c
-    let before = same ? text.at(-1) : ''
-    let dotted = same && /\.\d*$/.test(text)
+    let before = same
+    let dotted = same && point
     values.forEach((v, i) => {
       const n = flags && (i % 7 === 3 || i % 7 === 4) ? String(v) : number(v, flags && i % 7 < 2 ? digits + 3 : digits)
       const flag = flags && (i % 7 === 4 || i % 7 === 5) // nothing needs to stand after a flag
       if (before && !flag && n[0] !== '-' && !(n[0] === '.' && dotted)) one += ' '
       one += n
-      before = 'n'
+      before = true
       dotted = n.includes('.')
     })
-    return one
+    return { one, dotted }
   }
   const choose = (kind, absolute, flags) => {
     const down = (i) => kind === 'V' || (kind !== 'H' && (kind === 'A' ? i === 6 : i % 2 === 1))
     const relative = absolute.map((v, i) => (kind === 'A' && i < 5 ? v : round(v - (down(i) ? y : x))))
     const [a, r] = [put(kind, absolute, flags), put(kind.toLowerCase(), relative, flags)]
     // Of two as long the relative one: when the path is moved, it stays as it is.
-    const own = r.length <= a.length && letter !== ''
-    text += own ? r : a
+    const own = r.one.length <= a.one.length && letter !== ''
+    const { one, dotted } = own ? r : a
+    text.push(one)
+    point = dotted
     letter = own ? kind.toLowerCase() : kind
   }
   for (const c of commands) {
     if (c[0] === 'Z') {
-      if (letter.toUpperCase() !== 'Z') text += 'z'
+      if (letter.toUpperCase() !== 'Z') text.push('z')
       letter = 'z'
       ;[x, y] = [sx, sy]
       exact = start
@@ -179,7 +182,7 @@ export function write(commands, digits = 3) {
     }
     ;[x, y, last, exact] = [tx, ty, curve, c.slice(-2)]
   }
-  return text
+  return text.join('')
 }
 
 // arcsIn are the numbers of an arc, rounded. A little on the radius of nearly half a circle moves the whole of it, so it
@@ -303,12 +306,14 @@ export function arcParts(at, arc) {
   })
 }
 
+// curvesOf are the cubic curves of an arc or of a quadratic one, each [x1, y1, x2, y2, x, y].
+const curvesOf = (from, c) => (c[0] === 'A' ? arcParts(from, c) : [[...lerp(from, c.slice(1, 3), 2 / 3), ...lerp(c.slice(3), c.slice(1, 3), 2 / 3), ...c.slice(3)]])
+
 // curves is a path of lines and cubic curves only.
 export function curves(commands) {
   const out = []
   each(commands, (c, from) => {
-    if (c[0] === 'Q') out.push(['C', ...lerp(from, c.slice(1, 3), 2 / 3), ...lerp(c.slice(3), c.slice(1, 3), 2 / 3), ...c.slice(3)])
-    else if (c[0] === 'A') for (const part of arcParts(from, c)) out.push(['C', ...part])
+    if (/[AQ]/.test(c[0])) for (const part of curvesOf(from, c)) out.push(['C', ...part])
     else out.push(c)
   })
   return out
@@ -450,12 +455,13 @@ export const areas = (commands, tolerance = 0.05) => flat(commands, tolerance).m
 // ---- points with handles
 
 // runs is a path as a hand edits it: [{closed, points: [{x, y, in, out}]}], in and out the handles, [x, y] or null
-// for a straight side.
+// for a straight side. The points that an arc goes through know it (was), so that join writes it as an arc again when
+// nobody bent it.
 export function runs(commands) {
   const all = []
   let run = null
   const same = (a, b) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6
-  each(curves(commands), (c, from) => {
+  each(commands, (c, from) => {
     if (c[0] === 'M') all.push((run = { closed: false, points: [{ x: c[1], y: c[2], in: null, out: null }] }))
     else if (c[0] === 'Z') {
       if (!run) return
@@ -464,19 +470,24 @@ export function runs(commands) {
       const [first, last] = [run.points[0], run.points.at(-1)]
       if (run.points.length > 2 && same(first, last)) {
         first.in = last.in
+        if (last.was) first.was = last.was
         run.points.pop()
       }
       run = null
     } else {
       if (!run) all.push((run = { closed: false, points: [{ x: from[0], y: from[1], in: null, out: null }] }))
-      const [x, y] = c.slice(-2)
-      const point = { x, y, in: null, out: null }
-      if (c[0] === 'C') {
-        const before = run.points.at(-1)
-        if (Math.hypot(c[1] - before.x, c[2] - before.y) > 1e-9) before.out = [c[1], c[2]]
-        if (Math.hypot(c[3] - x, c[4] - y) > 1e-9) point.in = [c[3], c[4]]
+      const sides = c[0] === 'L' ? [c.slice(1)] : c[0] === 'C' ? [c.slice(1)] : curvesOf(from, c)
+      for (const [i, side] of sides.entries()) {
+        const [x, y] = side.slice(-2)
+        const point = { x, y, in: null, out: null }
+        if (side.length > 2) {
+          const before = run.points.at(-1)
+          if (Math.hypot(side[0] - before.x, side[1] - before.y) > 1e-9) before.out = [side[0], side[1]]
+          if (Math.hypot(side[2] - x, side[3] - y) > 1e-9) point.in = [side[2], side[3]]
+        }
+        if (/[AQ]/.test(c[0])) point.was = { c, from, sides, i }
+        run.points.push(point)
       }
-      run.points.push(point)
     }
   })
   return all.filter((one) => one.points.length > 1 || one.closed)
@@ -486,17 +497,41 @@ export function runs(commands) {
 export function join(all) {
   const out = []
   for (const { closed, points } of all) {
-    if (!points.length) continue
+    const n = points.length
+    if (!n) continue
     out.push(['M', points[0].x, points[0].y])
-    const to = (a, b) => out.push(a.out || b.in ? ['C', ...(a.out ?? [a.x, a.y]), ...(b.in ?? [b.x, b.y]), b.x, b.y] : ['L', b.x, b.y])
-    for (let i = 1; i < points.length; i++) to(points[i - 1], points[i])
-    if (closed) {
-      const [first, last] = [points[0], points.at(-1)]
-      if (points.length > 1 && (last.out || first.in)) to(last, first)
-      out.push(['Z'])
+    const sides = closed && n > 1 ? n : n - 1
+    for (let i = 0; i < sides; i++) {
+      const same = asItWas(points, i, sides)
+      if (same) {
+        out.push(same)
+        i += points[(i + 1) % n].was.sides.length - 1
+        continue
+      }
+      const [a, b] = [points[i], points[(i + 1) % n]]
+      if (a.out || b.in) out.push(['C', ...(a.out ?? [a.x, a.y]), ...(b.in ?? [b.x, b.y]), b.x, b.y])
+      else if (i < n - 1) out.push(['L', b.x, b.y])
     }
+    if (closed) out.push(['Z'])
   }
   return out
+}
+
+// asItWas is the arc or the quadratic curve that starts at a point, when all of its points are where it had them, or
+// were moved as one.
+function asItWas(points, i, sides) {
+  const n = points.length
+  const { was } = points[(i + 1) % n]
+  if (!was || was.i || i + was.sides.length > sides) return null
+  const [dx, dy] = [points[i].x - was.from[0], points[i].y - was.from[1]]
+  const at = (p, x, y) => Math.abs(p[0] - x - dx) < 1e-7 && Math.abs(p[1] - y - dy) < 1e-7
+  const whole = was.sides.every((side, k) => {
+    const [a, b] = [points[(i + k) % n], points[(i + k + 1) % n]]
+    return b.was?.c === was.c && b.was.i === k && at(a.out ?? [a.x, a.y], side[0], side[1]) && at(b.in ?? [b.x, b.y], side[2], side[3]) && at([b.x, b.y], side[4], side[5])
+  })
+  if (!whole) return null
+  const { c } = was
+  return c[0] === 'A' ? [...c.slice(0, 6), c[6] + dx, c[7] + dy] : c.map((v, k) => (k ? v + (k % 2 ? dx : dy) : v))
 }
 
 // partsOf cuts commands into the paths they hold, one for each M.

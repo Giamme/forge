@@ -1,6 +1,6 @@
 // check.js: what is wrong with a drawing, or will be where it is used: {id, lamp, say, nodes (keys), fix: {title, run}}.
 // lamp is fail for what does not work, warn for what shows otherwise elsewhere, info for what could be better. run puts
-// it right on a Draft.
+// it right on a Draft. What a file holds for nothing is tidy.js's to say.
 import { evenScale } from '../geo/matrix.js'
 import { number, plain } from '../geo/number.js'
 import { each, join, runs, write } from '../geo/path.js'
@@ -11,7 +11,7 @@ import { decimalsOf } from './decimals.js'
 import { move, remove, setView } from './edit.js'
 import { boxOf, drawnKids, fontOf, grown, insideOf, isDrawn, isGroup, isShape, kindOf, pathOf, strokeOf, viewOf } from './measure.js'
 import { dress, stylesOf } from './style.js'
-import { referred, tidy, unseen } from './tidy.js'
+import { referred, unseen } from './tidy.js'
 import { attr, decode, escaped, isElement, lineOf, localName, walk } from './xml.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -382,24 +382,6 @@ function grounds(drawing) {
   }
 }
 
-function file(drawing) {
-  const { saved } = tidy(drawing)
-  const share = saved / drawing.text.length
-  if (saved < 200 || share < 0.12) return null
-  return {
-    id: 'file',
-    lamp: 'info',
-    say: `The file can be ${Math.round(share * 100)} % smaller and look the same.`,
-    nodes: [],
-    fix: {
-      title: 'Tidy it',
-      run: (draft) => {
-        draft.drawing = tidy(draft.drawing).drawing
-      },
-    },
-  }
-}
-
 // title says what the drawing shows, for who cannot see it.
 export const titleOf = (drawing) => {
   const own = drawing.root?.kids.find((kid) => isElement(kid) && localName(kid.name) === 'title')
@@ -425,7 +407,7 @@ function silent(drawing, name) {
   return { id: 'title', lamp: 'info', say: 'It says that it is a picture, and not of what: who hears a page instead of seeing it learns nothing.', nodes: [], ...(words && { fix: { title: `Call it “${words}”`, run: (draft) => setTitle(draft, words) } }) }
 }
 
-const CHECKS = [names, page, elsewhere, twice, points, nothing, widths, edges, grounds, file]
+const CHECKS = [names, page, elsewhere, twice, points, nothing, widths, edges, grounds]
 const ORDER = { fail: 0, warn: 1, info: 2 }
 
 // check lists what is wrong, the worst first. name is the file's, for a title.
@@ -435,3 +417,6 @@ export function check(drawing, { name = '' } = {}) {
   if (!found.some((one) => one.id === 'empty')) found.push(...[silent(drawing, name)].filter(Boolean))
   return found.sort((a, b) => ORDER[a.lamp] - ORDER[b.lamp])
 }
+
+// told is a problem in plain values: title is what the key that mends it is called.
+export const told = ({ fix, ...one }) => ({ ...one, ...(fix && { title: fix.title }) })

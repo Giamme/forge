@@ -43,7 +43,7 @@ describe('a project’s drawings', () => {
     await Promise.all(library.entries.map((entry) => library.facts(entry)))
     expect(library.set('web/icons').shared.size).toEqual({ value: '24 × 24', n: 4 })
     const odd = library.entry('web/icons/odd.svg')
-    expect(library.problems(odd, await library.drawing(odd)).map((one) => one.id)).toContain('set-size')
+    expect(library.problems(odd, await library.facts(odd))).toContainEqual({ id: 'set-size', lamp: 'info', say: 'The others here are 24 × 24, and it is 32 × 32.', nodes: [], title: 'Make it 24 × 24' })
     expect(library.set('')).toBeNull()
   })
 

@@ -1,21 +1,22 @@
 // details.js: the pane at the right of the gallery: the drawing that is marked, on light and on dark and as large as it
 // will be used, with what it says of itself, what is wrong with it and what it can become; many marked as one set; or,
 // with nothing marked, the folder.
-import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { html, live, nothing, render } from '../~kit/html.js'
 import { colorsOf } from '../doc/colors.js'
 import { sprite } from '../doc/export.js'
 import { folderOf, nameOf } from '../doc/library.js'
 import { isShape, viewOf } from '../doc/measure.js'
-import { add, drop, keep, tidyAll, YOU } from './files.js'
+import { colorList } from './colors.js'
+import { add, drop, keep, tidyAll } from './files.js'
 import { BY, WAYS } from './gallery.js'
 import { exportMenu } from './menu.js'
-import { INK } from './picture.js'
+import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
 import { bytes, sizeWords } from './words.js'
 
 const LAMPS = { fail: 'red', warn: 'amber', info: 'hollow-route' }
+const SPARE = { least: 100, share: 0.05 } // characters of a file that a tidy-up is worth it for
 const WORDS = { size: 'Size', lines: 'Lines', ends: 'Line ends', corners: 'Corners', paint: 'Colour', butt: 'flat', miter: 'sharp', bevel: 'cut', currentcolor: 'that of the text', none: 'none' }
-const ownInk = () => INK[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light']
 
 export class Details {
   // on: {more(at, entries), trace(entry), work(take), pack(drawing, path)}
@@ -23,7 +24,7 @@ export class Details {
     this.studio = studio
     this.el = el
     this.on = on
-    this.smaller = new Map() // path -> {stamp, done: {drawing, saved, did}}, or a promise of it
+    this.smaller = new WeakMap() // a drawing -> what a tidy-up of it comes to: {saved, did}, null until it is known
     this.all = false // whether every colour shows
   }
 
@@ -52,7 +53,7 @@ export class Details {
     const { library, readOnly } = studio
     const { drawing } = library.one(entry)
     if (!drawing) library.drawing(entry).then(() => studio.draw(), () => {})
-    const problems = drawing ? library.problems(entry, drawing) : []
+    const facts = library.known(entry)
     return html`<div class="fd-pane-head">
         <input class="title" aria-label="Its name" title=${entry.path} ?readonly=${readOnly} .value=${live(entry.name)} @keydown=${(event) => this.key(event)} @change=${(event) => this.rename(entry, event.target)} />
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.on.more(event.currentTarget, [entry])}><fd-icon name="ellipsis" size="16"></fd-icon></button>
@@ -64,7 +65,7 @@ export class Details {
           <button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.open(entry.path))}><fd-icon name="square-pen" size="14"></fd-icon>${readOnly ? 'Open' : 'Edit'}</button>
           <button type="button" class="fd-key" aria-haspopup="menu" ?disabled=${!drawing?.root || !!drawing.problem} @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, entry.path, this.on))}><fd-icon name="copy" size="14"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button>
         </div>
-        ${drawing ? html`${this.facts(entry, drawing)}${this.colors([entry])}${this.problems(entry, problems)}${this.tidy(entry, drawing)}` : nothing}
+        ${drawing ? html`${this.facts(entry, drawing)}${this.colors([entry])}${facts ? this.problems(entry, library.problems(entry, facts)) : nothing}${this.tidy(entry, drawing)}` : nothing}
       </div>`
   }
 
@@ -111,29 +112,11 @@ export class Details {
     const list = [...all.values()].sort((a, b) => b.paths.length - a.paths.length || b.count - a.count)
     if (!list.length) return nothing
     const plainly = list.length === 1 && list[0].key !== 'currentcolor'
-    const write = (color, to) => studio.attempt(() => studio.act((at) => studio.acts.recolorAll(at, color.paths, color.key, to, YOU)))
+    const write = (color, to, moving) => !moving && studio.attempt(() => studio.act((at) => studio.acts.recolorAll(at, color.paths, color.key, to, YOU)))
+    for (const color of list) color.note = entries.length === 1 ? `${color.count}×` : color.paths.length === entries.length ? 'all' : `${color.paths.length}`
     return html`<section class="fd-section">
       <h3>${list.length === 1 ? 'Colour' : 'Colours'}<span class="fd-spacer"></span>${plainly && !readOnly ? html`<button type="button" class="more" data-tip="It is then black on light, white on dark, and as the words beside it" @click=${() => write(list[0], 'currentColor')}>Take that of the text</button>` : nothing}</h3>
-      <div class="colors">
-        ${repeat(
-          list.slice(0, this.all ? 200 : 8),
-          (color) => color.key,
-          (color) => html`<div class="fd-line">
-            <fd-color
-              class="fd-grow"
-              label=""
-              aria-label=${`The colour ${color.value}`}
-              ?disabled=${readOnly}
-              .resolve=${(value) => (/^currentcolor$/i.test(value) ? ownInk() : value)}
-              .swatches=${[{ value: 'currentColor', title: 'The colour of the text', shows: ownInk() }]}
-              .value=${live(color.key === 'currentcolor' ? 'currentColor' : color.key)}
-              @change=${({ detail }) => detail.value && write(color, detail.value)}
-            ></fd-color>
-            <small class="n">${entries.length > 1 ? (color.paths.length === entries.length ? 'all' : color.paths.length) : `${color.count}×`}</small>
-          </div>`,
-        )}
-        ${list.length > 8 && !this.all ? html`<button type="button" class="more" @click=${() => ((this.all = true), studio.draw())}>Show all ${list.length}</button>` : nothing}
-      </div>
+      ${colorList(list, { readOnly, write, most: this.all ? 200 : 8, more: () => ((this.all = true), studio.draw()) })}
     </section>`
   }
 
@@ -143,28 +126,25 @@ export class Details {
     const { readOnly } = studio
     const set = studio.library.set(entry.folder)
     const mend = (id) => studio.attempt(() => studio.act((at) => studio.acts.mend(at, [entry.path], id, YOU, { set })))
-    const many = problems.filter((one) => one.fix && one.lamp !== 'info')
+    const many = problems.filter((one) => one.title && one.lamp !== 'info')
     return html`<section class="fd-section">
       <h3>Checks<span class="fd-spacer"></span>${many.length > 1 && !readOnly ? html`<button type="button" class="more" @click=${() => mend(null)}>Mend all</button>` : nothing}</h3>
-      <ul class="problems">${problems.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p>${one.fix && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.fix.title}</button>` : nothing}</div></li>`)}</ul>
+      <ul class="problems">${problems.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p>${one.title && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.title}</button>` : nothing}</div></li>`)}</ul>
     </section>`
   }
 
-  // tidy offers a smaller file that looks the same: it is made and looked at once the page has a moment.
+  // tidy offers a smaller file that looks the same, once one is made and was looked at.
   tidy(entry, drawing) {
-    const { studio } = this
+    const { studio, smaller } = this
     if (drawing.problem || !drawing.root) return nothing
-    const stamp = `${entry.modified} ${entry.size}`
-    let known = this.smaller.get(entry.path)
-    if (known?.stamp !== stamp) {
-      known = { stamp, done: null }
-      this.smaller.set(entry.path, known)
-      tidied(drawing).then(
-        (done) => ((known.done = done), studio.draw()),
-        () => (known.done = { saved: 0, did: [] }),
+    if (!smaller.has(drawing)) {
+      smaller.set(drawing, null)
+      tidied(studio.aside, drawing).then(
+        ({ saved, did }) => (smaller.set(drawing, { saved, did }), studio.draw()),
+        () => (smaller.set(drawing, { saved: 0, did: [] }), studio.draw()),
       )
     }
-    const { done } = known
+    const done = smaller.get(drawing)
     if (!done) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fd-caption">Looking what is in the file for nothing</p></section>`
     if (done.saved <= 0) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fine"><fd-lamp state="green"></fd-lamp>There is nothing in it for nothing</p></section>`
     const share = Math.round((done.saved / drawing.text.length) * 100)
@@ -242,7 +222,22 @@ export class Details {
             ? html`<ul class="problems">${list.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p><button type="button" class="more" @click=${() => studio.mark(one.paths)}>${one.paths.length === 1 ? nameOf(one.paths[0]) : `See the ${one.paths.length}`}</button></div></li>`)}</ul>`
             : facts.length === entries.length ? html`<p class="fine"><fd-lamp state="green"></fd-lamp>Nothing wrong with them</p>` : nothing}
         </section>
+        ${this.spare(facts)}
       </div>`
+  }
+
+  // spare is what a tidy-up would take out of all of them.
+  spare(facts) {
+    const { studio } = this
+    const some = facts.filter(({ entry, facts: { spare } }) => spare >= SPARE.least && spare >= entry.size * SPARE.share)
+    if (!some.length) return nothing
+    const entries = some.map(({ entry }) => entry)
+    const n = some.reduce((sum, { facts: { spare } }) => sum + spare, 0)
+    return html`<section class="fd-section">
+      <h3>Tidy up</h3>
+      <p class="fd-caption">${some.length === 1 ? 'One of them holds' : `${some.length} of them hold`} ${bytes(n)} for nothing${some.length > 1 ? ', together' : ''}: what editors leave behind, numbers finer than anybody sees. <button type="button" class="more" @click=${() => studio.mark(entries.map((entry) => entry.path))}>See ${some.length === 1 ? 'it' : 'them'}</button></p>
+      <button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => tidyAll(studio, entries))}><fd-icon name="wand-sparkles" size="13"></fd-icon>Tidy ${some.length === 1 ? 'it: it looks' : 'them: they look'} the same</button>
+    </section>`
   }
 
   // family is what the drawings of a folder share, and which of them do not.

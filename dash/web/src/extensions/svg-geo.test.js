@@ -187,3 +187,22 @@ describe('shapes together', () => {
     expect(Math.abs(area(ring))).toBeCloseTo(64, 3)
   })
 })
+
+describe('an arc under a hand', () => {
+  const by = (d, change) => write(join(runs(read(d)).map((run, r) => ({ ...run, points: run.points.map((p, i) => change(p, i, r) ?? p) }))))
+  const shifted = (p, dx, dy) => ({ ...p, x: p.x + dx, y: p.y + dy, in: p.in && [p.in[0] + dx, p.in[1] + dy], out: p.out && [p.out[0] + dx, p.out[1] + dy] })
+  it('stays one that nobody touched, or that moves as a whole', () => {
+    const heart = 'M20 4a5 5 0 0 0-8 2 5 5 0 0 0-8-2c-3 3-2 8 8 16 10-8 11-13 8-16z'
+    expect(by(heart, () => null)).toBe(write(read(heart)))
+    expect(by(heart, (p) => shifted(p, 1, 0))).toBe(write(transform(read(heart), [1, 0, 0, 1, 1, 0])))
+    const round = 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM8 8q4-4 8 0'
+    expect(by(round, () => null)).toBe(write(read(round)))
+  })
+  it('becomes curves where a point of it moved, and only there', () => {
+    const two = 'M2 12a4 4 0 0 1 8 0h4a4 4 0 0 1 8 0'
+    // The top of the first arc goes up: the second stays an arc.
+    const next = by(two, (p, i) => (i === 1 ? shifted(p, 0, -1) : null))
+    expect(next).toMatch(/^M2 12c/)
+    expect(next).toMatch(/h4a4 4 0 018 0$/)
+  })
+})

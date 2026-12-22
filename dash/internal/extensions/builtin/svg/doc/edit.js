@@ -347,29 +347,34 @@ const CARRIED = ['clip-path', 'mask', 'filter', 'mix-blend-mode']
 // that a <use> draws again elsewhere cannot take on the group's transform: the copy would too.
 export function ungroup(draft, keys) {
   const out = []
-  for (const key of keys) {
-    const node = draft.get(key)
-    if (!node || kindOf(node) !== 'g') continue
-    const kids = drawnKids(node).map((kid) => kid.key)
+  let left = new Set(keys.filter((key) => draft.get(key) && kindOf(draft.get(key)) === 'g'))
+  while (left.size) {
+    // One in another is taken apart after it.
+    const now = [...left].filter((key) => {
+      for (let up = draft.get(key).parent; up; up = up.parent) if (left.has(up.key)) return false
+      return true
+    })
     draft.do((change, drawing) => {
-      const own = drawing.get(key)
       const styles = stylesOf(drawing)
-      const m = transformOf(change, own)
-      for (const kid of kids.map((one) => drawing.get(one))) {
-        for (const name of LOOKS) {
-          const said = styles.said(own, name)
-          if (said && !styles.said(kid, name)) dress(change, kid, name, said.value)
+      for (const own of now.map((key) => drawing.get(key))) {
+        const m = transformOf(change, own)
+        for (const kid of drawnKids(own)) {
+          out.push(kid.key)
+          for (const name of LOOKS) {
+            const said = styles.said(own, name)
+            if (said && !styles.said(kid, name)) dress(change, kid, name, said.value)
+          }
+          const see = styles.number(own, 'opacity') * styles.number(kid, 'opacity')
+          if (styles.said(own, 'opacity')) dress(change, kid, 'opacity', number(see, 2))
+          for (const name of CARRIED) if (styles.said(own, name) && !styles.said(kid, name)) dress(change, kid, name, styles.said(own, name).value)
+          place(change, kid, m, { whole: true })
         }
-        const see = styles.number(own, 'opacity') * styles.number(kid, 'opacity')
-        if (styles.said(own, 'opacity')) dress(change, kid, 'opacity', number(see, 2))
-        for (const name of CARRIED) if (styles.said(own, name) && !styles.said(kid, name)) dress(change, kid, name, styles.said(own, name).value)
-        place(change, kid, m, { whole: true })
       }
     })
-    draft.do((change, drawing) => change.ungroup(drawing.get(key)))
-    out.push(...kids)
+    draft.do((change, drawing) => now.forEach((key) => change.ungroup(drawing.get(key))))
+    left = new Set([...left].filter((key) => !now.includes(key)))
   }
-  return out
+  return out.filter((key) => draft.get(key))
 }
 
 export const remove = (draft, keys) => draft.do((change) => change.remove(...topmost(draft.nodes(keys)).filter((node) => node !== draft.drawing.root)))

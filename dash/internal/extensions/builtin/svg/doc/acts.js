@@ -38,17 +38,20 @@ export const recolorAll = (at, paths, color, to, by) =>
     }),
   )
 
-// mend runs what a check offers to do about a problem, wherever it is found: its id, or every one that has a fix.
+// mended does on a draft what a check offers to do about a problem: its id, or every one that has a fix. set is the
+// family it should be like.
+export function mended(draft, id, { name = '', set = null } = {}) {
+  const find = () => [...check(draft.drawing, { name }), ...(set ? apart(traits(draft.drawing), set) : [])]
+  // One fix can change what the next finds: each is looked for again.
+  const done = new Set()
+  for (let next; (next = find().find((one) => one.fix && !done.has(one.id) && (id ? one.id === id : one.lamp !== 'info'))); ) {
+    done.add(next.id)
+    next.fix.run(draft)
+  }
+}
+
 export const mend = (at, paths, id, by, { set = null } = {}) =>
-  change(at, paths, { title: id ? 'Mend a problem' : `Mend ${many(paths)}`, by }, (draft, path) => {
-    const find = () => [...check(draft.drawing, { name: nameOf(path) }), ...(set ? apart(traits(draft.drawing), set) : [])]
-    // One fix can change what the next finds: each is looked for again.
-    const done = new Set()
-    for (let next; (next = find().find((one) => one.fix && !done.has(one.id) && (id ? one.id === id : one.lamp !== 'info'))); ) {
-      done.add(next.id)
-      next.fix.run(draft)
-    }
-  })
+  change(at, paths, { title: id ? 'Mend a problem' : `Mend ${many(paths)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
 // create makes files of texts: [{name, text}], in a folder, each with a name nobody has. It answers their paths.
 export async function create({ steps, library }, folder, files, by, title = null) {

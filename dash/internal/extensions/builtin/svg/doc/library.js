@@ -1,8 +1,9 @@
 // library.js: a project's drawings: every .svg that git knows or would take in, in the folders the project keeps them,
 // and the pictures that one could be drawn from. Texts are read once, and again when their file changes.
-import { check } from './check.js'
+import { Aside } from './aside.js'
+import { told } from './check.js'
 import { Drawing } from './drawing.js'
-import { apart, family, traits } from './family.js'
+import { apart, family } from './family.js'
 
 export const PICTURES = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'ico']
 export const HOME = 'design/svg' // where drawings go in a project that has none yet
@@ -33,8 +34,10 @@ export function free(folder, name, taken) {
 }
 
 export class Library {
-  constructor(bridge) {
+  // aside does what takes a while: here, unless it was given another thread.
+  constructor(bridge, aside = new Aside()) {
     this.bridge = bridge
+    this.aside = aside
     this.entries = [] // {path, name, folder, size, modified, href}
     this.pictures = []
     this.truncated = false
@@ -100,11 +103,10 @@ export class Library {
     return one.drawing
   }
 
-  // facts are what the gallery sorts, finds and marks a drawing by: {traits, problems}.
+  // facts are what the gallery sorts, finds and marks a drawing by: {traits, problems, spare}, as work.js says them.
   async facts(entry) {
-    const drawing = await this.drawing(entry)
     const one = this.one(entry)
-    one.facts ??= { traits: traits(drawing), problems: check(drawing, { name: entry.name }).map(({ id, lamp, say, fix }) => ({ id, lamp, say, title: fix?.title })) }
+    one.facts ??= await this.aside.look(await this.text(entry), entry.name)
     return one.facts
   }
 
@@ -133,10 +135,9 @@ export class Library {
     return set
   }
 
-  // problems are what is wrong with a drawing, and what sets it apart from those beside it, as check says them.
-  problems(entry, drawing) {
-    const set = this.set(entry.folder)
-    return [...check(drawing, { name: entry.name }), ...(set ? apart(traits(drawing), set) : [])]
+  // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it.
+  problems(entry, { traits, problems }) {
+    return [...problems, ...apart(traits, this.set(entry.folder)).map(told)]
   }
 
   // home is where a new drawing goes: the folder a person chose, else the one where the project keeps most of its

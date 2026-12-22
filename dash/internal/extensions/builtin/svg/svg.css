@@ -31,8 +31,22 @@
   touch-action: none;
   user-select: none;
 }
-#app:not([data-place="edit"]) > main > :is(#canvas, #strip, #float) {
+#app:not([data-place="edit"]) > main > :is(#canvas, #strip, #float),
+#app:not([data-place="edit"]) #sheet,
+#app[data-place="edit"] #shelves,
+#sheet[data-pane="code"] > #layers,
+#sheet:not([data-pane="code"]) > #code {
   display: none;
+}
+.part,
+.part > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.part > #tabs {
+  flex: none;
 }
 /* With no drawings to show there is only the middle. */
 #app[data-alone] > :not(main),
@@ -52,6 +66,17 @@
   --ground-2: #22252b;
   --ground-ink: #a3a9b5;
   --ground-line: #2e323a;
+}
+/* What a hand does shows on the ground, which need not be the theme's. */
+#canvas {
+  --pick: #1c6fd4;
+  --measure: #cf2b77;
+  --theirs: #c64a0c;
+}
+#canvas[data-ground="dark"] {
+  --pick: #62adff;
+  --measure: #ff7db0;
+  --theirs: #ff9a5c;
 }
 .ground {
   position: relative;
@@ -550,6 +575,9 @@ h3 > .more {
   gap: 3px;
   margin-bottom: 8px;
 }
+.fd-section > :is(.plain, .fd-caption) + .fd-key {
+  margin-top: 10px;
+}
 .problems > li {
   display: flex;
   gap: 8px;
@@ -600,4 +628,609 @@ h3 > .more {
     animation-duration: 0s !important;
     transition-duration: 0s !important;
   }
+}
+
+/* ---- the canvas: a drawing on its ground */
+#canvas {
+  background: var(--ground-2);
+}
+#canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pick) 45%, transparent);
+}
+.world,
+.paper,
+.scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.world {
+  transform-origin: 0 0;
+}
+.paper {
+  background: var(--ground);
+}
+[data-checker] .paper {
+  background: repeating-conic-gradient(var(--ground-2) 0% 25%, var(--ground) 0% 50%) 0 0 / 16px 16px;
+}
+.scene {
+  color: var(--ground-ink);
+}
+.surface,
+.over {
+  position: absolute;
+  inset: 0;
+}
+.over {
+  overflow: hidden;
+  pointer-events: none;
+}
+.over > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+[data-editing] > .surface {
+  pointer-events: none;
+}
+#canvas:is([data-tool="pen"], [data-tool="pencil"], [data-tool="rect"], [data-tool="ellipse"], [data-tool="line"], [data-tool="polygon"], [data-tool="star"]) > .surface {
+  cursor: crosshair;
+}
+#canvas[data-tool="text"] > .surface {
+  cursor: text;
+}
+#canvas[data-tool="points"][data-on="side"] > .surface {
+  cursor: copy;
+}
+#canvas[data-tool="points"][data-on="point"] > .surface {
+  cursor: move;
+}
+#canvas:is([data-tool="hand"], [data-pan]) > .surface {
+  cursor: grab;
+}
+#canvas[data-panning] > .surface {
+  cursor: grabbing;
+}
+
+/* ---- what a person sees of what they do. A dark drawing on a dark ground still shows its outline. */
+.lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--pick);
+}
+.lines :is(path, line, rect, circle) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.lines .outside {
+  fill: color-mix(in srgb, var(--ground-2) 72%, transparent);
+  stroke: none;
+}
+.lines .edge {
+  stroke: var(--ground-line);
+}
+.lines .grid {
+  stroke: color-mix(in srgb, var(--ground-ink) 26%, transparent);
+}
+.lines .grid[data-half] {
+  stroke: color-mix(in srgb, var(--ground-ink) 60%, transparent);
+}
+.lines .keyline > * {
+  stroke: color-mix(in srgb, var(--measure) 60%, transparent);
+}
+.lines .under {
+  stroke: color-mix(in srgb, var(--ground) 75%, transparent);
+  stroke-width: 3.5;
+}
+.lines .outline {
+  stroke-width: 1.5;
+}
+.lines .outline[data-kind="picked"] {
+  stroke-width: 1;
+}
+.lines .outline[data-kind="theirs"] {
+  color: var(--theirs);
+  stroke-width: 2.5;
+  animation: mark 2.6s ease-out forwards;
+}
+@keyframes mark {
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.lines :is(.corner, .side, .twist) {
+  pointer-events: all;
+}
+.lines .corner,
+.lines .dot-on,
+.lines .hold {
+  fill: var(--ground);
+  stroke-width: 1.5;
+}
+.lines .side {
+  stroke: transparent;
+  stroke-width: 9;
+}
+.lines .twist {
+  fill: transparent;
+  stroke: none;
+  cursor: alias;
+}
+.lines .guide {
+  stroke: var(--measure);
+}
+.lines .rubber {
+  fill: color-mix(in srgb, var(--pick) 12%, transparent);
+}
+.lines .to {
+  fill: none;
+  stroke: var(--measure);
+  stroke-dasharray: 3 3;
+}
+.lines .measure > line {
+  stroke: var(--measure);
+}
+.lines .measure > rect {
+  fill: var(--measure);
+  stroke: none;
+}
+.lines .measure > text {
+  fill: var(--ground);
+  font: 600 11px / 1 var(--fd-font-mono);
+  text-anchor: middle;
+}
+.lines .dot-on[data-over] {
+  stroke-width: 2.5;
+}
+.lines .dot-on[data-on] {
+  fill: var(--pick);
+}
+.lines .arm {
+  opacity: 0.7;
+}
+.lines .hold[data-over] {
+  fill: var(--pick);
+}
+.lines .new {
+  fill: var(--pick);
+  stroke: none;
+}
+.lines .ghost {
+  stroke-dasharray: 3 3;
+}
+.over > .size {
+  width: 0;
+}
+.over > .size > span {
+  display: block;
+  width: max-content;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: var(--pick);
+  color: var(--ground);
+  font: 600 11px / 1 var(--fd-font-mono);
+  transform: translateX(-50%);
+}
+.over > .by-mark {
+  padding: 4px 6px;
+  border-radius: 3px;
+  background: var(--theirs);
+  color: var(--ground);
+  font: 600 11px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+  animation: mark 2.6s ease-out forwards;
+}
+.words {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  min-width: 1px;
+  outline: 0;
+  color: var(--ground-ink);
+  white-space: pre;
+  caret-color: var(--pick);
+  transform-origin: 0 0;
+  user-select: text;
+}
+
+/* ---- the tools, and what is said over the canvas */
+#float,
+#strip {
+  position: absolute;
+  left: calc(50% + (var(--over-left) - var(--over-right)) / 2);
+  z-index: 3;
+  width: max-content;
+  max-width: calc(100% - 24px - var(--over-left) - var(--over-right));
+  transform: translateX(-50%);
+}
+#float {
+  bottom: 14px;
+}
+#strip {
+  top: 12px;
+  max-width: calc(100% - 112px - var(--over-left) - var(--over-right));
+}
+#float > .fd-float {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+#float .split {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--fd-rule);
+}
+#float .zoom {
+  min-width: 58px;
+  font: 12px / 1 var(--fd-font-mono);
+}
+.strip {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 5px 4px 11px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module-2);
+  box-shadow: var(--fd-shadow-float);
+  color: var(--fd-ink-2);
+  font: 12px / 1.45 var(--fd-font-sans);
+}
+.strip > span:last-child {
+  margin-right: 6px;
+}
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 2px 5px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 4px;
+  background: var(--fd-key);
+  color: var(--fd-ink-2);
+  font: 11px / 1.2 var(--fd-font-mono);
+  text-align: center;
+}
+
+/* ---- the left pane of an open drawing: its layers, or its code */
+#tabs > .fd-pane-head {
+  gap: 6px;
+  padding-right: 44px;
+}
+#tabs fd-segmented {
+  flex: 1;
+  max-width: 190px;
+}
+.find {
+  flex: none;
+  padding: 0 var(--fd-space-3) 6px;
+}
+.find > fd-search {
+  width: 100%;
+}
+#layers > fd-tree {
+  flex: 1;
+  min-height: 0;
+}
+#code {
+  border-top: 1px solid var(--fd-rule);
+}
+.source:not(textarea) {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fd-field);
+  --code: 12px / 18px var(--fd-font-mono);
+}
+#code .numbers {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: calc(var(--digits) * 7.3px + 18px);
+  padding-right: 8px;
+  color: var(--fd-muted);
+  font: var(--code);
+  text-align: right;
+}
+#code .lines {
+  position: absolute;
+  inset: 0 0 0 calc(var(--digits) * 7.3px + 26px);
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  color: var(--fd-ink-2);
+}
+#code pre {
+  margin: 0;
+  padding: 8px 8px 8px 0;
+  font: var(--code);
+  tab-size: 2;
+  white-space: pre;
+}
+#code pre > div,
+#code .numbers > div {
+  height: 18px;
+}
+#code textarea {
+  position: absolute;
+  inset: 0 0 0 calc(var(--digits) * 7.3px + 26px);
+  width: calc(100% - var(--digits) * 7.3px - 26px);
+  height: 100%;
+  padding: 8px 8px 8px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fd-ink-strong);
+  font: var(--code);
+  tab-size: 2;
+  white-space: pre;
+  resize: none;
+  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-width: thin;
+}
+#code textarea::selection {
+  background: color-mix(in srgb, var(--pick) 34%, transparent);
+}
+#code [data-kind="tag"] {
+  color: var(--fd-chart-1);
+}
+#code [data-kind="name"] {
+  color: var(--fd-ink-2);
+}
+#code [data-kind="value"] {
+  color: var(--fd-chart-2);
+}
+#code [data-kind="note"] {
+  color: var(--fd-muted);
+}
+#code [data-on] {
+  padding: 1px 0;
+  background: color-mix(in srgb, var(--pick) 20%, transparent);
+}
+#code [data-wrong] {
+  background: color-mix(in srgb, var(--fd-lamp-red) 20%, transparent);
+  color: var(--fd-ink-strong);
+}
+#code > .fd-status {
+  flex: none;
+  gap: 8px;
+  min-height: 30px;
+}
+#code > .fd-status > .fd-grow {
+  min-width: 0;
+}
+
+/* ---- the values of what is picked */
+.fd-tools.wide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 -4px;
+}
+.fd-section > .fd-tools.wide:first-child {
+  padding-top: 8px;
+}
+.fd-section > :not(h3) + :is(.fd-props, .fd-line, .acts) {
+  margin-top: 8px;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.fd-section > .acts:first-child {
+  padding-top: 11px;
+}
+.problems .acts {
+  gap: 10px;
+}
+.acts > .more {
+  flex: none;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 0 var(--fd-space-3) 4px;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.crumbs > button {
+  max-width: 110px;
+  min-height: 24px;
+  margin: 0 -2px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.crumbs > button:hover {
+  background: var(--fd-key);
+}
+label.text {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+}
+label.text:focus-within {
+  border-color: var(--fd-route);
+}
+label.text > span {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font: 11px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+label.text > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 12px / 1.4 var(--fd-font-mono);
+}
+label.text > input::placeholder {
+  color: var(--fd-muted);
+}
+textarea.source {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  outline: 0;
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: 13px / 1.45 var(--fd-font-sans);
+  resize: vertical;
+}
+textarea.source:focus {
+  border-color: var(--fd-route);
+}
+.named {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gradient {
+  display: grid;
+  gap: 14px;
+}
+.ramp {
+  position: relative;
+  height: 20px;
+  margin: 0 7px;
+  border-radius: 4px;
+  background: var(--ramp), repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 10px 10px;
+  box-shadow: 0 0 0 1px var(--fd-rule-2);
+  cursor: copy;
+}
+.ramp > button {
+  position: absolute;
+  top: -3px;
+  width: 14px;
+  height: 26px;
+  margin-left: -7px;
+  padding: 0;
+  border: 2px solid var(--fd-module);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--shows);
+  box-shadow: 0 0 0 1px var(--fd-muted);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ramp > button[aria-pressed="true"] {
+  z-index: 1;
+  box-shadow: 0 0 0 2px var(--pick);
+}
+.reals:not([data-ground="light"]) {
+  margin-top: 1px;
+}
+.reals[data-ground="light"] {
+  border-radius: var(--fd-radius-small) var(--fd-radius-small) 0 0;
+}
+
+/* ---- dialogs */
+dialog.help {
+  padding: 0;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module-2);
+  box-shadow: var(--fd-shadow-float);
+  color: var(--fd-ink);
+}
+dialog::backdrop {
+  background: var(--fd-scrim);
+}
+.help > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.help h2 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1.3 var(--fd-font-sans);
+}
+.help > .fd-scroll {
+  max-height: min(70vh, 680px);
+}
+.help .columns {
+  padding: 4px 18px 18px;
+  columns: 2 280px;
+  column-gap: 32px;
+}
+.help h3 {
+  margin: 0 0 6px;
+  padding-top: 14px;
+  break-after: avoid;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+}
+.help dl {
+  margin: 0;
+}
+.help dl > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  break-inside: avoid;
+}
+.help dt {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  order: 1;
+}
+.help dd {
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.45 var(--fd-font-sans);
 }
