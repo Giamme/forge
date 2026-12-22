@@ -41,7 +41,7 @@ export interface GridColumnMeta {
   filter?: 'text' | 'select' // a field for it in the filter row
   grow?: boolean // takes the width the others leave, down to its minSize, until the user sizes it
   fixed?: boolean // its width never changes: a row of checkboxes
-  drop?: number // left out while the grid has no room for it, the highest first, unless the user keeps it; those of one number go together
+  drop?: number // left out while the grid has no room for it, unless the user keeps it: the lower, the sooner it gets some, and those of one number go together
 }
 
 // What a table carries beside its rows: which of its columns have no room now. The grid says so and the
@@ -71,19 +71,19 @@ export class Fit {
   }
 }
 
-// noRoom picks the columns to leave out so that the others fit in width: the ones with the highest drop
-// first, all of one number together, never one that has none, and none at all while the width is not known (0).
+// noRoom picks the columns to leave out so that the others fit in width. The ones that may go get the room the
+// others leave, from the lowest drop to the highest and all of one number together: one that is too wide for it does
+// not keep out a narrower one after it. None is left out while the width is not known (0).
 export function noRoom(columns: readonly { id: string; width: number; drop?: number }[], width: number): string[] {
   if (width <= 0) return []
+  const wide = (some: typeof columns) => some.reduce((sum, column) => sum + column.width, 0)
+  const drops = [...new Set(columns.flatMap((column) => column.drop ?? []))].sort((a, b) => a - b)
   const out: string[] = []
-  let total = columns.reduce((sum, column) => sum + column.width, 0)
-  const droppable = columns.filter((column) => column.drop !== undefined).sort((a, b) => b.drop! - a.drop!)
-  let going: number | undefined
-  for (const column of droppable) {
-    if (total <= width && column.drop !== going) break
-    going = column.drop
-    out.push(column.id)
-    total -= column.width
+  let room = width - wide(columns.filter((column) => column.drop === undefined))
+  for (const drop of drops) {
+    const together = columns.filter((column) => column.drop === drop)
+    if (wide(together) <= room) room -= wide(together)
+    else out.push(...together.map((column) => column.id))
   }
   return out
 }

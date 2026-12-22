@@ -282,10 +282,24 @@ describe('DataGrid', () => {
     expect(noRoom(some, 0)).toEqual([])
     expect(noRoom(some, 500)).toEqual([])
     expect(noRoom(some, 499)).toEqual(['c'])
-    expect(noRoom(some, 300)).toEqual(['c', 'd'])
-    expect(noRoom(some, 100)).toEqual(['c', 'd', 'b']) // never the one that does not say it may go
+    expect(noRoom(some, 300)).toEqual(['d', 'c'])
+    expect(noRoom(some, 100)).toEqual(['b', 'd', 'c']) // never the one that does not say it may go
     // Two that say one thing together go together.
     expect(noRoom([...some, { id: 'e', width: 100, drop: 3 }], 500)).toEqual(['c', 'e'])
+  })
+
+  it('fills the room a wide column leaves with the narrow ones after it', () => {
+    const some = [
+      { id: 'a', width: 200 },
+      { id: 'low', width: 100, drop: 1 },
+      { id: 'high', width: 100, drop: 1 },
+      { id: 'b', width: 80, drop: 2 },
+      { id: 'c', width: 90, drop: 3 },
+      { id: 'd', width: 40, drop: 4 },
+    ]
+    expect(noRoom(some, 390)).toEqual(['low', 'high', 'd']) // the two do not fit, b and c do
+    expect(noRoom(some, 330)).toEqual(['low', 'high', 'c']) // then c does not, and d does
+    expect(noRoom(some, 400)).toEqual(['b', 'c', 'd']) // what matters most comes first, though more would fit without it
   })
 
   it('puts the rows in groups that fold, and the keyboard passes a folded one by', async () => {
