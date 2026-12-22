@@ -110,6 +110,13 @@ func (s *modelStore) have(f ModelFile) (int64, bool) {
 func (s *modelStore) state(key string, m Model) ModelState {
 	out := ModelState{Extension: key, ID: m.ID, Title: m.Title, About: m.About, License: m.License, Home: m.Home,
 		Needs: m.Needs, Memory: m.Memory, Hosts: m.Hosts(), Size: m.Bytes(), State: ModelReady}
+	// The job is read before the disk: one that failed has thrown away what it does not keep by then.
+	var job modelJob
+	s.mu.Lock()
+	if at := s.jobs[jobKey(key, m.ID)]; at != nil {
+		job = *at
+	}
+	s.mu.Unlock()
 	missing := false
 	for _, f := range m.Files {
 		out.Files = append(out.Files, f.Path)
@@ -127,9 +134,7 @@ func (s *modelStore) state(key string, m Model) ModelState {
 	if out.Have > 0 {
 		out.State = ModelPaused
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if job := s.jobs[jobKey(key, m.ID)]; job != nil {
+	if job.state != "" {
 		out.State, out.Problem, out.Rate = job.state, job.problem, job.rate
 	}
 	return out
