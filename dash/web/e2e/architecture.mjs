@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { pressOn, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -47,26 +48,6 @@ const TASKS = {
 }
 
 const lines = (text) => text.split(/\r?\n/)
-// until asks until there is an answer: 6 seconds, unless it is given more.
-const until = async (look, tries = 60) => {
-  for (let i = 0; i < tries; i++) {
-    const got = await look()
-    if (got) return got
-    await new Promise((done) => setTimeout(done, 100))
-  }
-  return null
-}
-
-// pressIn presses something in a frame of a page that scrolls, once the pointer is on it: the frame's page says so.
-async function pressIn(page, target) {
-  const on = await until(async () => {
-    await target.hover({ timeout: 500 }).catch(() => {})
-    return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
-  })
-  if (!on) throw new Error(`the pointer never came to ${target}`)
-  await page.mouse.down()
-  await page.mouse.up()
-}
 
 const seriousIn = (frame) =>
   frame.evaluate(async (tags) => {
@@ -370,7 +351,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const asks = page.getByRole('alertdialog')
   const command = await until(async () => /git fetch --no-tags origin pull\/7\/head/.exec(await asks.textContent({ timeout: 500 }).catch(() => ''))?.[0], 100)
   await picture('architecture-fetch')
-  await asks.getByRole('button', { name: 'Run', exact: true }).click()
+  await pressOn(page, asks.getByRole('button', { name: 'Run', exact: true }))
   const brought = await until(() => frame.evaluate(() => !window.studio.work && window.studio.compare && [window.studio.compare.title, window.studio.compare.headline].join(': ')), 150)
   await asks.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }) // what git said
   await rest()
@@ -409,12 +390,15 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   } else step('the arrows walk over the map, a slash finds a function and reads it, and a question mark lists every key')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
+  const passed = await tabThrough(page, await frame.frameElement())
+  if (passed.wrong) fail(`Tab through Architecture's page: ${passed.wrong}`)
+  else step(`Tab goes through Architecture's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
 
   // ---- Taken along, by the header's menu: as SVG with nothing in it that runs, as a picture, and in words.
   await whole()
   const taken = async (title) => {
     await page.getByRole('button', { name: 'Take the map along' }).click()
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.getByRole('menuitem', { name: title, exact: true }).click()])
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), pressOn(page, page.getByRole('menuitem', { name: title, exact: true }))])
     return { name: file.suggestedFilename(), data: readFileSync(await file.path()) }
   }
   const [svg, png, text] = [await taken('Save the map as SVG'), await taken('Save the map as a picture'), await taken('Save the architecture as Markdown')]
@@ -505,7 +489,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await page.getByRole('tab', { name: 'Run', exact: true }).click()
   const ofIt = await sectionOf('run-part')
   await picture('architecture-run-section')
-  await pressIn(page, page.frameLocator('[data-slot=piece-section][data-piece="architecture/run-part"] iframe').locator('.row[data-was=bad]').first())
+  await pressOn(page, page.frameLocator('[data-slot=piece-section][data-piece="architecture/run-part"] iframe').locator('.row[data-was=bad]').first())
   const led = await until(async () => {
     const { frame: own } = await mapOf(page).catch(() => ({}))
     return own?.evaluate(() => window.studio.openChange && { tone: window.studio.openChange.tone, run: window.studio.compare?.run, leaves: window.studio.canLeave }).catch(() => null)
@@ -518,7 +502,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
   const ofProject = await sectionOf('project-part')
   await picture('architecture-project')
-  await pressIn(page, page.frameLocator('[data-slot=piece-section][data-piece="architecture/project-part"] iframe').getByRole('button', { name: 'Open the map of harbour' }))
+  await pressOn(page, page.frameLocator('[data-slot=piece-section][data-piece="architecture/project-part"] iframe').getByRole('button', { name: 'Open the map of harbour' }))
   await element.waitFor({ timeout: 10_000 })
   if (!ofProject.words.includes('251 files in 4 parts') || !ofProject.words.includes('3 layers · 1 rule')) fail(`on the project: ${ofProject.words.slice(0, 400)}`)
   else if (ofIt.serious.length || ofProject.serious.length) fail(`the sections: axe ${[...ofIt.serious, ...ofProject.serious].join('; ')}`)
