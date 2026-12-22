@@ -18,6 +18,7 @@ import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
 import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
+import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
@@ -251,10 +252,10 @@ export class WorkbenchStore {
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
   private knownProjects: readonly string[] | null = null // the newest first
-  // The plans that have started: the ones the run list says so of, and the ones started here, which the
-  // list calls planned until their first task runs.
+  // The plans that are over: started, as the run list says, or started here, which the list calls planned until
+  // their first task runs, or discarded here.
   private startedRuns = new Set<string>()
-  private startedHere = new Set<string>()
+  private overHere = new Set<string>()
   private before = new Map<string, Place>()
   private closing: Record<string, Place> = {} // the panels the user closes now, and where they were
   private resizing = false
@@ -458,15 +459,15 @@ export class WorkbenchStore {
     this.go(last && appAt(last)?.extension === extension ? last : appAddress(app))
   }
 
-  // isOver says that what an address showed is over: a plan that has started is a run now, and New run a
-  // new goal; a run or a project may be gone since.
+  // isOver says that what an address showed is over: a plan that has started is a run now, a discarded one is gone,
+  // and New run a new goal; a run or a project may be gone since.
   private isOver(address: string): boolean {
     const a = parse(address)
     const r = a && resolve(a)
     if (!r) return false
     const { run, project } = r.params
     const { plan } = a.query
-    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.startedHere.has(plan))
+    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.overHere.has(plan))
     if (r.page.id === 'runs/run') return !!this.knownRuns?.size && !this.knownRuns.has(run)
     if (r.page.id === 'projects/project') return !!project && !this.knowsProject(project)
     if (r.page.id === 'workspaces') return this.workspaceGone(r.params.workspace)
@@ -486,7 +487,7 @@ export class WorkbenchStore {
 
   // planStarted says that a plan was just approved and started here.
   planStarted(key: string) {
-    this.startedHere.add(key)
+    this.overHere.add(key)
   }
 
   private navLast(): NavLast {
@@ -1402,11 +1403,12 @@ export class WorkbenchStore {
   async saveAsWorkspace(name: string, go = true): Promise<string> {
     const arrangement = this.arrangement()
     if (!arrangement) throw new Error('The workbench is not ready.')
+    const way = fromHere(this)
     const id = newLayoutId()
     await this.saved.put(id, cleanName(name), arrangement)
     this.saveNow()
     void this.prefs.set(working(`workspace:${id}`), { ...arrangement, [VERSION_KEY]: PANELS_VERSION })
-    if (go) this.go(`#/workspaces/${id}`)
+    if (go) way.go(() => this.go(`#/workspaces/${id}`), `${cleanName(name)} is in Workspaces`)
     return id
   }
 
@@ -1432,6 +1434,7 @@ export class WorkbenchStore {
   // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (templates.ts;
   // run: the one it shows at first), or a copy of a workspace, the user's or an extension's, as it is now.
   async newWorkspace(name: string, from: { template: string; run?: string } | { copy: string } | { blank: true }): Promise<string> {
+    const way = fromHere(this)
     const id = newLayoutId()
     let arrangement: Record<string, unknown> = templateMark(BLANK)
     let panels = PANELS_VERSION
@@ -1444,9 +1447,11 @@ export class WorkbenchStore {
       panels = kept.panels
       places = this.allPlaces()[`workspace:${from.copy}`]
     }
-    await this.saved.put(id, uniqueName(cleanName(name), this.names()), arrangement as unknown as SerializedDockview, panels)
+    const named = uniqueName(cleanName(name), this.names())
+    await this.saved.put(id, named, arrangement as unknown as SerializedDockview, panels)
     if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [`workspace:${id}`]: structuredClone(places) })
-    this.go(withQuery({ path: ['workspaces', id], query: {} }, { run: 'template' in from ? (from.run ?? null) : null }))
+    const at = withQuery({ path: ['workspaces', id], query: {} }, { run: 'template' in from ? (from.run ?? null) : null })
+    way.go(() => this.go(at), `${named} is in Workspaces`)
     return id
   }
 
@@ -1623,10 +1628,11 @@ export class WorkbenchStore {
   async importWorkspace(text: string): Promise<{ name: string; skipped: string[] }> {
     const file = readLayoutFile(text)
     if (typeof file === 'string') throw new Error(file)
+    const way = fromHere(this)
     const name = uniqueName(file.name, this.names())
     const id = newLayoutId()
     await this.saved.put(id, name, file.arrangement)
-    this.go(`#/workspaces/${id}`)
+    way.go(() => this.go(`#/workspaces/${id}`), `${name} is in Workspaces`)
     return { name, skipped: file.skipped }
   }
 
@@ -2340,6 +2346,12 @@ export class WorkbenchStore {
   showPlan(key: string | null, options: { replace?: boolean } = {}) {
     if (this.resolved?.page.id === 'new') this.openPlan(key, options)
     else this.selection.pickPlan(key)
+  }
+
+  // leavePlan says that a plan was discarded here: nothing leads back to it, and New run leaves it if it shows it.
+  leavePlan(key: string) {
+    this.overHere.add(key)
+    if (this.selection.getPlan() === key) this.showPlan(null, { replace: true })
   }
 
   // openChat shows a planning chat in New run; null, a new one.

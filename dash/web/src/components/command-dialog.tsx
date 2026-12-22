@@ -5,7 +5,7 @@
 // Cancel run nothing; the action key works once. In read-only mode the dialog only offers to copy.
 //
 // Panels ask with useAsk()(…) (lib/ask.ts). A dialog closed while its command runs leaves it running; a notice says
-// how it ended. A command of several steps (a harness update: the update, the harness started once,
+// how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -72,7 +72,13 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
   const state = useCommand(id)
   useEffect(() => {
     if (!state || !ended(state)) return
-    toast.add({ title: `${ask.action}: ${outcome(state)}`, description: linesOf(state)[0], data: { lamp: lampOf(state) } })
+    const { goOn } = ask
+    toast.add({
+      title: `${ask.action}: ${outcome(state)}`,
+      description: linesOf(state)[0],
+      data: { lamp: lampOf(state) },
+      actionProps: goOn && succeeded(state) ? { children: 'Show', onClick: () => goOn(state) } : undefined,
+    })
     if (succeeded(state)) ask.onDone?.(state)
     ask.onEnd?.(state)
     onEnd(id)
@@ -162,6 +168,7 @@ function CommandDialog({
     if (realState && succeeded(realState) && told.current !== realState.id) {
       told.current = realState.id
       ask.onDone?.(realState)
+      ask.goOn?.(realState)
       if (ask.closeOnDone) onClose()
     }
   }, [realState, ask, onClose])

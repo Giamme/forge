@@ -6,6 +6,7 @@ import { useChatModels } from '@/lib/chats'
 import { draftProblem, keepGoal, planRequest, useDraft, type Draft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useCommands } from '@/workbench/context'
+import { fromHere } from '@/workbench/from-here'
 
 const MAX_FILE = 256 << 10 // a goal is a paragraph or a short spec
 
@@ -30,8 +31,8 @@ export function usePlanIt() {
         if (!state.plan) return
         keepGoal(prefs, state.plan, draft.goal)
         onPlanned?.()
-        store.openPlan(state.plan)
       },
+      goOn: (state) => state.plan && store.openPlan(state.plan),
     })
 }
 
@@ -52,10 +53,11 @@ export function useNextRun() {
   const talk = async () => {
     const project = draft.repo.trim()
     if (!project) return say('Pick the repository to talk about first.')
+    const way = fromHere(store)
     const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project })
     if (!chat) return
     clear()
-    store.openChat(chat.key)
+    way.go(() => store.openChat(chat.key), 'Your chat has started')
   }
 
   // plan asks to plan the goal now, with what is attached written below it.

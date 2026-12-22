@@ -185,6 +185,9 @@ Every page has an **address**, shown in the status bar (a click copies it) and i
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
 Forward (the page header's arrows, Alt ← → or Cmd [ ] on a Mac, the mouse's side buttons) go through
 the addresses you saw. An address that shows nothing goes to the nearest page above it, and says so.
+What takes a while (an extension to install, a terminal, a plan) shows by itself while you are still on
+the page you asked from. If you have gone to another page by then, you stay on it, and a notice with
+**Show** says that it is ready.
 
 The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
 tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has

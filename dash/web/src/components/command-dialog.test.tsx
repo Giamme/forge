@@ -109,6 +109,40 @@ describe('the confirm dialog', () => {
     expect(onEnd.mock.calls[0][0]).toMatchObject({ state: 'failed', exit: 2 })
   })
 
+  it('goes where the change leads, or lets a notice go there once the dialog was closed', async () => {
+    const goOn = vi.fn()
+    const h = await renderPanel(
+      <Toaster>
+        <Asker ask={{ ...threshold, goOn }} />
+      </Toaster>,
+      { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
+    )
+    const slow = { timeout: 3000 }
+    const start = async () => {
+      const before = runs(h).length
+      fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Apply' }, slow))
+      await waitFor(() => expect(runs(h)).toHaveLength(before + 1), slow)
+      h.event('command:c1', command({ state: 'running', started: 2 }))
+      await screen.findByRole('button', { name: 'Close' }, slow)
+    }
+    await start()
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    await waitFor(() => expect(goOn).toHaveBeenCalledTimes(1), slow)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+
+    goOn.mockClear()
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    const show = await screen.findByRole('button', { name: 'Show' }, slow)
+    expect(goOn).not.toHaveBeenCalled() // the person may be anywhere by now
+    fireEvent.click(show)
+    expect(goOn).toHaveBeenCalledTimes(1)
+  })
+
   it('runs nothing on Cancel or Escape', async () => {
     const onEnd = vi.fn()
     const h = await open({ ...threshold, onEnd }, { 'POST /app/commands': command() })

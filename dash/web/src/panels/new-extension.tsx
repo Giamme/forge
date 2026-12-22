@@ -18,6 +18,7 @@ import { useKept } from '@/lib/kept'
 import { showTerminal } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
 import { message } from './use-extension'
 
@@ -76,12 +77,14 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
   const start = async (event: FormEvent) => {
     event.preventDefault()
     if (!ready || state.busy || draft) return
+    const way = fromHere(commands)
     setState({ busy: true })
     let made: Extension
     try {
       made = await startDraft(name.trim(), template.id)
     } catch (error) {
       setState({ error: message(error) })
+      way.failed(`${name.trim()} was not started`, message(error))
       return
     }
     refreshExtensions()
@@ -99,12 +102,16 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
     try {
       const session = await openHarness(builder, { dir, typed: buildPrompt(description, dir, true, template.id) })
       setForm(NEW_FORM)
-      onStarted(made)
-      commands.openPanelBeside('terminals')
-      showTerminal(session.id)
+      way.go(() => {
+        onStarted(made)
+        commands.openPanelBeside('terminals')
+        showTerminal(session.id)
+      }, `${builder} is open to build ${made.name}`)
     } catch (error) {
+      const why = `The folder is ready (${dir}), but ${builder} did not open: ${message(error)}`
       setForm({ ...form, draft: made })
-      setState({ error: `The folder is ready (${dir}), but ${builder} did not open: ${message(error)}` })
+      setState({ error: why })
+      way.failed(`${made.name} is not being built yet`, why)
     }
   }
 

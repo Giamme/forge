@@ -1,6 +1,7 @@
 // The list of extensions under Manage, and the two ways to get more: from the index and a new one.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
 
 afterEach(() => {
@@ -94,6 +95,30 @@ describe('from the index', () => {
     await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger']))
     h.list([extension({ state: 'on' }), extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' })])
     expect(screen.getByRole('region', { name: 'Tagger asks to' })).toBeInTheDocument()
+  })
+
+  it('says in a notice that one is installed, or why not, to somebody who is on another page by then', async () => {
+    const add = vi.spyOn(toast, 'add').mockReturnValue('')
+    let end = (_answer: unknown) => {}
+    const h = await showManage([], {
+      at,
+      routes: { 'GET /app/extensions/index': index([TAGGER]), 'POST /app/extensions/install': () => new Promise((resolve) => (end = resolve)) },
+    })
+    const install = async (answer: unknown) => {
+      act(() => void h.store.go(at))
+      fireEvent.click(await screen.findByRole('button', { name: 'Install…' }))
+      act(() => void h.store.go('#/runs/all'))
+      await act(async () => end(answer))
+      expect(h.store.address().path).toEqual(['runs', 'all'])
+    }
+    await install(new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: expect.stringContaining('the commit is not there') }))
+    await install(extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger is installed: read what it asks for' }))
+    act(() => add.mock.lastCall![0].actionProps!.onClick!(undefined as never))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger'])
+    act(() => h.store.back())
+    await waitFor(() => expect(h.store.address().path).toEqual(['runs', 'all'])) // the page they were on is kept
   })
 
   it('finds one by name or by what it does once there are many, and closes to the list', async () => {

@@ -31,7 +31,11 @@ export default function ExtensionsPanel() {
   if (!list) return <Say busy>Reading the extensions.</Say>
   const { extensions } = list
   const close = () => store.go(LIST, { replace: true })
-  const show = (e: Extension) => store.go(manageAddress(e, extensions.some((x) => x.key === e.key) ? extensions : [...extensions, e]), { replace: true })
+  // The page of the extension just added takes the form's place in the history, while the form is still shown.
+  const show = (e: Extension) => {
+    const { path, query } = store.address()
+    store.go(manageAddress(e, extensions.some((x) => x.key === e.key) ? extensions : [...extensions, e]), { replace: path[1] === 'manage' && !!query.get })
+  }
   return (
     <div data-slot="extensions" className="flex h-full min-h-0 flex-col">
       <div data-scroll-key={`extensions:${get ?? 'list'}`} className="flex min-h-0 flex-1 flex-col overflow-auto">

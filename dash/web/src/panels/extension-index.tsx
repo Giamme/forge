@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { cardLines } from '@/lib/extension-card'
 import { refreshExtensions, type Extension, type ExtensionIndex, type IndexEntry } from '@/lib/extensions'
+import { useCommands } from '@/workbench/context'
+import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
 import { Failure } from './extension-parts'
 import { message } from './use-extension'
@@ -16,6 +18,7 @@ import { message } from './use-extension'
 const FIND_FROM = 8
 
 export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boolean; onClose: () => void; onInstalled: (e: Extension) => void }) {
+  const store = useCommands()
   const [index, setIndex] = useState<ExtensionIndex | null>(null)
   const [state, setState] = useState<{ busy?: string; error?: string }>({ busy: 'read' })
   const [find, setFind] = useState('')
@@ -43,13 +46,15 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
     }
   }, [])
   const install = async (entry: IndexEntry) => {
+    const way = fromHere(store)
     setState({ busy: entry.id })
     try {
       const e = await api.post<Extension>('/app/extensions/install', { id: entry.id })
       refreshExtensions()
-      onInstalled(e)
+      way.go(() => onInstalled(e), `${entry.name} is installed: read what it asks for`)
     } catch (error) {
       setState({ error: message(error) })
+      way.failed(`${entry.name} was not installed`, message(error))
     }
   }
   const all = index?.extensions ?? []

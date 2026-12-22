@@ -22,6 +22,7 @@ import { useExtensionProblems } from '@/lib/extension-problems'
 import { refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { useCommands } from '@/workbench/context'
+import { fromHere } from '@/workbench/from-here'
 import { useApps } from '@/workbench/registry'
 import { AskGroups, ChangedLines } from './extension-asks'
 import { ExtensionModels } from './extension-models'
@@ -49,6 +50,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
   const problems = useExtensionProblems(e)
   const { off, scope, building } = here
   const run = async (path: string, body: unknown): Promise<boolean> => {
+    const way = fromHere(store)
     setBusy(true)
     setFailure('')
     try {
@@ -56,14 +58,16 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
       return true
     } catch (error) {
       setFailure(message(error))
+      way.failed(`${e.name} did not change`, message(error))
       return false
     } finally {
       setBusy(false)
     }
   }
-  // Removed, it has no page: the list of the others takes its place.
+  // Removed, it has no page: the list of the others takes its place, unless the person is on another page by then.
   const remove = async () => {
-    if ((await run('/app/extensions/remove', { key: e.key })) && here.slug) store.go('#/extensions/manage', { replace: true })
+    const way = fromHere(store)
+    if ((await run('/app/extensions/remove', { key: e.key })) && here.slug && way.here()) store.go('#/extensions/manage', { replace: true })
   }
   const allowed = e.state === 'on' || e.state === 'off'
   const has = (values: object | undefined) => Object.keys(values ?? {}).length > 0

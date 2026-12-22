@@ -28,6 +28,9 @@ export interface Ask {
   wait?: boolean
   // onDone is told once the command ended with exit 0.
   onDone?: (state: CommandState) => void
+  // goOn is where the change leads, once it ended with exit 0: the plan just made, the run just started. The app goes
+  // there while the dialog is open. After it was closed the person may be anywhere: its notice has a key that goes.
+  goOn?: (state: CommandState) => void
   // onEnd is told once how it ended, well or not: the change's last state, or undefined when the dialog
   // closed and it never ran (cancelled, refused, or read-only).
   onEnd?: (state: CommandState | undefined) => void

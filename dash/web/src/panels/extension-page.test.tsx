@@ -122,6 +122,18 @@ describe('the page of an extension', () => {
     await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage']))
   })
 
+  it('takes nobody back to the list who went to another page while one was removed', async () => {
+    let removed = () => {}
+    const answer = new Promise<object>((resolve) => (removed = () => resolve({})))
+    const h = await showManage([extension({ state: 'off' })], { at, routes: { 'POST /app/extensions/remove': () => answer } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(h.posted('/app/extensions/remove')).toHaveLength(1))
+    act(() => void h.store.go('#/runs/all'))
+    await act(async () => removed())
+    expect(h.store.address().path).toEqual(['runs', 'all'])
+  })
+
   it('names the repository and commit it came from, and puts in a newer one only when asked', async () => {
     const from = 'a'.repeat(40)
     const to = 'b'.repeat(40)

@@ -167,8 +167,7 @@ function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string })
           destructive: true,
           closeOnDone: true,
           request: { kind: 'run.discard', plan: plan.key },
-          // Nothing leads back to the plan that is gone.
-          onDone: () => store.showPlan(null, { replace: true }),
+          onDone: () => store.leavePlan(plan.key),
         })
       }
     >
@@ -257,13 +256,12 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
-      // Approved: the app goes to the run's page. The composer keeps what it holds, unless that is this
-      // plan's own goal.
+      // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
         if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '' })
         store.planStarted(plan.key)
-        store.openRun(plan.key)
       },
+      goOn: () => store.openRun(plan.key),
     })
   return (
     <>

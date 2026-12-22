@@ -82,6 +82,21 @@ describe('the New run tile', () => {
     expect(m.store.selection.getPlan()).toBeNull()
   })
 
+  it('opens a new goal once the plan was discarded, which leaves another plan alone', async () => {
+    const m = await renderShell()
+    act(() => m.store.openPlan('p1'))
+    act(() => m.store.goArea('home'))
+    act(() => m.store.leavePlan('p1'))
+    expect(hash()).toBe('#/home')
+    await userEvent.click(tile())
+    expect(hash()).toBe('#/new/describe')
+    act(() => m.store.openPlan('p2'))
+    act(() => m.store.leavePlan('p1')) // it took a while, and the person reads the next plan
+    expect(hash()).toBe('#/new/plan?plan=p2')
+    act(() => m.store.leavePlan('p2'))
+    expect(hash()).toBe('#/new/describe')
+  })
+
   it('opens a new goal when New run is already open', async () => {
     const m = await renderShell()
     act(() => m.store.openPlan('p1'))

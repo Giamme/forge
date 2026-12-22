@@ -2,21 +2,29 @@
 import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
 import { showTerminal } from '@/lib/terminals'
+import { fromHere } from './from-here'
 import type { WorkbenchStore } from './store'
 import { startTerminal, type TerminalLaunch } from './tiles'
 
 export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch) {
+  const way = fromHere(store)
   await starting(async () => {
     const info = await startTerminal(launch)
-    store.openPanel('terminals')
-    showTerminal(info.id)
+    way.go(() => {
+      store.openPanel('terminals')
+      showTerminal(info.id)
+    }, `${info.title} is open`)
   })
 }
 
 // tileFor opens a terminal on the Terminals page and goes there: for a session that is the point, not a help
 // beside what the page shows.
 export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
-  await starting(async () => store.openInTerminals(await startTerminal(launch)))
+  const way = fromHere(store)
+  await starting(async () => {
+    const info = await startTerminal(launch)
+    way.go(() => store.openInTerminals(info), `${info.title} is open in Terminals`)
+  })
 }
 
 async function starting(open: () => Promise<void>) {
