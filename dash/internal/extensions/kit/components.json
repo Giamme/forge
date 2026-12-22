@@ -150,11 +150,12 @@
         "digits": "decimals kept",
         "placeholder": "shown when there is no value, such as Mixed",
         "words": "words it also takes, such as auto",
+        "units": "other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%",
         "clearable": "present when it may be empty (the value is then null)",
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the number, one of the words, or null" },
+      "properties": { "value": "the number, one of the words, a text with another unit, or null" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"

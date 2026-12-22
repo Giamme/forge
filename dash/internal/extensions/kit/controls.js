@@ -224,6 +224,15 @@ define(
     get words() {
       return (this.getAttribute('words') ?? '').split(/\s+/).filter(Boolean)
     }
+    // other reads a value in one of the units attribute's: '50%' is [50, '%'].
+    other(value) {
+      const [, n, unit] = /^(-?\d*\.?\d+)\s*([a-z%]+)$/i.exec(value ?? '') ?? []
+      return unit && (this.getAttribute('units') ?? '').split(/\s+/).includes(unit.toLowerCase()) ? [Number(n), unit.toLowerCase()] : null
+    }
+    // now is the number the value holds, whatever its unit.
+    get now() {
+      return typeof this.value === 'number' ? this.value : (this.other(this.value)?.[0] ?? null)
+    }
     build() {
       this.grip = make('span', 'fd-grip')
       this.input = make('input', '', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false' })
@@ -242,7 +251,7 @@ define(
           this.input.blur()
         } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          const typed = sum(this.input.value) ?? (typeof this.value === 'number' ? this.value : 0)
+          const typed = sum(this.input.value) ?? this.now ?? 0
           this.move(typed + (event.key === 'ArrowUp' ? 1 : -1) * this.stepOf(event), 'input')
           this.moved = true
           this.input.select()
@@ -257,7 +266,7 @@ define(
       this.grip.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || this.hasAttribute('disabled')) return
         event.preventDefault()
-        const from = typeof this.value === 'number' ? this.value : (Number(this.getAttribute('from')) || 0)
+        const from = this.now ?? (Number(this.getAttribute('from')) || 0)
         let last = event.clientX
         let far = 0
         let dragged = false
@@ -295,7 +304,8 @@ define(
       return Number(clamp(value, least, most).toFixed(digits))
     }
     move(value, event) {
-      const next = this.fit(value)
+      const unit = this.other(this.value)?.[1]
+      const next = unit ? `${this.fit(value)}${unit}` : this.fit(value)
       if (next === this.value) return
       this._value = next
       this.draw(true)
@@ -305,7 +315,7 @@ define(
       const text = this.input.value.trim()
       const shown = this.shown()
       if (text === shown) return
-      const word = this.words.find((w) => w === text.toLowerCase())
+      const word = this.words.find((w) => w === text.toLowerCase()) ?? (this.other(text) && this.other(text).join(''))
       const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
       if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
         this.draw(true)
