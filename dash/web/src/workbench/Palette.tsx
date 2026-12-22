@@ -16,6 +16,7 @@ import { canRetry, useControls } from '@/lib/controls'
 import { manageAddress, useExtensions } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
 import { useModelFacts, useModelStats } from '@/lib/models'
+import { usePanelFaces } from '@/lib/panel-face'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useCatalogue } from '@/lib/skills'
@@ -25,13 +26,13 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, KEYMAP, shortcut, words, type Command } from './keys'
-import { isExtensionPanel, registry, usePanels } from './registry'
+import { isExtensionPanel, registry, useApps, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
 import { format } from './address'
 import { runExtensionCommand } from './extension-commands'
 import { destinations } from './palette-destinations'
 import { search, type PaletteItem, type PaletteSection } from './palette-search'
-import { AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
+import { appAddress, AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
 import { recentAddresses, track } from './recent'
 import { tour } from './tour'
 import type { WorkbenchStore } from './store'
@@ -155,6 +156,8 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
 
 function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
   const panels = usePanels()
+  const apps = useApps()
+  const faces = usePanelFaces()
   const [picked, selection] = useSelection()
   const list = useRuns().value?.runs
   const projects = useProjects()[0].value?.projects
@@ -207,7 +210,16 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       terminalViews: store.terminalViews(),
       extensions: (extensions?.extensions ?? [])
         .filter((e) => e.state === 'on' && e.id)
-        .map((e) => ({ id: e.id, name: e.name, manage: manageAddress(e, extensions?.extensions ?? []), panels: extensionPanels.get(e.id) ?? [] })),
+        .map((e) => {
+          const app = apps.find((a) => a.extension === e.id)
+          return {
+            id: e.id,
+            name: e.name,
+            manage: manageAddress(e, extensions?.extensions ?? []),
+            panels: extensionPanels.get(e.id) ?? [],
+            app: app && { title: app.title, icon: app.icon, address: appAddress(app), open: app.open },
+          }
+        }),
       ownViews: store.barViews(),
       recent: recentAddresses.all(),
       current: format(store.address()),
@@ -222,6 +234,25 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       openPanelBeside: (id) => store.openPanelBeside(id),
     },
   )
+
+  // On this page: what an extension's open panel offers now (commands.set); a background page's is in Do.
+  for (const [panel, face] of faces) {
+    const here = store.hasPanel(panel)
+    for (const command of face.commands) {
+      items.push({
+        id: `frame:${panel}:${command.id}`,
+        group: here ? 'On this page' : 'Do',
+        title: command.title,
+        meta: face.extension,
+        icon: registry.get(panel)?.icon ?? 'puzzle',
+        words: 'extension',
+        act: () => {
+          if (here) store.openPanel(panel)
+          face.run(command.id)
+        },
+      })
+    }
+  }
 
   // Do: what forge can do to the picked run and task now, then the workbench's and the app's.
   const pickedRun = runs.find((r) => r.key === picked.run)

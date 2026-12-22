@@ -4,6 +4,10 @@
 // methods (PageMethods) once allowed. The page knows whose frame the port is: an id inside a message
 // is never read. A call the page refuses (too many at once, too large, no click) is reported to the
 // broker, which keeps it with its own refusals in the extension's problems.
+//
+// The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
+// slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
+// one, naming it (for), works in that request's scope: the project the AI works in.
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
 export class BridgeError extends Error {
@@ -20,8 +24,15 @@ export interface BrokerAnswer {
   error?: { kind: ErrorKind; message: string }
 }
 
+// CallScope is the request of the app's a call is made to answer: its project, which need not be the
+// one the page shows. Only the page makes one, with the request; a frame names the request by its id.
+export interface CallScope {
+  project: string // the project's root
+}
+
 // What a page method gets besides its parameters.
 export interface CallContext {
+  scope?: CallScope
   // emit sends the frame an event.
   emit(event: string, params: unknown): void
   // keep holds an undo (an unsubscribe) under a name until the same name is kept again, or the bridge
@@ -36,7 +47,7 @@ export type PageMethods = Record<string, PageMethod>
 
 export interface HostOptions {
   key: string // the extension's key: whose frame this is
-  broker: (method: string, params: unknown, signal: AbortSignal) => Promise<BrokerAnswer>
+  broker: (method: string, params: unknown, signal: AbortSignal, scope?: CallScope) => Promise<BrokerAnswer>
   report: (method: string, kind: ErrorKind | 'script', problem: string) => void
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
@@ -44,9 +55,6 @@ export interface HostOptions {
   activated: () => boolean
   timeout?: number // ms; a call not answered by then ends with timeout
 }
-
-// The calls running now, per extension: the limit is per extension, across its frames.
-const running = new Map<string, number>()
 
 const encoder = new TextEncoder()
 
@@ -60,11 +68,32 @@ export function sizeOf(value: unknown): number {
   }
 }
 
+// A file's bytes, as a frame sends them: a Blob, an ArrayBuffer or a view of one. Structured cloning
+// makes them in another realm than the page's at times, so they are told by what they are, not by
+// instanceof.
+export type Bytes = Blob | ArrayBuffer | ArrayBufferView
+
+export function isBytes(value: unknown): value is Bytes {
+  if (!value || typeof value !== 'object') return false
+  return ArrayBuffer.isView(value) || ['[object ArrayBuffer]', '[object Blob]', '[object File]'].includes(Object.prototype.toString.call(value))
+}
+
+// CARRY are the methods whose data may be bytes, past the size of a message: each has its own limit.
+const CARRY = new Set(['files.put', 'ui.save'])
+
+interface Asked {
+  resolve: (result: unknown) => void
+  reject: (error: BridgeError) => void
+  scope?: CallScope
+}
+
 export class BridgeHost {
   private readonly port: MessagePort
   private readonly options: HostOptions
   private readonly calls = new Map<string | number, AbortController>()
   private readonly kept = new Map<string, () => void>()
+  private readonly asked = new Map<string, Asked>() // the app's requests the frame has not answered yet
+  private next = 0
   private closed = false
   private problems = 0 // script errors told, ten per page at most
 
@@ -81,9 +110,39 @@ export class BridgeHost {
     this.port.postMessage({ jsonrpc: '2.0', method: event, params })
   }
 
+  // ask sends the frame a request of the app's and waits for its answer, timeout ms at most. What the
+  // frame calls to answer it works in scope.
+  ask(method: string, params: unknown, { timeout = 30_000, scope, signal }: { timeout?: number; scope?: CallScope; signal?: AbortSignal } = {}): Promise<unknown> {
+    if (this.closed) return Promise.reject(new BridgeError('unavailable', 'the page went away'))
+    if (sizeOf(params) > LIMITS.message) return Promise.reject(new BridgeError('too_large', 'the request is over 1 MB'))
+    const id = `app-${++this.next}`
+    return new Promise((resolve, reject) => {
+      const end = (kind: ErrorKind, why: string) => {
+        if (!this.asked.has(id)) return
+        if (!this.closed) this.port.postMessage({ jsonrpc: '2.0', method: 'cancel', params: { id } })
+        this.asked.get(id)?.reject(new BridgeError(kind, why))
+      }
+      const given = () => end('cancelled', 'the call was cancelled')
+      const timer = setTimeout(() => end('timeout', `the page did not answer in ${Math.round(timeout / 1000)} seconds`), timeout)
+      const done = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', given)
+        this.asked.delete(id)
+      }
+      this.asked.set(id, {
+        scope,
+        resolve: (result) => (done(), resolve(result)),
+        reject: (error) => (done(), reject(error)),
+      })
+      signal?.addEventListener('abort', given, { once: true })
+      this.port.postMessage({ jsonrpc: '2.0', id, method, params })
+    })
+  }
+
   close() {
     if (this.closed) return
     this.closed = true
+    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
     for (const controller of this.calls.values()) controller.abort()
     this.calls.clear()
     for (const undo of this.kept.values()) undo()
@@ -115,6 +174,10 @@ export class BridgeHost {
     if (this.closed) return
     const message = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null
     const id = message && (typeof message.id === 'string' || typeof message.id === 'number') ? message.id : null
+    if (message?.jsonrpc === '2.0' && message.method === undefined && typeof id === 'string' && ('result' in message || 'error' in message)) {
+      this.answered(id, message)
+      return
+    }
     if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
       if (id !== null) this.refuse(id, '', 'invalid', 'a message is a JSON-RPC 2.0 call: {jsonrpc: "2.0", id, method, params}')
       return
@@ -140,35 +203,41 @@ export class BridgeHost {
       this.refuse(id, method, 'invalid', `the id ${JSON.stringify(id).slice(0, 40)} is in use by a call not answered yet`)
       return
     }
-    if (sizeOf(message) > LIMITS.message) {
-      this.refuse(id, method, 'too_large', `a ${method.slice(0, 64)} call over 1 MB`)
-      return
-    }
     if (typeof params !== 'object' || Array.isArray(params)) {
       this.refuse(id, method, 'invalid', `${method.slice(0, 64)} takes an object of parameters`)
       return
     }
-    const key = this.options.key
-    if ((running.get(key) ?? 0) >= LIMITS.calls) {
-      this.refuse(id, method, 'busy', `a ${method.slice(0, 64)} call came while ${LIMITS.calls} calls were not answered yet`)
+    const carried = CARRY.has(method) && isBytes((params as Params).data)
+    if (sizeOf(carried ? { ...message, params: { ...params, data: null } } : message) > LIMITS.message) {
+      this.refuse(id, method, 'too_large', `a ${method.slice(0, 64)} call over 1 MB`)
       return
     }
-    const def = methodDef(method)
-    if (def?.click && !(await activatedSoon(this.options.activated))) {
-      this.refuse(id, method, 'permission', `${method} came with no click or key in the frame just before`)
+    if (this.calls.size >= LIMITS.calls) {
+      this.refuse(id, method, 'busy', `a ${method.slice(0, 64)} call came while ${LIMITS.calls} calls of the page were not answered yet`)
       return
     }
-    if (def?.click && this.calls.has(id)) {
-      this.refuse(id, method, 'invalid', `the id ${JSON.stringify(id).slice(0, 40)} is in use by a call not answered yet`)
-      return
+    // for names the app's request this call helps to answer; one that is over gives no scope back.
+    let scope: CallScope | undefined
+    if (message.for !== undefined) {
+      const asked = typeof message.for === 'string' ? this.asked.get(message.for) : undefined
+      if (!asked) {
+        this.fail(id, new BridgeError('cancelled', 'the request this call was for is over'))
+        return
+      }
+      scope = asked.scope
     }
     const controller = new AbortController()
     this.calls.set(id, controller)
-    running.set(key, (running.get(key) ?? 0) + 1)
+    const def = methodDef(method)
+    if (def?.click && !(await activatedSoon(this.options.activated))) {
+      this.calls.delete(id)
+      this.refuse(id, method, 'permission', `${method} came with no click or key in the frame just before`)
+      return
+    }
     const timer = def?.long ? undefined : setTimeout(() => controller.abort('timeout'), this.options.timeout ?? 30_000)
     try {
       // A method that does not watch the signal still ends with the call.
-      const result = await Promise.race([this.run(method, params as Params, controller.signal), whenAborted(controller.signal)])
+      const result = await Promise.race([this.run(method, params as Params, controller.signal, scope), whenAborted(controller.signal)])
       if (!controller.signal.aborted) this.answer(id, result)
       else this.fail(id, aborted(controller.signal))
     } catch (error) {
@@ -178,24 +247,39 @@ export class BridgeHost {
     } finally {
       clearTimeout(timer)
       this.calls.delete(id)
-      const left = (running.get(key) ?? 1) - 1
-      if (left > 0) running.set(key, left)
-      else running.delete(key)
     }
   }
 
-  private async run(method: string, params: Params, signal: AbortSignal): Promise<unknown> {
+  // answered ends a request of the app's with the frame's answer.
+  private answered(id: string, message: Record<string, unknown>) {
+    const asked = this.asked.get(id)
+    if (!asked) return
+    if (!('error' in message)) {
+      asked.resolve(message.result)
+      return
+    }
+    const error = (message.error && typeof message.error === 'object' ? message.error : {}) as { message?: unknown; data?: { kind?: unknown } }
+    const kind = error.data?.kind
+    asked.reject(
+      new BridgeError(typeof kind === 'string' && kind in ERRORS ? (kind as ErrorKind) : 'invalid', typeof error.message === 'string' ? error.message.slice(0, 2000) : 'the page gave no reason'),
+    )
+  }
+
+  private async run(method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
     const own = this.options.methods[method]
     // A workbench method that needs nothing is the page's alone; everything else, and any name the
     // table does not have, the broker decides on (and keeps a refusal).
     if (!(def && def.answers === 'page' && def.permission === '' && !def.later)) {
-      const answer = await this.options.broker(method, params, signal)
+      // The broker decides; the bytes themselves go in a request of their own (files.put), or nowhere.
+      const told = CARRY.has(method) && isBytes(params.data) ? { ...params, data: undefined } : params
+      const answer = await this.options.broker(method, told, signal, scope)
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
     }
     if (!own) throw new BridgeError('unavailable', `${method} comes with a later version of the app`)
     return await own(params, {
+      scope,
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {
         this.kept.get(name)?.()

@@ -6,6 +6,9 @@
 // Each answer is one read-only dispatch in the repository, written by a process of its own (`say
 // --detach`), so closing the app while the model answers loses nothing. A chat's key is the first 12 hex
 // digits of the SHA-1 of its folder's real path, as a run's.
+//
+// An extension's chat is one of these with a Setup: an agent of the extension's own answers it, with the
+// extension's tools (round 2 of the extensions plan, Contract 8).
 package chats
 
 import (
@@ -204,20 +207,29 @@ func (m *Manager) Show(ctx context.Context, key string, events int) (json.RawMes
 	return withKey(out, key), nil
 }
 
-// New makes a chat in repo with model and, when text is not empty, sends it as the first message.
-func (m *Manager) New(ctx context.Context, repo, model, text string) (json.RawMessage, error) {
+// New makes a chat in repo with model and, when the message has words, sends it as the first one.
+func (m *Manager) New(ctx context.Context, repo, model string, first Message) (json.RawMessage, error) {
 	if err := checkRepo(repo); err != nil {
 		return nil, err
 	}
 	if err := checkModel(model, true); err != nil {
 		return nil, err
 	}
-	if text != "" {
-		if err := checkText(text); err != nil {
+	if first.Text != "" {
+		if err := first.check(); err != nil {
 			return nil, err
 		}
 	}
-	out, err := m.run(ctx, "", "new", "--repo", repo, "--model", model)
+	args := []string{"new", "--repo", repo, "--model", model}
+	if first.Text == "" && first.Setup != nil {
+		files, err := Message{Setup: first.Setup}.files()
+		if err != nil {
+			return nil, err
+		}
+		defer files.remove()
+		args = append(args, files.args...)
+	}
+	out, err := m.run(ctx, "", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -232,23 +244,25 @@ func (m *Manager) New(ctx context.Context, repo, model, text string) (json.RawMe
 	m.dirs[key] = made.Dir
 	m.list = nil
 	m.mu.Unlock()
-	if text == "" {
+	if first.Text == "" {
 		m.changed(key)
 		return withKey(out, key), nil
 	}
-	return m.Say(ctx, key, text, "")
+	return m.Say(ctx, key, first)
 }
 
-// Say sends the user's message; the model answers in the background. model, when set, changes the
-// chat's model from this message on.
-func (m *Manager) Say(ctx context.Context, key, text, model string) (json.RawMessage, error) {
-	if err := checkText(text); err != nil {
+// Say sends the user's message; the model answers in the background.
+func (m *Manager) Say(ctx context.Context, key string, message Message) (json.RawMessage, error) {
+	if err := message.check(); err != nil {
 		return nil, err
 	}
-	if err := checkModel(model, false); err != nil {
+	files, err := message.files()
+	if err != nil {
 		return nil, err
 	}
-	return m.act(ctx, key, text, "say", "--text-file", "-", "--detach", modelFlag(model))
+	defer files.remove() // forge has copied what it keeps once say answers
+	flags := append([]string{"--text-file", "-", "--detach"}, files.args...)
+	return m.act(ctx, key, message.Text, "say", append(flags, message.flags()...)...)
 }
 
 // Goal has the model draft the run's goal from the talk, in the background.
@@ -256,7 +270,7 @@ func (m *Manager) Goal(ctx context.Context, key, model string) (json.RawMessage,
 	if err := checkModel(model, false); err != nil {
 		return nil, err
 	}
-	return m.act(ctx, key, "", "goal", "--detach", modelFlag(model))
+	return m.act(ctx, key, "", "goal", append([]string{"--detach"}, Message{Model: model}.flags()...)...)
 }
 
 // Stop stops the answer on its way.
@@ -293,13 +307,7 @@ func (m *Manager) act(ctx context.Context, key, stdin, verb string, flags ...str
 		delete(m.busy, key)
 		m.mu.Unlock()
 	}()
-	args := []string{verb, dir}
-	for _, flag := range flags {
-		if flag != "" {
-			args = append(args, strings.Fields(flag)...)
-		}
-	}
-	out, err := m.run(ctx, stdin, args...)
+	out, err := m.run(ctx, stdin, append([]string{verb, dir}, flags...)...)
 	m.changed(key)
 	if err != nil {
 		return nil, err
@@ -336,13 +344,6 @@ func (m *Manager) run(ctx context.Context, stdin string, args ...string) (json.R
 func (m *Manager) changed(key string) {
 	m.drop()
 	m.opts.Publish(Topic, Changed{At: m.opts.Now().UnixMilli(), Key: key})
-}
-
-func modelFlag(model string) string {
-	if model == "" {
-		return ""
-	}
-	return "--model " + model
 }
 
 func checkRepo(repo string) error {

@@ -1,9 +1,12 @@
 // The dialogs the app owns for its extensions (Contract 3): confirming a request that changes something
-// (net.fetch with any method but GET and HEAD), and typing a secret in. A frame or a panel asks; the
-// one dialog host (components/extension-prompts.tsx) shows them one at a time, oldest first. A secret
-// typed here goes to the app's server and nowhere else: the extension is only told whether it is set.
+// (net.fetch with any method but GET and HEAD), typing a secret in, a question of the page's own
+// (ui.confirm), a line of text (ui.prompt) and fetching a model (models.get). A frame or a panel asks; the
+// one dialog host (components/extension-prompts.tsx) shows them one at a time, oldest first, and says
+// which extension asks. A secret typed here goes to the app's server and nowhere else: the extension is
+// only told whether it is set.
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
+import type { ModelState } from './extension-models'
 
 export interface FetchPrompt {
   kind: 'fetch'
@@ -26,11 +29,42 @@ export interface SecretPrompt {
   set: boolean // a value is kept already
 }
 
-export type Prompt = (FetchPrompt | SecretPrompt) & { id: number }
+export interface ConfirmPrompt {
+  kind: 'confirm'
+  extension: string
+  title: string
+  text?: string
+  confirm: string // the word on its key
+  cancel: string
+  danger?: boolean
+}
+
+export interface LinePrompt {
+  kind: 'line'
+  extension: string
+  title: string
+  text?: string
+  label: string
+  value: string
+  placeholder?: string
+  confirm: string
+}
+
+export interface ModelPrompt {
+  kind: 'model'
+  extension: string
+  model: ModelState
+}
+
+type Asked = FetchPrompt | SecretPrompt | ConfirmPrompt | LinePrompt | ModelPrompt
+export type Prompt = Asked & { id: number }
+
+// Answer is what ends a prompt: yes or no, or the line typed (null when the user gave none).
+type Answer = boolean | string | null
 
 interface Waiting {
   prompt: Prompt
-  end: (answer: boolean) => void
+  end: (answer: Answer) => void
 }
 
 let queue: Waiting[] = []
@@ -41,7 +75,7 @@ function changed() {
   for (const listener of listeners) listener()
 }
 
-function open(prompt: FetchPrompt | SecretPrompt, signal?: AbortSignal): Promise<boolean> {
+function open(prompt: Asked, signal?: AbortSignal): Promise<Answer> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve(false)
     const waiting: Waiting = {
@@ -62,17 +96,34 @@ function open(prompt: FetchPrompt | SecretPrompt, signal?: AbortSignal): Promise
 }
 
 // askFetch shows the request and answers whether the user sends it.
-export function askFetch(prompt: Omit<FetchPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
-  return open({ kind: 'fetch', ...prompt }, signal)
+export async function askFetch(prompt: Omit<FetchPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+  return (await open({ kind: 'fetch', ...prompt }, signal)) === true
 }
 
 // askSecret lets the user type the secret in, and answers whether one was kept.
-export function askSecret(prompt: Omit<SecretPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
-  return open({ kind: 'secret', ...prompt }, signal)
+export async function askSecret(prompt: Omit<SecretPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+  return (await open({ kind: 'secret', ...prompt }, signal)) === true
+}
+
+// askConfirm asks a question of the page's own, with the words it chose.
+export async function askConfirm(prompt: Omit<ConfirmPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+  return (await open({ kind: 'confirm', ...prompt }, signal)) === true
+}
+
+// askLine asks for a line of text; null when the user gave none.
+export async function askLine(prompt: Omit<LinePrompt, 'kind'>, signal?: AbortSignal): Promise<string | null> {
+  const answer = await open({ kind: 'line', ...prompt }, signal)
+  return typeof answer === 'string' ? answer : null
+}
+
+// askModel shows what a model is, its size, its licence and where it comes from, and answers whether
+// the app may fetch it.
+export async function askModel(prompt: Omit<ModelPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+  return (await open({ kind: 'model', ...prompt }, signal)) === true
 }
 
 // endPrompt answers the prompt shown.
-export function endPrompt(id: number, answer: boolean) {
+export function endPrompt(id: number, answer: boolean | string | null) {
   queue.find((w) => w.prompt.id === id)?.end(answer)
 }
 

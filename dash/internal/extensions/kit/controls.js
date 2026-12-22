@@ -1,0 +1,1213 @@
+// controls.js: the controls an extension that is an app of its own is made of, beside elements.js. As
+// those, they draw in the page's own DOM, are styled by forge-kit.css with the app's tokens, set text as
+// text, and work from the keyboard. A control with a value tells 'input' while it is being changed (a
+// drag, a key held) and 'change' once, when it is done; both carry detail.value.
+//
+//   <fd-icon name="layers" size="16"></fd-icon>            an icon of icons.js, in the text colour
+//   <button data-tip="Frame" data-keys="F">                a tooltip on any element, with its key
+//   <fd-number label="W" value="390" unit="px" min="0">    a number: type, sums, arrows, or drag its label
+//   <fd-slider label="Zoom" min="0" max="100" value="40">
+//   <fd-switch label="Snap" checked></fd-switch>
+//   <fd-select label="Weight">: el.options = [{value, title, group}], el.value
+//   <fd-segmented label="Align">: el.options = [{value, title, icon}], el.value
+//   <fd-color label="Fill" value="#ff5f53">: el.swatches = [{value, title, token}]
+//   <fd-search placeholder="Find a layer"></fd-search>
+//   <fd-popover>…</fd-popover>: el.open(anchor), el.close()
+//   <fd-handle for="left" min="180" max="420">             the bar between two panes: it sets --left
+//   <fd-tree>: el.rows = [{id, depth, title, icon, open}]  a tree of any length, drawn as it scrolls
+//   <fd-progress value="0.4" label="Fetching"></fd-progress>
+import { ICONS } from './icons.js'
+
+function define(name, klass) {
+  if (!customElements.get(name)) customElements.define(name, klass)
+}
+
+function make(tag, className, attributes = {}) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  for (const [name, value] of Object.entries(attributes)) if (value !== undefined && value !== null) node.setAttribute(name, value)
+  return node
+}
+
+const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
+
+// ---- icons
+
+const drawings = new Map()
+
+// icon is a new <svg> of an icon's drawing; a name the set lacks draws blocks.
+export function icon(name, size = 16) {
+  if (!drawings.has(name)) {
+    const template = document.createElement('template')
+    template.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] ?? ICONS.blocks}</svg>`
+    drawings.set(name, template.content.firstChild)
+  }
+  const svg = drawings.get(name).cloneNode(true)
+  svg.setAttribute('width', size)
+  svg.setAttribute('height', size)
+  return svg
+}
+
+define(
+  'fd-icon',
+  class extends HTMLElement {
+    static observedAttributes = ['name', 'size']
+    connectedCallback() {
+      this.setAttribute('aria-hidden', 'true')
+      this.draw()
+    }
+    attributeChangedCallback() {
+      if (this.isConnected) this.draw()
+    }
+    draw() {
+      this.replaceChildren(icon(this.getAttribute('name') ?? 'blocks', Number(this.getAttribute('size')) || 16))
+    }
+  },
+)
+
+// ---- tooltips: data-tip on any element, and data-keys for the key that does the same
+
+let tip = null
+let tipOf = null
+let tipTimer = 0
+let tipGone = 0
+
+function showTip(target) {
+  const text = target.dataset.tip
+  if (!text || !target.isConnected) return
+  if (!tip) {
+    tip = make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
+    document.body.append(tip)
+  }
+  tip.replaceChildren(document.createTextNode(text))
+  for (const key of (target.dataset.keys ?? '').split(' ').filter(Boolean)) {
+    const cap = make('kbd')
+    cap.textContent = key
+    tip.append(cap)
+  }
+  tip.showPopover?.()
+  const box = target.getBoundingClientRect()
+  const own = tip.getBoundingClientRect()
+  const side = target.dataset.tipSide ?? (box.top > own.height + 12 ? 'top' : 'bottom')
+  let left = box.left + box.width / 2 - own.width / 2
+  let top = side === 'top' ? box.top - own.height - 6 : box.bottom + 6
+  if (side === 'right' || side === 'left') {
+    left = side === 'right' ? box.right + 6 : box.left - own.width - 6
+    top = box.top + box.height / 2 - own.height / 2
+  }
+  tip.style.left = `${clamp(left, 4, innerWidth - own.width - 4)}px`
+  tip.style.top = `${clamp(top, 4, innerHeight - own.height - 4)}px`
+  tipOf = target
+}
+
+function hideTip() {
+  clearTimeout(tipTimer)
+  if (!tipOf) return
+  tipOf = null
+  tipGone = performance.now()
+  if (tip?.matches(':popover-open')) tip.hidePopover()
+}
+
+function overTip(event) {
+  const target = event.target instanceof Element ? event.target.closest('[data-tip]') : null
+  if (target === tipOf && target) return
+  hideTip()
+  if (!target || event.pointerType === 'touch') return
+  // Going from one to the next shows it at once; the first waits, so passing by shows nothing.
+  tipTimer = setTimeout(() => showTip(target), performance.now() - tipGone < 300 ? 40 : 450)
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerover', overTip)
+  document.addEventListener('pointerleave', hideTip)
+  for (const name of ['pointerdown', 'wheel', 'keydown', 'blur']) window.addEventListener(name, hideTip, { capture: true, passive: true })
+  document.addEventListener('focusin', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-tip]') : null
+    if (target?.matches(':focus-visible')) tipTimer = setTimeout(() => showTip(target), 450)
+  })
+}
+
+// ---- number
+
+// sum reads what a person types in a number field: a number, a unit after it, + - * / and brackets.
+// null is anything else.
+export function sum(text) {
+  let at = 0
+  const source = text.replace(/,/g, '.').replace(/\s+/g, '').replace(/(px|%|em|rem|deg|ms|s)(?=$|[+\-*/)])/gi, '')
+  const peek = () => source[at]
+  const number = () => {
+    const match = /^\d*\.?\d+(e[+-]?\d+)?|^\d+\.?/.exec(source.slice(at))
+    if (!match) return NaN
+    at += match[0].length
+    return Number(match[0])
+  }
+  const part = () => {
+    if (peek() === '-') {
+      at++
+      return -part()
+    }
+    if (peek() === '+') {
+      at++
+      return part()
+    }
+    if (peek() === '(') {
+      at++
+      const inner = terms()
+      if (peek() !== ')') return NaN
+      at++
+      return inner
+    }
+    return number()
+  }
+  const factors = () => {
+    let left = part()
+    while (peek() === '*' || peek() === '/') left = source[at++] === '*' ? left * part() : left / part()
+    return left
+  }
+  const terms = () => {
+    let left = factors()
+    while (peek() === '+' || peek() === '-') left = source[at++] === '+' ? left + factors() : left - factors()
+    return left
+  }
+  if (!source) return null
+  const value = terms()
+  return at === source.length && Number.isFinite(value) ? value : null
+}
+
+class Valued extends HTMLElement {
+  tell(name, value, extra) {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: { value, ...extra } }))
+  }
+  // quiet keeps the native events of the control inside from being taken for this one's.
+  quiet(control) {
+    for (const name of ['input', 'change']) control.addEventListener(name, (event) => event.stopPropagation())
+  }
+  // off sets the parts that cannot be used while the control is disabled, and says it of the whole, whose
+  // words are dimmed with them.
+  off(...parts) {
+    const off = this.hasAttribute('disabled')
+    for (const part of parts) part.disabled = off
+    if (off) {
+      this.setAttribute('role', 'group')
+      this.setAttribute('aria-disabled', 'true')
+    } else if (this.hasAttribute('aria-disabled')) {
+      this.removeAttribute('role')
+      this.removeAttribute('aria-disabled')
+    }
+  }
+}
+
+define(
+  'fd-number',
+  class extends Valued {
+    static observedAttributes = ['label', 'icon', 'value', 'unit', 'min', 'max', 'step', 'placeholder', 'disabled', 'tip']
+    connectedCallback() {
+      if (!this.input) this.build()
+      this.draw()
+    }
+    attributeChangedCallback(name) {
+      if (!this.input) return
+      if (name === 'value') this._value = undefined
+      this.draw()
+    }
+    // value is a number, a word of the words attribute (auto, fill), or null when there is none.
+    get value() {
+      if (this._value !== undefined) return this._value
+      const text = this.getAttribute('value')
+      if (text === null || text === '') return null
+      return Number.isNaN(Number(text)) ? text : Number(text)
+    }
+    set value(value) {
+      this._value = value === undefined || value === '' ? null : value
+      if (this.input) this.draw()
+    }
+    get words() {
+      return (this.getAttribute('words') ?? '').split(/\s+/).filter(Boolean)
+    }
+    build() {
+      this.grip = make('span', 'fd-grip')
+      this.input = make('input', '', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false' })
+      this.unit = make('span', 'fd-unit', { 'aria-hidden': 'true' })
+      this.append(this.grip, this.input, this.unit)
+      this.quiet(this.input)
+      this.input.addEventListener('focus', () => this.input.select())
+      this.input.addEventListener('blur', () => this.commit())
+      this.input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          this.commit()
+          this.input.select()
+        } else if (event.key === 'Escape') {
+          event.stopPropagation()
+          this.draw(true)
+          this.input.blur()
+        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          const typed = sum(this.input.value) ?? (typeof this.value === 'number' ? this.value : 0)
+          this.move(typed + (event.key === 'ArrowUp' ? 1 : -1) * this.stepOf(event), 'input')
+          this.moved = true
+          this.input.select()
+        }
+      })
+      this.input.addEventListener('keyup', (event) => {
+        if (this.moved && event.key.startsWith('Arrow')) {
+          this.moved = false
+          this.tell('change', this.value)
+        }
+      })
+      this.grip.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || this.hasAttribute('disabled')) return
+        event.preventDefault()
+        const from = typeof this.value === 'number' ? this.value : (Number(this.getAttribute('from')) || 0)
+        let last = event.clientX
+        let far = 0
+        let dragged = false
+        this.grip.setPointerCapture(event.pointerId)
+        const move = (e) => {
+          far += (e.clientX - last) * this.stepOf(e)
+          last = e.clientX
+          if (!dragged && Math.abs(far) < 2 * this.stepOf(e)) return
+          dragged = true
+          this.toggleAttribute('data-dragging', true)
+          this.move(from + far, 'input')
+        }
+        const up = () => {
+          this.grip.removeEventListener('pointermove', move)
+          this.grip.removeEventListener('pointerup', up)
+          this.grip.removeEventListener('pointercancel', up)
+          this.removeAttribute('data-dragging')
+          if (dragged) this.tell('change', this.value)
+          else this.input.focus()
+        }
+        this.grip.addEventListener('pointermove', move)
+        this.grip.addEventListener('pointerup', up)
+        this.grip.addEventListener('pointercancel', up)
+      })
+    }
+    stepOf(event) {
+      const step = Number(this.getAttribute('step')) || 1
+      return event.shiftKey ? step * 10 : event.altKey ? step / 10 : step
+    }
+    fit(value) {
+      const step = Number(this.getAttribute('step')) || 1
+      const digits = Math.max(0, Math.min(4, Number(this.getAttribute('digits') ?? (step < 1 ? String(step).split('.')[1]?.length + 1 : 2))))
+      const least = this.hasAttribute('min') ? Number(this.getAttribute('min')) : -Infinity
+      const most = this.hasAttribute('max') ? Number(this.getAttribute('max')) : Infinity
+      return Number(clamp(value, least, most).toFixed(digits))
+    }
+    move(value, event) {
+      const next = this.fit(value)
+      if (next === this.value) return
+      this._value = next
+      this.draw(true)
+      this.tell(event, next, { live: true })
+    }
+    commit() {
+      const text = this.input.value.trim()
+      const shown = this.shown()
+      if (text === shown) return
+      const word = this.words.find((w) => w === text.toLowerCase())
+      const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
+      if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
+        this.draw(true)
+        return
+      }
+      const next = typeof typed === 'number' ? this.fit(typed) : typed
+      const changed = next !== this.value
+      this._value = next
+      this.draw(true)
+      if (changed) this.tell('change', next)
+    }
+    shown() {
+      return this.value === null ? '' : String(this.value)
+    }
+    draw(force) {
+      const label = this.getAttribute('label')
+      const drawing = this.getAttribute('icon')
+      this.grip.replaceChildren(...(drawing ? [icon(drawing, 14)] : label ? [document.createTextNode(label)] : []))
+      this.grip.hidden = !drawing && !label
+      this.unit.textContent = typeof this.value === 'number' ? (this.getAttribute('unit') ?? '') : ''
+      this.input.placeholder = this.getAttribute('placeholder') ?? ''
+      this.off(this.input)
+      const name = this.getAttribute('tip') ?? label ?? 'Number'
+      this.input.setAttribute('aria-label', name)
+      if (this.getAttribute('tip')) this.dataset.tip = this.getAttribute('tip')
+      if (force || document.activeElement !== this.input) this.input.value = this.shown()
+    }
+    focus() {
+      this.input?.focus()
+    }
+  },
+)
+
+// ---- slider, switch, select, segmented, search, progress
+
+define(
+  'fd-slider',
+  class extends Valued {
+    static observedAttributes = ['label', 'min', 'max', 'step', 'value', 'disabled']
+    connectedCallback() {
+      if (!this.range) {
+        this.range = make('input', '', { type: 'range' })
+        this.append(this.range)
+        this.quiet(this.range)
+        this.range.addEventListener('input', () => {
+          this.fill()
+          this.tell('input', this.value, { live: true })
+        })
+        this.range.addEventListener('change', () => this.tell('change', this.value))
+      }
+      this.draw()
+    }
+    attributeChangedCallback() {
+      if (this.range) this.draw()
+    }
+    get value() {
+      return Number(this.range ? this.range.value : this.getAttribute('value'))
+    }
+    set value(value) {
+      this.setAttribute('value', value)
+    }
+    fill() {
+      const { min, max, value } = this.range
+      this.range.style.setProperty('--at', `${((value - min) / (max - min || 1)) * 100}%`)
+    }
+    draw() {
+      this.range.min = this.getAttribute('min') ?? 0
+      this.range.max = this.getAttribute('max') ?? 100
+      this.range.step = this.getAttribute('step') ?? 1
+      this.range.value = this.getAttribute('value') ?? this.range.min
+      this.range.disabled = this.hasAttribute('disabled')
+      this.range.setAttribute('aria-label', this.getAttribute('label') ?? 'Value')
+      this.fill()
+    }
+  },
+)
+
+define(
+  'fd-switch',
+  class extends Valued {
+    static observedAttributes = ['label', 'checked', 'disabled']
+    connectedCallback() {
+      if (!this.button) {
+        this.button = make('button', '', { type: 'button', role: 'switch' })
+        this.button.append(make('i'))
+        this.text = make('span')
+        this.append(this.button, this.text)
+        const turn = () => {
+          if (this.hasAttribute('disabled')) return
+          this.toggleAttribute('checked')
+          this.tell('change', this.value)
+        }
+        this.button.addEventListener('click', turn)
+        this.text.addEventListener('click', turn)
+      }
+      this.draw()
+    }
+    attributeChangedCallback() {
+      if (this.button) this.draw()
+    }
+    get value() {
+      return this.hasAttribute('checked')
+    }
+    set value(on) {
+      this.toggleAttribute('checked', !!on)
+    }
+    draw() {
+      this.button.setAttribute('aria-checked', String(this.value))
+      this.button.setAttribute('aria-label', this.getAttribute('label') ?? 'On')
+      this.button.disabled = this.hasAttribute('disabled')
+      this.text.textContent = this.hasAttribute('bare') ? '' : (this.getAttribute('label') ?? '')
+      this.text.setAttribute('aria-hidden', 'true')
+    }
+  },
+)
+
+define(
+  'fd-select',
+  class extends Valued {
+    static observedAttributes = ['label', 'value', 'disabled', 'placeholder']
+    connectedCallback() {
+      if (!this.select) {
+        this.select = make('select')
+        this.append(this.select, icon('chevrons-up-down', 14))
+        this.quiet(this.select)
+        this.select.addEventListener('change', () => {
+          this._value = this.select.value
+          this.tell('change', this.select.value)
+        })
+      }
+      this.draw()
+    }
+    attributeChangedCallback(name) {
+      if (name === 'value') this._value = undefined
+      if (this.select) this.draw()
+    }
+    get options() {
+      return this._options ?? []
+    }
+    set options(options) {
+      this._options = options
+      if (this.select) this.draw()
+    }
+    get value() {
+      return this._value !== undefined ? this._value : (this.getAttribute('value') ?? '')
+    }
+    set value(value) {
+      this._value = value ?? ''
+      if (this.select) this.draw()
+    }
+    draw() {
+      const nodes = []
+      let group = null
+      let within = null
+      const value = String(this.value)
+      if (!this.options.some((o) => String(o.value) === value)) {
+        const none = make('option', '', { value })
+        none.textContent = value || (this.getAttribute('placeholder') ?? 'Mixed')
+        nodes.push(none)
+      }
+      for (const { value: id, title, group: name } of this.options) {
+        const option = make('option', '', { value: id })
+        option.textContent = title ?? id
+        if (name && name !== group) {
+          within = make('optgroup', '', { label: name })
+          nodes.push(within)
+        } else if (!name) within = null
+        group = name
+        if (within) within.append(option)
+        else nodes.push(option)
+      }
+      this.select.replaceChildren(...nodes)
+      this.select.value = value
+      this.off(this.select)
+      this.select.setAttribute('aria-label', this.getAttribute('label') ?? 'Pick one')
+    }
+  },
+)
+
+define(
+  'fd-segmented',
+  class extends Valued {
+    static observedAttributes = ['label', 'value', 'disabled']
+    connectedCallback() {
+      this.setAttribute('role', 'radiogroup')
+      this.draw()
+    }
+    attributeChangedCallback(name) {
+      if (name === 'value') this._value = undefined
+      if (this.isConnected) this.draw()
+    }
+    get options() {
+      return this._options ?? []
+    }
+    set options(options) {
+      this._options = options
+      if (this.isConnected) this.draw()
+    }
+    get value() {
+      return this._value !== undefined ? this._value : this.getAttribute('value')
+    }
+    set value(value) {
+      this._value = value
+      if (this.isConnected) this.draw()
+    }
+    pick(value) {
+      if (this.hasAttribute('disabled')) return
+      const next = value === this.value && this.hasAttribute('clearable') ? null : value
+      if (next === this.value) return
+      this._value = next
+      this.draw()
+      this.tell('change', next)
+    }
+    draw() {
+      if (this.getAttribute('label')) this.setAttribute('aria-label', this.getAttribute('label'))
+      const focused = this.contains(document.activeElement)
+      const at = Math.max(0, this.options.findIndex((o) => o.value === this.value))
+      const buttons = this.options.map((option, i) => {
+        const on = option.value === this.value
+        const button = make('button', '', { type: 'button', role: 'radio', 'aria-checked': String(on), tabindex: i === at ? '0' : '-1' })
+        if (option.icon) {
+          button.append(icon(option.icon, 15))
+          button.setAttribute('aria-label', option.title ?? option.value)
+          button.dataset.tip = option.title ?? option.value
+          if (option.keys) button.dataset.keys = option.keys
+        } else button.textContent = option.title ?? option.value
+        button.disabled = this.hasAttribute('disabled')
+        button.addEventListener('click', () => this.pick(option.value))
+        button.addEventListener('keydown', (event) => {
+          const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1 }[event.key]
+          if (to === undefined) return
+          event.preventDefault()
+          event.stopPropagation()
+          this.pick(this.options[(to + this.options.length) % this.options.length].value)
+          this.querySelector('[tabindex="0"]')?.focus()
+        })
+        return button
+      })
+      this.replaceChildren(...buttons)
+      if (focused) buttons[at]?.focus()
+    }
+  },
+)
+
+define(
+  'fd-search',
+  class extends Valued {
+    static observedAttributes = ['placeholder', 'label', 'value']
+    connectedCallback() {
+      if (!this.input) {
+        this.input = make('input', '', { type: 'text', role: 'searchbox', autocomplete: 'off', spellcheck: 'false' })
+        this.clear = make('button', '', { type: 'button', 'aria-label': 'Clear', tabindex: '-1' })
+        this.clear.append(icon('x', 13))
+        this.append(icon('search', 14), this.input, this.clear)
+        this.quiet(this.input)
+        this.input.addEventListener('input', () => {
+          this.clear.hidden = !this.input.value
+          this.tell('input', this.input.value)
+        })
+        this.input.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && this.input.value) {
+            event.stopPropagation()
+            this.empty()
+          } else if (event.key === 'Enter') this.tell('change', this.input.value)
+        })
+        this.clear.addEventListener('click', () => {
+          this.empty()
+          this.input.focus()
+        })
+      }
+      this.draw()
+    }
+    attributeChangedCallback() {
+      if (this.input) this.draw()
+    }
+    empty() {
+      this.input.value = ''
+      this.clear.hidden = true
+      this.tell('input', '')
+    }
+    get value() {
+      return this.input?.value ?? this.getAttribute('value') ?? ''
+    }
+    set value(value) {
+      this.setAttribute('value', value)
+    }
+    draw() {
+      this.input.placeholder = this.getAttribute('placeholder') ?? 'Search'
+      this.input.setAttribute('aria-label', this.getAttribute('label') ?? this.input.placeholder)
+      if (this.hasAttribute('value') && document.activeElement !== this.input) this.input.value = this.getAttribute('value')
+      this.clear.hidden = !this.input.value
+    }
+    focus() {
+      this.input?.focus()
+      this.input?.select()
+    }
+  },
+)
+
+define(
+  'fd-progress',
+  class extends HTMLElement {
+    static observedAttributes = ['value', 'label']
+    connectedCallback() {
+      this.setAttribute('role', 'progressbar')
+      this.bar ??= this.appendChild(make('i'))
+      this.draw()
+    }
+    attributeChangedCallback() {
+      if (this.bar) this.draw()
+    }
+    draw() {
+      const value = this.getAttribute('value')
+      const known = value !== null && value !== ''
+      this.toggleAttribute('data-unknown', !known)
+      this.bar.style.width = known ? `${clamp(Number(value), 0, 1) * 100}%` : ''
+      if (known) this.setAttribute('aria-valuenow', String(Math.round(Number(value) * 100)))
+      else this.removeAttribute('aria-valuenow')
+      this.setAttribute('aria-label', this.getAttribute('label') ?? 'Progress')
+    }
+  },
+)
+
+// ---- popover
+
+define(
+  'fd-popover',
+  class extends HTMLElement {
+    connectedCallback() {
+      if (!this.hasAttribute('popover')) this.setAttribute('popover', 'auto')
+      if (this.wired) return
+      this.wired = true
+      this.addEventListener('toggle', (event) => {
+        if (event.newState !== 'closed') return
+        this.anchor?.setAttribute('aria-expanded', 'false')
+        this.dispatchEvent(new CustomEvent('close'))
+      })
+    }
+    get opened() {
+      return this.matches(':popover-open')
+    }
+    // open shows it beside an element, or at {x, y}; a second time, it moves there.
+    open(anchor, { side = 'bottom', align = 'start', gap = 6 } = {}) {
+      this.anchor = anchor instanceof Element ? anchor : null
+      if (!this.opened) this.showPopover()
+      this.anchor?.setAttribute('aria-expanded', 'true')
+      const box = this.anchor ? this.anchor.getBoundingClientRect() : new DOMRect(anchor.x, anchor.y, 0, 0)
+      const own = this.getBoundingClientRect()
+      const along = (start, end, size) => (align === 'end' ? end - size : align === 'center' ? (start + end - size) / 2 : start)
+      let left = along(box.left, box.right, own.width)
+      let top = box.bottom + gap
+      if (side === 'top') top = box.top - own.height - gap
+      if (side === 'left' || side === 'right') {
+        left = side === 'right' ? box.right + gap : box.left - own.width - gap
+        top = along(box.top, box.bottom, own.height)
+      }
+      if (side === 'bottom' && top + own.height > innerHeight - 6 && box.top - own.height - gap > 6) top = box.top - own.height - gap
+      if (side === 'left' && left < 6) left = box.right + gap
+      if (side === 'right' && left + own.width > innerWidth - 6 && box.left - own.width - gap > 6) left = box.left - own.width - gap
+      this.style.left = `${clamp(left, 6, Math.max(6, innerWidth - own.width - 6))}px`
+      this.style.top = `${clamp(top, 6, Math.max(6, innerHeight - own.height - 6))}px`
+    }
+    close() {
+      if (this.opened) this.hidePopover()
+    }
+  },
+)
+
+// ---- colour
+
+let pixel = null
+
+// rgba reads any CSS colour as [r, g, b, a], 0 to 255 and 0 to 1; null when it is none.
+export function rgba(value) {
+  if (!value || !CSS.supports('color', value)) return null
+  pixel ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  pixel.clearRect(0, 0, 1, 1)
+  pixel.fillStyle = '#000'
+  pixel.fillStyle = value
+  pixel.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
+  return [r, g, b, Math.round((a / 255) * 100) / 100]
+}
+
+const two = (n) => Math.round(n).toString(16).padStart(2, '0')
+
+// hex writes [r, g, b, a] as #rrggbb, or #rrggbbaa when it lets something through.
+export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? two(a * 255) : ''}`
+
+function toHsv([r, g, b]) {
+  const [x, y, z] = [r / 255, g / 255, b / 255]
+  const most = Math.max(x, y, z)
+  const span = most - Math.min(x, y, z)
+  let h = 0
+  if (span) h = most === x ? ((y - z) / span) % 6 : most === y ? (z - x) / span + 2 : (x - y) / span + 4
+  return [(h * 60 + 360) % 360, most ? span / most : 0, most]
+}
+
+function fromHsv([h, s, v]) {
+  const f = (n) => {
+    const k = (n + h / 60) % 6
+    return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))
+  }
+  return [f(5), f(3), f(1)]
+}
+
+define(
+  'fd-color',
+  class extends Valued {
+    static observedAttributes = ['label', 'value', 'disabled', 'placeholder']
+    connectedCallback() {
+      if (!this.chip) {
+        this.chip = make('button', 'fd-chip', { type: 'button', 'aria-haspopup': 'dialog' })
+        this.input = make('input', '', { type: 'text', spellcheck: 'false', autocomplete: 'off' })
+        this.append(this.chip, this.input)
+        this.quiet(this.input)
+        this.chip.addEventListener('click', () => this.openPicker())
+        this.input.addEventListener('focus', () => this.input.select())
+        const commit = () => {
+          const text = this.input.value.trim()
+          if (text === this.shown()) return
+          const read = /^[0-9a-f]{3,8}$/i.test(text) ? `#${text}` : text
+          if (text === '' && this.hasAttribute('clearable')) this.set(null, 'change')
+          else if (rgba(read) || /^var\(--/.test(read)) this.set(read, 'change')
+          else this.draw()
+        }
+        this.input.addEventListener('blur', commit)
+        this.input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') commit()
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            this.input.value = this.shown()
+            this.input.blur()
+          }
+        })
+      }
+      this.draw()
+    }
+    disconnectedCallback() {
+      this.picker?.remove()
+      this.picker = null
+    }
+    attributeChangedCallback(name) {
+      if (name === 'value') this._value = undefined
+      if (this.chip) this.draw()
+    }
+    // value is a CSS colour as the page gave it (a var(--token) too), or null for none.
+    get value() {
+      return this._value !== undefined ? this._value : this.getAttribute('value')
+    }
+    set value(value) {
+      this._value = value || null
+      if (this.chip) this.draw()
+    }
+    // shows is the colour a var(--token) stands for, when the page knows it (el.resolve).
+    get shows() {
+      const value = this.value
+      return value ? (this.resolve?.(value) ?? value) : null
+    }
+    // swatches are the document's own colours, offered first: {value, title, token}.
+    set swatches(swatches) {
+      this._swatches = swatches
+    }
+    get swatches() {
+      return this._swatches ?? []
+    }
+    set(value, event, extra) {
+      this._value = value
+      this.draw(true)
+      this.tell(event, value, extra)
+    }
+    shown() {
+      const value = this.value
+      if (!value) return ''
+      const token = this.swatches.find((s) => s.value === value || s.token === value)
+      if (token?.title && value.startsWith('var(')) return token.title
+      return value.startsWith('#') ? value.slice(1).toUpperCase() : value
+    }
+    draw(force) {
+      const label = this.getAttribute('label') ?? 'Colour'
+      this.chip.style.setProperty('--of', this.shows ?? 'transparent')
+      this.chip.toggleAttribute('data-none', !this.shows)
+      this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
+      this.off(this.chip, this.input)
+      this.input.setAttribute('aria-label', label)
+      this.input.placeholder = this.getAttribute('placeholder') ?? 'None'
+      if (force || document.activeElement !== this.input) this.input.value = this.shown()
+    }
+    openPicker() {
+      if (this.picker?.opened) {
+        this.picker.close()
+        return
+      }
+      const start = rgba(this.shows ?? '#808080') ?? [128, 128, 128, 1]
+      let [h, s, v] = toHsv(start)
+      let a = start[3]
+      const picker = (this.picker = make('fd-popover', 'fd-picker', { role: 'dialog', 'aria-label': `${this.getAttribute('label') ?? 'Colour'} picker` }))
+      const field = make('div', 'fd-shade', { role: 'slider', tabindex: '0', 'aria-label': 'Saturation and brightness', 'aria-valuemin': '0', 'aria-valuemax': '100' })
+      const knob = field.appendChild(make('i'))
+      const hue = make('input', 'fd-hue', { type: 'range', min: '0', max: '359', 'aria-label': 'Hue' })
+      const alpha = make('input', 'fd-alpha', { type: 'range', min: '0', max: '100', 'aria-label': 'Opacity' })
+      const paint = () => {
+        const solid = fromHsv([h, s, v])
+        picker.style.setProperty('--hue', `hsl(${h} 100% 50%)`)
+        picker.style.setProperty('--solid', hex(solid))
+        knob.style.left = `${s * 100}%`
+        knob.style.top = `${(1 - v) * 100}%`
+        hue.value = String(Math.round(h))
+        alpha.value = String(Math.round(a * 100))
+        field.setAttribute('aria-valuenow', String(Math.round(v * 100)))
+        field.setAttribute('aria-valuetext', `${hex(solid)}: saturation ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%`)
+        this.chip.style.setProperty('--of', hex([...solid, a]))
+        return hex([...solid, a])
+      }
+      const live = () => this.set(paint(), 'input', { live: true })
+      const done = () => this.tell('change', this.value)
+      field.addEventListener('pointerdown', (event) => {
+        field.setPointerCapture(event.pointerId)
+        const to = (e) => {
+          const box = field.getBoundingClientRect()
+          s = clamp((e.clientX - box.left) / box.width, 0, 1)
+          v = 1 - clamp((e.clientY - box.top) / box.height, 0, 1)
+          live()
+        }
+        to(event)
+        field.addEventListener('pointermove', to)
+        field.addEventListener('pointerup', () => {
+          field.removeEventListener('pointermove', to)
+          done()
+        }, { once: true })
+      })
+      field.addEventListener('keydown', (event) => {
+        const by = event.shiftKey ? 0.1 : 0.01
+        const move = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, by], ArrowDown: [0, -by] }[event.key]
+        if (!move) return
+        event.preventDefault()
+        s = clamp(s + move[0], 0, 1)
+        v = clamp(v + move[1], 0, 1)
+        live()
+        done()
+      })
+      this.quiet(hue)
+      this.quiet(alpha)
+      hue.addEventListener('input', () => {
+        h = Number(hue.value)
+        live()
+      })
+      alpha.addEventListener('input', () => {
+        a = Number(alpha.value) / 100
+        live()
+      })
+      hue.addEventListener('change', done)
+      alpha.addEventListener('change', done)
+      const bars = make('div', 'fd-bars')
+      bars.append(hue, alpha)
+      const row = make('div', 'fd-picker-row')
+      if ('EyeDropper' in window) {
+        const drop = make('button', 'fd-tool', { type: 'button', 'aria-label': 'Pick a colour on the screen', 'data-tip': 'Pick a colour on the screen' })
+        drop.append(icon('pipette', 15))
+        drop.addEventListener('click', async () => {
+          const got = await new window.EyeDropper().open().catch(() => null)
+          const read = got && rgba(got.sRGBHex)
+          if (!read) return
+          ;[h, s, v] = toHsv(read)
+          live()
+          done()
+        })
+        row.append(drop)
+      }
+      row.append(bars)
+      picker.append(field, row)
+      if (this.swatches.length) {
+        const list = make('div', 'fd-swatches', { role: 'group', 'aria-label': 'Colours of this document' })
+        for (const swatch of this.swatches) {
+          const chip = make('button', '', { type: 'button', 'aria-label': swatch.title ?? swatch.value, 'data-tip': swatch.title ?? swatch.value })
+          chip.style.setProperty('--of', swatch.shows ?? swatch.value)
+          if (swatch.value === this.value) chip.setAttribute('aria-current', 'true')
+          chip.addEventListener('click', () => {
+            this.set(swatch.value, 'change', { token: swatch.token })
+            picker.close()
+          })
+          list.append(chip)
+        }
+        picker.append(list)
+      }
+      picker.addEventListener('close', () => {
+        picker.remove()
+        this.draw()
+        if (this.picker === picker) this.picker = null
+      })
+      document.body.append(picker)
+      paint()
+      picker.open(this.chip, { side: 'left', gap: 10 })
+      field.focus({ preventScroll: true })
+    }
+  },
+)
+
+// ---- the bar between two panes
+
+define(
+  'fd-handle',
+  class extends Valued {
+    connectedCallback() {
+      if (this.wired) return
+      this.wired = true
+      this.setAttribute('role', 'separator')
+      this.tabIndex = 0
+      const across = () => this.getAttribute('axis') === 'y'
+      this.setAttribute('aria-orientation', across() ? 'horizontal' : 'vertical')
+      this.setAttribute('aria-label', this.getAttribute('label') ?? 'Resize')
+      const name = () => `--${this.getAttribute('for') ?? 'size'}`
+      const now = () => parseFloat(getComputedStyle(this.parentElement).getPropertyValue(name())) || Number(this.getAttribute('size')) || 240
+      const least = Number(this.getAttribute('min')) || 120
+      const most = Number(this.getAttribute('max')) || 640
+      this.setAttribute('aria-valuemin', String(least))
+      this.setAttribute('aria-valuemax', String(most))
+      this.setAttribute('aria-valuenow', String(Math.round(now())))
+      const set = (size, done) => {
+        const value = Math.round(clamp(size, least, most))
+        this.parentElement.style.setProperty(name(), `${value}px`)
+        this.setAttribute('aria-valuenow', String(value))
+        this.tell(done ? 'change' : 'input', value)
+      }
+      this.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        this.setPointerCapture(event.pointerId)
+        const from = now()
+        const start = across() ? event.clientY : event.clientX
+        const sign = this.hasAttribute('end') ? -1 : 1
+        this.toggleAttribute('data-dragging', true)
+        const size = (e) => from + sign * ((across() ? e.clientY : e.clientX) - start)
+        const move = (e) => set(size(e))
+        this.addEventListener('pointermove', move)
+        const up = (e) => {
+          this.removeEventListener('pointermove', move)
+          this.removeAttribute('data-dragging')
+          set(size(e), true)
+        }
+        this.addEventListener('pointerup', up, { once: true })
+      })
+      this.addEventListener('dblclick', () => {
+        if (this.hasAttribute('size')) set(Number(this.getAttribute('size')), true)
+      })
+      this.addEventListener('keydown', (event) => {
+        const sign = this.hasAttribute('end') ? -1 : 1
+        const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+        if (!by) return
+        event.preventDefault()
+        set(now() + sign * by * (event.shiftKey ? 40 : 8), true)
+      })
+    }
+  },
+)
+
+// ---- tree
+
+const ROW = 28
+
+// fd-tree draws rows given flat, in order: {id, depth, title, icon, open (true or false for one with
+// rows below it), dim, note, actions: [{id, icon, title, on}], locked}. Only the rows in view are in the
+// page, so a document of ten thousand parts scrolls as one of ten. It tells:
+//   select {id, add, range}    a click, with Ctrl or Cmd, with Shift; also the arrows
+//   toggle {id}                its arrow, or Left and Right
+//   rename {id, title}         F2 or a double click, with the attribute renames
+//   action {id, action}        one of the row's own keys
+//   move {ids, to, where}      a drop: where is before, after or into, with the attribute moves
+//   hover {id}                 the row under the pointer, or null
+//   menu {id, x, y}            a right click, or the menu key
+define(
+  'fd-tree',
+  class extends HTMLElement {
+    connectedCallback() {
+      if (!this.space) {
+        this.space = make('div', 'fd-tree-space')
+        this.append(this.space)
+        this.setAttribute('role', 'tree')
+        this.tabIndex = 0
+        this.addEventListener('scroll', () => this.draw(), { passive: true })
+        this.addEventListener('keydown', (event) => this.key(event))
+        this.addEventListener('pointerleave', () => this.tell('hover', { id: null }))
+        new ResizeObserver(() => this.draw()).observe(this)
+      }
+      if (this.getAttribute('label')) this.setAttribute('aria-label', this.getAttribute('label'))
+      this.toggleAttribute('aria-multiselectable', true)
+      this.setAttribute('aria-multiselectable', 'true')
+      this.draw()
+    }
+    set rows(rows) {
+      this._rows = rows
+      this.draw()
+    }
+    get rows() {
+      return this._rows ?? []
+    }
+    set selected(ids) {
+      this._selected = new Set(ids ?? [])
+      this.draw()
+    }
+    get selected() {
+      return this._selected ?? new Set()
+    }
+    set hovered(id) {
+      if (this._hovered === id) return
+      this._hovered = id
+      this.draw()
+    }
+    tell(name, detail) {
+      this.dispatchEvent(new CustomEvent(name, { detail }))
+    }
+    // show scrolls the row into view when it is out of it.
+    show(id) {
+      const at = this.rows.findIndex((row) => row.id === id)
+      if (at < 0) return
+      const top = at * ROW
+      if (top < this.scrollTop) this.scrollTop = top
+      else if (top + ROW > this.scrollTop + this.clientHeight) this.scrollTop = top + ROW - this.clientHeight
+    }
+    rename(id) {
+      this._renaming = id
+      this.show(id)
+      this.draw()
+      const input = this.space.querySelector('input')
+      input?.focus()
+      input?.select()
+    }
+    draw() {
+      if (!this.space || this._drawing) return
+      const rows = this.rows
+      this.space.style.height = `${rows.length * ROW}px`
+      const first = Math.max(0, Math.floor(this.scrollTop / ROW) - 4)
+      const last = Math.min(rows.length, Math.ceil((this.scrollTop + (this.clientHeight || 600)) / ROW) + 4)
+      const drawn = new Map([...this.space.children].map((node) => [node.dataset.id, node]))
+      const nodes = []
+      for (let i = first; i < last; i++) nodes.push(this.row(rows[i], i, drawn.get(String(rows[i].id))))
+      this._drawing = true
+      // The rows that stay keep their place in the page, so a drag, a hover and the focus go on.
+      const keep = new Set(nodes)
+      for (const node of [...this.space.children]) if (!keep.has(node)) node.remove()
+      for (const node of nodes) if (node.parentNode !== this.space) this.space.append(node)
+      this._drawing = false
+      const active = rows.find((row) => this.selected.has(row.id))
+      if (active) this.setAttribute('aria-activedescendant', this.idOf(active.id))
+      else this.removeAttribute('aria-activedescendant')
+    }
+    idOf(id) {
+      return `${(this.id ||= `fd-tree-${Math.random().toString(36).slice(2, 8)}`)}-${id}`
+    }
+    row(row, at, old) {
+      const chosen = this.selected.has(row.id)
+      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, this._renaming === row.id])
+      if (old && old.mark === mark) return old
+      const node = make('div', 'fd-row', {
+        id: this.idOf(row.id),
+        role: 'treeitem',
+        'data-id': row.id,
+        'aria-level': String((row.depth ?? 0) + 1),
+        'aria-selected': String(chosen),
+        'aria-expanded': row.open === undefined ? undefined : String(row.open),
+      })
+      node.mark = mark
+      node.style.top = `${at * ROW}px`
+      node.style.paddingLeft = `${6 + (row.depth ?? 0) * 14}px`
+      node.toggleAttribute('data-dim', !!row.dim)
+      node.toggleAttribute('data-hovered', this._hovered === row.id)
+      if (row.tone) node.dataset.tone = row.tone
+      const arrow = make('span', 'fd-arrow', { 'aria-hidden': 'true' })
+      if (row.open !== undefined) {
+        arrow.append(icon(row.open ? 'chevron-down' : 'chevron-right', 13))
+        arrow.addEventListener('pointerdown', (event) => {
+          event.stopPropagation()
+          event.preventDefault()
+          this.tell('toggle', { id: row.id, all: event.altKey })
+        })
+      }
+      node.append(arrow)
+      if (row.lamp) node.append(make('fd-lamp', '', { state: row.lamp, decorative: '' }))
+      if (row.icon) node.append(icon(row.icon, 14))
+      if (this._renaming === row.id) {
+        const input = make('input', 'fd-rename', { 'aria-label': 'Name' })
+        input.value = row.title
+        const end = (keep) => {
+          if (this._renaming !== row.id) return
+          this._renaming = null
+          const title = input.value.trim()
+          if (keep && title && title !== row.title) this.tell('rename', { id: row.id, title })
+          this.draw()
+          this.focus()
+        }
+        input.addEventListener('keydown', (event) => {
+          event.stopPropagation()
+          if (event.key === 'Enter') end(true)
+          if (event.key === 'Escape') end(false)
+        })
+        input.addEventListener('blur', () => end(true))
+        node.append(input)
+      } else {
+        const title = make('span', 'fd-title')
+        title.textContent = row.title
+        node.append(title)
+        if (row.note) {
+          const note = make('span', 'fd-note')
+          note.textContent = row.note
+          node.append(note)
+        }
+      }
+      for (const action of row.actions ?? []) {
+        const button = make('button', 'fd-act', { type: 'button', tabindex: '-1', 'aria-label': action.title, 'data-tip': action.title })
+        button.toggleAttribute('data-on', !!action.on)
+        button.append(icon(action.icon, 13))
+        button.addEventListener('pointerdown', (event) => event.stopPropagation())
+        button.addEventListener('click', (event) => {
+          event.stopPropagation()
+          this.tell('action', { id: row.id, action: action.id })
+        })
+        node.append(button)
+      }
+      node.addEventListener('pointerenter', () => this.tell('hover', { id: row.id }))
+      node.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || this._renaming === row.id) return
+        this.focus({ preventScroll: true })
+        const add = event.ctrlKey || event.metaKey
+        if (!chosen || add || event.shiftKey) this.tell('select', { id: row.id, add, range: event.shiftKey })
+        if (this.hasAttribute('moves')) this.drag(event, row, chosen && !add && !event.shiftKey)
+      })
+      node.addEventListener('dblclick', (event) => {
+        if (event.target instanceof Element && event.target.closest('button')) return
+        if (this.hasAttribute('renames') && !row.locked) this.rename(row.id)
+        else this.tell('open', { id: row.id })
+      })
+      node.addEventListener('contextmenu', (event) => {
+        event.preventDefault()
+        if (!this.selected.has(row.id)) this.tell('select', { id: row.id })
+        this.tell('menu', { id: row.id, x: event.clientX, y: event.clientY })
+      })
+      return node
+    }
+    drag(start, row, wasChosen) {
+      let line = null
+      let drop = null
+      const move = (event) => {
+        if (!line) {
+          if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return
+          line = this.space.appendChild(make('div', 'fd-drop'))
+          this.toggleAttribute('data-dragging', true)
+        }
+        const box = this.getBoundingClientRect()
+        const y = event.clientY - box.top + this.scrollTop
+        if (event.clientY < box.top + 20) this.scrollTop -= 8
+        if (event.clientY > box.bottom - 20) this.scrollTop += 8
+        const at = clamp(Math.floor(y / ROW), 0, this.rows.length - 1)
+        const over = this.rows[at]
+        const part = (y - at * ROW) / ROW
+        const into = over.open !== undefined || over.takes
+        const where = into && part > 0.25 && part < 0.75 ? 'into' : part < 0.5 ? 'before' : 'after'
+        drop = { to: over.id, where }
+        line.dataset.where = where
+        line.style.top = `${at * ROW + (where === 'after' ? ROW : 0)}px`
+        line.style.left = `${6 + (over.depth ?? 0) * 14}px`
+      }
+      const up = () => {
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        this.removeAttribute('data-dragging')
+        line?.remove()
+        const ids = this.selected.has(row.id) ? this.rows.filter((r) => this.selected.has(r.id)).map((r) => r.id) : [row.id]
+        if (drop && !ids.includes(drop.to)) this.tell('move', { ids, ...drop })
+        else if (!drop && wasChosen && this.selected.size > 1) this.tell('select', { id: row.id })
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+    }
+    key(event) {
+      if (event.target !== this || event.ctrlKey || event.metaKey || event.altKey) return
+      const rows = this.rows
+      const at = rows.findLastIndex((row) => this.selected.has(row.id))
+      const row = rows[at]
+      const go = (i) => {
+        const next = rows[clamp(i, 0, rows.length - 1)]
+        if (!next) return
+        this.tell('select', { id: next.id, range: event.shiftKey })
+        this.show(next.id)
+      }
+      if (event.key === 'ArrowDown') go(at + 1)
+      else if (event.key === 'ArrowUp') go(at < 0 ? 0 : at - 1)
+      else if (event.key === 'Home') go(0)
+      else if (event.key === 'End') go(rows.length - 1)
+      else if (event.key === 'ArrowRight' && row) {
+        if (row.open === false) this.tell('toggle', { id: row.id })
+        else if (row.open) go(at + 1)
+      } else if (event.key === 'ArrowLeft' && row) {
+        if (row.open) this.tell('toggle', { id: row.id })
+        else go(rows.findLastIndex((r, i) => i < at && (r.depth ?? 0) < (row.depth ?? 0)))
+      } else if (event.key === 'F2' && row && this.hasAttribute('renames') && !row.locked) this.rename(row.id)
+      else if (event.key === 'Enter' && row) this.tell('open', { id: row.id })
+      else if (event.key === 'ContextMenu' && row) {
+        const box = document.getElementById(this.idOf(row.id))?.getBoundingClientRect() ?? this.getBoundingClientRect()
+        this.tell('menu', { id: row.id, x: box.left + 20, y: box.bottom })
+      } else return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  },
+)

@@ -8,7 +8,7 @@ import type { DockviewApi, SerializedDockview } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
-import { extensionOf, isExtensionPanel, registry, rendererOf } from './registry'
+import { extensionOf, extensionPanelId, isExtensionPanel, registry, rendererOf, type ExtensionApp } from './registry'
 import type { Role, Scope } from './panels'
 
 export type AreaId = 'home' | 'new' | 'runs' | 'projects' | 'terminals' | 'library' | 'extensions' | 'workspaces' | 'settings'
@@ -183,7 +183,8 @@ export const PAGES: readonly PageDef[] = [
     tabs: [tab('manage', 'Extensions', 'extensions')],
   },
   {
-    // An extension's own panel: its tabs are made from the address (tabsOf).
+    // An extension's own panel: its tabs are made from the address (tabsOf). An extension that is an app
+    // of its own has the page its manifest says instead (appPage).
     id: 'extensions/panel',
     area: 'extensions',
     title: 'Extension',
@@ -224,6 +225,7 @@ export interface Resolved {
   tabs: PageTab[]
   tab: PageTab | null
   key: string
+  app?: ExtensionApp // the extension whose own app this page is
 }
 
 // The parameter of a page's pattern that names its tab, when it has one.
@@ -249,6 +251,7 @@ export function resolve(a: Address): Resolved | null {
     if (!params) continue
     // An item of the wrong shape (a run key with a "/" in it) is no page: see address-items.ts.
     if (!wellFormed(page.id, params, target.query)) return null
+    const app = page.id === 'extensions/panel' ? registry.app(params.extension) : undefined
     const tabs = tabsOf(page, params)
     const tabId = TAB_PARAMS.map((p) => params[p]).find(Boolean)
     let found: PageTab | null = null
@@ -259,10 +262,23 @@ export function resolve(a: Address): Resolved | null {
       // An extension's panel that is no tab of its page (a detail, a stream) still has its page; so does
       // an extension's tab of a project or run page before the extension's list has come.
       if (!found && page.id !== 'new' && page.id !== 'extensions/panel' && !(SCOPE_OF_PAGE[page.id] && isExtensionTab(tabId))) return null
+      // An address of an app that names a panel it no longer has is the app's.
+      if (!found && app && !registry.get(extensionPanelId(params.extension, params.panel))) found = tabs[0]
     }
-    return { page, params, tabs, tab: found, key: keyOf(page, params) }
+    return { page: app ? appPage(page, app) : page, params, tabs, tab: found, key: keyOf(page, params), ...(app ? { app } : {}) }
   }
   return null
+}
+
+// appPage is the page of an extension that is an app of its own: no sidebar of Forge's, its detail pane and
+// drawer as its manifest says.
+function appPage(page: PageDef, app: ExtensionApp): PageDef {
+  return { ...page, title: app.title, sidebar: false, detail: app.detail, drawer: app.drawer, ...(app.detailOpen ? {} : { detailOpen: false as const }) }
+}
+
+// appAddress is the address an extension's app opens at: its first panel.
+export function appAddress(app: ExtensionApp): string {
+  return format(address(['extensions', app.extension, extensionOf(app.open)?.panel ?? '']))
 }
 
 // hasTabsGroup says whether the page header draws the tabs of one of the page's groups (its tabs group),
@@ -274,11 +290,17 @@ export function hasTabsGroup(page: PageDef): boolean {
 
 // tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its
 // manifest's order (the panel named too, whatever its role); one that is not installed, the panel named.
+// An app's page has the app's own tabs, and a panel the address names that is nowhere else on its page.
 export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[] {
   const scope = SCOPE_OF_PAGE[page.id]
   if (scope) return [...page.tabs, ...scopedTabs(scope)]
   if (page.id === 'extensions/panel') {
-    const named = `ext.${params.extension}.${params.panel}`
+    const named = extensionPanelId(params.extension, params.panel)
+    const app = registry.app(params.extension)
+    if (app) {
+      const more = registry.get(named) && ![...app.tabs, ...app.detail, ...app.drawer].includes(named) ? [named] : []
+      return [...app.tabs, ...more].map((id): PageTab => ({ id: extensionOf(id)?.panel ?? id, title: registry.get(id)?.title ?? id, panel: id, extension: true }))
+    }
     const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
     const tabs = mine.map((p): PageTab => ({ id: isExtensionPanel(p) ? p.panel : p.id, title: p.title, panel: p.id, extension: true }))
     return tabs.length ? tabs : [{ id: params.panel, title: params.panel, panel: named, extension: true }]
@@ -305,10 +327,10 @@ export const isExtensionTab = (id: string) => /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*
 // The Terminals view an address that names none shows (Z21 lets the user make more).
 export const TERMINALS_VIEW = 'scratch'
 
-// keyOf is the key a page's arrangement is kept under: the page's id, except an extension's panel page,
+// keyOf is the key a page's arrangement is kept under: the page's id, except an extension's page or app,
 // a workspace and a Terminals view, each of which is a page of its own.
 export function keyOf(page: PageDef, params: Record<string, string>): string {
-  if (page.id === 'extensions/panel') return `ext:${params.extension}`
+  if (page.id === 'extensions/panel') return `${registry.app(params.extension) ? 'app' : 'ext'}:${params.extension}`
   if (page.id === 'workspaces') return params.workspace ? `workspace:${params.workspace}` : 'workspaces'
   if (page.id === 'terminals') return `terminals/${params.view || TERMINALS_VIEW}`
   return page.id
@@ -345,16 +367,22 @@ export function panelsOf(r: Pick<Resolved, 'page' | 'tabs'>): string[] {
 const HOME_PANELS = ['home']
 
 // defaultOf names what a page shows until the user changes it: its own tabs, its detail pane and its
-// drawer; on an extension's page, the extension's main panels, once it is here. A kept arrangement says
-// which one it was made from (store.ts). Null: the page has none (a workspace, a view of terminals).
-export function defaultOf({ page, params }: Pick<Resolved, 'page' | 'params'>): string | null {
+// drawer; on an extension's page, those of its app or its main panels, once it is here. A kept arrangement
+// says which one it was made from (store.ts). Null: the page has none (a workspace, a view of terminals).
+export function defaultOf({ page, params, app }: Pick<Resolved, 'page' | 'params' | 'app'>): string | null {
   const main = page.build
     ? HOME_PANELS
-    : page.id === 'extensions/panel'
-      ? registry.panels().flatMap((p) => (isExtensionPanel(p) && p.extension === params.extension && regionOf(p.role) === 'main' ? [p.id] : []))
-      : page.tabs.map((t) => t.panel)
-  return main.length ? [main, page.detail ?? [], page.drawer ?? []].map((panels) => panels.join(' ')).join(' | ') : null
+    : app
+      ? app.tabs
+      : page.id === 'extensions/panel'
+        ? registry.panels().flatMap((p) => (isExtensionPanel(p) && p.extension === params.extension && regionOf(p.role) === 'main' ? [p.id] : []))
+        : page.tabs.map((t) => t.panel)
+  const { detail = [], drawer = [] } = app ?? page
+  return main.length ? [main, detail, drawer].map((panels) => panels.join(' ')).join(' | ') : null
 }
+
+// isAbsent says that a page is one of an extension that is not here: turned off, removed, or not listed yet.
+export const isAbsent = (r: Pick<Resolved, 'page' | 'params' | 'app'>) => r.page.id === 'extensions/panel' && defaultOf(r) === null
 
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
 // as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on
@@ -473,8 +501,12 @@ export function areaOf(a: Address): AreaId | null {
 }
 
 // breadcrumb is what the page header says the user is looking at: the area, the item, the tab, each
-// with its address (null: not a link).
+// with its address (null: not a link). An app's page starts at the app: it is a place of its own.
 export function crumbs(r: Resolved, itemName: string | null): { label: string; href: string | null }[] {
+  if (r.app) {
+    const root = { label: r.app.title, href: appAddress(r.app) }
+    return r.tab && r.tabs.length > 1 ? [root, { label: r.tab.title, href: null }] : [root]
+  }
   const area = AREA_BY_ID[r.page.area]
   const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
   if (r.page.area === 'library' || (r.page.area === 'runs' && r.page.id === 'runs/all')) out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })

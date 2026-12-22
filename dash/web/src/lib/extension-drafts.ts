@@ -13,9 +13,17 @@ export const MAX_TYPED = 1000
 // The skill's folder inside a draft (extensions.SkillFolder).
 export const SKILL_FOLDER = '.forge-skill'
 
+// Template is the starter a new extension begins as (extensions.Templates): a panel, or an app of its own.
+export type Template = 'panel' | 'app'
+
+const STARTERS: Record<Template, string> = {
+  panel: "It starts from forge's starter of a panel.",
+  app: "It starts from forge's starter of an app, which keeps notes: keep its shape (a page, a document, tools for an AI, a chat) and put its own document where the notes are.",
+}
+
 // startDraft writes a new extension's folder and loads it: POST /app/extensions/new.
-export function startDraft(name: string): Promise<Extension> {
-  return api.post<Extension>('/app/extensions/new', { name })
+export function startDraft(name: string, template: Template = 'panel'): Promise<Extension> {
+  return api.post<Extension>('/app/extensions/new', { name, template })
 }
 
 // typeInto types one line into a terminal, unsent: POST /app/terminals/<id>/type.
@@ -39,10 +47,10 @@ function join(dir: string, ...parts: string[]): string {
 // buildPrompt is the first message for the AI that builds the extension in dir: the description,
 // and how to work there (the skill, the check, the live panel). For a harness the app opens, it is one
 // line typed in; for an AI elsewhere it is the text to paste.
-export function buildPrompt(description: string, dir: string, typed: boolean): string {
+export function buildPrompt(description: string, dir: string, typed: boolean, template: Template = 'panel'): string {
   const skill = join(dir, SKILL_FOLDER, 'SKILL.md')
   const parts = [
-    `Build a Forge dashboard extension in the folder ${dir}. It starts from forge's starter.`,
+    `Build a Forge dashboard extension in the folder ${dir}. ${STARTERS[template]}`,
     `What it should do: ${description.trim()}`,
     `First read ${skill} and follow it: run forge dash ext schema, edit the files in that folder, and run forge dash ext check --live ${dir} until it reports no problem.`,
     'The app already loads the folder and reloads its panels on each save. I accept its card in the app myself: never try to.',

@@ -174,6 +174,11 @@ type Options struct {
 	// folder; "" for none. Skill is the forge-extension skill each new draft gets a copy of.
 	Drafts string
 	Skill  fs.FS
+	// Models is the folder of the models the app fetched for extensions, one file per hash; "" for
+	// none, and then no model can be fetched. ModelsChanged is told when one started, came on, ended
+	// or went.
+	Models        string
+	ModelsChanged func([]ModelState)
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.
@@ -201,11 +206,16 @@ type Manager struct {
 	firedOnce map[string]time.Time
 	firedHour map[string][]time.Time
 	fired     map[string][]FiredRecord
-	// The project files: the project each extension's frames were last given (by its Key), the
-	// folders watched, and whether a goroutine looks at them.
-	projectOf map[string]string
-	watches   map[string]*folderWatch
-	watching  bool
+	// The project files: the project each extension's frames were last given (by its Key), every
+	// project it was given by id (projectID), the folders watched, and whether a goroutine looks at them.
+	projectOf  map[string]string
+	projectsOf map[string]map[string]string
+	watches    map[string]*folderWatch
+	watching   bool
+	// models keeps the files of the extensions' models; nil without a folder for them.
+	models *modelStore
+	// calls holds the latest calls of each extension's live tools (by its Key), newest first.
+	calls map[string][]ToolCallRecord
 }
 
 type record struct {
@@ -258,6 +268,13 @@ func Open(opts Options) (*Manager, string) {
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
 		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
+	if opts.Models != "" {
+		m.models = newModelStore(opts.Models, func() netConfig { return m.net }, func() {
+			if opts.ModelsChanged != nil {
+				opts.ModelsChanged(m.Models())
+			}
+		})
+	}
 	m.loadDrafts()
 	data, err := os.ReadFile(opts.Consent)
 	if err != nil {
@@ -491,6 +508,9 @@ func (m *Manager) publish() {
 	m.mu.Unlock()
 	if !same {
 		m.opts.Publish(list)
+		if m.models != nil && m.opts.ModelsChanged != nil {
+			m.opts.ModelsChanged(m.Models()) // an extension that came on brings its models
+		}
 	}
 }
 
@@ -675,7 +695,17 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			// Places are where its panels show and what they are given (role, scope). Left out when
 			// no panel sets either, so the extensions accepted before them keep their consent.
 			Places map[string]Place `json:"places,omitempty"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest)})
+			// What makes it an app of its own (round 2), each left out when it is not used, for the
+			// same reason: what its frames may use, its icon on the bar, who answers in its chats,
+			// what it adds to the app's own panels, and the models it fetches.
+			Capabilities []string         `json:"capabilities,omitempty"`
+			App          *App             `json:"app,omitempty"`
+			Agents       map[string]Agent `json:"agents,omitempty"`
+			Chats        []Chat           `json:"chats,omitempty"`
+			Pieces       []Piece          `json:"pieces,omitempty"`
+			Models       []Model          `json:"models,omitempty"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest),
+			manifest.Capabilities, manifest.App, manifest.Agents, manifest.Chats, manifest.Pieces, manifest.Models})
 		for _, p := range manifest.Permissions.Programs {
 			if !KnowsVerbs(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)

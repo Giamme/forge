@@ -42,7 +42,9 @@ commands:
                      offers it
   theme dir          print the themes folder
   ext new NAME       write a starter extension in a new folder NAME's id (--in DIR: inside DIR): a
-                     manifest, a panel that lists the runs, one action that reads
+                     manifest, a panel that lists the runs, one action that reads; --template app: an
+                     app of its own, with a page, a document in the project, an AI beside it and tools
+                     for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
                      pages' code (a method whose permission is not asked for, a permission not used);
                      --live: also load its panels in the running app and report what they met (exit 4
@@ -69,8 +71,8 @@ commands:
                      waits until you confirm its exact line in the app (exit 4 when you decline or it
                      is refused, 1 when its program fails)
   ext dir            print the extensions folder
-  ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
-                     JSON text
+  ext schema         print the manifest's schema, the places a piece may show, the bridge's methods and
+                     the kit's elements and icons as one JSON text
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
                      board.json, one frame, tokens.css, comments.json
   board check PATH…  check design boards as the app shows them: problems (exit 5), such as a frame
@@ -81,8 +83,8 @@ commands:
                      --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
   board schema       print the schemas of board.json and comments.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
-                     and output (--project DIR, else the folder it starts in): claude mcp add
-                     forge-dash -- forge dash mcp
+                     and output (--project DIR, else the folder it starts in; --extension ID and
+                     --tools A,B offer only those): claude mcp add forge-dash -- forge dash mcp
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also

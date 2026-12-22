@@ -13,6 +13,27 @@
     "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 60 },
     "about": { "description": "One paragraph, shown as plain text on the consent card.", "type": "string", "maxLength": 600 },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
+    "capabilities": {
+      "description": "What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB.",
+      "type": "array",
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": { "enum": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard", "large-files"] }
+    },
+    "app": {
+      "description": "Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says, edge to edge, with the sidebar closed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["icon", "open"],
+      "properties": {
+        "title": { "description": "Its name on the bar; the extension's name when left out.", "type": "string", "minLength": 1, "maxLength": 24 },
+        "icon": { "description": "A name from the app's icon set, or an SVG file of the extension.", "type": "string", "pattern": "^([a-z0-9-]{1,24}|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.svg)$" },
+        "open": { "description": "The panel its icon opens, with role main.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+        "detail": { "description": "Panels and chats of the extension in the page's detail pane, on the right, in order.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" } },
+        "drawer": { "description": "Its panels in the page's drawer, at the bottom.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" } },
+        "detail_open": { "description": "The detail pane starts shown; it starts hidden when left out.", "type": "boolean" }
+      }
+    },
     "panels": {
       "type": "array",
       "maxItems": 32,
@@ -159,29 +180,129 @@
       }
     },
     "tools": {
-      "description": "Tools an AI may call from a harness session (forge dash mcp, forge dash ext call). Each runs one of the extension's actions under the same permissions; one that changes something asks the user first, in the app.",
+      "description": "Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps.",
       "type": "object",
-      "maxProperties": 16,
-      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+      "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["action", "description"],
+        "required": ["description"],
         "properties": {
           "action": { "description": "An action of this extension.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "handler": { "description": "page: the extension's background page answers the call (forge.tools.handle).", "enum": ["page"] },
           "title": { "description": "Its name for people, as the app shows it.", "type": "string", "minLength": 1, "maxLength": 80 },
-          "description": { "description": "What it does and when to use it, for the AI.", "type": "string", "minLength": 1, "maxLength": 1024 },
+          "description": { "description": "What it does and when to use it, for the AI.", "type": "string", "minLength": 1, "maxLength": 2048 },
           "fields": {
             "description": "What each of the action's fields means, for the AI.",
             "type": "object",
             "maxProperties": 16,
             "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
             "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 512 }
-          }
+          },
+          "input": { "description": "With handler page: what the tool takes, as a JSON Schema of type object (type, properties, required, items, enum, const, pattern, the limits, description and default). The app checks each call against it.", "type": "object", "maxProperties": 16 },
+          "changes": { "description": "With handler page: \"document\" when it changes the extension's own document, which is its declared folders and its store. It runs without a dialog, is one undo step, and read-only mode refuses it. Left out for a tool that only reads.", "enum": ["document"] },
+          "timeout": { "description": "With handler page: seconds, 120 when left out.", "type": "integer", "minimum": 1, "maximum": 600 }
         }
       }
     },
     "background": { "description": "One hidden page, for watching and notifications.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.html$", "maxLength": 200 },
+    "agents": {
+      "description": "The agents of its chats: a Markdown file of instructions, and skills from the extension's folder that load for that chat only.",
+      "type": "object",
+      "maxProperties": 8,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "file"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "about": { "description": "What it is good at, in a sentence.", "type": "string", "maxLength": 200 },
+          "file": { "description": "Its instructions, a Markdown file.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.md$", "maxLength": 200 },
+          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
+        }
+      }
+    },
+    "chats": {
+      "description": "Its own chats: the app's chat panel, with the AI the user picks, run as one of its agents and wired to its tools. Each is a panel of the extension, under its own id. The AI reads the project and changes nothing there but through the tools.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "agent"],
+        "properties": {
+          "id": { "description": "A panel's id: no panel of the extension may have it too.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "icon": { "description": "A name from the app's icon set.", "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
+          "agent": { "description": "One of its agents.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+          "hello": { "description": "What an empty chat says it is for.", "type": "string", "maxLength": 300 },
+          "starters": { "description": "First messages to pick from.", "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+        }
+      }
+    },
+    "pieces": {
+      "description": "Pieces it adds to the app's own panels. The app draws a key, a menu entry and a mark itself; a section is a small frame of the extension. A piece never replaces, hides or moves a built-in control, and the user can switch each off.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slot", "kind", "title"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "slot": { "description": "Where it shows.", "enum": ["app.header", "runs.row", "run.header", "run.sections", "task.row", "task.actions", "needs-you.item", "finding.row", "project.row", "project.sections", "diff.toolbar", "composer"] },
+          "kind": { "description": "key: a key with a title and an icon. menu: an entry of the row's or panel's menu. mark: a lamp, a short text, or both, that the background page reports (piece.state). section: a titled frame inside the panel. provider: a key of a composer that opens a panel to pick something, which comes back as a chip of context.", "enum": ["key", "menu", "mark", "section", "provider"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "icon": { "description": "A name from the app's icon set.", "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
+          "when": { "description": "Fields of the slot's context and the values they must equal for the piece to show.", "type": "object", "maxProperties": 8, "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "additionalProperties": { "type": "string", "maxLength": 256 } },
+          "act": { "description": "An action of this extension to run; one that changes something asks first.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "fields": { "description": "The action's fields: literals, or {context.<name>} from the slot's context.", "type": "object", "maxProperties": 16, "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "additionalProperties": { "type": "string", "maxLength": 256 } },
+          "open": { "description": "A panel or chat of this extension to open, which hears opened with the slot's context. With kind provider: the panel to pick in.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "page": { "description": "With kind section: an HTML file inside the folder.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.html$", "maxLength": 200 },
+          "height": { "description": "With kind section: its height in pixels. Left out, it is as high as its page, up to 320.", "type": "integer", "minimum": 40, "maximum": 320 },
+          "state": { "description": "With kind key or menu: the background page says for each row whether it shows, whether it can be pressed and what it says (piece.state). It shows once the page has answered.", "type": "boolean" }
+        }
+      }
+    },
+    "models": {
+      "description": "Models it runs on the user's computer, in its own frame: the files are data, fetched by the app after a click or shipped in the folder, checked against their hash and served to this extension only.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "license", "files"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "about": { "description": "What it does, in a sentence.", "type": "string", "maxLength": 300 },
+          "license": { "description": "Its licence, as an SPDX name where there is one.", "type": "string", "minLength": 1, "maxLength": 80 },
+          "home": { "description": "The page about it, over https.", "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 300 },
+          "needs": { "description": "gpu: it runs only where the frame can use the graphics card (WebGPU).", "type": "array", "maxItems": 1, "uniqueItems": true, "items": { "enum": ["gpu"] } },
+          "memory": { "description": "The graphics or main memory it takes, in megabytes, for the card.", "type": "integer", "minimum": 1, "maximum": 262144 },
+          "files": {
+            "description": "Its files. One with only a path ships in the extension's folder; one with url, sha256 and size is fetched by the app into its model store.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path"],
+              "properties": {
+                "path": { "description": "Its path under ~models/<model>/.", "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$", "maxLength": 200 },
+                "url": { "description": "Where it is fetched from: https, a public address.", "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 1000 },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "size": { "description": "Bytes.", "type": "integer", "minimum": 1, "maximum": 8589934592 }
+              }
+            }
+          }
+        }
+      }
+    },
     "skills": { "description": "Skill folders, offered for install through forge's skills commands.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
   }
 }

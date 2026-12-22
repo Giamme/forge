@@ -271,46 +271,8 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		}
 		value = v
 	}
-	n := m.net
-	proxies := sync.Map{}
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	transport := &http.Transport{
-		Proxy: func(r *http.Request) (*url.URL, error) {
-			u, err := n.proxy(r)
-			if u != nil {
-				// Through a proxy the proxy connects; the broker still looks at where the host leads.
-				port := u.Port()
-				if port == "" {
-					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
-				}
-				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
-				if _, err := n.check(r.Context(), r.URL.Hostname()); err != nil {
-					return nil, err
-				}
-			}
-			return u, err
-		},
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			if _, through := proxies.Load(address); through {
-				return dialer.DialContext(ctx, network, address)
-			}
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, err
-			}
-			addrs, err := n.check(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			// The connection goes to the address checked, not to a second lookup's answer.
-			return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), n.port))
-		},
-		TLSClientConfig:        &tls.Config{RootCAs: n.roots, MinVersion: tls.VersionTLS12},
-		TLSHandshakeTimeout:    10 * time.Second,
-		ResponseHeaderTimeout:  FetchTimeout,
-		MaxResponseHeaderBytes: 64 << 10,
-		ForceAttemptHTTP2:      true,
-	}
+	transport := m.net.transport()
+	transport.ResponseHeaderTimeout = FetchTimeout
 	defer transport.CloseIdleConnections()
 	client := &http.Client{
 		Transport: transport,
@@ -387,6 +349,48 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		}
 	}
 	return out, nil
+}
+
+// transport reaches public addresses only: it resolves each host itself, refuses one that leads to a
+// local address, and connects to the address it checked, not to a second lookup's answer. Through a
+// proxy the proxy connects; the broker still looks at where the host leads.
+func (n netConfig) transport() *http.Transport {
+	proxies := sync.Map{}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Transport{
+		Proxy: func(r *http.Request) (*url.URL, error) {
+			u, err := n.proxy(r)
+			if u != nil {
+				port := u.Port()
+				if port == "" {
+					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
+				}
+				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
+				if _, err := n.check(r.Context(), r.URL.Hostname()); err != nil {
+					return nil, err
+				}
+			}
+			return u, err
+		},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if _, through := proxies.Load(address); through {
+				return dialer.DialContext(ctx, network, address)
+			}
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			addrs, err := n.check(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), n.port))
+		},
+		TLSClientConfig:        &tls.Config{RootCAs: n.roots, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout:    10 * time.Second,
+		MaxResponseHeaderBytes: 64 << 10,
+		ForceAttemptHTTP2:      true,
+	}
 }
 
 // refusal is a request the address rules stop: a host that leads to a local address, or a redirect

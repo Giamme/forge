@@ -6,12 +6,15 @@
 //   forge.on('runs.changed', ({ runs }) => draw(runs))
 //
 // One import gives the page the app's look (forge-kit.css: the theme's tokens as --fd-* variables, the
-// type styles as classes, the fd-* elements of elements.js) and the bridge: a promise per call, events
-// by name. The theme follows the app's: the tokens are set again at each change. A key chord the page
-// does not use (Ctrl K, the layout keys) goes to the app, so the workbench's keys work from the frame.
+// type styles as classes, the fd-* elements of elements.js and controls.js) and the bridge: a promise
+// per call, events by name. The theme follows the app's: the tokens are set again at each change. A key
+// chord the page does not use (Ctrl K, the layout keys) goes to the app, so the workbench's keys work
+// from the frame. Beside it are modules a page imports when it needs them: html.js (templates),
+// stage.js (a surface that pans and zooms), history.js (undo and redo).
 // The types are in forge-kit.d.ts; the method table is api.js.
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
+import './controls.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
 const sheet = new URL('./forge-kit.css', import.meta.url).href
@@ -99,6 +102,10 @@ function emit(event, params) {
 
 function receive(message) {
   if (!message || message.jsonrpc !== '2.0') return
+  if (message.id !== undefined && typeof message.method === 'string') {
+    void answerApp(message)
+    return
+  }
   if (message.id !== undefined && pending.has(message.id)) {
     const { resolve, reject } = pending.get(message.id)
     pending.delete(message.id)
@@ -111,6 +118,9 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'focus.entered') enterFocus(message.params?.from)
+    if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
+    // A section whose page does not follow what it is about starts again, about the new thing.
+    if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     emit(message.method, message.params)
   }
 }
@@ -119,10 +129,89 @@ function receive(message) {
 // at once waits instead of being refused.
 function pump() {
   while (port && running < LIMITS.calls && queue.length) {
-    const { id, method, params } = queue.shift()
+    const { id, method, params, within, transfer } = queue.shift()
     running++
-    port.postMessage({ jsonrpc: '2.0', id, method, params })
+    port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
   }
+}
+
+// ---- what the app asks of the page: a live tool's call, the marks of a slot
+
+const asked = new Map() // the app's requests not answered yet, by id
+const handlers = new Map() // 'tool add_frame' -> the function
+const awaited = new Map() // the same names, asked for before the page's script got to them
+
+function handle(kind, name, handler) {
+  const all = typeof name === 'object' ? Object.entries(name) : [[name, handler]]
+  for (const [one, run] of all) {
+    const key = `${kind} ${one}`
+    handlers.set(key, run)
+    for (const tell of awaited.get(key) ?? []) tell(run)
+    awaited.delete(key)
+  }
+}
+
+// handlerOf is the handler of a name, waiting a while for a page whose script still loads.
+function handlerOf(kind, name) {
+  const key = `${kind} ${name}`
+  if (handlers.has(key)) return handlers.get(key)
+  return new Promise((resolve) => {
+    awaited.set(key, [...(awaited.get(key) ?? []), resolve])
+    setTimeout(() => resolve(null), 10_000)
+  })
+}
+
+async function answerApp({ id, method, params }) {
+  const controller = new AbortController()
+  asked.set(id, controller)
+  try {
+    let result
+    // What the handler calls through this goes to the project the app asks for: the one the AI works in,
+    // the one the rows are of.
+    const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
+    if (method === 'tool.call') {
+      const run = await handlerOf('tool', params.tool)
+      if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}`)
+      result = { content: contentOf(await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })) }
+    } else if (method === 'piece.state') {
+      const run = await handlerOf('piece', params.piece)
+      if (!run) throw new ForgeError('unavailable', `the background page answers no piece ${params.piece}`)
+      result = { states: (await run(params.rows ?? [], { ...scoped, signal: controller.signal })) ?? [] }
+    } else throw new ForgeError('unavailable', `this kit answers no ${method}`)
+    if (!controller.signal.aborted) port?.postMessage({ jsonrpc: '2.0', id, result })
+  } catch (error) {
+    if (!(error instanceof ForgeError)) console.error(error)
+    port?.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: String(error?.message ?? error).slice(0, 2000), data: { kind: error?.kind ?? 'invalid' } } })
+  } finally {
+    asked.delete(id)
+  }
+}
+
+// contentOf is a tool's answer as the app takes it: texts and pictures.
+function contentOf(value) {
+  if (value === undefined || value === null) return [{ type: 'text', text: 'Done.' }]
+  if (typeof value === 'string') return [{ type: 'text', text: value }]
+  if (Array.isArray(value.content)) return value.content.map((block) => (typeof block === 'string' ? { type: 'text', text: block } : block))
+  return [{ type: 'text', text: JSON.stringify(value) }]
+}
+
+// picture turns a canvas, a Blob or a data: address into a block a tool may answer with.
+async function picture(source, { type = 'image/png', quality } = {}) {
+  let blob = source
+  if (typeof source === 'string') blob = await (await fetch(source)).blob()
+  else if (source instanceof HTMLCanvasElement) blob = await new Promise((resolve) => source.toBlob(resolve, type, quality))
+  else if (typeof OffscreenCanvas !== 'undefined' && source instanceof OffscreenCanvas) blob = await source.convertToBlob({ type, quality })
+  if (!(blob instanceof Blob)) throw new ForgeError('invalid', 'a picture is a canvas, a Blob or a data: address')
+  return { type: 'image', mime: blob.type, data: await base64(blob) }
+}
+
+function base64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).slice(String(reader.result).indexOf(',') + 1))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
 }
 
 // A script error or a promise nobody caught goes to the app's Problems list for the extension (ten per
@@ -158,14 +247,31 @@ const ready = connect().then(({ hello, port: given }) => {
   applyTheme(hello.theme)
   pump()
   flushProblems()
+  if (hello.piece?.fit) fitSection()
   return hello
 })
 
-function call(method, params = {}, { signal } = {}) {
+// fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
+// told, up to a section's most, and past it the page scrolls.
+function fitSection() {
+  document.documentElement.dataset.fdFit = ''
+  let told = 0
+  const tell = () => {
+    const style = getComputedStyle(document.body)
+    const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
+    if (height === told || !height) return
+    told = height
+    call('pieces.resize', { height }).catch(() => {})
+  }
+  new ResizeObserver(tell).observe(document.body)
+  tell()
+}
+
+function call(method, params = {}, { signal, within, transfer } = {}) {
   return new Promise((resolve, reject) => {
     const id = ++next
     pending.set(id, { resolve, reject })
-    queue.push({ id, method, params })
+    queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {
       const queued = queue.findIndex((q) => q.id === id)
       if (queued >= 0) {
@@ -186,33 +292,131 @@ function on(event, listener) {
 
 const camel = (name) => name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase())
 
-// forge is the bridge: forge.<group>.<method>(params) for each method of the table (forge.ui.toast,
-// forge.store.set ...), with camelCase names beside snake_case ones (forge.ui.startRun), and
-// forge.act(name, fields).
-export const forge = { hello: ready, call, on }
-for (const { name } of METHODS) {
-  const [group, member] = name.split('.')
-  if (!member) {
-    if (name === 'act') forge.act = (action, fields = {}, options) => call('act', { name: action, fields }, options)
-    else if (name !== 'hello') forge[name] = (params, options) => call(name, params, options)
-    continue
+// bridge is the groups of methods over one way of calling: <group>.<method>(params) for each method of
+// the table (ui.toast, store.set ...), with camelCase names beside snake_case ones (ui.startRun), and
+// act(name, fields).
+function bridge(send) {
+  const out = {}
+  for (const { name } of METHODS) {
+    const [group, member] = name.split('.')
+    if (!member) {
+      if (name === 'act') out.act = (action, fields = {}, options) => send('act', { name: action, fields }, options)
+      else if (name !== 'hello') out[name] = (params, options) => send(name, params, options)
+      continue
+    }
+    out[group] ??= {}
+    out[group][member] = (params, options) => send(name, params, options)
+    out[group][camel(member)] = out[group][member]
   }
-  forge[group] ??= {}
-  forge[group][member] = (params, options) => call(name, params, options)
-  forge[group][camel(member)] = forge[group][member]
+  return out
+}
+
+// forge is the bridge, and what the kit adds to it.
+export const forge = { hello: ready, call, on, ...bridge(call), picture, worker, menu }
+
+// forge.tools.handle(name, async (input, call) => answer), on the background page, answers a live tool
+// (handler page). The answer is a text, an object, or {content: [text or a picture (forge.picture)]};
+// an error thrown is what the AI reads. call.files, call.store and the rest work in the AI's project;
+// call.by is who asks, call.signal ends when it no longer waits.
+forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
+
+// forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a piece with a
+// state shows in the app's panels: one {lamp, text, title} per row, with disabled for a key that cannot be
+// pressed now, or null to show nothing there. The rows are of one project, which call.act, call.files and
+// the rest work in. After a change, forge.pieces.changed({piece}) has the app ask again.
+forge.pieces.handle = (id, handler) => handle('piece', id, handler)
+
+// menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:
+//   forge.menu(event, [{ title: 'Rename', icon: 'pencil', keys: 'F2', run: rename }, null, { … }])
+// null is a line between entries. It answers the picked entry, or null.
+async function menu(at, entries) {
+  const byId = new Map()
+  const plain = (list) =>
+    list.filter((entry) => entry !== undefined && entry !== false).map((entry) => {
+      if (entry === null) return { separator: true }
+      const id = String(byId.size)
+      byId.set(id, entry)
+      const { title, icon, keys, checked, disabled, danger, items } = entry
+      return { id, title, icon, keys, checked, disabled, danger, ...(items ? { items: plain(items) } : {}) }
+    })
+  let { x, y } = at ?? {}
+  if (at instanceof Event) {
+    at.preventDefault()
+    x = at.clientX
+    y = at.clientY
+    if (!x && !y) at = at.currentTarget ?? at.target
+  }
+  if (at instanceof Element) {
+    const box = at.getBoundingClientRect()
+    x = box.left
+    y = box.bottom + 4
+  }
+  const { picked } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
+  const entry = picked === null || picked === undefined ? null : (byId.get(picked) ?? null)
+  if (entry?.run) await entry.run(entry)
+  return entry
+}
+
+// worker starts a Web Worker from a module of the extension (the capability workers): a frame's origin
+// is opaque, so the browser starts none from an address. A small worker made here imports the module,
+// and keeps what the page sends until the module listens.
+function worker(path, { name } = {}) {
+  const url = new URL(path, document.baseURI).href
+  const source = `const early = []
+const keep = (event) => early.push(event)
+self.addEventListener('message', keep)
+import(${JSON.stringify(url)}).then(
+  () => {
+    self.removeEventListener('message', keep)
+    for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
+  },
+  (error) => setTimeout(() => { throw error }),
+)`
+  const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  const started = new Worker(blob, { name })
+  setTimeout(() => URL.revokeObjectURL(blob), 10_000)
+  return started
+}
+
+// forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
+// reads it, with ranges. forge.models.device() says what this frame can run one on.
+forge.models.open = async (id) => {
+  const { models } = await forge.models.list()
+  const model = models.find((m) => m.id === id)
+  if (!model) throw new ForgeError('invalid', `there is no model ${id} in the manifest`)
+  if (model.state !== 'ready') throw new ForgeError('unavailable', `the model ${model.title} is not here yet: forge.models.get({ model: '${id}' }) asks the user for it`)
+  const url = new URL(model.url, document.baseURI).href
+  return { ...model, url, file: (path) => new URL(path, url).href }
+}
+forge.models.device = async () => {
+  const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
+  if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU: update the browser, or use one that has it.' }
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
+  if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
+  const { vendor, architecture, description } = adapter.info ?? {}
+  return {
+    gpu: true,
+    wasm: true,
+    software: !!adapter.info?.isFallbackAdapter,
+    name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
+    half: adapter.features.has('shader-f16'),
+    buffer: adapter.limits.maxBufferSize,
+    binding: adapter.limits.maxStorageBufferBindingSize,
+  }
 }
 
 // ---- keys
 
 // A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys);
-// typing and the editing chords in a field stay with the page.
+// typing and the editing chords in a field stay with the page, and so do those of the clipboard anywhere.
 const EDITING = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
+const CLIPBOARD = new Set(['c', 'v', 'x'])
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
   if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key)) return
   const target = event.target
   const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-  if (editing && !event.altKey && EDITING.has(event.key.toLowerCase())) return
+  if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
   event.preventDefault()
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
 })

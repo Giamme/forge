@@ -39,6 +39,10 @@ const THEME: DockviewTheme = {
   dndPanelOverlay: 'group',
 }
 
+// On the page of an extension that is an app of its own, the panels stand edge to edge with a line between
+// them (dock.css, data-app-page): the page is the app, not a desk of panels.
+const APP_THEME: DockviewTheme = { ...THEME, name: 'forge-app', gap: 1 }
+
 // A click on the open tab of a dock leaves the dock open. dockview folds a dock then, as VS Code's
 // panel does, which hides the very panel the user clicked to look at; the header's dock keys show and
 // hide docks instead. A folded dock still opens on a click. React's capture phase runs before
@@ -123,11 +127,19 @@ export function Workbench() {
   useNarrow()
   useDetailOver(store, root)
   const over = detailOver(store)
+  const app = !!store.appShown()
   return (
-    <div ref={root} className="h-full w-full" onClickCapture={keepDocksOpen} data-detail-over={over.over || undefined} style={over.over ? over.style : undefined}>
+    <div
+      ref={root}
+      className="h-full w-full"
+      onClickCapture={keepDocksOpen}
+      data-app-page={app || undefined}
+      data-detail-over={over.over || undefined}
+      style={over.over ? over.style : undefined}
+    >
       <DockviewReact
         className="h-full w-full"
-        theme={THEME}
+        theme={app ? APP_THEME : THEME}
         components={PANEL_COMPONENTS}
         defaultTabComponent={Tab}
         rightHeaderActionsComponent={HeaderActions}

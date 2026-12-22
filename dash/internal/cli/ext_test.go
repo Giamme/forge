@@ -72,6 +72,18 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 		t.Fatalf("new over it: %d %q", code, errOut)
 	}
 
+	// --template app writes the starter of an app, and no other is taken.
+	code, out, _ = runCLI("ext", "new", "Notes", "--template", "app", "--in", work, "--json")
+	if code != 0 || !strings.Contains(out, "background.js") {
+		t.Fatalf("new --template app: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "check", filepath.Join(work, "notes")); code != 0 {
+		t.Fatalf("check the app: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "new", "Game", "--template", "game", "--in", work); code != launcher.ExitUsage || !strings.Contains(errOut, "panel or app") {
+		t.Fatalf("new --template game: %d %q", code, errOut)
+	}
+
 	// A broken one: exit 5, and each problem as a record.
 	broken := filepath.Join(work, "broken")
 	_ = os.MkdirAll(broken, 0o700)
@@ -242,7 +254,7 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	// dev: loads the folder, loads it again at a save, lets it go when stopped.
 	devEvery = 20 * time.Millisecond
 	t.Cleanup(func() { devEvery = 500 * time.Millisecond })
-	folder, _, err := extensions.New(t.TempDir(), "board")
+	folder, _, err := extensions.New(t.TempDir(), "board", "")
 	if err != nil {
 		t.Fatal(err)
 	}

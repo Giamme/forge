@@ -84,9 +84,13 @@ type Options struct {
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
-	// Chats serves /app/chats (chats.go): the planning chat of Start a run; changes go out on the
-	// "chats" topic.
+	// Chats serves /app/chats (chats.go): the planning chat of Start a run, and the extensions' chats;
+	// changes go out on the "chats" topic.
 	Chats *chats.Manager
+	// Program is this program's path and ProgramEnv the environment it needs to find the app again: the
+	// tools server an extension's chat hands its harness is Program's `mcp`.
+	Program    string
+	ProgramEnv map[string]string
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
@@ -145,6 +149,7 @@ func New(opts Options) *Server {
 	}
 	if opts.Downloads != nil {
 		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
+		s.mux.HandleFunc("POST /app/save-bytes", s.saveBytes)
 	}
 	if opts.Clipboard != nil {
 		s.mux.HandleFunc("POST /app/clipboard", s.copyText)
@@ -171,6 +176,11 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
 		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
 		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
+		s.mux.HandleFunc("POST /app/extensions/tool/result", s.resultTool)
+		s.mux.HandleFunc("GET /app/extensions/activity", s.toolActivity)
+		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
+		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
+		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it
@@ -245,6 +255,7 @@ func New(opts Options) *Server {
 	if opts.Chats != nil {
 		s.mux.HandleFunc("GET /app/chats", s.listChats)
 		s.mux.HandleFunc("GET /app/chats/{key}", s.showChat)
+		s.mux.HandleFunc("GET /app/chats/{key}/picture", s.chatPicture)
 		s.mux.HandleFunc("POST /app/chats", s.chatAction("new"))
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
@@ -305,7 +316,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //  3. The token: the cookie, or the X-Forge-Dash-Token header.
 //  4. Origin, when sent, must be this server's own; Sec-Fetch-Site, when sent, must be same-origin
 //     (or none), except for a plain navigation to a page.
-//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send.
+//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send;
+//     the routes that take a file's bytes take application/octet-stream, which none can send either.
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	if !hostAllowed(r.Host) {
 		refuse(w, r, http.StatusForbidden, "This address is not the dashboard app's.")
@@ -326,8 +338,12 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-		if !strings.EqualFold(strings.TrimSpace(kind), "application/json") {
-			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be application/json.")
+		want := "application/json"
+		if r.URL.Path == "/app/extensions/file" || r.URL.Path == "/app/save-bytes" {
+			want = "application/octet-stream"
+		}
+		if !strings.EqualFold(strings.TrimSpace(kind), want) {
+			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be "+want+".")
 			return false
 		}
 	}

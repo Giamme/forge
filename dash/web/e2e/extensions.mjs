@@ -11,7 +11,7 @@
 //
 // FORGE_DASH_E2E_BIN and FORGE_DASH_E2E_CHROME as for e2e/pass.mjs.
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -70,6 +70,13 @@ const dash = join(dirs.config, 'forge', 'dash')
 mkdirSync(join(dash, 'extensions'), { recursive: true })
 cpSync(join(here, 'fixtures', 'hostile'), join(dash, 'extensions', 'hostile'), { recursive: true })
 cpSync(join(here, 'fixtures', 'starter'), join(dash, 'extensions', 'starter'), { recursive: true })
+// installWhole adds an extension while the app runs, all of its files at once. Seen while its files still come,
+// it would load its page again a moment later, and what the pass did in the first one would be gone.
+function installWhole(from, name) {
+  const whole = join(dash, `new-${name}`)
+  cpSync(from, whole, { recursive: true })
+  renameSync(whole, join(dash, 'extensions', name))
+}
 // Three demo runs for the starter to list, registered as forge registers runs (as e2e/pass.mjs does).
 const made = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
 if (made.status !== 0) throw new Error(`demo runs: ${made.stdout}\n${made.stderr}`)
@@ -379,8 +386,8 @@ try {
     .then((element) => element.contentFrame(), () => null)
   const watched = await background?.waitForFunction(() => window.backgroundReady, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null)
   if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
-  else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[hidden]') && f.tabIndex === -1))) fail('the background page shows')
-  else step('the background page runs hidden, with its hello and the runs')
+  else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[inert]') && f.tabIndex === -1 && getComputedStyle(f.parentElement).opacity === '0'))) fail('the background page shows')
+  else step('the background page runs unseen, out of reach, with its hello and the runs')
 
   // finishRun passes every task of a demo run that is not over, the planned ones with no folder yet
   // too: the run finishes.
@@ -847,7 +854,7 @@ try {
   git('commit', '-q', '--allow-empty', '-m', 'second')
   const head = git('rev-parse', '--short', 'HEAD').stdout.trim()
   const examples = join(root, 'dash', 'skills', 'forge-extension', 'examples')
-  for (const name of ['branches', 'tagger']) cpSync(join(examples, name), join(dash, 'extensions', name), { recursive: true })
+  for (const name of ['branches', 'tagger']) installWhole(join(examples, name), name)
   let added = []
   for (let i = 0; i < 50 && added.length < 2; i++) {
     added = ((await app('GET', '/app/extensions')).body?.extensions ?? []).filter((e) => ['user:branches', 'user:tagger'].includes(e.key) && e.state === 'consent')
@@ -921,7 +928,7 @@ try {
   mkdirSync(notesDir, { recursive: true })
   writeFileSync(join(notesDir, 'a.md'), '# First note\n')
   writeFileSync(join(notesDir, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#888"/></svg>')
-  cpSync(join(here, 'fixtures', 'notes'), join(dash, 'extensions', 'notes'), { recursive: true })
+  installWhole(join(here, 'fixtures', 'notes'), 'notes')
   let notes
   for (let i = 0; i < 50 && !notes; i++) {
     notes = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'user:notes' && e.state === 'consent')
@@ -1028,34 +1035,131 @@ try {
   else step('a draft is removed, folder and all')
 
   const put = (key, value) => app('PUT', `/app/prefs/${key}`, value)
-  await starterAgain()
-  for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
-    for (const mode of ['dark', 'light']) {
-      await put('theme.palette', theme)
-      await put('theme', mode)
-      const shown = await page
-        .waitForFunction(([p, m]) => document.documentElement.dataset.palette === p && document.documentElement.dataset.theme === m, [theme, mode], { timeout: 10_000 })
-        .then(() => true, () => false)
-      if (!shown) {
-        fail(`the app did not show ${theme}, ${mode}`)
-        continue
+  // eachTheme sets each built-in theme, dark and light, and does something in it; then it puts back the first.
+  const eachTheme = async (what) => {
+    for (const theme of ['forge', 'slate', 'ember', 'quiet']) {
+      for (const mode of ['dark', 'light']) {
+        await put('theme.palette', theme)
+        await put('theme', mode)
+        const shown = await page
+          .waitForFunction(([p, m]) => document.documentElement.dataset.palette === p && document.documentElement.dataset.theme === m, [theme, mode], { timeout: 10_000 })
+          .then(() => true, () => false)
+        if (shown) await what(theme, mode)
+        else fail(`the app did not show ${theme}, ${mode}`)
       }
-      const want = await page.evaluate(() => ['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim()))
-      const same = await starterFrame
-        .waitForFunction(
-          ([values, m]) => document.documentElement.dataset.theme === m && ['module', 'ink-2', 'route', 'font-sans'].every((n, i) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim() === values[i]),
-          [want, mode],
-          // Polled on a timer: a frame behind another tab draws no frames, so rAF polling would stop.
-          { timeout: 5_000, polling: 100 },
-        )
-        .then(() => true, () => false)
-      if (!same) fail(`the starter did not take the theme ${theme}, ${mode}: app ${JSON.stringify(want)}, frame ${JSON.stringify(await starterFrame.evaluate(() => [document.documentElement.dataset.theme, ...['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim())]))}`)
-      else step(`the starter in ${theme}, ${mode}`)
-      if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
     }
+    await put('theme.palette', 'forge')
+    await put('theme', 'dark')
   }
-  await put('theme.palette', 'forge')
-  await put('theme', 'dark')
+
+  // ---- Pieces in the app's own panels (Contract 10): the starter's key and mark on every run's row, in each
+  // theme. The key runs its action through the confirm dialog; the mark follows what the background page
+  // says, and a slow answer holds nothing back; hidden from its own menu, the key is gone from every row.
+  const goTo = (address) => page.evaluate((a) => (window.location.hash = a), address)
+  const everyRun = page.locator('[data-slot=every-run]')
+  const runRows = everyRun.locator('[data-row]')
+  const rowKeyOf = (row) => row.locator('[data-slot=row-keys] button[data-piece="starter/init"]')
+  const marksOf = () => runRows.locator('[data-piece="starter/seen"]').evaluateAll((marks) => marks.map((mark) => mark.querySelector('.font-mono')?.textContent))
+  const markIs = (text, timeout = 10_000) =>
+    page.waitForFunction((t) => [...document.querySelectorAll('[data-slot=every-run] [data-row]')].every((row) => row.querySelector('[data-piece="starter/seen"] .font-mono')?.textContent === t), text, { timeout, polling: 50 }).then(() => true, () => false)
+  await goTo('#/runs/all/table')
+  await runRows.first().waitFor({ timeout: 10_000 })
+  await markIs('seen')
+  await eachTheme(async (theme, mode) => {
+    const without = []
+    for (const row of await runRows.all()) {
+      await row.hover()
+      if (!(await rowKeyOf(row).waitFor({ timeout: 5_000 }).then(() => true, () => false))) without.push(await row.getAttribute('data-row'))
+    }
+    const marks = await marksOf()
+    await page.waitForTimeout(150) // the keys' colours ease over 100 ms
+    const violations = await axeIn('[data-slot=every-run]')
+    if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
+    else if (violations.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: axe ${violations.join('; ')}`)
+    else step(`the starter's key and mark are on each of the ${marks.length} runs' rows in ${theme}, ${mode}; axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `pieces-${theme}-${mode}.png`) })
+  })
+  const firstRow = runRows.first()
+  await firstRow.hover()
+  await rowKeyOf(firstRow).click()
+  const pieceAsk = page.getByRole('alertdialog')
+  await pieceAsk.getByText(/^git init run-[a-z-]+$/).waitFor({ timeout: 10_000 })
+  if (shots) await page.screenshot({ path: join(shots, 'pieces-confirm.png') })
+  await runIn(pieceAsk, 'pieceAsk')
+  await pieceAsk.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }).catch(() => {})
+  await pieceAsk.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
+  // The dialog closes on the click: the command may still be on its way to the log, or running.
+  const inLog = async () => ((await app('GET', '/app/commands')).body?.commands ?? []).find((c) => c.kind === 'extension.act' && c.extension === 'starter' && /^git init run-/.test(c.line))
+  let fromRow = await inLog()
+  for (let i = 0; i < 100 && (!fromRow || ['waiting', 'running'].includes(fromRow.state)); i++) {
+    await new Promise((done) => setTimeout(done, 100))
+    fromRow = await inLog()
+  }
+  if (fromRow?.state !== 'done') fail(`the key on a run's row: ${JSON.stringify(fromRow)}`)
+  else step(`a key on a run's row runs its action once confirmed, filled from the row: ${fromRow.line}`)
+  const said = Date.now()
+  await background.evaluate(() => window.sayMark('again'))
+  if (!(await markIs('again'))) fail(`the marks did not follow: ${await marksOf()}`)
+  else step(`a mark follows its state in ${Date.now() - said} ms`)
+  // A slow page: its marks stay as they were, the rows are there at once, and the new marks come late.
+  await background.evaluate(() => window.sayMark('late', 2500))
+  await goTo('#/home')
+  await everyRun.waitFor({ state: 'detached', timeout: 10_000 })
+  const back = Date.now()
+  await goTo('#/runs/all/table')
+  await runRows.first().waitFor({ timeout: 10_000 })
+  const drawn = Date.now() - back
+  const meanwhile = await marksOf()
+  if (drawn > 2000 || meanwhile.some((mark) => mark !== 'again' && mark !== 'late')) fail(`a slow extension: the rows took ${drawn} ms, their marks ${meanwhile}`)
+  else if (!(await markIs('late'))) fail(`a slow extension's marks never came: ${await marksOf()}`)
+  else step(`with an extension that answers in 2.5 s the rows are there in ${drawn} ms, and its marks come late`)
+  await background.evaluate(() => window.sayMark('seen'))
+  await firstRow.hover()
+  await rowKeyOf(firstRow).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Hide this key' }).click()
+  await page.getByText('Hid the key Make a repository for it').waitFor({ timeout: 10_000 })
+  await firstRow.hover()
+  await page.waitForTimeout(300)
+  const hiddenKeys = await everyRun.locator('button[data-piece="starter/init"]').count()
+  await page.getByRole('button', { name: 'Undo' }).last().click()
+  await firstRow.hover()
+  if (hiddenKeys) fail('hidden from its menu, the key is still on a row')
+  else if (!(await rowKeyOf(firstRow).waitFor({ timeout: 5_000 }).then(() => true, () => false))) fail('Undo did not bring the key back')
+  else step('hidden from its own menu, the key is gone from every row; Undo brings it back')
+  // Its section on a run's page: about the run, as high as its page, which loads once the section is on screen.
+  await goTo(`#/runs/${encodeURIComponent(await firstRow.getAttribute('data-row'))}`)
+  await everyRun.waitFor({ state: 'detached', timeout: 10_000 })
+  await page.getByRole('tablist', { name: 'Inspector' }).getByRole('tab', { name: 'Run' }).click()
+  const section = page.getByRole('region', { name: 'Starter’s note' }).first()
+  await section.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {})
+  const noteElement = section.locator('iframe[title="Starter’s note, Starter"]')
+  if (!(await noteElement.waitFor({ state: 'attached', timeout: 15_000 }).then(() => true, () => false))) fail('the section is not on the run’s page')
+  else {
+    const noteFrame = await (await noteElement.elementHandle()).contentFrame()
+    const about = await noteFrame.waitForFunction(() => window.noteReady, null, { timeout: 15_000 }).then((h) => h.jsonValue())
+    const fits = await page.waitForFunction((f) => f.clientHeight > 40 && f.clientHeight < 200, await noteElement.elementHandle(), { timeout: 5_000 }).then(() => true, () => false)
+    const heights = [await noteElement.evaluate((f) => f.clientHeight), await noteFrame.evaluate(() => document.body.scrollHeight)]
+    if (!about.run || !about.goal || !fits) fail(`the section: about ${JSON.stringify(about)}, heights ${heights}`)
+    else step(`its section is on the run's page, about ${about.run}, as high as its page (${heights.join(', ')} px)`)
+    if (shots) await page.screenshot({ path: join(shots, 'pieces-section.png') })
+  }
+
+  await appStarter(page, axeIn, shots)
+  await starterAgain()
+  await eachTheme(async (theme, mode) => {
+    const want = await page.evaluate(() => ['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim()))
+    const same = await starterFrame
+      .waitForFunction(
+        ([values, m]) => document.documentElement.dataset.theme === m && ['module', 'ink-2', 'route', 'font-sans'].every((n, i) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim() === values[i]),
+        [want, mode],
+        // Polled on a timer: a frame behind another tab draws no frames, so rAF polling would stop.
+        { timeout: 5_000, polling: 100 },
+      )
+      .then(() => true, () => false)
+    if (!same) fail(`the starter did not take the theme ${theme}, ${mode}: app ${JSON.stringify(want)}, frame ${JSON.stringify(await starterFrame.evaluate(() => [document.documentElement.dataset.theme, ...['module', 'ink-2', 'route', 'font-sans'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--fd-${n}`).trim())]))}`)
+    else step(`the starter in ${theme}, ${mode}`)
+    if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
+  })
 
   // Floating, then in a window of its own: the runs are there each time.
   await tabOf('Starter runs').click()
@@ -1098,13 +1202,16 @@ try {
   await page.keyboard.press('Alt+Shift+KeyK')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
-  const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff']
+  const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff', 'fd-icon', 'fd-number', 'fd-slider', 'fd-select', 'fd-segmented', 'fd-color', 'fd-search', 'fd-switch', 'fd-progress', 'fd-tree', 'fd-handle']
   const missing = await galleryFrame.evaluate((names) => names.filter((n) => !document.querySelector(n) || !customElements.get(n)), parts)
   if (missing.length) fail(`the gallery lacks ${missing.join(', ')}`)
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
     await page.waitForTimeout(400) // the keys' colours ease over 100 ms
+    // With a colour's picker open, which is drawn over the rest.
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
+    await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
     await galleryFrame.evaluate(axe.source)
     const violations = await galleryFrame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
@@ -1116,6 +1223,8 @@ try {
     if (shots) await page.screenshot({ path: join(shots, `gallery-${mode}.png`) })
   }
   await put('theme', 'dark')
+  await page.keyboard.press('Escape')
+  await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
@@ -1697,4 +1806,97 @@ Promise.all(tries).then(done)
   if (shots) await page.screenshot({ path: join(shots, 'board-start-run.png') })
   await goalBox.fill('')
   await app('POST', '/app/extensions/disable', { key: board.key })
+}
+
+// appStarter runs forge dash ext new --template app as it is written: a page of its own whose notes are files
+// of the project, an AI's tool that writes one, each change taken back and done again from the header's keys,
+// and its entry and mark on a run's row.
+async function appStarter(page, axeIn, shots) {
+  const goTo = (address) => page.evaluate((a) => (window.location.hash = a), address)
+  const made = spawnSync(bin, ['ext', 'new', 'Team notes', '--template', 'app', '--in', join(dash, 'extensions'), '--json'], { env, encoding: 'utf8', timeout: 30_000 })
+  if (made.status !== 0) return fail(`ext new --template app: ${made.status} ${made.stdout} ${made.stderr}`)
+  let entry
+  for (let i = 0; i < 50 && !entry; i++) {
+    entry = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((e) => e.key === 'user:team-notes')
+    if (!entry) await page.waitForTimeout(200)
+  }
+  if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
+  await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
+  await goTo('#/extensions/team-notes/notes')
+  const element = page.locator('iframe[title="Notes, Team notes"]')
+  await element.waitFor({ timeout: 15_000 })
+  const frame = await (await element.elementHandle()).contentFrame()
+  const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
+  const file = (name) => join(projectDir, 'notes', `${name}.md`)
+  const holds = async (name, want) => {
+    for (let i = 0; i < 100; i++) {
+      const now = existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null
+      if (now === want || (want instanceof RegExp && now !== null && want.test(now))) return true
+      await page.waitForTimeout(100)
+    }
+    return false
+  }
+
+  // Written by a person: the header's key, the app's prompt, and what is typed is in the file a moment later.
+  await page.getByRole('button', { name: 'New note', exact: true }).click()
+  await page.getByLabel('Its name').fill('Release plan')
+  await page.keyboard.press('Enter')
+  const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
+  await field.waitFor({ timeout: 10_000 })
+  await field.fill('# Release plan\n\nOn Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
+  else step('ext new --template app: a note typed on its page is a file in the project')
+
+  // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
+  const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  let answer = ''
+  caller.stdout.on('data', (chunk) => (answer += chunk))
+  caller.stderr.on('data', (chunk) => (answer += chunk))
+  const code = await new Promise((done) => caller.on('close', done))
+  const listed = await frame.waitForFunction(() => document.querySelector('fd-tree').rows.some((row) => row.id === 'How it ships'), null, { timeout: 10_000, polling: 100 }).then(() => true, () => false)
+  await page.getByRole('button', { name: 'Undo: Write How it ships' }).click({ timeout: 10_000 }).catch(() => {})
+  const undone = await holds('How it ships', null)
+  await page.getByRole('button', { name: 'Redo: Write How it ships' }).click({ timeout: 10_000 }).catch(() => {})
+  const redone = await holds('How it ships', '# How it ships')
+  if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
+  else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
+
+  for (const mode of ['light', 'dark']) {
+    await app('PUT', '/app/prefs/theme', mode)
+    await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
+    await page.waitForTimeout(300)
+    await frame.evaluate(axe.source)
+    const violations = await frame.evaluate(async () =>
+      (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations
+        .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`),
+    )
+    const around = await axeIn('main')
+    if (violations.length || around.length) fail(`the app starter, ${mode}: axe ${[...violations, ...around].join('; ')}`)
+    else step(`the app starter and the chat beside it, ${mode}: axe finds nothing serious`)
+    if (shots) await page.screenshot({ path: join(shots, `app-starter-${mode}.png`) })
+  }
+
+  // On a run's row: its entry in the menu opens the page about that run, and the mark says that it has a note.
+  const inProject = ((await app('GET', '/api/runs')).body?.runs ?? []).filter((r) => r.repo === projectDir)
+  const run = inProject[0]
+  await goTo('#/runs/all/table')
+  const row = page.locator(`[data-slot=every-run] [data-row="${run?.key}"]`)
+  await row.waitFor({ timeout: 10_000 })
+  await row.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Write a note about it' }).click()
+  const about = page.locator('iframe[title="Notes, Team notes"]')
+  await about.waitFor({ timeout: 15_000 })
+  const aboutFrame = await (await about.elementHandle()).contentFrame()
+  const opened = await aboutFrame
+    .waitForFunction(() => document.querySelector('textarea')?.getAttribute('aria-label'), null, { timeout: 15_000, polling: 100 })
+    .then((handle) => handle.jsonValue(), () => '')
+  await goTo('#/runs/all/table')
+  const marked = await row.locator('[data-piece="team-notes/noted"]').waitFor({ timeout: 10_000 }).then(() => true, () => false)
+  const marks = await page.locator('[data-slot=every-run] [data-piece="team-notes/noted"]').count()
+  const same = inProject.filter((r) => r.goal === run.goal).length // a note is about a goal
+  if (!opened.endsWith(run?.goal.split('\n')[0].replace(/[:,]/g, '')) || !marked || marks !== same) fail(`the app starter on a run's row: opened ${JSON.stringify(opened)}, marked ${marked}, ${marks} marks`)
+  else step(`from a run's row its menu entry writes the note about that run (${opened}), and the row's mark says it has one`)
+  if (shots) await page.screenshot({ path: join(shots, 'app-starter-row.png') })
+  await app('POST', '/app/extensions/disable', { key: entry.key })
 }

@@ -8,7 +8,7 @@ import { syncPanels, type Extension } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { BackgroundFrames } from './ExtensionFrame'
+import { BackgroundFrames } from './BackgroundFrames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
 
@@ -175,7 +175,9 @@ describe('an extension’s background page', () => {
     expect(document.querySelector('[data-slot="extension-background"]')).toBeNull()
     h.event('background-runner', { on: true })
     const frame = (await screen.findByTitle('GitHub, background')) as HTMLIFrameElement
-    expect(frame.closest('[hidden]')).not.toBeNull()
+    // Laid out, so that it can measure and draw, and out of the user's way: no sight, focus or click.
+    expect(frame.closest('[hidden]')).toBeNull()
+    expect(frame.closest('[inert]')).toHaveClass('opacity-0', 'pointer-events-none')
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/watch.html')
     expect(frame.tabIndex).toBe(-1)

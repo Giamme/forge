@@ -12,7 +12,7 @@ const TABBABLE =
   'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
 
 // FOCUS_ENTER is the event an extension's frame element is sent to pass the focus on to its page:
-// detail {from: 'start' | 'end'}. ExtensionFrame forwards it to the page as focus.entered.
+// detail {from: 'start' | 'end'}. The frame's component forwards it to the page as focus.entered.
 export const FOCUS_ENTER = 'forge-focus-enter'
 export type FocusFrom = 'start' | 'end'
 
@@ -99,6 +99,16 @@ export function leaveFrame(dock: DockLike, frame: HTMLIFrameElement, backward: b
   if (!target) return false
   if (target instanceof HTMLIFrameElement && target.dataset.slot === 'extension-frame') enterFrame(target, 'start')
   else target.focus()
+  return true
+}
+
+// leaveInline answers the same Tab for a frame that is in the page where it shows (a piece in one of the
+// app's own panels): on to the stop after it, or back to the one before.
+export function leaveInline(frame: HTMLIFrameElement, backward: boolean): boolean {
+  const all = tabbables(frame.ownerDocument)
+  const target = all[all.indexOf(frame) + (backward ? -1 : 1)]
+  if (!target || !all.includes(frame)) return false
+  target.focus()
   return true
 }
 

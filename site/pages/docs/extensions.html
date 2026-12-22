@@ -1,12 +1,12 @@
 <!--
 title: Extensions of the dashboard app
-description: Panels of your own in the dashboard app: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and a design board come built in.
+description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and a design board come built in.
 source: docs/extensions.md
 station: plan,approve,build,review,merge
 side: the dashboard app
 -->
 <h1>Extensions of the dashboard app</h1>
-<p class="lede">The dashboard app takes extensions: panels of your own beside the app's, which read forge's runs, run the commands they declare and tell the bell when something happens. An extension is a folder with a <code>forge-extension.json</code> and plain web files: no build step, no package, no server.</p>
+<p class="lede">The dashboard app takes extensions: panels beside the app's own, or a whole app with its page, its panes, its chat and its tools for AIs. They read forge's runs, run the commands they declare and tell the bell when something happens. An extension is a folder with a <code>forge-extension.json</code> and plain web files: no build step, no package, no server.</p>
 
 <h2>What an extension may do</h2>
 <p>Every extension is off until you accept its card in the <strong>Extensions</strong> area. The card says what it reads, each program it runs with its full path, each host it reaches, each folder of the project it reads or writes, and each action as its exact command line. No command, and no extension, can accept the card for you.</p>
@@ -20,6 +20,14 @@ side: the dashboard app
 <h2>Where it shows</h2>
 <p>A panel says what it is, and the app places it: a <strong>main</strong> panel is a tab of a page, a <strong>detail</strong> one opens in the detail pane, a <strong>stream</strong> in the drawer, and a <strong>tool</strong> beside the page. A main panel with a scope of <code>project</code> or <code>run</code> is also a tab of every project page or run page, after the app's own, and is told which project or run that page shows. In the Extensions area, <strong>Views</strong> lists each extension's panels, and an extension's page under <strong>Manage</strong> has <strong>Where it shows</strong>: each panel, command and workspace it adds, with a switch that hides any one of them.</p>
 
+<h2>An app of its own</h2>
+<p>With an <code>app</code> in its manifest an extension gets a tile in the Extensions area, a page that opens as a whole (its main view, its detail pane, its drawer), its keys in the page's header, and a place on the bar when you pin it. The app gives its pages a kit of controls in your theme: trees, tabs, sliders, a colour picker, menus, resizable panes, a canvas to pan and zoom, undo and redo.</p>
+<dl class="terms">
+  <dt>A chat with its own agent</dt><dd>Beside the page, on the model you pick, with the extension's instructions, skills and tools. The agent reads the project and changes nothing there; what it draws or writes in the extension's document is one step you can undo. You attach what the chat is about, and pictures.</dd>
+  <dt>Pieces in the app's own panels</dt><dd>A button on a run, a mark on its row, a section on its page, an entry in a right-click menu, a source in <strong>Attach from</strong>. The app draws them after its own, under the extension's name, and each has a switch.</dd>
+  <dt>Models on your computer</dt><dd>A small model for one job, which runs in the extension's own sandboxed page, on your GPU when it has one. The card names each file with its size, its licence and where it comes from; nothing is fetched until you press <strong>Get</strong>, each file is checked against its hash, and one heavy job works at a time.</dd>
+</dl>
+
 <h2>Built in</h2>
 <dl class="terms">
   <dt>GitHub</dt><dd>The project's pull requests and issues, as tabs of its page, and its milestones, through <code>gh</code>, which you are already signed in to; merge, comment and close ask first. It offers a pull request when a run on a branch ends.</dd>
@@ -28,10 +36,11 @@ side: the dashboard app
 </dl>
 
 <h2>Make one, or have your AI make one</h2>
-<pre>forge dash ext new my-panel     <span class="c"># a starter that passes the check</span>
-forge dash ext dev my-panel     <span class="c"># load it in the running app; it reloads on every save</span>
-forge dash ext check my-panel   <span class="c"># each problem with its field and how to fix it</span></pre>
-<p>In the Extensions area, <strong>New extension…</strong> asks for a sentence of what it should do and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
+<pre>forge dash ext new my-panel                  <span class="c"># a starter that passes the check</span>
+forge dash ext new team-notes --template app  <span class="c"># an app: page, sections, a chat, tools</span>
+forge dash ext dev my-panel                  <span class="c"># load it in the running app; it reloads on every save</span>
+forge dash ext check my-panel                <span class="c"># each problem with its field and how to fix it</span></pre>
+<p>In the Extensions area, <strong>New extension…</strong> asks for a sentence of what it should do, whether it is a panel or an app, and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
 
 <h2>Install and update</h2>
 <pre>forge dash ext add owner/repo@v1.2.0   <span class="c"># pinned to the commit the ref names now</span>
@@ -48,6 +57,6 @@ forge dash ext update                  <span class="c"># a newer commit, when yo
 <h2>Tools for your AI</h2>
 <pre>claude mcp add forge-dash -- forge dash mcp   <span class="c"># the extensions' tools, for a harness session</span>
 forge dash ext call tagger__tag name=v1.2.0 commit=4f2a9c1</pre>
-<p>An extension may offer some of its actions to the AI in a harness session as tools. A read answers at once; a change opens the confirm dialog in the app with its exact line, and the AI waits for your answer.</p>
+<p>An extension may offer tools to the AI in a harness session, or in its own chat. Some are its actions: a read answers at once, a change opens the confirm dialog in the app with its exact line, and the AI waits for your answer. Others are answered live by the extension's own page: they read, draw or edit its document, can hand back a picture of it, and each change is one step in the extension's undo list, with the AI's name.</p>
 
 <p>The manifest's fields, the bridge's methods and events, the kit's elements and every command are in <a href="https://github.com/Giamme/forge/blob/main/docs/extensions.md">the extensions guide and reference</a>.</p>

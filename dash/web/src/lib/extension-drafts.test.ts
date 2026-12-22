@@ -14,6 +14,15 @@ describe('a new extension’s prompt', () => {
     expect(buildPrompt('Shows\nthe runs', 'C:\\drafts\\ci', true)).toContain('C:\\drafts\\ci\\.forge-skill\\SKILL.md')
   })
 
+  it('says which starter the folder begins as, and keeps room for the description', () => {
+    expect(buildPrompt('Notes', '/drafts/n', true)).toContain("forge's starter of a panel")
+    const typed = buildPrompt('Sticky notes and arrows. '.repeat(100), '/drafts/n', true, 'app')
+    expect([...typed].length).toBeLessThanOrEqual(MAX_TYPED)
+    expect(typed).toContain("forge's starter of an app")
+    expect(typed.match(/Sticky notes and arrows\./g)!.length).toBeGreaterThan(8)
+    expect(typed).toContain('never try to')
+  })
+
   it('keeps its paragraphs for an AI elsewhere', () => {
     const text = buildPrompt('Shows the runs.\nAnd more.', '/drafts/ci', false)
     expect(text.split('\n\n')).toHaveLength(4)

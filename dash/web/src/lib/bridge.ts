@@ -5,8 +5,20 @@
 // The bridge's contract version.
 export const BRIDGE_VERSION = 1
 
-// The sandbox an extension's frame runs in. Never allow-same-origin, allow-popups or allow-top-navigation.
-export const FRAME_SANDBOX = 'allow-scripts allow-forms'
+// The sandbox an extension's frame runs in, by what its manifest's capabilities open (the server's CSP
+// says the same: extensions.Sandbox). Never allow-same-origin, allow-popups or allow-top-navigation.
+export function sandboxOf(capabilities: readonly string[] | undefined): string {
+  return capabilities?.includes('pointer-lock') ? 'allow-scripts allow-forms allow-pointer-lock' : 'allow-scripts allow-forms'
+}
+
+// allowOf is the frame's permissions policy: nothing, but what a capability gives it. The frame's origin
+// is opaque, which only * names; the address is the extension's own, and it cannot navigate away.
+export function allowOf(capabilities: readonly string[] | undefined): string {
+  const allow: string[] = []
+  if (capabilities?.includes('fullscreen')) allow.push('fullscreen *')
+  if (capabilities?.includes('clipboard')) allow.push('clipboard-read *', 'clipboard-write *')
+  return allow.join('; ')
+}
 
 export interface FrameHello<P> {
   jsonrpc: '2.0'

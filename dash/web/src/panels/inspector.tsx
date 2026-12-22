@@ -25,6 +25,7 @@ import {
   type Task,
 } from '@/lib/forge'
 import { diffURL, said } from '@/lib/diff'
+import { aboutRun } from '@/lib/extension-pieces'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { useRunModel } from '@/lib/runmap'
@@ -36,6 +37,7 @@ import { cn } from '@/lib/utils'
 import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
+import { PieceSections } from '@/workbench/PieceSections'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
@@ -551,6 +553,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
           </ul>
         </Section>
       )}
+      <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>
   )
 }

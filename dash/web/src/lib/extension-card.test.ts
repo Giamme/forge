@@ -104,6 +104,42 @@ describe('the consent card', () => {
     expect(cardDiff({}, now, undefined, [], panels).every((l) => l.change === 'new')).toBe(true)
   })
 
+  it('says what makes it an app: its page, agents, chats, pieces, models, and what its frame may use', () => {
+    const lines = cardLines({
+      capabilities: ['wasm', 'fullscreen'],
+      app: { title: 'Design', icon: 'pen', open: 'canvas' },
+      tools: {
+        add_frame: { handler: 'page', title: 'Add a frame', description: 'x', changes: 'document' },
+        read_page: { handler: 'page', title: 'Read a page', description: 'y' },
+      },
+      agents: { designer: { title: 'Designer', file: 'agents/designer.md', skills: ['skills/web'] } },
+      chats: [{ id: 'chat', title: 'Designer', agent: 'designer' }],
+      pieces: [{ id: 'open', slot: 'run.header', kind: 'key', title: 'Open in Design', open: 'canvas' }],
+      models: [
+        {
+          id: 'svg',
+          title: 'Unlimited-SVG',
+          license: 'MIT',
+          files: [
+            { path: 'a.onnx', url: 'https://huggingface.co/a.onnx', sha256: 'aa', size: 2_000_000_000 },
+            { path: 'b.onnx', url: 'https://huggingface.co/b.onnx', sha256: 'bb', size: 600_000_000 },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text])).toEqual([
+      ['tool', 'Your AI may call Add a frame (it changes the extension’s own documents at once, and you can undo it there)'],
+      ['tool', 'Your AI may call Read a page (it only reads, at once)'],
+      ['app', 'Have an icon of its own on the bar, Design, and a page that fills the window'],
+      ['agent', 'Bring an agent, Designer, with its instructions and 1 skill of its own'],
+      ['chat', 'Have a chat, Designer, where Designer answers on the harness you pick: it reads your project and uses 2 tools of the extension'],
+      ['piece', 'Put a key, Open in Design: the strip at the top of a run\'s page'],
+      ['model', 'Ask you to get the model Unlimited-SVG, 2.6 GB from huggingface.co. It runs on this computer'],
+      ['capability', 'Run compiled code (WebAssembly) inside its own page'],
+      ['capability', 'Fill the screen when you ask it to'],
+    ])
+  })
+
   it('says where a panel that names no role shows by its home', () => {
     const panels = [
       { id: 'notes', title: 'Notes', page: 'notes.html', home: 'right' as const },

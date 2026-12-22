@@ -387,15 +387,30 @@ shows it again.
 
 ## Extensions
 
-Panels of your own beside the app's: GitHub, CI and a design board come built in, and
+Panels and apps of your own beside the app's: GitHub, CI and a design board come built in, and
 `forge dash ext new` (or **New extension** under Extensions, with your AI) starts one. Each is off
 until you accept its card, never gets the app's token, and asks before any change with the exact
 command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
 
+The Extensions area opens on **your apps**: a tile for each extension that is an app of its own, which has a
+page, a detail pane and a drawer of its own, its keys in the page's header, and a place on the bar when you
+pin it. What else an extension can bring:
+
+- **A chat** beside its page, with an agent of the extension's own on the model you pick. The agent reads the
+  project and changes nothing there: it works through the extension's tools, each call shown in the chat, and
+  what it changes in the extension's own document is one step you can undo.
+- **Buttons, marks, sections and menu entries in the app's own panels**: on a run's row or header, a task, a
+  finding, a project, the diff's bar, **Attach from** in Start a run. The app draws them, under the
+  extension's name, after its own.
+- **A model on your computer**, for a small job of its own. The card names each file, its size and its licence;
+  nothing is fetched until you press **Get**, and one heavy job works at a time, with its **Stop** in the
+  status bar.
+
 The Extensions sidebar shows **Views**, each extension's panels by name, or **Manage**: the extensions
 by state, the ones being built, and **From the index** and **New extension**. An extension's page under
-Manage has its card, its settings and its problems, and **Where it shows**: each panel, command and
-workspace it adds, where it shows, and a switch that hides that one piece. An extension can make a
+Manage has its card, its settings and its problems, what its tools did, its models with the space they take,
+and **Where it shows**: each panel, command, workspace and piece it adds, where it shows, and a switch that
+hides that one. An extension can make a
 panel a tab of every project page or run page, after the app's own: GitHub's pull requests and issues,
 CI's workflows and the design boards are project tabs, and CI's runs a run tab.
 

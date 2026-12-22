@@ -3,7 +3,7 @@
 // sort on a click and carry a menu (sort, move, hide), widths dragged at their edge, an optional filter
 // row, one selected row with the keyboard to move it, and rows drawn only when visible once a list is
 // long. The table itself comes from useDataGrid (grid.ts).
-import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { flexRender, type Header, type Row } from '@tanstack/react-table'
 import { Icon } from '@/components/icons'
@@ -26,6 +26,7 @@ export interface DataGridProps<T extends object> {
   selected?: string | null // the selected row's id
   onSelect?: (id: string, row: T) => void
   onActivate?: (row: T) => void // Enter, or a double click
+  onContextMenu?: (event: MouseEvent<HTMLElement>) => void // the rows' menu (workbench/use-row-menu.tsx)
   empty?: ReactNode // what an empty grid says
   filters?: boolean // the filter row under the heads
   rowHeight?: number // a row's height before it is measured
@@ -42,6 +43,7 @@ export function DataGrid<T extends object>({
   selected = null,
   onSelect,
   onActivate,
+  onContextMenu,
   empty,
   filters = false,
   rowHeight = 36,
@@ -150,6 +152,7 @@ export function DataGrid<T extends object>({
           aria-activedescendant={index >= 0 ? rowDomId(rows[index].id) : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
+          onContextMenu={onContextMenu}
           className="w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
           style={{ minWidth: grow ? table.getTotalSize() - grow.getSize() + (grow.columnDef.minSize ?? GROW_MIN) : table.getTotalSize() }}
         >

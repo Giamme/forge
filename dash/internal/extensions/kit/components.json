@@ -1,5 +1,5 @@
 {
-  "about": "The kit's parts: custom elements a page writes in its HTML after importing ./~kit/forge-kit.js. They draw in the page's own DOM with the app's tokens; text is always set as text. lib/kit.test.ts holds this list to elements.js.",
+  "about": "The kit's parts: custom elements a page writes in its HTML after importing ./~kit/forge-kit.js. They draw in the page's own DOM with the app's tokens; text is always set as text. lib/kit.test.ts holds this list to elements.js and controls.js.",
   "components": [
     {
       "tag": "fd-lamp",
@@ -27,7 +27,11 @@
     {
       "tag": "fd-readout",
       "about": "A value on glass, with its label and unit.",
-      "attributes": { "label": "what the value is", "value": "the value", "unit": "its unit" },
+      "attributes": {
+        "label": "what the value is",
+        "value": "the value",
+        "unit": "its unit"
+      },
       "example": "<fd-readout label=\"cost\" value=\"1.20\" unit=\"USD\"></fd-readout>"
     },
     {
@@ -53,7 +57,11 @@
     {
       "tag": "fd-field",
       "about": "A labelled field around one input, select or textarea, with help and an error tied to it.",
-      "attributes": { "label": "the field's label", "help": "a line under it", "error": "what is wrong with the value" },
+      "attributes": {
+        "label": "the field's label",
+        "help": "a line under it",
+        "error": "what is wrong with the value"
+      },
       "example": "<fd-field label=\"Branch\" help=\"The branch to compare\"><input></fd-field>"
     },
     {
@@ -72,27 +80,39 @@
       "tag": "fd-table",
       "about": "A table of rows, set from script.",
       "attributes": { "label": "its caption" },
-      "properties": { "columns": "[{key, title, mono}]", "rows": "[{<key>: value, …}]" },
+      "properties": {
+        "columns": "[{key, title, mono}]",
+        "rows": "[{<key>: value, …}]"
+      },
       "example": "<fd-table label=\"Checks\"></fd-table>"
     },
     {
       "tag": "fd-list",
       "about": "A list to pick from, with a lamp and a line of meta per item; arrow keys move, Enter picks.",
       "attributes": { "label": "its accessible name" },
-      "properties": { "items": "[{id, title, meta, lamp}]", "current": "the picked item's id" },
+      "properties": {
+        "items": "[{id, title, meta, lamp}]",
+        "current": "the picked item's id"
+      },
       "events": { "select": "detail {id, item}: an item was picked" },
       "example": "<fd-list label=\"Runs\"></fd-list>"
     },
     {
       "tag": "fd-empty",
       "about": "What a panel shows when it has nothing to show, and what to do about it.",
-      "attributes": { "heading": "the one line", "description": "what to do next" },
+      "attributes": {
+        "heading": "the one line",
+        "description": "what to do next"
+      },
       "example": "<fd-empty heading=\"No runs yet\" description=\"Start one with Start a run.\"></fd-empty>"
     },
     {
       "tag": "fd-log",
       "about": "A log that follows its end and keeps its last 2,000 lines.",
-      "methods": { "append(...texts)": "add text, split into lines", "clear()": "empty it" },
+      "methods": {
+        "append(...texts)": "add text, split into lines",
+        "clear()": "empty it"
+      },
       "example": "<fd-log aria-label=\"Output\"></fd-log>"
     },
     {
@@ -106,6 +126,231 @@
       "about": "Markdown as safe text: headings, lists, code, emphasis and https links, which open in the user's browser through the app.",
       "properties": { "text": "the markdown" },
       "example": "<fd-markdown></fd-markdown>"
+    },
+    {
+      "tag": "fd-icon",
+      "about": "An icon of the kit (icons.js, about 400 of them) in the text colour. The manifest names icons from the same set.",
+      "attributes": {
+        "name": "the icon, such as layers, pencil, git-branch",
+        "size": "its size in pixels (default 16)"
+      },
+      "example": "<fd-icon name=\"layers\" size=\"16\"></fd-icon>"
+    },
+    {
+      "tag": "fd-number",
+      "about": "A number field as design tools have it: type a number or a sum (24*2), step with the arrows (Shift for 10, Alt for a tenth), or drag its label.",
+      "attributes": {
+        "label": "the letter or word before it, which drags",
+        "icon": "an icon in place of the label",
+        "value": "the number",
+        "unit": "the unit shown after it",
+        "min": "the least",
+        "max": "the most",
+        "step": "one step (default 1)",
+        "digits": "decimals kept",
+        "placeholder": "shown when there is no value, such as Mixed",
+        "words": "words it also takes, such as auto",
+        "clearable": "present when it may be empty (the value is then null)",
+        "tip": "its accessible name and tooltip",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": { "value": "the number, one of the words, or null" },
+      "events": {
+        "input": "detail {value}: while it moves",
+        "change": "detail {value}: once, when it is done"
+      },
+      "example": "<fd-number label=\"W\" value=\"390\" min=\"0\"></fd-number>"
+    },
+    {
+      "tag": "fd-slider",
+      "about": "A slider.",
+      "attributes": {
+        "label": "its accessible name",
+        "min": "the least (0)",
+        "max": "the most (100)",
+        "step": "one step (1)",
+        "value": "the value",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": { "value": "the value" },
+      "events": {
+        "input": "detail {value}: while it moves",
+        "change": "detail {value}: once, when it is done"
+      },
+      "example": "<fd-slider label=\"Zoom\" min=\"10\" max=\"400\" value=\"100\"></fd-slider>"
+    },
+    {
+      "tag": "fd-switch",
+      "about": "A switch with its words beside it.",
+      "attributes": {
+        "label": "what it turns on",
+        "checked": "present when it is on",
+        "bare": "present to leave the words out",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": { "value": "true or false" },
+      "events": { "change": "detail {value}: it was turned" },
+      "example": "<fd-switch label=\"Snap to the grid\" checked></fd-switch>"
+    },
+    {
+      "tag": "fd-select",
+      "about": "A small menu to pick one value from.",
+      "attributes": {
+        "label": "its accessible name",
+        "value": "the picked value",
+        "placeholder": "shown when the value is none of the options (default Mixed)",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": {
+        "options": "[{value, title, group}]",
+        "value": "the picked value"
+      },
+      "events": { "change": "detail {value}: another was picked" },
+      "example": "<fd-select label=\"Weight\" value=\"400\"></fd-select>"
+    },
+    {
+      "tag": "fd-segmented",
+      "about": "A few choices side by side, as words or icons; the arrow keys move between them.",
+      "attributes": {
+        "label": "its accessible name",
+        "value": "the picked value",
+        "clearable": "present when a second press picks none (the value is then null)",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": {
+        "options": "[{value, title, icon, keys}]",
+        "value": "the picked value, or null"
+      },
+      "events": { "change": "detail {value}: another was picked" },
+      "example": "<fd-segmented label=\"Align\" value=\"start\"></fd-segmented>"
+    },
+    {
+      "tag": "fd-color",
+      "about": "A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour.",
+      "attributes": {
+        "label": "its accessible name",
+        "value": "a CSS colour, or var(--token)",
+        "placeholder": "shown when there is none (default None)",
+        "clearable": "present when it may be empty",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": {
+        "value": "the colour, or null",
+        "shows": "the colour a var(--token) stands for, by the function el.resolve",
+        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first"
+      },
+      "events": {
+        "input": "detail {value}: while it moves",
+        "change": "detail {value, token}: once, when it is done"
+      },
+      "example": "<fd-color label=\"Fill\" value=\"#5bd57d\"></fd-color>"
+    },
+    {
+      "tag": "fd-search",
+      "about": "A search field: Escape empties it.",
+      "attributes": {
+        "placeholder": "shown when it is empty",
+        "label": "its accessible name (default the placeholder)",
+        "value": "the text"
+      },
+      "properties": { "value": "the text" },
+      "events": {
+        "input": "detail {value}: the text changed",
+        "change": "detail {value}: Enter"
+      },
+      "example": "<fd-search placeholder=\"Find a layer\"></fd-search>"
+    },
+    {
+      "tag": "fd-progress",
+      "about": "How far something is.",
+      "attributes": {
+        "value": "from 0 to 1; left out when it is not known",
+        "label": "what it is, for a screen reader"
+      },
+      "example": "<fd-progress value=\"0.4\" label=\"Fetching the model\"></fd-progress>"
+    },
+    {
+      "tag": "fd-popover",
+      "about": "A small panel that opens beside a control and closes with Escape or a press outside.",
+      "properties": { "opened": "whether it shows" },
+      "methods": {
+        "open(anchor, {side, align, gap})": "shows it at an element or at {x, y}; side is bottom, top, left or right",
+        "close()": "closes it"
+      },
+      "events": { "close": "it closed" },
+      "example": "<fd-popover aria-label=\"Grid\">…</fd-popover>"
+    },
+    {
+      "tag": "fd-handle",
+      "about": "The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back.",
+      "attributes": {
+        "for": "the variable without its dashes: left or right",
+        "size": "the size it starts with",
+        "min": "the least (120)",
+        "max": "the most (640)",
+        "end": "present when the pane it sizes is after it",
+        "axis": "y for panes above each other",
+        "label": "its accessible name"
+      },
+      "events": {
+        "input": "detail {value}: while it moves",
+        "change": "detail {value}: once, when it is done"
+      },
+      "example": "<fd-handle for=\"left\" size=\"240\" min=\"180\" max=\"420\"></fd-handle>"
+    },
+    {
+      "tag": "fd-tree",
+      "about": "A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more.",
+      "attributes": {
+        "label": "its accessible name",
+        "renames": "present when a double click or F2 renames a row",
+        "moves": "present when rows can be dragged"
+      },
+      "properties": {
+        "rows": "[{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it",
+        "selected": "the ids of the picked rows",
+        "hovered": "the id of the row to mark as under the pointer"
+      },
+      "methods": {
+        "show(id)": "scrolls to a row",
+        "rename(id)": "starts to rename it"
+      },
+      "events": {
+        "select": "detail {id, add, range}",
+        "toggle": "detail {id, all}: open or close it",
+        "open": "detail {id}: Enter or a double click",
+        "rename": "detail {id, title}",
+        "action": "detail {id, action}: one of its keys",
+        "move": "detail {ids, to, where}: dropped before, after or into a row",
+        "hover": "detail {id} or {id: null}",
+        "menu": "detail {id, x, y}: for forge.menu({x, y}, …)"
+      },
+      "example": "<fd-tree label=\"Layers\" renames moves></fd-tree>"
     }
-  ]
+  ],
+  "classes": [
+    { "class": "fd-app", "about": "On the <body>: the page fills its frame and only its panes scroll. For an extension that is an app of its own." },
+    { "class": "fd-bar", "about": "A bar of tools along the top or the bottom; <hr> is a line between groups, .fd-spacer pushes the rest to the end, .fd-middle sits in the middle." },
+    { "class": "fd-columns", "about": "Panes side by side: <aside class=\"fd-pane\">, <main>, <aside class=\"fd-pane\" data-side=\"right\">, as wide as --left and --right, which an <fd-handle> between them sets." },
+    { "class": "fd-pane", "about": "A side pane. Inside it .fd-pane-head is the heading row, .fd-scroll the part that scrolls, .fd-section a titled part (a <section> with an <h3>, or a <details> with a <summary>)." },
+    { "class": "fd-props", "about": "Two columns of controls in a section; .fd-wide takes both. .fd-line is a row of controls, .fd-grow the one that takes the room." },
+    { "class": "fd-tool", "about": "A square key with an icon, for a <button>; aria-pressed=\"true\" when it is on. .fd-tools is a group of them." },
+    { "class": "fd-key", "about": "A key with words, for a <button> written by a template; data-variant primary, ghost or danger, data-size small." },
+    { "class": "fd-status", "about": "The thin line of facts along the bottom." },
+    { "class": "fd-float", "about": "A small panel over a canvas." },
+    { "class": "fd-card", "about": "A thing in a gallery, often a <button>; aria-pressed=\"true\" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through." }
+  ],
+  "modules": [
+    { "file": "forge-kit.js", "about": "forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device()." },
+    { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML." },
+    { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture." },
+    { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
+    { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
+    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours." }
+  ],
+  "attributes": {
+    "data-tip": "on any element: its tooltip",
+    "data-keys": "beside data-tip: the keys that do the same, separated by spaces",
+    "data-tip-side": "top, bottom, left or right"
+  }
 }

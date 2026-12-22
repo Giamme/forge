@@ -282,6 +282,34 @@ describe('the files events', () => {
   })
 })
 
+describe('the project a frame is given', () => {
+  it('says when its folder is not there', async () => {
+    const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
+    syncPanels([reading])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        'POST /app/extensions/call': { page: true },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [reading] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
+    const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
+    expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
+    const heard: { id?: number; result?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
+    port.close()
+  })
+})
+
 describe('an extension’s actions', () => {
   const acting = () =>
     extension({

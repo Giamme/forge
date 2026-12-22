@@ -1,0 +1,41 @@
+# A model that runs on the user's computer
+
+An extension can bring a small model for one job (a drawing from a picture, speech, a classifier). It is data
+that the extension's own page runs, in its sandbox: no server, no native program, nothing sent anywhere. For
+words, code or judgement, use the chat's agent or a tool instead: small models are weak at those.
+
+```json
+"capabilities": ["wasm"],
+"models": [ {
+  "id": "tracer", "title": "Tracer", "about": "Turns a picture into shapes", "license": "MIT",
+  "home": "https://example.com/tracer", "needs": ["gpu"], "memory": 4096,
+  "files": [
+    { "path": "models/tracer.json" },
+    { "path": "model.onnx", "url": "https://example.com/tracer/resolve/1a2b3c4/model.onnx",
+      "size": 812345678, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" }
+  ] } ]
+```
+
+- A file with only a `path` ships in the extension's folder, at that path. The others are fetched by the app
+  after the person says yes. Pin the address to a commit, and give the exact size and hash
+  (`shasum -a 256 <file>`): the app refuses a file that differs. 8 GB a file, 16 GB an extension. Pickles
+  (`.pt`, `.pth`, `.ckpt`), scripts, pages and archives are refused: use `.onnx`, `.safetensors`, `.gguf` or
+  `.bin`.
+- Ship the engine's JavaScript with the extension. Its `.wasm` may be one of the model's files.
+
+```js
+const { models } = await forge.models.list()          // state: missing, waiting, getting, paused, ready, failed
+await forge.models.get({ model: 'tracer' })           // from a click: the app asks, with size and licence
+forge.on('models.changed', ({ models }) => draw(models)) // how far it is
+const model = await forge.models.open('tracer')       // throws until it is ready
+const weights = await fetch(model.file('model.onnx')) // with ranges, so a large file can be read in parts
+const device = await forge.models.device()            // { gpu, name, half, buffer, binding, reason }
+```
+
+- WebGPU works in the page itself, not in a worker of a frame. WebAssembly runs on one thread: there is no
+  shared memory in a frame. Yield to the page between steps (`await new Promise(requestAnimationFrame)`).
+- Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop
+  within a step when `jobs.stop` comes. Show what is done so far.
+- Free what the model holds when it has been idle for some minutes, and when the page is hidden for long.
+- With no model, or no graphics card, the extension still does something useful. Say what is missing in one
+  line, with `device.reason`.

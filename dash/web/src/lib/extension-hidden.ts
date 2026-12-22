@@ -1,7 +1,9 @@
 // The pieces of extensions the user hid in "Where it shows" (Z17): by extension id, each piece named
-// 'panel:<id>', 'command:<id>' or 'workspace:<file>'. A hidden piece stays out of the registry, so it
-// has no tab, no palette entry, no sidebar row and no workspace; the rest of its extension runs as
-// before. Kept in the app's settings under HIDDEN_KEY.
+// 'panel:<id>', 'command:<id>', 'workspace:<file>', 'piece:<id>' (what it adds to one of the app's own
+// panels) or 'bar' (an app's tile on the bar). A hidden piece stays out of the registry, so it has no tab,
+// no palette entry, no sidebar row, no workspace and no place in a panel; the rest of its extension runs as
+// before (an app without its tile keeps its page). Kept in the app's settings
+// under HIDDEN_KEY.
 export const HIDDEN_KEY = 'extensions.hidden'
 
 export type HiddenPieces = Record<string, string[]>
@@ -13,6 +15,8 @@ export const piece = {
   panel: (id: string) => `panel:${id}`,
   command: (id: string) => `command:${id}`,
   workspace: (file: string) => `workspace:${file}`,
+  piece: (id: string) => `piece:${id}`,
+  bar: 'bar',
 }
 
 let hidden: HiddenPieces = {}

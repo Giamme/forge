@@ -110,11 +110,12 @@ failed or its reply was refused, 8 the planner stopped on an infrastructure fail
 
 Talk a run over with a model before planning it: the model reads the repository, asks what is unclear and
 suggests how to scope the work, and when the talk is done it drafts the goal that `forge run plan` plans. The
-dashboard app's Start a run uses it.
+dashboard app's Start a run uses it, and so do the chats its extensions have.
 
 ```
-forge run chat new --repo DIR --model SPEC [--chat-dir DIR]
-forge run chat say CHAT_DIR --text-file FILE|- [--model SPEC] [--detach] [--timeout S]
+forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE]
+forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
+                   [--model SPEC] [--detach] [--timeout S]
 forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
 forge run chat show CHAT_DIR [--events N]
 forge run chat stop CHAT_DIR
@@ -134,6 +135,16 @@ forge run chat rm CHAT_DIR
   can take part, and `--model` changes the model from this message on. A spec with no effort gets `medium`. The answer is written
   by a process of its own: without `--detach`, `say` waits for it; with `--detach` it prints the chat at once
   (state `replying`) and the answer still comes when the terminal closes. 900 seconds by default (`--timeout`).
+- **What a message is about** goes with it: `--context-file` is a JSON list of `{title, text}` (8 at most,
+  8,000 characters in all), and `--image` a picture (4 at most, 5 MB each). The chat keeps both.
+- **`--setup`** gives the chat an agent of its own instead of the planning brief, for a program that keeps a
+  chat of its own. It is a JSON file: `brief` stands in the place of the planning brief; `agent` is `{name,
+  instructions, skills: [{path, name}], mode, fallback}`, with `mode` and `fallback` as in
+  [skills and agents](skills-and-agents.md#what-an-attempt-gets); `servers` lists the MCP programs the harness
+  starts for this chat, `{name, command, call, env, tools}`; and `about` is kept and shown as it is. The model
+  still changes nothing in the repository: what it may change is what those servers let it.
+  [How each harness takes one](../references/harnesses.md#tools-for-one-run) says which harnesses can. Given
+  to `say`, it takes the place of the chat's setup from that message on.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
   a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
@@ -143,11 +154,14 @@ forge run chat rm CHAT_DIR
 - Nothing is sent from a repository whose `.forge/decide.json` says `"privacy": "never-send"`.
 
 Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `model`, `title` (the
-first message's first line), `made`, `updated`, `state` (`idle`, `replying` or `drafting`), `messages: [{n,
-role, kind, text, at, model}]` (`kind` is `message`, `goal`, `error` when the model gave no answer, with why, or
-`stopped`) and `turn` (`null`, or `{n, kind, model, started, events, text}`). Exit codes: 0 ok | 2 usage, or a path
-that is not a chat | 3 refused: the model is already answering, the repository says never-send, or there is
-nothing to draft a goal from | 4 the model gave no answer (`say` and `goal` without `--detach`).
+first message's first line), `about` (the setup's, or `null`), `made`, `updated`, `state` (`idle`, `replying` or
+`drafting`), `messages: [{n, role, kind, text, at, model, context, images, steps, seconds}]` (`kind` is `message`,
+`goal`, `error` when the model gave no answer, with why, or `stopped`) and `turn` (`null`, or `{n, kind, model,
+started, events, steps, text}`). `steps` is what the model did on the way to an answer, one line each: `{kind,
+title, text, tool, error}`, where `kind` is `tool` (one of the setup's), `read`, `search`, `command`, `edit`,
+`web`, `other`, or `say` (what it wrote between two of them). Exit codes: 0 ok | 2 usage, or a path that is not a
+chat | 3 refused: the model is already answering, the repository says never-send, or there is nothing to draft a
+goal from | 4 the model gave no answer (`say` and `goal` without `--detach`).
 
 ### `forge watch`
 
@@ -755,6 +769,7 @@ forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service
 forge-dispatch.sh dwarf   <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
                                  [--agent-spec <file>]
 forge-dispatch.sh side    <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
+                                 [--agent-spec <file>] [--image <file>]...
 forge-dispatch.sh qa      <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
                                  [--native-review [--review-base <ref>]] [--image <file>]...
 forge-dispatch.sh planner <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--dry-run]
@@ -787,10 +802,10 @@ that same model, so the row matches it; opencode's haiku does not. The line is
 | `--dry-run` | resolve and print the command; run nothing |
 | `--native-review` | qa only; use codex's built-in reviewer |
 | `--review-base <ref>` | qa only; base ref for the native review |
-| `--image <file>` | qa; repeatable. An image for the reviewer, such as a UI task's captures. codex gets it attached with `--image` when its help advertises the flag. Otherwise it is dropped with a note, and the prompt's file list stands. Other harnesses ignore it. `images=<n>` in `<role>.resolved`. See [screens in the review](decomposed-runs.md#screens-in-the-review) |
+| `--image <file>` | repeatable. A picture for the model: a UI task's captures for a reviewer, what the user attached to a message of `forge run chat`. codex gets it attached with `--image` when its help advertises the flag. Otherwise it is dropped with a note, and the prompt's file list stands. Other harnesses ignore it. `images=<n>` in `<role>.resolved`. See [screens in the review](decomposed-runs.md#screens-in-the-review) |
 | `--agy-timeout <s>` | antigravity `--print-timeout` (long runs need this raised) |
 | `--timeout <s>` | kill this dispatch after `<s>` seconds; `0` disables. See the precedence below |
-| `--agent-spec <file>` | the attempt's agent and skill changes, as `forge-skillset.py spec` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |
+| `--agent-spec <file>` | the attempt's agent, skill changes and tools servers, as `forge-skillset.py spec` or `forge run chat --setup` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |
 | `--stream` | the log gets the answer's text as it is written, for a caller that shows it coming (`forge run chat`): claude and openclaude get `--include-partial-messages` when their help advertises it, and run as before when it does not. Other harnesses ignore it |
 | `--service-tier fast` | ask for the fast tier on this one invocation. `doctor` preflights it the same way. `fast` is the only value. codex and claude only; any other harness exits 3 before a model call. See [the fast service tier](../references/harnesses.md#fast-service-tier) |
 

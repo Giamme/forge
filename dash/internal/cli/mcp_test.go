@@ -50,6 +50,17 @@ const taggerManifest = `{
   }
 }`
 
+// The drawer's tools are live: its background page answers them, so it asks nobody.
+const drawerManifest = `{
+  "forge_dash_extension": 1, "id": "drawer", "name": "Drawer", "background": "index.html",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "tools": {
+    "look": {"handler": "page", "description": "A picture of the drawing.", "input": {"type": "object", "properties": {"zoom": {"type": "number"}}}},
+    "draw": {"handler": "page", "description": "Draw a shape.", "changes": "document",
+             "input": {"type": "object", "properties": {"shape": {"type": "string"}, "size": {"type": "integer"}}, "required": ["shape"]}}
+  }
+}`
+
 // acts hands the runner the extensions' changes, as the app's extensionActs does.
 type acts struct{ m *extensions.Manager }
 
@@ -102,21 +113,28 @@ func newToolLab(t *testing.T) *toolLab {
 
 	config := t.TempDir()
 	prefsPath := filepath.Join(config, "prefs.json")
-	dir := filepath.Join(extensions.Dir(prefsPath), "tagger")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, extensions.ManifestName), []byte(taggerManifest), 0o644); err != nil {
-		t.Fatal(err)
+	for id, manifest := range map[string]string{"tagger": taggerManifest, "drawer": drawerManifest} {
+		dir := filepath.Join(extensions.Dir(prefsPath), id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, extensions.ManifestName), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	m, _ := extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath),
 		Data: filepath.Join(config, "data")})
-	e, ok := m.Find("user:tagger", project)
-	if !ok || len(e.Problems) > 0 {
-		t.Fatalf("the extension: %v %+v", ok, e.Problems)
-	}
-	if _, err := m.Allow(e.Key, project, e.Digest); err != nil {
-		t.Fatal(err)
+	for _, key := range []string{"user:tagger", "user:drawer"} {
+		e, ok := m.Find(key, project)
+		if !ok || len(e.Problems) > 0 {
+			t.Fatalf("the extension: %v %+v", ok, e.Problems)
+		}
+		if _, err := m.Allow(e.Key, project, e.Digest); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	l := &toolLab{t: t, project: project, log: command.OpenLog("")}
@@ -169,6 +187,8 @@ func (l *toolLab) post(path string, body any, into any) int {
 type page struct {
 	conn  *websocket.Conn
 	asked chan server.ToolAsk
+	// live answers a live tool's call, as the extension's background page would.
+	live atomic.Pointer[func(server.ToolCall) map[string]any]
 }
 
 func (l *toolLab) openPage(answers ...bool) *page {
@@ -181,7 +201,7 @@ func (l *toolLab) openPage(answers ...bool) *page {
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": []string{"background-runner", server.ToolAskTopic}})
+	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": []string{"background-runner", server.ToolAskTopic, server.ToolCallTopic}})
 	if err := conn.Write(ctx, websocket.MessageText, subscribe); err != nil {
 		l.t.Fatal(err)
 	}
@@ -205,6 +225,16 @@ func (l *toolLab) openPage(answers ...bool) *page {
 			}
 			if m.Topic == "background-runner" && strings.Contains(string(m.Data), "true") {
 				once.Do(func() { close(runner) })
+			}
+			if m.Topic == server.ToolCallTopic {
+				var call server.ToolCall
+				_ = json.Unmarshal(m.Data, &call)
+				if answer := p.live.Load(); answer != nil {
+					body := (*answer)(call)
+					body["id"] = call.ID
+					l.post("/app/extensions/tool/result", body, nil)
+				}
+				continue
 			}
 			if m.Topic != server.ToolAskTopic {
 				continue
@@ -243,14 +273,14 @@ type harness struct {
 	nextID int
 }
 
-func startHarness(t *testing.T, project string) *harness {
+func startHarness(t *testing.T, project string, args ...string) *harness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		code := mcp(context.Background(), []string{"--project", project}, inR, outW, io.Discard)
+		code := mcp(context.Background(), append([]string{"--project", project}, args...), inR, outW, io.Discard)
 		_ = outW.Close()
 		if code != 0 {
 			t.Errorf("mcp exited %d", code)
@@ -289,6 +319,8 @@ type callResult struct {
 	Content []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
+		Data string `json:"data"`
+		Mime string `json:"mimeType"`
 	} `json:"content"`
 	IsError bool `json:"isError"`
 }
@@ -297,7 +329,7 @@ func (h *harness) call(name string, arguments map[string]any) callResult {
 	h.t.Helper()
 	answer := h.ask("tools/call", map[string]any{"name": name, "arguments": arguments})
 	var r callResult
-	if answer.Error != nil || json.Unmarshal(answer.Result, &r) != nil || len(r.Content) != 1 {
+	if answer.Error != nil || json.Unmarshal(answer.Result, &r) != nil || len(r.Content) == 0 {
 		h.t.Fatalf("tools/call %s: %+v %s", name, answer.Error, answer.Result)
 	}
 	return r
@@ -336,10 +368,10 @@ func TestAHarnessCallsAnExtensionsToolsUnderItsRules(t *testing.T) {
 	}
 	a := h.ask("tools/list", map[string]any{"_meta": map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 		"io.modelcontextprotocol/clientCapabilities": map[string]any{}}})
-	if a.Error != nil || json.Unmarshal(a.Result, &list) != nil || len(list.Tools) != 2 {
+	if a.Error != nil || json.Unmarshal(a.Result, &list) != nil || len(list.Tools) != 4 {
 		t.Fatalf("tools/list: %+v %s", a.Error, a.Result)
 	}
-	tag, version := list.Tools[0], list.Tools[1]
+	tag, version := list.Tools[2], list.Tools[3]
 	if tag.Name != "tagger__tag" || version.Name != "tagger__version" || tag.Annotations["readOnlyHint"] != false ||
 		version.Annotations["readOnlyHint"] != true || !strings.Contains(tag.Description, "git tag {name}") ||
 		!strings.Contains(tag.Description, "confirms") || fmt.Sprint(tag.InputSchema["required"]) != "[name]" {
@@ -413,6 +445,123 @@ func TestAHarnessCallsAnExtensionsToolsUnderItsRules(t *testing.T) {
 		t.Fatalf("ext call off the pattern: %d %q", code, errOut)
 	}
 	_ = p.conn.CloseNow()
+}
+
+func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
+	l := newToolLab(t)
+	h := startHarness(t, l.project, "--extension", "drawer")
+	h.ask("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+		"clientInfo": map[string]string{"name": "fake-code", "title": "Fake Code", "version": "1"}})
+	var list struct {
+		Tools []mcpTool `json:"tools"`
+	}
+	// Narrowed to one extension, with the schema the manifest gives each tool.
+	if a := h.ask("tools/list", map[string]any{}); a.Error != nil || json.Unmarshal(a.Result, &list) != nil || len(list.Tools) != 2 ||
+		list.Tools[0].Name != "drawer__draw" || fmt.Sprint(list.Tools[0].InputSchema["required"]) != "[shape]" || list.Tools[1].Annotations["readOnlyHint"] != true {
+		t.Fatalf("tools/list: %+v %s", a.Error, a.Result)
+	}
+	if r := h.call("tagger__version", nil); !r.IsError || !strings.Contains(r.Content[0].Text, "no tool") {
+		t.Fatalf("a tool that was not offered: %+v", r)
+	}
+	if r := h.call("drawer__look", nil); !r.IsError || !strings.Contains(r.Content[0].Text, "forge dash open") {
+		t.Fatalf("with no window: %+v", r)
+	}
+
+	p := l.openPage()
+	calls := make(chan server.ToolCall, 4)
+	answer := func(c server.ToolCall) map[string]any {
+		calls <- c
+		if c.Tool == "look" {
+			return map[string]any{"content": []map[string]string{{"type": "text", "text": "one circle"}, {"type": "image", "mime": "image/png", "data": "iVBORw0="}}}
+		}
+		if c.Input["shape"] == "hexagon" {
+			return map[string]any{"error": map[string]string{"kind": "invalid", "message": "a shape is circle or square"}}
+		}
+		return map[string]any{"content": []map[string]string{{"type": "text", "text": "drawn"}}}
+	}
+	p.live.Store(&answer)
+	if r := h.call("drawer__look", map[string]any{"zoom": 2}); r.IsError || len(r.Content) != 2 || r.Content[1].Type != "image" || r.Content[1].Mime != "image/png" || r.Content[1].Data != "iVBORw0=" {
+		t.Fatalf("a picture: %+v", r)
+	}
+	if c := <-calls; c.Project != l.project || c.Key != "user:drawer" || c.By != "Fake Code" || c.Changes || fmt.Sprint(c.Input["zoom"]) != "2" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	// A change to the extension's own document asks nobody.
+	if r := h.call("drawer__draw", map[string]any{"shape": "circle", "size": 40}); r.IsError || r.Content[0].Text != "drawn" {
+		t.Fatalf("a change: %+v", r)
+	}
+	if c := <-calls; !c.Changes {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	if r := h.call("drawer__draw", map[string]any{"shape": "hexagon"}); !r.IsError || !strings.Contains(r.Content[0].Text, "circle or square") {
+		t.Fatalf("the page's refusal: %+v", r)
+	}
+	<-calls
+	// The input is held to the schema before the page hears of it.
+	for _, input := range []map[string]any{{}, {"shape": 3}, {"shape": "circle", "colour": "red"}} {
+		if r := h.call("drawer__draw", input); !r.IsError {
+			t.Fatalf("%v: %+v", input, r)
+		}
+	}
+	// From the command line, with the values typed by the schema.
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "size=12", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+		t.Fatalf("ext call: %d %q %q", code, out, errOut)
+	}
+	if c := <-calls; fmt.Sprint(c.Input["size"]) != "12" || c.By != "forge dash ext call" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	// As an agent whose harness takes no tools server calls it: the whole input on the standard input,
+	// under the agent's name, and a picture in a file it can look at.
+	withStdin(t, `{"shape": "square", "size": 7}`)
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+		t.Fatalf("ext call --fields -: %d %q %q", code, out, errOut)
+	}
+	if c := <-calls; c.By != "Designer" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	withStdin(t, "")
+	code, out, errOut := runCLI("ext", "call", "drawer__look", "--fields", "-", "--project", l.project)
+	<-calls
+	_, picture, found := strings.Cut(out, "[a picture, image/png, 0 KB: ")
+	picture = strings.TrimSuffix(strings.TrimSpace(picture), "]")
+	if code != 0 || !found || !strings.HasSuffix(picture, ".png") {
+		t.Fatalf("ext call of a picture: %d %q %q", code, out, errOut)
+	}
+	t.Cleanup(func() { _ = os.Remove(picture) })
+	if data, err := os.ReadFile(picture); err != nil || string(data) != "\x89PNG\r" {
+		t.Fatalf("the picture in its file: %q %v", data, err)
+	}
+	l.readOnly.Store(true)
+	if r := h.call("drawer__draw", map[string]any{"shape": "circle"}); !r.IsError || !strings.Contains(r.Content[0].Text, "read-only") {
+		t.Fatalf("read-only: %+v", r)
+	}
+	if r := h.call("drawer__look", nil); r.IsError {
+		t.Fatalf("a look in read-only mode: %+v", r)
+	}
+	select {
+	case ask := <-p.asked:
+		t.Fatalf("the user was asked: %+v", ask)
+	default:
+	}
+	_ = p.conn.CloseNow()
+}
+
+// withStdin gives the program text as its standard input.
+func withStdin(t *testing.T, text string) {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stdin
+	os.Stdin = file
+	t.Cleanup(func() { os.Stdin = was; _ = file.Close() })
 }
 
 func TestWithNoAppTheHarnessIsToldSo(t *testing.T) {

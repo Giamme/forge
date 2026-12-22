@@ -11,6 +11,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import type { PrefsStore } from '@/lib/prefs'
+import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
@@ -21,6 +22,7 @@ import { History } from './history'
 import { available, type Command, type Direction } from './keys'
 import {
   addPanel,
+  appAddress,
   areaOf,
   AREA_BY_ID,
   BAR_AREAS,
@@ -30,6 +32,7 @@ import {
   defaultOf,
   ensureRegion,
   hasTabsGroup,
+  isAbsent,
   pageAddress,
   pageOfPanel,
   panelsOf,
@@ -50,7 +53,7 @@ import {
 } from './pages'
 import { build as buildTemplate, ensureDock, LAYOUT_BY_ID } from './layouts'
 import { planV1 } from './migrate-v1'
-import { extensionOf, instanceId, instanceOf, isExtensionPanel, registry } from './registry'
+import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import {
   cleanName,
   exportText,
@@ -99,6 +102,12 @@ import {
   type TerminalViewDef,
 } from './terminal-views'
 
+// appAt is the extension's app an address is in, if any.
+function appAt(text: string): ExtensionApp | undefined {
+  const a = parse(text)
+  return (a && resolve(a)?.app) || undefined
+}
+
 // working is the setting that keeps a page's arrangement as the user left it. A setting's name takes only
 // a-z, digits, dot, dash and underscore, 64 at most (internal/prefs): a page key's other signs become dots,
 // and a key that still does not fit (a project's name, say) is named by its hash.
@@ -119,6 +128,7 @@ const CHANGED = 'pages.changed' // the pages whose arrangement is not their defa
 const LOCKED = 'layouts.locked' // page key → true: the page's panels stay put
 const PER_PROJECT = 'layouts.perProject'
 const PLACES = 'layouts.places' // page key → panel → where it was when it closed, so it comes back there
+const BAR_APPS = 'bar.apps' // the extensions' apps in the order the user gave their tiles
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
@@ -207,6 +217,7 @@ interface TaskAtWork {
 interface NavLast {
   address?: string
   areas?: Partial<Record<AreaId, string>>
+  apps?: Record<string, string> // the last address of each extension's app
 }
 
 export class WorkbenchStore {
@@ -216,6 +227,7 @@ export class WorkbenchStore {
   readonly history: History
   resolved: Resolved | null = null
   key = '' // the arrangement on now
+  private absent = false // the page on now is of an extension that is not here
   tabsGroup: string | null = null // the group whose tabs the page header draws
   private madeFrom: string | undefined // the default of the page that the arrangement on now was made from
 
@@ -414,11 +426,25 @@ export class WorkbenchStore {
     return this.resolved?.page.area ?? areaOf(this.address())
   }
 
+  // appShown is the extension whose own app is the page shown.
+  appShown(): ExtensionApp | undefined {
+    return this.resolved?.app
+  }
+
   // goArea goes to an area: where the user last was in it, unless that is over, or to its root when it is
-  // the area shown.
+  // the area shown. An extension's app is a place of its own, not one of Extensions.
   goArea(id: AreaId) {
-    const last = this.area() === id ? undefined : this.navLast().areas?.[id]
-    this.go(last && !this.isOver(last) ? last : AREA_BY_ID[id].root)
+    const here = this.area() === id && !this.appShown()
+    const last = here ? undefined : this.navLast().areas?.[id]
+    this.go(last && !appAt(last) && !this.isOver(last) ? last : AREA_BY_ID[id].root)
+  }
+
+  // goApp goes to an extension's app: where the user last was in it, or its first panel when it is shown.
+  goApp(extension: string) {
+    const app = registry.app(extension)
+    if (!app) return
+    const last = this.appShown()?.extension === extension ? undefined : this.navLast().apps?.[extension]
+    this.go(last && appAt(last)?.extension === extension ? last : appAddress(app))
   }
 
   // isOver says that what an address showed is over: a plan that has started is a run now, and New run a
@@ -500,7 +526,10 @@ export class WorkbenchStore {
       this.load(r, key)
     }
     this.resolved = r
-    if (r.tab && (other || !this.staying)) this.reveal(r.tab.panel, true)
+    if (other || !this.staying) {
+      if (r.tab) this.reveal(r.tab.panel, true)
+      else this.revealNamed(r)
+    }
     this.remember(a, r)
     if (other) this.openLate()
   }
@@ -518,6 +547,13 @@ export class WorkbenchStore {
     }
   }
 
+  // revealNamed shows the panel an app's address names when it is no tab of the app: one of its detail pane
+  // or drawer.
+  private revealNamed(r: Resolved) {
+    const named = r.app && extensionPanelId(r.params.extension, r.params.panel)
+    if (named && panelsOf(r).includes(named)) this.reveal(named, true)
+  }
+
   // registryChanged follows the extensions: on a project or run page their scoped tabs come and go with
   // them, and a tab the address named before their list came is shown once it has; so is a workspace of
   // theirs. One whose extension went leaves the page, and keeps its arrangement for when it is back. An
@@ -526,9 +562,12 @@ export class WorkbenchStore {
     this.nameExtensions()
     const r = this.resolved
     if (r && this.api && !this.loading && !this.showing) {
-      if (SCOPE_OF_PAGE[r.page.id]) {
-        const again = resolve(this.history.current())
-        if (again && again.page.id === r.page.id && again.key === r.key) {
+      const now = resolve(this.history.current())
+      const again = now?.page.id === r.page.id ? now : null
+      if (r.page.id === 'extensions/panel') {
+        if (again) this.extensionChanged(again)
+      } else if (SCOPE_OF_PAGE[r.page.id]) {
+        if (again?.key === r.key) {
           this.resolved = again
           this.syncScopedTabs(again)
           if (!r.tab && again.tab) this.reveal(again.tab.panel, true)
@@ -543,19 +582,26 @@ export class WorkbenchStore {
           this.key = ''
           return this.show(this.address())
         }
-      } else if (r.page.id === 'extensions/panel') {
-        const again = resolve(this.history.current())
-        if (again?.key === r.key) {
-          this.resolved = again
-          if (this.isBehind(again, this.key, this.madeFrom)) {
-            this.saveNow()
-            this.key = ''
-            return this.show(this.address())
-          }
-        }
       }
     }
     this.changed()
+  }
+
+  // extensionChanged lays the page of an extension out again once its panels are other ones: the
+  // extensions' list came after the page, the extension became an app or stopped being one, or it was
+  // turned off. An arrangement the user made stays as it is.
+  private extensionChanged(r: Resolved) {
+    const key = this.arrangementKey(r)
+    if (key === this.key && !this.isBehind(r, key, this.madeFrom)) {
+      this.resolved = r
+      return
+    }
+    this.saveNow()
+    this.load(r, key)
+    this.resolved = r
+    if (r.tab) this.reveal(r.tab.panel, true)
+    else this.revealNamed(r)
+    this.remember(this.history.current(), r)
   }
 
   // nameExtensions remembers the names of the extensions' workspaces, for when one is gone.
@@ -686,11 +732,11 @@ export class WorkbenchStore {
   private applyParams(r: Resolved, a: Address) {
     const { run, project, section } = r.params
     if (run) this.selection.pickTask(a.query.task ?? null, run)
-    if (project && this.knowsProject(project) && this.prefs.get(PICKED_PROJECT) !== project) void this.prefs.set(PICKED_PROJECT, project)
+    if (project && this.knowsProject(project)) this.pickProject(project)
     if (r.page.id === 'workspaces' && r.params.workspace) {
       const { run: shows, project: in_ } = a.query
       if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
-      if (in_ && this.prefs.get(PICKED_PROJECT) !== in_) void this.prefs.set(PICKED_PROJECT, in_)
+      if (in_) this.pickProject(in_)
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
     if (r.page.id === 'new') {
@@ -701,12 +747,15 @@ export class WorkbenchStore {
     if (r.page.id === 'settings' && section && SECTIONS.some((s) => s.id === section)) queueMicrotask(() => showSection(section as SectionId))
   }
 
-  // remember keeps the address as the last one, and the last of its area.
+  // remember keeps the address as the last one, and the last of its area or its app. The page of an
+  // extension that is not here (yet) may turn out to be an app's: it is the last of neither.
   private remember(a: Address, r: Resolved) {
     const last = this.navLast()
     const text = format(a)
-    if (last.address === text && last.areas?.[r.page.area] === text) return
-    void this.prefs.set(NAV_LAST, { address: text, areas: { ...(last.areas ?? {}), [r.page.area]: text } })
+    const next: NavLast = { ...last, address: text }
+    if (r.app) next.apps = { ...last.apps, [r.app.extension]: text }
+    else if (!isAbsent(r)) next.areas = { ...last.areas, [r.page.area]: text }
+    if (JSON.stringify(next) !== JSON.stringify(last)) void this.prefs.set(NAV_LAST, next)
   }
 
   // tabAddress is the address of a tab of the page shown: of the same run and task, the same plan or
@@ -798,6 +847,11 @@ export class WorkbenchStore {
     return r.tabs.find((t) => t.panel === front || t.holds?.includes(front ?? '')) ?? null
   }
 
+  // frontPanel is the panel in front of the page's tabs, on the dock or not.
+  frontPanel(): IDockviewPanel | undefined {
+    return (this.tabsGroup && this.api?.getGroup(this.tabsGroup)?.activePanel) || undefined
+  }
+
   // tabPanels are the panels of the tabs group, in order: what the page header's tabs show.
   tabPanels(): IDockviewPanel[] {
     const group = this.tabsGroup ? this.api?.getGroup(this.tabsGroup) : undefined
@@ -838,6 +892,11 @@ export class WorkbenchStore {
     // A narrow window's sidebar lays over the page, open only when asked for (Z28).
     if (region === 'sidebar') return this.resolved?.page.sidebar !== false && (narrowWindow.sidebarOver() ? narrowWindow.isSidebarOpen() : this.prefs.get(SIDEBAR_HIDDEN) !== true)
     return this.dockVisible(REGION_SIDE[region])
+  }
+
+  // regionUsed: the region holds a panel, shown or hidden.
+  regionUsed(region: Region): boolean {
+    return (this.api?.getEdgeGroup(REGION_SIDE[region]) && this.api.groups.some((g) => g.api.location.type === 'edge' && g.api.location.position === REGION_SIDE[region] && g.panels.length > 0)) ?? false
   }
 
   hasSidebar(): boolean {
@@ -915,6 +974,7 @@ export class WorkbenchStore {
       const extension = workspace ? registry.layout(workspace) : undefined
       if (extension) sources.push([structuredClone(extension.arrangement), extension.panels])
       this.waiting = !!workspace && isExtensionWorkspace(workspace) && !sources.length
+      this.absent = isAbsent(r)
       let restored = false
       for (const [json, version] of sources) {
         const { [TABS_KEY]: tabs, [DEFAULT_KEY]: from } = json as Record<string, unknown>
@@ -1219,6 +1279,7 @@ export class WorkbenchStore {
     const r = this.resolved
     if (!r) return 'this page'
     if (r.page.id === 'workspaces' && r.params.workspace) return this.workspaceName(r.params.workspace)
+    if (r.app) return `the ${r.app.title} page`
     if (r.page.id === 'extensions/panel') {
       const def = registry.get(`ext.${r.params.extension}.${r.params.panel}`)
       return `the ${(def && isExtensionPanel(def) && def.extensionName) || r.params.extension} page`
@@ -1232,11 +1293,12 @@ export class WorkbenchStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 400)
   }
 
-  // saveNow keeps the page's arrangement, with what it carries (VERSION_KEY and the others).
+  // saveNow keeps the page's arrangement, with what it carries (VERSION_KEY and the others). The page of an
+  // extension that is not here holds what an address named, and no arrangement to keep.
   saveNow() {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
-    if (!this.api || this.loading || !this.key || this.waiting) return
+    if (!this.api || this.loading || !this.key || this.waiting || this.absent) return
     const json = this.arrangement()
     if (json) void this.prefs.set(working(this.key), { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom })
   }
@@ -2319,6 +2381,55 @@ export class WorkbenchStore {
   setBarLabels(on: boolean) {
     void this.prefs.set(BAR_LABELS_KEY, on)
     this.changed()
+  }
+
+  // barApps are the extensions' apps with a tile on the bar: in the order the user gave them, then by title.
+  barApps(): ExtensionApp[] {
+    const order = this.appOrder()
+    const at = (app: ExtensionApp) => (order.includes(app.extension) ? order.indexOf(app.extension) : order.length)
+    return registry
+      .apps()
+      .filter((app) => app.tile)
+      .sort((a, b) => at(a) - at(b))
+  }
+
+  private appOrder(): string[] {
+    const value = this.prefs.get(BAR_APPS)
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  // moveBarApp puts an app's tile at index (in bar order). An app that is off keeps its place in the order.
+  moveBarApp(extension: string, index: number) {
+    const shown = this.barApps().map((app) => app.extension)
+    if (!shown.includes(extension)) return
+    const next = shown.filter((id) => id !== extension)
+    next.splice(Math.max(0, Math.min(next.length, index)), 0, extension)
+    void this.prefs.set(BAR_APPS, [...next, ...this.appOrder().filter((id) => !next.includes(id))])
+    this.changed()
+  }
+
+  // pickProject makes a project the picked one, by its id: the one the extensions' panels are about.
+  pickProject(id: string) {
+    if (this.prefs.get(PICKED_PROJECT) !== id) void this.prefs.set(PICKED_PROJECT, id)
+  }
+
+  // showPiece hides one of an extension's pieces (lib/extension-hidden.ts), or shows it again, as "Where it
+  // shows" does.
+  showPiece(extension: string, name: string, on: boolean) {
+    const hidden = this.prefs.get(HIDDEN_KEY)
+    void this.prefs.set(HIDDEN_KEY, withPiece(isHiddenPieces(hidden) ? hidden : {}, extension, name, on))
+  }
+
+  // setBarApp puts an app's tile on the bar or takes it off; its page stays.
+  setBarApp(extension: string, on: boolean) {
+    const app = registry.app(extension)
+    this.showPiece(extension, piece.bar, on)
+    if (on || !app) return
+    toast.add({
+      title: `Took ${app.title} off the bar`,
+      description: 'It is still in the palette, and under Extensions.',
+      actionProps: { children: 'Undo', onClick: () => this.setBarApp(extension, true) },
+    })
   }
 
   // barViews are the user's own views on the bar, in bar order (Z25).

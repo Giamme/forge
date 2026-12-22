@@ -18,10 +18,13 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Giamme/forge/dash/internal/buildinfo"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/launcher"
+	"github.com/Giamme/forge/dash/internal/server"
 )
 
 // mcpVersions are the protocol versions it speaks, newest first.
@@ -39,9 +42,10 @@ const (
 )
 
 const mcpInstructions = "Tools of the forge dashboard app's extensions, for the project this session works in. " +
-	"A tool that reads answers at once. A tool that changes something runs only once the user confirms its exact " +
-	"command line in the app, and waits for that; when the user declines, nothing ran. The app must be running " +
-	"(forge dash open)."
+	"A tool that reads answers at once. A tool that changes an extension's own document (a design, a drawing) does it " +
+	"at once too, and the user can undo it there. Any other tool that changes something runs only once the user " +
+	"confirms its exact command line in the app, and waits for that; when the user declines, nothing ran. The app " +
+	"must be running (forge dash open)."
 
 type rpcMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -59,17 +63,22 @@ type rpcError struct {
 // mcpServer answers one harness session.
 type mcpServer struct {
 	project string
-	app     func() *launcher.State
-	out     io.Writer
-	outMu   sync.Mutex
-	mu      sync.Mutex
-	calls   map[string]context.CancelFunc // calls in flight, by their id, for notifications/cancelled
-	wg      sync.WaitGroup
+	// extension and tools narrow what is offered: a chat of an extension gets that extension's tools,
+	// and of those the ones the chat names. by is who calls, when the command line says it.
+	extension string
+	tools     []string
+	by        string
+	app       func() *launcher.State
+	out       io.Writer
+	outMu     sync.Mutex
+	mu        sync.Mutex
+	calls     map[string]context.CancelFunc // calls in flight, by their id, for notifications/cancelled
+	wg        sync.WaitGroup
 }
 
-// mcp is `forge dash mcp [--project DIR]`.
+// mcp is `forge dash mcp [--project DIR] [--extension ID] [--tools NAME,…] [--by NAME]`.
 func mcp(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"project": true}, map[string]bool{})
+	flags, positional, err := options(args, map[string]bool{"project": true, "extension": true, "tools": true, "by": true}, map[string]bool{})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -81,7 +90,12 @@ func mcp(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprintf(stderr, "forge dash mcp: %v\n", err)
 		return launcher.ExitUsage
 	}
-	s := &mcpServer{project: project, app: running, out: stdout, calls: map[string]context.CancelFunc{}}
+	s := &mcpServer{project: project, extension: flags["extension"], by: flags["by"], app: running, out: stdout, calls: map[string]context.CancelFunc{}}
+	for _, name := range strings.Split(flags["tools"], ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			s.tools = append(s.tools, name)
+		}
+	}
 	s.serve(ctx, stdin)
 	return launcher.ExitOK
 }
@@ -162,7 +176,35 @@ func (s *mcpServer) reply(id json.RawMessage, result any, rerr *rpcError) {
 
 // requestMeta is what a 2026-07-28 request says of itself.
 type requestMeta struct {
-	Version string `json:"io.modelcontextprotocol/protocolVersion"`
+	Version string     `json:"io.modelcontextprotocol/protocolVersion"`
+	Client  clientInfo `json:"io.modelcontextprotocol/clientInfo"`
+}
+
+// clientInfo is a harness's own name, as MCP gives it.
+type clientInfo struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+}
+
+// called keeps who calls, for the app to show, unless the command line named them.
+func (s *mcpServer) called(c clientInfo) {
+	name := c.Title
+	if name == "" {
+		name = c.Name
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.by == "" {
+		s.by = name
+	}
+}
+
+// offered says whether this server offers the tool.
+func (s *mcpServer) offered(t extensions.ToolInfo) bool {
+	if s.extension != "" && t.Extension != s.extension && t.Key != s.extension {
+		return false
+	}
+	return len(s.tools) == 0 || slices.Contains(s.tools, t.Tool) || slices.Contains(s.tools, t.Name)
 }
 
 func (s *mcpServer) handle(ctx context.Context, m rpcMessage) (any, *rpcError) {
@@ -173,6 +215,9 @@ func (s *mcpServer) handle(ctx context.Context, m rpcMessage) (any, *rpcError) {
 	if p.Meta != nil && p.Meta.Version != "" && !slices.Contains(mcpVersions, p.Meta.Version) {
 		return nil, &rpcError{Code: rpcUnsupportedVersion, Message: "unsupported protocol version",
 			Data: map[string]any{"supported": mcpVersions, "requested": p.Meta.Version}}
+	}
+	if p.Meta != nil {
+		s.called(p.Meta.Client)
 	}
 	switch m.Method {
 	case "initialize":
@@ -213,9 +258,11 @@ func (s *mcpServer) complete(result map[string]any) map[string]any {
 // one of them, else the newest of them.
 func (s *mcpServer) initialize(raw json.RawMessage) map[string]any {
 	var p struct {
-		Version string `json:"protocolVersion"`
+		Version string     `json:"protocolVersion"`
+		Client  clientInfo `json:"clientInfo"`
 	}
 	_ = json.Unmarshal(raw, &p)
+	s.called(p.Client)
 	version := mcpVersions[1]
 	if p.Version != mcpStateless && slices.Contains(mcpVersions, p.Version) {
 		version = p.Version
@@ -241,7 +288,10 @@ func (s *mcpServer) list(ctx context.Context) (any, *rpcError) {
 			return nil, &rpcError{Code: -32000, Message: err.Error()}
 		}
 		for _, t := range list.Tools {
-			annotations := map[string]any{"title": t.Title, "readOnlyHint": !t.Changes, "openWorldHint": true}
+			if !s.offered(t) {
+				continue
+			}
+			annotations := map[string]any{"title": t.Title, "readOnlyHint": !t.Changes, "openWorldHint": !t.Page}
 			if t.Changes {
 				annotations["destructiveHint"] = t.Destructive
 			}
@@ -270,7 +320,20 @@ func (s *mcpServer) call(ctx context.Context, raw json.RawMessage) (any, *rpcErr
 	}
 	ctx, cancel := context.WithTimeout(ctx, toolCallWait)
 	defer cancel()
-	answer, err := callToolOf(ctx, app, s.project, p.Name, p.Arguments)
+	if s.extension != "" || len(s.tools) > 0 {
+		// Only what tools/list offered: the rest is another extension's, or not for this session.
+		list, err := listToolsOf(ctx, app, s.project)
+		if err != nil {
+			return s.text(err.Error(), true), nil
+		}
+		if !slices.ContainsFunc(list.Tools, func(t extensions.ToolInfo) bool { return t.Name == p.Name && s.offered(t) }) {
+			return s.text("There is no tool "+p.Name+" here.", true), nil
+		}
+	}
+	s.mu.Lock()
+	by := s.by
+	s.mu.Unlock()
+	answer, err := callToolOf(ctx, app, s.project, p.Name, p.Arguments, by)
 	if err != nil {
 		if ctx.Err() != nil {
 			return s.text("The call was cancelled or ran out of time; a change the user confirmed may still have run: the app's command log says.", true), nil
@@ -282,6 +345,10 @@ func (s *mcpServer) call(ctx context.Context, raw json.RawMessage) (any, *rpcErr
 		return s.text(fmt.Sprintf("Refused (%s): %s", answer.Error.Kind, answer.Error.Message), true), nil
 	case answer.Declined:
 		return s.text("The user declined in the app: nothing ran. Do not ask again unless the user wants it.", true), nil
+	case len(answer.Content) > 0:
+		return s.complete(map[string]any{"content": blocks(answer.Content), "isError": false}), nil
+	case answer.Result == nil && answer.Error == nil && answer.State == "":
+		return s.text("Done.", false), nil
 	case answer.Result == nil:
 		return s.text("The app gave no result.", true), nil
 	}
@@ -303,6 +370,19 @@ func (s *mcpServer) call(ctx context.Context, raw json.RawMessage) (any, *rpcErr
 		text = "(it printed nothing)"
 	}
 	return s.text(text, r.Code != 0), nil
+}
+
+// blocks are a live tool's answer as MCP content.
+func blocks(content []server.ToolContent) []map[string]any {
+	out := make([]map[string]any, 0, len(content))
+	for _, c := range content {
+		if c.Type == "image" {
+			out = append(out, map[string]any{"type": "image", "data": c.Data, "mimeType": c.Mime})
+			continue
+		}
+		out = append(out, map[string]any{"type": "text", "text": c.Text})
+	}
+	return out
 }
 
 // mcpMain runs mcp on the process's own input and output.

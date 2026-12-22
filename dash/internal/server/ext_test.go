@@ -2,9 +2,11 @@ package server
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,6 +43,12 @@ func newExtLab(t *testing.T) *extLab {
 		"other/index.html":                 `<!doctype html><title>other</title>`,
 		"filer/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "filer", "name": "Filer", "panels": [{"id": "main", "title": "Main", "page": "index.html"}], "permissions": {"folders": ["design"]}}`,
 		"filer/index.html":                 `<!doctype html><title>filer</title>`,
+		"maker/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "maker", "name": "Maker", "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+		  "capabilities": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard"],
+		  "models": [{"id": "tiny", "title": "Tiny", "license": "MIT", "files": [{"path": "weights/tiny.bin"}, {"path": "weights/config.json"}]}]}`,
+		"maker/index.html":          `<!doctype html><title>maker</title>`,
+		"maker/weights/tiny.bin":    `0123456789`,
+		"maker/weights/config.json": `{"layers": 2}`,
 	}
 	for name, text := range files {
 		path := filepath.Join(extensions.Dir(prefsPath), filepath.FromSlash(name))
@@ -61,7 +69,7 @@ func newExtLab(t *testing.T) *extLab {
 		}
 	}
 	l.manager, _ = extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
-	for _, key := range []string{"user:hello", "user:other", "user:filer"} {
+	for _, key := range []string{"user:hello", "user:other", "user:filer", "user:maker"} {
 		e, _ := l.manager.Find(key, "")
 		if _, err := l.manager.Allow(key, "", e.Digest); err != nil {
 			t.Fatal(err)
@@ -191,7 +199,8 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 	origin := "http://127.0.0.1:" + strconv.Itoa(l.f.port)
 	for _, want := range []string{
 		"sandbox allow-scripts allow-forms;", "default-src 'none'", "script-src " + origin + l.hello.Frame + ";",
-		"connect-src " + origin + l.hello.Frame + ";", "frame-ancestors " + origin, "form-action 'none'", "base-uri 'none'",
+		"connect-src " + origin + l.hello.Frame + " data: blob:;", "frame-ancestors " + origin, "form-action 'none'", "base-uri 'none'",
+		"worker-src 'none'",
 	} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP lacks %q: %s", want, csp)
@@ -209,8 +218,10 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	if !strings.Contains(headers.Get("Permissions-Policy"), "camera=()") {
-		t.Errorf("Permissions-Policy: %q", headers.Get("Permissions-Policy"))
+	for _, want := range []string{"camera=()", "fullscreen=()", "clipboard-read=()"} {
+		if !strings.Contains(headers.Get("Permissions-Policy"), want) {
+			t.Errorf("Permissions-Policy lacks %q: %q", want, headers.Get("Permissions-Policy"))
+		}
 	}
 	// A refused one is sandboxed too, and loads nothing.
 	_, headers, _ = raw(t, l.f, "GET /ext/hello/nope/index.html")
@@ -269,7 +280,94 @@ func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
 	}
 	// The extension's page may frame its project files, and nothing else.
 	_, headers, _ = raw(t, l.f, "GET "+filer.Frame+"index.html")
-	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+";") {
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+" "+origin+filer.Frame+"~projects/;") {
 		t.Errorf("the page's CSP: %s", csp)
+	}
+	// A file read for a live tool keeps its project's address, whatever project the page shows since.
+	answer, err := l.manager.Call(extensions.Call{Key: filer.Key, Project: project, Method: "files.read", Tool: true,
+		Params: []byte(`{"folder": "design", "path": "home.html"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(answer)
+	var read struct {
+		Result struct {
+			Href string `json:"href"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(data, &read) != nil || !strings.HasPrefix(read.Result.Href, "~projects/") {
+		t.Fatalf("a tool's read: %s", data)
+	}
+	other := t.TempDir()
+	if _, err := l.manager.Call(extensions.Call{Key: filer.Key, Project: other, Method: "files.list", Params: []byte(`{"folder": "design"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, body := raw(t, l.f, "GET "+filer.Frame+read.Result.Href); status != 200 || body != "<p>home</p>" {
+		t.Fatalf("the tool's project: %d %q", status, body)
+	}
+	for _, path := range []string{"~projects/design/home.html", "~projects//design/home.html", "~projects/nope/design/home.html"} {
+		if status, _, _ := raw(t, l.f, "GET "+filer.Frame+path); status != 404 {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+}
+
+func TestACapabilityOpensOneLimitOfTheSandbox(t *testing.T) {
+	l := newExtLab(t)
+	maker, _ := l.manager.Find("user:maker", "")
+	_, headers, _ := raw(t, l.f, "GET "+maker.Frame+"index.html")
+	csp, policy := headers.Get("Content-Security-Policy"), headers.Get("Permissions-Policy")
+	for _, want := range []string{"sandbox allow-scripts allow-forms allow-pointer-lock;", " 'wasm-unsafe-eval';", "worker-src blob:;", "default-src 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %s", want, csp)
+		}
+	}
+	for _, never := range []string{"allow-same-origin", "allow-popups", "allow-top-navigation", "'unsafe-eval'"} {
+		if strings.Contains(csp, never) {
+			t.Errorf("CSP has %q: %s", never, csp)
+		}
+	}
+	if strings.Contains(policy, "fullscreen") || strings.Contains(policy, "clipboard") || !strings.Contains(policy, "camera=()") {
+		t.Errorf("Permissions-Policy: %s", policy)
+	}
+	// Its model's files, by the manifest's list of them, in parts.
+	status, headers, body := raw(t, l.f, "GET "+maker.Frame+"~models/tiny/weights/tiny.bin", "Range: bytes=2-4")
+	if status != 206 || body != "234" || headers.Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("a part of the weights: %d %q %q", status, headers.Get("Content-Type"), body)
+	}
+	if status, headers, _ := raw(t, l.f, "GET "+maker.Frame+"~models/tiny/weights/config.json"); status != 200 || headers.Get("Content-Type") != "application/json" {
+		t.Fatalf("its settings: %d %q", status, headers.Get("Content-Type"))
+	}
+	for _, path := range []string{"~models/tiny/index.html", "~models/tiny/", "~models/none/weights/tiny.bin", "~models/tiny/../index.html"} {
+		if status, _, _ := raw(t, l.f, "GET "+maker.Frame+path); status != 404 {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+}
+
+func TestAFrameWritesAFileAsItIs(t *testing.T) {
+	l := newExtLab(t)
+	project := t.TempDir()
+	at := "/app/extensions/file?" + url.Values{"key": {"user:filer"}, "project": {project}, "folder": {"design"}, "path": {"img/dot.png"}}.Encode()
+	send := func(path, kind, body string) (int, string) {
+		t.Helper()
+		response := l.f.do(t, "POST", path, map[string]string{TokenHeader: token, "Content-Type": kind}, body)
+		data, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(data)
+	}
+	if status, _ := send(at, "application/json", "x"); status != 415 {
+		t.Fatalf("as JSON: %d", status)
+	}
+	if status, _ := send("/app/extensions/call", "application/octet-stream", "{}"); status != 415 {
+		t.Fatalf("bytes to another route: %d", status)
+	}
+	if status, body := send(at, "application/octet-stream", "\x89PNG\x00\xff"); status != 200 || !strings.Contains(body, `"result"`) {
+		t.Fatalf("written: %d %s", status, body)
+	}
+	if got, err := os.ReadFile(filepath.Join(project, "design", "img", "dot.png")); err != nil || string(got) != "\x89PNG\x00\xff" {
+		t.Fatalf("on disk: %q %v", got, err)
+	}
+	if status, body := send(strings.Replace(at, "dot.png", "dot.exe", 1), "application/octet-stream", "MZ"); status != 200 || !strings.Contains(body, `"error"`) {
+		t.Fatalf("a type the app does not serve: %d %s", status, body)
 	}
 }

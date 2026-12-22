@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ICON_NAMES } from '@/components/icon-paths'
 import { apiText, ERRORS, EVENTS, kitApiText, kitTypesText, METHODS } from './bridge-api'
 
 const file = fileURLToPath(new URL('../../../internal/extensions/api.json', import.meta.url))
@@ -23,6 +24,14 @@ describe('the bridge method table', () => {
       if (process.env.UPDATE_BRIDGE_API) writeFileSync(kit(name), text)
       expect(readFileSync(kit(name), 'utf8')).toBe(text)
     }
+  })
+
+  // The manifest's check says which icons there are: these, and the kit's.
+  it("is given with the names of the app's own icons", () => {
+    const icons = fileURLToPath(new URL('../../../internal/extensions/icons.json', import.meta.url))
+    const text = `${JSON.stringify([...ICON_NAMES].sort())}\n`
+    if (process.env.UPDATE_BRIDGE_API) writeFileSync(icons, text)
+    expect(readFileSync(icons, 'utf8')).toBe(text)
   })
 
   it('names each method and event once, and each event a method sends', () => {

@@ -22,6 +22,17 @@ grok and antigravity from their docs):
   antigravity  inlined                                        no
   grok         inlined                                        no
 
+A spec can also carry tools servers (MCP programs on their standard input and output) for this attempt
+alone: the chat of a dashboard extension gives its agent that extension's tools (`forge run chat`,
+--setup). SERVERS says how each harness takes one (probed offline with a stand-in API, 2026-12-22):
+
+  claude, openclaude   --mcp-config <stage>/mcp.json, --allowedTools mcp__<name>; an isolated agent gets
+                       --strict-mcp-config, so it sees no other server
+  codex                -c mcp_servers.<name>.command, .args, .env, .default_tools_approval_mode="approve"
+  opencode             OPENCODE_CONFIG_CONTENT mcp.<name>
+  grok                 no flag for one run: the prompt lists the tools, to call from the shell
+  antigravity          refused: no flag, and no shell without --yolo
+
 Standard library only.
 """
 from __future__ import annotations
@@ -30,6 +41,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -53,6 +65,11 @@ SUPPORT = {
     'antigravity': ('inline', False, 'docs'),
     'grok': ('inline', False, 'docs'),
 }
+# harness: how a tools server is given to one run. `mcp`: the harness starts it; `shell`: the agent calls
+# each tool with the server's own command line; None: it cannot have one.
+SERVERS = {'claude': 'mcp', 'openclaude': 'mcp', 'codex': 'mcp', 'opencode': 'mcp', 'grok': 'shell', 'antigravity': None}
+SERVER_NAME = re.compile(r'[a-z][a-z0-9_-]{0,31}')
+SERVER_WAIT = 1200          # seconds one tool call may take: a change waits for the user's answer
 INLINE_MAX_DEFAULT = 48 << 10
 # Skills claude 2.1.337 keeps on with disableBundledSkills (probed); an isolated agent switches them off
 # by name too. What a claude attempt really loaded is in its record either way (`loaded`, `unexpected`).
@@ -488,6 +505,99 @@ def wanted_skills(spec_data: dict) -> tuple:
     return keep, blocked, mode, fallback
 
 
+def server_problem(server) -> str | None:
+    """What is wrong with a tools server's entry, or None."""
+    if not isinstance(server, dict):
+        return 'a server is an object'
+    if not isinstance(server.get('name'), str) or not SERVER_NAME.fullmatch(server['name']):
+        return f'the server name {server.get("name")!r} is not 1-32 lowercase letters, digits, - or _'
+    for key in ('command', 'call'):
+        argv = server.get(key)
+        if key == 'call' and argv is None:
+            continue
+        if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a and '\0' not in a for a in argv):
+            return f'{server["name"]}: `{key}` is a list of words, the program first'
+    env = server.get('env') or {}
+    if not isinstance(env, dict) or not all(isinstance(k, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', k)
+                                            and isinstance(v, str) and '\0' not in v for k, v in env.items()):
+        return f'{server["name"]}: `env` is an object of texts'
+    tools = server.get('tools') or []
+    if not isinstance(tools, list) or not all(isinstance(t, dict) and isinstance(t.get('name'), str)
+                                              and re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', t['name']) for t in tools):
+        return f'{server["name"]}: `tools` is a list of {{name, title, description, input}}'
+    return None
+
+
+def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict) -> tuple:
+    """(args, prompt lines) that give `servers` to one run of `harness`; opencode's go into `config`
+    instead. Raises Refused when the harness cannot have a tools server."""
+    if not servers:
+        return [], []
+    how = SERVERS.get(harness)
+    if how is None:
+        raise Refused(f'{harness} takes no tools server for one run and runs no commands, so this agent would have none of '
+                      'its tools: pick a model on another harness')
+    for server in servers:
+        problem = server_problem(server)
+        if problem:
+            raise Refused(problem)
+    if how == 'shell':
+        return [], server_lines(servers, harness)
+    if harness in ('claude', 'openclaude'):
+        entries = {}
+        for server in servers:
+            entry = {'type': 'stdio', 'command': server['command'][0], 'args': server['command'][1:]}
+            if server.get('env'):
+                entry['env'] = server['env']
+            if harness == 'claude':
+                entry['alwaysLoad'] = True      # not behind its tool search: they are what this agent is for
+            entries[server['name']] = entry
+        path = stage / 'mcp.json'
+        path.write_text(json.dumps({'mcpServers': entries}, indent=1) + '\n', encoding='utf-8')
+        args = ['--mcp-config', forge_posix.host_path(str(path))]
+        if isolated:
+            args.append('--strict-mcp-config')
+        return args + ['--allowedTools', ','.join(f'mcp__{server["name"]}' for server in servers)], []
+    if harness == 'codex':
+        args = []
+        for server in servers:
+            at = f'mcp_servers.{server["name"]}'
+            args += ['-c', f'{at}.command={_toml_string(server["command"][0])}',
+                     '-c', f'{at}.args=[' + ', '.join(_toml_string(a) for a in server['command'][1:]) + ']']
+            if server.get('env'):
+                args += ['-c', f'{at}.env={{' + ', '.join(f'{k}={_toml_string(v)}' for k, v in sorted(server['env'].items())) + '}']
+            # The server asks the user itself before a change that is more than its own document.
+            args += ['-c', f'{at}.default_tools_approval_mode="approve"', '-c', f'{at}.tool_timeout_sec={SERVER_WAIT}']
+        return args, []
+    mcp = config.setdefault('mcp', {})
+    for server in servers:
+        entry = {'type': 'local', 'command': list(server['command']), 'enabled': True, 'timeout': SERVER_WAIT * 1000}
+        if server.get('env'):
+            entry['environment'] = server['env']
+        mcp[server['name']] = entry
+    return [], []
+
+
+def server_lines(servers: list, harness: str) -> list:
+    """The servers' tools as commands, for a harness that takes no server but runs a shell."""
+    lines = ['<forge-tools>',
+             'These tools are part of this conversation. Call each one from your shell, with its command line; give its',
+             "input as one JSON object on the command's standard input. It prints the answer, and the path of a picture."]
+    for server in servers:
+        call = server.get('call')
+        if not call:
+            raise Refused(f'{harness} takes no tools server for one run, and {server["name"]} names no command to call its tools with')
+        env = ' '.join(f'{k}={shlex.quote(v)}' for k, v in sorted((server.get('env') or {}).items()))
+        for tool in server.get('tools') or []:
+            command = ' '.join(shlex.quote(a.replace('{tool}', tool['name'])) for a in call)
+            lines += ['', f'<tool name="{tool["name"]}">']
+            if tool.get('description') or tool.get('title'):
+                lines.append(str(tool.get('description') or tool['title']).strip())
+            lines += [f'Command: {env + " " if env else ""}{command}',
+                      f'Input: {json.dumps(tool.get("input") or {"type": "object"}, ensure_ascii=False)}', '</tool>']
+    return lines + ['</forge-tools>']
+
+
 def native_view(harness: str, repo: str | None, env=None) -> list:
     """What `harness` loads on its own here: [(entry, its name for it)]."""
     catalogue = forge_skills.scan(repo=repo, env=env, only=[harness])
@@ -498,14 +608,16 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             env=None) -> dict:
     """Build the attempt's skill set for `harness`. Returns the record (also written to
     <run_dir>/<role>.skills), with `args` for the command line and `env` for the harness's
-    environment; the agent's instructions and inlined skills go at the top of prompt_file.
-    Raises Refused, before anything is started, when the harness cannot do it."""
+    environment; the agent's instructions and inlined skills go at the top of prompt_file, unless
+    `continued` says the session has them already. Raises Refused, before anything is started, when the
+    harness cannot do it."""
     env = os.environ if env is None else env
     if harness not in SUPPORT:
         raise Refused(f'no skill loading for harness {harness}')
     if spec_data.get('force_missing'):
         raise Refused('forced skills not resolved in the plan: ' + ', '.join(spec_data['force_missing']))
     agent = spec_data.get('agent')
+    servers = spec_data.get('servers') or []
     skills, blocked, asked_mode, fallback = wanted_skills(spec_data)
     mode, note = decide(harness, asked_mode, fallback, blocked=bool(blocked))
     for skill in skills:
@@ -557,6 +669,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     if clash and harness in ('claude', 'opencode'):
         raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
                       f'and {harness} hides skills by name')
+    opencode_config = {}
+    server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage, opencode_config)
     if harness in ('claude', 'openclaude'):
         folder = '.claude' if harness == 'claude' else '.openclaude'
         for skill in staged:
@@ -618,6 +732,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
                     rules[n] = 'deny'
                 hidden = sorted(n for _e, n in to_hide)
             permission['skill'] = rules
+        if opencode_config:
+            own = config.get('mcp') if isinstance(config.get('mcp'), dict) else {}
+            config['mcp'] = dict(own, **opencode_config['mcp'])
         if config:
             env_out['OPENCODE_CONFIG_CONTENT'] = json.dumps(config, sort_keys=False)
     elif harness == 'codex':
@@ -656,12 +773,15 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         block.append('</forge-skills>')
         notes.append(f'{len(inline)} skill(s) inlined into the prompt ({size} bytes): {harness} takes no skills folder '
                      'for one run')
+    args += server_args
     preface = []
     if agent and agent.get('instructions'):
         preface += [f'<forge-agent name="{agent["name"]}">', agent['instructions'].strip(), '</forge-agent>', '']
     if block:
         preface += block + ['']
-    if preface and prompt_file:
+    if tool_lines:
+        preface += tool_lines + ['']
+    if preface and prompt_file and not spec_data.get('continued'):
         original = Path(prompt_file).read_text(encoding='utf-8', errors='replace')
         Path(prompt_file).write_text('\n'.join(preface) + '\n' + original, encoding='utf-8')
     order = {s['id']: i for i, s in enumerate(skills)}
@@ -677,6 +797,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         'instructions': bool(agent and agent.get('instructions')), 'notes': notes, 'stage': str(stage),
         'args': args, 'env': sorted(env_out),
     }
+    if servers:
+        record['servers'] = [{'name': s['name'], 'how': SERVERS[harness], 'tools': [t['name'] for t in s.get('tools') or []]}
+                             for s in servers]
     _write_atomic(Path(run_dir) / f'{role}.skills', json.dumps(record, indent=1, sort_keys=True) + '\n')
     with open(stage / 'argv', 'wb') as fh:
         fh.write(b''.join(a.encode('utf-8') + b'\0' for a in args))
@@ -697,6 +820,8 @@ def summary(record: dict) -> str:
         parts.append('blocked ' + ', '.join(record['blocked']))
     if record.get('hidden'):
         parts.append(f'hid {len(record["hidden"])}')
+    for server in record.get('servers') or []:
+        parts.append(f'{len(server["tools"])} tool(s) of {server["name"]}' + (' from the shell' if server['how'] == 'shell' else ''))
     for note in record.get('notes') or []:
         if 'fallback' in note:
             parts.append(note)

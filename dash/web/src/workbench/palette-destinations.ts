@@ -35,7 +35,13 @@ export interface PaletteData {
   projects: readonly { id: string; name: string; root: string; live: number }[]
   workspaces: readonly { id: string; name: string; extension?: string }[]
   terminalViews: readonly { id: string; name: string }[]
-  extensions: readonly { id: string; name: string; manage: string; panels: readonly { id: string; panel: string; title: string; icon: IconName }[] }[]
+  extensions: readonly {
+    id: string
+    name: string
+    manage: string
+    panels: readonly { id: string; panel: string; title: string; icon: IconName }[]
+    app?: { title: string; icon: IconName; address: string; open: string } // one that is an app of its own
+  }[]
   ownViews: readonly OwnView[]
   recent: readonly string[] // addresses, the last first
   skills: readonly { id: string; name: string; about?: string | null }[]
@@ -90,6 +96,14 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     )
   }
 
+  // The extensions that are apps of their own, as on the bar.
+  for (const { id, app } of data.extensions) {
+    if (!app) continue
+    items.push(
+      place({ id: `app:${id}`, title: app.title, icon: app.icon, address: app.address, qualifier: 'app', words: 'app extension go to', beside: () => nav.openPanelBeside(app.open) }),
+    )
+  }
+
   // The user's own views, Ctrl 8 and 9 for the first two.
   data.ownViews.forEach((view, index) =>
     items.push(
@@ -138,6 +152,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   for (const e of data.extensions) {
     items.push(place({ id: `extension:${e.id}`, title: e.name, icon: 'blocks', address: e.manage, qualifier: 'extension', meta: 'extension', words: 'extension settings permissions' }))
     for (const p of e.panels) {
+      if (p.id === e.app?.open) continue // the app itself, above
       items.push(
         place({
           id: `extension-panel:${p.id}`,
@@ -290,7 +305,9 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
       break
     case 'extensions/panel': {
       const e = data.extensions.find((x) => x.id === p.extension)
-      parts.push(e?.panels.find((x) => x.panel === p.panel)?.title ?? p.panel, e?.name ?? p.extension)
+      const title = e?.panels.find((x) => x.panel === p.panel)?.title ?? p.panel
+      if (r.app) parts.push(r.app.title, ...(r.tab && r.tabs.length > 1 ? [title] : []))
+      else parts.push(title, e?.name ?? p.extension)
       break
     }
     case 'new':

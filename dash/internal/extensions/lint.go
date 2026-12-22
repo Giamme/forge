@@ -118,6 +118,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Fix:     `mark each action that changes something with "changes": true; the consent card tells the user the app cannot check it`})
 	}
 	warnings = append(warnings, placeWarnings(m)...)
+	warnings = append(warnings, iconWarnings(m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
 }

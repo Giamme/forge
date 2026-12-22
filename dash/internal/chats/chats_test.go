@@ -54,7 +54,7 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 		}
 		return "", "unexpected", 2
 	})
-	out, err := m.New(context.Background(), repo, "sol", "Add limits.")
+	out, err := m.New(context.Background(), repo, "sol", Message{Text: "Add limits."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,12 +82,18 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 func TestRequestsAreCheckedBeforeForgeRuns(t *testing.T) {
 	m, fake, _ := newFake(func([]string) (string, string, int) { return chatJSON("idle"), "", 0 })
 	ctx := context.Background()
+	newFails := func(message Message) error { _, err := m.New(ctx, repo, "sol", message); return err }
 	var bad *Invalid
 	for name, err := range map[string]error{
-		"relative repo": func() error { _, err := m.New(ctx, "shop", "sol", ""); return err }(),
-		"no model":      func() error { _, err := m.New(ctx, repo, "", ""); return err }(),
-		"bad model":     func() error { _, err := m.New(ctx, repo, "sol; rm -rf /", ""); return err }(),
-		"long text":     func() error { _, err := m.New(ctx, repo, "sol", strings.Repeat("x", MaxText+1)); return err }(),
+		"relative repo": func() error { _, err := m.New(ctx, "shop", "sol", Message{}); return err }(),
+		"no model":      func() error { _, err := m.New(ctx, repo, "", Message{}); return err }(),
+		"bad model":     func() error { _, err := m.New(ctx, repo, "sol; rm -rf /", Message{}); return err }(),
+		"long text":     newFails(Message{Text: strings.Repeat("x", MaxText+1)}),
+		"long context":  newFails(Message{Text: "hi", Context: []Item{{Title: "a", Text: strings.Repeat("x", MaxContext+1)}}}),
+		"nameless item": newFails(Message{Text: "hi", Context: []Item{{Text: "a"}}}),
+		"many items":    newFails(Message{Text: "hi", Context: make([]Item, MaxItems+1)}),
+		"many pictures": newFails(Message{Text: "hi", Pictures: make([]Picture, MaxPictures+1)}),
+		"no picture":    newFails(Message{Text: "hi", Pictures: []Picture{{}}}),
 	} {
 		if !errors.As(err, &bad) {
 			t.Errorf("%s: %v", name, err)
@@ -137,7 +143,7 @@ func TestForgesRefusalCarriesItsWordsAndTheChat(t *testing.T) {
 		}
 		return "", "", 2
 	})
-	_, err := m.Say(context.Background(), Key(dir), "more", "")
+	_, err := m.Say(context.Background(), Key(dir), Message{Text: "more"})
 	var refused *Refused
 	if !errors.As(err, &refused) || refused.Detail != "the model is still answering: wait, or stop it first" || refused.Chat == nil {
 		t.Fatalf("say: %#v", err)

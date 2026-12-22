@@ -3,7 +3,7 @@
 // by state and severity; rows picked with their boxes are marked fixed, dismissed, reopened or kept to
 // file as a GitHub issue, each through its `forge findings` command, shown first. Marking one to file
 // sends nothing to GitHub: forge keeps a draft, which `forge issues` files once you say so.
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp, type LampState } from '@/components/forge/lamp'
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import type { LibraryRequest } from '@/lib/commands'
+import { aboutFinding } from '@/lib/extension-pieces'
 import { useKept } from '@/lib/kept'
 import {
   ALL_FINDINGS,
@@ -34,7 +35,12 @@ import {
 import { clock } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { useCommands } from '@/workbench/context'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
+import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { findingEntries } from '@/workbench/row-entries'
+import { useRowSlot } from '@/workbench/use-pieces'
+import { useRowMenu } from '@/workbench/use-row-menu'
 
 type Action = 'fix' | 'dismiss' | 'reopen' | 'to-file'
 
@@ -79,8 +85,18 @@ export default function FindingsPanel() {
       return next.size ? next : NONE
     })
   }, [setChecked])
-  const columns = useMemo(() => findingColumns(checked, toggle), [checked, toggle])
+  const root = project?.root ?? ''
+  const columns = useMemo(() => findingColumns(checked, toggle, root), [checked, toggle, root])
   const table = useDataGrid({ id: 'findings', columns, data: shown, getRowId: rowId, sort: [{ id: 'severity', desc: false }] })
+  const store = useCommands()
+  const row = useRowMenu(
+    'finding.row',
+    (at) => {
+      const finding = shown.find((f) => rowId(f) === at)
+      return finding ? { context: aboutFinding(root, finding), own: findingEntries(store, finding) } : null
+    },
+    selected,
+  )
 
   if (!id) return <NoProject busy={projects.loading} />
 
@@ -148,11 +164,13 @@ export default function FindingsPanel() {
               const fp = fpOf(row)
               if (fp) toggle(fp, !checked.has(fp))
             }}
+            onContextMenu={row.onContextMenu}
             rowHeight={52}
             empty={<Say>{rows.length === 0 ? 'No review finding in this project yet.' : 'No finding is in this state.'}</Say>}
           />
         )}
       </div>
+      {row.menu}
       {findings.value && (
         <Foot>
           <span>
@@ -178,7 +196,28 @@ function sevNumber(row: Finding): number {
   return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 9
 }
 
-function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: boolean) => void): GridColumn<Finding>[] {
+function FindingCell({ finding: f, project }: { finding: Finding; project: string }) {
+  const cell = useRef<HTMLDivElement>(null)
+  const placed = useRowSlot('finding.row', aboutFinding(project, f), cell)
+  const p = sevNumber(f)
+  return (
+    <div ref={cell} className="relative flex min-w-0 items-start gap-2 py-1">
+      {p <= 3 ? <Severity p={p as 0 | 1 | 2 | 3} /> : <span className="mono-meta text-muted-foreground">—</span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={f.summary}>
+            {summaryOf(f)}
+          </span>
+          <PieceMarks placed={placed} plain className="ml-auto flex-none" />
+        </div>
+        <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
+      </div>
+      <RowKeys placed={placed} className="top-5 right-0" />
+    </div>
+  )
+}
+
+function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: boolean) => void, project: string): GridColumn<Finding>[] {
   return [
     {
       id: 'pick',
@@ -212,21 +251,7 @@ function findingColumns(checked: ReadonlySet<string>, toggle: (fp: string, on: b
       meta: { grow: true },
       enableHiding: false,
       sortDescFirst: false,
-      cell: ({ row }) => {
-        const f = row.original
-        const p = sevNumber(f)
-        return (
-          <div className="flex min-w-0 items-start gap-2 py-1">
-            {p <= 3 ? <Severity p={p as 0 | 1 | 2 | 3} /> : <span className="mono-meta text-muted-foreground">—</span>}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-body font-semibold text-ink-strong" title={f.summary}>
-                {summaryOf(f)}
-              </div>
-              <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
-            </div>
-          </div>
-        )
-      },
+      cell: ({ row }) => <FindingCell finding={row.original} project={project} />,
     },
     {
       id: 'run',

@@ -97,6 +97,8 @@ type CallError struct {
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string
+	// missing: the folder the call names is one the extension may use, but the project has none yet.
+	missing bool
 }
 
 // at says where the manifest decides the refusal, and how to fix it.
@@ -122,6 +124,9 @@ type Call struct {
 	// Confirmed: the user confirmed this change in the app's own dialog. Only the page sets it, after
 	// the dialog; a frame's params cannot.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Tool: the background page makes this call to answer a live tool, so Project is the project the AI
+	// works in, which need not be the picked one. The page sets it, for a tool's call it is waiting on.
+	Tool bool `json:"tool,omitempty"`
 	// ReadOnly: the app is in read-only mode, which changes nothing (the server sets it).
 	ReadOnly bool `json:"-"`
 }
@@ -217,7 +222,7 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 		return Answer{Page: true}, nil
 	}
 	if Granted(e, "folders") {
-		m.sawProject(e.Key, c.Project)
+		m.sawProject(e.Key, c.Project, !c.Tool)
 	}
 	switch def.Name {
 	case "act":
@@ -326,7 +331,7 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 	switch def.Name {
 	case "store.get", "store.set", "store.remove", "store.keys":
 		return m.store(e, def.Name, c)
-	case "files.list", "files.read", "files.write":
+	case "files.list", "files.read", "files.write", "files.move", "files.remove", "files.restore":
 		return m.files(e, def.Name, c)
 	case "files.watch":
 		return m.watch(e, c)

@@ -15,7 +15,7 @@ func TestADraftStartsWithTheSkillAndIsLoadedUntilRemoved(t *testing.T) {
 	opts := Options{Dir: Dir(prefs), Consent: ConsentPath(prefs), Drafts: DraftsDir(prefs), Skill: skill}
 	m, _ := Open(opts)
 
-	e, err := m.NewDraft("CI board")
+	e, err := m.NewDraft("CI board", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,11 +30,14 @@ func TestADraftStartsWithTheSkillAndIsLoadedUntilRemoved(t *testing.T) {
 	if warnings := Warnings(os.DirFS(want), e.Manifest); len(warnings) > 0 {
 		t.Fatalf("warnings: %+v", warnings)
 	}
-	second, err := m.NewDraft("CI board")
+	second, err := m.NewDraft("CI board", "")
 	if err != nil || second.Dir != want+"-2" {
 		t.Fatalf("a second draft of the name: %+v %v", second, err)
 	}
-	if _, err := m.NewDraft("!"); err == nil {
+	if app, err := m.NewDraft("Notes", "app"); err != nil || app.Manifest == nil || app.Manifest.App == nil {
+		t.Fatalf("a draft of an app: %+v %v", app, err)
+	}
+	if _, err := m.NewDraft("!", ""); err == nil {
 		t.Fatal("a name with no id started a draft")
 	}
 
@@ -63,7 +66,7 @@ func TestADraftStartsWithTheSkillAndIsLoadedUntilRemoved(t *testing.T) {
 	}
 
 	none, _ := Open(Options{Dir: Dir(prefs), Consent: ConsentPath(prefs)})
-	if _, err := none.NewDraft("x board"); !errors.Is(err, ErrNoDrafts) {
+	if _, err := none.NewDraft("x board", ""); !errors.Is(err, ErrNoDrafts) {
 		t.Fatalf("no drafts folder: %v", err)
 	}
 }

@@ -256,5 +256,133 @@ class ChatTests(ChatCase):
         self.assertIsNone(forge_chat.partial_text(self.root / 'none.log'))
 
 
+# claude's real help lists these; the shared fake's does not, and preflight checks every flag.
+FAKE_CLAUDE = forge.FAKE.replace("--always-approve'", "--always-approve --settings --mcp-config --strict-mcp-config'")
+PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 32
+
+
+class SetupTests(ChatCase):
+    """A chat with an agent of its own (--setup), what its messages carry, and what its answers took."""
+
+    def setUp(self):
+        super().setUp()
+        (self.bin / 'claude').write_text(FAKE_CLAUDE)
+        self.skill = self.root / 'ext' / 'skills' / 'canvas'
+        self.skill.mkdir(parents=True)
+        (self.skill / 'SKILL.md').write_text('---\nname: canvas\ndescription: draws\n---\nDRAW_WELL\n')
+
+    def setup_file(self, **change):
+        data = {'brief': 'You are the designer of this board.',
+                'agent': {'name': 'designer', 'instructions': 'Small steps.', 'skills': [{'path': str(self.skill), 'name': 'design-canvas'}]},
+                'servers': [{'name': 'forge', 'command': ['forge-dash', 'mcp'],
+                             'tools': [{'name': 'design__add', 'title': 'Add a frame'}]}],
+                'about': {'extension': 'design', 'chat': 'designer'}}
+        data.update(change)
+        path = self.root / 'setup.json'
+        path.write_text(json.dumps(data))
+        return path
+
+    def test_the_agent_answers_with_its_brief_its_skill_and_its_tools(self):
+        folder, _ = self.new('opus')
+        self.answers('Added a frame.')
+        said = self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(), stdin='Add a login screen')
+        self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+        shown = self.state(said)
+        self.assertEqual(shown['about'], {'extension': 'design', 'chat': 'designer'})
+        self.assertEqual(shown['messages'][-1]['text'], 'Added a frame.')
+        self.assertGreaterEqual(shown['messages'][-1].get('seconds', 0), 0)
+        turn = folder / 'turns' / '1'
+        delivered = (turn / 'side.delivered').read_text()
+        self.assertTrue(delivered.startswith('<forge-agent name="designer">\nSmall steps.\n</forge-agent>'), delivered)
+        self.assertIn('You are the designer of this board.', delivered)
+        self.assertNotIn('about to start a forge run', delivered)
+        command = (turn / 'side.cmd').read_text()
+        self.assertIn('--mcp-config', command)
+        self.assertIn('mcp__forge', command)
+        self.assertIn('--disallowed-tools', command)      # still read-only in the repository
+        self.assertTrue((turn / 'side.skillset' / '.claude' / 'skills' / 'design-canvas' / 'SKILL.md').is_file())
+        listed = self.state(self.chat('list'))['chats']
+        self.assertEqual(listed[0]['about'], {'extension': 'design', 'chat': 'designer'})
+
+    def test_the_session_goes_on_until_the_agent_changes(self):
+        folder, _ = self.new()
+        self.answers('One.', 'Two.', 'Three.')
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(), stdin='First').returncode, 0)
+        # The same agent with another tool: the session goes on, told only what is new.
+        servers = [{'name': 'forge', 'command': ['forge-dash', 'mcp'], 'tools': [{'name': 'design__look'}]}]
+        second = self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(servers=servers), stdin='Second')
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual((folder / 'turns' / '2' / 'side.delivered').read_text(), 'Second\n')
+        self.assertIn('resume', (folder / 'turns' / '2' / 'side.cmd').read_text())
+        # Its skill changed: a new session gets the whole talk, and the skill again.
+        (self.skill / 'SKILL.md').write_text('---\nname: canvas\ndescription: draws\n---\nDRAW_BETTER\n')
+        third = self.chat('say', folder, '--text-file', '-', stdin='Third')
+        self.assertEqual(third.returncode, 0, third.stderr)
+        delivered = (folder / 'turns' / '3' / 'side.delivered').read_text()
+        self.assertNotIn('resume', (folder / 'turns' / '3' / 'side.cmd').read_text())
+        for text in ('DRAW_BETTER', 'Small steps.', '[user]\nFirst', 'Two.', '[user]\nThird'):
+            self.assertIn(text, delivered)
+
+    def test_a_message_carries_what_it_is_about_and_its_pictures(self):
+        folder, _ = self.new()
+        self.answers('A login screen.', 'As before.')
+        picture = self.root / 'shot.png'
+        picture.write_bytes(PNG)
+        context = self.root / 'context.json'
+        context.write_text(json.dumps([{'title': 'Frame "Home"', 'text': '<h1>Hi</h1>', 'icon': 'frame'}]))
+        said = self.chat('say', folder, '--text-file', '-', '--context-file', context, '--image', picture, stdin='What is this?')
+        self.assertEqual(said.returncode, 0, said.stderr)
+        picture.unlink()        # the chat has a copy
+        message = self.state(said)['messages'][0]
+        self.assertEqual(message['context'], [{'title': 'Frame "Home"', 'text': '<h1>Hi</h1>', 'icon': 'frame'}])
+        self.assertEqual(message['images'], ['turns/1/picture-1.png'])
+        self.assertEqual((folder / 'turns' / '1' / 'picture-1.png').read_bytes(), PNG)
+        prompt = (folder / 'turns' / '1' / 'prompt.txt').read_text()
+        self.assertIn('What is this?\n\n<context>\n<item title="Frame \\"Home\\"">\n<h1>Hi</h1>\n</item>\n</context>', prompt)
+        self.assertIn(str(folder / 'turns' / '1' / 'picture-1.png'), prompt)
+        # Another model starts a session of its own: the picture comes with the talk, in the turn's own folder.
+        again = self.chat('say', folder, '--text-file', '-', '--model', 'opus', stdin='And now?')
+        self.assertEqual(again.returncode, 0, again.stderr)
+        kept = folder / 'turns' / '2' / '1-picture-1.png'
+        self.assertEqual(kept.read_bytes(), PNG)
+        self.assertIn(str(kept), (folder / 'turns' / '2' / 'prompt.txt').read_text())
+
+    def test_what_is_not_a_setup_a_context_or_a_picture_is_refused(self):
+        folder, _ = self.new()
+        bad = self.root / 'bad.json'
+        for data in ([], {'agent': {}}, {'agent': {'name': 'x', 'skills': [{'path': 'relative'}]}}, {'agent': {'name': 'x', 'mode': 'loud'}},
+                     {'servers': [{'name': 'forge'}]}, {'who': 1}, {'about': 'x'}, {'brief': 7}):
+            bad.write_text(json.dumps(data))
+            result = self.chat('say', folder, '--text-file', '-', '--setup', bad, stdin='hi')
+            self.assertEqual(result.returncode, 2, (data, result.stderr))
+        for data in ({}, [{'text': 'x'}], [{'title': 'a', 'text': 'x' * 8001}], [{'title': str(i)} for i in range(9)]):
+            bad.write_text(json.dumps(data))
+            result = self.chat('say', folder, '--text-file', '-', '--context-file', bad, stdin='hi')
+            self.assertEqual(result.returncode, 2, (data, result.stderr))
+        bad.write_bytes(b'not a picture')
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', '--image', bad, stdin='hi').returncode, 2)
+        self.assertEqual(self.show(folder)['messages'], [])
+
+    def test_the_steps_read_the_same_whatever_the_harness_calls_its_tools(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        setup = json.loads(self.setup_file().read_text())
+        for name in ('mcp__forge__design__add', 'forge.design__add', 'forge_design__add'):
+            events = [dict(kind='message', text='A frame first.'),
+                      dict(kind='tool', tool=name, input='{"name": "Home", "width": 390, "layers": [1, 2]}'),
+                      dict(kind='tool', tool='Read', target='/repo/src/app.css'),
+                      dict(kind='tool', tool='TodoWrite', input='[]'),
+                      dict(kind='command', command='forge-dash ext call design__add --fields -'),
+                      dict(kind='command', command='git log\ngit status', error=True),
+                      dict(kind='message', text='Done.')]
+            steps = forge_chat.steps_of(events, setup, '/repo', '/chat', 'Done.')
+            self.assertEqual(steps, [
+                dict(kind='say', title='', text='A frame first.'),
+                dict(kind='tool', title='Add a frame', text='name: Home, width: 390, layers: 2 items', tool='design__add'),
+                dict(kind='read', title='Read', text='src/app.css'),
+                dict(kind='tool', title='Add a frame', text='', tool='design__add'),
+                dict(kind='command', title='Ran', text='git log', error=True)])
+
+
 if __name__ == '__main__':
     unittest.main()

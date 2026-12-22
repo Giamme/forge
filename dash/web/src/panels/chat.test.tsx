@@ -92,7 +92,11 @@ describe('Chat', () => {
   })
 
   it('shows what the model reads while it answers, and stops it', async () => {
-    const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [{ kind: 'command', command: 'rg -n cursor api/' }, { kind: 'tool', tool: 'Read', input: 'api/search.py' }] }
+    const steps = [
+      { kind: 'command', title: 'Ran', text: 'rg -n cursor api/' },
+      { kind: 'read', title: 'Read', text: 'api/search.py', running: true },
+    ]
+    const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [], steps }
     const { posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
     expect(await screen.findByText('Thinking')).toBeInTheDocument()
     expect(screen.getByText('rg -n cursor api/')).toBeInTheDocument()
@@ -107,7 +111,11 @@ describe('Chat', () => {
       kind: 'reply' as const,
       model: 'opus:high',
       started: NOW - 3,
-      events: [{ kind: 'tool', tool: 'Read', input: 'api/search.py' }, { kind: 'message', text: 'Use a **cursor**' }],
+      events: [],
+      steps: [
+        { kind: 'read', title: 'Read', text: 'api/search.py' },
+        { kind: 'say', title: '', text: 'Use a **cursor**', running: true },
+      ],
       text: 'Use a **cursor**',
     }
     await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
@@ -117,8 +125,8 @@ describe('Chat', () => {
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
     // The text is not repeated in the lines of what the model did.
-    expect(within(screen.getByRole('status')).queryByText(/Use a/)).not.toBeInTheDocument()
-    expect(within(screen.getByRole('status')).getByText('Read api/search.py')).toBeInTheDocument()
+    expect(screen.getAllByText(/Use a/)).toHaveLength(1)
+    expect(within(screen.getByRole('list', { name: 'What it does' })).getByRole('listitem')).toHaveTextContent('Readapi/search.py')
   })
 
   it('drafts the goal with the model picked for the next message', async () => {

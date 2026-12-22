@@ -2,7 +2,7 @@
   "forge_dash_extension": 1,
   "id": "starter",
   "name": "Starter",
-  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, a host with a secret, and one run control.",
+  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, a host with a secret, one run control, and a key, a mark and a section in the app's own panels.",
   "version": "0.1.0",
   "panels": [
     {
@@ -79,5 +79,33 @@
         "forge-e2e.invalid"
       ]
     }
-  }
+  },
+  "pieces": [
+    {
+      "id": "init",
+      "slot": "runs.row",
+      "kind": "key",
+      "title": "Make a repository for it",
+      "icon": "git-branch-plus",
+      "act": "init",
+      "fields": {
+        "name": "run-{context.status}"
+      }
+    },
+    {
+      "id": "seen",
+      "slot": "runs.row",
+      "kind": "mark",
+      "title": "Counted by the starter",
+      "open": "runs"
+    },
+    {
+      "id": "note",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Starter’s note",
+      "icon": "notebook",
+      "page": "note.html"
+    }
+  ]
 }
