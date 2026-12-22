@@ -53,7 +53,7 @@ export class Compared {
         <i class="split"></i>
         <button type="button" class="fd-tool" aria-pressed=${studio.checker} aria-label="Show where it is see-through" data-tip="Show where it is see-through" data-keys="Shift C" @click=${() => studio.check()}><fd-icon name="eye" size="16"></fd-icon></button>
         <button type="button" class="fd-tool" aria-pressed=${studio.ground === 'dark'} aria-label="On a dark ground" data-tip=${studio.ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => studio.turn()}><fd-icon name=${studio.ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>
-        <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label="Zoom" @click=${(event) => this.zooms(event.currentTarget)}>${Math.round(zoom * 100)} %</button>
+        <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label=${`Zoom, now ${Math.round(zoom * 100)} %`} @click=${(event) => this.zooms(event.currentTarget)}>${Math.round(zoom * 100)} %</button>
       </div></div>`
   }
 

@@ -169,8 +169,8 @@ export class Changed {
       studio.draw()
     })
 
-  // sent is what goes to the Illustrator with the person's next message.
-  get sent() {
+  // toChat is what goes to the Illustrator with the person's next message.
+  get toChat() {
     const { one, goal } = this
     if (!one?.read) return []
     const code = (title, text) => (text === null ? `${title}: there was none.` : `${title}:\n${text.trim().slice(0, CODE)}`)

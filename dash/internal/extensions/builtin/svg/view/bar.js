@@ -23,13 +23,14 @@ export class Bar {
       return
     }
     const { zoom } = studio.canvas.stage.at
+    const near = zoom < 100 ? Math.round(zoom * 100) : Math.round(zoom / 10) * 1000 // per cent
     render(
       html`<div class="fd-float" role="toolbar" aria-label="Tools">
         ${TOOLS.filter((one) => !readOnly || LOOKS.includes(one.id)).map(
           (one) => html`${SPLITS.has(one.id) ? html`<i class="split"></i>` : nothing}<button type="button" class="fd-tool" aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys} aria-pressed=${tool === one.id} @click=${() => studio.attempt(() => studio.use(one.id))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`,
         )}
         <i class="split"></i>
-        <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label="Zoom and what shows" @click=${(event) => studio.bridge.menu(event.currentTarget, ZOOMS.map((id) => id && entry(studio, id)))}>${zoom < 100 ? Math.round(zoom * 100) : `${Math.round(zoom / 10) * 1000}`} %</button>
+        <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label=${`Zoom, now ${near} %, and what shows`} @click=${(event) => studio.bridge.menu(event.currentTarget, ZOOMS.map((id) => id && entry(studio, id)))}>${near} %</button>
       </div>`,
       this.float,
     )

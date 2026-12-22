@@ -191,7 +191,7 @@ export class FromIcons {
     const [first] = this.items
     event.preventDefault()
     if (!first) return
-    this.wall.el.focus({ preventScroll: true })
+    this.wall.list.focus({ preventScroll: true })
     this.marks.reveal = first.id
     this.marks.mark([first.id])
   }

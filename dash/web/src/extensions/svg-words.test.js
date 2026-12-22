@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Asks, messageOf } from '../../../internal/extensions/builtin/svg/doc/asks.js'
 import { Takes } from '../../../internal/extensions/builtin/svg/doc/takes.js'
 import { keep, openTake } from '../../../internal/extensions/builtin/svg/view/files.js'
+import { Make } from '../../../internal/extensions/builtin/svg/view/make.js'
 import { FromWords } from '../../../internal/extensions/builtin/svg/view/make-words.js'
 import { Studio } from '../../../internal/extensions/builtin/svg/view/studio.js'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 const icon = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${body}</svg>\n`
 const SET = Object.fromEntries(['M4 12h16', 'M12 4v16', 'M4 4l16 16', 'M20 4L4 20'].map((d, i) => [`src/icons/${i}.svg`, icon(`<path d="${d}"/>`)]))
@@ -54,13 +55,27 @@ describe('the page that draws from words', () => {
     studio = new Studio({ ...disk.bridge, chat, ui: { ...disk.bridge.ui, toast: vi.fn(async () => {}) } })
     await studio.start({ id: 'p', name: 'Shop', root: '/' })
     await Promise.all(studio.library.entries.map((entry) => studio.library.facts(entry)))
-    on = { look: vi.fn(), menu: vi.fn(), open: vi.fn(), take: vi.fn(() => 'one'), takes: vi.fn(() => 'some'), away: vi.fn(), pane: vi.fn() }
+    on = { look: vi.fn(), menu: vi.fn(), open: vi.fn(), take: vi.fn(() => 'one'), takes: vi.fn(() => 'some'), away: vi.fn(), pane: vi.fn(), tellChat: vi.fn(async () => {}) }
     page = new FromWords(studio, on)
     studio.place = 'make'
   })
   const kinds = () => page.items.map(({ kind, group }) => `${kind} ${group === '/' ? 'chat' : 'asked'}`)
   const draws = (request, ...titles) => studio.takes.add(...titles.map((title) => ({ title, text: icon('<path d="M1 1h2"/>'), engine: 'ai', by: 'Illustrator', ...(request ? { request, folder: 'src/icons' } : {}) })))
   const say = (running) => ((studio.running = running), page.tell(running))
+
+  it('is one of the ways to make a drawing, and each of them can be opened from any other', async () => {
+    serveFiles()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
+    const [left, middle, right] = ['ways', 'make', 'right'].map((id) => document.getElementById(id))
+    const making = new Make(studio, { left, middle, right }, on)
+    studio.draw = () => making.draw()
+    await studio.asks.add({ words: 'a van', many: 2 })
+    await draws(null, 'a fox')
+    for (const [way, says] of [['words', /What to draw/], ['pack', /App icons/], ['words', /What to draw/], ['icons', /What to make it from/], ['picture', /picture/i], ['words', /What to draw/]]) {
+      await making.open(way)
+      expect(left.innerHTML).toMatch(says)
+    }
+  })
 
   it('asks the chat’s agent, and waits for as many as were asked for', async () => {
     say(false)
@@ -69,6 +84,7 @@ describe('the page that draws from words', () => {
     const [ask] = studio.asks.list
     expect(ask).toMatchObject({ words: 'a van.', many: 4, folder: 'src/icons', like: true, size: null })
     expect(chat.send).toHaveBeenCalledExactlyOnceWith({ chat: 'illustrator', text: messageOf(ask) })
+    expect(on.tellChat).toHaveBeenCalledBefore(chat.send) // what was marked a moment ago does not go along
     expect(page.words).toBe('')
     expect(kinds()).toEqual(Array(4).fill('waits asked'))
     say(true)

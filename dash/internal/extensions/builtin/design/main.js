@@ -149,7 +149,7 @@ const tools = () => {
   return html`<div class="fd-float" role="toolbar" aria-label="Tools">
     ${TOOLS.filter((tool) => !readOnly || /^(move|hand)$/.test(tool.id)).map((tool) => html`<button type="button" class="fd-tool" aria-label=${tool.title} data-tip=${tool.title} data-keys=${tool.keys} aria-pressed=${studio.tool === tool.id} @click=${() => { studio.tool = tool.id; studio.draw() }}><fd-icon name=${tool.icon} size="17"></fd-icon></button>`)}
     <i class="split"></i>
-    <button type="button" class="fd-tool zoom" aria-label=${`Zoom, now ${Math.round(canvas.stage.at.zoom * 100)} per cent`} @click=${(event) => zoom(event.currentTarget)}>${Math.round(canvas.stage.at.zoom * 100)}%</button>
+    <button type="button" class="fd-tool zoom" aria-label=${`Zoom, now ${Math.round(canvas.stage.at.zoom * 100)}%`} @click=${(event) => zoom(event.currentTarget)}>${Math.round(canvas.stage.at.zoom * 100)}%</button>
   </div>`
 }
 

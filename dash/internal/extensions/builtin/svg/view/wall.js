@@ -52,24 +52,17 @@ export class Wall {
     return this.at.value ?? null
   }
 
-  // view is the wall itself, for its place in a page. What is on it is drawn by lay(), once the page is.
+  // list is what has the keys.
+  get list() {
+    return this.el?.firstElementChild ?? null
+  }
+
+  // view is the wall itself, for its place in a page. What is on it is drawn by lay(), once the page is. The lines over
+  // the groups can have keys of their own, so they are beside the list: that holds nothing but its options.
   view({ label, ground, checker }) {
-    const { lead, marked } = this.marks
-    return html`<div
-      ${ref(this.at)}
-      class="wall"
-      tabindex="0"
-      role="listbox"
-      aria-multiselectable="true"
-      aria-label=${label}
-      aria-activedescendant=${lead && marked.has(lead) ? idOf(lead) : nothing}
-      data-ground=${ground}
-      data-checker=${checker || nothing}
-      @keydown=${(event) => this.press(event)}
-      @pointerdown=${(event) => this.free(event)}
-      @contextmenu=${(event) => this.menu(event)}
-    >
-      <div class="rows"></div>
+    return html`<div ${ref(this.at)} class="wall" data-ground=${ground} data-checker=${checker || nothing} @pointerdown=${(event) => this.free(event)} @contextmenu=${(event) => this.menu(event)}>
+      <div class="rows" tabindex="0" role="listbox" aria-multiselectable="true" aria-label=${label} @keydown=${(event) => this.press(event)}></div>
+      <div class="heads"></div>
     </div>`
   }
 
@@ -103,8 +96,9 @@ export class Wall {
       i = end
     }
     Object.assign(this, { rows, per, tall, long: y + EDGE - GAP })
-    const inside = el.firstElementChild
-    inside.style.height = `${this.long}px`
+    const { list } = this
+    list.style.height = `${this.long}px`
+    list.hidden = !items.length
     if (marks.reveal) {
       const at = rows.find((row) => row.row?.some((item) => item.id === marks.reveal))
       if (at) this.bring(at)
@@ -112,7 +106,12 @@ export class Wall {
     }
     const [top, bottom] = [el.scrollTop - 300, el.scrollTop + el.clientHeight + 300]
     const inView = rows.filter((row) => row.y < bottom && row.y + row.height > top)
-    render(items.length ? repeat(inView, (row) => row.id, (row) => (row.row ? this.row(row) : this.head(row))) : on.empty(), inside)
+    const drawn = (some, draw) => repeat(some, (row) => row.id, draw)
+    render(drawn(inView.filter((row) => row.row), (row) => this.row(row)), list)
+    render(items.length ? drawn(inView.filter((row) => !row.row), (row) => this.head(row)) : on.empty(), el.lastElementChild)
+    const lead = marks.marked.has(marks.lead) && document.getElementById(idOf(marks.lead))
+    if (lead) list.setAttribute('aria-activedescendant', lead.id)
+    else list.removeAttribute('aria-activedescendant')
   }
 
   bring({ y, height }) {
@@ -138,7 +137,7 @@ export class Wall {
 
   // ---- drawing it
 
-  head = ({ group, n, y, height }) => html`<div class="head" role="presentation" style=${`top: ${y}px; height: ${height}px`}>${this.on.head(group, n)}</div>`
+  head = ({ group, n, y, height }) => html`<div class="head" style=${`top: ${y}px; height: ${height}px`}>${this.on.head(group, n)}</div>`
 
   row({ row, y, height }) {
     return html`<div class="row" role="presentation" style=${`top: ${y}px; height: ${height}px; grid-template-columns: repeat(${this.per}, minmax(0, 1fr))`}>${repeat(row, (item) => item.id, (item) => this.tile(item))}</div>`
@@ -173,7 +172,7 @@ export class Wall {
   down(event, item) {
     if (event.button !== 0 && event.button !== 2) return
     const { marks } = this
-    this.el.focus({ preventScroll: true })
+    this.list.focus({ preventScroll: true })
     if (event.button === 2) return
     if (event.shiftKey) return void this.range(item.id)
     this.anchor = null

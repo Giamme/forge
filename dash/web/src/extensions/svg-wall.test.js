@@ -36,7 +36,7 @@ describe('a wall', () => {
     wall.lay()
   }
   const tiles = () => [...wall.el.querySelectorAll('.tile')].map((el) => el.getAttribute('aria-label'))
-  const key = (name, more = {}) => wall.el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, ...more }))
+  const key = (name, more = {}) => wall.list.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, ...more }))
   const press = (name, more = {}) => {
     const el = [...wall.el.querySelectorAll('.tile')].find((one) => one.getAttribute('aria-label') === name)
     for (const type of ['pointerdown', 'click']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, ...more }))
@@ -60,6 +60,20 @@ describe('a wall', () => {
     items = []
     wall.lay()
     expect(wall.el.textContent.trim()).toBe('Nothing')
+  })
+
+  it('is a list of options, with the lines over the groups beside it, and says which one the keys are at', () => {
+    expect(wall.list.getAttribute('role')).toBe('listbox')
+    expect([...wall.list.querySelectorAll('.head, button')]).toEqual([])
+    expect(wall.list.hasAttribute('aria-activedescendant')).toBe(false)
+    press('t1')
+    expect(document.activeElement).toBe(wall.list)
+    const at = () => document.getElementById(wall.list.getAttribute('aria-activedescendant'))
+    expect(at().getAttribute('aria-label')).toBe('t1')
+    // One that is out of view is not in the page: nothing is said of it then.
+    wall.el.scrollTop = 1200
+    wall.lay()
+    expect(wall.list.hasAttribute('aria-activedescendant')).toBe(false)
   })
 
   it('is walked through with the keys, a row at a time over the groups’ ends', () => {

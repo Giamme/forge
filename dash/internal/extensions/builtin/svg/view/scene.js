@@ -1,6 +1,6 @@
 // scene.js: a drawing as live elements, kept in step with its text: what the canvas shows, and what says which element is
-// under the pointer. Scripts, links and what moves by itself are left out of it; it stands in a shadow root, so that its
-// styles reach nothing else.
+// under the pointer. Scripts and where links lead are left out of it, and what moves by itself when nobody wants to see
+// that; it stands in a shadow root, so that its styles reach nothing else.
 import { INK } from '../doc/colors.js'
 import { folderOf } from '../doc/library.js'
 import { kindOf, viewOf } from '../doc/measure.js'
@@ -74,7 +74,9 @@ export class Scene {
     return false
   }
 
-  out = (node) => OUT.test(kindOf(node)) || (!this.moves && MOVES.test(kindOf(node))) || this.hidden.has(node.key) || (node.name.includes(':') && !node.name.startsWith('svg:'))
+  // An animation could give a link the address again that dress leaves out.
+  still = (node) => MOVES.test(kindOf(node)) && (!this.moves || /href$/i.test(attr(node, 'attributeName') ?? ''))
+  out = (node) => OUT.test(kindOf(node)) || this.still(node) || this.hidden.has(node.key) || (node.name.includes(':') && !node.name.startsWith('svg:'))
 
   sync(node, space = SVG) {
     const said = this.drawing.source(node)

@@ -40,7 +40,7 @@ export class FromWords {
       open: (item) => item.take && on.open(item.take),
       menu: (at, item) => item?.take && on.menu(at, item),
       groupOf: ({ group }) => group,
-      head: (group, n) => this.head(group, n),
+      head: (group, n) => this.over(group, n),
       empty: () => nothing,
     })
   }
@@ -128,7 +128,7 @@ export class FromWords {
     this.sent = { id: ask.id, of: ask.of?.id, when: Date.now(), many: more || ask.many, had, begun: false, along }
     studio.draw()
     try {
-      if (along) await this.on.tellChat()
+      await this.on.tellChat() // what was marked a moment ago does not go along
       await studio.bridge.chat.send({ chat: CHAT, text: messageOf(ask, { more }) })
     } catch (error) {
       this.sent = null
@@ -252,7 +252,8 @@ export class FromWords {
     return { ground: html`<i class=${waits ? 'waits' : 'none'}>${waits ? nothing : html`<fd-icon name="x" size="16"></fd-icon>`}</i>`, name: item.name, label: waits ? 'Being drawn' : 'Not drawn' }
   }
 
-  head(group, n) {
+  // over is the line over the results of a request.
+  over(group, n) {
     const { studio } = this
     const { asks, running, locked } = studio
     if (group === ASIDE) return html`<div><b>From the chat</b><small>${n}</small></div>`
@@ -260,7 +261,7 @@ export class FromWords {
     const waits = this.waits(ask)
     const drawn = studio.takes.list.filter((take) => take.request === ask.id).length
     const from = ask.after && (ask.after.path?.split('/').at(-1) ?? ask.after.name)
-    const go = (title, icon, run) => html`<button type="button" class="more" tabindex="-1" ?disabled=${locked || running || !!this.waits(asks.list[0])} @click=${() => studio.attempt(run)}><fd-icon name=${icon} size="12"></fd-icon>${title}</button>`
+    const go = (title, icon, run) => html`<button type="button" class="more" ?disabled=${locked || running || !!this.waits(asks.list[0])} @click=${() => studio.attempt(run)}><fd-icon name=${icon} size="12"></fd-icon>${title}</button>`
     return html`<div title=${ask.words}>
       <b>${ask.of ? `${ask.of.title}: ${ask.words}` : ask.words}</b>
       ${waits

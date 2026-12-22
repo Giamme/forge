@@ -46,7 +46,7 @@ function groundFor(...ones) {
 // shot is a drawing to press: its looks, one or two, and its name under them.
 const shot = ({ looks, ground, name, note = '', label, press }) => html`<button type="button" class="shot" aria-label=${label} title=${name} @click=${press}>
   <span class="looks">${looks.map(({ what, gone }) => html`<span class="ground" data-ground=${ground} ?data-gone=${gone}>${what ? html`<svg-look .what=${{ ...what, scheme: ground }}></svg-look>` : nothing}</span>`)}</span>
-  <span class="name"><b>${name}</b>${note ? html`<small>${note}</small>` : nothing}</span>
+  <span class="name"><b>${name}</b> ${note ? html`<small>${note}</small>` : nothing}</span>
 </button>`
 const all = (n, press) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${press}>All ${n} drawings</button>`
 

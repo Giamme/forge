@@ -209,7 +209,7 @@ function about() {
   const { doc, entries } = studio
   const { along } = making.ways.words
   if (along) return [along]
-  if (studio.place === 'make' && making.now.sent) return making.now.sent
+  if (studio.place === 'make' && making.now.toChat) return making.now.toChat
   if (studio.loaded && !doc && ofTakes()) return takesMarked().slice(0, 6).map((take) => ({ id: take.id, title: take.title, icon: 'sparkles', text: `Marked among the results: “${take.title}”, id ${take.id}` }))
   if (!doc) return entries.slice(0, 6).map((entry) => ({ id: entry.path.slice(-120), title: entry.name, icon: 'shapes', text: `Marked in the gallery: ${entry.path}` }))
   return [
