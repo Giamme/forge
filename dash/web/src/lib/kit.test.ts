@@ -149,6 +149,21 @@ describe("the kit's client", () => {
     expect(calls).toHaveLength(1)
     input.remove()
   })
+
+  it('keeps the browser from opening a file that is let go of where nothing takes it', () => {
+    const box = make('<p>Here</p><input type="file"><div>Not here</div>')
+    const drop = (selector: string, types = ['Files']) => {
+      const event = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
+      box.querySelector(selector)!.dispatchEvent(event)
+      return [event.defaultPrevented, event.dataTransfer.dropEffect]
+    }
+    expect(drop('p')).toEqual([true, 'none'])
+    expect(drop('p', ['text/plain'])).toEqual([false, 'copy'])
+    expect(drop('input')).toEqual([false, 'copy'])
+    box.querySelector('div')!.addEventListener('drop', (event) => event.preventDefault())
+    expect(drop('div')).toEqual([true, 'copy'])
+    box.remove()
+  })
 })
 
 function make(html: string): HTMLElement {

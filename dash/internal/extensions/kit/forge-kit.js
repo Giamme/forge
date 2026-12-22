@@ -422,6 +422,19 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
 })
 
+// ---- files
+
+// A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
+// place.
+for (const name of ['dragover', 'drop']) {
+  window.addEventListener(name, (event) => {
+    if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return
+    if (event.target instanceof Element && event.target.closest('input[type=file]')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'none'
+  })
+}
+
 // ---- focus
 
 // The page sits in the app's Tab order where it shows: Tab past its last control (Shift+Tab before its
