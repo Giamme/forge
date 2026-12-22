@@ -214,7 +214,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const picker = page.frameLocator('iframe[data-piece="github/attach"]')
   await picker.getByRole('searchbox').fill('mails')
   await picture('attach')
-  await picker.getByRole('button', { name: /Order mails arrive twice/ }).first().click()
+  await pressOn(page, picker.getByRole('button', { name: /Order mails arrive twice/ }).first()) // which closes the list
   const goes = await shown(newRun.getByRole('list', { name: 'Goes with the message' }), /#20 Order mails arrive twice/)
   await picture('start-run')
   if (names.slice(0, 4).join() !== 'Runs,Findings,Memory,Worktrees' || !names.includes('Pull requests') || address !== `#/projects/${encodeURIComponent(shop.id)}/github.issues`) fail(`the project's tabs: ${names}, at ${address}`)

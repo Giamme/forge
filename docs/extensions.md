@@ -3,8 +3,8 @@
 The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, keys and
 marks inside its own panels, and whole apps, each with a page, a document in your project and an AI
 beside it. They read forge's runs, run the commands they declare, and tell the bell when something
-happens. Three come built in (GitHub, CI and Design); you can make your own in a few minutes, or have
-your AI make one.
+happens. Four come built in (GitHub, CI, Design and Architecture); you can make your own in a few
+minutes, or have your AI make one.
 
 An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
 no package to install and no server to run.
@@ -24,6 +24,7 @@ no package to install and no server to run.
 - [The kit](#the-kit)
 - [GitHub](#github)
 - [Design and its boards](#design-and-its-boards)
+- [Architecture, the map of a project](#architecture-the-map-of-a-project)
 - [Commands](#commands)
 - [Reference](#reference)
 
@@ -61,13 +62,14 @@ These hold for every extension, built in or not:
 | **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. It offers a pull request when a run finishes on a branch such as `feat/login` (in the bell) |
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
 The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
-All three are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
-workflows are also tabs of each project's page, after the app's own tabs, and CI's runs are a tab of each
-run's page. A project's page shows how its main branch stands and its boards, and a run's page its pull
-request, its checks and the frames it builds.
+All four are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
+workflows are also tabs of each project's page, after the app's own tabs, and CI's runs and Architecture are
+tabs of each run's page. A project's page shows how its main branch stands and its boards, and a run's page
+its pull request, its checks and the frames it builds.
 
 ## Make one
 
@@ -620,6 +622,66 @@ in a sandboxed window, where its own scripts run: they load only files of the bo
 Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+
+## Architecture, the map of a project
+
+**Architecture** draws what the picked project is made of. Its folders are the parts, and a line goes from one
+part to another wherever its code uses the other's. All of it is read from the repository, at any commit and
+without a checkout, so the same map shows a project as it is, as it was, and what a branch or a run makes of it.
+
+**On the map** what uses something stands above what it uses. A closed folder names the largest things in it.
+Scroll to zoom: it opens to the parts it holds, down to its files, and a wide line parts into the lines between
+those. A press on a part lights up what it uses and what uses it. A press on a line lists the places in the code,
+and a press on one of those reads the file there. Beside the project's own parts stand the databases, services and
+programs it talks to. `/` finds a file, a function, an address or a table, `0` shows the whole again, and `?` lists
+all keys: the arrows alone are enough to walk over the map.
+
+| Tab beside it | What it shows |
+|---|---|
+| **Parts** | The folders and files as a tree |
+| **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
+| **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run. What may stay is accepted, with a reason |
+| **Flows** | How one thing, such as an order, goes through the project: played step by step on the map |
+
+**What you say of it.** The code shows what uses what. You and your AI say the rest: what a part is for, what people
+call it and which picture it has, the layers, the rules, the flows, and the links that no import shows, such as a
+queue. All of it is one file of the repository, `docs/architecture/map.json`, so git keeps it and a change of it is a
+small diff. Every step can be taken back, also after a restart of the app.
+
+- **Layers** go from the top down: a part may use its own layer and those under it. `L` stands the parts in
+  their layers, and a line that goes up is red.
+- **Rules** say one thing more, with a reason: "Only Storage uses PostgreSQL", "Pages never use the services".
+
+**What a change does to it.** `C` compares two versions: branches, commits, runs, one task of a run, or your files
+as they are now. The list says it in words, "web now uses Storage, against a rule", first what goes against a rule or
+closes a circle. The map shows what is new in green and what is gone in red, before, after or both at once; `O`
+leaves only what changed. **Explain it** has the Architect write a note over the change, which stays with it, and
+**Copy as text** takes all of it along. With GitHub on, the menu of a comparison leads to the branch's pull request, or
+starts one with this text.
+
+**In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
+in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
+extension's settings). A task's menu shows what that task alone did, a key over a diff finds the file on the map,
+and a finding leads to its place. A project's page shows its map and what is worth mending. **Attach from** in a
+message takes a part, with what it is for, what it uses and what uses it.
+
+**With an AI.** The Architect, in the chat beside the map, has 19 tools: it reads the parts, their links and what two
+versions differ in, looks at the map as a picture, and writes names, layers, rules and flows. What it writes shows on
+your map at once, as one step you can take back, and the view goes along with it unless you have a hand on the map.
+Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
+`forge-architecture` skill tells it to read the map before it changes code, and to see afterwards what its change did.
+
+**To take along**: the map as a picture, as SVG or as a Mermaid diagram for a README, and all of it as Markdown.
+
+**How it reads.** It asks `git` for the files and looks in them for imports, the addresses one part answers and
+another calls, tables, and the systems behind the packages. It knows JavaScript and TypeScript (in Vue, Svelte and
+Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++, Objective-C, Swift,
+Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and Terraform.
+Nothing of the project is run and nothing leaves the machine. A project of 1,400 files takes about three seconds the
+first time; after that only what changed is read. Of a project with more than 24,000 source files it reads those
+nearest to the top. What a program puts together only while it runs, such as a plugin found by its name, no reading of
+the code shows: write such a link down by hand. Imports that lead nowhere are listed under Health, where you say which
+folder a short name stands for.
 
 ## Commands
 

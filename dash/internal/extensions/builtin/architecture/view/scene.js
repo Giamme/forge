@@ -1,0 +1,216 @@
+// scene.js: the atlas laid out on one large sheet. Every folder has a card where it stands among its neighbours, and
+// what is in it lies on that card, small, at the scale that fits: so nothing moves while one zooms, and there is no
+// end to how deep one can go. A folder is laid out when it is first looked into.
+import { layered } from '../map/layered.js'
+import { layerOf } from '../map/rules.js'
+import { place } from './layout.js'
+
+const FILE = { width: 172, height: 48 }
+const SYSTEM = { width: 176, height: 52 }
+// What a card keeps free around its inside, as a share of itself: the name stands at the top.
+const FREE = { top: 0.17, side: 0.03, bottom: 0.045 }
+const HIGH = 0.62 // a folder's card, for each one it is wide
+const AIR = 0.6 // of the usual room between two rows, where all cards are small
+// How much wider than high the inside of a card is: what is in it is laid out for that.
+const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
+
+export class Scene {
+  // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
+  // shows the whole. card: what gives a part's card its size, where how large the part is does not count.
+  constructor(atlas, { layers = false, shape = 1.2, card = null } = {}) {
+    this.layers = layers && !!atlas.book?.layers.length
+    this.shape = shape
+    this.card = card
+    // By its layers the project has other folders at the top, so the scene has an atlas of its own.
+    this.atlas = this.layers ? layered(atlas) : atlas
+    this.insides = new Map()
+    this.places = new Map()
+    this.doors = new Map()
+  }
+
+  // size is a card's own, by how much of its folder it is: a large part looks large.
+  size(id, share) {
+    const { kind } = this.atlas.get(id)
+    if (this.card) return this.card(id)
+    if (kind === 'file') return FILE
+    if (kind === 'system' || kind === 'package') return SYSTEM
+    const width = Math.round(196 + 344 * Math.sqrt(share))
+    return { width, height: Math.round(width * HIGH) }
+  }
+
+  // inside lays a folder out: {width, height, boxes, roads, rows, own}, own the roads of the atlas by id.
+  inside(id) {
+    const known = this.insides.get(id)
+    if (known) return known
+    const { atlas } = this
+    const part = atlas.get(id)
+    const all = part.lines || 1
+    const banded = this.layers && id === ''
+    const count = atlas.book?.layers.length ?? 0
+    const items = part.parts.map((child) => {
+      const one = atlas.get(child)
+      const outside = one.kind === 'system' || one.kind === 'package'
+      const layer = banded && !outside ? layerOf(atlas, child) : null
+      // What is outside the project stands under all of it.
+      return { id: child, ...this.size(child, one.lines / all), ...(banded ? { band: outside ? count + 1 : (layer?.place ?? count) } : outside && { last: true }) }
+    })
+    const { roads } = atlas.inside(id)
+    // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
+    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
+    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : 1 }), own: new Map(roads.map((road) => [road.id, road])) }
+    // The narrowest of its folders: what a card shows beside its name is the same for all that stand together.
+    map.least = Math.min(...items.filter((item) => atlas.get(item.id).kind === 'folder').map((item) => item.width))
+    if (banded) map.bands = new Map(items.map((item) => [item.id, item.band]))
+    this.insides.set(id, map)
+    return map
+  }
+
+  get whole() {
+    const { width, height } = this.inside('')
+    return { x: 0, y: 0, width, height }
+  }
+
+  // hold is where a card keeps its inside, in the card's own units: {x, y, scale} of the inside's corner.
+  hold(id, box) {
+    const { width, height } = this.inside(id)
+    const [w, h] = [box.width * (1 - FREE.side * 2), box.height * (1 - FREE.top - FREE.bottom)]
+    const scale = Math.min(w / width, h / height, 1)
+    return { x: box.width * FREE.side + (w - width * scale) / 2, y: box.height * FREE.top + (h - height * scale) / 2, scale }
+  }
+
+  // at is a part's place on the sheet: {x, y, width, height, scale}, scale the size of its card's own units there.
+  at(id) {
+    if (id === '') return { ...this.whole, scale: 1 }
+    const known = this.places.get(id)
+    if (known) return known
+    const { over } = this.atlas.get(id)
+    const outer = this.innerAt(over)
+    const box = this.inside(over).boxes.get(id)
+    const place = { x: outer.x + box.x * outer.scale, y: outer.y + box.y * outer.scale, width: box.width * outer.scale, height: box.height * outer.scale, scale: outer.scale }
+    this.places.set(id, place)
+    return place
+  }
+
+  // innerAt is where the inside of a folder lies on the sheet: its corner, and the size of its units.
+  innerAt(id) {
+    if (id === '') return { x: 0, y: 0, scale: 1 }
+    const { over } = this.atlas.get(id)
+    const box = this.inside(over).boxes.get(id)
+    const at = this.at(id)
+    const hold = this.hold(id, box)
+    return { x: at.x + hold.x * at.scale, y: at.y + hold.y * at.scale, scale: at.scale * hold.scale }
+  }
+
+  // names are the layers of some parts: where the first part of each starts on the sheet, and how much room the layer's
+  // name takes on the screen, at the left edge.
+  names(ids = this.atlas.root.parts) {
+    const { bands, boxes } = this.inside('')
+    const { layers } = this.atlas.book
+    return [...Map.groupBy(ids, (id) => bands.get(id))].map(([band, own]) => ({ start: Math.min(...own.map((id) => boxes.get(id).x)), room: 34 + 7 * Math.min(23, (layers[band]?.title ?? 'In no layer').length) }))
+  }
+  // aside is how far from the left edge the whole has to stand at a zoom, for those names to cover no part.
+  aside(zoom) {
+    return this.layers ? Math.max(0, ...this.names().map(({ start, room }) => room - start * zoom)) : 0
+  }
+
+  // beside moves some parts to the right for those names, and makes them smaller where that is not enough.
+  beside(at, ids, { x, y, width, height }, clear, pad) {
+    const names = this.names(ids)
+    const least = (zoom) => Math.max(...names.map(({ start, room }) => clear.x + room - start * zoom))
+    if (least(at.zoom) <= at.x) return at
+    const [end, right] = [x + width, clear.x + clear.width - pad]
+    const most = Math.min(at.zoom, ...names.map(({ start, room }) => (right - clear.x - room) / (end - start)))
+    // Not by more than a quarter: then a name may lie over a part.
+    const zoom = Math.max(most, at.zoom * 0.76)
+    return { zoom, x: Math.min(least(zoom), right - end * zoom), y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+  }
+
+  // view is where the sheet must lie, {x, y, zoom}, for some parts to fill a part of the window: {x, y, width, height}.
+  view(some, clear) {
+    const ids = some.flatMap((id) => this.atlas.standing(id))
+    const boxes = ids.map((id) => this.at(id))
+    const x = Math.min(...boxes.map((box) => box.x))
+    const y = Math.min(...boxes.map((box) => box.y))
+    const width = Math.max(...boxes.map((box) => box.x + box.width)) - x
+    const height = Math.max(...boxes.map((box) => box.y + box.height)) - y
+    const small = ids.every((id) => this.atlas.get(id).kind !== 'folder')
+    const pad = Math.min(28, clear.width * 0.04)
+    // One card alone does not fill the view: it is as large as one reads it.
+    const most = small ? (ids.length === 1 ? 420 / width : 190 / Math.max(...boxes.map((box) => box.width))) : Infinity
+    // A small project is not blown up.
+    const own = ids.includes('') ? 1.25 : Infinity
+    const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most, own)
+    const middle = { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+    const tops = ids.includes('') ? this.atlas.root.parts : ids
+    return this.layers && tops.every((id) => this.atlas.get(id).over === '') ? this.beside(middle, tops, { x, y, width, height }, clear, pad) : middle
+  }
+
+  // door is where a road leaves a card or comes to it, as a share of the card: {x, y, low}. Streets inside lead there:
+  // low says that they do so at the foot of the card, as those to a road that leads back up. A road that joins two
+  // folders further out has its door on the side where the street of the folder over this one comes to it.
+  door(id, road, way) {
+    const key = `${id}\n${road}\n${way}`
+    const known = this.doors.get(key)
+    if (known) return known
+    const { over } = this.atlas.get(id)
+    const map = this.inside(over)
+    const line = map.roads.get(road)
+    let door
+    if (line) {
+      const box = map.boxes.get(id)
+      const [x, y] = way === 'out' ? line.points[0] : line.points[line.points.length - 1]
+      door = { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
+      door.low = door.y > 0.98 || (door.y > 0.02 && way === 'out')
+    } else {
+      const low = over ? this.door(over, road, way).low : way === 'out'
+      door = { x: 0.5, y: low ? 1 : 0, low }
+    }
+    this.doors.set(key, door)
+    return door
+  }
+
+  // flat is each road of a folder as short straight pieces, to find the one under a pointer.
+  flat(id) {
+    const map = this.inside(id)
+    map.flat ??= [...map.roads].map(([road, line]) => ({ road, points: pieces(line) }))
+    return map.flat
+  }
+
+  // roadsAt lists the roads of a folder within a distance of a place of its inside, the nearest first. Roads that run
+  // together there are all in it.
+  roadsAt(id, x, y, far) {
+    const out = []
+    for (const { road, points } of this.flat(id)) {
+      let near = Infinity
+      for (let i = 2; i < points.length && near > 0; i += 2) near = Math.min(near, away(x, y, points[i - 2], points[i - 1], points[i], points[i + 1]))
+      if (near <= far) out.push({ road: this.inside(id).own.get(road), near })
+    }
+    return out.sort((a, b) => a.near - b.near || b.road.weight - a.road.weight)
+  }
+}
+
+const STEPS = 10
+function pieces({ points, side, under }) {
+  const out = [...points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const [[x1, y1], [x2, y2]] = [points[i - 1], points[i]]
+    if (!side && !under && Math.abs(x1 - x2) >= 0.5) {
+      const bend = (y2 - y1) / 2
+      for (let step = 1; step < STEPS; step++) {
+        const t = step / STEPS
+        const [a, b, c, d] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3]
+        out.push((a + b) * x1 + (c + d) * x2, a * y1 + b * (y1 + bend) + c * (y2 - bend) + d * y2)
+      }
+    }
+    out.push(x2, y2)
+  }
+  return out
+}
+
+// away is how far a place is from a straight piece.
+function away(x, y, x1, y1, x2, y2) {
+  const [dx, dy] = [x2 - x1, y2 - y1]
+  const long = dx * dx + dy * dy
+  const t = long ? Math.min(1, Math.max(0, ((x - x1) * dx + (y - y1) * dy) / long)) : 0
+  return Math.hypot(x - x1 - t * dx, y - y1 - t * dy)
+}

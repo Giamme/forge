@@ -2,9 +2,10 @@
 // live over the app's socket (internal/live): a topic's first message is the whole answer and later
 // ones the changes to it, which are applied so that what did not change keeps its identity. What a
 // panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
-// ask for the same thing make one request. Every answer is checked against its shape (lib/forge.ts),
-// and what does not match is listed for the status bar.
-import { api, RequestError } from './api'
+// ask for the same thing make one request; what was asked while forge's data server was not there yet
+// is asked again once it is. Every answer is checked against its shape (lib/forge.ts), and what does
+// not match is listed for the status bar.
+import { api, RequestError, type AppStatus } from './api'
 import { applyOps, PatchError, share, type Op } from './patch'
 import { problemsOf, type Shape } from './shape'
 import type { Socket } from './socket'
@@ -62,12 +63,24 @@ interface Read {
   reading: unknown // what is being read now
   ticket: number // the newest request: older answers are dropped
   pending?: Promise<void> // the request for reading, until it ends
+  lost: boolean // nobody was there to answer it: read again once somebody is
   listeners: Set<() => void>
   used: number
 }
 
 const NEVER = Symbol('never read')
 const NONE = Symbol('not reading')
+
+// nobodyThere is whether a read failed because nobody was there to answer it: the app says 503 while forge's data
+// server is not running and 502 when it went in the middle, and there is no answer at all while the app is away.
+function nobodyThere(error: unknown): boolean {
+  return error instanceof RequestError ? error.status === 502 || error.status === 503 : error instanceof TypeError
+}
+
+// isUp is whether the app's status says that forge's data server runs.
+function isUp(status: unknown): boolean {
+  return (status as Partial<AppStatus> | null | undefined)?.data_server?.state === 'up'
+}
 
 export interface ForgeDataOptions {
   get?: (path: string) => Promise<unknown>
@@ -88,6 +101,8 @@ export class ForgeData {
   private mismatchList: readonly Mismatch[] = []
   private mismatchListeners = new Set<() => void>()
   private uses = 0
+  private follows = false // hears the app's status
+  private up: unknown // the last status that said forge's data server runs
 
   constructor(socket: Socket, options: ForgeDataOptions = {}) {
     this.socket = socket
@@ -207,17 +222,20 @@ export class ForgeData {
   // identity until that task changes. Without a version an answer is read once; force reads it again.
   // What it returns settles once that read ended, well or not (at once when there is nothing to read).
   read(path: string, shape: Shape<unknown>, version: unknown = undefined, force = false): Promise<void> {
+    this.follow()
     const read = this.entry(path)
     read.shape = shape
     if (!force && read.reading === version) return read.pending ?? Promise.resolve()
     if (!force && read.reading === NONE && read.version === version) return Promise.resolve()
     read.reading = version
     const ticket = ++read.ticket
+    const up = this.up
     read.pending = this.get(path).then(
       (answer) => {
         if (read.ticket !== ticket || this.reads.get(path) !== read) return
         read.reading = NONE
         read.version = version
+        read.lost = false
         const value = share(read.live.value, answer)
         this.note(path, problemsOf(shape, value))
         if (value === read.live.value && read.live.error === undefined && !read.live.loading) return
@@ -235,16 +253,38 @@ export class ForgeData {
               ? error.message
               : String(error)
         read.live = { value: read.live.value, error: message, loading: false }
+        read.lost = nobodyThere(error)
         this.tell(read.listeners)
+        // It may have come up between the question and this refusal: that was heard already then.
+        if (this.up !== up) this.retry(path, read)
       },
     )
     return read.pending
   }
 
+  // follow hears when forge's data server runs. It starts after the app, by seconds on a slow computer, and starts
+  // anew when forge is updated: a page that asks meanwhile is refused, and nothing else would make it ask again.
+  private follow() {
+    if (this.follows) return
+    this.follows = true
+    this.socket.subscribe('status', (status) => {
+      if (!isUp(status)) return
+      this.up = status
+      for (const [path, read] of this.reads) this.retry(path, read)
+    })
+  }
+
+  // retry asks again for what nobody was there to answer: now when a panel shows it, else when one does.
+  private retry(path: string, read: Read) {
+    if (!read.lost || !read.shape || read.reading !== NONE) return
+    if (read.listeners.size) void this.read(path, read.shape, read.version, true)
+    else read.version = NEVER
+  }
+
   private entry(path: string): Read {
     let read = this.reads.get(path)
     if (!read) {
-      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, listeners: new Set(), used: ++this.uses }
+      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, lost: false, listeners: new Set(), used: ++this.uses }
       this.reads.set(path, read)
     }
     return read

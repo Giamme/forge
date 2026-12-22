@@ -1,0 +1,321 @@
+// desk.js: a project as the page and the AI's tools both work with it: its states, each read once; what two of them
+// differ in; what its history says; and what people wrote of it. Nothing here draws.
+import { Atlas } from './map/atlas.js'
+import { Book } from './map/book.js'
+import { changesOf, headline, wordsOf } from './map/compare.js'
+import { turnsOf } from './map/together.js'
+import { Git } from './read/git.js'
+import { hash, Keep } from './read/keep.js'
+import { isNear, nearLinks } from './read/near.js'
+import { scan, stateOf } from './read/scan.js'
+import { dirOf } from './read/resolve.js'
+
+const STATES = 8 // held at once: a state of a large project takes some megabytes
+const HEADLINES = 240 // kept in the store
+const HEADLINE = 1 // the form of them: what an older version kept is told anew
+const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
+const COMMITS = 500 // of which it is counted what changes together
+
+// The branch others start from, by the name most projects give it.
+const TRUNKS = ['dev', 'develop', 'main', 'master', 'trunk']
+
+export class Desk {
+  // bridge: the page's, or that of a call, which works in the project the call is about
+  constructor(bridge) {
+    this.bridge = bridge
+    this.git = new Git(bridge)
+    this.keep = new Keep(bridge.store)
+    this.book = new Book(bridge)
+    this.states = new Map()
+    this.pairs = new Map()
+    this.kept = null
+  }
+
+  // lend has the desk work through another bridge from now on: that of the call it is asked by.
+  lend(bridge) {
+    this.bridge = bridge
+    this.git.forge = bridge
+    this.keep.store = bridge.store
+    this.book.bridge = bridge
+  }
+
+  // ---- what there is
+
+  async open() {
+    await this.book.read()
+    this.names = null
+    this.said = null
+  }
+  // mapped tells whether somebody has had this project read before: then it is quickly read again.
+  async mapped() {
+    if (!this.keep.all.size) this.keep.forget() // it may be there by now
+    await this.keep.load()
+    return this.keep.all.size > 0
+  }
+
+  // status is what is not committed yet: {branch, commit, files}.
+  async status() {
+    return (this.last = await this.git.status())
+  }
+  // refs are the branches and tags; trunk is the one the others start from.
+  async refs({ fresh = false } = {}) {
+    if (!this.names || fresh) this.names = await this.git.refs()
+    return this.names
+  }
+  async trunk(except = '') {
+    const refs = await this.refs()
+    for (const kind of ['branch', 'remote']) {
+      for (const name of TRUNKS) {
+        const found = refs.find((ref) => ref.kind === kind && plain(ref) === name)
+        if (found && found.name !== except && !(kind === 'remote' && name === except)) return found
+      }
+    }
+    return null
+  }
+
+  // ---- states
+
+  // state reads the project at a commit; with now, as it stands on the disk. The same state is the same object.
+  async state(commit, { now = false, work, signal } = {}) {
+    const { aliases } = this.book.data
+    const aka = JSON.stringify(aliases)
+    if (!now) {
+      const name = `${commit} ${aka}`
+      let asked = this.states.get(name)
+      if (!asked) {
+        asked = scan({ git: this.git, keep: this.keep, commit, aliases, work, signal })
+        asked.catch(() => this.states.delete(name))
+      }
+      // The one asked for last is the last to go.
+      this.states.delete(name)
+      this.states.set(name, asked)
+      if (this.states.size > STATES) this.states.delete(this.states.keys().next().value)
+      return asked
+    }
+    const status = await this.status()
+    if (!status.commit) return null
+    if (!status.files.length) return this.state(status.commit, { work, signal })
+    const state = await scan({ git: this.git, keep: this.keep, commit: status.commit, now: status, aliases, work, signal })
+    // Nothing was written since: what was made of it stands.
+    if (this.lastNow?.sign === state.sign && this.lastNow.aka === aka) return this.lastNow.state
+    this.lastNow = { sign: state.sign, aka, state }
+    return state
+  }
+
+  // resolve leads what one asks for to a commit: a branch, a tag, a commit, or 'now' for the disk. A branch that only a
+  // remote has goes by its own name too.
+  async resolve(ref) {
+    if (ref === 'now') return { commit: (await this.status()).commit, now: true }
+    const commit = (await this.git.commit(ref)) ?? (await this.refs()).find((one) => one.kind === 'remote' && plain(one) === ref)?.commit
+    if (!commit) throw new Error(`This project has no branch, tag or commit ${ref}. One that only a remote has must be fetched first.`)
+    return { commit, now: false }
+  }
+
+  // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a branch the comparison begins where it left
+  // the other, unless direct is set.
+  async between({ from, to, direct = false, work, signal }) {
+    const two = await this.resolve(to)
+    const start = await this.resolve(from)
+    const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
+    const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
+    const sizes = new Map(changed.map(({ path, more, less }) => [path, [more, less]]))
+    const moved = new Map(changed.filter((file) => file.state === 'moved').map((file) => [file.from, file.path]))
+    if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
+    return { one, two: two.commit, now: two.now, before, after, moved, sizes }
+  }
+
+  // atlas makes the parts and links of a state, or of two.
+  atlas({ after, before = null, moved, sizes, tests = false, packages = false, name = '' }) {
+    return new Atlas({ after, before, moved, sizes, book: this.book.data, tests, packages, name })
+  }
+
+  // near reads what the files of one folder use of each other where that needs no import, and adds it to the state.
+  // It answers whether there was something new.
+  async near(state, folder) {
+    state.nearRead ??= new Set()
+    if (state.nearRead.has(folder)) return false
+    state.nearRead.add(folder)
+    const files = [...state.files.values()].filter(({ path }) => dirOf(path) === folder && isNear(path))
+    if (files.length < 2) return false
+    // Kept by the contents of all of them: the links are between names in one folder.
+    const name = `near ${files.every(({ blob }) => blob) ? hash(files.map(({ path, blob }) => `${path.slice(folder.length)} ${blob}`).join()) : ''}`
+    let links = name.length > 5 ? this.keep.get(name) : null
+    if (!links) {
+      const texts = new Map()
+      const blobs = files.filter(({ blob }) => blob)
+      const plain = files.filter(({ blob }) => !blob).map(({ path }) => path)
+      const paths = new Map()
+      for (const { path, blob } of blobs) paths.get(blob)?.push(path) ?? paths.set(blob, [path])
+      await this.git.blobs([...new Map(blobs.map((file) => [file.blob, file])).values()], (blob, text) => paths.get(blob).forEach((path) => texts.set(path, text)))
+      if (plain.length) for (const [path, text] of await this.git.now(plain)) texts.set(path, text)
+      links = nearLinks([...texts].map(([path, text]) => ({ path: path.slice(folder ? folder.length + 1 : 0), text })))
+      if (name.length > 5) {
+        this.keep.set(name, links)
+        this.keep.save()
+      }
+    }
+    const full = (path) => (folder ? `${folder}/${path}` : path)
+    state.near = [...(state.near ?? []), ...links.map(({ from, to, at }) => ({ from: full(from), to: full(to), at }))]
+    return links.length > 0
+  }
+  // wantsNear tells whether a folder holds files that may use each other without an import, and was not looked into.
+  wantsNear(state, folder) {
+    if (!state || state.nearRead?.has(folder)) return false
+    let count = 0
+    for (const { path } of state.files.values()) if (dirOf(path) === folder && isNear(path) && ++count > 1) return true
+    return false
+  }
+
+  // history says how often each file changed in the last commits, and which change together.
+  async history() {
+    const { commit } = this.last ?? (await this.status())
+    if (!commit) return null
+    if (this.kept?.commit !== commit) this.kept = { commit, turns: turnsOf(await this.git.together(commit, COMMITS)) }
+    return this.kept.turns
+  }
+
+  // aliased leads the imports again with what people said certain names stand for; nothing is read.
+  aliased(state) {
+    return stateOf({ ...state, aliases: this.book.data.aliases })
+  }
+
+  // ---- what a branch, a run or a commit does, in a few words
+
+  // told answers {words, first, bad, good, count, files, one, two} for two commits, from the store when they were
+  // compared before. With known it reads nothing: null when it is not kept.
+  async told({ from, to, direct, signal }, { known = false } = {}) {
+    const [start, two] = [await this.resolve(from), await this.resolve(to)]
+    const one = direct ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
+    const name = `${one.slice(0, 12)}..${two.commit.slice(0, 12)}`
+    const kept = two.now ? null : (await this.headlines())[name]
+    if (kept || known) return kept ? { ...kept, one, two: two.commit } : null
+    const both = await this.between({ from: one, to: two.now ? 'now' : two.commit, direct: true, signal })
+    const said = tell(this.atlas(both))
+    if (!two.now) await this.keepHeadline(name, said)
+    return { ...said, one, two: two.commit }
+  }
+  // headlines are those kept, by '<one>..<two>'. The names, layers and rules people gave are in them, so with
+  // another map file they are told anew.
+  async headlines() {
+    const sign = `${HEADLINE} ${hash(this.book.text ?? '')}`
+    if (this.said?.sign !== sign) {
+      const { value } = await this.bridge.store.get({ key: 'headlines', scope: 'project' })
+      this.said = value?.sign === sign ? value : { sign, all: {} }
+    }
+    return this.said.all
+  }
+  async keepHeadline(name, said) {
+    const { store } = this.bridge
+    // The extension's other pages keep some too.
+    const { value } = await store.get({ key: 'headlines', scope: 'project' })
+    const all = { ...(value?.sign === this.said.sign && value.all), ...this.said.all, [name]: said }
+    this.said = { sign: this.said.sign, all: Object.fromEntries(Object.entries(all).slice(-HEADLINES)) }
+    await store.set({ key: 'headlines', scope: 'project', value: this.said }).catch(() => {}) // a full store keeps none
+  }
+
+  // run is all that forge knows of a run, by its key.
+  async run(key) {
+    const said = await this.bridge.runs.get({ run: key })
+    return said.run && typeof said.run === 'object' ? said.run : said
+  }
+  // pairOf is runPair for a row of one of the app's lists, {run, status, branch}: a run whose branch stands where it
+  // stood is not asked for again.
+  async pairOf({ run, status, branch }) {
+    const at = branch ? (await this.refs()).find((ref) => ref.name === branch)?.commit : ''
+    const sign = `${status} ${at}`
+    const known = this.pairs.get(run)
+    if (known?.sign === sign) return known.pair
+    const pair = await this.runPair(await this.run(run))
+    this.pairs.set(run, { sign, pair })
+    return pair
+  }
+  // pairFor is what a run changed, or one task of it, with a title; it says why when there is nothing to compare.
+  async pairFor({ run, task }) {
+    const one = await this.run(run)
+    const pair = task ? await this.taskPair(one, task) : await this.runPair(one)
+    if (!pair) throw Object.assign(new Error(task ? `The task ${task} has no commits here` : 'This run’s branch and commits are no longer in the repository'), { kind: 'gone' })
+    if (pair.from === pair.to) throw Object.assign(new Error('Nothing is committed for this run yet'), { kind: 'early' })
+    const branch = !task && `forge/${one.run_id}-integration`
+    return {
+      ...pair,
+      title: task ? titlesOf(one).get(task) || task : one.goal || one.run_id,
+      called: task ? ['before it', task] : [one.repo_branch || 'its start', 'the run'],
+      ...(branch && one.repo_branch && (await this.refs()).some((ref) => ref.name === branch) && { branch, base: one.repo_branch }),
+    }
+  }
+  // runPair is what a run changed: where it began, and where it stands. The branch it gathers its work on goes away
+  // once that is merged; then the commit its review looked at says it. null when the repository knows none of them.
+  async runPair(run) {
+    const { integration, final_review: review, run_id: id } = run
+    const to = await this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip])
+    const from = to && (await this.first([integration?.base, review?.base, run.base]))
+    return from ? { from, to } : null
+  }
+  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far.
+  async taskPair(run, task) {
+    const pair = await this.runPair(run)
+    if (!pair) return null
+    if (this.steps?.of !== pair.to) this.steps = { of: pair.to, all: await this.git.history(pair.to, 0, STEPS) }
+    const merged = this.steps.all.find((one) => one.parent && taskOf(one.about) === task)
+    if (merged) return { from: merged.parent, to: merged.commit, direct: true }
+    const branch = await this.first([`forge/${run.run_id}/${task}`])
+    return branch && branch !== pair.to ? { from: pair.to, to: branch } : null
+  }
+  // pullPair is what a branch brings to another one, as a pull request does: {branch, base, commit, pull, title}. The
+  // commit says which state of it is meant. Where this clone has none of it, or only an older state, the answer has
+  // away: the remote and the ref that would bring it.
+  async pullPair({ branch = '', base = '', commit = '', pull = 0, title = '' }) {
+    const refs = await this.refs({ fresh: true })
+    // What a remote has of a branch is what others see of it.
+    const named = (name) => ['remote', 'branch'].map((kind) => refs.find((ref) => ref.kind === kind && plain(ref) === name)).find(Boolean)
+    const trunk = await this.trunk(branch)
+    const over = named(base) ?? (trunk && named(plain(trunk)))
+    if (!over) throw new Error('No branch here is called dev, main or master, so there is nothing to compare it with.')
+    const known = commit && (await this.git.commit(commit))
+    const to = known ? (refs.find((ref) => ref.commit === known && plain(ref) === branch)?.name ?? known) : named(branch)?.name
+    const pair = {
+      title: title || branch || (pull ? `Pull request #${pull}` : commit.slice(0, 7)),
+      ...(to && { id: `pull ${to} ${over.name}`, icon: pull ? 'git-pull-request' : 'git-branch', from: over.name, to, called: [plain(over), branch || to.slice(0, 7)], branch, base: plain(over), ...(pull && { pull }) }),
+    }
+    if (known || (to && !commit)) return pair
+    const remotes = [...new Set(refs.filter((ref) => ref.kind === 'remote').map((ref) => ref.name.split('/')[0]))]
+    const remote = remotes.includes('origin') ? 'origin' : remotes[0]
+    if (!remote && !to) throw new Error(`${pair.title} is not in this clone, and it knows no remote to fetch it from.`)
+    return remote ? { ...pair, away: { remote, ref: pull ? `pull/${pull}/head` : branch } } : pair
+  }
+  // first is the commit of the first of some names that leads to one.
+  async first(names) {
+    const refs = await this.refs()
+    for (const name of names) {
+      const commit = name ? (refs.find((ref) => ref.name === name && ref.kind === 'branch')?.commit ?? (await this.git.commit(name))) : null
+      if (commit) return commit
+    }
+    return null
+  }
+}
+
+// plain is a branch's own name, without that of the remote that has it.
+export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
+
+// titlesOf are the titles of a run's tasks, by their ids.
+export const titlesOf = ({ tasks }) => new Map((Array.isArray(tasks) ? tasks : []).map(({ id, title }) => [id, title]))
+
+// taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
+export function taskOf(about) {
+  const [, group, one, branch] = /^forge: merge (?:group \S+ \(([^)]+)\)|(\S+))|^Merge (?:remote-tracking )?(?:branch|pull request) '?([^' ]+)'?/.exec(about) ?? []
+  return group ?? one ?? branch?.replace(/^forge\/[^/]+\//, '') ?? ''
+}
+
+// tell says a comparison in few words, and how it is to be marked.
+export function tell(atlas) {
+  const changes = changesOf(atlas)
+  const [first] = changes
+  return {
+    words: headline(atlas, changes),
+    ...(first && first.weight >= 40 && { first: wordsOf(atlas, first.say).slice(0, 200) }),
+    bad: changes.filter((one) => one.tone === 'bad').length,
+    good: changes.filter((one) => one.tone === 'good').length,
+    count: changes.filter((one) => one.weight >= 40).length,
+    files: atlas.root.changed,
+  }
+}

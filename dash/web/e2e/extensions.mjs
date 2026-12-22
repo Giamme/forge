@@ -6,7 +6,8 @@
 // hello again. Then the starter (#363), a panel written by hand with the kit: it lists the demo runs in
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
-// work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs).
+// work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
+// (architecture.mjs) reads a small repository that is made for it.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -19,10 +20,11 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { architecture, architectureAgain } from './architecture.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { pressOn } from './hands.mjs'
+import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -31,7 +33,15 @@ const root = resolve(here, '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const started = Date.now()
 const failures = []
-const step = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+// Once the browser runs, three minutes without a step mean that something is waited for that never comes. The browser
+// is closed then, which ends the wait: the pass says at which line, and CI's time is not used up.
+let quiet
+let standsStill = null
+const step = (text) => {
+  console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+  clearTimeout(quiet)
+  if (standsStill) quiet = setTimeout(standsStill, 180_000).unref()
+}
 // The page at a failure, as a picture: kept in FORGE_DASH_E2E_FAILURES (CI keeps that folder).
 let failurePage = null
 const pictures = []
@@ -161,6 +171,11 @@ const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
   proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
 })
+standsStill = async () => {
+  fail('no step for three minutes: the pass stands still')
+  await Promise.all(pictures)
+  await browser.close()
+}
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
   let listed = await app('GET', '/app/extensions')
@@ -175,6 +190,7 @@ try {
   const page = await context.newPage()
   failurePage = page
   page.setDefaultTimeout(30_000)
+  steadyHands(page)
   const errors = []
   page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
@@ -305,6 +321,7 @@ try {
       if (await shows.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
         // A click while the palette still fades out lands on it, not on what it opened.
         await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
+        await onScreen(shows)
         return
       }
     }
@@ -637,6 +654,9 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
+  // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
+  // by an AI, and what a run does to it.
+  await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -875,6 +895,7 @@ try {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
     await page.waitForTimeout(400) // the keys' colours ease over 100 ms
+    await frameDrawn(galleryFrame) // and the last of them comes with a frame
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
@@ -1236,6 +1257,7 @@ try {
 
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
+  await architectureAgain({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

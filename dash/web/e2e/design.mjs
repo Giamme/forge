@@ -194,12 +194,21 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
     const it = await spot(id, selector)
     return [box.x + it.x + it.width * across, box.y + it.y + it.height * down]
   }
+  // stands says that the canvas has come to rest: it glides to where it goes, a step with each frame drawn.
+  const stands = () =>
+    frame.evaluate(async () => {
+      const { stage } = window.studio.canvas
+      const { x, y, zoom } = stage.at
+      for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next))
+      return stage.at.x === x && stage.at.y === y && stage.at.zoom === zoom
+    })
   // go picks a frame and has the canvas show it, as large as it goes.
   const go = async (id) => {
     await frame.evaluate((one) => window.studio.pick([{ frame: one, key: null }], { show: true }), id)
     await frame.locator('#canvas').focus()
     await page.keyboard.press('Shift+Digit2')
     await page.waitForTimeout(250)
+    await until(stands)
   }
 
   // ---- Nothing of a page runs or loads on the canvas.
@@ -564,13 +573,6 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- For everyone: the page itself, without the pages on its canvas, which are the board's own. The board goes
   // to the frame that Play ended at: axe reads the page in several steps, so nothing may move under it.
-  const stands = () =>
-    frame.evaluate(async () => {
-      const { stage } = window.studio.canvas
-      const { x, y, zoom } = stage.at
-      for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next))
-      return stage.at.x === x && stage.at.y === y && stage.at.zoom === zoom
-    })
   if (!(await until(stands))) fail('Design: the board never comes to rest after Play')
   await frame.evaluate(axe.source)
   const serious = []
@@ -600,7 +602,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await newRun.locator('[data-piece="design/attach"]').click()
   const picks = page.frameLocator('iframe[data-piece="design/attach"]')
   await picks.getByRole('searchbox').fill('Screen 7')
-  await pressOn(page, picks.getByRole('button', { name: 'Attach Screen 7', exact: true })) // the list opens over the message box
+  await pressOn(page, picks.getByRole('button', { name: 'Attach Screen 7', exact: true })) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Screen 7'))
   await picture('design-attached')
   if (!attached) fail('a frame picked over the message is not on it')
