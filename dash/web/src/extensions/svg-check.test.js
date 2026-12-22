@@ -61,7 +61,11 @@ describe('its page', () => {
   it('shows all of the drawing, large and in the middle', () => {
     const cut = of('<path fill="#c33" d="M-4 2h20v20H-4z"/>')
     expect(say(cut, 'cut')).toBe('It is cut off at the left: 4 of it stands outside the page.')
-    fixed(cut, 'cut')
+    // It goes back to where it has room; an icon by half pixels, so that its edges stay on them.
+    expect(fixed(cut, 'cut')).toBe(of('<path fill="#c33" d="M2 2h20v20H2z"/>').text)
+    expect(fixed(of('<path fill="#c33" d="M4 4h16v20.4H4z"/>'), 'cut')).toContain('d="M4 2h16v20.4H4z"')
+    const wide = of('<path fill="#c33" d="M-4 2h30v20H-4z"/>')
+    expect(fixed(wide, 'cut')).toContain('viewBox="-4 2 30 20"')
     // What a clip path cuts is meant to be cut.
     expect(ids(of(`<clipPath id="c"><path d="M2 2h20v20H2z"/></clipPath><g clip-path="url(#c)"><path fill="#c33" d="M-40 2h80v20h-80z"/></g>`))).not.toContain('cut')
     const small = of('<path fill="#c33" d="M9 9h6v6H9z"/>')

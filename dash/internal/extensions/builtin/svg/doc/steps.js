@@ -108,7 +108,8 @@ export class Steps {
   }
 
   // run makes a step: work gets a Work, and may also give notes of its own. It answers the step, or null when nothing
-  // changed. What was done before something failed is a step too. id answers the step that this one goes on with.
+  // changed. What was done before something failed is a step too. title is words, or answers them once it is done, and
+  // id the step that this one goes on with.
   run({ title, by, join = null, id = () => null }, work) {
     return this.queue(async () => {
       const own = new Work(this.bridge.files)
@@ -120,7 +121,7 @@ export class Steps {
           // The extension's other page may have added one since.
           await this.load()
           const before = id()
-          step = { id: before ?? fresh(), title, by, join, when: Date.now(), undone: 0, files: own.notes }
+          step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: own.notes }
           let list = this.list.filter((one) => one.id !== before)
           for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
           // What was undone in these files cannot be done again on top of this.

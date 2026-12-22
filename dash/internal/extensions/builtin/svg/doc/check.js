@@ -85,22 +85,28 @@ function page(drawing) {
   }
   const [left, top] = [view.x - box.x, view.y - box.y]
   const [right, bottom] = [box.width - left - view.width, box.height - top - view.height]
+  // How far it would have to go to be in the middle: an icon by half a pixel at least, so that its edges stay on them.
+  const [dx, dy] = [(left - right) / 2, (top - bottom) / 2]
+  const step = size <= 64 ? (by) => Math.round(by * 2) / 2 : (by) => by
+  const shift = (x, y) => (draft) => move(draft, keys(drawnKids(draft.drawing.root)), step(x), step(y))
   const off = Object.entries({ left, top, right, bottom }).filter(([, by]) => by > size * 0.012)
   if (off.length) {
     const over = drawnKids(drawing.root).filter((node) => {
       const b = boxOf(drawing, node, { ink: true })
       return b && !cutAway(drawing, node) && (b.x < view.x - size * 0.012 || b.y < view.y - size * 0.012 || b.x + b.width > view.x + view.width + size * 0.012 || b.y + b.height > view.y + view.height + size * 0.012)
     })
-    if (over.length) found.push({ id: 'cut', lamp: 'warn', say: `It is cut off at the ${listed(off.map(([side]) => side))}: ${plain(Math.max(...off.map(([, by]) => by)))} of it stands outside the page.`, nodes: keys(over), fix: fit('Fit the page to it') })
+    // What has room on the page goes back onto it: a page of another size would set an icon apart from the others.
+    const at = (...sides) => off.some(([side]) => sides.includes(side))
+    const onto = { title: 'Move it onto the page', run: shift(at('left', 'right') ? dx : 0, at('top', 'bottom') ? dy : 0) }
+    if (over.length) found.push({ id: 'cut', lamp: 'warn', say: `It is cut off at the ${listed(off.map(([side]) => side))}: ${plain(Math.max(...off.map(([, by]) => by)))} of it stands outside the page.`, nodes: keys(over), fix: box.width > view.width || box.height > view.height ? fit('Fit the page to it') : onto })
     return found
   }
   const filled = Math.max(box.width / view.width, box.height / view.height)
   if (filled < 0.62) found.push({ id: 'room', lamp: 'info', say: `It fills only ${Math.round(filled * 100)} % of its page: it looks small where it is used.`, nodes: [], fix: fit('Crop the page to it', Math.max(box.width, box.height) * 0.06) })
-  const [dx, dy] = [(left - right) / 2, (top - bottom) / 2] // how far it would have to go
   const square = Math.abs(view.width - view.height) < 1e-6 && size <= 64
   if (square && drawnKids(drawing.root).length && Math.max(Math.abs(dx), Math.abs(dy)) > size * 0.05) {
     const words = [Math.abs(dx) > size * 0.05 && `${plain(Math.abs(dx))} too far to the ${dx < 0 ? 'right' : 'left'}`, Math.abs(dy) > size * 0.05 && `${plain(Math.abs(dy))} too ${dy < 0 ? 'low' : 'high'}`].filter(Boolean)
-    found.push({ id: 'middle', lamp: 'info', say: `It is not in the middle: ${listed(words)}.`, nodes: [], fix: { title: 'Centre it', run: (draft) => move(draft, keys(drawnKids(draft.drawing.root)), dx, dy) } })
+    found.push({ id: 'middle', lamp: 'info', say: `It is not in the middle: ${listed(words)}.`, nodes: [], fix: { title: 'Centre it', run: shift(dx, dy) } })
   }
   return found
 }
@@ -434,6 +440,12 @@ function silent(drawing, name) {
 
 const CHECKS = [names, page, broken, elsewhere, twice, points, nothing, widths, edges, grounds]
 const ORDER = { fail: 0, warn: 1, info: 2 }
+
+// Of several problems the page is mended first, then the size of what stands on it, and the pixels its edges are on last:
+// a fix undoes none before it.
+const [EARLY, LATE] = [['names', 'view', 'cut', 'room', 'set-size', 'middle'], ['edges']]
+const when = ({ id }) => (EARLY.includes(id) ? EARLY.indexOf(id) - EARLY.length : LATE.includes(id) ? 1 : 0)
+export const inTurn = (problems) => problems.toSorted((a, b) => when(a) - when(b))
 
 // check lists what is wrong, the worst first. name is the file's, for a title.
 export function check(drawing, { name = '' } = {}) {

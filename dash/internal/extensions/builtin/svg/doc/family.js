@@ -59,9 +59,12 @@ const TRAITS = {
   size: {
     say: (all, own) => `The others here are ${all}, and it is ${own}.`,
     title: (all) => `Make it ${all}`,
-    run: (all) => (draft) => {
+    run: (all, own, { lines }) => (draft) => {
       const [width, height] = all.split(' × ').map(Number)
+      const before = traits(draft.drawing).lines
       rescale(draft, { width, height })
+      // Lines that are as wide as the others' stay so.
+      if (before !== 'none' && before === lines?.value) setLines(Number(before), traits(draft.drawing).lines)(draft)
     },
   },
   lines: {
@@ -108,7 +111,7 @@ export function apart(own, set) {
     if (own[name] === undefined || own[name] === value || (own[name] === 'none' && name !== 'lines')) return []
     const { say, title, run } = TRAITS[name]
     const words = title(WORDS[value] ?? value, own[name])
-    return [{ id: `set-${name}`, lamp: 'info', say: say(WORDS[value] ?? value, WORDS[own[name]] ?? own[name]), nodes: [], ...(words && { fix: { title: words, run: run(value, own[name]) } }) }]
+    return [{ id: `set-${name}`, lamp: 'info', say: say(WORDS[value] ?? value, WORDS[own[name]] ?? own[name]), nodes: [], ...(words && { fix: { title: words, run: run(value, own[name], set.shared) } }) }]
   })
 }
 
