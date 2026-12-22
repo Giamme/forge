@@ -834,7 +834,7 @@ class DwarfRulesTests(unittest.TestCase):
                        'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
         # docs/bench-loop.md, iterations 8 and 10: every rule here is read by every implementer, and answered in its report.
-        self.assertLessEqual(len(text.split()), 280)
+        self.assertLessEqual(len(text.split()), 310)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -850,8 +850,10 @@ class DwarfRulesTests(unittest.TestCase):
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
             for phrase in ('with its exact names, and nothing it does not ask for', 'Run what you built once',
-                           'take the plainest reading and name it in your report', 'native controls',
-                           'only when and to whom they apply', 'a form that was closed or submitted'):
+                           'take the plainest reading and name it in your report',
+                           'native controls that hold the value themselves', 'read text edited in place from the page',
+                           'only once it works', 'only when and to whom it applies',
+                           'a form that was closed or submitted'):
                 self.assertIn(phrase, flat, phrase)
 
     def test_both_roles_ask_what_a_hostile_value_can_do(self):

@@ -506,14 +506,17 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
 # asked for (an extra button, a helper class on a named element, a placeholder option, a wrapper around a
 # named text) and to one-sided checks of its own work than to requirements it missed. The user-interface
-# sentence is the three readings most setups got wrong there: scores as styled buttons, menu items and links
-# that do not apply, a submitted form still in the page. See docs/bench-loop.md.
+# sentences are the readings most setups got wrong there: a score kept in a second field beside its buttons,
+# edited text known from events alone, a submit button that works before the form's fields are there, menu
+# items and links that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
     '- Build what the task says, with its exact names, and nothing it does not ask for. Where it leaves',
     '  something open, take the plainest reading and name it in your report.',
-    '- In a user interface use native controls (one choice of several is a radio group), show menu items',
-    '  and links only when and to whom they apply, and leave nothing in the page of a form that was',
-    '  closed or submitted.',
+    '- In a user interface use native controls that hold the value themselves, not a copy in another',
+    '  field (one choice of several, a score or a rating is a radio group), and read text edited in',
+    '  place from the page when you save it. Show a button, menu item or link only once it works (a',
+    "  form's submit button: once its script has added the fields), and only when and to whom it",
+    '  applies. Leave nothing in the page of a form that was closed or submitted.',
 )
 
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
