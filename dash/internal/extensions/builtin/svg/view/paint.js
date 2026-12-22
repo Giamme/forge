@@ -1,6 +1,6 @@
 // paint.js: how what is picked is painted: its fill, its line, a gradient's stops. Each value is written where the
 // drawing says it now: on the shape, or on the group that says it for all in it.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, live, nothing, typing } from '../~kit/html.js'
 import { colorsOf, paint as dye, recolor } from '../doc/colors.js'
 import { read, write } from '../doc/color.js'
 import { angleOf, begin, gradientOf, idIn, setAngle, setKind, setStops, stopAt, stopsOf, usersOf } from '../doc/gradient.js'
@@ -136,7 +136,7 @@ export class Paint {
     const dashes = this.value('stroke-dasharray')
     return html`
       ${inspector.number({ label: 'Width', tip: 'How wide the line is', value: width === null ? null : numbers[0], min: 0, step: Math.max(...numbers) < 4 ? 0.25 : 1, title, write: (draft, v) => this.places('stroke-width').forEach((key) => draft.do((change, drawing) => dress(change, drawing.get(key), 'stroke-width', plain(v, 3)))) })}
-      <label class="text" data-tip="How long its dashes and the gaps are: 4 2"><span>Dash</span><input ?readonly=${this.studio.readOnly} placeholder=${dashes === null ? 'Mixed' : 'None'} .value=${live(dashes === null || dashes === 'none' ? '' : dashes)} @keydown=${inspector.commits} @change=${({ target }) => this.studio.attempt(() => this.dash(target, title))} /></label>
+      <label class="text" data-tip="How long its dashes and the gaps are: 4 2"><span>Dash</span><input ?readonly=${this.studio.readOnly} placeholder=${dashes === null ? 'Mixed' : 'None'} .value=${typing(dashes === null || dashes === 'none' ? '' : dashes, inspector.about)} @change=${({ target }) => this.studio.attempt(() => this.dash(target, title))} /></label>
       ${pick('stroke-linecap', ENDS)}${pick('stroke-linejoin', CORNERS)}`
   }
 

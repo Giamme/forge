@@ -459,6 +459,16 @@ Beside it are nine modules, for a page that needs them:
 app's own are. A panel can be narrow, with a chat beside it on a laptop: an `<fd-pane-key>` with a `room` has a
 side pane give way there, and lie over the middle when a person asks for it.
 
+A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
+kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
+its value and what the field is about, so that words typed for one thing are never kept for another:
+
+```js
+html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rename(note, target.value)}>`
+```
+
+Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
+
 Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app.
@@ -883,7 +893,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | Module | What it has |
 |---|---|
 | `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
-| `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. |
+| `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
@@ -892,7 +902,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field. |
 
 ### Errors and limits
 

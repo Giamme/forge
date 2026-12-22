@@ -1,6 +1,6 @@
 // make-icons.js: drawings from the icon set: found by what they are called and what they stand for, in the style of the
 // folder that they go to or in one's own, one or many at a time.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, live, nothing, typing } from '../~kit/html.js'
 import { findIcons, icons, LICENCE } from '../~kit/lucide.js'
 import { Drawing } from '../doc/drawing.js'
 import { said } from '../doc/family.js'
@@ -237,7 +237,7 @@ export class FromIcons {
     const [also] = all.get(name)
     const called = this.names.get(name) ?? name
     const drawing = new Drawing(this.textOf(name))
-    return html`<div class="fd-pane-head"><input class="title" aria-label="Its name" ?readonly=${locked} .value=${live(called)} @keydown=${(event) => this.key(event, called)} @change=${({ target }) => (this.names.set(name, target.value.trim() || name), studio.draw())} /></div>
+    return html`<div class="fd-pane-head"><input class="title" aria-label="Its name" ?readonly=${locked} .value=${typing(called, name)} @change=${({ target }) => (this.names.set(name, target.value.trim() || name), studio.draw())} /></div>
       <div class="fd-scroll">
         ${both((scheme) => ({ text: drawing.text, scheme }))}
         ${inSizes(drawing, ground)}
@@ -249,13 +249,5 @@ export class FromIcons {
         ${also ? html`<section class="fd-section"><h3>What it stands for</h3><p class="also">${also.split(', ').map((word) => html`<button type="button" class="more" @click=${() => this.seek(word)}>${word}</button> `)}</p></section>` : nothing}
         <div class="keys"><button type="button" class="fd-key" data-size="small" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, `${called}.svg`))}><fd-icon name="copy" size="13"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button></div>
       </div>`
-  }
-
-  key(event, name) {
-    if (event.key === 'Escape') event.target.value = name
-    else if (event.key !== 'Enter') return
-    event.target.blur()
-    event.preventDefault()
-    event.stopPropagation()
   }
 }

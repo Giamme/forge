@@ -1,7 +1,7 @@
 // inspector.js: the pane at the right of the canvas: what is picked as values to change, its place and size, its paint,
 // its words, its points; with nothing picked it is the drawing itself (whole.js). A value shows on the canvas while it
 // moves, and is one step once it is let go.
-import { html, live, nothing, render } from '../~kit/html.js'
+import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { boxOfAll, move, reshape, resize, topmost, turn } from '../doc/edit.js'
 import { fontOf, insideOf, isShape, kindOf, viewOf } from '../doc/measure.js'
 import { iconOf, kindName, nameOf } from '../doc/names.js'
@@ -91,6 +91,13 @@ export class Inspector {
     ></fd-number>`
   }
 
+  // about says what is picked: what somebody types is about that (typing).
+  get about() {
+    const { doc, picked } = this.studio
+    return [doc.path, ...picked].join(' ')
+  }
+
+  // commits has Enter keep what a field says, also where that would be another line: Shift with it makes one.
   commits = (event) => {
     if (event.key === 'Enter' && !(event.shiftKey && event.target.tagName === 'TEXTAREA')) {
       event.preventDefault()
@@ -135,8 +142,7 @@ export class Inspector {
       title=${`<${node.name}>`}
       placeholder=${kindName(node)}
       ?readonly=${studio.readOnly}
-      .value=${live(own ?? '')}
-      @keydown=${this.commits}
+      .value=${typing(own, this.about)}
       @change=${({ target }) => studio.attempt(() => studio.rename(node.key, target.value))}
     />`
   }
@@ -261,12 +267,12 @@ export class Inspector {
     const weight = same((node) => String({ normal: 400, bold: 700 }[styles.get(node, 'font-weight')] ?? styles.get(node, 'font-weight')))
     return this.part('Words', () => html`
       ${one && lines
-        ? html`<textarea class="source" rows=${Math.min(8, lines.length)} aria-label="Its words" ?readonly=${studio.readOnly} .value=${live(lines.join('\n'))} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setLines(draft, one.key, target.value.split('\n'))))}></textarea>`
+        ? html`<textarea class="source" rows=${Math.min(8, lines.length)} aria-label="Its words" ?readonly=${studio.readOnly} .value=${typing(lines.join('\n'), this.about)} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setLines(draft, one.key, target.value.split('\n'))))}></textarea>`
         : one
-          ? html`<div class="colors">${partsOf(one).map((part) => html`<label class="text"><span>${part === one ? 'Text' : nameOf(part)}</span><input ?readonly=${studio.readOnly} .value=${live(ownWords(part))} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => sayIn(draft, part.key, target.value)))} /></label>`)}</div>`
+          ? html`<div class="colors">${partsOf(one).map((part) => html`<label class="text"><span>${part === one ? 'Text' : nameOf(part)}</span><input ?readonly=${studio.readOnly} .value=${typing(ownWords(part), part.key)} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => sayIn(draft, part.key, target.value)))} /></label>`)}</div>`
           : nothing}
       <div class="fd-props">
-        <label class="text fd-wide"><span>Font</span><input list="fonts" autocomplete="off" ?readonly=${studio.readOnly} placeholder=${family === null ? 'Mixed' : 'The browser’s own'} .value=${live(family ?? '')} @keydown=${this.commits} @change=${({ target }) => set('font-family', target.value.trim() || null)} /></label>
+        <label class="text fd-wide"><span>Font</span><input list="fonts" autocomplete="off" ?readonly=${studio.readOnly} placeholder=${family === null ? 'Mixed' : 'The browser’s own'} .value=${typing(family, this.about)} @change=${({ target }) => set('font-family', target.value.trim() || null)} /></label>
         ${this.number({ label: 'Size', tip: 'How large the letters are', value: size, min: 0.1, step: this.long <= 64 ? 0.5 : 1, title, write: (draft, v) => dresses(nodes, 'font-size', plain(v, 3))(draft) })}
         <fd-select label="How bold" ?disabled=${studio.readOnly} .options=${WEIGHTS} .value=${live(weight ?? '')} @change=${({ detail }) => set('font-weight', detail.value === '400' ? null : detail.value)}></fd-select>
         <fd-segmented label="Which part of it stands at its place" ?disabled=${studio.readOnly} .options=${SIDES} .value=${live(same((node) => styles.get(node, 'text-anchor') || 'start') ?? '')} @change=${({ detail }) => set('text-anchor', detail.value === 'start' ? null : detail.value)}></fd-segmented>
@@ -289,7 +295,7 @@ export class Inspector {
       return set(said, rest.join('=').trim().replace(/^(["'])(.*)\1$/, '$2'))
     }
     return this.part('In the file', () => html`<div class="colors">
-      ${node.attrs.map((a) => html`<div class="fd-line"><label class="text fd-grow"><span title=${a.name}>${a.name}</span><input ?readonly=${studio.readOnly} spellcheck="false" .value=${live(decode(a.value))} @keydown=${this.commits} @change=${({ target }) => set(a.name, target.value)} /></label>${studio.readOnly ? nothing : this.key(`Take ${a.name} away`, 'minus', () => set(a.name, null))}</div>`)}
+      ${repeat(node.attrs, (a) => a.name, (a) => html`<div class="fd-line"><label class="text fd-grow"><span title=${a.name}>${a.name}</span><input ?readonly=${studio.readOnly} spellcheck="false" .value=${typing(decode(a.value), `${this.about} ${a.name}`)} @change=${({ target }) => set(a.name, target.value)} /></label>${studio.readOnly ? nothing : this.key(`Take ${a.name} away`, 'minus', () => set(a.name, null))}</div>`)}
       ${studio.readOnly ? nothing : html`<label class="text"><span>New</span><input spellcheck="false" placeholder="name=value" @keydown=${this.commits} @change=${add} /></label>`}
       <button type="button" class="more" @click=${() => studio.openCode(node)}>Show it in the code</button>
     </div>`, { shut: 'file' })

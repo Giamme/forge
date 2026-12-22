@@ -1,6 +1,6 @@
 // pane.js: the right pane with nothing picked: the board itself: what it is about, what the check found, what
 // was done to it, and the way from here to a run.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, nothing, typing } from '../~kit/html.js'
 import { goalOf } from '../doc/goal.js'
 import { componentsOf } from '../doc/components.js'
 import { notesOf } from '../doc/notes.js'
@@ -74,11 +74,11 @@ export class Pane {
     return html`
       <div class="fd-pane-head">
         <fd-icon name="pen-tool" size="15"></fd-icon>
-        <h2><input class="title" aria-label="The board's name" maxlength="80" ?readonly=${readOnly} .value=${live(board.title)} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${set('name', 'Rename the board')} /></h2>
+        <h2><input class="title" aria-label="The board's name" maxlength="80" ?readonly=${readOnly} .value=${typing(board.title, board.name)} @change=${set('name', 'Rename the board')} /></h2>
       </div>
       <div class="fd-scroll">
         <section class="fd-section">
-          <textarea class="note" rows="3" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${live(board.data.about ?? '')} @change=${set('about', 'Say what the board is about')}></textarea>
+          <textarea class="note" rows="3" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, board.name)} @change=${set('about', 'Say what the board is about')}></textarea>
           <p class="fd-caption">${[count(board.frames.length, 'frame', 'frames'), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
           <div class="ways">
             <button type="button" class="fd-key" ?disabled=${readOnly || !board.frames.length} @click=${() => this.run()}><fd-icon name="rocket" size="14"></fd-icon>Start a run from it</button>

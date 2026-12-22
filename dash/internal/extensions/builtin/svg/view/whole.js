@@ -1,6 +1,6 @@
 // whole.js: the open drawing as a file: how large it is, what stands around it, its colours, what is wrong with it, what
 // it carries for nothing, and what it can become.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, nothing, typing } from '../~kit/html.js'
 import { titleOf, setTitle } from '../doc/check.js'
 import { colorsOf, recolor } from '../doc/colors.js'
 import { boxOfAll, move, rescale, setView } from '../doc/edit.js'
@@ -32,7 +32,7 @@ export class Whole {
     const entry = studio.library.entry(doc.path)
     if (!drawing.root) return nothing
     return html`<div class="fd-pane-head">
-        <input class="title" aria-label="Its name" title=${doc.path} ?readonly=${readOnly} .value=${live(nameOf(doc.path))} @keydown=${inspector.commits} @change=${({ target }) => studio.attempt(() => inspector.on.rename(target.value.trim()))} />
+        <input class="title" aria-label="Its name" title=${doc.path} ?readonly=${readOnly} .value=${typing(nameOf(doc.path), doc.path)} @change=${({ target }) => studio.attempt(() => inspector.on.rename(target.value.trim()))} />
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => inspector.on.more(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -152,7 +152,7 @@ export class Whole {
 
   title(drawing) {
     const { studio, inspector } = this
-    return inspector.part('For who cannot see it', () => html`<label class="text"><span>Title</span><input placeholder="What it shows" ?readonly=${studio.readOnly} .value=${live(titleOf(drawing))} @keydown=${inspector.commits} @change=${({ target }) => studio.attempt(() => studio.edit('Write its title', (draft) => setTitle(draft, target.value.trim())))} /></label>`)
+    return inspector.part('For who cannot see it', () => html`<label class="text"><span>Title</span><input placeholder="What it shows" ?readonly=${studio.readOnly} .value=${typing(titleOf(drawing), studio.doc.path)} @change=${({ target }) => studio.attempt(() => studio.edit('Write its title', (draft) => setTitle(draft, target.value.trim())))} /></label>`)
   }
 
   facts(drawing) {

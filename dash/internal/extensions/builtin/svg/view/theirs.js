@@ -2,6 +2,7 @@
 // tells it. In the open drawing marks show where, in the gallery the drawings and results that are new or changed wear a
 // sign for a while. The view goes along to them, unless the person is at work here: what they have open, marked or
 // looked for stays as it is.
+import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { find } from '../doc/style.js'
 import { command } from './commands.js'
@@ -28,7 +29,7 @@ export class Theirs {
     this.turn += 1
     this.told = { by, title, takes, keys, icons, paths: marks.map((mark) => mark.path).filter((path) => library.entry(path)) }
     studio.marks = keys.length ? [{ id: this.turn, keys, by }] : []
-    if (studio.follows && !studio.gesture && !studio.editing && performance.now() - this.touched > HANDS) this.go()
+    if (studio.follows && !studio.gesture && !studio.editing && !isWriting() && performance.now() - this.touched > HANDS) this.go()
     studio.draw()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.done(), STAYS)

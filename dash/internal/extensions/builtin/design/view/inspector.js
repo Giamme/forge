@@ -1,7 +1,7 @@
 // inspector.js: what a person can say of what is picked: where it stands and how large it is, how it lays out
 // what it holds, its text, fill and border, what it leads to; and its HTML and rules as they are written.
 // With nothing picked, the board itself.
-import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { SIDE } from '../doc/board.js'
 import { holderOf, setSizing, shift, sizing } from '../doc/box.js'
 import * as css from '../doc/css.js'
@@ -66,6 +66,11 @@ export class Inspector {
     const { studio } = this
     const { items, frames } = studio
     render(items.length ? this.element(items) : frames.length ? this.frame(frames) : this.boardPane(), this.el)
+  }
+
+  // about says what is picked: what somebody types is about that (typing).
+  get about() {
+    return this.studio.picked.map(({ frame, key }) => `${frame} ${key}`).join()
   }
 
   opened = (id) => this.open.has(id)
@@ -136,9 +141,8 @@ export class Inspector {
       aria-label="Its name"
       title=${kindOf(one.node)}
       ?readonly=${studio.readOnly}
-      .value=${live(name)}
+      .value=${typing(name, this.about)}
       @focus=${(event) => event.target.select()}
-      @keydown=${(event) => /^(Enter|Escape)$/.test(event.key) && ((event.key === 'Escape' && (event.target.value = name)), event.target.blur())}
       @change=${(event) => {
         const next = event.target.value.trim()
         if (next !== name || (own && !next)) studio.attempt(() => studio.act(`Rename to ${next || kindOf(one.node)}`, (draft) => rename(draft, one.file, one.key, next)))
@@ -375,7 +379,7 @@ export class Inspector {
         ${drawings
           ? html`${fields.color('color', { label: 'Drawing colour', clears: false })}${fields.number(['stroke-width'], { icon: 'line-squiggle', tip: 'Line width', step: 0.25, min: 0, title: 'Set the line width' })}`
           : fields.color('background-color', { label: 'Fill colour' })}
-        ${image.shown === 'none' ? nothing : html`<textarea class="fd-wide source" rows="2" spellcheck="false" aria-label="Its picture or gradient" ?readonly=${this.studio.readOnly} .value=${live(image.said ?? image.shown)} @change=${(event) => fields.set('Set the gradient', { 'background-image': event.target.value.trim() || fields.gone('background-image', 'none') })}></textarea>`}
+        ${image.shown === 'none' ? nothing : html`<textarea class="fd-wide source" rows="2" spellcheck="false" aria-label="Its picture or gradient" ?readonly=${this.studio.readOnly} .value=${typing(image.said ?? image.shown, this.about)} @change=${(event) => fields.set('Set the gradient', { 'background-image': event.target.value.trim() || fields.gone('background-image', 'none') })}></textarea>`}
         ${fields.number(['opacity'], { icon: 'blend', tip: 'Opacity', unit: '%', min: 0, max: 100, from: (shown) => parseFloat(shown) * 100, to: (n) => String(round(n / 100)), clears: null, title: 'Set the opacity' })}
       </div>`,
       {
@@ -429,7 +433,7 @@ export class Inspector {
     const attr = (name, label, { rows } = {}) => {
       const now = value(node, name) ?? ''
       const set = (event) => event.target.value !== now && studio.attempt(() => studio.act(`Set ${label.toLowerCase()}`, (draft) => setAttribute(draft, file, key, name, event.target.value || (name === 'alt' ? '' : null))))
-      return html`<fd-field class="fd-wide" label=${label}>${rows ? html`<textarea rows=${rows} ?readonly=${studio.readOnly} .value=${live(now)} @change=${set}></textarea>` : html`<input ?readonly=${studio.readOnly} .value=${live(now)} @change=${set} />`}</fd-field>`
+      return html`<fd-field class="fd-wide" label=${label}>${rows ? html`<textarea rows=${rows} ?readonly=${studio.readOnly} .value=${typing(now, `${this.about} ${name}`)} @change=${set}></textarea>` : html`<input ?readonly=${studio.readOnly} .value=${typing(now, `${this.about} ${name}`)} @change=${set} />`}</fd-field>`
     }
     const { fields } = this
     if (node.tag === 'img') {
@@ -474,7 +478,7 @@ export class Inspector {
     return html`<div class="fd-scroll">
       <section class="fd-section">
         <h3>HTML<span class="fd-spacer"></span>${this.key('Copy it', 'copy', () => studio.canvas.oncopy(source))}</h3>
-        <textarea class="source" spellcheck="false" rows=${Math.min(18, source.split('\n').length + 1)} aria-label="Its HTML" ?readonly=${studio.readOnly} .value=${live(source)} @keydown=${commits}
+        <textarea class="source" spellcheck="false" rows=${Math.min(18, source.split('\n').length + 1)} aria-label="Its HTML" ?readonly=${studio.readOnly} .value=${typing(source, this.about)}
           @change=${(event) => studio.attempt(() => studio.act(`Edit the HTML of ${studio.called(one)}`, (draft) => replaceWith(draft, file, key, event.target.value)))}></textarea>
       </section>
       <section class="fd-section">
@@ -497,7 +501,7 @@ export class Inspector {
     }
     return html`<div class="rule">
       <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
-      <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${live(text)} @keydown=${commits} @change=${write}></textarea>
+      <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, `${this.about} ${entry.sheet?.path} ${entry.selector}`)} @change=${write}></textarea>
       ${beaten.length ? html`<small class="fd-caption">A stronger rule says ${beaten.join(', ')}.</small>` : nothing}
     </div>`
   }
@@ -517,7 +521,7 @@ export class Inspector {
     return html`
       <div class="fd-pane-head">
         <fd-icon name=${one ? frameIcon(one) : 'frame'} size="15"></fd-icon>
-        <h2>${one ? html`<input class="title" aria-label="The frame's name" maxlength="80" ?readonly=${readOnly} .value=${live(one.title || one.id)} @focus=${(event) => event.target.select()} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${(event) => event.target.value.trim() && studio.attempt(() => studio.act('Rename the frame', (draft) => draft.set(one.id, { title: event.target.value.trim() })))} />` : `${frames.length} frames`}</h2>
+        <h2>${one ? html`<input class="title" aria-label="The frame's name" maxlength="80" ?readonly=${readOnly} .value=${typing(one.title || one.id, this.about)} @focus=${(event) => event.target.select()} @change=${(event) => event.target.value.trim() && studio.attempt(() => studio.act('Rename the frame', (draft) => draft.set(one.id, { title: event.target.value.trim() })))} />` : `${frames.length} frames`}</h2>
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" @click=${(event) => studio.canvas.onmenu(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -541,7 +545,7 @@ export class Inspector {
     const said = guidesOf(one)
     const field = (axis, tip) => html`<label class="guides fd-wide" data-tip=${tip}>
       <b>${axis.toUpperCase()}</b>
-      <input aria-label=${tip} placeholder="None" autocomplete="off" ?readonly=${studio.readOnly} .value=${live(said[axis].join(', '))} @keydown=${(event) => event.key === 'Enter' && event.target.blur()}
+      <input aria-label=${tip} placeholder="None" autocomplete="off" ?readonly=${studio.readOnly} .value=${typing(said[axis].join(', '), this.about)}
         @change=${(event) => studio.attempt(() => studio.act('Set the guides', (draft) => setGuides(draft, one.id, { ...said, [axis]: (event.target.value.match(/-?\d+(\.\d+)?/g) ?? []).map(Number) })))} />
     </label>`
     return this.part('Guides', () => html`<div class="fd-props">${field('x', 'Guides down the frame, in px from its left')}${field('y', 'Guides across it, in px from its top')}</div>`, {
@@ -560,17 +564,8 @@ export class Inspector {
         ${sizes.map((f) => html`<button type="button" class="chip" @click=${() => studio.pick([{ frame: f.id }], { show: true })}><fd-icon name=${frameIcon(f)} size="13"></fd-icon>${f.width} × ${f.height}</button>`)}
         ${PRESETS.filter((p) => p.width !== one.width && !sizes.some((f) => f.width === p.width)).slice(0, 4).map((p) => html`<button type="button" class="chip" data-new ?disabled=${readOnly} @click=${() => studio.attempt(() => atSize(studio, one, p))}><fd-icon name="plus" size="12"></fd-icon>${p.title}</button>`)}
       </div>`)}
-      ${this.part('What it is for', () => html`<textarea class="note" rows="3" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="600" .value=${live(one.note ?? '')} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
+      ${this.part('What it is for', () => html`<textarea class="note" rows="3" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="600" .value=${typing(one.note, this.about)} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
         <p class="fd-caption file"><fd-icon name="file-code" size="12"></fd-icon>${one.file}</p>`)}
     `
-  }
-}
-
-// commits has Ctrl or Cmd with Enter write what a text field of code says.
-function commits(event) {
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) event.target.blur()
-  if (event.key === 'Escape') {
-    event.stopPropagation()
-    event.target.value = event.target.defaultValue
   }
 }

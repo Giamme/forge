@@ -1,6 +1,6 @@
 // make-picture.js: a picture drawn again as an SVG: by the tracer, at once, by the small model on this computer, or by the
 // person's AI. The picture and the drawing lie over each other, and what is made of it goes to one of the project's folders.
-import { html, live, nothing, repeat } from '../~kit/html.js'
+import { html, live, nothing, repeat, typing } from '../~kit/html.js'
 import { colorsOf, recolor } from '../doc/colors.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { isShape, viewOf } from '../doc/measure.js'
@@ -213,7 +213,7 @@ export class FromPicture {
   right() {
     const { studio, picture, text, result, name, where, seen, drawer } = this
     if (!picture || studio.by === 'ai') return null
-    const head = html`<div class="fd-pane-head"><input class="title" aria-label="Its name" ?readonly=${studio.locked} .value=${live(name)} @keydown=${(event) => this.key(event)} @change=${({ target }) => ((this.name = target.value.trim() || stem(picture.name)), studio.draw())} /></div>`
+    const head = html`<div class="fd-pane-head"><input class="title" aria-label="Its name" ?readonly=${studio.locked} .value=${typing(name, picture)} @change=${({ target }) => ((this.name = target.value.trim() || stem(picture.name)), studio.draw())} /></div>`
     if (!text) return html`${head}<div class="fd-scroll"><p class="fd-caption about">${drawer.wrong ? 'Nothing could be made of it.' : 'What is made of it shows here.'}</p></div>`
     const drawing = new Drawing(text)
     const shapes = [...drawing.elements.values()].filter(isShape).length
@@ -246,13 +246,5 @@ export class FromPicture {
           <button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(async () => (await studio.bridge.ui.copy({ text: text.trim() }), studio.say('Copied')))}><fd-icon name="copy" size="13"></fd-icon>Copy the SVG</button>
         </div>
       </div>`
-  }
-
-  key(event) {
-    if (event.key === 'Escape') event.target.value = this.name
-    else if (event.key !== 'Enter') return
-    event.target.blur()
-    event.preventDefault()
-    event.stopPropagation()
   }
 }

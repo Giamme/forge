@@ -39,6 +39,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
     return from[value(node, 'id')] ?? from[node.tag]
   }
   view.style = (key) => (view.el(key) ? { ...FIRST, ...of(styles, key) } : null)
+  view.shows = (key, name) => view.style(key)?.[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())] ?? ''
   const order = [...view.page.keys.keys()]
   view.box = (key) => {
     const [x, y, wide, high] = of(boxes, key) ?? [0, order.indexOf(key) * 30, 100, 24]

@@ -25,11 +25,13 @@ export { ref, createRef } from 'lit-html/directives/ref.js'
 export { keyed } from 'lit-html/directives/keyed.js'
 export { guard } from 'lit-html/directives/guard.js'
 export { until } from 'lit-html/directives/until.js'
+export { typing } from ${JSON.stringify(at('typing.js'))}
 `,
     head: `// html.js: templates for an extension's pages: html\`<p>\${text}</p>\` and render(template, element). What
 // is put in a template is set as text or as an attribute, never read as HTML.
 //
-// This is lit-html ${versionOf('lit-html')} (https://lit.dev), written here by dash/web/scripts/kit.mjs. Do not edit.
+// This is lit-html ${versionOf('lit-html')} (https://lit.dev), and typing of dash/web/scripts/typing.js, written here by
+// dash/web/scripts/kit.mjs. Do not edit.
 // BSD-3-Clause. Copyright (c) 2017 Google LLC. All rights reserved. THIRD_PARTY_NOTICES.md has the text.
 `,
   },

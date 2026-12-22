@@ -1,7 +1,7 @@
 // details.js: the pane at the right of the gallery: the drawing that is marked, on light and on dark and as large as it
 // will be used, with what it says of itself, what is wrong with it and what it can become; many marked as one set; or,
 // with nothing marked, the folder.
-import { createRef, html, keyed, live, nothing, ref, render } from '../~kit/html.js'
+import { createRef, html, keyed, nothing, ref, render, typing } from '../~kit/html.js'
 import { colorsOf } from '../doc/colors.js'
 import { sprite } from '../doc/export.js'
 import { Drawing } from '../doc/drawing.js'
@@ -57,7 +57,7 @@ export class Details {
     if (!drawing) library.drawing(entry).then(() => studio.draw(), () => {})
     const facts = library.known(entry)
     return html`<div class="fd-pane-head">
-        <input class="title" aria-label="Its name" title=${entry.path} ?readonly=${readOnly} .value=${live(entry.name)} @keydown=${(event) => this.key(event, entry.name)} @change=${(event) => this.rename(entry, event.target)} />
+        <input class="title" aria-label="Its name" title=${entry.path} ?readonly=${readOnly} .value=${typing(entry.name, entry.path)} @change=${(event) => this.rename(entry, event.target)} />
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.on.more(event.currentTarget, [entry])}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -267,7 +267,7 @@ export class Details {
         return undefined
       })
     return html`<div class="fd-pane-head">
-        <input class="title" aria-label="Its name" ?readonly=${locked || !!file} .value=${live(take.title)} @keydown=${(event) => this.key(event, take.title)} @change=${({ target }) => this.call(take, target)} />
+        <input class="title" aria-label="Its name" ?readonly=${locked || !!file} .value=${typing(take.title, take.id)} @change=${({ target }) => this.call(take, target)} />
         <button type="button" class="fd-tool" aria-label="Throw it away" data-tip="Throw it away" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => drop(studio, [take]))}><fd-icon name="trash" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -325,14 +325,6 @@ export class Details {
   }
 
   // ---- its name
-
-  key(event, name) {
-    if (event.key === 'Escape') event.target.value = name
-    else if (event.key !== 'Enter') return
-    event.target.blur()
-    event.preventDefault()
-    event.stopPropagation()
-  }
 
   rename(entry, input) {
     const { studio } = this

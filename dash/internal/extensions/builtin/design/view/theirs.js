@@ -1,6 +1,7 @@
 // theirs.js: what an AI does on the open board while a person looks on (background.js says it on the bus). A line
 // over the canvas tells it, marks show where, and the view goes along when that is out of sight. It does not while
 // the person has a hand on the canvas: what they just went to stays before them.
+import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { union } from '../~kit/snap.js'
 import { named } from './canvas.js'
@@ -33,7 +34,7 @@ export class Theirs {
     this.turn += 1
     this.told = { by, title, items }
     studio.marks = items.slice(0, MOST).map((item, i) => ({ ...item, by, id: `${this.turn} ${i}` }))
-    if (studio.follows && !studio.gesture && !studio.editing && performance.now() - this.touched > HANDS) this.go(items, all)
+    if (studio.follows && !studio.gesture && !studio.editing && !isWriting() && performance.now() - this.touched > HANDS) this.go(items, all)
     studio.draw()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.done(), STAYS)

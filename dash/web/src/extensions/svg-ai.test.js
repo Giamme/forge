@@ -324,6 +324,10 @@ describe('what the user sees of it', () => {
     now.mockReturnValue(3999)
     expect(await stays()).toBe(true)
     now.mockReturnValue(4001)
+    const field = document.body.appendChild(document.createElement('input'))
+    field.dispatchEvent(new Event('input', { bubbles: true })) // the words in it are not kept yet
+    expect(await stays()).toBe(true)
+    field.remove()
     expect(await stays()).toBe(false)
     now.mockRestore()
   })
