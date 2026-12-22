@@ -1,5 +1,5 @@
 // Design's sizes and places: what a page says of them in the words of a canvas, and what it says after a change.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { contentHeight, drop, flowOf, hold, holderOf, isFree, lift, resize, setSizing, settle, shift, sizing } from '../../../internal/extensions/builtin/design/doc/box.js'
 import { boardOf, drawnFrame } from './drawn-frame.js'
 
@@ -149,4 +149,41 @@ describe('another place', () => {
 it('a page goes as far down as the last thing on it', () => {
   draw({ body: { paddingBottom: '24px' } }, { plain: [0, 900, 100, 40], both: [0, 1200, 100, 0] })
   expect(contentHeight(drawn.view)).toBe(964)
+})
+
+describe('all that shows of an element', () => {
+  const at = (x, y, width, height) => new DOMRect(x, y, width, height)
+  const ink = async (body, places, words = []) => {
+    const { board } = await boardOf({ home: [body, ''] })
+    const boxes = Object.fromEntries(Object.entries(places).map(([id, one]) => [id, [one.x, one.y, one.width, one.height]]))
+    const { view, key } = drawnFrame(board, 'home', { boxes })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      return places[this.id] ?? at(0, 0, 0, 0)
+    })
+    const lines = Range.prototype.getClientRects
+    Range.prototype.getClientRects = () => words
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+      Range.prototype.getClientRects = lines
+    })
+    return view.ink(key('it'))
+  }
+
+  it('is its box, and the letters that are higher than their lines are apart', async () => {
+    const it = { it: at(20, 30, 200, 40) }
+    expect(await ink('<h1 id="it">Tea</h1>', it, [at(20, 32, 60, 30)])).toEqual({ x: 20, y: 30, width: 200, height: 40 })
+    expect(await ink('<h1 id="it">Tea</h1>', it, [at(20, 26, 60, 50)])).toEqual({ x: 20, y: 26, width: 200, height: 50 })
+  })
+  it('takes in its shadow and what it holds, as far as the frame goes', async () => {
+    const shadow = 'style="box-shadow: rgba(0, 0, 0, 0.2) 0px 10px 20px 4px, rgb(0, 0, 0) 0px 0px 90px 0px inset"'
+    expect(await ink(`<div id="it" ${shadow}></div>`, { it: at(100, 100, 50, 50) })).toEqual({ x: 76, y: 86, width: 98, height: 98 })
+    expect(await ink(`<div id="it" ${shadow}></div>`, { it: at(10, 5, 50, 50) })).toEqual({ x: 0, y: 0, width: 84, height: 89 })
+    expect(await ink('<div id="it"><b id="mark"></b></div>', { it: at(100, 100, 50, 50), mark: at(140, 90, 30, 20) })).toEqual({ x: 100, y: 90, width: 70, height: 60 })
+  })
+  it('leaves out what it cuts off, and what does not show', async () => {
+    const places = { it: at(100, 100, 50, 50), mark: at(140, 90, 30, 20) }
+    const box = { x: 100, y: 100, width: 50, height: 50 }
+    expect(await ink('<div id="it" style="overflow: hidden"><b id="mark"></b></div>', places)).toEqual(box)
+    expect(await ink('<div id="it"><b id="mark" style="visibility: hidden"></b></div>', { ...places, mark: at(140, 90, 30, 20) })).toEqual(box)
+  })
 })

@@ -24,6 +24,7 @@ import { Pane } from './view/pane.js'
 import { Play } from './view/play.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
+import { Theirs } from './view/theirs.js'
 import { Tokens } from './view/tokens.js'
 
 const $ = (id) => document.getElementById(id)
@@ -43,6 +44,7 @@ const pane = new Pane(studio)
 const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw() })
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name) })
 const play = new Play(studio, $('play'), $('app'))
+const theirs = new Theirs(studio) // what an AI does while the board is open
 
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
@@ -67,7 +69,7 @@ Object.assign(canvas, {
 async function save(one) {
   const frame = one.frame ?? one
   const view = canvas.viewOf(frame.id)
-  const shot = await pictureOf(view.view, { box: one.key ? view.box(one.key) : null, scale: 2 })
+  const shot = await pictureOf(view.view, { box: one.key ? view.ink(one.key) : null, scale: 2 })
   const name = slug(one.key ? nameOf(one.page, one.node) : frame.title || frame.id) || 'frame'
   await forge.ui.save({ name: `${name}.png`, data: await (await toBlob(shot)).arrayBuffer() })
 }
@@ -130,13 +132,7 @@ function strip() {
       <p class="fd-caption">Or press F and draw one.</p>
     </div>`
   }
-  const { told } = theirs
-  if (!told) return nothing
-  return html`<div class="strip" role="status">
-    <fd-icon name="sparkles" size="14"></fd-icon><span><b>${told.by}</b> ${told.title}</span>
-    ${told.items.length ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.pick(told.items, { show: true })}>Show it</button>` : nothing}
-    <button type="button" class="fd-tool" aria-label="Close" @click=${() => theirs.done()}><fd-icon name="x" size="14"></fd-icon></button>
-  </div>`
+  return theirs.line()
 }
 
 const tools = () => {
@@ -149,7 +145,7 @@ const tools = () => {
   </div>`
 }
 
-const zoom = (at) => forge.menu(at, [...['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked', null].map((id) => id && entryOf(studio, id)), entryOf(studio, 'rulers', { checked: studio.rulers })])
+const zoom = (at) => forge.menu(at, [...['zoom-in', 'zoom-out', null, 'zoom-real', 'zoom-fit', 'zoom-picked', null].map((id) => id && entryOf(studio, id)), entryOf(studio, 'rulers', { checked: studio.rulers }), entryOf(studio, 'follow', { checked: studio.follows })])
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
 
@@ -210,31 +206,6 @@ const run = (id) => {
 forge.on('panel.action', ({ id }) => run(id))
 forge.on('command.run', ({ id }) => run(id))
 
-// ---- what an AI does while the board is open (background.js says it on the bus)
-
-const theirs = {
-  told: null,
-  done() {
-    clearTimeout(this.timer)
-    this.told = null
-    studio.marks = []
-    studio.draw()
-  },
-  async take({ project, board: name, by, title, marks = [] }) {
-    if (project !== studio.project?.id || name !== studio.board?.name) return
-    await studio.follow()
-    const { board } = studio
-    const items = marks.filter(({ frame }) => board.frame(frame)).flatMap(({ frame, refs = [] }) => {
-      const keys = refs.flatMap((ref) => canvas.viewOf(frame).find(ref).slice(0, 1))
-      return keys.length ? keys.map((key) => ({ frame, key })) : [{ frame, key: null }]
-    })
-    this.told = { by, title, items }
-    studio.marks = items.slice(0, 24).map((item) => ({ ...item, by }))
-    studio.draw()
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.done(), 9000)
-  },
-}
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('store.changed', ({ key }) => {
   if (studio.board && key === studio.board.stepsKey.key) studio.board.loadSteps().then(() => studio.draw(), () => {})
@@ -316,11 +287,11 @@ $('left').addEventListener('drop', (event) => {
 // ---- what the page keeps: the board that is open, where the person was on each, and the panes
 
 const keepSoon = soon(() => {
-  const { board, project, tab, scheme, rulers } = studio
+  const { board, project, tab, scheme, rulers, follows } = studio
   if (!project) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
-  once('state', { state: { ...kept, tab, scheme, rulers } }, forge.state.set)
+  once('state', { state: { ...kept, tab, scheme, rulers, follows } }, forge.state.set)
 }, 500)
 for (const id of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
@@ -330,7 +301,7 @@ for (const id of ['left', 'right']) {
     keepSoon()
   })
 }
-Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kept.scheme === 'dark' ? 'dark' : 'light', rulers: kept.rulers === true })
+Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kept.scheme === 'dark' ? 'dark' : 'light', rulers: kept.rulers === true, follows: kept.follows !== false })
 
 // ---- which board
 
@@ -390,4 +361,4 @@ forge.on('files.changed', ({ paths = [] }) => {
 })
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
-Object.assign(window, { studio, openBoard }) // for the pass that drives the app in a browser
+Object.assign(window, { studio, theirs, openBoard }) // for the pass that drives the app in a browser

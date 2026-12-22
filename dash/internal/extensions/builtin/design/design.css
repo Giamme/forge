@@ -111,6 +111,14 @@
   color: var(--fd-muted);
   font: 11px / 1 var(--fd-font-mono);
 }
+.label > .by {
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: var(--theirs);
+  color: var(--fd-glass);
+  font: 600 11px / 1 var(--fd-font-sans);
+  animation: mark 2.6s ease-out forwards;
+}
 .label > input {
   height: 22px;
   padding: 0 5px;

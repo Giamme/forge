@@ -161,13 +161,16 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       const zoom = clamp(Math.min((view.clientWidth - pad * 2) / box.width, (view.clientHeight - pad * 2) / box.height), least, Math.min(top, most))
       set({ zoom, x: view.clientWidth / 2 - (box.x + box.width / 2) * zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * zoom }, { smooth })
     },
-    // show moves a rectangle into view when it is out of it, at the same zoom.
-    show(box, { smooth = true, pad = padding } = {}) {
+    // show moves a rectangle into view when it is out of it, at the same zoom: into the middle, or with near no
+    // further than it must. One too large for the view is fitted in.
+    show(box, { smooth = true, pad = padding, near = false } = {}) {
       const a = { x: box.x * at.zoom + at.x, y: box.y * at.zoom + at.y }
       const size = { width: box.width * at.zoom, height: box.height * at.zoom }
       const inside = a.x >= 0 && a.y >= 0 && a.x + size.width <= view.clientWidth && a.y + size.height <= view.clientHeight
       if (inside) return
+      const by = (from, long, room) => (long > room - pad * 2 ? (room - long) / 2 - from : clamp(0, pad - from, room - pad - long - from))
       if (size.width > view.clientWidth - pad || size.height > view.clientHeight - pad) this.fit(box, { smooth, pad })
+      else if (near) set({ x: at.x + by(a.x, size.width, view.clientWidth), y: at.y + by(a.y, size.height, view.clientHeight) }, { smooth })
       else set({ x: view.clientWidth / 2 - (box.x + box.width / 2) * at.zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * at.zoom }, { smooth })
     },
     stop() {

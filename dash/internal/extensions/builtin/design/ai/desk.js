@@ -199,8 +199,9 @@ class Sheet {
   }
 
   // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
-  // person what changed. touched are {frame, keys}. It answers {grown}, or null when nothing changed.
-  async commit(draft, title, touched = []) {
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // or null when nothing changed.
+  async commit(draft, title, touched = [], all = false) {
     refreshAll(draft)
     const grown = await this.grow(draft, new Set(touched.map(({ frame }) => frame.file)))
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
@@ -211,13 +212,13 @@ class Sheet {
       const page = frame && this.board.page(frame.file)
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
-    this.tell(title, marks)
+    this.tell(title, marks, all)
     return { grown }
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where.
-  tell(title, marks = []) {
-    this.call.bus.send({ topic: 'done', data: { project: this.project.id, board: this.board.name, by: this.by, title, marks } }).catch(() => {}) // it is closed
+  tell(title, marks = [], all = false) {
+    this.call.bus.send({ topic: 'done', data: { project: this.project.id, board: this.board.name, by: this.by, title, marks, ...(all && { all }) } }).catch(() => {}) // it is closed
   }
 }
 

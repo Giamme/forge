@@ -1,7 +1,7 @@
 // canvas.js: the board as a surface: every frame where it stands, and over them what a person sees of what
 // they do: what the pointer is on, what is picked, the guides of a drag. The frames are pictures (frame.js);
 // one surface over them all takes every press and says what is under it.
-import { html, nothing, render, repeat, svg } from '../~kit/html.js'
+import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
 import { stage } from '../~kit/stage.js'
 import { isLocked, linksOf, nameOf } from '../doc/edit.js'
 import { elements, inside, isText } from '../doc/markup.js'
@@ -33,6 +33,13 @@ export function roomOver(frames, { id }) {
     rooms.set(frames, new Map(frames.map((one) => [one.id, Math.min(...free(one))])))
   }
   return rooms.get(frames).get(id)
+}
+
+// named is the place of a frame with the name over it, and with what stands beside that: about as long as the
+// words are, however far out the board is seen from.
+export function named(frame, zoom, beside = '') {
+  const long = ((frame.title || frame.id).length + beside.length) * 7 + 40
+  return { x: frame.x, y: frame.y - NAME / zoom, width: Math.max(frame.width, long / zoom), height: frame.height + NAME / zoom }
 }
 
 export class Canvas {
@@ -380,7 +387,7 @@ export class Canvas {
         ${studio.links ? this.links(frames) : nothing}
         ${studio.rulers ? guides(this, frames) : nothing}
         ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
-        ${studio.marks.map((mark) => this.mark(mark))}
+        ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
         ${editing ? this.outline(editing, 'words') : this.picks()}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
@@ -401,12 +408,14 @@ export class Canvas {
   }
 
   // label is a frame's name over it. Far out, where the next frame is close above, it gets smaller and then
-  // goes; the one of a frame that is picked or under the pointer is always read whole, over all else.
+  // goes; the one of a frame that is picked, under the pointer or just changed by an AI is always read whole, over
+  // all else.
   label(frame) {
     const { studio } = this
     const { x, y, width } = this.screen(frame)
     const item = { frame: frame.id, key: null }
     const on = studio.isPicked(item)
+    const mark = studio.marks.find((one) => sameItem(one, item))
     const title = frame.title || frame.id
     if (this.renaming === frame.id) {
       const end = (keep) => (event) => {
@@ -425,7 +434,7 @@ export class Canvas {
         }} />
       </div>`
     }
-    const over = sameItem(studio.over, item)
+    const over = sameItem(studio.over, item) || !!mark
     const room = roomOver(studio.board.frames, frame) * this.stage.at.zoom
     if (!on && !over && room < LEAST) return nothing
     const high = on || over || room > NAME + 2 ? NAME : Math.min(NAME, Math.floor(room))
@@ -442,6 +451,7 @@ export class Canvas {
         <span>${title}</span>
         ${on ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
       </button>
+      ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
       ${this.shown.get(frame.id)?.view.missing ? html`<small>${frame.file} is not there</small>` : nothing}
     </div>`
   }
@@ -572,9 +582,10 @@ export class Canvas {
     return svg`<svg class="lines"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 7 4 1 7" /></marker></defs>${paths}</svg>`
   }
 
+  // mark shows what an AI just changed, and who it was: a frame's name says that.
   mark({ frame, key, by }) {
     const box = this.boxOf({ frame, key })
-    return box ? html`<div class="outline" data-kind="mark" style=${css(this.screen(box))}><span class="name">${by}</span></div>` : nothing
+    return box ? html`<div class="outline" data-kind="mark" style=${css(this.screen(box))}>${key ? html`<span class="name">${by}</span>` : nothing}</div>` : nothing
   }
 
   notes(frames) {

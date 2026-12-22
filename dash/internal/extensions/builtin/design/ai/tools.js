@@ -329,7 +329,7 @@ export function toolsOf(desk, { picture }) {
           y += Math.max(...row.map((frame) => frame.height)) + ROW
         }
         draft.order([...ids, ...rest.map((frame) => frame.id)])
-        await sheet.commit(draft, 'Arrange the frames', [])
+        await sheet.commit(draft, 'Arrange the frames', [], true)
         return sheet.board.frames.map((frame) => `${frame.id} at ${frame.x},${frame.y}`).join('\n')
       })
     },

@@ -23,6 +23,7 @@ export class Studio {
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.scheme = 'light'
     this.rulers = false // whether the rulers and the frames' guides show
+    this.follows = true // whether the view goes along with what an AI does
     this.tab = 'layers'
     this.canvas = null // set by the page
     this.clear()
@@ -38,7 +39,7 @@ export class Studio {
     this.held = null // what is picked as the board had it before a control began to move (ready)
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
-    this.marks = [] // what an AI just changed: {frame, key, by}
+    this.marks = [] // what an AI just changed: {id, frame, key, by}
     this.links = false // whether the links between frames are drawn
     this.looks = new Map() // a step's id -> what was picked before it, and after
   }

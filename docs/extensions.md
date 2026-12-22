@@ -469,9 +469,11 @@ design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
 
 **With an AI.** The Designer, in the chat beside the canvas, has 24 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
-changes shows on your canvas as it happens, with its name, as one step you can take back. Any AI you run in a
-terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board`
-skill tells it how to work with them, or on the files when the app is closed.
+changes shows on your canvas as it happens, with its name, as one step you can take back. The view goes along
+to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
+zoom, turns that off. Any AI you run in a terminal can have the same tools (see
+[Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill tells it how to work with them, or
+on the files when the app is closed.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
 tokens and its open notes. The page of a run whose goal names a board shows the frames it builds, and **Open in

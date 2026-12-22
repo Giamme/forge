@@ -383,6 +383,18 @@ export class FrameView {
     return { x: clean((r.x - outer.x) / scale), y: clean((r.y - outer.y) / scale), width: clean(r.width / scale), height: clean(r.height / scale) }
   }
 
+  // ink is all that shows of an element: its box, and what stands out of it in the frame, as tall letters, a
+  // shadow or something it holds may.
+  ink(key) {
+    const own = this.box(key)
+    const frame = { left: 0, top: 0, right: this.width, bottom: this.height }
+    if (!own) return null
+    const parts = reaches(this.els.get(key)).map((rect) => overlap(edges(this.measure(rect)), frame))
+    const all = [edges(own), ...parts.filter(({ left, top, right, bottom }) => right > left && bottom > top)]
+    const [x, y] = [Math.min(...all.map((one) => one.left)), Math.min(...all.map((one) => one.top))]
+    return { x, y, width: Math.max(...all.map((one) => one.right)) - x, height: Math.max(...all.map((one) => one.bottom)) - y }
+  }
+
   style(key) {
     const el = this.els.get(key)
     return el ? getComputedStyle(el) : null
@@ -496,6 +508,42 @@ function place(el, nodes) {
     at = next
   }
 }
+
+const edges = (box) => (box ? { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height } : { left: 0, top: 0, right: 0, bottom: 0 })
+const overlap = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) })
+
+// reaches lists the places on the window that an element paints: its box and its shadow, its lines of text, which
+// may be higher than they are apart, and those of what it holds, where it does not cut them off.
+function reaches(el) {
+  const style = getComputedStyle(el)
+  if (style.display === 'none') return []
+  const seen = style.visibility === 'visible'
+  const list = seen ? [el.getBoundingClientRect()] : []
+  const [box] = list
+  for (const [left, top, blur, spread] of box ? shadowsOf(style.boxShadow) : []) {
+    const out = blur + spread
+    list.push({ x: box.x + left - out, y: box.y + top - out, width: box.width + 2 * out, height: box.height + 2 * out })
+  }
+  if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return list
+  for (const child of el.childNodes) {
+    if (child.nodeType === Node.ELEMENT_NODE) list.push(...reaches(child))
+    if (child.nodeType !== Node.TEXT_NODE || !seen || !child.data.trim()) continue
+    const range = document.createRange()
+    range.selectNodeContents(child)
+    list.push(...range.getClientRects())
+  }
+  return list
+}
+
+// shadowsOf reads what a computed box-shadow says: a colour and four lengths, for each that falls outside.
+const shadowsOf = (text) =>
+  text === 'none' || !text
+    ? []
+    : text
+        .split(/,(?![^(]*\))/)
+        .filter((one) => !/\binset\b/.test(one))
+        .map((one) => (one.match(/-?[\d.]+px/g) ?? []).map(parseFloat))
+        .filter((lengths) => lengths.length === 4)
 
 // around is the box around what an element holds, for one that has no box of its own.
 function around(el) {

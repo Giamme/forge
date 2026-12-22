@@ -367,6 +367,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
     return got.stdout
   }
   const overview = call('read', { board: 'checkout' })
+  await frame.evaluate(() => (window.theirs.touched = -Infinity)) // the person has not touched the canvas for a while
   const added = call('add_frame', {
     board: 'checkout',
     title: 'Pay',
@@ -381,12 +382,18 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const shot = /\[a picture, image\/\w+, \d+ KB: (.+)\]/.exec(looked)?.[1]
   const change = call('change', { board: 'checkout', frame: 'pay', title: 'Make the total larger', changes: [{ element: '.total', style: { 'font-size': 'var(--text-lg)' }, text: '42.00 in all' }] })
   const report = call('check', { board: 'checkout', frame: 'pay' })
+  const inView = () => {
+    const { canvas } = window.studio
+    const [box, view] = [canvas.screen(canvas.boxOf({ frame: 'pay' })), canvas.el]
+    return box.x >= 0 && box.y >= 0 && box.x + box.width <= view.clientWidth && box.y + box.height <= view.clientHeight
+  }
+  await frame.waitForFunction(inView, null, { timeout: 5_000 }).catch(() => fail('the canvas did not go along to the frame an AI added'))
   const pay = read('frames/pay.html')
   const strip = await frame.locator('#strip').textContent()
   await picture('design-ai')
   if (listed !== 24 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}, picture ${shot}, the strip says ${strip}, the page ${pay}`)
-  } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): it shows on the canvas, in its name`)
+  } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): the canvas goes along to it, and says whose it is`)
   if (shot) rmSync(shot, { force: true })
   await go('pay')
   await page.keyboard.press('Control+KeyZ')

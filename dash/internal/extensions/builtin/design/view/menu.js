@@ -140,6 +140,7 @@ function forGround(studio, event) {
     null,
     entry('links', { checked: studio.links }),
     entry('rulers', { checked: studio.rulers }),
+    entry('follow', { checked: studio.follows }),
     entry('dark', { checked: studio.scheme === 'dark' }),
     entry('help'),
   ]
