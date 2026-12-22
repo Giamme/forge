@@ -22,6 +22,7 @@ import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
+import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
 import { useWorkbench } from './context'
@@ -39,6 +40,7 @@ const MIN = 200
 const MAX = 420
 const WIDTH = 264
 
+const fit = (width: number) => Math.round(Math.min(MAX, Math.max(MIN, width)))
 const isWidths = (value: unknown): value is Record<string, number> => !!value && typeof value === 'object' && !Array.isArray(value)
 const isFolds = (value: unknown): value is Record<string, boolean> => !!value && typeof value === 'object' && !Array.isArray(value)
 
@@ -49,6 +51,7 @@ export function Sidebar() {
   const store = useWorkbench()
   const area = store.area()
   const [widths, setWidths] = usePref<Record<string, number>>('sidebar.widths', {}, isWidths)
+  const [dragged, setDragged] = useState<number | null>(null) // its width while its edge is dragged
   const [filter, setFilter] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -57,6 +60,7 @@ export function Sidebar() {
   if (filterArea !== area) {
     setFilterArea(area)
     setFilter('')
+    setDragged(null)
   }
   useLayoutEffect(() => {
     const el = list.current
@@ -87,8 +91,11 @@ export function Sidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- close reads the store as it is now
   }, [over, shown, addressNow])
   if (!area || !shown) return null
-  const width = Math.min(MAX, Math.max(MIN, widths[area] ?? WIDTH))
-  const setWidth = (w: number) => setWidths({ ...widths, [area]: Math.round(Math.min(MAX, Math.max(MIN, w))) })
+  const width = dragged ?? fit(widths[area] ?? WIDTH)
+  const keepWidth = (w: number) => {
+    setDragged(null)
+    setWidths({ ...widths, [area]: fit(w) })
+  }
   const title = AREA_BY_ID[area].title
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -169,7 +176,7 @@ export function Sidebar() {
           <AreaList area={area} store={store} filter={filter.trim().toLowerCase()} />
         </nav>
       </div>
-      <Resizer width={width} onWidth={setWidth} />
+      <Resizer width={width} onDrag={(w) => setDragged(fit(w))} onWidth={keepWidth} />
     </aside>
   )
   if (!over) return body
@@ -183,25 +190,23 @@ export function Sidebar() {
   )
 }
 
-// Resizer is the sidebar's right edge: drag it, or use the arrow keys on it.
-function Resizer({ width, onWidth }: { width: number; onWidth: (w: number) => void }) {
-  const start = useRef<{ x: number; w: number } | null>(null)
-  const [live, setLive] = useState<number | null>(null)
-  useEffect(() => {
-    if (live !== null) onWidth(live)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep only the last width of a drag
-  }, [live === null])
+// Resizer is the sidebar's right edge: drag it, or use the arrow keys on it. The width is kept once, when
+// the drag ends.
+function Resizer({ width, onDrag, onWidth }: { width: number; onDrag: (w: number) => void; onWidth: (w: number) => void }) {
+  const drag = useRef<{ x: number; from: number; zoom: number; now?: number } | null>(null)
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
-    start.current = { x: event.clientX, w: width }
+    drag.current = { x: event.clientX, from: width, zoom: zoomNow() }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!start.current) return
-    onWidth(start.current.w + event.clientX - start.current.x)
+    const d = drag.current
+    if (!d) return
+    d.now = d.from + (event.clientX - d.x) / d.zoom
+    onDrag(d.now)
   }
   const up = () => {
-    start.current = null
-    setLive(null)
+    if (drag.current?.now !== undefined) onWidth(drag.current.now)
+    drag.current = null
   }
   return (
     <div
@@ -215,6 +220,7 @@ function Resizer({ width, onWidth }: { width: number; onWidth: (w: number) => vo
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
+      onPointerCancel={up}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()

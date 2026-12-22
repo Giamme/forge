@@ -1,6 +1,6 @@
 // The shell around a real workbench (Z4 to Z7): the area bar, the sidebar, the page header and the status
 // bar; the names and tooltips of their controls.
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
@@ -116,6 +116,33 @@ describe('the sidebar', () => {
     expect(screen.queryByRole('complementary', { name: 'Settings sidebar' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
     expect(screen.getByRole('complementary', { name: 'Settings sidebar' })).toBeInTheDocument()
+  })
+
+  it('is as wide as its edge is dragged, at any interface size, and keeps the width once it is let go', () => {
+    const m = renderShell({ 'sidebar.widths': { runs: 220 } }, undefined, '#/settings')
+    const set = vi.spyOn(m.prefs, 'set')
+    const widths = () => set.mock.calls.filter(([key]) => key === 'sidebar.widths').map(([, value]) => value)
+    const side = screen.getByRole('complementary', { name: 'Settings sidebar' })
+    const edge = screen.getByRole('separator', { name: 'Sidebar width' })
+    edge.setPointerCapture = () => {}
+    expect(side).toHaveStyle({ width: '264px' })
+    fireEvent.pointerDown(edge, { clientX: 300 })
+    for (const clientX of [318, 336, 345]) fireEvent.pointerMove(edge, { clientX })
+    // The desk is drawn at 90%: 45 px of the pointer are 50 of its own.
+    expect(side).toHaveStyle({ width: '314px' })
+    expect(widths()).toEqual([])
+    fireEvent.pointerUp(edge, { clientX: 345 })
+    expect(widths()).toEqual([{ runs: 220, settings: 314 }])
+    expect(side).toHaveStyle({ width: '314px' })
+    // As far as it goes, by its keys, and a click that drags nothing.
+    fireEvent.pointerDown(edge, { clientX: 345 })
+    fireEvent.pointerMove(edge, { clientX: 900 })
+    fireEvent.pointerCancel(edge)
+    expect(side).toHaveStyle({ width: '420px' })
+    fireEvent.keyDown(edge, { key: 'ArrowLeft' })
+    fireEvent.pointerDown(edge, { clientX: 400 })
+    fireEvent.pointerUp(edge, { clientX: 400 })
+    expect(widths()).toEqual([{ runs: 220, settings: 314 }, { runs: 220, settings: 420 }, { runs: 220, settings: 404 }])
   })
 })
 

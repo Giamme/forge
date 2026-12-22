@@ -77,6 +77,11 @@ export function isMotion(value: unknown): value is Motion {
   return value === 'system' || value === 'less'
 }
 
+// zoomNow is the zoom the desk has now: a move of the pointer is that much smaller, or larger, on it.
+export function zoomNow(): number {
+  return Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || zoomOf(DEFAULT_UI_SCALE)
+}
+
 export function applyAppearance(scale: UIScale, motion: Motion, root: HTMLElement = document.documentElement) {
   root.style.setProperty('--fd-zoom', String(zoomOf(scale)))
   if (motion === 'less') root.dataset.motion = 'less'
