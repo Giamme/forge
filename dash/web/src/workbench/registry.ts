@@ -73,6 +73,9 @@ class PanelRegistry {
   // What the extensions that are on add besides panels (lib/extension-contributions.ts).
   private extensionCommands: readonly ExtensionCommand[] = []
   private extensionLayouts: readonly ExtensionLayout[] = []
+  // complete: what the extensions add is all in, the picked project's own among them. Until then, one
+  // that is not here may still come: the app shows its first page before it has read the extensions.
+  complete = false
 
   setCommands(commands: readonly ExtensionCommand[]) {
     if (JSON.stringify(commands) === JSON.stringify(this.extensionCommands)) return
@@ -80,9 +83,12 @@ class PanelRegistry {
     this.changed()
   }
 
-  setLayouts(layouts: readonly ExtensionLayout[]) {
-    if (JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
+  // setLayouts puts the extensions' workspaces in the registry, the last thing a list of extensions adds.
+  // complete: with them everything is in.
+  setLayouts(layouts: readonly ExtensionLayout[], complete = true) {
+    if (complete === this.complete && JSON.stringify(layouts) === JSON.stringify(this.extensionLayouts)) return
     this.extensionLayouts = layouts
+    this.complete = complete
     this.changed()
   }
 
@@ -106,10 +112,11 @@ class PanelRegistry {
 
   // clear takes every extension's panels, commands and layouts out.
   clear() {
-    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length) return
+    if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length && !this.complete) return
     this.extensions.clear()
     this.extensionCommands = []
     this.extensionLayouts = []
+    this.complete = false
     this.changed()
   }
 

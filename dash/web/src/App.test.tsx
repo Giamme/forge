@@ -63,6 +63,42 @@ describe('App', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/projects/bbbbbbbb'))
   })
 
+  it('opens again at a workspace of the picked project’s own extension, which comes last', async () => {
+    let answer: (projects: unknown) => void = () => {}
+    const arrangement = {
+      grid: { root: { type: 'branch', data: [{ type: 'leaf', data: { id: 'g1', views: ['findings'], activeView: 'findings' }, size: 1000 }], size: 800 }, width: 1000, height: 800, orientation: 'HORIZONTAL' },
+      panels: { findings: { id: 'findings', contentComponent: 'findings', title: 'Findings' } },
+    }
+    const triage = {
+      key: 'project:own',
+      id: 'own',
+      name: 'Own',
+      source: 'project',
+      trust: 'folder',
+      state: 'on',
+      hash: 'app-test',
+      problems: [],
+      frame: '/ext/own/k/',
+      manifest: { forge_dash_extension: 1, id: 'own', name: 'Own', layouts: ['triage.json'] },
+    }
+    await renderApp({ 'projects.picked': 'aaaaaaaa' }, '#/workspaces/x-own-1', {
+      '/app/layouts': { layouts: [{ id: 'u-aaaaaaaaaa', name: 'Mine', panels: 1, arrangement, saved: 1797500000 }], read_only: false },
+      'GET /api/projects': () => new Promise((resolve) => (answer = resolve)),
+      'GET /app/extensions?project=%2Fsrc%2Fshop': { dir: '', project: '/src/shop', extensions: [triage] },
+      '/ext/own/k/triage.json': { forge_dash_layout: 1, name: 'Triage', panels: 1, arrangement },
+    })
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
+    // The topic's list has no project's own extensions, and no project is read yet.
+    await act(async () => ws.deliver({ type: 'event', topic: 'extensions', data: { dir: '', extensions: [] } }))
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent("An extension's workspace")
+    await act(async () => answer({ projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1797000000 }] }))
+    await waitFor(() => expect(trail).toHaveTextContent('Triage'))
+    expect(window.location.hash).toBe('#/workspaces/x-own-1')
+  })
+
   it('shows the app status from the socket, and the runs at work once forge data is up', async () => {
     await renderApp()
     const ws = FakeWebSocket.last()
