@@ -3,11 +3,12 @@
 
 Subcommands, stdlib only, no network:
 
-  qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
-     [--brief FILE] [--fixes] [--whole-repo]
+  qa --part head|tail|quick [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none]
+     [--test-minutes N] [--brief FILE] [--fixes] [--whole-repo]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
-      "Place any learning notes before the final FORGE_VERDICT ..." sentence). --brief
+      "Place any learning notes before the final FORGE_VERDICT ..." sentence). quick: the
+      last words to a reviewer at low effort, after all of that. --brief
       names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
       lists its entries and says they bind (task, script and solo kinds). --fixes tells the
       reviewer to repair small confirmed findings in its own copy (task and solo kinds).
@@ -482,8 +483,10 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     rank = _rank(threshold)
     if part == 'head':
         return '\n'.join(_HEAD[kind]) + '\n'
+    if part == 'quick':
+        return '\n'.join(_QUICK) + '\n'
     if part != 'tail':
-        raise ValueError('part must be head or tail')
+        raise ValueError('part must be head, tail or quick')
     minutes = QA_TEST_MINUTES if test_minutes is None else int(test_minutes)
     if minutes < 0:
         raise ValueError('test_minutes must be non-negative')
@@ -512,6 +515,17 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
                     '  FORGE_VERDICT: FAIL   — at least one CONFIRMED finding at the blocking threshold (%s)' % where]
     lines += ['', 'End your reply with exactly one line:'] + verdicts
     return '\n'.join(lines) + '\n'
+
+
+# The last words of the prompt of a reviewer at low effort (forge_quick_review). Nearly all of such a review is one long
+# thought before its first test. These cut its time at the model by a third and repair about as much; the replays are in
+# docs/bench-loop.md, iteration 26. A person who sets a higher effort asks for the long look, and gets it.
+_QUICK = [
+    'The change waits for this review, so be quick about it. Read the diff once with the points above in',
+    'mind, then put the two or three things you trust least to the test, in one script, instead of',
+    'working everything out in your head: one try settles more than a long thought. When they hold, say',
+    'so and pass the change.',
+]
 
 
 # The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
@@ -638,15 +652,24 @@ def retro_text(role: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def _swapped(prompt: str, pairs) -> str:
+    for told, other in pairs:
+        head, found, tail = prompt.rpartition('\n'.join(told) + '\n')     # the last one: a task may quote the text
+        if found:
+            prompt = head + ''.join(line + '\n' for line in other) + tail
+    return prompt
+
+
 def without_fixes(prompt: str) -> str:
     """A review prompt written with `fixes`, for a second reviewer of the same change that must not repair it
     (forge-shadow.py)."""
-    for told, plain in ((_FIX_FINDINGS, _FINDINGS), (_FIX_FINDINGS_ANYWHERE, _FINDINGS), (_FIXED_FORM, []),
-                        (_CHECKED_FIXES, _CHECKED)):
-        head, found, tail = prompt.rpartition('\n'.join(told) + '\n')     # the last one: a task may quote the text
-        if found:
-            prompt = head + ''.join(line + '\n' for line in plain) + tail
-    return prompt
+    return _swapped(prompt, ((_FIX_FINDINGS, _FINDINGS), (_FIX_FINDINGS_ANYWHERE, _FINDINGS), (_FIXED_FORM, []),
+                             (_CHECKED_FIXES, _CHECKED)))
+
+
+def without_quick(prompt: str) -> str:
+    """A review prompt written for low effort, for a second reviewer at a higher one (forge-shadow.py)."""
+    return _swapped(prompt, ((_QUICK, []),))
 
 
 def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False) -> str:
@@ -700,7 +723,7 @@ def _contract_flat() -> str:
                     parts.append(qa_text(part, kind, threshold, fixes=True))
     for role in RETRO_ROLES:                # an echoed retro instruction is not a finding either
         parts.append(retro_text(role))
-    parts.append('\n'.join(_OUT_OF_SCOPE))
+    parts += ['\n'.join(_OUT_OF_SCOPE), qa_text('quick')]
     return _collapse(' '.join(parts))
 
 
@@ -1268,8 +1291,9 @@ def _parser() -> argparse.ArgumentParser:
                'finding into fail.' % DEFAULT_THRESHOLD)
     sub = parser.add_subparsers(dest='command', required=True)
     qa = sub.add_parser('qa', help='print one piece of the QA prompt')
-    qa.add_argument('--part', required=True, choices=('head', 'tail'),
-                    help='head = review preamble, tail = findings format + verdict contract')
+    qa.add_argument('--part', required=True, choices=('head', 'tail', 'quick'),
+                    help='head = review preamble, tail = findings format + verdict contract, quick = the last words '
+                         'to a reviewer at low effort')
     qa.add_argument('--kind', choices=KINDS, default='task',
                     help='task (default), final (whole-run review), solo (solo wording), sweep (a finding '
                          'sweep task: per-finding FIXED lines, regressions only), adopt (a range made outside '

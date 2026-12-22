@@ -119,6 +119,23 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(contract.without_fixes('Task.\n' + fixing), 'Task.\n' + contract.qa_text('tail', 'task', threshold, 3, ['the docs']))
         self.assertEqual(contract.without_fixes('Nothing of it.\n'), 'Nothing of it.\n')
 
+    def test_a_reviewer_at_low_effort_is_told_to_be_quick_and_no_other(self):
+        # docs/bench-loop.md, iteration 26: nearly all of a review was one long thought before its first test.
+        quick = contract.qa_text('quick')
+        self.assertIn('one try settles more than a long thought', ' '.join(quick.split()))
+        self.assertLessEqual(max(len(line) for line in quick.splitlines()), 100)
+        self.assertEqual(contract.gate('PASS', quick + 'FORGE_VERDICT: PASS\n').decision, 'keep')     # an echoed prompt is no finding
+        for kind in contract.FIX_KINDS:
+            prompt = 'Task.\n' + contract.qa_text('tail', kind, 'P2', fixes=True) + '```diff\n+a\n```\n'
+            self.assertNotIn('be quick', prompt)
+            self.assertEqual(contract.without_quick(prompt + quick), prompt)
+        for spec, told in (('sonnet:low', True), ('sonnet:low:claude', True), ('sol:minimal', True), ('sonnet:medium', False),
+                           ('opus', False), ('opus::claude', False)):
+            with self.subTest(spec=spec):
+                out = subprocess.run(['bash', '-c', 'source "$1"; forge_quick_review "$2"', '_', str(SCRIPTS / 'forge-artifact.sh'), spec],
+                                     capture_output=True, text=True, check=True).stdout
+                self.assertEqual(out, '\n' + quick if told else '')
+
     def test_the_reviewer_of_a_task_that_owns_the_repository_may_repair_any_file(self):
         # docs/bench-loop.md, iteration 19: told that a fix outside the change goes back, two reviewers sent back the two
         # lines they had already worked out, for a second round of eight minutes.
@@ -359,9 +376,9 @@ class RunTests(unittest.TestCase):
     scenario = fixtures.ForgeTests.scenario
     calls = fixtures.ForgeTests.calls
 
-    def plan(self, *flags, files='a.txt'):
+    def plan(self, *flags, files='a.txt', qa='opus'):
         p = self.root / 'plan'; (p / 'tasks/a').mkdir(parents=True)
-        (p / 'tasks.tsv').write_text(f'a\t-\tlow\t{files}\tsol\topus\tA\n')
+        (p / 'tasks.tsv').write_text(f'a\t-\tlow\t{files}\tsol\t{qa}\tA\n')
         (p / 'tasks/a/prompt.md').write_text('Implement change. REQUIREMENT_SENTINEL TASK_a')
         result = self.run_script('forge-parallel.sh', 'plan', p, '--repo', self.repo, '--no-memory', *flags)
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -444,6 +461,14 @@ class RunTests(unittest.TestCase):
         self.assertNotIn('make the fix in your copy', shadow.read_text())
         self.assertIn('make the fix in your copy', (p / 'tasks/a/qa.input').read_text())
         self.assertEqual((shadow.parent / 'shadow.status').read_text().strip(), 'done')
+
+    def test_a_low_reviewer_is_told_to_be_quick_and_its_shadow_at_another_effort_is_not(self):
+        p, _table = self.plan('--shadow-qa', 'sonnet:high', '--shadow-rate', '1', qa='sonnet:low')
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue((p / 'tasks/a/qa.input').read_text().endswith('FORGE_VERDICT: FAIL line.\n\n' + contract.qa_text('quick')))
+        shadow, = (p / 'shadow/a').glob('*/qa.input')
+        self.assertTrue(shadow.read_text().endswith('FORGE_VERDICT: FAIL line.\n\n'))
 
     def test_a_review_without_a_verdict_gives_no_repair(self):
         p, _table = self.plan('--review-fixes')

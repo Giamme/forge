@@ -462,6 +462,7 @@ fi
   echo '```diff'; git -C "$REPO" diff --binary --irreversible-delete "$START" "$END" -- . ':(exclude).forge'; echo '```'
   echo; /bin/bash "$MEMORY" note qa
   echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
+  forge_quick_review "$QA"
 } > "$RUN/qa.input"
 
 forge_metric_phase dispatch

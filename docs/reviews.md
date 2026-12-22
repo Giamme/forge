@@ -42,6 +42,12 @@ session's log into the review prompt. The reviewer need not run them again, and 
 what they did not try. Without such a command, or from a harness whose log does not say when a command
 ran, the prompt has no such block and the reviewer tests the change itself.
 
+A reviewer at `low` effort, which the built-in `balanced` and `lite` profiles use, is also told to be
+quick: read the diff once, then try the two or three things it trusts least instead of working everything
+out first. In the benchmarks such a review took a third less time and repaired about as much. For a long
+look, give the reviewer a higher effort (`--qa opus:high`); a shadow reviewer at a higher effort takes one
+too.
+
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
 causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's

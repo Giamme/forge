@@ -40,7 +40,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -249,12 +248,15 @@ def run(args) -> int:
         # The prompt is the primary's, so this checkout has to hold what it says.
         bash('forge_review_deps', args.worktree, str(review), os.devnull)
         before = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
-        shutil.copyfile(Path(args.tdir) / 'qa.input', out / 'qa.input')
+        text = (Path(args.tdir) / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')
         if (plan / 'review_fixes').exists():
             # A primary that fixes what it finds is told so in its prompt. A shadow that did the same would change
             # its snapshot, and its review would not count.
-            text = (out / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')
-            (out / 'qa.input').write_bytes(contract().without_fixes(text).encode('utf-8', 'surrogateescape'))
+            text = contract().without_fixes(text)
+        if not bash('forge_quick_review', spec).stdout.strip():
+            # A primary at low effort is told to be quick: that would hide what the shadow's effort buys.
+            text = contract().without_quick(text)
+        (out / 'qa.input').write_bytes(text.encode('utf-8', 'surrogateescape'))
         env = dict(os.environ, FORGE_SHADOW='1', FORGE_SHADOW_ATTEMPT=args.attempt,
                    FORGE_SHADOW_REVIEWED=args.reviewed, FORGE_SHADOW_FROM=args.qa)
         argv = forge_proc.bash_cmd(DISPATCH, 'qa', spec, '--repo', str(review), '--run-dir', str(out),

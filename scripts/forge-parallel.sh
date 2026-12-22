@@ -2888,6 +2888,7 @@ for r in json.load(sys.stdin):
     fi
     echo; /bin/bash "$MEMORY" note qa
     echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
+    [ "$qa_kind" != task ] || forge_quick_review "$qa"
     # Last, so a shadow review, which gets this file without the repair instructions, carries the
     # same instruction. Its notes are not recorded: only this task's own dispatch is.
     forge_retro_prompt "$PLAN" qa

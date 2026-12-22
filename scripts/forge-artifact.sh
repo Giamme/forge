@@ -398,6 +398,11 @@ forge_review_ran() { # run or task dir, checkout, base, reviewed: what the imple
       --clock "$1/dwarf.clock" 2>/dev/null || true
 }
 
+forge_quick_review() { # reviewer spec (model:effort[:harness]): the last words of its prompt when its effort is low
+  local effort="${1#*:}"
+  case "${effort%%:*}" in low|minimal|none) echo; python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" qa --part quick ;; esac
+}
+
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA
   # Writes <dir>/failfirst.json and the reviewer's section to <dir>/failfirst.txt; never fails
   # the run and never touches the snapshot (forge-fail-first.py exports through its own index).
