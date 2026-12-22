@@ -11,8 +11,9 @@ import { LIMITS } from '@/lib/bridge-api'
 import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
+import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
-import type { Extension } from '@/lib/extensions'
+import { listedExtensions, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
@@ -33,6 +34,7 @@ import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
 import { extensionPanelId, registry } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
+import { openFileWith } from './press-piece'
 import type { Picked } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -182,6 +184,20 @@ function lamp(params: Params): LampState | undefined {
 
 const samePick = (a: Picked, b: Picked) => a.run === b.run && a.task === b.task
 
+// openFile opens a file of the project on the page of another extension that is for its kind: the one named by
+// with, or the first. From a page nobody sees it is an offer, as any other panel is.
+function openFile(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+  const file = text(params, 'file', 1024)
+  const wanted = text(params, 'with', 64, false)
+  const openers = openersOf(listedExtensions(), file, env.id)
+  const opener = wanted ? openers.find((o) => o.extension === wanted) : openers[0]
+  if (!opener) throw new BridgeError('unavailable', wanted ? `${wanted} is not on, or does not open such a file` : `no other extension that is on opens ${file}`)
+  const show = () => void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
+  if (unseen) toast.add({ title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
+  else show()
+  return unseen ? { offered: opener.panel } : { opened: opener.panel }
+}
+
 export function frameMethods(env: FrameEnv): PageMethods {
   const follows = new Set<string>()
   const name = () => env.extension()?.name ?? env.id
@@ -288,7 +304,12 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return env.store.selection.get()
     },
 
+    'ui.openers': (params) => ({
+      openers: openersOf(listedExtensions(), text(params, 'file', 1024), env.id).map((o) => ({ id: o.extension, title: o.title, icon: o.icon.startsWith('url:') ? 'blocks' : o.icon })),
+    }),
+
     'ui.open': (params, call) => {
+      if (params.file !== undefined) return openFile(env, params, !env.ask || !!call.scope, name())
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
       const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)

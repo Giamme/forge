@@ -53,6 +53,16 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says which kinds of files it opens wherever they are', () => {
+    const lines = cardLines({ permissions: { files: { read: ['png', 'jpg', 'svg'], write: ['svg'] } }, app: { icon: 'box', open: 'main', opens: ['svg'] } })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? ''])).toEqual([
+      ['folder', 'Read and change every .svg file of the picked project, wherever it is', '*.svg'],
+      ['folder', 'Read every .png or .jpg file of the picked project, wherever it is', '*.png *.jpg'],
+      ['app', 'Have an icon of its own on the bar and a page that fills the window', ''],
+      ['app', 'Be offered where the app shows a .svg file, to open it', ''],
+    ])
+  })
+
   it('is empty for an extension that asks for nothing', () => {
     expect(cardLines({ permissions: {}, actions: null, secrets: null, on: null })).toEqual([])
     expect(cardLines(undefined)).toEqual([])

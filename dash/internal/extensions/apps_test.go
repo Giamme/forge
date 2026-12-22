@@ -78,6 +78,8 @@ func TestTheCheckSaysWhatIsWrongInAnApp(t *testing.T) {
 	for _, c := range []struct{ manifest, want string }{
 		{change(`"open": "canvas", "detail"`, `"open": "inspect", "detail"`), `/app/open: the panel "inspect" is not the page's main one`},
 		{change(`"open": "canvas", "detail"`, `"open": "gone", "detail"`), `/app/open: there is no panel "gone" in this extension`},
+		{change(`"open": "canvas", "detail"`, `"open": "canvas", "opens": ["svg"], "detail"`), `/app/opens/0: it opens .svg files and may not read them`},
+		{change(`"open": "canvas", "detail"`, `"open": "canvas", "opens": ["js"], "detail"`), `/app/opens/0`},
 		{change(`["designer", "inspect"]`, `["designer", "gone"]`), `/app/detail/1: there is no panel or chat "gone" in this extension`},
 		{change(`"drawer": ["notes"]`, `"drawer": ["inspect"]`), `/app/drawer/0: "inspect" is in the detail pane too`},
 		{change(`["wasm", "workers"]`, `["gpu"]`), `/capabilities/0`},

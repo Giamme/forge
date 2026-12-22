@@ -259,8 +259,9 @@ function useRunEvents(connection: RefObject<Connection | null>, latest: RefObjec
   }, [socket, connection, latest])
 }
 
-// useFileEvents hands a frame files.changed for the folders its extension watches (files.watch, X20),
-// in the project the frame shows: the app's server looks at the folders and tells every page.
+// useFileEvents hands a frame files.changed for the folders its extension watches (files.watch, X20), or for the
+// whole project's files of its kinds, in the project the frame shows: the app's server looks at the folders and
+// tells every page.
 const FILES_TOPIC = 'extension-files'
 function useFileEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
   const socket = useSocket()
@@ -270,7 +271,8 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
         const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
-        if (!entry.manifest?.permissions?.folders?.includes(change.folder) || change.project !== (project?.root ?? '')) return
+        const { folders, files } = entry.manifest?.permissions ?? {}
+        if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),
     [socket, connection, latest],

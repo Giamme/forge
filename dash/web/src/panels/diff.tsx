@@ -35,6 +35,7 @@ import { useRead, useRun } from '@/lib/live'
 import { clock, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useDiffPick, useSelection } from '@/workbench/context'
+import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
 import { usePlaced } from '@/workbench/use-pieces'
@@ -195,6 +196,7 @@ function Sources({
         </NativeSelect>
       )}
       <span className="flex-1" />
+      {file && <OpenWith file={file} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
       <PieceKeys placed={placed} />
       <span className="hidden items-center gap-1 mono-meta text-muted-foreground [@container(min-width:560px)]:inline-flex">
         <Kbd>n</Kbd>

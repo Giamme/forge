@@ -70,7 +70,14 @@ export const METHODS: MethodDef[] = [
     about:
       "Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled",
   },
-  { name: 'ui.open', permission: '', answers: 'page', about: 'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it' },
+  {
+    name: 'ui.open',
+    permission: '',
+    answers: 'page',
+    about:
+      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {file} instead, the page of another extension that opens such a file (app.opens), or the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it',
+  },
+  { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
   { name: 'ui.notify', permission: 'notify', answers: 'broker', about: 'A notification in the bell, told once per key: {key, title, meta}' },
@@ -153,14 +160,16 @@ export const METHODS: MethodDef[] = [
     name: 'files.list',
     permission: 'folders',
     answers: 'broker',
-    about: "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame",
+    about:
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out",
   },
-  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder: {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
+  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
     name: 'files.write',
     permission: 'folders',
     answers: 'broker',
-    about: 'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode',
+    about:
+      'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused',
   },
   {
     name: 'files.put',
@@ -172,7 +181,7 @@ export const METHODS: MethodDef[] = [
   { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
   { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes" },
   { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often' },
   {
     name: 'terminal.open',
     permission: 'terminal',

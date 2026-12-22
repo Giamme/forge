@@ -180,6 +180,8 @@ type Permissions struct {
 	Programs []string `json:"programs,omitempty"`
 	Hosts    []string `json:"hosts,omitempty"`
 	Folders  []string `json:"folders,omitempty"`
+	// Files are kinds of files it opens wherever the project keeps them (kinds.go).
+	Files *FileKinds `json:"files,omitempty"`
 }
 
 // Secret is a named secret: the header it fills and the hosts it may go to.

@@ -8,6 +8,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
 import { registry } from './registry'
@@ -208,6 +209,22 @@ describe('an extension’s bridge', () => {
     expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
     expect(open).toHaveBeenLastCalledWith('start-run')
+  })
+
+  it('opens a file on the page of the extension that is for its kind', async () => {
+    const h = await renderFrame()
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const { call } = connect()
+    expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
+    expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
+    const app = { title: 'SVG Studio', icon: 'icon.svg', open: 'main', opens: ['svg'] }
+    const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]
+    act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
+    expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: 'blocks' }] })
+    expect((await call('ui.open', { file: 'icons/logo.svg', with: 'other' })).error?.data.kind).toBe('unavailable')
+    expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
+    await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))
+    expect(contextOf('user:svg', 'main')).toEqual({ file: 'icons/logo.svg' })
   })
 })
 
