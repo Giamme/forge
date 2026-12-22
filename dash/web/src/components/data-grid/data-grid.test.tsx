@@ -269,6 +269,8 @@ describe('DataGrid', () => {
     expect(noRoom(some, 499)).toEqual(['c'])
     expect(noRoom(some, 300)).toEqual(['c', 'd'])
     expect(noRoom(some, 100)).toEqual(['c', 'd', 'b']) // never the one that does not say it may go
+    // Two that say one thing together go together.
+    expect(noRoom([...some, { id: 'e', width: 100, drop: 3 }], 500)).toEqual(['c', 'e'])
   })
 
   it('puts the rows in groups that fold, and the keyboard passes a folded one by', async () => {

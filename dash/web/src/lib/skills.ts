@@ -2,7 +2,10 @@
 // /api/skills: `forge skills list --json --as-saved`), and what the marketplace offers (GET
 // /api/skills/market: the Giamme/forge-skills index). Worded and matched by forge-ui's own skillsview.js
 // helpers. An install runs only after its dry run was shown (internal/command/library.go).
+import { useCallback } from 'react'
+import type { Ask } from './ask'
 import { useForgeUI } from './forge-ui'
+import { useKept } from './kept'
 import { useRead } from './live'
 import { usePref } from './prefs'
 import { arr, bool, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
@@ -20,6 +23,7 @@ export const Skill = obj('skill', {
   installs: optional(arr(unknown)),
   source: optional(nullable(unknown)),
   problem: optional(nullable(str)),
+  yaml_problems: optional(arr(unknown)),
 })
 export type Skill = Infer<typeof Skill>
 
@@ -122,9 +126,35 @@ function isName(value: unknown): value is string {
   return typeof value === 'string'
 }
 
-// The marketplace skill picked to install, which the Install panel shows.
+// The marketplace skill picked to install, which the Skill pane shows beside the marketplace.
 export function usePickedSkill() {
   return usePref('skills.picked', '', isName)
+}
+
+// The installed skill picked (its key in skill-groups.ts), which the Skill pane shows beside the installed
+// ones; null before any pick.
+export function useInstalledPick() {
+  return useKept<string | null>('skills:installed', null)
+}
+
+// The version of the catalogue on screen, and how to say that it changed: the list and the pane beside it read
+// it again together.
+export function useSkillsVersion(): [number, () => void] {
+  const [version, setVersion] = useKept('skills:version', 0)
+  const changed = useCallback(() => setVersion((n) => n + 1), [setVersion])
+  return [version, changed]
+}
+
+// rescan asks to read every skills folder again.
+export function rescan(onDone: () => void): Ask {
+  return {
+    title: 'Rescan every skills folder?',
+    text: 'forge reads the folders each harness loads skills from again, and saves what it finds as the catalogue.',
+    action: 'Rescan',
+    request: { kind: 'skills.scan' },
+    closeOnDone: true,
+    onDone,
+  }
 }
 
 // The harnesses an install offers ticked first: those the entry is for that are on PATH here, as

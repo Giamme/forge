@@ -28,25 +28,38 @@ import { cn } from '@/lib/utils'
 
 // ---- the profiles
 
+const LEVELS: Record<string, string> = { builtin: 'Built in', user: 'Yours', repo: "The repository's" }
+const TIER_WORD: Record<(typeof TIERS)[number], string> = { low: 'Low', medium: 'Medium', high: 'High' }
+
+// What a list of profiles adds to a model of one, where it knows more: how the model did here on such tasks,
+// and showing it in the Model pane.
+export interface AboutModels {
+  record: (alias: string, tier: (typeof TIERS)[number]) => ReactNode
+  picked: string | null
+  onPick: (alias: string) => void
+}
+
 export function ProfilesTable({
   profiles,
   current,
   scan,
   onUse,
+  about,
 }: {
   profiles: Profile[]
   current: string | null
   scan: ModelScan | null | undefined
   onUse: (profile: Profile) => void
+  about?: AboutModels
 }) {
   return (
-    <Table className="min-w-[760px]">
+    <Table className="min-w-[720px]">
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[18%] pl-3.5">Profile</TableHead>
-          <TableHead className="w-[30%]">Implementer by difficulty</TableHead>
-          <TableHead className="w-[30%]">Review by difficulty</TableHead>
-          <TableHead className="w-[12%]">Planner</TableHead>
+          <TableHead className="w-[17%] pl-3.5">Profile</TableHead>
+          <TableHead className={about ? 'w-[33%]' : 'w-[30%]'}>Implementer by difficulty</TableHead>
+          <TableHead className={about ? 'w-[27%]' : 'w-[30%]'}>Review by difficulty</TableHead>
+          <TableHead className="w-[13%]">Planner</TableHead>
           <TableHead className="w-[10%]">
             <span className="sr-only">Use</span>
           </TableHead>
@@ -58,21 +71,23 @@ export function ProfilesTable({
           const isCurrent = profile.name === current
           return (
             <TableRow key={profile.name} aria-selected={isCurrent || undefined} data-profile={profile.name}>
-              <TableHead scope="row" className="pl-3.5">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-[15px] font-semibold text-ink-strong">{profile.name}</span>
-                  <span className="mono-meta text-muted-foreground">{profile.level}</span>
-                  {isCurrent && <Badge variant="label">default</Badge>}
+              <TableHead scope="row" className="py-2.5 pl-3.5 align-top">
+                <span className="flex flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] leading-6 font-semibold text-ink-strong">{profile.name}</span>
+                    {isCurrent && <Badge variant="label">default</Badge>}
+                  </span>
+                  <span className="text-[12px] font-normal text-muted-foreground">{LEVELS[profile.level ?? ''] ?? profile.level}</span>
                 </span>
               </TableHead>
-              <TableCell className="mono-meta text-ink">
-                <Tiers routing={routing?.dwarf} scan={scan} />
+              <TableCell className="py-2.5 align-top">
+                <Tiers routing={routing?.dwarf} scan={scan} about={about} />
               </TableCell>
-              <TableCell className="mono-meta text-ink">
-                <Tiers routing={routing?.qa} scan={scan} />
+              <TableCell className="py-2.5 align-top">
+                <Tiers routing={routing?.qa} scan={scan} about={about && { ...about, record: () => null }} />
               </TableCell>
-              <TableCell className="mono-meta text-ink">{routing?.planner ? <Spec spec={routing.planner} scan={scan} /> : '—'}</TableCell>
-              <TableCell className="text-right">
+              <TableCell className="py-2.5 align-top">{routing?.planner ? <Spec spec={routing.planner} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}</TableCell>
+              <TableCell className="py-2.5 text-right align-top">
                 {!isCurrent && (
                   <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={() => onUse(profile)}>
                     Use
@@ -87,36 +102,57 @@ export function ProfilesTable({
   )
 }
 
-function Tiers({ routing, scan }: { routing?: Record<string, string[]>; scan: ModelScan | null | undefined }) {
+function Tiers({ routing, scan, about }: { routing?: Record<string, string[]>; scan: ModelScan | null | undefined; about?: AboutModels }) {
   if (!routing) return <span className="text-muted-foreground">—</span>
   return (
-    <span className="flex flex-col">
-      {TIERS.map((tier) => (
-        <span key={tier}>
-          <span className="text-muted-foreground">{tier} </span>
-          {routing[tier]?.length
-            ? routing[tier].map((spec, i) => (
-                <span key={spec}>
-                  {i > 0 && ', '}
-                  <Spec spec={spec} scan={scan} />
-                </span>
-              ))
-            : '—'}
-        </span>
-      ))}
+    <span className="grid grid-cols-[52px_minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5">
+      {TIERS.map((tier) =>
+        (routing[tier]?.length ? routing[tier] : [null]).map((spec, i) => (
+          <span key={`${tier}:${spec}`} className="contents">
+            <span className="text-[12px] text-muted-foreground">{i === 0 && `${TIER_WORD[tier]} `}</span>
+            {spec ? <Spec spec={spec} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}
+            <span>{spec && about?.record(spec.split(':')[0], tier)}</span>
+          </span>
+        )),
+      )}
     </span>
   )
 }
 
-// Spec is a spec as a profile names it, marked when its model does not run on this machine.
-function Spec({ spec, scan }: { spec: string; scan: ModelScan | null | undefined }) {
-  if (usableHere(spec, scan)) return <span>{spec}</span>
-  return (
-    <span className="text-warn-ink" title={`${spec} does not run on this machine: none of its harnesses is on PATH`}>
+// Spec is a spec as a profile names it, marked when its model does not run on this machine. Where the page has
+// a Model pane beside it, pressing it shows the model there.
+function Spec({ spec, scan, about }: { spec: string; scan: ModelScan | null | undefined; about?: AboutModels }) {
+  const usable = usableHere(spec, scan)
+  const alias = spec.split(':')[0]
+  const text = (
+    <>
       {spec}
-      <span className="sr-only"> (not on this machine)</span>
-      <span aria-hidden="true">*</span>
-    </span>
+      {!usable && (
+        <>
+          <span className="sr-only"> (not on this machine)</span>
+          <span aria-hidden="true">*</span>
+        </>
+      )}
+    </>
+  )
+  const title = usable ? undefined : `${spec} does not run on this machine: none of its harnesses is on PATH`
+  const look = cn('min-h-6 truncate text-left font-mono text-[12px] leading-6', usable ? 'text-ink' : 'text-warn-ink')
+  if (!about)
+    return (
+      <span className={look} title={title}>
+        {text}
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      title={title ?? `Show ${alias} in the Model pane`}
+      aria-pressed={about.picked === alias}
+      onClick={() => about.onPick(alias)}
+      className={cn(look, '-mx-1.5 cursor-pointer rounded-small px-1.5 hover:bg-key-hover', about.picked === alias && 'bg-key shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+    >
+      {text}
+    </button>
   )
 }
 

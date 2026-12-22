@@ -30,13 +30,14 @@ describe('In use', () => {
   it('lists the sessions and agents using a harness, all or the picked one', async () => {
     const m = await renderPanel(<HarnessUsePanel def={DEF} />, { routes: { '/app/harnesses/usage': { uses } } })
     m.event('harnesses', report())
-    const list = await screen.findByRole('list', { name: 'In use' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(within(list).getByText('opened by you')).toBeInTheDocument()
-    expect(within(list).getByText('running 6m')).toBeInTheDocument()
-    expect(within(list).getByText('claude · add auth')).toBeInTheDocument()
+    expect(await screen.findByText("1 session of yours and 1 of forge's agents at work")).toBeInTheDocument()
+    const codex = screen.getByRole('region', { name: 'codex' })
+    expect(within(codex).getByRole('button', { name: /^open codex · forge · sol Your session/ })).toBeInTheDocument()
+    // a forge agent by its task and its role, in the words the runs' pages use
+    const claude = screen.getByRole('region', { name: 'claude' })
+    expect(within(claude).getByRole('button', { name: 'running docs Implementer add auth opus 6m' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'codex' })) // the picked harness: the first update ready
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'claude' })).toBeNull()
     expect(m.saved.get('harness.use.scope')).toBe('picked')
   })
 
@@ -47,7 +48,7 @@ describe('In use', () => {
     fireEvent.click(await screen.findByRole('button', { name: /codex · forge · sol/ }))
     expect(open).toHaveBeenCalledWith('terminals')
     expect(wantedTerminal()).toBe('t1')
-    fireEvent.click(screen.getByRole('button', { name: /docs · dwarf/ }))
+    fireEvent.click(screen.getByRole('button', { name: /docs Implementer/ }))
     expect(open).toHaveBeenLastCalledWith('session')
     expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'docs' })
   })

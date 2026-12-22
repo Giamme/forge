@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
 import { ManualNote, Source, Steps, WillRun } from './harness-parts'
+import { OpenSession } from './open-session'
 
 export default function HarnessPanel(_props: PanelProps) {
   const report = useHarnesses()
@@ -200,6 +201,11 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           <Button variant={canUpdate ? 'outline' : 'default'} disabled={readOnly} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
+        )}
+        {found.state !== 'off-path' && (
+          <OpenSession harness={found.id} variant="outline" disabled={readOnly}>
+            Open a session
+          </OpenSession>
         )}
       </Keys>
     </>

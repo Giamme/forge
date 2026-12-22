@@ -5,12 +5,24 @@ import { ModelPlate } from '@/components/forge/plate'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { DIFFICULTY_WORD, PERIODS, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
+import { DIFFICULTY_WORD, PERIODS, pct, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { Bar, Choices, Say } from './library-parts'
 
-// Rate is a share and its 95% Wilson interval on a 0 to 100% track: the band is the interval, the tick
-// the share seen. Too few outcomes to rank: it says so, with the count.
+// Track is a share and its 95% Wilson interval on a 0 to 100% line: the band is the interval, the tick the
+// share seen.
+export function Track({ rate, className }: { rate: Interval; className?: string }) {
+  const [lo, p, hi] = [rate.lo, rate.p, rate.hi].map((x) => Math.round((x ?? 0) * 100))
+  return (
+    <span role="img" aria-label={`${p} percent, 95 percent interval ${lo} to ${hi}`} className={cn('relative h-2 min-w-[60px] flex-1 rounded-[2px] bg-rule', className)}>
+      <span className="absolute inset-y-0 rounded-[2px] bg-muted-foreground/70" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
+      <span className="absolute -inset-y-0.5 w-0.5 bg-route" style={{ left: `calc(${p}% - 1px)` }} />
+    </span>
+  )
+}
+
+// Rate is a share with its track and its interval in numbers. Too few outcomes to rank: it says so, with
+// the count.
 export function Rate({ rate, few }: { rate: Interval & { k: number; n: number }; few?: boolean }) {
   if (!rate.n || rate.p === null) return <span className="mono-meta text-muted-foreground">No outcome yet</span>
   const lo = Math.round((rate.lo ?? 0) * 100)
@@ -26,17 +38,29 @@ export function Rate({ rate, few }: { rate: Interval & { k: number; n: number };
   return (
     <span className="flex items-center gap-2" title={`${rate.k} of ${rate.n} passed (${p}%); 95% interval ${lo}% to ${hi}%`}>
       <span className="w-9 flex-none mono-value text-ink-strong">{p}%</span>
-      <span
-        role="img"
-        aria-label={`${p} percent, 95 percent interval ${lo} to ${hi}`}
-        className="relative h-2 w-[110px] flex-none rounded-[2px] bg-rule"
-      >
-        <span className="absolute inset-y-0 rounded-[2px] bg-muted-foreground/70" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
-        <span className="absolute -inset-y-0.5 w-0.5 bg-route" style={{ left: `calc(${p}% - 1px)` }} />
-      </span>
+      <Track rate={rate} className="max-w-[260px]" />
       <span className="mono-meta whitespace-nowrap text-muted-foreground">
         {lo} to {hi}
       </span>
+    </span>
+  )
+}
+
+// Share is a rate in a narrow cell: the share, with what it was counted from. Too few outcomes for a share
+// show their count alone.
+export function Share({ rate, few, what }: { rate: Interval & { k: number; n: number }; few?: boolean; what: string }) {
+  if (!rate.n || rate.p === null) return <span className="mono-meta text-muted-foreground">—</span>
+  const count = `${rate.k}/${rate.n}`
+  if (few)
+    return (
+      <span className="mono-meta text-muted-foreground" title={`${rate.k} of ${rate.n} ${what}: too few for a share`}>
+        {count}
+      </span>
+    )
+  return (
+    <span className="inline-flex items-baseline justify-end gap-1.5" title={`${rate.k} of ${rate.n} ${what}; 95% interval ${pct(rate.lo)} to ${pct(rate.hi)}`}>
+      <span className="mono-value text-ink">{pct(rate.p)}</span>
+      <span className="mono-meta text-muted-foreground">{count}</span>
     </span>
   )
 }
@@ -47,11 +71,11 @@ export function Split({ pass, fail, other }: { pass: number; fail: number; other
   if (!total) return <span className="mono-meta text-muted-foreground">No verdicts</span>
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden" title={`${pass} pass · ${fail} fail${other ? ` · ${other} other` : ''}`}>
-      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[60px] flex-none overflow-hidden rounded-[2px] bg-rule">
+      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 max-w-[160px] min-w-[48px] flex-1 overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
-      <span className="mono-value text-ink">{pass}</span>
-      <span className="truncate mono-meta whitespace-nowrap text-muted-foreground">
+      <span className="flex-none mono-value text-ink">{pass}</span>
+      <span className="min-w-0 truncate mono-meta whitespace-nowrap text-muted-foreground">
         pass · {fail} fail{other ? ` · ${other} other` : ''}
       </span>
     </span>

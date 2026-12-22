@@ -25,8 +25,9 @@ function base(path: string): string {
 }
 
 // Launcher is the form behind the chevron beside "+": what to open (a harness or a plain shell), in
-// which folder, with which model. "+" itself opens a plain shell at once.
-export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (launch: Launch) => void }) {
+// which folder, with which model. "+" itself opens a plain shell at once. For one harness (only) it asks
+// the folder and the model.
+export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?: string; onOpen: (launch: Launch) => void }) {
   const report = useHarnesses()
   const runs = useRuns()
   const installed = useMemo(() => (report?.harnesses ?? []).filter((f) => f.state !== 'missing'), [report])
@@ -34,7 +35,7 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
   const [chosen, setChosen] = usePref('terminal.launch.harness', SHELL, isText)
   const [dirChosen, setDir] = usePref('terminal.launch.dir', '', isText)
   const [models, setModels] = useState<Record<string, string>>({})
-  const harness = chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL
+  const harness = only ?? (chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL)
   const dir = dirChosen === '' || folders.includes(dirChosen) ? dirChosen : ''
   const rows = installed.find((f) => f.id === harness)?.models ?? []
   const model = rows.some((row) => row.alias === models[harness]) ? models[harness] : ''
@@ -44,18 +45,20 @@ export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (lau
     if (!disabled) onOpen({ harness, dir, model })
   }
   return (
-    <form aria-label="Open a terminal" onSubmit={submit} className="flex flex-col gap-2.5 p-3">
-      <label className="flex flex-col gap-1">
-        <span className="label-small text-muted-foreground">Open</span>
-        <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="w-full font-mono">
-          {installed.map((f) => (
-            <NativeSelectOption key={f.id} value={f.id}>
-              {f.id}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
-        </NativeSelect>
-      </label>
+    <form aria-label={only ? `Open ${only}` : 'Open a terminal'} onSubmit={submit} className="flex flex-col gap-2.5 p-3">
+      {!only && (
+        <label className="flex flex-col gap-1">
+          <span className="label-small text-muted-foreground">Open</span>
+          <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="w-full font-mono">
+            {installed.map((f) => (
+              <NativeSelectOption key={f.id} value={f.id}>
+                {f.id}
+              </NativeSelectOption>
+            ))}
+            <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
+          </NativeSelect>
+        </label>
+      )}
       <label className="flex min-w-0 flex-col gap-1">
         <span className="label-small text-muted-foreground">In</span>
         <NativeSelect size="sm" value={dir} onChange={(event) => setDir(event.target.value)} className="w-full font-mono">

@@ -30,6 +30,7 @@ import { useCommands } from '@/workbench/context'
 import type { PanelProps } from '@/workbench/panels'
 import { checkedText, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
 import { HarnessLamp } from './harness-parts'
+import { OpenSession } from './open-session'
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -112,7 +113,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 
   const toolbar = (
     <div className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-rule px-2.5 py-1">
-      <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
         {checkedText(report, now)}
       </span>
       <Tip label="Ask each installed harness's channel for its newest version now">
@@ -177,7 +178,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className={cn('cursor-pointer', selected && '[&>th]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+                    className="cursor-pointer"
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -210,7 +211,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {key && (
+                      {key ? (
                         <Button
                           size="sm"
                           variant={key.primary ? 'default' : 'outline'}
@@ -222,6 +223,10 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                         >
                           {key.label}
                         </Button>
+                      ) : (
+                        <OpenSession harness={f.id} size="sm" variant="outline" disabled={report.read_only} aria-label={`Open ${f.id}`} onPick={() => pick(f.id)}>
+                          Open
+                        </OpenSession>
                       )}
                     </TableCell>
                   </TableRow>

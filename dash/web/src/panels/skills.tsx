@@ -1,11 +1,10 @@
 // Skills (H3, #342, board 16 top): the skills on this machine, listed by the folder they sit in, each
-// folder with the harnesses that read it, and the picked skill in full beside the list: which harness
-// loads it (or skips it, and why), where it is, where it came from, and its update or removal, each
-// through its `forge skills` command, shown first. A machine can hold hundreds of skills, so the list
-// filters by text, by harness and by what needs a look, and moves with the arrow keys. Rescan runs
-// `forge skills scan`. The foot carries the doctor's result in one line.
+// folder with the harnesses that read it, and each skill with a column per harness on PATH: loads it, skips
+// it, or no. The picked one shows in full in the Skill pane (skill-detail.tsx). A machine can hold hundreds
+// of skills, so the list filters by text, by harness and by what needs a look, and moves with the arrow keys.
+// Rescan runs `forge skills scan`. The foot carries the doctor's result in one line.
 import { useAddressPick } from '@/workbench/library-picks'
-import { useCallback, useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -13,42 +12,45 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
-import { brokenLinks, groupSkills, loaders, needsLook } from '@/lib/skill-groups'
-import { doctorLines, useCatalogue, useMarket, useSkillsView, type Catalogue, type Market, type Skill, type SkillsView } from '@/lib/skills'
+import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
+import { doctorLines, rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
+import { useCommands } from '@/workbench/context'
 import { Bar, Choices, Foot, Say } from './library-parts'
-import { RemoveSummary, UpdateSummary } from './skills-parts'
+import { UpdateSummary } from './skills-parts'
 
 type Show = 'all' | 'look' | 'updates'
 
 export default function SkillsPanel() {
   const { view, failure } = useSkillsView()
-  const [version, setVersion] = useState(0)
+  const [version, changed] = useSkillsVersion()
   const [catalogue] = useCatalogue(version)
   const [market] = useMarket(0)
   const [text, setText] = useState('')
   const [harness, setHarness] = useState('')
   const [show, setShow] = useState<Show>('all')
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useInstalledPick()
   useAddressPick('skill', setPicked)
+  const commands = useCommands()
   const ask = useAsk()
   const now = useNow(60_000) / 1000
-  const again = useCallback(() => setVersion((n) => n + 1), [])
+  const again = useCallback(() => changed(), [changed])
   const c = catalogue.value
   const marketValue = market.value ?? null
 
   const rows = useMemo(() => {
     if (!view || !c) return []
     const found = view.filterSkills(c.skills, { text, harness })
-    if (show === 'look') return found.filter((e) => needsLook(e, view))
+    if (show === 'look') return found.filter((e) => needsLook(e, view, harnessesHere(c, view)))
     if (show === 'updates') return found.filter((e) => view.updateOf(e, marketValue))
     return found
   }, [view, c, text, harness, show, marketValue])
   const groups = useMemo(() => (view && c ? groupSkills(rows, c, view) : []), [view, c, rows])
   const order = useMemo(() => groups.flatMap((g) => g.skills), [groups])
-  const idOf = (e: Skill) => e.id ?? e.name
-  const current = order.find((e) => idOf(e) === picked) ?? order[0] ?? null
+  // Before any pick the pane shows the first one, so it is the one picked here.
+  const current = order.find((e) => skillKey(e) === picked) ?? (picked === null ? order[0] : null) ?? null
 
   if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
   if (!view || !c)
@@ -61,10 +63,11 @@ export default function SkillsPanel() {
     )
   const home = c.home ?? null
   const ups = c.skills.map((e) => view.updateOf(e, marketValue)).filter((u) => u !== null)
-  const look = c.skills.filter((e) => needsLook(e, view)).length
+  const here = harnessesHere(c, view)
+  const look = c.skills.filter((e) => needsLook(e, view, here)).length
   const installed = view.HARNESSES.filter((h) => c.installed?.[h] !== false)
   const missing = view.HARNESSES.filter((h) => c.installed?.[h] === false)
-  const docs = view.HARNESSES.filter((h) => c.evidence?.[h] === 'docs')
+  const docs = here.filter((h) => c.evidence?.[h] === 'docs')
   const age = doctorLines(c, view, now)[0]
   const broken = brokenLinks(c, view)
 
@@ -115,35 +118,32 @@ export default function SkillsPanel() {
             variant="ghost"
             size="icon-sm"
             aria-label="Rescan every skills folder"
-            onClick={() =>
-              ask({
-                title: 'Rescan every skills folder?',
-                text: 'forge reads the folders each harness loads skills from again, and saves what it finds as the catalogue.',
-                action: 'Rescan',
-                request: { kind: 'skills.scan' },
-                closeOnDone: true,
-                onDone: again,
-              })
-            }
+            onClick={() => ask(rescan(again))}
           >
             <Icon name="refresh" size={14} />
           </Button>
         </Tip>
       </Bar>
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_minmax(300px,36%)] @[760px]:grid-rows-1">
-        {order.length ? (
-          <SkillList groups={groups} order={order} current={current} onPick={(e) => setPicked(idOf(e))} view={view} home={home} market={marketValue} />
-        ) : (
+      {order.length ? (
+        <SkillList
+          groups={groups}
+          order={order}
+          current={current}
+          onPick={(e) => setPicked(skillKey(e))}
+          onOpen={(e) => {
+            setPicked(skillKey(e))
+            commands.openPanel('skill-install')
+          }}
+          view={view}
+          home={home}
+          market={marketValue}
+          harnesses={here}
+        />
+      ) : (
+        <div className="min-h-0 flex-1">
           <Say>{c.skills.length ? 'No skill matches these filters.' : 'No skills in the folders the harnesses read. The marketplace installs some.'}</Say>
-        )}
-        <div className="max-h-[45cqh] min-h-0 overflow-auto border-t border-rule @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l">
-          {current ? (
-            <SkillDetail key={idOf(current)} entry={current} view={view} catalogue={c} market={marketValue} ask={ask} again={again} />
-          ) : (
-            <Say>Pick a skill to see which harness loads it, where it is and where it came from.</Say>
-          )}
         </div>
-      </div>
+      )}
       <Foot>
         <span className="inline-flex items-center gap-1.5">
           <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
@@ -151,7 +151,7 @@ export default function SkillsPanel() {
         </span>
         {broken.length > 0 && <BrokenLinks links={broken} />}
         {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}
-        {docs.length > 0 && <span>{docs.join(' and ')}: from their docs, not checked against the CLI yet.</span>}
+        {docs.length > 0 && <span>{listed(docs)}: from their docs, not checked against the CLI yet.</span>}
       </Foot>
     </div>
   )
@@ -162,20 +162,26 @@ function SkillList({
   order,
   current,
   onPick,
+  onOpen,
   view,
   home,
   market,
+  harnesses,
 }: {
   groups: ReturnType<typeof groupSkills>
   order: Skill[]
   current: Skill | null
   onPick: (entry: Skill) => void
+  onOpen: (entry: Skill) => void // double click, or Enter: its pane too, where it is not on screen
   view: SkillsView
   home: string | null
   market: Market | null
+  harnesses: string[]
 }) {
   const base = useId().replace(/:/g, '')
-  const optionId = (e: Skill) => `${base}-skill-${(e.id ?? e.name).replace(/[^A-Za-z0-9_-]/g, '_')}`
+  const optionId = (e: Skill) => `${base}-skill-${skillKey(e).replace(/[^A-Za-z0-9_-]/g, '_')}`
+  // The harnesses are columns where there is room for them beside the name, else a line under it.
+  const wide = harnesses.length > 3 ? WIDE.many : WIDE.few
   const index = current ? order.indexOf(current) : -1
   const activeId = current ? optionId(current) : undefined
   useEffect(() => {
@@ -206,6 +212,9 @@ function SkillList({
       case 'End':
         go(order.length - 1)
         break
+      case 'Enter':
+        if (current) onOpen(current)
+        break
       default:
         return
     }
@@ -218,13 +227,23 @@ function SkillList({
       tabIndex={0}
       aria-activedescendant={activeId}
       onKeyDown={onKeyDown}
-      className="min-h-0 overflow-auto outline-offset-[-2px]"
+      data-scroll-key="skills"
+      style={{ '--harnesses': harnesses.length } as CSSProperties}
+      className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]"
     >
+      <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-panel px-3 label-small text-muted-foreground', wide.head)}>
+        <span>Skill</span>
+        {harnesses.map((h) => (
+          <span key={h} className="font-mono text-[11px]">
+            {h}
+          </span>
+        ))}
+      </div>
       {groups.map((group, n) => (
         <div key={group.key} role="group" aria-labelledby={`${base}-group-${n}`}>
           <div
             id={`${base}-group-${n}`}
-            className="sticky top-0 z-[1] flex items-baseline gap-2 border-b border-rule bg-panel px-3 py-1.5"
+            className={cn('sticky top-0 z-[1] flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5', wide.group)}
           >
             <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong" title={group.key}>
               {group.label}
@@ -235,29 +254,36 @@ function SkillList({
           </div>
           {group.skills.map((entry) => {
             const selected = entry === current
-            const why = needsLook(entry, view)
+            const look = needsLook(entry, view, harnesses)
             const up = view.updateOf(entry, market)
             return (
               <div
-                key={entry.id ?? entry.name}
+                key={skillKey(entry)}
                 id={optionId(entry)}
                 role="option"
                 aria-selected={selected}
                 onClick={() => onPick(entry)}
-                className={cn(
-                  'flex cursor-default items-center gap-3 border-b border-rule/60 px-3 py-1.5',
-                  selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]',
-                )}
+                onDoubleClick={() => onOpen(entry)}
+                className={cn('grid cursor-default grid-cols-1 items-center gap-y-0.5 border-b border-rule/60 px-3 py-1.5', wide.row, selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]')}
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 pr-3">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-mono text-[13px] text-ink-strong">{entry.name}</span>
-                    {why && <span className="flex-none label-small text-warn-ink">{view.clashes(entry) ? 'clash' : 'look'}</span>}
+                    {/* A harness that skips it says so in its own column. */}
+                    {look && look.kind !== 'skipped' && (
+                      <span className="flex-none label-small text-warn-ink" title={look.why}>
+                        {look.kind}
+                      </span>
+                    )}
                     {up && <span className="flex-none label-small text-route">update</span>}
                   </span>
                   <span className="block truncate text-[12px] text-muted-foreground">{entry.problem ?? entry.description ?? '—'}</span>
                 </span>
-                <Loaders entry={entry} view={view} home={home} />
+                <span className={cn('flex flex-wrap gap-x-2.5 gap-y-0.5', wide.cells)}>
+                  {harnesses.map((h) => (
+                    <Loads key={h} harness={h} entry={entry} view={view} home={home} wide={wide} />
+                  ))}
+                </span>
               </div>
             )
           })}
@@ -267,147 +293,51 @@ function SkillList({
   )
 }
 
-function Loaders({ entry, view, home }: { entry: Skill; view: SkillsView; home: string | null }) {
-  const list = loaders(entry, view, home)
-  if (!list.length) return <span className="flex-none mono-meta text-warn-ink">not loaded</span>
+// The two layouts of the list, by the width of the panel: with up to three harnesses their columns fit
+// sooner. (Tailwind reads class names as they are written, so each is written out.)
+interface Layout {
+  head: string
+  row: string
+  cells: string
+  group: string
+  wideOnly: string
+  wideHidden: string
+}
+const WIDE: Record<'few' | 'many', Layout> = {
+  few: {
+    head: 'hidden items-center @min-[560px]:grid @min-[560px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    row: '@min-[560px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    cells: '@min-[560px]:contents',
+    group: '@min-[560px]:top-7',
+    wideOnly: 'hidden @min-[560px]:inline',
+    wideHidden: '@min-[560px]:sr-only',
+  },
+  many: {
+    head: 'hidden items-center @min-[860px]:grid @min-[860px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    row: '@min-[860px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    cells: '@min-[860px]:contents',
+    group: '@min-[860px]:top-7',
+    wideOnly: 'hidden @min-[860px]:inline',
+    wideHidden: '@min-[860px]:sr-only',
+  },
+}
+
+// Loads is whether one harness loads a skill: under its name in the columns, with its name in a line.
+function Loads({ harness, entry, view, home, wide }: { harness: string; entry: Skill; view: SkillsView; home: string | null; wide: Layout }) {
+  const cell = view.cellOf(entry, harness, home)
+  if (cell.state === 'none')
+    return (
+      <span title={cell.title} className={cn('font-mono text-[11px] text-muted-foreground', wide.wideOnly)}>
+        <span className="sr-only">{harness} </span>no
+      </span>
+    )
+  const skips = cell.state === 'skip'
   return (
-    <span className="flex flex-none flex-wrap justify-end gap-x-2.5 gap-y-0.5">
-      {list.map((l) => (
-        <span key={l.harness} title={l.title} className={cn('inline-flex items-center gap-1 font-mono text-[11px]', l.state === 'skip' ? 'text-warn-ink' : 'text-ink-2')}>
-          <Lamp state={l.state === 'skip' ? 'hollow-amber' : l.clash ? 'amber' : 'green'} decorative />
-          {l.harness}
-          {l.state === 'skip' && ' skips'}
-        </span>
-      ))}
+    <span title={cell.title} className={cn('inline-flex items-center gap-1 font-mono text-[11px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
+      <Lamp state={skips || cell.clash ? 'hollow-amber' : 'green'} decorative />
+      <span className={wide.wideHidden}>{harness} </span>
+      <span className={skips ? undefined : wide.wideOnly}>{skips ? 'skips' : 'loads'}</span>
     </span>
-  )
-}
-
-function SkillDetail({
-  entry,
-  view,
-  catalogue,
-  market,
-  ask,
-  again,
-}: {
-  entry: Skill
-  view: SkillsView
-  catalogue: Catalogue
-  market: Market | null
-  ask: ReturnType<typeof useAsk>
-  again: () => void
-}) {
-  const home = catalogue.home ?? null
-  const name = view.marketName(entry)
-  const up = view.updateOf(entry, market)
-  const why = needsLook(entry, view)
-  const folders = (entry.installs ?? []).map((i) => view.short(String((i as { path?: unknown })?.path ?? ''), home)).filter(Boolean)
-  const from = view.sourceText(entry.source, home)
-  const version = entry.version ?? (entry.source as { version?: string } | null)?.version ?? null
-  return (
-    <section aria-label={`Skill ${entry.name}`} className="flex flex-col gap-3.5 px-4 py-3">
-      <header className="flex flex-col gap-1">
-        <h3 className="m-0 font-mono text-[15px] font-semibold break-all text-ink-strong">{entry.name}</h3>
-        {why && (
-          <span className="flex items-center gap-1.5 text-[12px] text-warn-ink">
-            <Lamp state="amber" decorative />
-            {why}
-          </span>
-        )}
-      </header>
-      {entry.description && <p className="m-0 text-body text-ink">{entry.description}</p>}
-      <Part title="Loaded by">
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {view.HARNESSES.map((h) => {
-            const cell = view.cellOf(entry, h, home)
-            const absent = catalogue.installed?.[h] === false
-            return (
-              <li key={h} className="flex items-start gap-2 text-[12px]">
-                <Lamp
-                  className="mt-[3px]"
-                  state={cell.state === 'yes' ? (cell.clash ? 'amber' : 'green') : cell.state === 'skip' ? 'hollow-amber' : 'off'}
-                  decorative
-                />
-                <span className={cn('w-24 flex-none font-mono', cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
-                <span className={cn('min-w-0', cell.state === 'skip' ? 'text-warn-ink' : 'text-muted-foreground')}>
-                  {cell.state === 'yes' ? (cell.clash ? 'loads it, but another skill has its name' : 'loads it') : cell.state === 'skip' ? cell.title.replace(`${h} skips it: `, 'skips it: ') : 'not in a folder it reads'}
-                  {absent && ' · not on PATH here'}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      </Part>
-      <Part title="Where">
-        {folders.length ? (
-          folders.map((f) => (
-            <span key={f} className="block font-mono text-[12px] break-all text-ink">
-              {f}
-            </span>
-          ))
-        ) : (
-          <span className="text-[12px] text-muted-foreground">—</span>
-        )}
-      </Part>
-      <Part title="From">
-        <span className="font-mono text-[12px] break-all text-ink">{from || '—'}</span>
-        {(version || entry.license) && (
-          <span className="mono-meta text-muted-foreground">{[version && `version ${version}`, entry.license && `licence ${entry.license}`].filter(Boolean).join(' · ')}</span>
-        )}
-      </Part>
-      <div className="flex flex-wrap items-center gap-2">
-        {up && (
-          <Button
-            size="sm"
-            onClick={() =>
-              ask({
-                title: `Update ${up.name} from ${up.from} to ${up.version}?`,
-                text: 'A copy changed since it was installed is left as it is.',
-                action: 'Update',
-                request: { kind: 'skills.update', names: [up.name] },
-                summary: (state) => <UpdateSummary state={state} view={view} home={home} />,
-                onDone: again,
-              })
-            }
-          >
-            Update to {up.version}
-          </Button>
-        )}
-        {name ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              ask({
-                title: `Remove ${name}${folders.length ? ` (${folders.join(', ')})` : ''}?`,
-                text: `Every harness that reads ${folders.length === 1 ? 'that folder' : 'those folders'} stops loading it.`,
-                action: 'Remove',
-                destructive: true,
-                request: { kind: 'skills.remove', name },
-                summary: (state) => <RemoveSummary state={state} view={view} home={home} />,
-                onDone: again,
-              })
-            }
-          >
-            Remove
-          </Button>
-        ) : (
-          <span className="mono-meta text-muted-foreground">
-            {(entry.source as { kind?: string } | null)?.kind === 'plugin' ? 'From a plugin: its harness manages it.' : 'Not from the marketplace: forge leaves it as it is.'}
-          </span>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="label-small text-muted-foreground">{title}</span>
-      {children}
-    </div>
   )
 }
 
