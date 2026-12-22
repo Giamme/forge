@@ -39,11 +39,11 @@ function controls() {
     { value: 'design', title: 'Design' },
     { value: 'play', title: 'Play' },
   ]
-  const fill = el('fd-color', { label: 'Fill', value: '#ff5f53' })
-  fill.swatches = [
-    { value: 'var(--accent)', title: 'accent', shows: '#ff5f53' },
-    { value: 'var(--ink)', title: 'ink', shows: '#1d1f21' },
-  ]
+  // A document's colours: here two of the theme's, so that the gallery has none of its own.
+  const own = (name) => ({ value: `var(--${name})`, title: name, shows: getComputedStyle(document.documentElement).getPropertyValue(`--fd-${name}`).trim() })
+  const [red, ink] = [own('lamp-red'), own('ink')]
+  const fill = el('fd-color', { label: 'Fill', value: red.shows })
+  fill.swatches = [red, ink]
   return [
     el('fd-number', { label: 'W', value: '390', unit: 'px', min: '0', digits: '0' }),
     el('fd-number', { label: 'Opacity', value: '80', unit: '%', min: '0', max: '100', disabled: true }),
