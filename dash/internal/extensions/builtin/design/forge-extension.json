@@ -20,6 +20,14 @@
       "page": "index.html",
       "icon": "pen-tool",
       "role": "main"
+    },
+    {
+      "id": "frames",
+      "title": "Frames",
+      "summary": "The frames of the project's design boards, to open one or to attach it to a message.",
+      "page": "pieces.html",
+      "icon": "frame",
+      "role": "detail"
     }
   ],
   "commands": [
@@ -27,6 +35,52 @@
       "id": "open",
       "title": "Open Design",
       "open": "design"
+    }
+  ],
+  "pieces": [
+    {
+      "id": "run",
+      "slot": "run.header",
+      "kind": "key",
+      "title": "Open in Design",
+      "icon": "pen-tool",
+      "open": "design",
+      "state": true
+    },
+    {
+      "id": "run-entry",
+      "slot": "runs.row",
+      "kind": "menu",
+      "title": "Open in Design",
+      "icon": "pen-tool",
+      "open": "design",
+      "state": true
+    },
+    {
+      "id": "frames",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Design",
+      "icon": "pen-tool",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "boards",
+      "slot": "project.sections",
+      "kind": "section",
+      "title": "Design boards",
+      "icon": "pen-tool",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "attach",
+      "slot": "composer",
+      "kind": "provider",
+      "title": "Attach a design frame",
+      "icon": "frame",
+      "open": "frames"
     }
   ],
   "background": "background.html",

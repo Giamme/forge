@@ -38,7 +38,14 @@ export function unique(name, taken) {
 // boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}. None
 // when the folder is not there yet.
 export async function boardsOf({ files }) {
-  const [{ entries }, all] = await Promise.all([files.list({ folder: FOLDER }), files.list({ folder: FOLDER, deep: true })])
+  let lists
+  try {
+    lists = await Promise.all([files.list({ folder: FOLDER }), files.list({ folder: FOLDER, deep: true })])
+  } catch (error) {
+    if (error.kind === 'unavailable') return []
+    throw error
+  }
+  const [{ entries }, all] = lists
   const last = new Map(entries.filter((entry) => entry.dir).map((entry) => [entry.path, 0])) // name -> when a file of it changed
   for (const { path, dir, modified } of all.entries) {
     const [name] = path.split('/')

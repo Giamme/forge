@@ -3,7 +3,7 @@
 // name, which the person sees at once and can take back.
 import { contentHeight } from '../doc/box.js'
 import { newBoard } from '../doc/begin.js'
-import { slug } from '../doc/board.js'
+import { boardsOf, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { componentsOf, fits, linkSheet, makeComponent, markupOf, SHEET } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, moveTo, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor } from '../doc/edit.js'
@@ -59,7 +59,7 @@ export function toolsOf(desk, { picture }) {
 
   return {
     async boards(_input, call) {
-      const all = await desk.boards(call)
+      const all = await boardsOf(call)
       if (!all.length) return 'This project has no design board yet: new_board makes one.'
       const last = (await desk.picked(call))?.board
       return all.map((one) => `- ${one.name} ${quoted(one.title)}: ${one.broken ? `it does not read (${one.broken})` : count(one.frames, 'frame')}${one.name === last ? ', the one the user has open' : ''}${one.about ? `. ${clip(one.about.replace(/\s+/g, ' '), 160)}` : ''}`).join('\n')

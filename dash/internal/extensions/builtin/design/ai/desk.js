@@ -6,10 +6,10 @@ import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
 import { inOrder, refOf, setHeight } from '../doc/edit.js'
 import { find } from '../doc/markup.js'
 import { FrameView } from '../view/frame.js'
+import { loaded } from './look.js'
 
 const IDLE = 300_000 // ms after which a board nobody asks for is put away
 const DRAWN = 40 // frames of a board kept drawn
-const LOADING = 3000 // ms a frame's pictures and fonts have
 const COMPONENT = /^component:/ // a component's own page, as a frame that need not be on the board
 
 export class Desk {
@@ -19,20 +19,10 @@ export class Desk {
     this.sheets = new Map() // a project's root and a board's name -> Sheet
   }
 
-  // boards lists the project's boards.
-  async boards(call) {
-    try {
-      return await boardsOf(call)
-    } catch (error) {
-      if (error.kind === 'unavailable') return [] // no folder of boards yet
-      throw error
-    }
-  }
-
   // picked is what the person has before them in the app, {board, items}; null when they have no board open.
   async picked(call) {
     const { found, value } = await call.store.get({ key: 'picked', scope: 'project' })
-    return found && (await this.boards(call)).some((one) => one.name === value.board) ? value : null
+    return found && (await boardsOf(call)).some((one) => one.name === value.board) ? value : null
   }
 
   // on does some work on a board, once nobody else is at it: work gets the board's Sheet. Without a name it is
@@ -42,7 +32,7 @@ export class Desk {
     if (!project) throw new Error('The app knows no project here.')
     let board = name
     if (!board) {
-      const all = await this.boards(call)
+      const all = await boardsOf(call)
       const open = (await this.picked(call))?.board
       board = all.find((one) => one.name === open)?.name ?? (all.length === 1 ? all[0].name : null)
       if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: new_board makes one.')
@@ -248,11 +238,4 @@ function apart(a, b) {
     row = next
   }
   return row[b.length]
-}
-
-async function loaded(view) {
-  const pictures = [...view.root.querySelectorAll('img')].filter((image) => image.getAttribute('src') && !image.complete)
-  const waits = pictures.map((image) => new Promise((done) => ['load', 'error'].forEach((name) => image.addEventListener(name, done, { once: true }))))
-  if (document.fonts?.status === 'loading') waits.push(document.fonts.ready)
-  if (waits.length) await Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, LOADING))])
 }

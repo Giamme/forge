@@ -4,6 +4,15 @@ import { pictureOf, toBlob } from '../~kit/picture.js'
 const MOST = 1560 // dots of the longer side of a picture for an AI: more is only made smaller for it
 const HEAVY = 1_900_000 // bytes from which a picture goes as a JPEG
 const AROUND = 16 // px shown around an element
+const LOADING = 3000 // ms a frame's pictures and fonts have
+
+// loaded waits for the pictures and fonts of a frame that was just drawn.
+export async function loaded(view) {
+  const pictures = [...view.root.querySelectorAll('img')].filter((image) => image.getAttribute('src') && !image.complete)
+  const waits = pictures.map((image) => new Promise((done) => ['load', 'error'].forEach((name) => image.addEventListener(name, done, { once: true }))))
+  if (document.fonts?.status === 'loading') waits.push(document.fonts.ready)
+  if (waits.length) await Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, LOADING))])
+}
 
 // lightBlob is a canvas as a file small enough for a tool's answer.
 export async function lightBlob(canvas) {

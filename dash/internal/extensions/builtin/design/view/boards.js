@@ -5,6 +5,7 @@ import { Board, FOLDER } from '../doc/board.js'
 import { copyBoard, dropBoard, newBoard } from '../doc/begin.js'
 import { PRESETS } from './commands.js'
 import './preview.js'
+import { Shelf } from './shelf.js'
 
 const SIZES = [
   { ...PRESETS[0], id: 'phone' },
@@ -27,7 +28,7 @@ export class Boards {
     this.el = el
     this.go = open
     this.find = ''
-    this.peeks = new Map() // name -> {modified, board}
+    this.shelf = new Shelf((name) => Board.peek(studio.bridge, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
   }
 
@@ -69,7 +70,7 @@ export class Boards {
   empty = (heading, description) => html`<fd-empty heading=${heading} description=${description}></fd-empty>`
 
   card(one) {
-    const peek = this.peek(one)
+    const peek = this.shelf.get(one)
     const frame = peek?.start
     return html`<article class="board" @contextmenu=${(event) => (event.preventDefault(), this.menu(event, one))}>
       <button type="button" class="open" aria-label=${`Open ${one.title}`} ?disabled=${!!one.broken} @click=${() => this.go(one.name)}>
@@ -80,22 +81,6 @@ export class Boards {
         <button type="button" class="fd-tool" aria-label=${`More about ${one.title}`} @click=${(event) => this.menu(event.currentTarget, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </footer>
     </article>`
-  }
-
-  // peek is a board as its card shows it; it comes after the card.
-  peek(one) {
-    const had = this.peeks.get(one.name)
-    if (had?.modified === one.modified || one.broken) return had?.board
-    const next = { modified: one.modified, board: had?.board }
-    this.peeks.set(one.name, next)
-    Board.peek(this.studio.bridge, one.name).then(
-      (board) => {
-        next.board = board
-        this.studio.draw()
-      },
-      () => {}, // it is gone, or does not read: the card says so when the list is read again
-    )
-    return had?.board
   }
 
   menu(at, one) {

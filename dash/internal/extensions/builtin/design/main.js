@@ -6,6 +6,7 @@ import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
 import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
+import { boardIn } from './doc/goal.js'
 import { Assets, placePictures, swapPicture } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
@@ -307,7 +308,7 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 
 // ---- which board
 
-async function openBoard(name, { frame = null, element = null } = {}) {
+async function openBoard(name, { frame: id = null, file = null, element = null } = {}) {
   return studio.attempt(async () => {
     const { tab, scheme } = studio
     if (studio.board?.name !== name) {
@@ -320,28 +321,42 @@ async function openBoard(name, { frame = null, element = null } = {}) {
       else canvas.fit(undefined, { smooth: false })
       canvas.el.focus({ preventScroll: true })
     }
-    if (!frame || !studio.board.frame(frame)) return
-    studio.pick([{ frame, key: (element && canvas.viewOf(frame).find(element)[0]) || null }], { show: true })
+    const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
+    if (frame) studio.pick([{ frame: frame.id, key: (element && canvas.viewOf(frame.id).find(element)[0]) || null }], { show: true })
   })
 }
 
+// asked is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
+// {goal} names; or the project's boards ({home}), with the form of a new one ({fresh}).
+function asked(context) {
+  if (!context || !('goal' in context)) return context ?? {}
+  const found = boardIn(context.goal)
+  return found ? { board: found.board, file: found.files.length === 1 ? found.files[0] : null } : {}
+}
+
 async function begin(project, context = null) {
-  if (project?.id === studio.project?.id && studio.boards && !context) return
+  const { board: wanted, home = false, fresh = false, ...where } = asked(context)
+  if (project?.id === studio.project?.id && studio.boards && !wanted && !home) return
   if (project?.id !== studio.project?.id) {
     studio.close()
     studio.boards = null
   }
   studio.project = project ?? null
+  // The project may be told again before the board is there: it is the board of this project from now on.
+  if (project && (wanted || home)) kept.boards[project.id] = wanted ?? null
   studio.draw()
   if (!project || project.missing) return
   const list = await studio.list()
   await forge.files.watch({ folder: FOLDER })
-  const name = context?.board ?? (project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null)
-  if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, context ?? {})
+  const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
+  if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
+  else if (home) studio.close()
+  if (fresh) boards.ask()
 }
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
-forge.on('opened', ({ context }) => context?.board && studio.attempt(() => (studio.board?.name === context.board ? openBoard(context.board, context) : begin(studio.project, context))))
+// What opens it may have picked another project just before.
+forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 let listing = 0
 forge.on('files.changed', ({ paths = [] }) => {
   studio.attempt(() => studio.follow())

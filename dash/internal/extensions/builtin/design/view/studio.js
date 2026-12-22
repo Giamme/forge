@@ -57,12 +57,7 @@ export class Studio {
   // ---- the board
 
   async list() {
-    try {
-      this.boards = await boardsOf(this.bridge)
-    } catch (error) {
-      if (error.kind !== 'unavailable') throw error
-      this.boards = [] // no folder of boards yet
-    }
+    this.boards = await boardsOf(this.bridge)
     this.draw()
     return this.boards
   }
