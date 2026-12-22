@@ -51,6 +51,9 @@ export default function ForgeConfigPanel() {
   const root = choices.find((p) => p.id === asked)
   const set = rows.filter(isSet)
   const shown = which === 'set' ? set : rows
+  // The default profile is a row too: it counts as one, and as set when there is one.
+  const profiles = show.value?.profiles?.profiles.length ? show.value.profiles : null
+  const named = !!profiles?.default?.name
   const changed = () => {
     setVersion((n) => n + 1)
     again()
@@ -72,8 +75,8 @@ export default function ForgeConfigPanel() {
           label="Show"
           value={which}
           options={[
-            { value: 'all', label: 'All', count: rows.length },
-            { value: 'set', label: 'Set', count: set.length },
+            { value: 'all', label: 'All', count: rows.length + (profiles ? 1 : 0) },
+            { value: 'set', label: 'Set', count: set.length + (named ? 1 : 0) },
           ]}
           onChange={setWhich}
         />
@@ -109,16 +112,16 @@ export default function ForgeConfigPanel() {
       </SettingsGroup>
       {GROUPS.map((group) => {
         const mine = shown.filter((row) => row.group === group.id)
-        const profile = group.id === 'runs' && (which === 'all' || !!show.value?.profiles?.default?.name)
+        const profile = group.id === 'runs' && !!profiles && (which === 'all' || named)
         if (!mine.length && !profile) return null
         return (
           <SettingsGroup key={group.id} id={`config-${group.id}`} title={group.title} about={group.about}>
-            {profile && show.value && <DefaultProfile show={show.value} onChanged={changed} />}
+            {profile && <DefaultProfile profiles={profiles} onChanged={changed} />}
             {mine.map((row) => (group.id === 'env' || group.id === 'fixed' ? <Read key={row.id} row={row} /> : <KeyRow key={row.id} row={row} {...change} />))}
           </SettingsGroup>
         )
       })}
-      {which === 'set' && set.length === 0 && <Say>Nothing is set: forge runs as it comes.</Say>}
+      {which === 'set' && set.length === 0 && !named && <Say>Nothing is set: forge runs as it comes.</Say>}
     </SettingsColumn>
   )
 }
@@ -193,10 +196,14 @@ function KeyRow({ row, ...change }: { row: ConfigRow } & Change) {
 }
 
 function fromWords(row: ConfigRow): string | undefined {
-  if (!isSet(row) || row.group === 'repo') return undefined
-  if (row.from === 'user') return 'set by you'
-  if (row.from === 'repo') return 'set by the repository'
-  return `set by ${row.from}`
+  return isSet(row) && row.group !== 'repo' ? setBy(row.from) : undefined
+}
+
+// setBy says whose a setting is: where forge found it.
+function setBy(from: string): string {
+  if (from === 'user') return 'set by you'
+  if (from === 'repo') return 'set by the repository'
+  return `set by ${from}`
 }
 
 // TextEdit is a value written out, with the command it will run under it. named says what it is over the field, for
@@ -281,11 +288,10 @@ function useChange({ project, onChanged }: Change) {
 }
 
 // DefaultProfile is the profile of every run that names none: which models do what, and what is asked of a review.
-function DefaultProfile({ show, onChanged }: { show: ConfigShow; onChanged: () => void }) {
+function DefaultProfile({ profiles, onChanged }: { profiles: NonNullable<ConfigShow['profiles']>; onChanged: () => void }) {
   const ask = useAsk()
-  const list = show.profiles?.profiles ?? []
-  if (!list.length) return null
-  const current = show.profiles?.default?.name ?? ''
+  const current = profiles.default?.name ?? ''
+  const level = profiles.default?.level
   const use = (name: string) =>
     ask({
       title: `Use ${name} by default?`,
@@ -304,11 +310,11 @@ function DefaultProfile({ show, onChanged }: { show: ConfigShow; onChanged: () =
         </>
       }
       code="profile"
-      from={current ? 'set by you' : undefined}
+      from={current && level ? setBy(level) : undefined}
     >
       <NativeSelect size="sm" aria-labelledby="config-profile" value={current} onChange={(e) => e.target.value && use(e.target.value)}>
         {!current && <NativeSelectOption value="">None: each run asks</NativeSelectOption>}
-        {list.map((p) => (
+        {profiles.profiles.map((p) => (
           <NativeSelectOption key={`${p.level}:${p.name}`} value={p.name}>
             {p.name}
             {p.level === 'builtin' ? ' (built in)' : p.level === 'repo' ? ' (the repository’s)' : ''}

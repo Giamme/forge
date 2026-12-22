@@ -63,13 +63,13 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 60 }
 }
 
-async function show(values: Record<string, unknown> = { 'config.project': 'p1' }) {
+async function show(values: Record<string, unknown> = { 'config.project': 'p1' }, config: unknown = SHOW) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(<ForgeConfigPanel />, {
     values,
     routes: {
       '/api/projects': PROJECTS,
-      '/app/config?project=p1': SHOW,
+      '/app/config?project=p1': config,
       '/app/config': { ...SHOW, repo: undefined },
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
@@ -199,6 +199,27 @@ describe('forge configuration', () => {
     fireEvent.change(profile, { target: { value: 'balanced' } })
     expect(await screen.findByText('Use balanced by default?')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', name: 'balanced' }]))
+  })
+
+  it('counts the default profile among what is set, and says whose it is', async () => {
+    const counts = () => ['All', 'Set'].map((name) => Number(screen.getByRole('button', { name: new RegExp(`^${name}\\s*\\d+$`) }).textContent.replace(/\D/g, '')))
+    const said = () => document.getElementById('config-profile')?.parentElement
+    await show()
+    const [all, set] = counts()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(screen.queryByRole('combobox', { name: 'Profile' })).toBeNull()
+    cleanup()
+
+    const by = (level: string) => ({ ...SHOW, profiles: { ...SHOW.profiles, default: { name: 'lite', level } } })
+    await show(undefined, by('user'))
+    expect(counts()).toEqual([all, set + 1])
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(screen.getByRole('combobox', { name: 'Profile' })).toHaveValue('lite')
+    expect(said()).toHaveTextContent('set by you')
+    cleanup()
+
+    await show(undefined, by('repo'))
+    expect(said()).toHaveTextContent('set by the repository')
   })
 
   it('asks for a repository before it shows the keys of one', async () => {
