@@ -9,7 +9,8 @@
     "open": "design",
     "detail": [
       "designer"
-    ]
+    ],
+    "detail_open": true
   },
   "panels": [
     {
@@ -40,14 +41,27 @@
       "id": "designer",
       "title": "Design with AI",
       "icon": "sparkles",
-      "agent": "designer"
+      "agent": "designer",
+      "hello": "Say what to design, or pick something on the canvas and say what should change. It draws on the board before you: each change is one step, and you can take it back.",
+      "starters": [
+        "Design a settings screen for this project, in its own style",
+        "Take the colours and type of this project’s code as tokens",
+        "Draw three takes on the open screen, side by side",
+        "Make a phone version of the open screen",
+        "Look at this board as a strict reviewer and mend what is wrong"
+      ]
     }
   ],
   "agents": {
     "designer": {
       "title": "Designer",
       "about": "Draws and changes the project's design boards with you",
-      "file": "agents/designer.md"
+      "file": "agents/designer.md",
+      "skills": [
+        "skills/board",
+        "skills/craft",
+        "skills/prototype"
+      ]
     }
   },
   "tools": {
