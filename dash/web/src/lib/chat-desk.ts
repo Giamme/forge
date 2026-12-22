@@ -184,7 +184,7 @@ export async function addPictures(place: string, files: readonly File[]) {
 // pictureFrom reads a picture to attach, made smaller when it is larger than a model sees.
 async function pictureFrom(file: Blob, name = 'Picture'): Promise<Picture> {
   if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error(`${name} is not a PNG, JPEG, WebP or GIF`)
-  let picture = file
+  let url = await dataUrl(file)
   const image = await createImageBitmap(file).catch(() => null)
   if (!image) throw new Error(`${name} cannot be read as a picture`)
   const scale = Math.min(1, LONGEST / Math.max(image.width, image.height))
@@ -193,13 +193,13 @@ async function pictureFrom(file: Blob, name = 'Picture'): Promise<Picture> {
     canvas.width = Math.max(1, Math.round(image.width * scale))
     canvas.height = Math.max(1, Math.round(image.height * scale))
     canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const made = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9))
-    picture = (await made('image/png')) ?? file
-    if (picture.size > MAX_PICTURE) picture = (await made('image/jpeg')) ?? picture
+    // Not toBlob: it waits until the browser has nothing else to do, which can be seconds away.
+    url = canvas.toDataURL('image/png')
+    if (weightOf(url) > MAX_PICTURE) url = canvas.toDataURL('image/jpeg', 0.9)
   }
   image.close()
-  if (picture.size > MAX_PICTURE) throw new Error(`${name} is over ${MAX_PICTURE >> 20} MB`)
-  return { id: ++pictures, name, url: await dataUrl(picture) }
+  if (weightOf(url) > MAX_PICTURE) throw new Error(`${name} is over ${MAX_PICTURE >> 20} MB`)
+  return { id: ++pictures, name, url }
 }
 
 function dataUrl(blob: Blob): Promise<string> {
@@ -211,5 +211,6 @@ function dataUrl(blob: Blob): Promise<string> {
   })
 }
 
-// bytesOf is the base64 of a data: address.
+// bytesOf is the base64 of a data: address, weightOf how many bytes it stands for.
 const bytesOf = (url: string): string => url.slice(url.indexOf(',') + 1)
+const weightOf = (url: string): number => Math.floor((bytesOf(url).replace(/=+$/, '').length * 3) / 4)

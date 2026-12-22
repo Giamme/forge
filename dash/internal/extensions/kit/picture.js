@@ -16,7 +16,16 @@ const NAME = /^[A-Za-z_][\w.-]*(:[\w.-]+)?$/
 const HANDED = ['color', 'font', 'letter-spacing', 'text-align', 'direction']
 const URLS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)/g
 
-export const toBlob = (canvas, type = 'image/png', quality = undefined) => new Promise((resolve) => canvas.toBlob(resolve, type, quality))
+const IDLE = 150 // ms
+
+// toBlob is a canvas as a file. The browser makes one when it has nothing else to do, which can be seconds away:
+// by then it is made here.
+export const toBlob = (canvas, type = 'image/png', quality = undefined) =>
+  new Promise((resolve, reject) => {
+    const late = setTimeout(() => fetch(canvas.toDataURL(type, quality)).then((file) => file.blob()).then(resolve, reject), IDLE)
+    const done = (blob) => (clearTimeout(late), resolve(blob))
+    canvas.toBlob(done, type, quality)
+  })
 
 // pictureOf answers a canvas with an element as it looks now. box is a part of it, in its own pixels; scale is
 // how many dots a pixel gets, made smaller where the picture would be wider or higher than most; background is

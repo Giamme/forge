@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
 const sheet = new URL('./forge-kit.css', import.meta.url).href
@@ -199,7 +200,7 @@ function contentOf(value) {
 async function picture(source, { type = 'image/png', quality } = {}) {
   let blob = source
   if (typeof source === 'string') blob = await (await fetch(source)).blob()
-  else if (source instanceof HTMLCanvasElement) blob = await new Promise((resolve) => source.toBlob(resolve, type, quality))
+  else if (source instanceof HTMLCanvasElement) blob = await toBlob(source, type, quality)
   else if (typeof OffscreenCanvas !== 'undefined' && source instanceof OffscreenCanvas) blob = await source.convertToBlob({ type, quality })
   if (!(blob instanceof Blob)) throw new ForgeError('invalid', 'a picture is a canvas, a Blob or a data: address')
   return { type: 'image', mime: blob.type, data: await base64(blob) }
