@@ -291,18 +291,19 @@ async function tabTo(selector, max = 80) {
   return false
 }
 
-// arrangement is where the page's groups sit, as text: two arrangements are the same when it is. It
-// waits for the dock to settle (the same twice, 250 ms apart): just after a region shows or hides, the
-// groups can still hold their old sizes, past the window's edge (macOS on CI).
+// arrangement is where the page's groups sit, as text: two arrangements are the same when it is. The dock
+// takes its page's size in the frame that draws the page, and a slow machine (macOS on CI) can go for
+// seconds without drawing one: each read waits for a frame, and two reads 250 ms apart must agree.
 async function arrangement() {
   const read = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('.dv-groupview')]
+    page.evaluate(async () => {
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))
+      return [...document.querySelectorAll('.dv-groupview')]
         .map((g) => g.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0)
         .map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`)
-        .join(' '),
-    )
+        .join(' ')
+    })
   let last = await read()
   for (let i = 0; i < 12; i++) {
     await page.waitForTimeout(250)
