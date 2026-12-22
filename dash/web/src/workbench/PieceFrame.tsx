@@ -10,7 +10,7 @@ import type { Piece, SlotContext } from '@/lib/extension-pieces'
 import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import type { FramePiece } from './extension-methods'
-import { useFrameBridge } from './frame-bridge'
+import { UNDRESSED, useFrameBridge } from './frame-bridge'
 
 // About is what a piece's slot is about, for the frame's methods: they are made once, and read it as it is.
 class About {
@@ -96,7 +96,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
       allow={allowOf(piece.capabilities)}
       referrerPolicy="no-referrer"
       onLoad={listen}
-      className={cn('block w-full border-0 bg-transparent', className)}
+      className={cn('block w-full border-0 bg-transparent', UNDRESSED, className)}
     />
   )
 }

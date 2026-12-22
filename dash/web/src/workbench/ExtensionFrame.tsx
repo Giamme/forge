@@ -6,7 +6,8 @@ import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
-import { useFrameBridge } from './frame-bridge'
+import { cn } from '@/lib/utils'
+import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { FOCUS_ENTER } from './frame-tab'
 import type { ExtensionPanelDef } from './registry'
 
@@ -76,7 +77,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
       allow={allowOf(def.capabilities)}
       referrerPolicy="no-referrer"
       onLoad={listen}
-      className="block h-full w-full border-0 bg-transparent"
+      className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED)}
     />
   )
 }

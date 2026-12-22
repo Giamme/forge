@@ -175,6 +175,50 @@ describe('Diff', () => {
     syncPanels([])
   })
 
+  it('stays at a file one goes to where the diff ends before that is at its top', async () => {
+    // jsdom has no layout: each row is 20 px high, and the scroller 100 px.
+    const row = (el: HTMLElement) => el.hasAttribute('data-index')
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        return row(this) ? Number(this.dataset.index) * 20 : 0
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return row(this) ? 20 : 100
+      }),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.querySelectorAll(':scope > [data-index]').length * 20
+      }),
+    ]
+    try {
+      const short = (name: string) => diffFile({ old: null, new: name, status: 'added', hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 1, section: null, lines: ['+a'] }] })
+      await open({ [TASK_DIFF]: diffDetail({ files: ['a.svg', 'b.svg', 'c.svg'].map(short), findings: [] }) })
+      await screen.findByRole('region', { name: 'Diff of 3 files' })
+      // Nor does it scroll: it goes no further than its end, and tells of it, as a browser does.
+      const box = region()
+      let top = 0
+      Object.defineProperty(box, 'scrollTop', {
+        get: () => top,
+        set: (to: number) => {
+          top = Math.min(to, box.scrollHeight - box.clientHeight)
+          fireEvent.scroll(box)
+        },
+      })
+      const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      expect(box.scrollHeight).toBeGreaterThan(100)
+      for (const [at, name] of [[2, 'c.svg'], [1, 'b.svg']] as const) {
+        await userEvent.click(files()[at])
+        await frames()
+        expect(currentFile()).toMatch(name)
+      }
+      // From there on it follows the scroll again.
+      box.scrollTop = 0
+      await waitFor(() => expect(currentFile()).toMatch('a.svg'))
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
   it('says why there is no diff', async () => {
     await open({ [TASK_DIFF]: diffDetail({ available: false, reason: 'not inlined (larger than 400 KB)', files: [], findings: [], bytes: null }) })
     expect(await screen.findByText('No diff to show: not inlined (larger than 400 KB).')).toBeInTheDocument()

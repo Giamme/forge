@@ -107,6 +107,13 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
   tellFrames(key, 'store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' }, from)
 }
 
+// A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
+// app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
+// that for one that says nothing, or after it loaded for one that has no kit.
+const QUIET = 300 // ms
+const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
+export const UNDRESSED = 'not-data-dressed:opacity-0'
+
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
 // popout's. A request is answered once: the same page asking again gets nothing new. Dockview moves a
 // panel's frame into a popout's document after telling the panel it moved (where), so the window is
@@ -152,9 +159,11 @@ function useHello(
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),
         activated: () => !!env.ask && clickedIn(element),
+        heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
       connectionRef.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
+      window.setTimeout(dress, QUIET, element)
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
@@ -172,7 +181,12 @@ function useHello(
   }, [listen, where])
 
   useEffect(() => disconnect, [disconnect])
-  return listen
+  // loaded is for the frame's load event.
+  return useCallback(() => {
+    listen()
+    const element = frameNow()
+    if (element) window.setTimeout(dress, 2 * QUIET, element)
+  }, [listen, frameNow])
 }
 
 // useFrameEvents sends what a frame gets unasked: theme.changed, and settings.changed after the user

@@ -54,6 +54,7 @@ export interface HostOptions {
   // focus in the frame).
   activated: () => boolean
   timeout?: number // ms; a call not answered by then ends with timeout
+  heard?: () => void // the frame's page said its first word over the port, so it has read its hello
 }
 
 const encoder = new TextEncoder()
@@ -172,6 +173,7 @@ export class BridgeHost {
 
   private async receive(data: unknown) {
     if (this.closed) return
+    this.options.heard?.()
     const message = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null
     const id = message && (typeof message.id === 'string' || typeof message.id === 'number') ? message.id : null
     if (message?.jsonrpc === '2.0' && message.method === undefined && typeof id === 'string' && ('result' in message || 'error' in message)) {

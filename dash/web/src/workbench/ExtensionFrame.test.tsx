@@ -149,6 +149,31 @@ describe('an extension’s frame', () => {
   })
 })
 
+describe('a page that loads', () => {
+  const dressed = () => screen.getByTitle('Pull requests, GitHub').hasAttribute('data-dressed')
+
+  it('is not seen in the kit’s own colours: only once it has read the app’s from its hello', async () => {
+    await renderFrame()
+    expect(dressed()).toBe(false)
+    const { call, port } = connect()
+    expect(dressed()).toBe(false)
+    await call('state.get')
+    await waitFor(() => expect(dressed()).toBe(true), { timeout: 200 })
+    port.close()
+  })
+
+  it('is seen all the same when it says nothing, or has no kit', async () => {
+    await renderFrame()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    act(() => void vi.advanceTimersByTime(500))
+    expect(dressed()).toBe(false)
+    act(() => void vi.advanceTimersByTime(200))
+    expect(dressed()).toBe(true)
+  })
+})
+
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
 function connect() {
   const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
