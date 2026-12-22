@@ -532,6 +532,10 @@ _HOSTILE_INPUT = (
     '  in, and refuse the rest with an error.',
 )
 
+# What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
+# task over these rules. forge-planner.py puts them into its prompts. See docs/bench-loop.md, "One task or a plan".
+DESIGN_RULES = (*_BUILD_WHAT_WAS_ASKED, *_HOSTILE_INPUT)
+
 # #149. Do not edit a file the task does not own. outside-stop reads these lines. A task that owns the whole
 # repository has no such file, and is not told.
 _OWN_FILES = (

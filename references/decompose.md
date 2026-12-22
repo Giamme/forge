@@ -478,6 +478,10 @@ So:
   verification runs the suite once at the end of the run after the tasks merge (a failure is not
   attributed to a task; run `forge-parallel.sh attribute <plan-dir>` or pass `--attribute` on
   `run` to search the merge order), and naming it here makes every attempt run it.
+- Every implementer also gets forge's own rules (`forge-contract.py dwarf` prints them) and follows
+  its prompt where the two differ. Say what a task must do and leave how to its implementer, unless
+  the request or a seam decides it: "a hidden field that holds the score" in a prompt gets built,
+  over the rule that a control holds its value itself. `forge-planner.py` tells its planners the same.
 - When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
   an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
   handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans

@@ -47,6 +47,7 @@ is overwritten. Exit codes: 0 done, 2 usage or input problem, 4 reply refused.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -173,6 +174,18 @@ def write_atomic(path: Path, data):
 
 # --- prompt --------------------------------------------------------------------------------
 
+def design_rule(piece: str) -> str:
+    """What every implementer is told besides its prompt. A planner that did not know it wrote "a visually hidden
+    text input" behind the stars of a rating, and the implementers built that over their own rule."""
+    spec = importlib.util.spec_from_file_location('forge_contract', Path(__file__).resolve().parent / 'forge-contract.py')
+    contract = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(contract)
+    return (f'**Every implementer also gets the rules below**, and follows its prompt where the two differ. Say what a '
+            f'{piece} must do and leave how to its implementer, unless the request or a seam decides it; never write a '
+            'design or a workaround that goes against them, and do not repeat them:\n'
+            + '\n'.join('   ' + line for line in contract.DESIGN_RULES))
+
+
 def build_prompt(request: str, level: str | None) -> str:
     rules = []
     if level:
@@ -216,6 +229,7 @@ def build_prompt(request: str, level: str | None) -> str:
         '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run. '
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
+        design_rule('task'),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -830,6 +844,7 @@ def build_node_prompt(plan: Path, row: dict, start: str) -> str:
         '**Each subtask\'s `prompt`** carries the whole requirement it owns, written so that someone who '
         'sees only that prompt can do it, and ends with a `## Acceptance criteria` section of checks a '
         'reviewer can verify. The task\'s own prompt is attached to each subtask for context.',
+        design_rule('subtask'),
         'Rate `difficulty` by what the subtask demands of the model: `low` mechanical and local, '
         '`medium` a self-contained implementation against a clear spec, `high` design judgment or '
         'subtle edge cases.',

@@ -431,6 +431,16 @@ class PromptTests(PlannerCase):
         self.assertLess(text.index(REQUEST.rstrip('\n')), text.index('A pure chain'))
         self.assertLess(text.index('A pure chain'), text.index('# Reply format'))
 
+    def test_the_planner_sees_the_rules_its_implementers_get(self):
+        # docs/bench-loop.md, "One task or a plan": it wrote "a visually hidden text input" into the tasks, and they built it.
+        text = self.prompt()
+        told = subprocess.run([sys.executable, str(SCRIPT.parent / 'forge-contract.py'), 'dwarf'], capture_output=True, text=True, check=True).stdout
+        for rule in ('- Build what the task says', '- In a user interface use native controls', '- A value from outside the program'):
+            whole = told[told.index(rule):].split('\n- ', 1)[0]
+            self.assertIn('\n'.join('   ' + line for line in whole.splitlines()), text)
+        self.assertNotIn('Do not run git commit', text)
+        self.assertLess(text.index('never write a design'), text.index('# Reply format'))
+
     def test_request_is_kept_verbatim(self):
         request = 'Do this.\r\n\n\n'
         self.goal.write_bytes(request.encode())

@@ -64,8 +64,9 @@ task (prefer parallel branches); never two tasks on one file unless a dep orders
 single-file deliverable is split by module, each task owning its own source file, with one final
 low-difficulty task assembling the required file (a module task told to run the build is told not
 to commit its output); each task prompt ends with `## Acceptance
-criteria` and never asks for the whole suite. A planner you dispatch by hand (above) can be
-given this same prompt file as `--prompt-file`.
+criteria` and never asks for the whole suite; and a task says what to do and leaves how to its
+implementer, whose rules on building what was asked, user interfaces and hostile input the prompt
+quotes. A planner you dispatch by hand (above) can be given this same prompt file as `--prompt-file`.
 
 **The reply** holds exactly one fenced block opened by ```` ```forge-plan ```` whose body is JSON
 with the key `tasks` and, optionally, `groups` and `later`:
