@@ -709,8 +709,8 @@ class PromptTextTests(unittest.TestCase):
         for kind in contract.KINDS:
             for threshold in contract.SEVERITIES:
                 tail = ' '.join(contract.qa_text('tail', kind, threshold).split())
-                self.assertIn('Use FAILED only for tests failing because of this change; mention unrelated failures in prose.', tail)
-                self.assertIn('File tests that fail with this change (new, or passed without it) as a CONFIRMED finding at %s or worse (they block); mention unrelated failures in prose.' % threshold, tail)
+                self.assertIn('Use FAILED only for tests failing because of this change; mention unrelated failures in prose, like tests that still expect the old behavior and that the task says to leave alone.', tail)
+                self.assertIn('File tests that fail with this change (new, or passed without it) as a CONFIRMED finding at %s or worse (they block); mention unrelated failures, and tests the task says to leave alone, in prose.' % threshold, tail)
 
     def test_deterministic_clean_text(self):
         for part in ('head', 'tail'):
@@ -765,7 +765,7 @@ class PromptTextTests(unittest.TestCase):
         outside = '\n' + '\n'.join(contract._OUTSIDE) + '\n'
         verify_extra = (
             'Use FAILED only for tests failing because of this change; mention unrelated failures in\n'
-            'prose.\n'
+            'prose, like tests that still expect the old behavior and that the task says to leave alone.\n'
         )
         v018_verify = (
             'spend at most about 5 minutes running tests. Use any test evidence forge gives you above\n'
@@ -799,7 +799,8 @@ class PromptTextTests(unittest.TestCase):
                     rank = threshold or contract.DEFAULT_THRESHOLD
                     failed_rule = (
                         'File tests that fail with this change (new, or passed without it) as a CONFIRMED\n'
-                        'finding at %s or worse (they block); mention unrelated failures in prose.\n' % rank
+                        'finding at %s or worse (they block); mention unrelated failures, and tests the\n'
+                        'task says to leave alone, in prose.\n' % rank
                     )
                     self.assertEqual(text.count(failed_rule), 1)
                     text = text.replace(failed_rule, '', 1)

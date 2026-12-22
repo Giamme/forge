@@ -155,7 +155,7 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 2. With `--planner`, or a profile that names one, call `forge-parallel.sh auto` once, as one blocking
    command (backgrounded if foreground commands time out; do not poll or read logs), without `--approved`
    unless the user pre-approved; show the table and wait. The planner reads the repository. A request of up
-   to 20,000 characters stays one task unless you pass `--plan always`: say so.
+   to 30,000 characters stays one task unless you pass `--plan always`: say so.
 3. Otherwise read the repository, write the request verbatim to `request.md` and the task table yourself,
    get approval, then `forge-parallel.sh plan/run`. Pass `--decompose-level` with the level you split at,
    end each `prompt.md` with `## Acceptance criteria` the reviewer can check, and keep tasks small (`plan`

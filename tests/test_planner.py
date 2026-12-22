@@ -323,16 +323,16 @@ class GateTests(PlannerCase):
         return r.stdout.strip(), json.loads((self.plan / 'plan-gate.json').read_text())
 
     def test_chars_edge(self):
-        text = 'Fix the bug in src/app.py now. ' * 700
-        self.assertGreater(len(text), 20000)
-        decision, record = self.gate(text[:20000])
-        self.assertEqual((decision, record['signals']['chars']), ('one-task', 20000))
-        decision, record = self.gate(text[:20001])
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 20001))
+        text = 'Fix the bug in src/app.py now. ' * 1000
+        self.assertGreater(len(text), 30000)
+        decision, record = self.gate(text[:30000])
+        self.assertEqual((decision, record['signals']['chars']), ('one-task', 30000))
+        decision, record = self.gate(text[:30001])
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 30001))
 
     def test_trailing_newline_counts(self):
-        decision, record = self.gate('x' * 20000 + '\n')
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 20001))
+        decision, record = self.gate('x' * 30000 + '\n')
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 30001))
 
     def test_the_number_of_requirements_is_recorded_and_does_not_decide(self):
         decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(25)))
@@ -341,7 +341,7 @@ class GateTests(PlannerCase):
     def test_record(self):
         _, record = self.gate('Change src/app.py and tests/test_app.py so the cache expires. Done.\n')
         self.assertEqual(record['decision'], 'one-task')
-        self.assertEqual(record['thresholds'], {'chars': 20000})
+        self.assertEqual(record['thresholds'], {'chars': 30000})
         self.assertEqual(record['rule'], 'size')
         self.assertEqual(sorted(record['signals']), ['chars', 'paths', 'requirements'])
         self.assertEqual(record['signals']['paths'], 2)

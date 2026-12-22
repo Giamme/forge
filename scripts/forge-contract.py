@@ -331,7 +331,7 @@ def _verify_lines(minutes: int = QA_TEST_MINUTES) -> list:
         '  FORGE_TESTS: NOT NEEDED — why',
         '  FORGE_TESTS: COULD NOT RUN — why',
         'Use FAILED only for tests failing because of this change; mention unrelated failures in',
-        'prose.',
+        'prose, like tests that still expect the old behavior and that the task says to leave alone.',
     ]
 
 
@@ -464,7 +464,8 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
         if kind == 'sweep':                 # the verdict lines below say when a sweep fails
             lines[-2:] = ['not by itself justify FAIL.']
     lines += ['File tests that fail with this change (new, or passed without it) as a CONFIRMED',
-              'finding at %s or worse (they block); mention unrelated failures in prose.' % name]
+              'finding at %s or worse (they block); mention unrelated failures, and tests the' % name,
+              'task says to leave alone, in prose.']
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 

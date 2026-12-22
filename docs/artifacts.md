@@ -92,6 +92,7 @@ A decomposed run adds:
   sweep_ahead                          run --sweep-ahead is on for this plan
   tasks/<id>/guard.txt                 what forge observed about the implementer (self-commit, orphans, promises)
   tasks/<id>/infra.txt, resume, noretry  infrastructure stop record (<role>.infra plus stage=); QA-only resume marker; no-progress marker
+  tasks/<id>/answer.judged             the last retry kept its code, and a reviewer judged its answer to the findings; the next retry that keeps it is not reviewed
   tasks/<id>/<role>.harness            only while a guarded dispatch runs: its harness's pid and start time, for forge-guard.py stop
   tasks/<id>/qa_threshold              optional per-task blocking threshold: P0-P3, or none (P3; exempt from a looser plan threshold)
   tasks/<id>/escalations.tsv           epoch, attempt, from-spec, to-spec, source (policy|retry|pin|fallback); older rows have 4 columns

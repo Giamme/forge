@@ -627,10 +627,11 @@ do_accept() {
 # no retry left) when nobody is there to decide. Its last reviewed attempt is accepted as `accept`
 # would, with the reviewer's findings as known issues, and marked PASS for the caller to merge (the
 # scheduler, or `retry`, merges a PASS the way it merges any). Refused, leaving the task as it was,
-# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), the reviewed work is
-# exactly what is on disk, and the tests it affects (.forge/verify-subset) do not fail. 0 when accepted.
+# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last, or in the findings that
+# a retry was sent and changed nothing for), the reviewed work is exactly what is on disk, and the tests
+# it affects (.forge/verify-subset) do not fail. 0 when accepted.
 forge_policy_accept() { # forge_policy_accept <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n review
   forge_on_decision_has "$PLAN" accept || return 1
   [ ! -s "$tdir/sub.waiting" ] || return 1
   st="$(task_status "$PLAN" "$id")"
@@ -641,7 +642,10 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
     FAIL) why="it failed review with no automatic retry left" ;;
     *) return 1 ;;
   esac
-  case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *)
+  review="$tdir/qa.last"
+  if [ -e "$tdir/noretry" ] && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" = review ] \
+     && cmp -s "$tdir/retry_findings.commit" "$tdir/reviewed.commit"; then review="$tdir/retry_findings.md"; fi
+  case "$(forge_verdict "$review" 2>/dev/null)" in PASS|FAIL) ;; *)
     note "$id: --on-decision accept: no reviewer verdict on its last attempt to accept; it stays $st"; return 1 ;;
   esac
   [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1

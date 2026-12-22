@@ -457,10 +457,10 @@ carry_findings() { # carry_findings <tdir>
     if [ "${greason:-}" = tests ]; then
       failed_names="$(python3 "$SKILL_DIR/scripts/forge-contract.py" tests --failed --qa-last "$tdir/qa.last" 2>/dev/null || true)"
       if [ -n "$failed_names" ] && [ "$failed_names" != FAILED ]; then
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests.\n\n" "$failed_names"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n" "$failed_names"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       else
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests.\n\n"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       fi
     else

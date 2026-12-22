@@ -21,7 +21,8 @@ FAILED: <names>`, `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <na
 even when every CONFIRMED finding is below the threshold, and a PASS that reports failing tests
 becomes FAIL. The prompt asks the reviewer to file tests failing because of this change as a
 blocking CONFIRMED finding at the threshold or worse, while pre-existing unrelated failures stay
-in prose. A CONFIRMED finding below the threshold never blocks on its own:
+in prose, and so do tests that still expect the old behavior and that the task says to leave
+alone. A CONFIRMED finding below the threshold never blocks on its own:
 a FAIL made only of those (with no failing tests reported) is accepted, and either way they are
 recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
 block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
@@ -117,12 +118,14 @@ Two things it deliberately does:
 - **Reviews the task's cumulative diff**, against the commit the task was originally branched
   from — not just the fix. Reviewing the fix alone would let the first attempt's code through
   unread.
-- **Refuses to re-review identical code.** If the retry produces a byte-identical diff
-  against an unchanged brief, the task fails again without spending a QA dispatch. A retry that
-  only rejects the findings, and leaves both the diff and the brief unchanged, writes
-  `tasks/<id>/noretry` and QA is not dispatched. Clarifying `tasks/<id>/prompt.md` or
-  `approach.md` (or changing `qa_threshold`) before retrying lets QA re-review even unchanged code
-  against the updated brief.
+- **Has an answer judged once, and refuses to re-review identical code after that.** A retry may
+  keep the code and say why a finding is wrong. Its diff is then byte-identical, and one review
+  judges that reply: it sees the findings, the reply, and that nothing changed. If the reviewer
+  upholds the findings and the next retry keeps the code again, the task fails without spending a QA
+  dispatch and writes `tasks/<id>/noretry`. So does an unchanged diff with no reply, after findings
+  that no reviewer wrote, or in a task whose group is reviewed as a whole. Clarifying
+  `tasks/<id>/prompt.md` or `approach.md` (or changing `qa_threshold`) before retrying lets QA
+  re-review unchanged code against the updated brief at any time.
 
 When the diff did change, QA on that retry is handed the previous round as well as the
 cumulative diff. The report goes under **Findings from the previous review round**. The
@@ -158,8 +161,8 @@ It is opt-in and per invocation: it is not remembered by the plan, and the orche
 adds it unprompted. Reviewer rejections, reviews with no verdict and reviews voided by a
 change to the review copy are retried automatically (the last two as a fresh review of the same
 work) — `TIMEOUT`, `ERROR`, `CONFLICT` and an `INVALIDATED` merge (the task or integration
-branch moved) still need a human. A retry that changes nothing (empty diff, or
-a diff byte-identical to the previous attempt) writes a `noretry` marker and is **not**
+branch moved) still need a human. A retry that changes nothing (an empty diff, or a second one in a
+row byte-identical to the attempt before it) writes a `noretry` marker and is **not**
 retried again, so a stuck task cannot burn its whole budget repeating itself.
 `tasks/<id>/attempts.tsv` records every entry (epoch, attempt number, resulting status, infra
 class).

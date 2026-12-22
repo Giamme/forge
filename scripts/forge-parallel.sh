@@ -2193,6 +2193,13 @@ brief_changed_since_review() { # brief_changed_since_review <tdir> <thr> -> 0 wh
   return 1
 }
 
+# Whether an attempt that changed nothing answered a review instead: it was sent a reviewer's findings,
+# not forge's own, and it said something.
+answers_review() { # answers_review <tdir>
+  [ -s "$1/retry_findings.md" ] && [ -s "$1/dwarf.last" ] \
+    && [ "$(cat "$1/retry_findings.source" 2>/dev/null || echo review)" = review ]
+}
+
 # Whether the planner edited prompt.md or approach.md while the attempt ran (#150). Returns 0 when it did:
 # the attempt is then STALE, written to stale.diff and control.log, and the caller stops before any review.
 # Returns 1 when nothing changed, or when the attempt predates the .dispatched copies (no check possible).
@@ -2630,10 +2637,13 @@ do_task_body() (
     # A bounced attempt (retry_findings.source `bounce`) was never reviewed, so a retry that keeps
     # its code is reviewed rather than refused as identical: the refusal is for a diff a review
     # already judged. The same applies when the brief or threshold changed since that review (#209).
+    # An implementer that keeps its code answers the review's findings instead, and may be right: that
+    # answer gets one review (answer.judged). Refusing what a reviewer has then upheld gets none.
     if [ -s "$tdir/changes.prev.diff" ] && cmp -s "$tdir/changes.diff" "$tdir/changes.prev.diff" \
         && [ "$is_split" != 1 ] && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" != bounce ]; then
       if brief_changed_since_review "$tdir" "$qa_thr"; then
         note "$id: brief changed since the last review — reviewing the unchanged diff against the updated brief"
+        : > "$tdir/answer.judged"
       else
         # A retry its CLI cancelled before it changed anything did not keep the code on purpose.
         if grep -qx 'class=cancelled' "$tdir/dwarf.infra" 2>/dev/null; then
@@ -2643,12 +2653,18 @@ do_task_body() (
         if [ "$is_script" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
           send_back_cutoff "$tdir" "$id"; return 1
         fi
-        echo FAIL > "$tdir/status"
-        : > "$tdir/noretry"
-        echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
-          > "$tdir/qa.last"
-        note "$id: retry produced no new changes — not re-reviewing identical code"; return 1
+        if [ "$is_script" = 1 ] || [ -n "$grp_id" ] || [ -e "$tdir/answer.judged" ] || ! answers_review "$tdir"; then
+          echo FAIL > "$tdir/status"
+          : > "$tdir/noretry"
+          echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
+            > "$tdir/qa.last"
+          note "$id: retry produced no new changes — not re-reviewing identical code"; return 1
+        fi
+        : > "$tdir/answer.judged"
+        note "$id: the retry kept the code and answers the findings instead — its reviewer judges that answer"
       fi
+    else
+      rm -f "$tdir/answer.judged"
     fi
 
     if ! git -C "$wt" diff --cached --quiet "$base" -- .forge; then
@@ -2757,6 +2773,8 @@ do_task_body() (
   if [ -s "$tdir/changes.since.diff" ]; then
     prompt_extra+=(--retry-diff "$tdir/changes.since.diff" --retry-stat "$tdir/changes.since.stat"
       --retry-range "$(awk '{ print substr($1, 1, 7) ".." substr($2, 1, 7) }' "$tdir/changes.since.range")")
+  elif [ -e "$tdir/answer.judged" ]; then
+    prompt_extra+=(--retry-unchanged)
   fi
   if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
