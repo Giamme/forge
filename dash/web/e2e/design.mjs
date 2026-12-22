@@ -651,11 +651,19 @@ export async function designAgain({ page, step, fail, bin, env, projectDir }) {
   if (!link || existsSync(hostile)) return fail(`the app did not start again: ${link}`)
   const { origin, searchParams } = new URL(link)
   await fetch(`${origin}/app/extensions/enable`, { method: 'POST', headers: { 'X-Forge-Dash-Token': searchParams.get('token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'built-in:design' }) })
+  // Another board beside it, and a computer whose files take their time: the one that was open is open again.
+  if (run(['board', 'new', 'Other']).status !== 0) return fail('board new Other, for the start with two boards')
+  const slow = async (route) => {
+    await new Promise((done) => setTimeout(done, 300))
+    await route.continue().catch(() => {}) // the page went
+  }
+  await page.route('**/app/extensions/call', slow)
   await page.goto(link)
   await page.waitForSelector('[data-slot=page-header]')
   await page.evaluate(() => (location.hash = '#/extensions/design/design'))
   const frame = await designOf(page)
-  await frame.waitForFunction(() => window.studio?.board?.frames.length === 32, null, { timeout: 15_000 })
+  await frame.waitForFunction(() => window.studio?.board?.frames.length === 32, null, { timeout: 30_000 })
+  await page.unroute('**/app/extensions/call', slow)
   await frame.locator('#canvas').focus()
   await page.keyboard.press('Control+KeyZ')
   const back = await until(() => existsSync(hostile))
