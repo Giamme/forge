@@ -159,6 +159,26 @@ page.on('console', (message) => {
   pageErrors.push(`console error: ${message.text().slice(0, 300)} ${where}`)
 })
 
+// drawn waits until the page has drawn a frame. Only then does it take in a box's new size, hear that a box
+// was scrolled, and show a terminal's lines; a slow machine (macOS on CI) can go for seconds without one.
+async function drawn() {
+  const waited = await page.evaluate(
+    () =>
+      new Promise((done, stop) => {
+        const from = performance.now()
+        setTimeout(() => stop(new Error('the page drew no frame in 30 s')), 30_000)
+        requestAnimationFrame(() => setTimeout(() => done(performance.now() - from)))
+      }),
+  )
+  if (waited > 500) step(`(the page drew no frame for ${Math.round(waited)} ms)`)
+}
+
+// pause gives the page some time, and a frame after it.
+async function pause(ms) {
+  await page.waitForTimeout(ms)
+  await drawn()
+}
+
 async function put(key, value) {
   const status = await page.evaluate(
     async ([k, v]) => (await fetch(`/app/prefs/${k}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })).status,
@@ -261,7 +281,7 @@ async function focusRings(where) {
 async function go(address) {
   await page.evaluate((a) => (window.location.hash = a), address)
   await page.waitForFunction((a) => window.location.hash.startsWith(a.replace(/\/[^/]*$/, '')), address)
-  await page.waitForTimeout(300)
+  await pause(300)
 }
 
 // The seven areas of the bar, in the order of their keys (Alt Shift 1 to 7), with where each goes.
@@ -294,22 +314,21 @@ async function tabTo(selector, max = 80) {
   return false
 }
 
-// arrangement is where the page's groups sit, as text: two arrangements are the same when it is. The dock
-// takes its page's size in the frame that draws the page, and a slow machine (macOS on CI) can go for
-// seconds without drawing one: each read waits for a frame, and two reads 250 ms apart must agree.
+// arrangement is where the page's groups sit, as text: two arrangements are the same when it is. It waits
+// for the dock to settle: a frame drawn, and two reads 250 ms apart that agree.
 async function arrangement() {
   const read = () =>
-    page.evaluate(async () => {
-      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))
-      return [...document.querySelectorAll('.dv-groupview')]
+    page.evaluate(() =>
+      [...document.querySelectorAll('.dv-groupview')]
         .map((g) => g.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0)
         .map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`)
-        .join(' ')
-    })
+        .join(' '),
+    )
+  await drawn()
   let last = await read()
   for (let i = 0; i < 12; i++) {
-    await page.waitForTimeout(250)
+    await pause(250)
     const now = await read()
     if (now === last) return now
     last = now
@@ -337,7 +356,7 @@ async function everyTab(where, { focus = false } = {}) {
     if (!(await tab.isVisible())) continue
     const name = (await tab.textContent()).trim()
     await tab.click()
-    await page.waitForTimeout(400)
+    await pause(400)
     await brokenPanels(`${where}, ${name}`, where)
     await axeCheck(`${where}, ${name}`)
     if (focus) await focusRings(`${where}, ${name}`)
@@ -374,6 +393,7 @@ try {
   // --- From the bar to a task's diff in three clicks (Home's link was the first), no panel moving. ---
   if (task) {
     step(`a task's diff in three clicks: ${task}`)
+    await drawn()
     const arranged = await page.evaluate(() => [...document.querySelectorAll('.dv-groupview')].map((g) => g.getBoundingClientRect()).map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}`).join(' '))
     await page.locator(`[data-slot=tasks-panel] [data-row="${task}"]`).first().click()
     await page.getByRole('tab', { name: 'Changes' }).click()
@@ -392,7 +412,7 @@ try {
   const walked = []
   for (let i = 0; i < 6 && (await page.evaluate(() => window.location.hash)) !== '#/home'; i++) {
     await page.getByRole('button', { name: 'Back', exact: true }).click()
-    await page.waitForTimeout(150)
+    await pause(150)
     walked.push(await page.evaluate(() => window.location.hash))
   }
   if (walked[walked.length - 1] !== '#/home') fail(`Back did not reach Home: ${walked.join(' ← ')}`)
@@ -442,7 +462,7 @@ try {
   const screen = page.locator('.xterm').first()
   await screen.waitFor()
   await screen.click()
-  await page.waitForTimeout(500) // the shell's prompt
+  await pause(500) // the shell's prompt
   await page.keyboard.type(typed.line)
   await page.keyboard.press('Enter')
   try {
@@ -481,7 +501,7 @@ try {
   if (tiles !== 12) fail(`the view holds ${tiles} tiles, not 12`)
   for (let i = 0; i < 12; i++) {
     await rows.nth(i).click()
-    await page.waitForTimeout(150)
+    await pause(150)
     const word = windows ? `echo tile-${i}` : `echo tile-$((${i}+100))`
     const want = windows ? `tile-${i}` : `tile-${i + 100}`
     await page.keyboard.type(word)
@@ -493,7 +513,7 @@ try {
   }
   for (const preset of ['Two by two', 'Three columns', 'One large, two stacked']) {
     await page.getByRole('button', { name: preset }).click()
-    await page.waitForTimeout(400)
+    await pause(400)
     const blank = await page.$$eval('[data-slot="terminal-tile"]', (all) =>
       all.filter((tile) => tile.getBoundingClientRect().width > 0 && !tile.querySelector('.xterm-rows')?.textContent?.trim()).length,
     )
@@ -530,7 +550,7 @@ try {
   await adding.getByRole('button', { name: 'Add to the bar' }).click()
   await go('#/home')
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'E2E desk' }).click()
-  await page.waitForTimeout(300)
+  await pause(300)
   const opened2 = await page.evaluate(() => window.location.hash.replace(/\?.*$/, ''))
   if (opened2 !== desk) fail(`the view on the bar opened ${opened2}, not ${desk}`)
   else step(`the view on the bar opens ${desk}`)
@@ -591,11 +611,11 @@ try {
     // of its own; the page menu's Undo puts it back.
     if ((await page.getByRole('button', { name: 'Show the drawer', exact: true }).getAttribute('aria-pressed')) === 'true') {
       await page.keyboard.press('Alt+Shift+KeyJ')
-      await page.waitForTimeout(300)
+      await pause(300)
     }
     const before = await arrangement()
     await page.keyboard.press('Control+Alt+Shift+ArrowDown')
-    await page.waitForTimeout(400)
+    await pause(400)
     const split = await arrangement()
     if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}`)
     else if (!(await tabTo('button[aria-label="More for this page"]', 120))) fail('Tab did not reach the page menu')
@@ -608,7 +628,7 @@ try {
         await page.keyboard.press('ArrowDown')
       }
       await page.keyboard.press('Enter')
-      await page.waitForTimeout(400)
+      await pause(400)
       const after = await arrangement()
       if (after !== before) fail(`${label} left ${after}, not ${before}`)
       else step(`split with Ctrl Alt Shift ↓, then “${label}” from the page menu: as it was`)
@@ -618,7 +638,7 @@ try {
   // --- A floating panel: sized by its corner, where the user left it once its page is back. ---
   step('a floating panel: its corner dragged, then another page and back')
   await go(`#/runs/${picked.key}/tasks`)
-  await page.waitForTimeout(600)
+  await pause(600)
   const box = () => page.evaluate(() => {
     const r = document.querySelector('.dv-resize-container')?.getBoundingClientRect()
     return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
@@ -660,7 +680,7 @@ try {
   if (scrolled < 100) fail(`the diff scrolls no further than ${scrolled}`)
   const otherRun = runs.find((r) => r.key !== picked.key)
   for (const away of [`#/runs/${picked.key}/tasks`, ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
-    await page.waitForTimeout(150)
+    await pause(150) // the page hears that the diff was scrolled
     await go(away)
     await go(`#/runs/${picked.key}/changes`)
     const back = await page
@@ -671,7 +691,7 @@ try {
   await go(`#/runs/${picked.key}/tasks${task ? `?task=${task}` : ''}`)
   for (const name of ['Terminals', 'Session']) {
     await page.locator('.dv-tab', { hasText: name }).first().click()
-    await page.waitForTimeout(400)
+    await pause(400)
   }
   const fromEnd = await page.evaluate(() => {
     const el = document.querySelector('[data-slot=session] [role=log]')
@@ -694,7 +714,7 @@ try {
       await go(address)
       await page.reload()
       await page.waitForSelector('[data-slot=page-header]')
-      await page.waitForTimeout(1500) // the panels' first reads
+      await pause(1500) // the panels' first reads
       // The focus rings are the same in both themes: the first theme walks them.
       if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
       const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
@@ -707,11 +727,11 @@ try {
     for (const title of OUTSIDE) {
       await page.getByRole('button', { name: /^Search or go to/ }).click()
       await page.getByRole('combobox', { name: 'Search or run a command' }).fill(title.toLowerCase())
-      await page.waitForTimeout(300)
+      await pause(300)
       await page.getByRole('option', { name: new RegExp(`(Open the ${title} panel|^${title}\\b)`) }).first().click({ modifiers: ['ControlOrMeta'] })
       await page.locator('[data-slot=page-tabs] [role=tab], .dv-tab:visible').filter({ hasText: title }).first().waitFor()
     }
-    await page.waitForTimeout(1500)
+    await pause(1500)
     const shown = await everyTab(`Home with ${OUTSIDE.join(', ')} (${theme})`, { focus: theme === THEMES[0] })
     step(`home with the panels no page holds, ${theme}: ${shown} panels`)
     await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -722,7 +742,7 @@ try {
   const showRun = async () => {
     await page.reload()
     await page.waitForSelector('[data-slot=page-header]')
-    await page.waitForTimeout(1500)
+    await pause(1500)
   }
   await go(ADDRESSES.run(params))
   await showRun()
