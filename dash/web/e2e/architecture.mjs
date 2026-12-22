@@ -209,7 +209,18 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   } else step('a double press goes into a folder, a press picks a part, and what uses it leads to the line of the file')
 
   // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back.
-  const written = (was) => until(() => existsSync(at(MAP)) && readFileSync(at(MAP), 'utf8') !== was && readFileSync(at(MAP), 'utf8'))
+  // What the file says now: nothing when it is not there, or while it is being replaced, when Windows lets nobody read it.
+  const mapFile = () => {
+    try {
+      return readFileSync(at(MAP), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  const written = (was) => until(() => {
+    const now = mapFile()
+    return now !== was && now
+  })
   await page.mouse.click(...(await spot('services/api/src/db')))
   const name = right.getByLabel('Its name', { exact: true })
   await name.fill('Storage')
@@ -221,12 +232,12 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const told = (await written(named)) ?? '{}'
   await map.focus()
   await page.keyboard.press('ControlOrMeta+KeyZ')
-  const once = await until(() => readFileSync(at(MAP), 'utf8') === named)
+  const once = await until(() => mapFile() === named)
   await page.keyboard.press('ControlOrMeta+KeyZ')
   const twice = await until(() => !existsSync(at(MAP)))
   await page.keyboard.press('ControlOrMeta+Shift+KeyZ')
   await page.keyboard.press('ControlOrMeta+Shift+KeyZ')
-  const again = await until(() => existsSync(at(MAP)) && readFileSync(at(MAP), 'utf8') === told)
+  const again = await until(() => mapFile() === told)
   const db2 = JSON.parse(told).parts?.['services/api/src/db']
   if (JSON.stringify(db2) !== '{"title":"Storage","about":"Keeps the orders."}' || !once || !twice || !again) fail(`words by hand: ${told}, undone ${!!once} ${!!twice}, done again ${!!again}`)
   else step(`a name and a sentence written on the map are in ${MAP}; undo takes them back one by one, the file with the first, and redo brings it back to the byte`)
@@ -259,7 +270,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const along = await until(async () => (await look()).road === 'services/api/src/orders > services/api/src/db' && (await strip()).includes('Here an order is kept'))
   await rest()
   await picture('architecture-ai')
-  const book = () => (existsSync(at(MAP)) ? JSON.parse(readFileSync(at(MAP), 'utf8')) : {})
+  const book = () => JSON.parse(mapFile() || '{}')
   const theirs = book()
   if (listed !== 19 || !overview.includes('apps/web') || !overview.includes('The shop itself') || !described || !layered.includes('All of the code keeps to them') || !ruled.includes('All of the code keeps to it') || !shot || !existsSync(shot) || statSync(shot).size < 4000 || !along) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}; ${JSON.stringify({ described, layered, ruled, shot, along, strip: await strip() })}; ${overview.slice(0, 600)}`)
@@ -282,7 +293,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await page.keyboard.press('Digit2')
   const rows = frame.locator('#changes')
   const own = await until(async () => (await rows.locator('button.row', { hasText: 'Not committed yet' }).textContent({ timeout: 500 }).catch(() => '')).includes('file'))
-  const goal = readFileSync(join(runDir, 'goal.txt'), 'utf8').trim().split('\n')[0]
+  const goal = lines(readFileSync(join(runDir, 'goal.txt'), 'utf8').trim())[0]
   const ofRun = rows.locator('button.row', { hasText: goal })
   const marked = await until(async () => (await ofRun.locator('.said[data-bad]').textContent({ timeout: 500 }).catch(() => '')).trim())
   await ofRun.click()
