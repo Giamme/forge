@@ -11,6 +11,7 @@ import { guidesOf, setGuides } from '../doc/guides.js'
 import { isText, takes, value } from '../doc/markup.js'
 import { said, setStyle } from '../doc/style.js'
 import { atSize, command, fitHeight, free, linkTargets, PRESETS, setLink, tidy } from './commands.js'
+import { fileOf } from './elsewhere.js'
 import { Fields } from './fields.js'
 import { frameIcon, iconOf } from './layers.js'
 
@@ -437,10 +438,11 @@ export class Inspector {
     }
     const { fields } = this
     if (node.tag === 'img') {
+      const picture = fileOf(studio.board, one)
       return this.part('Picture', () => html`<div class="fd-props">
         ${attr('src', 'File')}${attr('alt', 'What it shows, for who cannot see it')}
         <div class="fd-wide">${fields.segments('object-fit', { label: 'How it fits', title: 'Fit the picture', read: (now) => now.shown, options: [{ value: 'cover', title: 'Cover' }, { value: 'contain', title: 'Contain' }, { value: 'fill', title: 'Stretch' }] })}</div>
-      </div>`, { keys: this.key('Pick another', 'images', () => studio.canvas.onpicture(one)) })
+      </div>`, { keys: html`${(picture ? studio.elsewhere.entries(picture) : []).map(({ title, icon, run }) => this.key(title, icon, run))}${this.key('Pick another', 'images', () => studio.canvas.onpicture(one))}` })
     }
     const parts = []
     if (/^(input|textarea|select)$/.test(node.tag)) {

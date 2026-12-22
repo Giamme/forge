@@ -327,7 +327,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'ui.openers': (params) => {
-      const plain = (icon: string) => (icon.startsWith('url:') ? 'blocks' : icon)
+      const plain = (icon: string) => (icon.startsWith('url:') ? 'blocks' : icon.replace(/^kit:/, '')) // as a page names it
       if (params.extension !== undefined) {
         const page = pageOf(text(params, 'extension', 64), text(params, 'panel', 128))
         return { openers: page ? [{ id: page.extension, title: page.extensionName ?? page.title, icon: plain(page.icon) }] : [] }

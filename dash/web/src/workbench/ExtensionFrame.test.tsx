@@ -236,10 +236,13 @@ describe('an extension’s bridge', () => {
     const { call } = connect()
     expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
     expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
-    const app = { title: 'SVG Studio', icon: 'icon.svg', open: 'main', opens: ['svg'] }
     const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]
-    act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
-    expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: 'blocks' }] })
+    // An icon goes by the name that a page has for it; the extension's own file is not for another one's page.
+    for (const [icon, known] of [['icon.svg', 'blocks'], ['shapes', 'shapes'], ['eye', 'eye']]) {
+      const app = { title: 'SVG Studio', icon, open: 'main', opens: ['svg'] }
+      act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
+      expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: known }] })
+    }
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'other' })).error?.data.kind).toBe('unavailable')
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
     await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))

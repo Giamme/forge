@@ -7,6 +7,7 @@ import { inOrder, nameOf, refOf } from '../doc/edit.js'
 import { inside, isText } from '../doc/markup.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
+import { Elsewhere } from './elsewhere.js'
 import { soon } from './soon.js'
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
@@ -26,6 +27,7 @@ export class Studio {
     this.follows = true // whether the view goes along with what an AI does
     this.tab = 'layers'
     this.canvas = null // set by the page
+    this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
     this.clear()
   }
 
@@ -70,6 +72,7 @@ export class Studio {
     const board = await Board.open(this.bridge, name)
     this.clear()
     this.board = board
+    for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
     this.tellPicked()
     return board

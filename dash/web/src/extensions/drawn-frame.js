@@ -53,7 +53,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
 // key names an element by its id or its tag, pick picks some.
 export async function studioOf(pages, said = {}, files = {}) {
   const { project, board } = await boardOf(pages, files)
-  const studio = new Studio({ ...project.bridge, ui: { toast: async () => {}, copy: async () => {} } })
+  const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {}, copy: async () => {} } })
   studio.board = board
   studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(board, id, said[id]).view, show() {} }
   const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
