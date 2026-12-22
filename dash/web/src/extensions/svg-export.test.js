@@ -1,0 +1,118 @@
+// The SVG studio's ways out and in: a drawing as code, many as one file, a folder as a set.
+import { describe, expect, it } from 'vitest'
+import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import { address, android, CODES, idOf, nameOf, own, sprite, svgIn } from '../../../internal/extensions/builtin/svg/doc/export.js'
+import { apart, family, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
+
+const of = (inside, more = '') => new Drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${inside}</svg>`)
+const code = (id, drawing, path = 'icons/arrow-left.svg') => CODES.find((one) => one.id === id).write(drawing, path)
+const ARROW = of('<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>', ' width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" class="icon"')
+
+describe('names', () => {
+  it('are made of the file’s', () => {
+    expect(['a/arrow-left.svg', '24px.svg', 'é_tage 2.svg'].map(nameOf)).toEqual(['ArrowLeft', 'Icon24px', 'ÉTage2'])
+    expect(['a/arrow-left.svg', '24px.svg', 'a b (1).svg'].map(idOf)).toEqual(['arrow-left', 'i24px', 'a-b-1'])
+  })
+})
+
+describe('a drawing as code', () => {
+  it('is a component', () => {
+    expect(code('react', ARROW)).toBe(`import type { SVGProps } from 'react'
+
+export function ArrowLeft(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="icon" {...props}>
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
+    </svg>
+  )
+}
+`)
+    expect(code('jsx', ARROW)).toMatch(/^export function ArrowLeft\(props\) \{/)
+    expect(code('vue', ARROW)).toMatch(/^<template>\n {2}<svg [^>]*stroke-width="2"[^>]*>\n/)
+    expect(code('svelte', ARROW)).toContain('class="icon" {...props}>')
+  })
+
+  it('keeps styles, words with braces and the names of its parts', () => {
+    const jsx = code('jsx', of('<defs><linearGradient id="g"><stop stop-color="red"/></linearGradient></defs><path fill="url(#g)" style="--on: 1; mix-blend-mode: multiply" d="M0 0h4v4z"/><text x="2" y="9">{a}</text>'))
+    expect(jsx).toContain('id="arrow-left-g"')
+    expect(jsx).toContain('fill="url(#arrow-left-g)"')
+    expect(jsx).toContain(`style={{ "--on": "1", mixBlendMode: "multiply" }}`)
+    expect(jsx).toContain('{"{a}"}')
+  })
+
+  it('is the address of a picture, and a class', () => {
+    const text = code('address', of(`<text font-family="'Inter'" x="1" y="9" fill="#123456">50%</text>`))
+    expect(text).toBe("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext font-family='&%2339;Inter&%2339;' x='1' y='9' fill='%23123456'%3E50%25%3C/text%3E%3C/svg%3E")
+    expect(new Drawing(decodeURIComponent(text.slice(text.indexOf(',') + 1))).problem).toBeNull()
+    expect(address('<a>\n  <b/>\n</a>')).toBe('data:image/svg+xml,%3Ca%3E%3Cb/%3E%3C/a%3E')
+    expect(code('css', ARROW)).toMatch(/^\.arrow-left \{\n {2}width: 1em;\n {2}aspect-ratio: 24 \/ 24;\n {2}background: currentColor;\n {2}mask: url\("data:/)
+    expect(code('css', of('<path fill="#c33" d="M0 0h4v4z"/>'))).toContain('background: url("data:')
+  })
+
+  it('is Android’s, with what that cannot say', () => {
+    const { text, left } = android(new Drawing('<svg viewBox="0 0 24 24"><g transform="translate(2 2)" fill="#f00"><rect width="4" height="4" fill-opacity=".5"/></g><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><text>Hi</text></svg>'))
+    expect(text).toContain('android:pathData="M2 2h4v4H2z"')
+    expect(text).toContain('android:fillColor="#FF0000"\n        android:fillAlpha="0.5"')
+    expect(text).toContain('android:strokeColor="#000000"\n        android:strokeWidth="2"\n        android:strokeLineCap="round"')
+    expect(left).toEqual(['words'])
+  })
+
+  it('is one symbol of many, whose names keep apart', () => {
+    const text = sprite([{ path: 'a/up.svg', drawing: of('<clipPath id="c"><path d="M0 0h2v2z"/></clipPath><path stroke="red" clip-path="url(#c)" d="M0 0h4v4z"/>', ' fill="none"') }, { path: 'b/up.svg', drawing: ARROW }])
+    expect(text).toContain('<symbol id="up" viewBox="0 0 24 24" fill="none"><clipPath id="up-c">')
+    expect(text).toContain('clip-path="url(#up-c)"')
+    expect(text).toContain('<symbol id="up-2" viewBox="0 0 24 24" fill="none" stroke="currentColor"')
+    expect(new Drawing(text).problem).toBeNull()
+  })
+
+  it('names what its rules and its moves name', () => {
+    const next = own(of('<style>#a{fill:url(#b)} .c #a:hover{fill:red}</style><path id="a"/><g id="b"/><use href="#a"/><animate begin="a.click+1s"/>'), 'x').text
+    expect(next).toContain('#x-a{fill:url(#x-b)} .c #x-a:hover{fill:red}')
+    expect(next).toContain('<use href="#x-a"/><animate begin="x-a.click+1s"/>')
+  })
+})
+
+describe('a drawing in some text', () => {
+  it('is found in a page and in an answer', () => {
+    expect(svgIn('Here it is:\n```svg\n<svg viewBox="0 0 2 2"><svg x="1"/><path d="M0 0h2"/></svg>\n```\nDone.')).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><svg x="1"/><path d="M0 0h2"/></svg>')
+    expect(svgIn('no drawing here <svgfoo>')).toBeNull()
+    expect(svgIn('<svg><path></svg>')).toBeNull()
+  })
+
+  it('is written back from a component', () => {
+    const text = svgIn(code('react', of('<path strokeWidth="1" style="fill:red;stroke-width:2" clip-path="url(#a)" d="M0 0h4v4z"/><linearGradient id="a" gradientUnits="userSpaceOnUse"/>', ' stroke-linecap="round" class="b"')).replace('viewBox="0 0 24 24"', 'viewBox="0 0 24 24" width={size} strokeWidth={1.5} onClick={() => { go({ a: 1 }) }}'))
+    const drawing = new Drawing(text)
+    expect(drawing.problem).toBeNull()
+    expect(text).toContain('stroke-width="1.5"')
+    expect(text).toContain('stroke-linecap="round" class="b"')
+    expect(text).toContain('gradientUnits="userSpaceOnUse"')
+    expect(text).not.toMatch(/size|onClick|props|strokeWidth|className/)
+  })
+})
+
+describe('a folder as a set', () => {
+  const line = (size, width, more = '') => new Drawing(`<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round"${more}><path d="M${size / 8} ${size / 2}h${size / 2}"/></svg>`)
+
+  it('is what most of them share, and what sets one apart', () => {
+    const odd = new Drawing('<svg viewBox="0 0 48 48"><path fill="none" stroke="#c33" stroke-width="6" d="M6 24h24"/></svg>')
+    const set = family([line(24, 2), line(24, 2), line(24, 2), line(24, 2), odd].map(traits))
+    expect(said(set)).toBe('24 × 24, lines 2, round ends, sharp corners, text colour')
+    const found = apart(traits(odd), set)
+    expect(found.map((one) => one.say)).toEqual(['The others here are 24 × 24, and it is 48 × 48.', 'The others here have lines 2 wide, and it has 6.', 'The lines of the others here end round, and its lines flat.', 'The others here take the colour of the text around them, and it does not.'])
+    const draft = new Draft(odd)
+    for (;;) {
+      const [one] = apart(traits(draft.drawing), set)
+      if (!one) break
+      one.fix.run(draft)
+    }
+    expect(draft.drawing.text).toBe('<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h12" stroke-linecap="round"/></svg>')
+    expect(apart(traits(line(24, 2)), set)).toEqual([])
+  })
+
+  it('is none with too few, or with nothing in common', () => {
+    expect(family([line(24, 2), line(24, 2), line(24, 2)].map(traits))).toBeNull()
+    expect(family([line(24, 2), line(32, 1), line(16, 3), line(48, 4)].map(traits).map((one, i) => ({ ...one, ends: `${i}`, corners: `${i}`, paint: 'many' })))).toBeNull()
+    expect(traits(new Drawing('<svg>'))).toBeNull()
+  })
+})

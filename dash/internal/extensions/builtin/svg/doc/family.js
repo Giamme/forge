@@ -1,0 +1,113 @@
+// family.js: the drawings of a folder as one set, as the icons of an app are: what most of them share, and what sets one
+// of them apart.
+import { evenScale } from '../geo/matrix.js'
+import { number, plain } from '../geo/number.js'
+import { colorsOf, recolor } from './colors.js'
+import { rescale } from './edit.js'
+import { insideOf, isShape, kindOf, strokeOf, viewOf } from './measure.js'
+import { dress, stylesOf } from './style.js'
+import { isElement } from './xml.js'
+
+const LEAST = 4 // drawings that make a set
+const MOST = 0.6 // of them that have to agree
+
+const scaleOf = (drawing, node) => evenScale(insideOf(drawing, node)) || 1
+const lined = (drawing) => {
+  const styles = stylesOf(drawing)
+  return [...drawing.elements.values()].filter((node) => (isShape(node) || kindOf(node) === 'text') && styles.get(node, 'stroke') !== 'none')
+}
+const most = (values) => {
+  const count = new Map()
+  for (const value of values) count.set(value, (count.get(value) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1])[0]
+}
+
+// traits are what a drawing has in common with others, or has not: each a word.
+export function traits(drawing) {
+  if (drawing.problem || !drawing.root) return null
+  const view = viewOf(drawing)
+  const styles = stylesOf(drawing)
+  const lines = lined(drawing)
+  const colors = colorsOf(drawing).map((color) => color.key)
+  const special = [...drawing.elements.values()].some((node) => /^(image|linearGradient|radialGradient|pattern)$/.test(kindOf(node)))
+  return {
+    size: `${plain(view.width)} × ${plain(view.height)}`,
+    lines: lines.length ? most(lines.map((node) => plain(2 * strokeOf(drawing, node) * scaleOf(drawing, node))))[0] : 'none',
+    ends: lines.length ? most(lines.map((node) => styles.get(node, 'stroke-linecap') ?? 'butt'))[0] : undefined,
+    corners: lines.length ? most(lines.map((node) => styles.get(node, 'stroke-linejoin') ?? 'miter'))[0] : undefined,
+    paint: special || colors.length > 1 ? 'many' : (colors[0] ?? 'none'),
+  }
+}
+
+const setStrokes = (name, value) => (draft) =>
+  draft.do((change, drawing) => {
+    for (const node of lined(drawing)) if ((stylesOf(drawing).get(node, name) ?? '') !== value) dress(change, node, name, value)
+  })
+
+// What each trait says of the one that stands out, and how it joins the others.
+const TRAITS = {
+  size: {
+    say: (all, own) => `The others here are ${all}, and it is ${own}.`,
+    title: (all) => `Make it ${all}`,
+    run: (all) => (draft) => {
+      const [width, height] = all.split(' × ').map(Number)
+      rescale(draft, { width, height })
+    },
+  },
+  lines: {
+    say: (all, own) => (own === 'none' || all === 'none' ? (all === 'none' ? 'The others here are drawn with no lines, and it has some.' : 'The others here are drawn with lines, and it is not.') : `The others here have lines ${all} wide, and it has ${own}.`),
+    title: (all, own) => all !== 'none' && own !== 'none' && `Make its lines ${all}`,
+    run: (all, own) => (draft) =>
+      draft.do((change, drawing) => {
+        const by = Number(all) / Number(own)
+        for (const node of lined(drawing)) dress(change, node, 'stroke-width', number(2 * strokeOf(drawing, node) * by, 3))
+      }),
+  },
+  ends: {
+    say: (all, own) => `The lines of the others here end ${all}, and its lines ${own}.`,
+    title: (all) => `End them ${all}`,
+    run: (all) => setStrokes('stroke-linecap', all),
+  },
+  corners: {
+    say: (all, own) => `The corners of the others’ lines are ${all}, and its own ${own}.`,
+    title: (all) => `Make them ${all}`,
+    run: (all) => setStrokes('stroke-linejoin', all),
+  },
+  paint: {
+    say: (all, own) => (all === 'currentcolor' ? 'The others here take the colour of the text around them, and it does not.' : own === 'many' ? `The others here are all ${all}, and it has more colours.` : `The others here are ${all}, and it is ${own}.`),
+    title: (all, own) => own !== 'many' && all !== 'many' && (all === 'currentcolor' ? 'Take the colour of the text' : `Make it ${all}`),
+    run: (all) => (draft) => draft.do((change, drawing) => colorsOf(drawing).forEach((color) => recolor(change, color, all === 'currentcolor' ? 'currentColor' : all))),
+  },
+}
+const WORDS = { butt: 'flat', square: 'square', round: 'round', miter: 'sharp', bevel: 'cut' }
+
+// family is what the drawings of a folder share: {many, shared: {trait: {value, n}}}. all is their traits; null when
+// there are too few, or they have nothing in common.
+export function family(all) {
+  const known = all.filter(Boolean)
+  if (known.length < LEAST) return null
+  const shared = {}
+  for (const name of Object.keys(TRAITS)) {
+    const values = known.map((one) => one[name]).filter((value) => value !== undefined)
+    const [value, n] = most(values) ?? []
+    if (value !== undefined && value !== 'many' && n >= LEAST - 1 && n >= values.length * MOST && !(name !== 'size' && value === 'none')) shared[name] = { value, n }
+  }
+  return Object.keys(shared).length ? { many: known.length, shared } : null
+}
+
+// apart is what sets a drawing apart from its family, as check says what is wrong: [{id, lamp, say, nodes, fix}].
+export function apart(own, set) {
+  if (!own || !set) return []
+  return Object.entries(set.shared).flatMap(([name, { value }]) => {
+    if (own[name] === undefined || own[name] === value || (own[name] === 'none' && name !== 'lines')) return []
+    const { say, title, run } = TRAITS[name]
+    const words = title(WORDS[value] ?? value, own[name])
+    return [{ id: `set-${name}`, lamp: 'info', say: say(WORDS[value] ?? value, WORDS[own[name]] ?? own[name]), nodes: [], ...(words && { fix: { title: words, run: run(value, own[name]) } }) }]
+  })
+}
+
+// said is a family in a line, for its folder's name: 24 × 24, lines 2, round.
+export const said = (set) =>
+  set ? Object.entries(set.shared).map(([name, { value }]) => (name === 'size' ? value : name === 'lines' ? `lines ${value}` : name === 'paint' ? (value === 'currentcolor' ? 'text colour' : value) : name === 'ends' ? `${WORDS[value]} ends` : `${WORDS[value]} corners`)).join(', ') : ''
+
+export const hasElements = (drawing) => !!drawing.root?.kids.some(isElement)
