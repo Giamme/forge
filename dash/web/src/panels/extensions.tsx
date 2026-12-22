@@ -153,7 +153,7 @@ export default function ExtensionsPanel() {
                     <ul className="m-0 list-none p-0">
                       {here.map((e) => (
                         <li key={e.key}>
-                          <Row extension={e} current={e.key === current?.key} onPick={() => store.go(manageAddress(e))} />
+                          <Row extension={e} current={e.key === current?.key} onPick={() => store.go(manageAddress(e, extensions))} />
                         </li>
                       ))}
                     </ul>

@@ -35,7 +35,7 @@ import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
-import { useExtensions } from '@/lib/extensions'
+import { extensionBySlug, useExtensions } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
 import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
@@ -421,7 +421,7 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'terminals':
       return store.terminalView()?.name ?? null
     case 'extensions':
-      return r.params.extension ? (extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension) : null
+      return r.params.extension ? (extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension) : null
     case 'extensions/panel':
       return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     case 'new': {

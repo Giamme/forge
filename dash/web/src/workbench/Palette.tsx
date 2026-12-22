@@ -207,7 +207,7 @@ function usePaletteItems(store: WorkbenchStore): PaletteItem[] {
       terminalViews: store.terminalViews(),
       extensions: (extensions?.extensions ?? [])
         .filter((e) => e.state === 'on' && e.id)
-        .map((e) => ({ id: e.id, name: e.name, manage: manageAddress(e), panels: extensionPanels.get(e.id) ?? [] })),
+        .map((e) => ({ id: e.id, name: e.name, manage: manageAddress(e, extensions?.extensions ?? []), panels: extensionPanels.get(e.id) ?? [] })),
       ownViews: store.barViews(),
       recent: recentAddresses.all(),
       current: format(store.address()),

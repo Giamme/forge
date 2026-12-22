@@ -697,7 +697,8 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
   const panels = usePanels()
   const r = store.resolved
   const slug = r?.page.id === 'extensions' ? r.params.extension : undefined
-  const extensions = (list?.extensions ?? []).filter((e) => matches(filter, e.name, e.id))
+  const all = list?.extensions ?? []
+  const extensions = all.filter((e) => matches(filter, e.name, e.id))
   const building = extensions.filter((e) => e.draft || e.source === 'dev')
   const installed = extensions.filter((e) => !building.includes(e))
   const workspaces = store.workspaces().filter((w) => !w.user)
@@ -705,13 +706,13 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
   const row = (e: Extension, lamp?: LampState) => (
     <SideRow
       key={e.key}
-      href={manageAddress(e)}
+      href={manageAddress(e, all)}
       label={e.name}
       icon={lamp ? undefined : iconOf(e)}
       lamp={lamp}
       meta={e.draft ? 'draft' : EXT_STATE[e.state]}
       alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
-      current={slug !== undefined && extensionBySlug(list?.extensions ?? [], slug)?.key === e.key}
+      current={slug !== undefined && extensionBySlug(all, slug)?.key === e.key}
     />
   )
   return (

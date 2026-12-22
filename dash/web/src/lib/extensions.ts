@@ -237,17 +237,18 @@ export async function setTriggerAuto(key: string, project: string, index: number
   refreshExtensions()
 }
 
-// extensionSlug is how an address names an extension (#/extensions/manage/<slug>): its id, or its key
-// when its manifest gives none.
-export const extensionSlug = (e: Extension): string => e.id || e.key
-
-// extensionBySlug is the extension an address names: the first with that id, else the one with that key.
+// extensionBySlug is the extension an address names (#/extensions/manage/<slug>): the first with that id,
+// else the one with that key.
 export function extensionBySlug(list: readonly Extension[], slug: string): Extension | undefined {
   return list.find((e) => e.id === slug) ?? list.find((e) => e.key === slug)
 }
 
-// manageAddress is the address of an extension's page under Manage.
-export const manageAddress = (e: Extension): string => `#/extensions/manage/${encodeURIComponent(extensionSlug(e))}`
+// manageAddress is the address of an extension's page under Manage: it names it by its id, or by its key
+// when its manifest gives none or another of the list has that id first (this one is listed with a problem).
+export function manageAddress(e: Extension, list: readonly Extension[]): string {
+  const slug = e.id && extensionBySlug(list, e.id)?.key === e.key ? e.id : e.key
+  return `#/extensions/manage/${encodeURIComponent(slug)}`
+}
 
 export interface ExtensionList {
   dir: string
