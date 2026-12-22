@@ -1,13 +1,14 @@
 // details.js: the pane at the right of the gallery: the drawing that is marked, on light and on dark and as large as it
 // will be used, with what it says of itself, what is wrong with it and what it can become; many marked as one set; or,
 // with nothing marked, the folder.
-import { html, live, nothing, render } from '../~kit/html.js'
+import { createRef, html, keyed, live, nothing, ref, render } from '../~kit/html.js'
 import { colorsOf } from '../doc/colors.js'
 import { sprite } from '../doc/export.js'
+import { Drawing } from '../doc/drawing.js'
 import { folderOf, nameOf } from '../doc/library.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { colorList } from './colors.js'
-import { add, drop, keep, tidyAll } from './files.js'
+import { add, drop, keep, openTake, tidyAll } from './files.js'
 import { BY, WAYS } from './gallery.js'
 import { both, inSizes, some } from './looks.js'
 import { exportMenu, homeMenu } from './menu.js'
@@ -20,7 +21,7 @@ const SPARE = { least: 100, share: 0.05 } // characters of a file that a tidy-up
 const WORDS = { size: 'Size', lines: 'Lines', ends: 'Line ends', corners: 'Corners', paint: 'Colour', butt: 'flat', miter: 'sharp', bevel: 'cut', currentcolor: 'that of the text', none: 'none' }
 
 export class Details {
-  // on: {more(at, entries), trace(entry), work(take), pack(drawing, path)}
+  // on: {more(at, entries), trace(entry), work(take), again(take, words), pack(drawing, path)}
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -56,7 +57,7 @@ export class Details {
     if (!drawing) library.drawing(entry).then(() => studio.draw(), () => {})
     const facts = library.known(entry)
     return html`<div class="fd-pane-head">
-        <input class="title" aria-label="Its name" title=${entry.path} ?readonly=${readOnly} .value=${live(entry.name)} @keydown=${(event) => this.key(event)} @change=${(event) => this.rename(entry, event.target)} />
+        <input class="title" aria-label="Its name" title=${entry.path} ?readonly=${readOnly} .value=${live(entry.name)} @keydown=${(event) => this.key(event, entry.name)} @change=${(event) => this.rename(entry, event.target)} />
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.on.more(event.currentTarget, [entry])}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
@@ -252,32 +253,64 @@ export class Details {
 
   take(take) {
     const { studio, on } = this
-    return html`<div class="fd-pane-head"><h2>${take.title}</h2>
+    const file = studio.fileOf(take)
+    const folder = take.folder ?? studio.home
+    const { locked } = studio
+    const drawing = new Drawing(take.text)
+    const words = createRef()
+    const again = () =>
+      studio.attempt(async () => {
+        const field = words.value
+        if (!field.value.trim()) return field.focus()
+        await on.again(take, field.value.trim())
+        field.value = ''
+        return undefined
+      })
+    return html`<div class="fd-pane-head">
+        <input class="title" aria-label="Its name" ?readonly=${locked || !!file} .value=${live(take.title)} @keydown=${(event) => this.key(event, take.title)} @change=${({ target }) => this.call(take, target)} />
         <button type="button" class="fd-tool" aria-label="Throw it away" data-tip="Throw it away" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => drop(studio, [take]))}><fd-icon name="trash" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
         ${both((scheme) => ({ text: take.text, scheme }))}
+        ${drawing.problem ? nothing : inSizes(drawing, studio.ground)}
         <div class="keys">
-          ${take.kept
-            ? html`<button type="button" class="fd-key" @click=${() => studio.show([take.kept])}><fd-icon name="check" size="14"></fd-icon>In the project</button>`
-            : html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => keep(studio, [take]))}><fd-icon name="folder-input" size="14"></fd-icon>Put it into the project</button>`}
-          <button type="button" class="fd-key" @click=${() => on.work(take)}><fd-icon name="sliders-horizontal" size="14"></fd-icon>Work on it</button>
+          ${file
+            ? html`<button type="button" class="fd-key" data-tip="Show it among the drawings" @click=${() => studio.show([take.kept])}><fd-icon name="check" size="14"></fd-icon>In the project</button>`
+            : html`<button type="button" class="fd-key" data-variant="primary" data-tip=${`Put it into ${folder || 'the project’s own folder'}`} ?disabled=${locked} @click=${() => studio.attempt(() => keep(studio, [take]))}><fd-icon name="folder-input" size="14"></fd-icon>Add to project</button>`}
+          <button type="button" class="fd-key" data-tip=${file ? 'Open it' : 'Put it into the project and open it'} ?disabled=${locked && !file} @click=${() => studio.attempt(() => openTake(studio, take))}><fd-icon name="square-pen" size="14"></fd-icon>Edit it</button>
         </div>
+        <section class="fd-section">
+          <h3>What should be different?</h3>
+          ${keyed(take.id, html`<div class="rows-of"><textarea class="source" rows="2" maxlength="2000" aria-label="What should be different?" placeholder="Rounder, and with a thicker line" ?disabled=${locked} ${ref(words)} @keydown=${(event) => event.key === 'Enter' && !event.shiftKey && !event.isComposing && (event.preventDefault(), again())}></textarea></div>`)}
+          <div class="acts">
+            <button type="button" class="fd-key" data-size="small" data-keys="Enter" data-tip=${studio.running ? 'The Illustrator is still answering' : 'By the Illustrator, in the chat'} ?disabled=${locked || studio.running} @click=${again}><fd-icon name="sparkles" size="13"></fd-icon>Have it drawn again</button>
+            ${take.engine === 'tracer' && take.from ? html`<button type="button" class="fd-key" data-size="small" data-tip="Trace the picture with other settings" @click=${() => on.work(take)}><fd-icon name="sliders-horizontal" size="13"></fd-icon>Trace again</button>` : nothing}
+          </div>
+        </section>
         <section class="fd-section"><dl class="facts">
           <dt>Drawn by</dt><dd>${BY[take.engine]?.title ?? take.by}</dd>
           ${take.from ? html`<dt>From</dt><dd title=${take.from}>${take.from.split('/').at(-1)}</dd>` : nothing}
+          <dt>${file ? 'File' : 'Would be'}</dt><dd class="path" title=${file?.path ?? studio.library.pathFor(folder, take.title)}>${file?.path ?? studio.library.pathFor(folder, take.title)}</dd>
           <dt>Size</dt><dd>${bytes(take.text.length)}</dd>
         </dl>${take.about ? html`<p class="fd-caption">${take.about}</p>` : nothing}</section>
       </div>`
   }
 
+  // call gives a result the name that its file is going to have.
+  call(take, input) {
+    const { studio } = this
+    const title = input.value.trim()
+    if (!title || title === take.title) return studio.draw()
+    return studio.attempt(async () => (await studio.takes.set(take.id, { title }), studio.draw()))
+  }
+
   someTakes(list) {
     const { studio } = this
-    const open = list.filter((take) => !take.kept)
+    const open = list.filter((take) => !studio.fileOf(take))
     return html`<div class="fd-pane-head"><h2>${list.length} results</h2></div>
       <div class="fd-scroll">${some(list, studio.ground, (take) => ({ text: take.text, scheme: studio.ground }))}
         <div class="keys">
-          ${open.length ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => keep(studio, open))}><fd-icon name="folder-input" size="14"></fd-icon>Put ${open.length} into the project</button>` : nothing}
+          ${open.length ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => keep(studio, open))}><fd-icon name="folder-input" size="14"></fd-icon>Add ${open.length}</button>` : nothing}
           <button type="button" class="fd-key" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => drop(studio, list))}><fd-icon name="trash" size="14"></fd-icon>Throw away</button>
         </div></div>`
   }
@@ -293,11 +326,9 @@ export class Details {
 
   // ---- its name
 
-  key(event) {
-    if (event.key === 'Escape') {
-      const [entry] = this.studio.entries
-      event.target.value = entry.name
-    } else if (event.key !== 'Enter') return
+  key(event, name) {
+    if (event.key === 'Escape') event.target.value = name
+    else if (event.key !== 'Enter') return
     event.target.blur()
     event.preventDefault()
     event.stopPropagation()

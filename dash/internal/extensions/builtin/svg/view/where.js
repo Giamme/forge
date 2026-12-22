@@ -4,8 +4,7 @@ import { html, live, nothing } from '../~kit/html.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { rescale, setView } from '../doc/edit.js'
 import { joined, said } from '../doc/family.js'
-import { boxOf, viewOf } from '../doc/measure.js'
-import { sizeWords } from './words.js'
+import { boxOf } from '../doc/measure.js'
 
 const OTHER = '\n' // no folder is called that
 const SQUARES = [16, 20, 24, 32, 48, 64, 128, 256, 512]
@@ -18,6 +17,7 @@ export class Where {
     this.size = 'own' // or tight, or a number of pixels
     this.joins = null // whether it is made one of those there; null: as it seems best
     this.apart = false // whether it is something that is hardly one of a set, such as a photo
+    this.likely = false // whether it is one of the set unless somebody says no
   }
 
   get folder() {
@@ -31,7 +31,7 @@ export class Where {
   // join says whether it is made one of the set: when somebody said so, or put it into that folder themselves.
   get join() {
     const { set, studio } = this
-    return !!set && (this.joins ?? (!this.apart && set.shared.size !== undefined && (this.to !== null || studio.shelf.kind === 'folder')))
+    return !!set && (this.joins ?? (!this.apart && set.shared.size !== undefined && (this.likely || this.to !== null || studio.shelf.kind === 'folder')))
   }
 
   // fit makes a drawing's text what was said.
@@ -64,14 +64,14 @@ export class Where {
     return html`<fd-select label="Its folder" .options=${folders} .value=${live(this.folder)} @change=${({ detail }) => studio.attempt(() => pick(detail.value))}></fd-select>`
   }
 
-  // view is the part of a pane that asks for it all. own is a drawing as it was made, change is called after every
-  // answer.
-  view(own, change) {
+  // view is the part of a pane that asks for it all; change is called after every answer. own says how large it is by
+  // itself, to over the sizes what else it can be, and tight whether it can be cut.
+  view(change, { own = 'As it is drawn', to = 'Scaled to', tight = true } = {}) {
     const { set } = this
     const sizes = [
-      { value: 'own', title: own ? `As the picture is, ${sizeWords(viewOf(new Drawing(own)))}` : 'As it is drawn' },
-      { value: 'tight', title: 'Cut to what is drawn' },
-      ...SQUARES.map((size) => ({ value: `${size}`, title: `${size} × ${size}`, group: 'Scaled to' })),
+      { value: 'own', title: own },
+      ...(tight ? [{ value: 'tight', title: 'Cut to what is drawn' }] : []),
+      ...SQUARES.map((size) => ({ value: `${size}`, title: `${size} × ${size}`, group: to })),
     ]
     return html`<section class="fd-section">
       <h3>Where it goes</h3>

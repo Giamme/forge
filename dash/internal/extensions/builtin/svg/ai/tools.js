@@ -107,7 +107,7 @@ export function toolsOf(desk, { picture, tracing }) {
   // person. more goes with each result.
   async function put(bench, folder, files, { as, title, look, more = {}, head = '' }) {
     if (as === 'results') {
-      const made = await bench.takes.add(...files.map(({ name, text }) => ({ text, title: name, engine: 'ai', by: bench.by, ...more })))
+      const made = await bench.takes.add(...files.map(({ name, text, folder: own = folder }) => ({ text, title: name, folder: own, engine: 'ai', by: bench.by, ...more })))
       bench.tell(title ?? `Draw ${what(files)}`, { takes: made.map((take) => take.id) })
       const read = made.map((take) => ({ name: take.title, drawing: new Drawing(take.text) }))
       const lines = [head, 'They wait under Results, where the user takes what they want. Their ids:', ...made.map((take, i) => `- ${take.id} ${headOf(take.title, read[i].drawing)}`)]
@@ -229,9 +229,11 @@ export function toolsOf(desk, { picture, tracing }) {
     draw({ drawings, folder: said, as = 'files', match = false, replace = false, request, look = true }, call) {
       return desk.on(call, async (bench) => {
         const { library } = bench
+        const asked = request === undefined ? null : await bench.asked(request)
+        const folder = bench.folder(said ?? asked?.folder)
         const files = []
         for (const { name, svg } of drawings) {
-          const own = name.includes('/') ? folderOf(`${bench.inside(name)}`) : bench.folder(said)
+          const own = name.includes('/') ? folderOf(`${bench.inside(name)}`) : folder
           const plain = name.split('/').at(-1).replace(/\.svg$/i, '')
           let text = asFile(bench, plain, svg)
           if (match) {
@@ -242,8 +244,7 @@ export function toolsOf(desk, { picture, tracing }) {
           const there = library.entry(`${own ? `${own}/` : ''}${plain}.svg`) ?? library.entries.find((entry) => entry.folder === own && entry.name === spelling(library.namesIn(own)).write(plain))
           files.push({ name: plain, text, folder: own, over: replace && there ? there.path : null })
         }
-        const asked = request === undefined ? null : (await bench.asked(request))
-        return put(bench, bench.folder(said), files, { as: request === undefined ? as : 'results', title: files.every((file) => file.over) ? `Draw ${what(files)} anew` : null, look, more: asked ? { about: asked.words, request } : {} })
+        return put(bench, folder, files, { as: request === undefined ? as : 'results', title: files.every((file) => file.over) ? `Draw ${what(files)} anew` : null, look, more: asked ? { about: asked.words, request } : {} })
       })
     },
 

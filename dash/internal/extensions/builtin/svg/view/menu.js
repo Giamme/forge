@@ -4,7 +4,7 @@ import { CODES } from '../doc/export.js'
 import { folderOf } from '../doc/library.js'
 import { entry } from './bar.js'
 import { command, paste } from './commands.js'
-import { copyFiles, copyText, drop, keep, mend, moveElsewhere, moveTo, remove, savePicture, tidyAll } from './files.js'
+import { copyFiles, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
 import { sizeAt, sizeWords, upper } from './words.js'
 
@@ -78,7 +78,8 @@ export const folderMenu = (studio, folder) => [
 
 export const takesMenu = (studio, takes, { work }) => [
   { title: 'Work on it', icon: 'sliders-horizontal', disabled: takes.length > 1, run: () => work(takes[0]) },
-  { title: 'Put into the project', icon: 'folder-input', disabled: studio.readOnly || takes.every((take) => take.kept), run: run(studio, () => keep(studio, takes.filter((take) => !take.kept))) },
+  { title: 'Add to the project', icon: 'folder-input', disabled: studio.readOnly || takes.every(studio.fileOf), run: run(studio, () => keep(studio, takes.filter((take) => !studio.fileOf(take)))) },
+  { title: 'Edit it', icon: 'square-pen', disabled: studio.readOnly || takes.length > 1, run: run(studio, () => openTake(studio, takes[0])) },
   { title: 'Copy the SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => studio.bridge.ui.copy({ text: takes.map((take) => take.text.trim()).join('\n') })) },
   null,
   { title: 'Throw away', icon: 'trash', keys: 'Del', danger: true, disabled: studio.readOnly, run: run(studio, () => drop(studio, takes)) },

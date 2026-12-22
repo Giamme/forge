@@ -12,7 +12,7 @@ import { Code } from './view/code.js'
 import { COMMANDS, command, copy, paste, press, removePicked } from './view/commands.js'
 import { Details } from './view/details.js'
 import { Engines } from './view/engines.js'
-import { bring, copyFiles, copyText, drop, empty, isDrawing, isPicture, pasted, remove } from './view/files.js'
+import { bring, copyFiles, copyText, drop, empty, isDrawing, isPicture, openTake, pasted, remove } from './view/files.js'
 import { Gallery, WAYS } from './view/gallery.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -46,7 +46,19 @@ const rename = () => {
 const ask = () => studio.attempt(() => forge.chat.open({ chat: 'illustrator' }))
 const markAll = () => gallery.wall.all()
 const takesOf = (item) => (studio.marked.has(item.id) ? studio.takes.list.filter((take) => studio.marked.has(take.id)) : [item.take])
-const work = () => {}
+// work goes on with a result: with the picture it was traced from, or with the words it was drawn from.
+const work = (take) =>
+  studio.attempt(() => {
+    const picture = take.engine === 'tracer' && studio.library.pictures.find((one) => one.path === take.from)
+    return picture ? making.open('picture', picture, take) : making.open('words', take)
+  })
+// again has a result drawn anew; it comes in among those made from words.
+const again = async (take, words) => {
+  const { words: way } = making.ways
+  way.must()
+  if (studio.place !== 'make' || making.now !== way) await making.open('words')
+  return way.again(take, words)
+}
 const trace = (picture) => studio.attempt(() => making.open('picture', picture))
 const pack = () => {}
 
@@ -62,9 +74,23 @@ const shelves = new Shelves(studio, $('shelves'), {
   engine: () => {},
   menu: (at, folder) => forge.menu(at, folderMenu(studio, folder)),
 })
-const details = new Details(studio, $('right'), { trace, work, pack, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
+const details = new Details(studio, $('right'), { trace, work, again, pack, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
 
-const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('right') }, { pack })
+// pane shows a side pane, or puts one away again that lies over the middle.
+const pane = (side, show) => {
+  const key = sides.find((one) => one.getAttribute('for') === side)
+  if (show || key.over) key.open = show
+}
+const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('right') }, {
+  pack,
+  pane,
+  look: (item) => gallery.look(item),
+  menu: (at, item) => forge.menu(at, menuOf(item)),
+  open: (take) => studio.attempt(() => openTake(studio, take)),
+  take: (take) => details.take(take),
+  takes: (list) => details.someTakes(list),
+  away: () => studio.attempt(away),
+})
 
 // ---- the open drawing
 
@@ -169,6 +195,7 @@ function actions() {
 // about is what the person has before them, for the Illustrator to read with their next message.
 function about() {
   const { doc, entries } = studio
+  if (studio.loaded && !doc && ofTakes()) return takesMarked().slice(0, 6).map((take) => ({ id: take.id, title: take.title, icon: 'sparkles', text: `Marked among the results: “${take.title}”, id ${take.id}` }))
   if (!doc) return entries.slice(0, 6).map((entry) => ({ id: entry.path.slice(-120), title: entry.name, icon: 'shapes', text: `Marked in the gallery: ${entry.path}` }))
   return [
     { id: 'drawing', title: nameOf(doc.path), icon: 'shapes', text: `The drawing ${doc.path} is open in SVG Studio.` },
@@ -182,9 +209,17 @@ const tell = soon(() => {
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
-  once('chat', { chat: 'illustrator', items: about() }, forge.chat.context)
+  once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
   keepSoon()
 }, 200)
+
+// answers is told whether the agent of the chat is at work.
+function answers(running) {
+  if (studio.running === running) return
+  studio.running = running
+  making.ways.words.tell(running)
+  studio.draw()
+}
 
 const did = (id, item) => {
   studio.editing?.end(true)
@@ -202,11 +237,13 @@ forge.on('command.run', ({ id }) => did(id))
 // ---- keys, the clipboard and files from outside
 
 const takesMarked = () => studio.takes.list.filter((take) => studio.marked.has(take.id))
+// ofTakes says whether what can be marked are results.
+const ofTakes = () => (studio.place === 'make' ? making.way === 'words' : studio.shelf.kind === 'takes')
 
 // away deletes what is marked: files, which can be taken back, or results.
 const away = () => {
   if (studio.readOnly) return undefined
-  if (studio.shelf.kind === 'takes') return takesMarked().length ? drop(studio, takesMarked()) : undefined
+  if (ofTakes()) return takesMarked().length ? drop(studio, takesMarked()) : undefined
   return studio.entries.length ? remove(studio, studio.entries) : undefined
 }
 const KEYS = {
@@ -259,12 +296,12 @@ const measures = (event) => {
 for (const type of ['keydown', 'keyup', 'blur']) window.addEventListener(type, measures)
 
 const clipped = (inGallery, inDrawing) => (event) => {
-  if (busy() || isTyping(event.target) || (studio.place === 'make' && event.type !== 'paste')) return
+  if (busy() || isTyping(event.target) || (studio.place === 'make' && event.type !== 'paste' && !ofTakes())) return
   event.preventDefault()
   studio.attempt(() => (studio.place === 'edit' ? inDrawing : inGallery)(event.clipboardData))
 }
 document.addEventListener('copy', clipped(
-  () => (studio.shelf.kind === 'takes' ? takesMarked().length && forge.ui.copy({ text: takesMarked().map((take) => take.text.trim()).join('\n') }) : studio.entries.length && copyText(studio, studio.entries)),
+  () => (ofTakes() ? takesMarked().length && forge.ui.copy({ text: takesMarked().map((take) => take.text.trim()).join('\n') }) : studio.entries.length && copyText(studio, studio.entries)),
   () => copy(studio),
 ))
 document.addEventListener('cut', clipped(() => {}, async () => {
@@ -305,7 +342,7 @@ document.addEventListener('drop', (event) => {
 
 // ---- what the page keeps: how it was left
 
-const KEPT = ['size', 'iconSize', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
+const KEPT = ['size', 'iconSize', 'many', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
 const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set), 500)
 const handles = { left: document.querySelector('fd-handle[for="left"]'), right: document.querySelector('fd-handle[for="right"]') }
@@ -360,8 +397,9 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('store.changed', ({ key }) => {
-  const list = studio.loaded && { takes: studio.takes, steps: studio.steps, home: studio.library }[key]
+  const list = studio.loaded && { takes: studio.takes, asks: studio.asks, steps: studio.steps, home: studio.library }[key]
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing
 })
 studio.draw()

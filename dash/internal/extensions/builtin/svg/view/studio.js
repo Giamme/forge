@@ -8,6 +8,7 @@ import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
 import { Steps } from '../doc/steps.js'
+import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
 import { idle, soon } from './soon.js'
 
@@ -34,6 +35,7 @@ export class Studio {
     this.checker = false // whether the ground shows where they are see-through
     this.size = 104 // of a drawing in the gallery
     this.iconSize = 64 // of an icon of the set
+    this.many = 4 // how many ideas an AI draws from words
     this.sort = 'folder'
     this.canvas = null // of the editor, once the page has one
     this.code = null // its field for the code
@@ -53,6 +55,8 @@ export class Studio {
     this.library = null
     this.steps = null
     this.takes = null
+    this.asks = null
+    this.running = null // whether the agent of the chat is at work; null until the app has said it
     this.loaded = false
     this.place = 'gallery' // or make, edit, engines, compare
     this.shelf = { kind: 'all' } // or {kind: 'folder', path}, {kind: 'takes'}, {kind: 'pictures'}
@@ -98,10 +102,10 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps, takes] = [new Library(this.bridge, this.aside), new Steps(this.bridge), new Takes(this.bridge)]
-    await Promise.all([library.load(), steps.load(), takes.load()])
+    const [library, steps, takes, asks] = [new Library(this.bridge, this.aside), new Steps(this.bridge), new Takes(this.bridge), new Asks(this.bridge)]
+    await Promise.all([library.load(), steps.load(), takes.load(), asks.load()])
     if (this.project !== project) return
-    Object.assign(this, { library, steps, takes, loaded: true })
+    Object.assign(this, { library, steps, takes, asks, loaded: true })
     this.draw()
     this.survey()
   }
@@ -146,6 +150,9 @@ export class Studio {
   get entries() {
     return this.library?.entries.filter((entry) => this.marked.has(entry.path)) ?? []
   }
+
+  // fileOf is the file that a result became, while it is there.
+  fileOf = (take) => (take.kept ? this.library.entry(take.kept) : null)
 
   // folder is where something new goes: the folder that shows, that of what is marked, or the project's own.
   get folder() {
@@ -389,6 +396,10 @@ export class Studio {
   async back(undo = true) {
     this.held = null
     const { doc } = this
+    if (undo && !doc && this.threw) {
+      const back = await this.takes.back()
+      return this.mark(back.map((take) => take.id))
+    }
     this.stepping = doc // the person knows where its file went, if this takes it away
     this.code?.leave()
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
@@ -403,8 +414,13 @@ export class Studio {
     return step
   }
 
+  // threw says whether the last thing done was to throw results away.
+  get threw() {
+    return !!this.takes?.thrown && this.takes.thrown > (this.steps.undoes()?.when ?? 0)
+  }
+
   get canBack() {
     const { doc, steps } = this
-    return { undo: !!(doc ? doc.undoes : steps?.undoes()), redo: !!(doc ? doc.redoes : steps?.redoes()) }
+    return { undo: doc ? !!doc.undoes : this.threw || !!steps?.undoes(), redo: !!(doc ? doc.redoes : steps?.redoes()) }
   }
 }

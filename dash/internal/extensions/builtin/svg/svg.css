@@ -224,6 +224,14 @@ svg-look > img,
   color: var(--fd-muted);
   font: inherit;
 }
+.wall .head .more {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  align-self: center;
+  margin: -6px -5px;
+}
 .tile {
   display: flex;
   flex-direction: column;
@@ -1521,9 +1529,64 @@ dialog::backdrop {
 }
 #make .wall .head > div {
   display: flex;
+  min-width: 0;
+  white-space: nowrap;
   align-items: baseline;
   gap: 8px;
   padding: 5px 0;
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
+}
+
+/* ---- drawings from words */
+.tries {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 340px;
+  margin-top: 4px;
+}
+.tries > button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module-2);
+  box-shadow: 0 0 0 1px var(--fd-rule);
+  color: var(--fd-ink-2);
+  font: 13px / 1.4 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.tries > button:hover {
+  box-shadow: 0 0 0 1px var(--fd-rule-2);
+  color: var(--fd-ink-strong);
+}
+.tile .waits {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--pick) 26%, transparent);
+  animation: waits 1.1s ease-in-out infinite alternate;
+}
+.tile:nth-child(even) .waits {
+  animation-delay: -0.6s;
+}
+@keyframes waits {
+  from {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile .waits {
+    opacity: 0.5;
+    animation: none;
+  }
+}
+.tile .none {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--fd-muted);
+}
+dd.path {
+  overflow-wrap: anywhere;
 }

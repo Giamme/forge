@@ -3,21 +3,27 @@
 const PLACE = { key: 'takes', scope: 'project' }
 const MOST = 60
 const ROOM = 3_000_000 // characters
+const DAY = 86_400_000 // ms that one which was thrown away can be had back
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-// A take is {id, when, text, title, engine: tracer | model | ai, by, from (the picture's path, or its name), about (the
-// words or the settings it was made with), kept (the path it was put at)}.
+// A take is {id, when, text, title, folder (where it is to go), engine: tracer | model | ai, by, from (the picture's
+// path, or its name), about (the words it was made from), request (the id of what was asked for, asks.js), settings (of
+// the tracer), kept (the path it was put at), gone (when it was thrown away)}.
 export class Takes {
   constructor(bridge) {
     this.bridge = bridge
-    this.list = []
+    this.all = [] // with those that were thrown away not long ago
     this.busy = Promise.resolve()
+  }
+
+  get list() {
+    return this.all.filter((take) => !take.gone)
   }
 
   async load() {
     const { found, value } = await this.bridge.store.get(PLACE)
-    this.list = found && Array.isArray(value) ? value : []
+    this.all = found && Array.isArray(value) ? value : []
     return this.list
   }
 
@@ -26,9 +32,12 @@ export class Takes {
     const run = this.busy.then(async () => {
       await this.load()
       const answer = work()
+      // What was thrown away makes room first, then the oldest.
       let room = ROOM
-      this.list = this.list.slice(0, MOST).filter((take) => (room -= take.text.length) > 0)
-      await this.bridge.store.set({ ...PLACE, value: this.list })
+      const recent = this.all.filter((take) => take.gone > Date.now() - DAY)
+      const kept = new Set([...this.list, ...recent].slice(0, MOST).filter((take) => (room -= take.text.length) > 0))
+      this.all = this.all.filter((take) => kept.has(take))
+      await this.bridge.store.set({ ...PLACE, value: this.all })
       return answer
     })
     this.busy = run.catch(() => {})
@@ -39,11 +48,29 @@ export class Takes {
   add = (...takes) =>
     this.change(() => {
       const made = takes.map((take) => ({ id: fresh(), when: Date.now(), ...take }))
-      this.list = [...made, ...this.list]
+      this.all = [...made, ...this.all]
       return made
     })
 
-  set = (id, fields) => this.change(() => void (this.list = this.list.map((take) => (take.id === id ? { ...take, ...fields } : take))))
-  remove = (...ids) => this.change(() => void (this.list = this.list.filter((take) => !ids.includes(take.id))))
+  set = (id, fields) => this.change(() => void (this.all = this.all.map((take) => (take.id === id ? { ...take, ...fields } : take))))
   get = (id) => this.list.find((take) => take.id === id) ?? null
+
+  remove = (...ids) =>
+    this.change(() => {
+      const gone = Date.now()
+      this.all = this.all.map((take) => (ids.includes(take.id) && !take.gone ? { ...take, gone } : take))
+    })
+
+  // thrown says when something was thrown away last, 0 where nothing was; back has it here again, and answers with it.
+  get thrown() {
+    return Math.max(0, ...this.all.map((take) => take.gone ?? 0))
+  }
+
+  back = () =>
+    this.change(() => {
+      const { thrown } = this
+      const back = this.all.filter((take) => take.gone && take.gone === thrown).map((take) => take.id)
+      this.all = this.all.map(({ gone, ...take }) => (gone && gone !== thrown ? { ...take, gone } : take))
+      return this.list.filter((take) => back.includes(take.id))
+    })
 }

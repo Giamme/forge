@@ -13,12 +13,15 @@ export const isPicture = (file) => /^image\/(png|jpeg|webp|gif|avif|bmp|x-icon|v
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 
-// add makes files of texts in a folder, and shows them there unless the person goes on where they are.
+// add makes files of texts, {name, text}, in a folder or in one of their own, and shows them there unless the person goes
+// on where they are.
 export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false } = {}) {
-  const { paths } = await studio.act((at) => studio.acts.create(at, folder, files.map(({ name, text }) => ({ name, text: ended(text) })), YOU, title))
+  const { paths } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title))
   if (open) await studio.open(paths[0])
-  else if (stay) studio.say(paths.length === 1 ? `${nameOf(paths[0])} added` : `${upper(drawings(paths.length))} added`, `In ${folder || 'the project’s own folder'}.`)
-  else studio.show(paths)
+  else if (stay) {
+    const folders = [...new Set(paths.map(folderOf))]
+    studio.say(paths.length === 1 ? `${nameOf(paths[0])} added` : `${upper(drawings(paths.length))} added`, folders.length > 1 ? `In ${folders.length} folders.` : `In ${folders[0] || 'the project’s own folder'}.`)
+  } else studio.show(paths)
   return paths
 }
 
@@ -48,13 +51,17 @@ export async function empty(studio) {
   await add(studio, [{ name: value, text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"${look}>\n</svg>` }], { folder, open: true })
 }
 
-// keep puts results into the project.
-export async function keep(studio, takes, folder = studio.home) {
-  const { paths } = await studio.act((at) => studio.acts.create(at, folder, takes.map((take) => ({ name: take.title, text: ended(take.text) })), YOU))
+// keep puts results into the project, each into the folder that it was drawn for.
+export async function keep(studio, takes, { open = false } = {}) {
+  const files = takes.map((take) => ({ name: take.title, text: take.text, folder: take.folder ?? studio.home }))
+  const paths = await add(studio, files, { folder: files[0].folder, open, stay: studio.place === 'make' })
   for (const [i, take] of takes.entries()) await studio.takes.set(take.id, { kept: paths[i] })
-  studio.show(paths)
+  studio.draw()
   return paths
 }
+
+// openTake opens a result on the canvas: it is a file of the project from then on.
+export const openTake = (studio, take) => (studio.fileOf(take) ? studio.open(take.kept) : keep(studio, [take], { open: true }))
 
 export async function drop(studio, takes) {
   await studio.takes.remove(...takes.map((take) => take.id))

@@ -3,6 +3,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { FromIcons } from './make-icons.js'
 import { FromPicture } from './make-picture.js'
+import { FromWords } from './make-words.js'
 
 const WAYS = [
   { value: 'words', title: 'Words' },
@@ -11,12 +12,12 @@ const WAYS = [
 ]
 
 export class Make {
-  // on: {pack(drawing, path)}
+  // on: {pack(drawing, path), and what make-words.js wants of the gallery}
   constructor(studio, { left, middle, right }, on) {
     this.studio = studio
     this.els = { left, middle, right }
-    this.ways = { picture: new FromPicture(studio), icons: new FromIcons(studio, on) }
-    this.way = 'picture'
+    this.ways = { words: new FromWords(studio, on), picture: new FromPicture(studio), icons: new FromIcons(studio, on) }
+    this.way = 'words'
   }
 
   get now() {
@@ -37,7 +38,7 @@ export class Make {
     render(
       html`<div class="fd-pane-head">
           <button type="button" class="fd-tool" aria-label="All drawings" data-tip="All drawings" data-keys="Ctrl Backspace" @click=${() => studio.go('gallery')}><fd-icon name="arrow-left" size="16"></fd-icon></button>
-          <fd-segmented label="What to make it from" .options=${WAYS.filter(({ value }) => this.ways[value])} .value=${live(this.way)} @change=${({ detail }) => studio.attempt(() => this.open(detail.value))}></fd-segmented>
+          <fd-segmented label="What to make it from" .options=${WAYS} .value=${live(this.way)} @change=${({ detail }) => studio.attempt(() => this.open(detail.value))}></fd-segmented>
         </div>
         <div class="fd-scroll">${now.left()}</div>`,
       els.left,

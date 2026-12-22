@@ -3,7 +3,7 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { colorsOf, recolor } from '../doc/colors.js'
 import { Draft, Drawing } from '../doc/drawing.js'
-import { isShape } from '../doc/measure.js'
+import { isShape, viewOf } from '../doc/measure.js'
 import { NORMAL } from '../trace/trace.js'
 import { colorList, shows, TEXTS } from './colors.js'
 import './compare.js'
@@ -324,7 +324,7 @@ export class FromPicture {
           <button type="button" class="fd-key" data-variant="primary" data-tip=${`Put it into ${where.folder || 'the project’s own folder'}`} data-keys="Ctrl Enter" ?disabled=${studio.locked} @click=${() => this.put(false)}><fd-icon name="folder-input" size="14"></fd-icon>Add to project</button>
           <button type="button" class="fd-key" data-tip="Put it into the project and open it" ?disabled=${studio.locked} @click=${() => this.put(true)}><fd-icon name="square-pen" size="14"></fd-icon>Edit it</button>
         </div>
-        ${where.view(seen, () => this.finish())}
+        ${where.view(() => this.finish(), seen ? { own: `As the picture is, ${sizeWords(viewOf(new Drawing(seen)))}` } : {})}
         <section class="fd-section"><dl class="facts">
           <dt>File</dt><dd>${bytes(size)}<small>the picture: ${bytes(picture.size)}</small></dd>
           <dt>Shapes</dt><dd>${shapes}</dd>

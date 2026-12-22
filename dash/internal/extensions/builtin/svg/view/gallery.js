@@ -22,7 +22,7 @@ export const SORTS = [
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
 
 export class Gallery {
-  // on: {menu(at, item), trace(entry), work(take), make(way, words)}
+  // on: {menu(at, item), trace(entry), work(take), make(way, words)}: what is done with a thing, and where new ones begin
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -154,7 +154,7 @@ export class Gallery {
       ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme: ground } : { library, entry: item.entry, scheme: ground }}></svg-look>`}
         ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
         ${item.kind === 'take' || theirs ? html`<fd-icon class="by" name=${BY[item.take?.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
-      name: html`${item.kind === 'take' && item.take.kept ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
+      name: html`${item.kind === 'take' && this.studio.fileOf(item.take) ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
       label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}${theirs ? `, just changed by ${this.studio.theirs.told.by}` : ''}`,
       carry: item.kind === 'drawing' ? (data) => this.carry(data, item) : null,
     }

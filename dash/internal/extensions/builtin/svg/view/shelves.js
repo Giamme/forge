@@ -20,7 +20,7 @@ export class Shelves {
     const { studio } = this
     const { library, takes, shelf } = studio
     const folders = library.folders.toSorted((a, b) => (a.path < b.path ? -1 : 1))
-    const fresh = takes.list.filter((take) => !take.kept).length
+    const fresh = takes.list.filter((take) => !studio.fileOf(take)).length
     return html`<div class="fd-pane-head"><h2>Drawings</h2></div>
       <div class="fd-scroll">
         <nav class="shelf" aria-label="What to see">

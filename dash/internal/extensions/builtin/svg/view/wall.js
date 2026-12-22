@@ -1,7 +1,7 @@
 // wall.js: things to pick from as tiles on a wall: the project's drawings, the icons of a set, what an AI drew. Only the
 // rows in view are in the page, so that thousands scroll as a few do. A person marks them and walks through them as
 // through files, with the mouse and with the keys.
-import { html, nothing, render, repeat } from '../~kit/html.js'
+import { createRef, html, nothing, ref, render, repeat } from '../~kit/html.js'
 
 const [GAP, EDGE, TOP, HEAD] = [8, 12, 24, 38] // px; the first head stands closer to the top
 const NAME = [0, 24, 36] // px under a tile for its name, by its lines
@@ -39,6 +39,7 @@ export class Wall {
     this.host = host
     this.marks = marks
     this.on = on
+    this.at = createRef() // its own element, while it is in the page: other walls can take turns in the host
     this.rows = []
     this.shown = []
     host.addEventListener('scroll', () => this.lay(), true)
@@ -46,13 +47,14 @@ export class Wall {
   }
 
   get el() {
-    return this.host.querySelector('.wall')
+    return this.at.value ?? null
   }
 
   // view is the wall itself, for its place in a page. What is on it is drawn by lay(), once the page is.
   view({ label, ground, checker }) {
     const { lead, marked } = this.marks
     return html`<div
+      ${ref(this.at)}
       class="wall"
       tabindex="0"
       role="listbox"
