@@ -39,6 +39,7 @@ import { useRead, useRun } from '@/lib/live'
 import { clock, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useDiffPick, useSelection } from '@/workbench/context'
+import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
 import { usePlaced } from '@/workbench/use-pieces'
@@ -214,6 +215,7 @@ function Sources({
         </NativeSelect>
       )}
       <span className="flex-1" />
+      {at.path && <OpenWith file={at.path} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
       <PieceKeys placed={placed} />
       {at.files > 1 && <Stepper what="file" at={at.file} of={at.files} keys={['p', 'n']} onStep={(step) => steps.current?.file(step)} />}
       {at.findings > 0 && <Stepper what="finding" at={at.finding} of={at.findings} keys={['k', 'j']} onStep={(step) => steps.current?.finding(step)} />}

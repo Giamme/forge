@@ -9,7 +9,7 @@ import { ExtensionFrame } from './ExtensionFrame'
 import { PanelBoundary } from './PanelFrame'
 import { extensionOf, isExtensionPanel, useComplete, usePanel } from './registry'
 
-export function ExtensionPanel({ api }: IDockviewPanelProps) {
+export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
   const named = extensionOf(api.id)
@@ -40,7 +40,7 @@ export function ExtensionPanel({ api }: IDockviewPanelProps) {
     <PanelBoundary def={def}>
       <div data-slot="extension-panel" data-extension={named?.extension} className="h-full overflow-hidden">
         {isExtensionPanel(def) && src ? (
-          <ExtensionFrame def={def} src={src} api={api} />
+          <ExtensionFrame def={def} src={src} api={api} dock={containerApi} />
         ) : (
           <Empty className="min-h-full">
             <EmptyIcon name="blocks" />

@@ -231,7 +231,7 @@
       "attributes": {
         "label": "its accessible name",
         "value": "a CSS colour, or var(--token)",
-        "placeholder": "shown when there is none (default None)",
+        "placeholder": "shown when there is none (default None); Mixed says that several have not the same",
         "clearable": "present when it may be empty",
         "disabled": "present when it cannot be changed"
       },
@@ -283,15 +283,18 @@
     },
     {
       "tag": "fd-handle",
-      "about": "The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back.",
+      "about": "The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back. A page that keeps the size gives it back as value.",
       "attributes": {
         "for": "the variable without its dashes: left or right",
-        "size": "the size it starts with",
+        "size": "the size it has at first",
         "min": "the least (120)",
         "max": "the most (640)",
         "end": "present when the pane it sizes is after it",
         "axis": "y for panes above each other",
         "label": "its accessible name"
+      },
+      "properties": {
+        "value": "the size it has now"
       },
       "events": {
         "input": "detail {value}: while it moves",
@@ -365,8 +368,10 @@
     { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML." },
     { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture." },
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
+    { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places." },
     { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
+    { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
     { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours." }
   ],
   "attributes": {

@@ -328,6 +328,13 @@ fd-color {
 :is(fd-number, fd-select, fd-search, fd-color):focus-within {
   border-color: var(--fd-route);
 }
+/* The ring goes around the whole, not a second time around the field in it. */
+:is(fd-number, fd-select, fd-search, fd-color):has(> :is(input, select):focus-visible) {
+  box-shadow: 0 0 0 1px var(--fd-route);
+}
+:is(fd-number, fd-select, fd-search, fd-color) > :is(input, select):focus-visible {
+  outline: 0;
+}
 :is(fd-number, fd-search, fd-color) > input {
   flex: 1;
   width: 0;
@@ -596,6 +603,9 @@ fd-color > .fd-chip::before,
 }
 fd-color > .fd-chip[data-none]::before {
   background: linear-gradient(to top right, transparent calc(50% - 1px), var(--fd-lamp-red) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--fd-field);
+}
+fd-color > .fd-chip[data-mixed]::before {
+  background: linear-gradient(135deg, var(--fd-muted) 50%, var(--fd-rule-2) 50%);
 }
 .fd-picker {
   width: 236px;

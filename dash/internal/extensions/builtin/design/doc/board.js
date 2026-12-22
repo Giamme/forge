@@ -5,7 +5,7 @@
 import * as css from './css.js'
 import * as json from './json.js'
 import { apply, Page } from './markup.js'
-import { diff, patch } from './patch.js'
+import { diff, patch } from '../~kit/patch.js'
 
 export const FOLDER = 'design/boards'
 

@@ -65,7 +65,7 @@ class ChatCase(auto.AutoCase):
 class ChatTests(ChatCase):
     def test_new_makes_an_empty_chat_outside_the_repository_and_sends_nothing(self):
         folder, shown = self.new()
-        self.assertEqual(folder.parent, (self.root / 'data').resolve() / 'chats')
+        self.assertEqual(folder.resolve().parent, (self.root / 'data').resolve() / 'chats')   # macOS's /var is /private/var
         self.assertTrue(folder.name.startswith('repo-'), folder)
         self.assertEqual((shown['repo'], shown['model'], shown['state'], shown['messages'], shown['turn']),
                          (str(self.repo.resolve()), 'sol:medium', 'idle', [], None))
@@ -324,7 +324,7 @@ class SetupTests(ChatCase):
             self.assertIn(text, delivered)
 
     def test_a_message_carries_what_it_is_about_and_its_pictures(self):
-        folder, _ = self.new()
+        folder = self.new()[0].resolve()   # what the prompt names: macOS's /var is /private/var
         self.answers('A login screen.', 'As before.')
         picture = self.root / 'shot.png'
         picture.write_bytes(PNG)

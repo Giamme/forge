@@ -154,7 +154,7 @@ describe('an extension’s key', () => {
       expect(items).toContain('Its log')
     } else fireEvent.click(await screen.findByRole('button', { name: 'Ship it' }))
     await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.harbor.deploys'))
-    expect(contextOf(key, 'deploys')).toEqual(place.about)
+    expect(contextOf(key, 'deploys')?.context).toEqual(place.about)
     if (!kinds.includes('mark')) return
     expect((await screen.findAllByTitle('Its deploy · Harbor'))[0]).toHaveTextContent('live')
     expect(page.asked[0]).toMatchObject({ piece: 'mark', rows: expect.arrayContaining([place.about]) as unknown, project: ROOT })

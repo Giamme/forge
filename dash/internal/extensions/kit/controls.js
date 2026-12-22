@@ -799,6 +799,7 @@ define(
       const label = this.getAttribute('label') ?? 'Colour'
       this.chip.style.setProperty('--of', this.shows ?? 'transparent')
       this.chip.toggleAttribute('data-none', !this.shows)
+      this.chip.toggleAttribute('data-mixed', !this.shows && this.getAttribute('placeholder') === 'Mixed')
       this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
       this.off(this.chip, this.input)
       this.input.setAttribute('aria-label', label)
@@ -920,6 +921,7 @@ define(
 define(
   'fd-handle',
   class extends Valued {
+    static observedAttributes = ['size']
     connectedCallback() {
       if (this.wired) return
       this.wired = true
@@ -928,24 +930,18 @@ define(
       const across = () => this.getAttribute('axis') === 'y'
       this.setAttribute('aria-orientation', across() ? 'horizontal' : 'vertical')
       this.setAttribute('aria-label', this.getAttribute('label') ?? 'Resize')
-      const name = () => `--${this.getAttribute('for') ?? 'size'}`
-      const now = () => parseFloat(getComputedStyle(this.parentElement).getPropertyValue(name())) || Number(this.getAttribute('size')) || 240
-      const least = Number(this.getAttribute('min')) || 120
-      const most = Number(this.getAttribute('max')) || 640
-      this.setAttribute('aria-valuemin', String(least))
-      this.setAttribute('aria-valuemax', String(most))
-      this.setAttribute('aria-valuenow', String(Math.round(now())))
+      this.setAttribute('aria-valuemin', String(this.least))
+      this.setAttribute('aria-valuemax', String(this.most))
+      this.lay(this._value ?? this.first)
       const set = (size, done) => {
-        const value = Math.round(clamp(size, least, most))
-        this.parentElement.style.setProperty(name(), `${value}px`)
-        this.setAttribute('aria-valuenow', String(value))
-        this.tell(done ? 'change' : 'input', value)
+        this.value = size
+        this.tell(done ? 'change' : 'input', this._value)
       }
       this.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return
         event.preventDefault()
         this.setPointerCapture(event.pointerId)
-        const from = now()
+        const from = this.value
         const start = across() ? event.clientY : event.clientX
         const sign = this.hasAttribute('end') ? -1 : 1
         this.toggleAttribute('data-dragging', true)
@@ -959,16 +955,42 @@ define(
         }
         this.addEventListener('pointerup', up, { once: true })
       })
-      this.addEventListener('dblclick', () => {
-        if (this.hasAttribute('size')) set(Number(this.getAttribute('size')), true)
-      })
+      this.addEventListener('dblclick', () => this.first && set(this.first, true))
       this.addEventListener('keydown', (event) => {
         const sign = this.hasAttribute('end') ? -1 : 1
         const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
         if (!by) return
         event.preventDefault()
-        set(now() + sign * by * (event.shiftKey ? 40 : 8), true)
+        set(this.value + sign * by * (event.shiftKey ? 40 : 8), true)
       })
+    }
+    attributeChangedCallback() {
+      if (this.wired && !this._value) this.lay(this.first)
+    }
+    get least() {
+      return Number(this.getAttribute('min')) || 120
+    }
+    get most() {
+      return Number(this.getAttribute('max')) || 640
+    }
+    // first is the size it has until somebody gives it another.
+    get first() {
+      return Number(this.getAttribute('size')) || null
+    }
+    get side() {
+      return `--${this.getAttribute('for') ?? 'size'}`
+    }
+    // value is the size now; a page that keeps it gives it back here.
+    get value() {
+      return parseFloat(getComputedStyle(this.parentElement).getPropertyValue(this.side)) || this.first || 240
+    }
+    set value(size) {
+      this._value = size ? Math.round(clamp(Number(size), this.least, this.most)) : null
+      if (this.wired) this.lay(this._value ?? this.first)
+    }
+    lay(size) {
+      if (size) this.parentElement.style.setProperty(this.side, `${size}px`)
+      this.setAttribute('aria-valuenow', String(Math.round(this.value)))
     }
   },
 )
@@ -1152,8 +1174,14 @@ define(
     }
     row(row, at, old) {
       const chosen = this.selected.has(row.id)
-      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, this._renaming === row.id])
+      const renaming = this._renaming === row.id
+      const mark = JSON.stringify([row, at, chosen, this._hovered === row.id, renaming])
       if (old && old.mark === mark) return old
+      // The row whose name is being typed keeps its field, whatever is picked or pointed at meanwhile.
+      if (renaming && old?.querySelector('.fd-rename')) {
+        old.style.top = `${at * ROW}px`
+        return old
+      }
       const node = make('div', 'fd-row', {
         id: this.idOf(row.id),
         role: 'treeitem',
@@ -1180,9 +1208,10 @@ define(
       node.append(arrow)
       if (row.lamp) node.append(make('fd-lamp', '', { state: row.lamp, decorative: '' }))
       if (row.icon) node.append(icon(row.icon, 14))
-      if (this._renaming === row.id) {
+      if (renaming) {
         const input = make('input', 'fd-rename', { 'aria-label': 'Name' })
         input.value = row.title
+        input.addEventListener('select', (event) => event.stopPropagation()) // of its text: a row's own is told by the tree
         const end = (keep) => {
           if (this._renaming !== row.id) return
           this._renaming = null
