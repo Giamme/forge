@@ -3,7 +3,8 @@
 // it draws (usePieceStates); the rows of a project are asked for together, as they come on screen, and again
 // every half minute while they stay there, or when the extension says something changed (pieces.changed). A
 // row keeps what was said of it until the new answer comes, and nothing waits for one: a slow extension's
-// mark comes late.
+// mark comes late. While no such row is on screen nothing hears what the extensions say, so the rows that
+// come back are asked for again.
 import { useEffect, useSyncExternalStore } from 'react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { appHears, askBackground } from '@/workbench/extension-frames'
@@ -28,6 +29,7 @@ interface Row {
   piece: Piece
   context: SlotContext
   watched: number // how many places show it
+  left: number // when the last of them went
   state: PieceState | null | undefined // undefined until the first answer
   asked: number // when the last question about it went out; 0 to ask again now
   asking: boolean
@@ -75,7 +77,7 @@ function askDue() {
   const due = new Map<string, Row[]>()
   for (const [key, row] of rows) {
     if (!row.watched) {
-      if (row.asking || now - row.asked <= FRESH) continue
+      if (row.asking || now - row.left <= FRESH) continue
       rows.delete(key)
       latest.delete(thing(row.piece, row.context))
       continue
@@ -147,6 +149,7 @@ function askAgain(extensionKey: string, piece?: string) {
 }
 
 function start() {
+  for (const row of rows.values()) row.asked = 0
   const hears = appHears((key, event, params) => {
     if (event !== 'pieces.changed') return
     const { piece } = (params ?? {}) as { piece?: unknown }
@@ -168,13 +171,14 @@ let watching = 0
 // watch keeps a row's state current until the function it answers is called.
 function watch(key: string, piece: Piece, context: SlotContext): () => void {
   if (watching++ === 0) start()
-  const row = rows.get(key) ?? { piece, context, watched: 0, state: undefined, asked: 0, asking: false }
+  const row = rows.get(key) ?? { piece, context, watched: 0, left: 0, state: undefined, asked: 0, asking: false }
   row.piece = piece
   row.watched++
   rows.set(key, row)
   askIn(TOGETHER)
   return () => {
     row.watched--
+    row.left = Date.now()
     if (--watching === 0) stop?.()
   }
 }
