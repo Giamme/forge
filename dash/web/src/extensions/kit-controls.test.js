@@ -53,6 +53,52 @@ describe('a number field', () => {
   })
 })
 
+describe('a colour field', () => {
+  it('says that it has none, or that several have not the same', () => {
+    document.body.innerHTML = '<fd-color label="Fill"></fd-color>'
+    const color = document.querySelector('fd-color')
+    const chip = color.querySelector('.fd-chip')
+    expect([chip.hasAttribute('data-none'), chip.hasAttribute('data-mixed')]).toEqual([true, false])
+    color.setAttribute('placeholder', 'Mixed')
+    expect(chip.hasAttribute('data-mixed')).toBe(true)
+    color.value = '#ff0000'
+    expect([chip.hasAttribute('data-none'), chip.hasAttribute('data-mixed')]).toEqual([false, false])
+  })
+})
+
+describe('the bar between two panes', () => {
+  const bar = (attributes) => {
+    document.body.innerHTML = `<div class="fd-columns"><fd-handle for="left" ${attributes}></fd-handle></div>`
+    return document.querySelector('fd-handle')
+  }
+  const left = () => document.querySelector('.fd-columns').style.getPropertyValue('--left')
+
+  it('has the size it is given, within its limits, and its first one again at a double click', () => {
+    const handle = bar('size="240" min="200" max="400"')
+    expect(left()).toBe('240px')
+    handle.value = 900
+    expect([left(), handle.value]).toEqual(['400px', 400])
+    handle.addEventListener('change', ({ detail }) => heard(detail.value))
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+    handle.dispatchEvent(new MouseEvent('dblclick'))
+    expect(heard.mock.calls).toEqual([[392], [240]])
+    handle.value = 312
+    handle.value = null
+    expect(left()).toBe('240px')
+  })
+
+  it('leaves the size to the page until there is one', () => {
+    const handle = bar('')
+    expect([left(), handle.getAttribute('aria-valuenow')]).toEqual(['', '240'])
+    handle.setAttribute('size', '300')
+    expect(left()).toBe('300px')
+    // One that somebody chose stays.
+    handle.value = 320
+    handle.setAttribute('size', '260')
+    expect(left()).toBe('320px')
+  })
+})
+
 describe('the key of a side pane', () => {
   const sized = [] // what the browser calls when the columns get another size
   const wide = (width) => sized.forEach((run) => run([{ contentRect: { width } }]))
