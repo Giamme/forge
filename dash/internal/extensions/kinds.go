@@ -106,7 +106,17 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 		if p.Path != "" && (!localPath(p.Path) || DotPart(p.Path)) {
 			return nil, callError(KindInvalid, "path is relative to the project, with '/' between parts and no '..'")
 		}
-		entries, truncated := listKinds(c.Ctx, root, hrefOf(c), p.Path, kinds.all())
+		wanted := kinds.all()
+		if len(p.Kinds) > 0 {
+			for _, kind := range p.Kinds {
+				if !slices.Contains(wanted, kind) {
+					return nil, callError(KindPermission, "the extension names no .%s files in permissions.files", clipText(kind, 40)).
+						at("/permissions/files", "add the kind to permissions.files")
+				}
+			}
+			wanted = p.Kinds
+		}
+		entries, truncated := listKinds(c.Ctx, root, hrefOf(c), p.Path, wanted)
 		return map[string]any{"folder": Everywhere, "path": p.Path, "entries": entries, "truncated": truncated}, nil
 	}
 	if cerr := kinds.refuse(method, p.Path); cerr != nil {

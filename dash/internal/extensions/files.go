@@ -68,13 +68,14 @@ type FilesChange struct {
 }
 
 type fileParams struct {
-	Folder string  `json:"folder"`
-	Path   string  `json:"path"`
-	Deep   bool    `json:"deep"`
-	To     string  `json:"to"`    // files.move: the new path in the same folder
-	Trash  string  `json:"trash"` // files.restore: what files.remove answered
-	Text   *string `json:"text"`
-	Data   *string `json:"data"` // base64, for a file that is not text
+	Folder string   `json:"folder"`
+	Path   string   `json:"path"`
+	Deep   bool     `json:"deep"`
+	To     string   `json:"to"`    // files.move: the new path in the same folder
+	Trash  string   `json:"trash"` // files.restore: what files.remove answered
+	Text   *string  `json:"text"`
+	Data   *string  `json:"data"`  // base64, for a file that is not text
+	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
 }
 
 // folderOf checks a call's folder and project: the folder is one the manifest lists, the project is the
