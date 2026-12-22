@@ -1,5 +1,0 @@
-unit (ubuntu)	Run make test	2026-12-20T09:03:51Z go test ./...
-unit (ubuntu)	Run make test	2026-12-20T09:03:58Z --- FAIL: TestLoginKeepsTheNextPage (0.01s)
-unit (ubuntu)	Run make test	2026-12-20T09:03:58Z     login_test.go:42: redirected to / instead of /cart
-unit (ubuntu)	Run make test	2026-12-20T09:03:59Z FAIL	shop/login	0.214s
-unit (ubuntu)	Run make test	2026-12-20T09:04:00Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,490 @@
+// The page of the CI extension from its own main.js, on the invented repository: what it shows, what a person does on
+// it, and the commands it asks the app to run.
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import '../../../internal/extensions/kit/controls.js'
+import { addCause } from '../../../internal/extensions/builtin/ci/hub/kept.js'
+import { NOW, shopBridge } from './github-world.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, last, press, quiet, stage, type, until, words } from './page-app.js'
+
+vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
+
+let shop
+let n = 0
+// open is the page of another project, with the context it was opened with.
+async function open(options = {}, context = null) {
+  Object.assign(window.page.kept, { folded: {}, times: false, wrap: true })
+  window.page.narrow({ only: null, mine: false })
+  window.desk.section = 'branches'
+  window.page.words = { branches: '', runs: '', flows: '' }
+  app.shop = shop = shopBridge('ci', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' }, ...options })
+  await options.before?.(shop)
+  if (context) await emit('opened', { context, from: null })
+  else await emit('project.changed', shop.project)
+  await quiet()
+}
+const show = async (one, how) => {
+  window.page.open(one, how)
+  await drawn()
+  await quiet()
+}
+const run = (id, how) => show({ kind: 'run', id: String(id) }, how)
+// later has time pass, here and in the invented repository.
+const later = (ms) => {
+  vi.setSystemTime(NOW + ms)
+  shop.world.now = (text = true) => (text ? new Date(NOW + ms).toISOString().replace(/\.\d+Z$/, 'Z') : NOW + ms)
+}
+const rows = () => $$('#rows .row').map((el) => $$('b, .mono, .n, time, span:not(:has(*))', el).map(words).join(' '))
+const names = () => $$('#rows .row').map((el) => words($('b', el)))
+const search = (el, value) => type(el.querySelector('input'), value)
+
+beforeAll(async () => {
+  stage('ci')
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Object.assign(app, { hello: { panel: 'ci', settings: { every: 'only when I refresh', tell: 'mine that fail' } }, openers: [{ extension: 'github' }] })
+  app.shop = shop = shopBridge('ci', { project: null })
+  await import('../../../internal/extensions/builtin/ci/main.js')
+})
+beforeEach(() => {
+  app.menu = null
+  forge.chat.open.mockClear()
+  document.activeElement?.blur()
+})
+
+// ---- what it shows
+
+describe('the overview', () => {
+  it('says what fails on the main branch and why, what waits for somebody and what runs now', async () => {
+    await open()
+    expect(words($('.stand h1, .stand [role=heading]'))).toBe('Prices fails on main')
+    await until(() => expect(words($('.stand-why b'))).toBe('1 price differs from the shop that is live'))
+    expect($$('.stand .cell b').map(words)).toEqual(['Prices', 'Release', 'Browser', 'Tests'])
+    expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows'])
+    await until(() => expect(words($('.home'))).toContain('Tests #296 · A test failed: the arrow keys move over what was found'))
+    await until(() => expect([app.title, app.badge]).toEqual([null, '1']))
+    expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat', 'start'])
+    expect(app.chat.map(({ title }) => title)).toEqual(['lantern/shop'])
+    expect(shop.asked).toEqual([])
+  })
+
+  it('approves what waits for the person, with the exact command', async () => {
+    await open()
+    await until(() => expect(button('Approve')).toBeTruthy())
+    press('Approve')
+    await until(() => expect(shop.asked).toHaveLength(1))
+    const [line, body] = last().split(' <<< ')
+    expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input -')
+    expect(JSON.parse(body)).toEqual({ environment_ids: [expect.any(Number)], state: 'approved', comment: 'Approved' })
+    await until(() => expect(shop.bridge.bus.send).toHaveBeenCalledWith({ topic: 'changed', data: { project: shop.project.id } }))
+  })
+
+  it('opens what is pressed, and goes back', async () => {
+    await open()
+    press($$('.stand .cell')[0])
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'run', id: '9009' })
+    await until(() => expect(app.title).toBe('Prices #421'))
+    press('Back')
+    await drawn()
+    expect(words($('.stand [role=heading]'))).toBe('Prices fails on main')
+  })
+})
+
+describe('the list', () => {
+  it('has the branches by how they stand, the main one first', async () => {
+    await open()
+    expect($$('.group b').map(words)).toEqual(['Failed', 'Running', 'Passed', 'Without a result', 'Tags, and branches that are gone'])
+    expect(names().slice(0, 4)).toEqual(['main', 'feat/search', 'chore/deps', 'feat/checkout'])
+    expect(words($('#rows .row'))).toContain('Prices failed, Release waits for approval')
+    expect(words($$('#rows .row')[1])).toMatch(/Tests failed.*#29/)
+  })
+
+  it('finds a branch, narrows to what failed, and says when nothing fits', async () => {
+    await open()
+    await search($('#find'), 'check')
+    expect(names()).toEqual(['feat/checkout'])
+    await search($('#find'), '')
+    press('Narrow the list')
+    item('Failed').run()
+    await drawn()
+    expect(names()).toEqual(['main', 'feat/search'])
+    press('Without failed')
+    await search($('#find'), 'zebra')
+    expect($('#left fd-empty').getAttribute('heading')).toBe('Nothing here fits')
+  })
+
+  it('goes from the field that finds into what was found, and back out of it', async () => {
+    await open()
+    await key(document.body, '1')
+    await key(document.body, '/')
+    expect(document.activeElement).toBe($('#find input'))
+    await search($('#find'), 'feat/')
+    await key(document.activeElement, 'ArrowDown')
+    expect(document.activeElement).toBe($('#rows'))
+    const [first] = window.page.inOrder()
+    expect(window.desk.shown).toEqual(first.one)
+    await key(document.body, '/')
+    await key(document.activeElement, 'Escape')
+    expect([window.page.words.branches, document.activeElement === $('#find input')]).toEqual(['', true])
+    await key(document.activeElement, 'Escape')
+    expect(document.activeElement).toBe($('#rows'))
+    expect(window.desk.shown).toEqual(first.one)
+  })
+
+  it('goes from one to the next with the arrows, folds a group, and changes lists by key', async () => {
+    await open()
+    const list = $('#rows')
+    await key(list, 'ArrowDown')
+    await key(list, 'ArrowDown')
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'branch', name: 'feat/search' })
+    expect($(`#${CSS.escape(list.getAttribute('aria-activedescendant'))}`)).toBeTruthy()
+    await key(list, 'ArrowLeft')
+    expect(names()).not.toContain('feat/search')
+    await key(document.body, '2')
+    expect($$('.group b').map(words).slice(0, 2)).toEqual(['Today', 'Yesterday'])
+    await key(document.body, '3')
+    expect(names()).toEqual(['Browser', 'Prices', 'Release', 'Tests', 'Old checkout'])
+  })
+})
+
+describe('a branch', () => {
+  it('is its newest commit with what is wrong, then those before it', async () => {
+    await open()
+    await show({ kind: 'branch', name: 'feat/checkout' })
+    await until(() => expect($$('.commit')).toHaveLength(3))
+    expect(words($('.top h1'))).toBe('Keep the cart when a payment fails')
+    expect(words($('.commit[data-open]'))).toMatch(/tobias · 50 min ago 8481b3e Tests#297 · passed 1 min 56 s$/)
+    press('#31')
+    expect(shop.bridge.ui.open).toHaveBeenCalledWith({ extension: 'github', panel: 'github', context: { pr: 31 } })
+  })
+})
+
+// ---- a run
+
+describe('a run that failed', () => {
+  it('says why, once for the jobs that failed of the same, since when, and what came in between', async () => {
+    await open()
+    await run(9010)
+    await until(() => expect($$('.whys .card')).toHaveLength(1))
+    const card = $('.whys .card')
+    expect(words($('header h3', card))).toBe('A test failed: the arrow keys move over what was found')
+    expect(words($('header p', card))).toBe('unit (ubuntu) and unit (macos) in Run npm test')
+    expect(words($('.glass', card))).toContain("TypeError: Cannot read properties of undefined (reading 'length')")
+    expect(words($('.places', card))).toBe('box.ts:24')
+    press($('.places button', card))
+    expect(shop.bridge.ui.openUrl).toHaveBeenLastCalledWith({ url: 'https://github.com/lantern/shop/blob/89e6b28a840e6067bc444b4b6ec160d4f24592c8/src/search/box.ts#L24' })
+    await until(() => expect($$('.since li').map(words)).toEqual(['It last passed here 3 days ago, at d68bd0d Rank what a search finds, and stop the one before', 'On main it passes, 8 days ago.']))
+    await until(() => expect(words($('#reading'))).toContain('1 commit since then1 file changed 89e6b28Search as the person types'))
+  })
+
+  it('goes to the Mechanic as a question, and to a run of forge as its goal', async () => {
+    await open()
+    await run(9010)
+    await until(() => expect(button('Mend it in a run', $('.whys')).disabled).toBe(false))
+    press('Ask why', $('.whys'))
+    expect(forge.chat.open).toHaveBeenLastCalledWith({ chat: 'mechanic', text: expect.stringMatching(/^The jobs "unit \(ubuntu\)" and "unit \(macos\)" of Tests #296 failed on feat\/search, in the step "Run npm test": .* \(run 9010, job 90101\)\n\n```\n FAIL /) })
+    press('Mend it in a run', $('.whys'))
+    expect(shop.bridge.ui.startRun).toHaveBeenLastCalledWith({ goal: expect.stringMatching(/^Mend the jobs "unit \(ubuntu\)" and "unit \(macos\)" of the workflow Tests\.\n\nThey failed on the branch feat\/search, at the commit 89e6b28 /) })
+    expect(shop.bridge.ui.startRun.mock.calls.at(-1)[0].goal).toContain('It last passed before this commit:\n- 89e6b28 Search as the person types')
+    expect(words($('.elsewhere .fd-caption'))).toBe('Your project is on main.')
+    press('Switch to feat/search')
+    expect(forge.terminal.open).toHaveBeenLastCalledWith({ line: 'git fetch origin; git switch feat/search', title: 'Switch to feat/search' })
+  })
+
+  it('shows what an AI found out, and lets the person take it away', async () => {
+    await open({ before: ({ bridge }) => addCause(bridge.store, '90101', { run: '9010', name: 'unit (ubuntu)', cause: 'The list is **empty** at first.', sure: 'likely', goal: 'Take an empty list.', flaky: false, by: 'Codex', at: NOW - 60_000 }) })
+    await run(9010)
+    await until(() => expect($('.cause')).toBeTruthy())
+    expect($('.cause fd-markdown').text).toBe('The list is **empty** at first.')
+    expect(words($('.cause .fd-caption'))).toBe('Codex, 1 min ago, likely so.')
+    press('Mend it in a run', $('.whys'))
+    expect(shop.bridge.ui.startRun.mock.calls.at(-1)[0].goal).toContain('What was found out: The list is **empty** at first.\n\nTake an empty list.')
+    press('Take it away')
+    await until(() => expect($('.cause')).toBeNull())
+  })
+
+  it('is tried again by the app’s own dialog, and stays as it is when the person says no', async () => {
+    await open()
+    await run(9010)
+    press('Run again', $('.head-row'))
+    expect(app.menu.map(({ title }) => title)).toEqual(['The jobs that failed', 'All jobs', 'The jobs that failed, with a longer log'])
+    shop.refuse = true
+    item('The jobs that failed').run()
+    await drawn()
+    expect(shop.bridge.act).toHaveBeenLastCalledWith('rerun-failed', { run: '9010' })
+    expect(shop.asked).toEqual([])
+    shop.refuse = false
+    item('The jobs that failed').run()
+    await until(() => expect(last()).toBe('gh run rerun 9010 --failed'))
+    await until(() => expect(window.desk.run('9010').attempt).toBe(2))
+    await quiet()
+    expect(words($('.head-row'))).toContain('attempt 2 of 2')
+    // The attempt before can still be read, with why it failed.
+    window.page.attempt(1)
+    await quiet()
+    await until(() => expect(words($('.notice'))).toMatch(/^This is attempt 1\. Attempt 2 is /))
+    expect(words($('.whys .card header'))).toContain('A test failed')
+  })
+})
+
+describe('a run', () => {
+  it('that still runs says how far it is, can be followed and cancelled', async () => {
+    await open()
+    await run(9012)
+    expect(words($('.top-line'))).toMatch(/^running .*longer than the usual 2 min/)
+    press('Tell me when it ends')
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'The bell says when it has ended', description: 'Tests #298' }))
+    expect((await shop.bridge.store.get({ key: 'followed', scope: 'project' })).value).toHaveProperty('9012')
+    press('Cancel')
+    await until(() => expect(last()).toBe('gh run cancel 9012'))
+    later(20_000)
+    window.desk.refresh()
+    await until(() => expect(words($('.pill'))).toBe('cancelled'))
+    vi.setSystemTime(NOW)
+  })
+
+  it('that waits says who may let it go on; to refuse asks why first', async () => {
+    await open()
+    await run(9013)
+    await until(() => expect(words($('.gate'))).toMatch(/^It waits before it goes to production ?You may say yes\./))
+    shop.bridge.ui.prompt.mockResolvedValueOnce({ value: null })
+    press('Refuse')
+    await drawn()
+    expect(shop.asked).toEqual([])
+    shop.bridge.ui.prompt.mockResolvedValueOnce({ value: ' Not before Monday. ' })
+    press('Refuse')
+    await until(() => expect(shop.asked).toHaveLength(1))
+    expect(JSON.parse(last().split(' <<< ')[1])).toMatchObject({ state: 'rejected', comment: 'Not before Monday.' })
+    // Then it has failed, but not of the code: it says who refused it and why, and offers nothing to mend.
+    await until(() => expect(words($('.whys h3'))).toBe('mira refused to let it into production'))
+    expect(words($('.whys .says'))).toBe('Not before Monday.')
+    expect([button('Mend it in a run'), $('.since')]).toEqual([undefined, null])
+    press('More')
+    expect([item('Ask the Mechanic about it'), item('Mend it in a run')].map(Boolean)).toEqual([true, false])
+    window.page.open(null)
+    await drawn()
+    await until(() => expect($$('.stand-why .words').map(words)).toContainEqual(expect.stringMatching(/^mira refused to let it into production ?Release #23/)))
+  })
+
+  it('has its jobs on a line of time, what it noted, and what it left behind', async () => {
+    await open()
+    await run(9011)
+    expect(words($('.reading'))).toMatch(/^Jobs4 .*lint 35 s unit \(ubuntu\) 53 s unit \(macos\) 1 min 47 s build 45 s/)
+    press('Look for notes of its jobs')
+    await until(() => expect(words($('.reading'))).toContain('The macos-latest label will move to macOS 27'))
+  })
+
+  it('offers what can be done in its menu; what is gone from GitHub leaves the list', async () => {
+    await open()
+    await run(9011)
+    press('More', $('.head-row'))
+    expect(app.menu.filter(Boolean).map(({ title }) => title)).toEqual(['Open on GitHub', 'Copy the link', 'Show the branch feat/checkout', 'Show the workflow Tests', 'Ask the Mechanic about it', 'Run again', 'Delete it with its logs'])
+    item('Delete it').run()
+    await until(() => expect(last()).toBe('gh run delete 9011'))
+    await until(() => expect(window.desk.run('9011')).toBeNull())
+    expect(window.desk.shown).toBeNull()
+  })
+})
+
+// ---- the log
+
+describe('a log', () => {
+  const log = () => $('ci-log')
+  const opened = () => $$('.log-head[aria-expanded=true] b', log()).map(words)
+  const at = async (id, job) => {
+    await run(id, { tab: 'log' })
+    if (job) window.page.toLog(window.desk.run(id), window.desk.jobs(window.desk.run(id)).value.find((one) => one.name === job))
+    await drawn()
+    await until(() => expect($('.log-head', log())).toBeTruthy())
+  }
+
+  it('begins at the job and the step that failed', async () => {
+    await open()
+    await at(9010)
+    expect(words($('.job[aria-current]'))).toMatch(/^ubuntu/)
+    expect(new Set(opened())).toEqual(new Set(['Run npm test']))
+    press('Fold all steps')
+    await drawn()
+    expect(opened()).toEqual([])
+    press($$('.job').find((el) => words(el).startsWith('lint')))
+    await until(() => expect(log().getAttribute('aria-label')).toBe('The log of lint'))
+  })
+
+  it('finds words in all of its steps, and goes from one to the next', async () => {
+    await open()
+    await at(9010)
+    await search($('#find-in-log'), 'npm')
+    await until(() => expect(words($('.log-count'))).toMatch(/^1 of \d+$/))
+    press('The next one')
+    await until(() => expect(words($('.log-count'))).toMatch(/^2 of \d+$/))
+    expect($$('mark', log()).length).toBeGreaterThan(0)
+    await search($('#find-in-log'), 'zebra')
+    await until(() => expect(words($('.log-count'))).toBe('nothing'))
+    await search($('#find-in-log'), '')
+  })
+
+  it('goes from one place where it went wrong to the next, and out of the field that finds', async () => {
+    await open()
+    await at(9009)
+    const { finds, wrongs } = window.page.view
+    expect(finds.length).toBeGreaterThan(0)
+    expect(wrongs.map(({ from }) => from)).toEqual([...wrongs.map(({ from }) => from)].sort((a, b) => a - b))
+    await key(document.body, 'n')
+    expect(window.page.log.picked).toMatchObject(wrongs[0])
+    await key(document.body, 'n')
+    expect(window.page.log.picked).toMatchObject(wrongs[1 % wrongs.length])
+    await key(document.body, 'p')
+    expect(window.page.log.picked).toMatchObject(wrongs[0])
+    await key(document.body, '/')
+    expect(document.activeElement).toBe($('#find-in-log input'))
+    await search($('#find-in-log'), 'price')
+    expect(window.page.log.words).toBe('price')
+    await key(document.activeElement, 'Escape')
+    expect([window.page.log.words, document.activeElement === $('#find-in-log input')]).toEqual(['', true])
+    await key(document.activeElement, 'Escape')
+    expect(document.activeElement).toBe($('.log-scroll'))
+  })
+
+  it('takes lines by their numbers, to copy them or to ask about them', async () => {
+    await open()
+    await at(9010)
+    window.page.view.choose({ from: 68, to: 70 })
+    await drawn()
+    expect(words($('.log-bar b'))).toBe('3 lines, 69 to 71')
+    press('Copy', $('.log-bar'))
+    expect(shop.bridge.ui.copy).toHaveBeenLastCalledWith({ text: expect.stringMatching(/^ FAIL .*\nTypeError: .*\n.*box\.ts:24:86$/) })
+    press('Ask about them')
+    expect(forge.chat.open).toHaveBeenLastCalledWith({ chat: 'mechanic', text: expect.stringMatching(/^About lines 69 to 71 in the log of "unit \(ubuntu\)", Tests #296 on feat\/search \(run 9010, job 90101\):/) })
+    await until(() => expect(app.chat.at(-1).title).toBe('Lines 69 to 71'))
+    press('Let go of them')
+    await drawn()
+    expect($('.log-bar')).toBeNull()
+  })
+
+  it('of a job that still runs has the steps that ended, each read once somebody opens it', async () => {
+    await open()
+    await at(9012, 'unit (macos)')
+    expect(opened()).toEqual([])
+    const before = shop.ran.length
+    press($$('.log-head', log()).find((el) => words(el).startsWith('Run npm ci') || words(el).includes('Run npm ci')))
+    await until(() => expect(words(log())).toContain('added 214 packages'))
+    expect(shop.ran.slice(before).filter((line) => line.includes('/steps/'))).toHaveLength(1)
+    expect($$('.log-head', log()).find((el) => words(el).includes('Run npm test')).disabled).toBe(true)
+  })
+
+  it('says why there is none', async () => {
+    await open()
+    await run(9013, { tab: 'log' })
+    const waits = window.desk.jobs(window.desk.run('9013')).value.find(({ from }) => !from)
+    window.page.toLog(window.desk.run('9013'), waits)
+    await drawn()
+    expect($('.log-pane fd-empty').getAttribute('heading')).toBe('It has not begun yet')
+  })
+})
+
+// ---- workflows
+
+describe('a workflow', () => {
+  it('shows how it has gone, what makes it run, and its file', async () => {
+    await open()
+    await show({ kind: 'flow', id: '105' })
+    await until(() => expect(words($('#pane'))).toContain('Monday to Friday at 01:30 UTC'))
+    await until(() => expect(words($('#pane'))).toContain('browser (firefox)'))
+    window.page.tab('file')
+    await drawn()
+    await until(() => expect($$('.code-line').length).toBeGreaterThan(20))
+  })
+
+  it('is started by hand with what it asks for, by the exact command', async () => {
+    await open()
+    press('Start a workflow')
+    await until(() => expect($$('#picker [role=option]').map(words)).toEqual(['Browserbrowser.yml', 'Pricesprices.yml', 'Releaserelease.yml', 'Teststests.yml']))
+    press($$('#picker [role=option]')[2])
+    await until(() => expect($('#start input')).toBeTruthy())
+    expect(button('Start', $('#start')).disabled).toBe(true)
+    expect(words($('#start footer'))).toContain('One field is still empty')
+    const field = $('#start input')
+    field.value = '1.4.0'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await drawn()
+    press('Start', $('#start'))
+    await until(() => expect(last()).toBe('gh workflow run 102 --ref main --json <<< {"version":"1.4.0","channel":"beta","dry_run":"false"}'))
+    await until(() => expect(window.desk.shown?.kind).toBe('run'))
+    await quiet()
+    await until(() => expect(words($('.top h1'))).toBe('Release 1.4.0'))
+  })
+
+  it('is turned off and on, and what they keep between runs is thrown away', async () => {
+    await open()
+    await show({ kind: 'flow', id: '103' })
+    press('More', $('.head-row'))
+    item('Turn it off').run()
+    await until(() => expect(last()).toBe('gh workflow disable 103'))
+    await show({ kind: 'caches' })
+    await until(() => expect($$('#pane [data-cache], #pane .cache').length || words($('#pane'))).toBeTruthy())
+    expect(words($('#pane'))).toContain('playwright-Linux-1.49.0')
+  })
+})
+
+// ---- when something is missing
+
+describe('with nothing to show it says why, and what helps', () => {
+  const says = async (options) => {
+    await open(options)
+    return [$('#app').hidden, words($('#nothing h1')), $$('#nothing .keys button').map(words)]
+  }
+  it('no project, its folder gone, gh signed out, no repository, no network', async () => {
+    expect(await says({ project: null })).toEqual([true, 'No project is picked', []])
+    expect(await says({ project: { id: 'gone', name: 'x', root: '/gone', missing: true } })).toEqual([true, 'The project’s folder is gone', ['Try again']])
+    expect(await says({ mode: 'signed-out' })).toEqual([true, expect.stringContaining('signed in'), ['Sign in in a terminal', 'Try again']])
+    expect(await says({ mode: 'no-repo' })).toEqual([true, expect.any(String), ['Put it on GitHub', 'Try again']])
+    expect(await says({ mode: 'no-git' })).toEqual([true, expect.any(String), ['Run git init', 'Try again']])
+    expect(await says({ mode: 'offline' })).toEqual([true, expect.any(String), ['Try again']])
+  })
+
+  it('and goes on showing what it read last time while there is no network', async () => {
+    await open()
+    shop.world.data.mode = 'offline'
+    press('Refresh')
+    await until(() => expect(words($('#strip'))).toMatch(/What you see was read just now\./))
+    expect($('#app').hidden).toBe(false)
+    expect(rows().length).toBeGreaterThan(5)
+    shop.world.data.mode = ''
+    press('Try again', $('#strip'))
+    await until(() => expect(words($('#strip'))).toBe(''))
+  })
+})
+
+describe('an AI at work', () => {
+  it('learns what the person has before them, and shows them a line of a log', async () => {
+    await open()
+    await emit('bus.message', { topic: 'show', data: { ask: 1, project: shop.project.id, run: '9010', attempt: 1, job: '90101', line: 71 } })
+    expect(shop.bridge.bus.send).toHaveBeenLastCalledWith({ topic: 'here', data: { ask: 1, shown: true } })
+    await until(() => expect(words($('.log-bar b'))).toBe('Line 71'))
+    expect(button('Ask about it')).toBeTruthy()
+    await emit('bus.message', { topic: 'where', data: { ask: 2, project: shop.project.id } })
+    const [{ data }] = shop.bridge.bus.send.mock.calls.at(-1)
+    expect(data.words).toMatch(/the run 9010 of the workflow Tests[^]*the log of its job "unit \(ubuntu\)" \(job 90101\)[^]*The line they picked in it, 71:\n ❯ SearchBox\.moved/)
+    await emit('bus.message', { topic: 'where', data: { ask: 3, project: 'another' } })
+    expect(shop.bridge.bus.send).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a change', () => {
+  it('made in another page of CI shows here', async () => {
+    await open()
+    shop.world.run('gh', ['run', 'rerun', '9010'])
+    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await until(() => expect(window.desk.run('9010').attempt).toBe(2))
+    // While nobody looks it is noted, and read once somebody does.
+    await emit('visible.changed', { visible: false })
+    shop.world.run('gh', ['run', 'cancel', '9010'])
+    const before = shop.ran.length
+    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await drawn()
+    expect(shop.ran.length).toBe(before)
+    await emit('visible.changed', { visible: true })
+    await until(() => expect(window.desk.run('9010').state.word).toBe('cancelled'))
+  })
+})

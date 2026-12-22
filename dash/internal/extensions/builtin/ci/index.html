@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CI</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <link rel="stylesheet" href="./bits.css" />
+    <link rel="stylesheet" href="./app.css" />
+    <link rel="stylesheet" href="./log.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body class="fd-app">
+    <div id="strip"></div>
+    <div id="app" class="fd-columns">
+      <aside id="left" class="fd-pane" aria-label="The list"></aside>
+      <fd-handle for="left" size="320" min="250" max="520" label="Resize the list"></fd-handle>
+      <main id="main" tabindex="-1">
+        <fd-pane-key for="left" room="420" keys="Ctrl \" label="the list"></fd-pane-key>
+        <div id="pane"></div>
+      </main>
+    </div>
+    <div id="nothing" hidden></div>
+    <fd-popover id="start" class="panel" aria-label="Start a workflow">
+      <div></div>
+      <fd-popover class="panel" aria-label="The branch it runs on"></fd-popover>
+    </fd-popover>
+    <fd-popover id="picker" class="panel" aria-label="Pick"></fd-popover>
+  </body>
+</html>

@@ -418,9 +418,17 @@ and CI's workflows are project tabs, and CI's runs a run tab.
 board is a folder of plain HTML and CSS in the project, so a run can build from it.
 [Design and its boards](extensions.md#design-and-its-boards) has the rest.
 
-**Architecture** is another: the picked project as a map, read from its code, from the whole down to a line. Each
-run has it as a tab, which says what the run does to the project's architecture: new parts and links, circles, and
-what goes against your layers and rules.
+**GitHub** is one too: the project's pull requests, issues and milestones, with what waits for you first, your
+review on the lines of a change, and a maintainer to work with. A run shows its pull request, a finding can be
+filed as an issue, and an issue can become a run. [GitHub](extensions.md#github) has the rest.
+
+So is **CI**: which branches pass, why something failed and since when, the logs, and a mechanic to work with. A run
+shows the checks of its branch, and a failure can become the goal of a run that mends it. [CI](extensions.md#ci) has
+the rest.
+
+And **Architecture**: the picked project as a map, read from its code, from the whole down to a line. Each run has
+it as a tab, which says what the run does to the project's architecture: new parts and links, circles, and what goes
+against your layers and rules.
 [Architecture, the map of a project](extensions.md#architecture-the-map-of-a-project) has the rest.
 
 ## Notifications

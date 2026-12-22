@@ -1,0 +1,343 @@
+// What the CI extension does while its page is closed: the tools it gives an AI, the marks on the app's own panels, and
+// what the bell tells. All of it reads the invented repository.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Readers } from '../../../internal/extensions/builtin/ci/ai/reader.js'
+import { Screen } from '../../../internal/extensions/builtin/ci/ai/screen.js'
+import { toolsOf } from '../../../internal/extensions/builtin/ci/ai/tools.js'
+import { Bell, IDLE } from '../../../internal/extensions/builtin/ci/hub/bell.js'
+import { causesOf } from '../../../internal/extensions/builtin/ci/hub/kept.js'
+import { checksOf, mainOf, markOf } from '../../../internal/extensions/builtin/ci/hub/marks.js'
+import { manifestOf, NOW, shopBridge } from './github-world.js'
+
+vi.setSystemTime(NOW)
+
+const [SEC, MIN, HOUR, DAY] = [1000, 60_000, 3_600_000, 86_400_000]
+
+let shop
+let page // what the open page answers over the bus, or null while it is closed
+let tools
+let readers
+const start = (options) => {
+  vi.setSystemTime(NOW)
+  shop = shopBridge('ci', options)
+  page = null
+  let hear
+  const host = { on: (_event, does) => (hear = does), bus: { send: async ({ topic, data }) => page && hear({ topic: 'here', data: { ask: data.ask, ...(await page(topic, data)) } }) } }
+  readers = new Readers()
+  tools = toolsOf(readers, new Screen(host))
+}
+const call = (name, input = {}, more = {}) => tools[name](input, { ...shop.bridge, by: 'Codex', ...more })
+// at has the clock stand at a moment, here and in the invented repository.
+const at = (ms) => {
+  vi.setSystemTime(ms)
+  shop.world.now = (text = true) => (text ? new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z') : ms)
+}
+const gh = (...args) => shop.world.run('gh', args.map(String))
+beforeEach(() => start())
+
+describe('reading', () => {
+  it('begins with what is broken, what waits and what runs', async () => {
+    const text = await call('overview')
+    expect(text).toContain('The person is signed in as mira and may run, cancel and start them. The main branch is main.')
+    expect(text).toMatch(/## The main branch, main\n\n(- .*\n)*- Prices #421 \(run 9009\): failed.*1 price differs from the shop that is live/)
+    expect(text).toMatch(/## Other branches that are broken\n\n- Tests #296 \(run 9010\): failed, on feat\/search.*A test failed: the arrow keys move over what was found/)
+    expect(text).toMatch(/## Waits for somebody\n\n- Release #23 .*\n.*It goes on to production once somebody approves it: the person may, in the CI page/)
+    expect(text).toContain('Tests #298 (run 9012): running')
+    expect(shop.asked).toEqual([])
+  })
+
+  it('lists runs, narrowed', async () => {
+    const rows = async (input) => (await call('runs', input)).split('\n')
+    expect(await rows({ branch: 'feat/search' })).toHaveLength(2)
+    expect((await rows({ state: 'failed' }))[0]).toMatch(/^- Tests #296 \(run 9010\): failed, on feat\/search at 89e6b28, "Search as the person types", by mira, 6 h ago, took 1 min 50 s\.$/)
+    expect(await rows({ workflow: 'tests.yml', branch: 'main', most: 2 })).toHaveLength(4)
+    expect((await rows({ mine: true, find: 'lamp arrives' })).every((row) => !/by (okan|tobias)/.test(row))).toBe(true)
+    expect(await call('runs', { branch: 'nope' })).toBe('Nothing ran on the branch nope yet.')
+    expect(await call('runs', { branch: 'feat/search', state: 'cancelled' })).toBe('None of the 2 newest runs on feat/search fits.')
+    await expect(call('runs', { workflow: 'nope' })).rejects.toThrow('There is no workflow nope. The workflows: Browser (105, browser.yml)')
+  })
+
+  it('reads a run with its jobs, their steps and who it waits for', async () => {
+    const run = await call('run', { run: 9010 })
+    expect(run).toContain('# Tests #296: Search as the person types')
+    expect(run).toMatch(/- unit \(ubuntu\) \(job 90101\): failed in step 5, "Run npm test", 51 s, on ubuntu-latest\n( {4}\d .*\n)* {4}5 Run npm test: failed, 25 s/)
+    expect(await call('run', { run: 9013 })).toContain('It goes on to production once somebody approves it')
+    expect(await call('run', { branch: 'main' })).toContain('Run 9009 has failed.') // the one that counts, not the newest
+    await expect(call('run', {})).rejects.toThrow('Say which: a run by its number, or a branch')
+    await expect(call('run', { run: 77 })).rejects.toThrow('GitHub has no run 77 here')
+    await expect(call('run', { run: 9010, attempt: 3 })).rejects.toThrow('Run 9010 has no attempt 3: it ran once')
+  })
+
+  it('says who refused to let a run go on, and that no code is wrong', async () => {
+    const release = shop.world.data.runs.find(({ id }) => id === 9013)
+    Object.assign(release.gates.production, { no: new Date(NOW - 60_000).toISOString(), by: 'okan', says: 'The prices are wrong.' })
+    const text = await call('why', { run: 9013 })
+    expect(text).toContain('## okan refused to let it into production\n\nonline (job 90131).\n\nThey said: The prices are wrong.\n\nNothing in the code is wrong as far as this says.')
+    expect(text).not.toContain('## Since when')
+    expect(await call('overview')).toMatch(/- Release #23 \(run 9013\): failed.*okan refused to let it into production\./)
+  })
+
+  it('says why a run failed, once for all the jobs that failed of the same, and since when', async () => {
+    const text = await call('why', { branch: 'feat/search' })
+    expect(text).toContain('## A test failed: the arrow keys move over what was found\n\nunit (ubuntu) (job 90101) and unit (macos) (job 90102), in step 5, "Run npm test".')
+    expect(text).toContain("TypeError: Cannot read properties of undefined (reading 'length')")
+    expect(text).toContain('Places it names, as they were at that commit: src/search/box.ts:24.')
+    expect(text).toMatch(/It last passed on feat\/search in Tests #\d+ .*at d68bd0d/)
+    expect(text).toContain('- 89e6b28 Search as the person types (mira)')
+    expect(await call('why', { run: 9009 })).toContain('The same commit passed in Prices #420 (run 9007), 1 day ago. So it comes and goes, or something outside the code changed.')
+    expect(await call('why', { run: 9011 })).toMatch(/^Tests #297 \(run 9011\) has passed: none of its jobs failed\./)
+  })
+
+  it('reads a log: the step that broke, some lines, what is found, another step', async () => {
+    expect(await call('log', { job: 90101 })).toMatch(/^Lines 48 to 80 of the 90 of the log of unit \(ubuntu\).*They are of step 5 "Run npm test" \(lines 48 to 80, failed\)\.\n\n48 {2}Run npm test\n/)
+    expect((await call('log', { job: 90101, from: 60, lines: 2 })).split('\n').slice(2).map((line) => line.slice(0, 2))).toEqual(['60', '61'])
+    expect(await call('log', { job: 90101, find: 'TypeError' })).toMatch(/^1 line of the log of .* has "TypeError":/)
+    expect(await call('log', { job: 90101, find: 'zebra' })).toMatch(/^No line of the log of .* has "zebra"\.$/)
+    expect(await call('log', { job: 90101, step: 'npm ci' })).toMatch(/They are of step 4 "Run npm ci"/)
+    await expect(call('log', { job: 90101, step: 'paint' })).rejects.toThrow(/has no step paint\. Its steps: 1 Set up job \(passed\);/)
+    await expect(call('log', { job: 90101, from: 900 })).rejects.toThrow('has 90 lines')
+    await expect(call('log', { job: 1 })).rejects.toThrow('GitHub has no job 1 here')
+  })
+
+  it('reads the steps that have ended of a job that still runs', async () => {
+    expect(await call('log', { job: 90122 })).toMatch(/still runs, and GitHub gives the whole log only once it has ended\. With step, .* 5 Run npm test \(running\)/)
+    expect(await call('log', { job: 90122, step: '4' })).toMatch(/^The step 4, "Run npm ci", of unit \(macos\).*which still runs\. Lines 1 to \d+ of the \d+ of this step:\n\n *1 {2}Run npm ci/)
+    expect(await call('log', { job: 90122, step: 'npm test' })).toMatch(/has not ended yet\. wait waits for the run\.$/)
+  })
+
+  it('knows the workflows, when they run and what they ask for', async () => {
+    const all = await call('workflows')
+    expect(all.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(5)
+    const one = await call('workflow', { workflow: 'release' })
+    for (const part of ['# Release', 'version', 'stable', 'start_workflow takes workflow 102', 'run-name: Release']) expect(one).toContain(part)
+    expect(await call('workflow', { workflow: 'browser.yml' })).toMatch(/- browser \(firefox\), 3 times of late: Browser #/)
+  })
+})
+
+describe('waiting', () => {
+  it('ends when the run has, with why where it failed', async () => {
+    const pass = vi.spyOn(globalThis, 'setTimeout').mockImplementation((does, ms) => {
+      at(Date.now() + ms)
+      queueMicrotask(does)
+      return 0
+    })
+    expect(await call('wait', { branch: 'chore/deps' })).toMatch(/^It has ended\.\n\n- Tests #298 \(run 9012\): passed, /)
+    expect(Date.now() - NOW).toBeLessThan(9 * MIN)
+    expect(await call('wait', { run: 9010 })).toMatch(/failed.*A test failed: the arrow keys[^\n]*\n\nwhy says more: with run 9010\.$/)
+    pass.mockRestore()
+  })
+
+  it('ends at once where only somebody’s yes is missing, and says whose', async () => {
+    const text = await call('wait', { run: 9013 })
+    expect(text).toMatch(/^It waits for somebody, not for a machine\./)
+    expect(text).toContain('It goes on to production once somebody approves it: the person may, in the CI page.')
+  })
+
+  it('ends when nobody waits for it any more', async () => {
+    const stop = new AbortController()
+    stop.abort()
+    expect(await call('wait', { run: 9012 }, { signal: stop.signal })).toMatch(/^It still runs/)
+    await expect(call('wait')).rejects.toThrow('Say what to wait for: a run by its number, or a branch')
+  })
+
+  it('takes a commit that was just pushed to have runs in a moment', async () => {
+    const branch = shop.world.data.pulls.find(({ head }) => head === 'feat/checkout')
+    branch.commits.push({ ...branch.commits.at(-1), sha: 'e'.repeat(40), title: 'Say it in German too' })
+    let n = 0
+    const pass = vi.spyOn(globalThis, 'setTimeout').mockImplementation((does, ms) => {
+      at(Date.now() + ms)
+      if (++n === 3) shop.world.data.runs.unshift({ ...shop.world.data.runs.find(({ id }) => id === 9011), id: 9900, sha: 'e'.repeat(40), title: 'Say it in German too', at: shop.world.now() })
+      queueMicrotask(does)
+      return 0
+    })
+    expect(await call('wait', { branch: 'feat/checkout' })).toMatch(/^It has ended\.\n\n- Tests #\d+ \(run 9900\): passed, on feat\/checkout at eeeeeee/)
+    pass.mockRestore()
+  })
+})
+
+describe('the person', () => {
+  it('is asked for what they have before them, and shown a place', async () => {
+    expect(await call('selection')).toBe('The person does not have the CI page of this project before them.')
+    page = async (topic, data) => (topic === 'where' ? { words: 'Tests #296, line 71' } : ((shop.shown = data), { shown: true }))
+    expect(await call('selection')).toBe('Tests #296, line 71')
+    expect(await call('show', { job: 90101, line: 71 })).toBe('The person has it before them.')
+    expect(shop.shown).toMatchObject({ project: 'p1', run: '9010', attempt: 1, job: '90101', line: 71 })
+    await call('show', { workflow: 'prices' })
+    expect(shop.shown).toMatchObject({ workflow: '103' })
+    await expect(call('show')).rejects.toThrow('Say what to show: a run, a job, a branch or a workflow')
+  })
+
+  it('gets a notice where the page is closed, or they write in it', async () => {
+    expect(await call('show', { branch: 'main' })).toBe('The person is elsewhere in the app, or writes in the page: a notice offers to show it to them.')
+    expect(shop.bridge.ui.open).toHaveBeenCalledWith({ panel: 'ci', context: { branch: 'main' } })
+  })
+
+  it('finds the cause that an AI wrote down on the job, with who wrote it', async () => {
+    const cause = 'The list is empty while the first search is on its way.'
+    expect(await call('write_cause', { job: 90101, cause: ` ${cause} `, sure: 'sure', goal: 'Take an empty list.' })).toBe('It stands on "unit (ubuntu)" of Tests #296 in the CI page. The person can start a run of forge from it there.')
+    expect((await causesOf(shop.bridge.store))['90101']).toMatchObject({ run: '9010', name: 'unit (ubuntu)', cause, sure: 'sure', goal: 'Take an empty list.', flaky: false, by: 'Codex' })
+    expect(await call('write_cause', { job: 90101, cause: 'x', sure: 'guess' }, { by: 'Claude Code' })).toBe('It stands on "unit (ubuntu)" of Tests #296 in the CI page, in place of what Codex wrote.')
+    expect(await call('why', { run: 9010 })).toContain('Claude Code wrote this down')
+    await expect(call('write_cause', { job: 90100, cause: 'x', sure: 'sure' })).rejects.toThrow('lint (job 90100) has passed: there is no failure to explain')
+    expect(shop.asked).toEqual([])
+  })
+})
+
+describe('what is wrong is said in words, with what helps', () => {
+  const said = async (options) => {
+    start(options)
+    return call('overview').then(() => 'nothing', (error) => error.message)
+  }
+  it('signed out, no repository, no network, no project, its folder gone', async () => {
+    expect(await said({ mode: 'signed-out' })).toMatch(/The person signs in with `gh auth login` in a terminal\.$/)
+    expect(await said({ mode: 'no-repo' })).toMatch(/`gh repo create --source \. --push` puts the project there: ask the person first\.$/)
+    expect(await said({ mode: 'offline' })).toMatch(/GitHub/)
+    expect(await said({ project: null })).toMatch(/The app knows no project here/)
+    expect(await said({ project: { id: 'p', name: 'x', root: '/gone', missing: true } })).toMatch(/folder is gone: \/gone/)
+  })
+})
+
+describe('the manifest', () => {
+  it('has the tools that are written here, and no tool changes GitHub without an action that asks', () => {
+    const { tools: declared, actions } = manifestOf('ci')
+    const own = Object.entries(declared).filter(([, tool]) => tool.handler === 'page').map(([name]) => name)
+    expect(own.sort()).toEqual(Object.keys(tools).sort())
+    for (const [name, tool] of Object.entries(declared)) if (tool.action) expect(actions[tool.action], name).toMatchObject({ changes: true })
+  })
+})
+
+// ---- the marks
+
+describe('the marks on the app’s own panels', () => {
+  const rows = [{ branch: 'forge/r1-integration', base: 'feat/search' }, { branch: '', base: 'feat/checkout' }, { branch: 'forge/r2-integration', base: 'main' }, { branch: '', base: 'never/pushed' }]
+  const of = async (all) => checksOf(await readers.of(shop.bridge), all)
+
+  it('are of the branch a run’s work is on, or of the one it began on, unless that is everybody’s', async () => {
+    expect((await of(rows)).map(markOf)).toEqual([{ lamp: 'red', text: 'checks failed', title: 'feat/search: Tests failed' }, { lamp: 'green', text: 'checks passed', title: 'feat/checkout: Tests passed' }, null, null])
+    shop.world.data.runs.unshift({ ...shop.world.data.runs.find(({ id }) => id === 9011), id: 9901, branch: 'forge/r2-integration', at: shop.world.now() })
+    readers.forget()
+    expect((await of(rows))[2]).toMatchObject({ name: 'forge/r2-integration', state: { live: true } })
+  })
+
+  it('ask GitHub once for all rows, and look further back for a single one', async () => {
+    await of(rows)
+    const before = shop.ran.length
+    await of(rows)
+    expect(shop.ran.length).toBe(before)
+    await of(rows.slice(3))
+    expect(shop.ran.slice(before).filter((line) => line.includes('never/pushed') || line.includes('never%2Fpushed'))).toHaveLength(1)
+  })
+
+  it('know the main branch by the newest of each workflow, and nothing where GitHub does not answer', async () => {
+    const main = await mainOf(await readers.of(shop.bridge))
+    expect(main.last.map(({ name, state }) => [name, state.word])).toEqual([['Browser', 'passed'], ['Prices', 'failed'], ['Release', 'waiting for approval'], ['Tests', 'passed']])
+    expect(markOf(main)).toMatchObject({ lamp: 'red', text: 'checks failed' })
+    expect(markOf({ name: 'x', state: { lamp: 'off' }, last: [] })).toBeNull()
+    start({ mode: 'offline' })
+    expect(await of(rows)).toEqual([null, null, null, null])
+    const asked = shop.ran.length
+    expect(await mainOf(await readers.of(shop.bridge))).toBeNull()
+    expect(shop.ran.length).toBe(asked) // and does not ask again at once
+  })
+})
+
+// ---- the bell
+
+describe('the bell', () => {
+  let told
+  let bell
+  let changed
+  const look = async (tell = 'mine that fail') => bell.look(await readers.of(shop.bridge), tell, Date.now())
+  // pushed is a run of somebody's that begins now, on a branch of its own.
+  const pushed = (id, by, jobs = { unit: 'broken' }, more = {}) => shop.world.data.runs.unshift({ id, flow: 'Tests', title: `Change ${id}`, branch: `feat/${id}`, sha: String(id % 10).repeat(40), event: 'push', by, at: shop.world.now(), jobs: { of: 'tests', ...jobs }, ...more })
+  beforeEach(() => {
+    told = []
+    changed = vi.fn()
+    bell = new Bell({ notify: async (one) => told.push(one), changed })
+  })
+
+  it('takes what was there before it looked first as known, but for what waits for the person', async () => {
+    expect(await look()).toBe(IDLE)
+    expect(told).toEqual([{ key: 'waits 9013 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production' }])
+    await look()
+    expect(told).toHaveLength(1)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('tells of a run of the person’s that failed, with why, and looks more often while one goes on', async () => {
+    await look()
+    told.length = 0
+    pushed(9902, 'mira')
+    pushed(9903, 'tobias')
+    pushed(9904, 'mira', {})
+    pushed(9905, 'mira', { unit: 'broken' }, { event: 'schedule' })
+    expect(await look()).toBeLessThan(IDLE)
+    expect(told).toEqual([])
+    at(NOW + 30 * MIN)
+    expect(await look()).toBe(IDLE)
+    expect(told).toEqual([{ key: 'run 9902 1', title: 'Tests failed on feat/9902', meta: 'A test failed: the arrow keys move over what was found' }])
+    expect(changed).toHaveBeenCalled()
+    await look()
+    expect(told).toHaveLength(1)
+  })
+
+  it('tells of what ended while the app was closed, but not of what is old or was tried again since', async () => {
+    await look()
+    told.length = 0
+    pushed(9906, 'mira')
+    pushed(9907, 'mira')
+    at(NOW + HOUR)
+    pushed(9908, 'mira', {}, { branch: 'feat/9907' })
+    at(NOW + 2 * HOUR)
+    bell = new Bell({ notify: async (one) => told.push(one), changed })
+    await look()
+    expect(told.map(({ key }) => key)).toEqual(['run 9906 1'])
+    pushed(9909, 'mira')
+    at(NOW + 6 * DAY)
+    await look()
+    expect(told).toHaveLength(1)
+  })
+
+  it('tells all of theirs where they want it: a commit once, when all that ran on it passed', async () => {
+    await look('all of mine')
+    told.length = 0
+    pushed(9910, 'mira', {})
+    shop.world.data.runs.unshift({ id: 9911, flow: 'Prices', title: 'Change 9910', branch: 'feat/9910', sha: '0'.repeat(40), event: 'push', by: 'mira', at: shop.world.now(), jobs: { of: 'prices' } })
+    await look('all of mine')
+    at(NOW + 30 * MIN)
+    await look('all of mine')
+    expect(told.map(({ title, meta }) => [title, meta])).toEqual([['Prices and Tests passed on feat/9910', 'Change 9910']])
+  })
+
+  it('tells how a run ended that somebody follows, whoever began it, and then forgets it', async () => {
+    await shop.bridge.store.set({ key: 'followed', scope: 'project', value: { 9012: { name: 'Tests' }, 77: { name: 'gone' } } })
+    expect(await look('only those I follow')).toBeLessThan(IDLE)
+    expect(told).toEqual([])
+    at(NOW + 30 * MIN)
+    await look('only those I follow')
+    expect(told).toEqual([{ key: 'run 9012 1', title: 'Tests passed on chore/deps', meta: '#298 · Bump the build tools' }])
+    expect((await shop.bridge.store.get({ key: 'followed', scope: 'project' })).value).toEqual({})
+  })
+
+  it('leaves GitHub alone for a while where it does not answer', async () => {
+    start({ mode: 'signed-out' })
+    expect(await look()).toBeGreaterThan(IDLE)
+    const asked = shop.ran.length
+    vi.setSystemTime(NOW + 10 * SEC)
+    expect(await look()).toBeGreaterThan(IDLE)
+    expect(shop.ran.length).toBe(asked)
+    expect(told).toEqual([])
+  })
+
+  it('tells of a run again once it was tried again', async () => {
+    await look()
+    told.length = 0
+    gh('run', 'rerun', 9010, '--failed')
+    shop.world.data.runs.find(({ id }) => id === 9010).jobs = { of: 'tests', unit: 'broken' }
+    readers.forget()
+    await look()
+    at(NOW + 30 * MIN)
+    await look()
+    expect(told.map(({ key }) => key)).toEqual(['run 9010 2'])
+  })
+})
