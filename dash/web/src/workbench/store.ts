@@ -242,6 +242,9 @@ export class WorkbenchStore {
   private loading = false
   private settling: object | null = null
   private quiet = false
+  private windowing = false // a panel's own window is opening or closing
+  private windowNotice: string | null = null // the notice that said the last one opened
+  private leftFrom = new Map<string, number>() // where among its tabs a panel in a window of its own was
   // silent: a panel taken out by the app itself (a tile whose terminal ended): no Undo, no place kept.
   private silent = false
   private lockApplied: boolean | null = null
@@ -336,6 +339,12 @@ export class WorkbenchStore {
         if (place && !this.loading && !this.silent) this.closing[panel.id] = place
         this.hideEmptyDocks()
         changed()
+      }),
+      api.onDidMovePanel(({ panel }) => {
+        if (this.loading) return
+        if (panel.api.location.type === 'popout') this.unmarked()
+        else this.windowClosed(panel)
+        this.hideEmptyDocks()
       }),
       api.onDidMutateLayout(() => {
         if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
@@ -1115,7 +1124,7 @@ export class WorkbenchStore {
   // markChanged marks the page Customized after a change of the user's (forced: one the user asked for,
   // even while the page settles).
   private markChanged(forced = false) {
-    if ((!forced && (this.settling || this.quiet)) || this.loading || this.showing || !this.api || !this.key) return
+    if ((!forced && (this.settling || this.quiet || this.windowing)) || this.loading || this.showing || !this.api || !this.key) return
     this.applyTabsHeader()
     const list = this.changedPages()
     if (list.includes(this.key)) return
@@ -1185,16 +1194,45 @@ export class WorkbenchStore {
       if (last?.kind === 'popout' && ![...places.values()].some((place) => place.at === 'popout')) this.steps = this.steps.filter((step) => step !== last)
       return
     }
+    for (const [id, place] of p.places) if ('index' in place && places.get(id)?.at === 'popout') this.leftFrom.set(id, place.index)
     const { closed } = change
     const step = this.pushStep({ key: p.key, ...change, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
     if (change.kind !== 'add' || p.told) {
-      toast.add({
+      const notice = toast.add({
         title: change.label,
         description: closed && closed.length > 1 ? closed.map(titleOf).join(', ') : undefined,
         actionProps: { children: 'Undo', onClick: () => (closed ? this.undoClose(step, closed) : this.undoTo(step)) },
       })
+      if (change.kind === 'popout') this.windowNotice = notice
     }
     this.changed()
+  }
+
+  // windowClosed is for a panel back from a window of its own that was closed. dockview tells that as a move
+  // and as no change of the arrangement. The panel is where Undo would have put it, so the step that opened
+  // the window goes, with its notice; and a dock that went with its last panel shows again.
+  private windowClosed(panel: IDockviewPanel) {
+    if (!this.api || this.pending || !this.recording()) return
+    this.unmarked()
+    const { location } = panel.api
+    const { panels } = panel.group
+    if (location.type === 'edge' && panels.length === 1) this.showDock(location.position as DockSide)
+    // dockview puts it after the other tabs: back to its own place among them.
+    const index = this.leftFrom.get(panel.id) ?? panels.length
+    this.leftFrom.delete(panel.id)
+    if (index < panels.length - 1) this.quietly(() => panel.api.moveTo({ group: panel.group, index }))
+    const last = this.lastStep()
+    if (last?.kind !== 'popout' || this.api.groups.some((group) => group.api.location.type === 'popout')) return
+    this.steps = this.steps.filter((step) => step !== last)
+    if (this.windowNotice) toast.close(this.windowNotice)
+    this.changed()
+  }
+
+  // unmarked keeps a window of a panel's own, opened or closed now, from marking the page Customized: the
+  // panel comes home when its window closes, and when the page loads again.
+  private unmarked() {
+    this.windowing = true
+    setTimeout(() => (this.windowing = false))
   }
 
   // quietly makes a change of the app's own (a tile started again, a run's tasks joining its view, an
@@ -2737,10 +2775,23 @@ export class WorkbenchStore {
     api.addFloatingGroup(panel, FLOATING)
   }
 
+  // popout opens a panel in a window of its own. dockview takes out a panel that is alone in its group by
+  // taking the group, and does nothing when that group is a dock. With empty groups kept for the moment of
+  // the call it takes the panel and leaves the dock empty, as a drag out of it does.
   async popout(panel: IDockviewPanel) {
-    if (!this.api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
-    await this.api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
-    guardDroppedFiles(panel.api.getWindow())
+    const api = this.api
+    if (!api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
+    const alone = panel.api.location.type === 'edge' && panel.group.panels.length === 1
+    if (alone) api.updateOptions({ closeEmptyGroups: false })
+    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    if (alone) api.updateOptions({ closeEmptyGroups: true })
+    if (await opening) {
+      const own = panel.api.getWindow()
+      guardDroppedFiles(own)
+      own.document.title = `${panel.title ?? ''} · forge`
+    } else {
+      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
+    }
   }
 
   // moveTo moves a panel to a region of the page: the main area, the detail pane or the drawer.
