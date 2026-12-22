@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import '../../../internal/extensions/kit/controls.js'
+import { chord, isTyping } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -113,5 +113,21 @@ describe('the key of a side pane', () => {
     escape(pane('left').querySelector('button'))
     expect(key('left').open).toBe(false)
     expect(document.activeElement).toBe(key('left').button)
+  })
+})
+
+describe('a key press', () => {
+  const event = (key, more = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : '', ...more })
+  it('is written as data-keys and the menus have it', () => {
+    expect(chord(event('g', { ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift G')
+    expect(chord(event('å', { code: 'KeyA', altKey: true }))).toBe('Alt A')
+    expect(chord(event('!', { code: 'Digit1', shiftKey: true }))).toBe('Shift 1')
+    expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
+    expect(chord(event('?', { shiftKey: true }))).toBe('?')
+    expect(chord(event('Escape'))).toBe('Escape')
+  })
+  it('is text in a field, and in what is written over', () => {
+    const area = Object.assign(document.createElement('textarea'), {})
+    expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])
   })
 })

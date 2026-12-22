@@ -1,5 +1,6 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
+import { chord } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
 import { contentHeight, drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
@@ -468,22 +469,6 @@ export const TOOLS = [
   { id: 'text', title: 'Text', icon: 'type', keys: 'T' },
   { id: 'note', title: 'Note', icon: 'message-circle', keys: 'C' },
 ]
-
-const NAMED = { Escape: 'Escape', Enter: 'Enter', Tab: 'Tab', Delete: 'Delete', Backspace: 'Backspace', F2: 'F2' }
-
-// chord writes a key press as the commands do: "Ctrl Shift G".
-export function chord(event) {
-  const parts = []
-  if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
-  if (event.altKey) parts.push('Alt')
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
-  const bracket = { BracketLeft: '[', BracketRight: ']' }[event.code]
-  // With Alt a Mac writes another letter: the key itself says which it was.
-  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
-  const key = NAMED[event.key] ?? digit ?? (/^[[\]{}]$/.test(event.key) ? bracket : null) ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
-  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
-  return [...parts, key].join(' ')
-}
 
 // The browser's own copy, cut and paste come as events of the page (main.js).
 const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))

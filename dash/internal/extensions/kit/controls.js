@@ -706,6 +706,25 @@ const two = (n) => Math.round(n).toString(16).padStart(2, '0')
 // hex writes [r, g, b, a] as #rrggbb, or #rrggbbaa when it lets something through.
 export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? two(a * 255) : ''}`
 
+// ---- keys
+
+// chord writes a key press as data-keys and the app's menus do: 'Ctrl Shift G'. Cmd counts as Ctrl.
+export function chord(event) {
+  const parts = []
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
+  if (event.altKey) parts.push('Alt')
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
+  const bracket = /^[[\]{}]$/.test(event.key) ? { BracketLeft: '[', BracketRight: ']' }[event.code] : null
+  // With Alt a Mac writes another letter: the key itself says which it was.
+  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
+  const key = digit ?? bracket ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
+  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
+  return [...parts, key].join(' ')
+}
+
+// isTyping says that a key pressed on an element is meant as text.
+export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+
 function toHsv([r, g, b]) {
   const [x, y, z] = [r / 255, g / 255, b / 255]
   const most = Math.max(x, y, z)
