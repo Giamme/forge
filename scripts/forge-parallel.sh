@@ -365,6 +365,7 @@ forge_profile_plan() {
   [ -z "$EXPLORE" ] || args+=(--given policy.explore)
   [ "$FAST_GIVEN" != 1 ] || args+=(--given policy.fast)
   [ "$PF_QT" != 1 ] || args+=(--given policy.qa_threshold)
+  [ -z "$REVIEW_FIXES" ] || args+=(--given policy.review_fixes)
   [ -z "$PF_NAME" ] || args+=(--profile "$PF_NAME")
   [ "$PF_NONE" = 0 ] || args+=(--no-profile)
   repo="$REPO"; [ -n "$repo" ] || repo="$(cat "$PLAN/repo" 2>/dev/null)"

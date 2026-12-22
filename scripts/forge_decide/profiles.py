@@ -48,9 +48,11 @@ ROUTING_KEYS = POOLS + ROUTING_SPECS + ('escalate_after', 'escalate_effort')
 THRESHOLDS = ('P0', 'P1', 'P2', 'P3', 'none')
 FAST_ROLES = ('dwarf', 'qa', 'planner', 'review')
 POLICY_INTS = ('retry_failed', 'infra_retries', 'verify_retries', 'timeout')
+# On or off: `plan` keeps each as an empty file of that name, there while it is on.
+POLICY_SWITCHES = ('review_fixes',)
 # What a decision stop does when nobody is there to decide (#263); run --on-decision takes the same words.
 ON_DECISION = ('stop', 'split', 'accept', 'split,accept')
-POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS
+POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS + POLICY_SWITCHES
 BUDGET_KEYS = ('run_tokens', 'run_usd', 'daily_tokens', 'daily_usd')
 
 BUILTIN_PATH = Path(__file__).with_name('builtin_profiles.json')
@@ -248,6 +250,9 @@ def _validate_policy(policy, out: list) -> None:
         elif key in POLICY_INTS:
             if not isinstance(value, int) or not _count(value):
                 out.append(f'{path}: not an integer >= 0')
+        elif key in POLICY_SWITCHES:
+            if not isinstance(value, bool):
+                out.append(f'{path}: not true or false')
         elif key == 'explore':
             if not _count(value, 0, 0.5):
                 out.append(f'{path}: not a number in [0, 0.5]')
@@ -416,6 +421,9 @@ def from_plan(plan_dir) -> dict:
     roles = [line.strip() for line in (text or '').splitlines() if line.strip()]
     if roles:
         policy['fast'] = roles
+    for key in POLICY_SWITCHES:
+        if _text(plan, key) is not None:
+            policy[key] = True
     frozen = _text(plan, 'profile.json')
     try:
         frozen = json.loads(frozen) if frozen else None
@@ -581,6 +589,12 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
     def put(name, text):
         (plan / name).write_text(text)
 
+    def drop(name):
+        try:
+            (plan / name).unlink()
+        except OSError:
+            pass
+
     def markers():
         for task in plan.glob('tasks/*'):
             for marker in ESCALATION_MARKERS:
@@ -599,15 +613,18 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
             put('escalate_effort', 'on\n')
             markers()
         else:
-            try:
-                (plan / 'escalate_effort').unlink()
-            except OSError:
-                pass
+            drop('escalate_effort')
     if 'policy.qa_threshold' in keys:
         put('qa_threshold', str(keys['policy.qa_threshold']))
     for key in ('timeout', 'verify_retries'):
         if f'policy.{key}' in keys:
             put(key, str(keys[f'policy.{key}']))
+    for key in POLICY_SWITCHES:
+        if f'policy.{key}' in keys:
+            if keys[f'policy.{key}']:
+                put(key, '')
+            else:
+                drop(key)
 
 
 ROUTED = 'routed.json'

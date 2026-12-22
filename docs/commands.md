@@ -594,7 +594,7 @@ a digit.
 | `show NAME` | the winning body, its level, what it shadows, and whether it is the default. `--json` adds `body` |
 | `create NAME` | exactly one of `--from OTHER` (a copy of a profile `show` can see), `--from-run PLAN` (routing and policy taken from that plan's files, with a frozen `profile.json` filling policy keys no file has), or `--file F` (`-` reads stdin). The body must be at most 1 MiB. Refuses a name that already exists at this level |
 | `edit NAME --file F` | replace the body stored at this level. `-` reads stdin |
-| `set NAME KEY VALUE` | set one dotted routing or policy key. `routing.escalate_effort` is `on` or `off`. Pools, `policy.shadow_qa` and `policy.fast` are comma lists |
+| `set NAME KEY VALUE` | set one dotted routing or policy key. `routing.escalate_effort` and `policy.review_fixes` are `on` or `off`. Pools, `policy.shadow_qa` and `policy.fast` are comma lists |
 | `unset NAME KEY` | remove that key. An empty section is dropped |
 | `rm NAME` | delete the profile stored at this level; this level's `default_profile` goes with it unless another copy of the name is left (a lower level's or a built-in) |
 | `use NAME` | write `default_profile` at this level, after the body validates |
@@ -605,7 +605,7 @@ a digit.
 `routing.final_reviewer`, `routing.escalate_after`, `routing.escalate_effort`,
 `policy.qa_threshold`, `policy.retry_failed`, `policy.infra_retries`,
 `policy.verify_retries`, `policy.timeout`, `policy.explore`, `policy.shadow_rate`,
-`policy.shadow_qa` and `policy.fast`. Gates and budget are not dotted keys: put them in
+`policy.shadow_qa`, `policy.fast` and `policy.review_fixes`. Gates and budget are not dotted keys: put them in
 the JSON body with `create` or `edit`. Unknown keys inside `routing` or `policy` are
 refused. Unknown top-level keys of a body are kept and ignored.
 
@@ -1121,12 +1121,13 @@ profile: NAME (LEVEL[, shadows LEVEL]) — flags override: KEY, KEY
 ```
 
 A flag of this call replaces just that value: the dwarf and qa pools, `--planner`,
-`--shadow-qa`, `--shadow-rate`, `--explore`, `--fast` and `--qa-threshold`. A plain `--dwarf`
+`--shadow-qa`, `--shadow-rate`, `--explore`, `--fast`, `--qa-threshold` and
+`--review-fixes` or `--no-review-fixes`. A plain `--dwarf`
 or `--qa` is that role's pool for every tier, so it replaces the profile's tier pools of the
 role as well; a `--dwarf-<tier>` beside it still names that tier. What is not
 overridden is applied as those flags would have been, including the plan files
-`final_qa`, `escalate_after`, `escalate_effort`, `qa_threshold`, `timeout` and
-`verify_retries`. QA stays `opus` when the profile names no reviewer pool. Gates and
+`final_qa`, `escalate_after`, `escalate_effort`, `qa_threshold`, `timeout`,
+`verify_retries` and `review_fixes`. QA stays `opus` when the profile names no reviewer pool. Gates and
 budget stay in the frozen body and are exported as `FORGE_DECIDE_PROFILE_JSON`; daily
 token and USD caps count only when `level` is `user`.
 

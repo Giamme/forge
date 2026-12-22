@@ -144,6 +144,7 @@ class ProfileCliTests(unittest.TestCase):
         self.ok('profile', 'set', 'work', 'policy.retry_failed', '4')
         self.ok('profile', 'set', 'work', 'policy.explore', '0.1')
         self.ok('profile', 'set', 'work', 'policy.fast', 'dwarf, review')
+        self.ok('profile', 'set', 'work', 'policy.review_fixes', 'on')
         body = self.load(self.user_file)['profiles']['work']
         self.assertEqual(body['note'], 'edited')
         self.assertEqual(body['routing'], {
@@ -154,7 +155,7 @@ class ProfileCliTests(unittest.TestCase):
         })
         self.assertEqual(body['policy'], {
             'timeout': 15, 'qa_threshold': 'P2', 'retry_failed': 4,
-            'explore': 0.1, 'fast': ['dwarf', 'review'],
+            'explore': 0.1, 'fast': ['dwarf', 'review'], 'review_fixes': True,
         })
         self.assert_kept(self.user_file, USER_KEPT)
 
@@ -172,7 +173,9 @@ class ProfileCliTests(unittest.TestCase):
         for key in ('routing.planner', 'routing.escalate_after', 'routing.escalate_effort'):
             self.ok('profile', 'unset', 'work', key)
         self.assertNotIn('routing', self.load(self.user_file)['profiles']['work'])
-        for key in ('policy.qa_threshold', 'policy.explore', 'policy.fast', 'policy.timeout'):
+        self.ok('profile', 'set', 'work', 'policy.review_fixes', 'off')
+        self.assertIs(self.load(self.user_file)['profiles']['work']['policy']['review_fixes'], False)
+        for key in ('policy.qa_threshold', 'policy.explore', 'policy.fast', 'policy.timeout', 'policy.review_fixes'):
             self.ok('profile', 'unset', 'work', key)
         self.assertEqual(self.load(self.user_file)['profiles']['work'], {'note': 'edited'})
         self.assert_kept(self.user_file, USER_KEPT)

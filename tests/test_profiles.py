@@ -22,7 +22,7 @@ VALID = {
                 'escalate_after': 2, 'escalate_effort': True},
     'policy': {'qa_threshold': 'P2', 'retry_failed': 2, 'infra_retries': 1, 'verify_retries': 0,
                'timeout': 3600, 'explore': 0.1, 'shadow_qa': ['sonnet:high'], 'shadow_rate': 0.25,
-               'fast': ['dwarf', 'review']},
+               'fast': ['dwarf', 'review'], 'review_fixes': False},
     'gates': {'drift': {'mode': 'shadow', 'provider': 'mine'}},
     'budget': {'run_tokens': 1000},
 }
@@ -147,6 +147,7 @@ class ValidateTests(unittest.TestCase):
             (('routing', 'escalate_effort', 'yes'), 'routing.escalate_effort'),
             (('policy', 'qa_threshold', 'P9'), 'policy.qa_threshold'),
             (('policy', 'fast', ['typo']), 'policy.fast'),
+            (('policy', 'review_fixes', 'on'), 'policy.review_fixes'),
             (('policy', 'retry_failed', -1), 'policy.retry_failed'),
             (('policy', 'retry_failed', True), 'policy.retry_failed'),
             (('policy', 'explore', 0.6), 'policy.explore'),
@@ -265,6 +266,7 @@ class FromPlanTests(unittest.TestCase):
         self.put('shadow_qa', 'sonnet:high,opus:high\n')
         self.put('shadow_rate', '0.25\n')
         self.put('fast', 'dwarf\nreview\n')
+        self.put('review_fixes', '')
         self.put('profile.json', json.dumps({
             'name': 'p', 'level': 'user',
             'body': {'policy': {'retry_failed': 3, 'infra_retries': 4, 'timeout': 1}}}))
@@ -276,7 +278,8 @@ class FromPlanTests(unittest.TestCase):
                         'escalate_after': 2, 'escalate_effort': True},
             'policy': {'qa_threshold': 'P2', 'timeout': 3600, 'verify_retries': 1, 'explore': 0.1,
                        'shadow_qa': ['sonnet:high', 'opus:high'], 'shadow_rate': 0.25,
-                       'fast': ['dwarf', 'review'], 'retry_failed': 3, 'infra_retries': 4}})
+                       'fast': ['dwarf', 'review'], 'review_fixes': True,
+                       'retry_failed': 3, 'infra_retries': 4}})
         self.assertEqual(profiles.validate(body, {}), [])
 
     def test_escalate_effort_off_is_false(self):

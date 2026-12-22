@@ -733,7 +733,7 @@ _PROFILE_KEYS = (
     'routing.planner, routing.final_reviewer, '
     'routing.escalate_after, routing.escalate_effort, policy.qa_threshold, '
     'policy.retry_failed, policy.infra_retries, policy.verify_retries, policy.timeout, '
-    'policy.explore, policy.shadow_rate, policy.shadow_qa, policy.fast')
+    'policy.explore, policy.shadow_rate, policy.shadow_qa, policy.fast, policy.review_fixes')
 
 
 def show_profiles_repo(root):
@@ -912,7 +912,8 @@ def profile_key_kind(key):
     if key == 'routing.escalate_after' or (len(parts) == 2 and parts[0] == 'policy'
                                            and parts[1] in profiles.POLICY_INTS):
         return 'int'
-    if key == 'routing.escalate_effort':
+    if key == 'routing.escalate_effort' or (len(parts) == 2 and parts[0] == 'policy'
+                                            and parts[1] in profiles.POLICY_SWITCHES):
         return 'bool'
     if key == 'policy.qa_threshold':
         return 'threshold'

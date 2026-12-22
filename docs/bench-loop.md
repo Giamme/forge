@@ -162,14 +162,16 @@ projects and tasks with `plain`, which is opus at high effort without rules:
 |---|---|---|---|
 | none | 0 | +0.5 ± 1.1 · 0.76× · 0.76× | +11.1 ± 11.1 · 0.78× · 0.90× |
 | iteration 8's | 379 | +1.4 ± 2.2 · 0.81× · 0.81× | +33.3 ± 16.7 · 0.89× · 0.67× |
-| only the rule on hostile input | 86 | −0.6 ± 1.1 · 0.79× · 0.76× (8 projects) | +33.3 ± 16.7 · 0.96× · 1.04× |
-| all of them in a third of the words | 125 | +0.7 ± 1.3 · 0.68× · 0.62× (7 projects) | ±0.0 · 0.71× · 0.55× (8 tasks) |
+| only the rule on hostile input | 86 | −4.1 ± 3.7 · 0.77× · 0.75× | +33.3 ± 16.7 · 0.96× · 1.04× |
+| all of them in a third of the words | 125 | +0.9 ± 1.5 · 0.69× · 0.64× | ±0.0 · 0.71× · 0.53× |
 | hostile input in full, the rest in short | 291 | +0.9 ± 1.3 · 0.76× · 0.71× | +33.3 ± 16.7 · 0.86× · 0.63× |
 
 - The rule on hostile input makes the difference on the security tasks, and only in full. In a third of its words
   it no longer names the places where such a value does harm, and the result falls back to a session without rules.
 - The other rules do the same work in half the words. A session answers every rule it reads: with the shorter ones it
   writes about a tenth less and is a tenth faster.
+- A guard can also be too tight. One of the eleven Web-Bench sessions told only the rule on hostile input accepted
+  product pictures from `http(s)` addresses alone, refused the inline pictures of the tests, and lost 12 features of 20.
 - Low effort loses nothing that shows on either set: high effort buys more thinking, not more passing tests.
 
 Iteration 10 gives every implementer the last row's text.
@@ -198,9 +200,9 @@ finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other i
   what it finds differs from one replay to the next as much as between these rows.
 - The shortened instructions were dropped. They missed several of the security problems, and one replay loosened the
   implementer's guard to two names as a "fix". Reviewers are now told that such a guard belongs to the change.
-- Another reviewer with the same text is no better a deal. On the first ten changes, sonnet at low effort took 41 s of
-  model time and $0.14 a review. opus at low effort took 56 s and $0.31, for as many findings. haiku at high effort
-  took 156 s and $0.03; it missed the script link, and it sent two of the ten changes back to their implementer.
+- Another reviewer with the same text is no better a deal. sonnet at low effort took 41 s of model time and $0.14 a
+  review. opus at low effort took 59 s and $0.32, for half a finding more. haiku at high effort took 175 s and $0.03;
+  it missed the script link, and it sent two of the twenty changes back to their implementer.
 
 ## One task or a plan
 
@@ -239,7 +241,11 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 8 | the instructions around the request in 60% of the words; native controls, nothing shown that does not apply, nothing left behind | d229617 | opus:low, sonnet:medium | +3.6 ± 1.8 · 1.06× · 1.26× (11) | +33.3 ± 16.7 · 1.19× · 1.69× (9) | yes |
 | | | | opus:low, sonnet:low | +1.8 ± 2.3 · 1.02× · 1.28× (11) | +33.3 ± 16.7 · 1.10× · 1.42× (9) | |
 | 9 | [five minutes of prompt cache](#where-the-money-goes-inside-a-run) for the sessions forge starts | 7a92353 | – | replayed: 14 to 19% off a run's cost | | yes |
-| 10 | [half the rules](#what-the-implementers-rules-earn), [the implementer's test runs as evidence](#what-the-review-earns), another quarter off forge's own time | – | opus:low, sonnet:low | running | running | – |
+| 10 | [half the rules](#what-the-implementers-rules-earn), [the implementer's test runs as evidence](#what-the-review-earns), another quarter off forge's own time | e1f5116 | opus:low, sonnet:low | −0.5 ± 1.6 · 0.75× · 1.01× (11) | +33.3 ± 16.7 · 0.80× · 1.07× (9) | yes |
+
+From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
+hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
+SusVibes.
 
 Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
 1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.
